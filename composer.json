@@ -122,7 +122,7 @@
         "vlucas/phpdotenv": "^5.6.1",
         "voku/portable-ascii": "^2.0.2",
         "web-auth/cose-lib": "^4.8.1",
-        "web-auth/webauthn-lib": "^5.3"
+        "web-auth/webauthn-lib": "^5.3.18"
     },
     "require-dev": {
         "ably/ably-php": "^1.1.10",

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Passkeys\Feature\Controllers;
 
+use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Passkeys\Actions\VerifyPasskey;
 use Hypervel\Passkeys\Exceptions\InvalidPasskeyException;
 use Hypervel\Passkeys\Support\WebAuthn;
+use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\Fixtures\WebAuthnFixtures;
 use Hypervel\Tests\Passkeys\TestCase;
 use JMac\Testing\Double;
@@ -81,5 +83,85 @@ class PasskeyLoginTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['credential' => 'Passkey verification session expired. Please try again.']);
+    }
+
+    public function testItReturnsValidationErrorsForEmptyAttributes(): void
+    {
+        $this->withSession(['passkey.verification_options_web' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('/passkeys/login', [
+                'credential' => [
+                    'id' => '',
+                    'rawId' => '',
+                    'type' => '',
+                    'response' => '',
+                ],
+            ])
+            ->assertInvalid([
+                'credential.id',
+                'credential.rawId',
+                'credential.type',
+                'credential.response',
+            ]);
+
+        $this->assertGuest();
+    }
+
+    public function testItReturnsValidationErrorsForInvalidAttributes(): void
+    {
+        $this->withSession(['passkey.verification_options_web' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('/passkeys/login', [
+                'credential' => [
+                    'id' => ['test'],
+                    'rawId' => ['test'],
+                    'type' => 'invalid-type',
+                    'response' => 'string',
+                ],
+                'remember' => 'string',
+            ])
+            ->assertInvalid([
+                'credential.id',
+                'credential.rawId',
+                'credential.type',
+                'credential.response',
+                'remember',
+            ]);
+
+        $this->assertGuest();
+    }
+
+    public function testItLogsInWhenUnknownFieldsAreRejected(): void
+    {
+        FormRequest::failOnUnknownFields();
+
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $passkey = $user->passkeys()->create([
+            'name' => 'Test Passkey',
+            'credential_id' => 'test-credential-id',
+            'credential' => [],
+        ]);
+
+        $action = Double::for(VerifyPasskey::class)->strict();
+        $action
+            ->expects('__invoke')
+            ->times(1)
+            ->returns($passkey);
+        $this->instance(VerifyPasskey::class, $action);
+
+        $this->withSession(['passkey.verification_options_web' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('/passkeys/login', [
+                'credential' => [
+                    ...$this->createAssertionCredential(),
+                    'authenticatorAttachment' => 'platform',
+                    'clientExtensionResults' => [],
+                ],
+                'remember' => true,
+            ])
+            ->assertOk();
+
+        $this->assertAuthenticatedAs($user);
     }
 }

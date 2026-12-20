@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ai\Feature;
 
 use Exception;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\RemoteAudio;
 use Hypervel\Ai\Jobs\GenerateTranscription;
 use Hypervel\Ai\Prompts\QueuedTranscriptionPrompt;
 use Hypervel\Ai\Prompts\TranscriptionPrompt;
@@ -15,6 +16,7 @@ use Hypervel\Ai\Responses\Data\TranscriptionUsage;
 use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Ai\Transcription;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
@@ -272,6 +274,25 @@ class TranscriptionFakeTest extends TestCase
         Transcription::fromPath('/path/to/audio.mp3')->timeout(90)->queue();
 
         Transcription::assertQueued(fn (QueuedTranscriptionPrompt $prompt): bool => $prompt->timeout === 90);
+    }
+
+    public function testRemoteAudioCanBeQueuedAfterItsContentWasFetched(): void
+    {
+        Transcription::fake();
+        Http::fake(['*' => Http::response('audio', 200, ['Content-Type' => 'audio/mpeg'])]);
+
+        $audio = new RemoteAudio('https://example.com/audio.mp3');
+        $audio->mimeType();
+
+        $audio->transcription()->queue();
+
+        Transcription::assertGenerated(fn (TranscriptionPrompt $prompt): bool => $prompt->audio instanceof RemoteAudio && $prompt->audio->url === 'https://example.com/audio.mp3');
+
+        Transcription::fromUrl('https://example.com/recording.mp3', 'audio/mpeg')->queue();
+
+        Transcription::assertQueued(fn (QueuedTranscriptionPrompt $prompt): bool => $prompt->audio instanceof RemoteAudio
+            && $prompt->audio->url === 'https://example.com/recording.mp3'
+            && $prompt->audio->declaredMimeType() === 'audio/mpeg');
     }
 
     public function testThrowingSequenceEntryIsConsumed(): void

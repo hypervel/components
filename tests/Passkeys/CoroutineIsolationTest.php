@@ -22,8 +22,8 @@ class CoroutineIsolationTest extends TestCase
 
     public function testRequestAwareAllowedOriginsAreIsolatedBetweenCoroutines(): void
     {
-        Passkeys::resolveAllowedOriginsUsing(
-            static fn (Request $request): array => ['https://' . $request->getHost()],
+        Passkeys::allowedOriginsUsing(
+            static fn (): array => ['https://' . RequestContext::get()->getHost()],
         );
 
         $results = parallel([

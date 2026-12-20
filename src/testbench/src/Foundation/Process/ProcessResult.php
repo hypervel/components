@@ -10,10 +10,12 @@ use Hypervel\Concurrency\SerializedClosureResult;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\ProcessResult as BaseProcessResult;
 use Hypervel\Support\Traits\ForwardsCalls;
+use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
 use function in_array;
+use function is_string;
 use function str_contains;
 
 /**
@@ -95,10 +97,13 @@ final class ProcessResult
             return $output;
         }
 
-        return SerializedClosureResult::decode(SerializedClosureResult::parseEnvelope(
-            $output,
-            $this->process->getEnv()[SerializedClosureResult::KEY_ENVIRONMENT_VARIABLE],
-        ));
+        $key = $this->process->getEnv()[SerializedClosureResult::KEY_ENVIRONMENT_VARIABLE] ?? null;
+
+        if (! is_string($key) || $key === '') {
+            throw new RuntimeException('The remote process did not return a valid result envelope.');
+        }
+
+        return SerializedClosureResult::decode(SerializedClosureResult::parseEnvelope($output, $key));
     }
 
     /**

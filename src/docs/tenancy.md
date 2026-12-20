@@ -2385,7 +2385,7 @@ When Tenancy is enabled and `passkeys.relying_party_id` and
 tenant's verified serving domain and role origin on domain-resolved requests.
 Central and path-tenancy requests fall back to `app.url`. Any explicit config
 value (including an empty `[]` allowlist) or `Passkeys::resolveRelyingPartyIdUsing()`
-/ `resolveAllowedOriginsUsing()` callback always takes precedence.
+/ `allowedOriginsUsing()` callback always takes precedence.
 
 Passkey logins enforce tenant membership alongside any
 `Passkeys::authorizeLoginUsing()` callback. Standalone Passkeys routes

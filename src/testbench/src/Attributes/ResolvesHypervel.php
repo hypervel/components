@@ -18,7 +18,7 @@ final class ResolvesHypervel implements Actionable
      * Construct a new attribute.
      */
     public function __construct(
-        public readonly string $method
+        public readonly Closure|string $method
     ) {
     }
 

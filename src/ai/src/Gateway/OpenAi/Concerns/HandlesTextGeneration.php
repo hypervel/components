@@ -27,11 +27,9 @@ use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
-use function array_any;
 use function count;
 use function end;
 use function in_array;
-use function is_array;
 use function json_decode;
 use function preg_match;
 use function str_ends_with;
@@ -338,14 +336,6 @@ trait HandlesTextGeneration
             return null;
         }
 
-        // A step that drops an incomplete tool call cannot replay raw blocks without risking an orphaned reasoning item.
-        $hasCutOffToolCall = array_any(
-            $responseData['output'] ?? [],
-            fn (mixed $item): bool => is_array($item)
-                && ($item['type'] ?? null) === 'function_call'
-                && ($item['status'] ?? null) === 'incomplete',
-        );
-
         return new StepResponse(
             text: $currentText,
             toolCalls: $toolCalls,
@@ -353,7 +343,7 @@ trait HandlesTextGeneration
             usage: $usage ?? new TextUsage(0, 0),
             meta: new Meta($provider->name(), $responseData['model'] ?? $model),
             continuationToken: $responseId,
-            replayBlocks: $hasCutOffToolCall ? [] : $this->extractReplayBlocks($responseData['output'] ?? []),
+            replayBlocks: $this->extractReplayBlocks($responseData['output'] ?? []),
             providerToolCalls: $this->extractProviderToolCalls($responseData['output'] ?? []),
         );
     }

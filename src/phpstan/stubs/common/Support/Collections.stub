@@ -1,0 +1,47 @@
+<?php
+
+namespace Hypervel\Support;
+
+use Countable;
+use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
+use Hypervel\Contracts\Support\Jsonable;
+use Iterator;
+use IteratorAggregate;
+use JsonSerializable;
+
+/*
+ * Stub docblocks replace the source's, so these class and method docblocks repeat the source verbatim.
+ * LazyCollection::getIterator() is repeated so PHPStan's built-in IteratorAggregate stub does not
+ * shadow its narrower Iterator<TKey, TValue> return type when LazyCollection is known to StubPhpDocProvider.
+ */
+
+/**
+ * Some transformations may return a base collection when an implementation
+ * cannot preserve its concrete item contract.
+ *
+ * @template TKey of array-key
+ *
+ * @template-covariant TValue
+ *
+ * @extends Arrayable<array<TKey, TValue>>
+ * @extends IteratorAggregate<TKey, TValue>
+ */
+interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable, IteratorAggregate, Jsonable, JsonSerializable {}
+
+/**
+ * @template TKey of array-key
+ *
+ * @template-covariant TValue
+ *
+ * @implements Enumerable<TKey, TValue>
+ */
+class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable
+{
+    /**
+     * Get the values iterator.
+     *
+     * @return Iterator<TKey, TValue>
+     */
+    public function getIterator(): Iterator;
+}

@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\UniqueConstraintViolationException;
+use Hypervel\Support\LazyCollection;
 use RuntimeException;
 use SortDirection;
 use UnitEnum;
@@ -731,6 +732,7 @@ class Builder
      * Chunk the results of a query by comparing IDs.
      *
      * @param  callable(collection-of<int, TModel>, int): mixed  $callback
+     * @param  null|model-property<TModel>  $column
      */
     public function chunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool;
 
@@ -738,6 +740,7 @@ class Builder
      * Chunk the results of a query by comparing IDs in descending order.
      *
      * @param  callable(collection-of<int, TModel>, int): mixed  $callback
+     * @param  null|model-property<TModel>  $column
      */
     public function chunkByIdDesc(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool;
 
@@ -745,8 +748,33 @@ class Builder
      * Chunk the results of a query by comparing IDs in a given order.
      *
      * @param  callable(collection-of<int, TModel>, int): mixed  $callback
+     * @param  null|model-property<TModel>  $column
      */
     public function orderedChunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null, SortDirection|bool $descending = false): bool;
+
+    /**
+     * Execute a callback over each item while chunking by ID.
+     *
+     * @param  callable(TModel, int): mixed  $callback
+     * @param  null|model-property<TModel>  $column
+     */
+    public function eachById(callable $callback, int $count = 1000, ?string $column = null, ?string $alias = null): bool;
+
+    /**
+     * Query lazily, by chunking the results of a query by comparing IDs.
+     *
+     * @param  null|model-property<TModel>  $column
+     * @return LazyCollection<int, TModel>
+     */
+    public function lazyById(int $chunkSize = 1000, ?string $column = null, ?string $alias = null);
+
+    /**
+     * Query lazily, by chunking the results of a query by comparing IDs in descending order.
+     *
+     * @param  null|model-property<TModel>  $column
+     * @return LazyCollection<int, TModel>
+     */
+    public function lazyByIdDesc(int $chunkSize = 1000, ?string $column = null, ?string $alias = null);
 
     /**
      * Increment a column's value by a given amount.

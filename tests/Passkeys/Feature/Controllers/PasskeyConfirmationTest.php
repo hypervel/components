@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Passkeys\Feature\Controllers;
 
+use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Passkeys\Actions\VerifyPasskey;
 use Hypervel\Passkeys\Exceptions\InvalidPasskeyException;
 use Hypervel\Passkeys\Support\WebAuthn;
@@ -97,6 +98,62 @@ class PasskeyConfirmationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function testItReturnsValidationErrorsForEmptyAttributes(): void
+    {
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $this->actingAs($user)
+            ->withSession(['passkey.verification_options_web' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('/passkeys/confirm', [
+                'credential' => [
+                    'id' => '',
+                    'rawId' => '',
+                    'type' => '',
+                    'response' => '',
+                ],
+            ])
+            ->assertInvalid([
+                'credential.id',
+                'credential.rawId',
+                'credential.type',
+                'credential.response',
+            ]);
+
+        $this->assertNull(session('auth.password_confirmed_at_web'));
+    }
+
+    public function testItReturnsValidationErrorsForInvalidAttributes(): void
+    {
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $this->actingAs($user)
+            ->withSession(['passkey.verification_options_web' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('/passkeys/confirm', [
+                'credential' => [
+                    'id' => ['test'],
+                    'rawId' => ['test'],
+                    'type' => 'invalid-type',
+                    'response' => 'string',
+                ],
+                'remember' => 'string',
+            ])
+            ->assertInvalid([
+                'credential.id',
+                'credential.rawId',
+                'credential.type',
+                'credential.response',
+                'remember',
+            ]);
+
+        $this->assertNull(session('auth.password_confirmed_at_web'));
+    }
+
     public function testItMarksThePasswordAsConfirmedWhenPasskeyConfirmationSucceeds(): void
     {
         $user = User::create([
@@ -127,6 +184,42 @@ class PasskeyConfirmationTest extends TestCase
             ->assertOk()
             ->assertJsonStructure(['redirect'])
             ->assertJsonMissing(['confirmed']);
+
+        $this->assertNotNull(session('auth.password_confirmed_at_web'));
+    }
+
+    public function testItConfirmsThePasswordWhenUnknownFieldsAreRejected(): void
+    {
+        FormRequest::failOnUnknownFields();
+
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $passkey = $user->passkeys()->create([
+            'name' => 'Test Passkey',
+            'credential_id' => 'test-credential-id',
+            'credential' => [],
+        ]);
+
+        $action = Double::for(VerifyPasskey::class)->strict();
+        $action
+            ->expects('__invoke')
+            ->times(1)
+            ->returns($passkey);
+        $this->instance(VerifyPasskey::class, $action);
+
+        $this->actingAs($user)
+            ->withSession(['passkey.verification_options_web' => WebAuthn::toJson($this->createRequestOptions())])
+            ->postJson('/passkeys/confirm', [
+                'credential' => [
+                    ...$this->createAssertionCredential(),
+                    'authenticatorAttachment' => 'platform',
+                    'clientExtensionResults' => [],
+                ],
+            ])
+            ->assertOk();
 
         $this->assertNotNull(session('auth.password_confirmed_at_web'));
     }

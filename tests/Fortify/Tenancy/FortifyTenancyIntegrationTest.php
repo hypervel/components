@@ -500,7 +500,7 @@ class FortifyTenancyIntegrationTest extends TestCase
         ));
 
         $this->assertSame([], config('passkeys.allowed_origins'));
-        $this->assertFalse(Passkeys::hasRequestAwareAllowedOrigins());
+        $this->assertFalse(Passkeys::hasDynamicAllowedOrigins());
         $this->assertThrows(
             static fn (): array => Passkeys::allowedOrigins(),
             RuntimeException::class,

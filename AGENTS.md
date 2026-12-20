@@ -8,7 +8,7 @@ Read this file in full before starting work. If automatic loading or a file read
 
 ## Background
 
-Hypervel is a standalone Laravel-style Swoole framework. Hypervel 0.4 is greenfield. Compatibility with earlier Hypervel versions, previous 0.4 development revisions, and existing Hypervel applications is irrelevant. Preserve Laravel public API parity by default. Design internals for long-lived Swoole workers, coroutine safety and high performance.
+Hypervel is a standalone Laravel-style Swoole framework. **Hypervel 0.4 is greenfield.** Never design for, propose or document backwards compatibility with previous Hypervel versions, development revisions, applications or persisted state. Preserve Laravel public API parity by default. Design internals for long-lived Swoole workers, coroutine safety and high performance.
 
 Laravel is the main API reference. Hyperf is a historical and architectural reference for some lower-level Swoole/coroutine packages, but Hypervel code should follow current Hypervel patterns rather than copying Hyperf structure mechanically.
 

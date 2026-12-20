@@ -178,6 +178,53 @@ class StreamingTest extends TestCase
         $this->assertSame(15, $streamEnd->usage->outputTokens);
     }
 
+    #[DataProvider('trailingToolCallItems')]
+    public function testStreamingRunsToolCallsThatOtherOutputItemsFollow(array $trailingItem): void
+    {
+        Http::fake([
+            'api.openai.com/*' => Http::sequence([
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->responseCreated(),
+                        $this->outputItemAdded('fc_1', 'call_1', 'FixedNumberGenerator'),
+                        $this->functionCallArgumentsDone('fc_1', '{}'),
+                        $this->responseCompleted(10, 5, output: [
+                            ['type' => 'function_call', 'status' => 'completed', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{}'],
+                            $trailingItem,
+                        ]),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->responseCreated(),
+                        $this->outputTextDelta('The number is 72019'),
+                        $this->outputTextDone('The number is 72019'),
+                        $this->responseCompleted(20, 10),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
+            ]),
+        ]);
+
+        $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        Http::assertSentCount(2);
+    }
+
+    /**
+     * Provide output items that may follow a completed function call.
+     */
+    public static function trailingToolCallItems(): array
+    {
+        return [
+            'reasoning' => [['type' => 'reasoning', 'id' => 'rs_1', 'status' => 'completed', 'summary' => []]],
+            'message' => [['type' => 'message', 'id' => 'msg_1', 'status' => 'completed', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => 'Let me check.']]]],
+        ];
+    }
+
     public function testStreamingEmitsTheToolInputAsItArrivesBeforeTheToolCall(): void
     {
         Http::fake([

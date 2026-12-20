@@ -141,8 +141,8 @@ class PasskeyTest extends TestCase
         Passkeys::resolveRelyingPartyIdUsing(
             static fn (Request $request): string => $request->getHost(),
         );
-        Passkeys::resolveAllowedOriginsUsing(
-            static fn (Request $request): array => ['https://' . $request->getHost()],
+        Passkeys::allowedOriginsUsing(
+            static fn (): array => ['https://' . RequestContext::get()->getHost()],
         );
 
         $this->assertSame('configured.example.test', config('passkeys.relying_party_id'));

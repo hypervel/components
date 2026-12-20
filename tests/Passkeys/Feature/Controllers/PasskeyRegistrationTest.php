@@ -9,6 +9,7 @@ use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Passkeys\Actions\StorePasskey;
 use Hypervel\Passkeys\Exceptions\InvalidPasskeyException;
 use Hypervel\Passkeys\Passkey;
@@ -200,6 +201,95 @@ class PasskeyRegistrationTest extends TestCase
             ->assertJsonValidationErrors(['credential' => 'Invalid credential format.']);
     }
 
+    public function testItReturnsValidationErrorWhenTheAttestationDoesNotAnswerTheRegistrationOptions(): void
+    {
+        config()->set('passkeys.allowed_origins', ['https://localhost']);
+        config()->set('passkeys.relying_party_id', 'localhost');
+
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at_web' => time()])
+            ->getJson('/user/passkeys/options')
+            ->assertOk();
+
+        $this->postJson('/user/passkeys', [
+            'name' => 'My Passkey',
+            'credential' => $this->createRegistrationCredential(),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['credential' => 'Unable to register passkey. Please try again.']);
+
+        $this->assertSame(0, $user->passkeys()->count());
+    }
+
+    public function testItReturnsValidationErrorsForEmptyAttributes(): void
+    {
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $action = Double::for(StorePasskey::class)->strict();
+        $action->expects('__invoke')->never();
+        $this->instance(StorePasskey::class, $action);
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at_web' => time()])
+            ->withSession(['passkey.registration_options_web' => 'serialized-options'])
+            ->postJson('/user/passkeys', [
+                'name' => '',
+                'credential' => [
+                    'id' => '',
+                    'rawId' => '',
+                    'type' => '',
+                    'response' => '',
+                ],
+            ])
+            ->assertInvalid([
+                'name',
+                'credential.id',
+                'credential.rawId',
+                'credential.type',
+                'credential.response',
+            ]);
+    }
+
+    public function testItReturnsValidationErrorsForInvalidAttributes(): void
+    {
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $action = Double::for(StorePasskey::class)->strict();
+        $action->expects('__invoke')->never();
+        $this->instance(StorePasskey::class, $action);
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at_web' => time()])
+            ->withSession(['passkey.registration_options_web' => 'serialized-options'])
+            ->postJson('/user/passkeys', [
+                'name' => ['test'],
+                'credential' => [
+                    'id' => ['test'],
+                    'rawId' => ['test'],
+                    'type' => 'invalid-type',
+                    'response' => 'string',
+                ],
+            ])
+            ->assertInvalid([
+                'name',
+                'credential.id',
+                'credential.rawId',
+                'credential.type',
+                'credential.response',
+            ]);
+    }
+
     public function testItReturnsValidationErrorWhenSessionHasExpired(): void
     {
         $user = User::create([
@@ -244,6 +334,19 @@ class PasskeyRegistrationTest extends TestCase
     {
         $this->deleteJson('/user/passkeys/1')
             ->assertUnauthorized();
+    }
+
+    public function testItReturnsNotFoundWhenTryingToDeleteANonExistingPasskey(): void
+    {
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at_web' => time()])
+            ->deleteJson('/user/passkeys/1')
+            ->assertNotFound();
     }
 
     public function testItDeletesAPasskeyForTheAuthenticatedUser(): void
@@ -472,6 +575,51 @@ class PasskeyRegistrationTest extends TestCase
             ]);
 
         $this->assertNotNull(Passkey::find($passkey->id));
+    }
+
+    public function testItStoresAPasskeyWhenUnknownFieldsAreRejected(): void
+    {
+        FormRequest::failOnUnknownFields();
+
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+        ]);
+
+        $passkey = $user->passkeys()->create([
+            'name' => 'My Passkey',
+            'credential_id' => 'test-credential-id',
+            'credential' => [],
+        ]);
+
+        $action = Double::for(StorePasskey::class)->strict();
+        $action
+            ->expects('__invoke')
+            ->times(1)
+            ->returns($passkey);
+        $this->instance(StorePasskey::class, $action);
+
+        $credential = $this->createRegistrationCredential();
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at_web' => time()])
+            ->withSession(['passkey.registration_options_web' => WebAuthn::toJson($this->createRegistrationOptions($user))])
+            ->postJson('/user/passkeys', [
+                'name' => 'My Passkey',
+                'credential' => [
+                    ...$credential,
+                    'authenticatorAttachment' => 'platform',
+                    'clientExtensionResults' => ['credProps' => ['rk' => true]],
+                    'response' => [
+                        ...$credential['response'],
+                        'transports' => ['hybrid', 'internal'],
+                        'publicKeyAlgorithm' => -7,
+                        'publicKey' => 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE',
+                        'authenticatorData' => 'SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2M',
+                    ],
+                ],
+            ])
+            ->assertSuccessful();
     }
 
     private function createPasskeyForBinding(string $email): Passkey

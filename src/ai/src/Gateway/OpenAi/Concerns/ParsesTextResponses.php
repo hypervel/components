@@ -162,7 +162,22 @@ trait ParsesTextResponses
      */
     protected function extractReplayBlocks(array $output): array
     {
-        return array_values(array_filter($output, 'is_array'));
+        $blocks = [];
+
+        foreach ($output as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            // A step that drops an unfinished tool call cannot replay raw blocks without risking an orphaned reasoning item.
+            if (($item['type'] ?? null) === 'function_call' && ($item['status'] ?? 'completed') !== 'completed') {
+                return [];
+            }
+
+            $blocks[] = $item;
+        }
+
+        return $blocks;
     }
 
     /**
@@ -230,7 +245,24 @@ trait ParsesTextResponses
 
         /** @var array<array-key, mixed> $output */
         $output = $data['output'] ?? [];
-        $lastOutput = last($output);
+        $lastOutput = [];
+
+        foreach ($output as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $itemType = $item['type'] ?? '';
+
+            if ($itemType === 'function_call' && ($item['status'] ?? $data['status'] ?? '') === 'completed') {
+                return FinishReason::ToolCalls;
+            }
+
+            if ($itemType !== 'reasoning') {
+                $lastOutput = $item;
+            }
+        }
+
         $status = $lastOutput['status'] ?? $data['status'] ?? '';
         $type = $lastOutput['type'] ?? '';
 
@@ -238,7 +270,6 @@ trait ParsesTextResponses
             'incomplete' => FinishReason::Length,
             'failed' => FinishReason::Error,
             'completed' => match ($type) {
-                'function_call' => FinishReason::ToolCalls,
                 'message' => FinishReason::Stop,
                 default => str_ends_with((string) $type, '_call') ? FinishReason::ToolCalls : FinishReason::Unknown,
             },
@@ -265,7 +296,7 @@ trait ParsesTextResponses
                 continue;
             }
 
-            if ($type === 'function_call') {
+            if ($type === 'function_call' && ($item['status'] ?? 'completed') === 'completed') {
                 $toolCalls[] = new ToolCall(
                     $item['id'] ?? '',
                     $item['name'] ?? '',
