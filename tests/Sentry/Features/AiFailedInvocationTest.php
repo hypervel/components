@@ -9,6 +9,7 @@ use Hypervel\Ai\Concerns\RemembersConversations;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\ConversationStore;
 use Hypervel\Ai\Contracts\HasTools;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Embeddings;
 use Hypervel\Ai\Events\AgentFailed;
 use Hypervel\Ai\Events\AgentStreamAbandoned;
@@ -16,7 +17,9 @@ use Hypervel\Ai\Events\StreamingAgent;
 use Hypervel\Ai\Gateway\ParentInvocation;
 use Hypervel\Ai\Promptable;
 use Hypervel\Ai\Responses\Data\ToolCall;
+use Hypervel\Ai\Tools\Request;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Integration;
@@ -37,8 +40,11 @@ use function array_filter;
 use function array_reverse;
 use function array_values;
 use function count;
+use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\fakeGroqStreamResponse;
 use function iterator_to_array;
+use function json_decode;
+use function json_encode;
 use function str_repeat;
 
 require_once __DIR__ . '/../../Ai/Fixtures/helpers.php';
@@ -330,6 +336,112 @@ class AiFailedInvocationTest extends TestCase
         }
         $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
         $this->assertNull(AiTracingScope::current()->conversation);
+    }
+
+    public function testProviderFailureKeepsTheCompletedToolStep(): void
+    {
+        $this->assertFailedToolTurn(false, true);
+    }
+
+    public function testStreamFailureKeepsTheCompletedToolStep(): void
+    {
+        $this->assertFailedToolTurn(true, true);
+    }
+
+    public function testProviderFailureRespectsDisabledContentCollection(): void
+    {
+        $this->assertFailedToolTurn(false, false);
+    }
+
+    /**
+     * Assert that a second-step failure retains the completed tool step's usage and messages.
+     */
+    private function assertFailedToolTurn(bool $stream, bool $record): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.data_collection' => ['gen_ai' => ['inputs' => $record, 'outputs' => $record]],
+            'sentry.tracing.http_client_requests' => false,
+        ]);
+        Http::preventStrayRequests();
+
+        $first = [
+            'model' => 'test-model',
+            'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 5],
+            'choices' => [[
+                'finish_reason' => 'tool_calls',
+                ($stream ? 'delta' : 'message') => [
+                    'role' => 'assistant',
+                    'tool_calls' => [[
+                        'index' => 0,
+                        'id' => 'call_1',
+                        'type' => 'function',
+                        'function' => ['name' => 'OrderStatus', 'arguments' => '{}'],
+                    ]],
+                ],
+            ]],
+        ];
+        Http::fakeSequence()
+            ->push($stream ? 'data: ' . json_encode($first) . "\n\ndata: [DONE]\n\n" : $first)
+            ->push(['error' => ['code' => 400, 'message' => 'Invalid request']], 400);
+
+        $transaction = $this->startTransaction();
+        $tool = new class implements Tool {
+            public function name(): string
+            {
+                return 'OrderStatus';
+            }
+
+            public function description(): string
+            {
+                return 'Look up the current order.';
+            }
+
+            public function schema(JsonSchema $schema): array
+            {
+                return [];
+            }
+
+            public function handle(Request $request): string
+            {
+                return 'shipped';
+            }
+        };
+        $agent = agent('', [], [$tool]);
+        $prompt = 'Where is order 1029?';
+
+        try {
+            if ($stream) {
+                iterator_to_array($agent->stream($prompt, [], 'fixture', 'test-model'));
+            } else {
+                $agent->prompt($prompt, [], 'fixture', 'test-model');
+            }
+            $this->fail('Expected the second request to fail.');
+        } catch (RequestException $exception) {
+            $this->assertSame(400, $exception->response->status());
+        }
+
+        $chats = $this->spans($transaction, 'gen_ai.chat');
+        $this->assertCount(2, $chats);
+        $this->assertSame(20, $chats[0]->getData()['gen_ai.usage.input_tokens'] ?? null);
+        $this->assertSame(5, $chats[0]->getData()['gen_ai.usage.output_tokens'] ?? null);
+
+        if (! $record) {
+            foreach ($chats as $chat) {
+                $this->assertArrayNotHasKey('gen_ai.input.messages', $chat->getData());
+                $this->assertArrayNotHasKey('gen_ai.output.messages', $chat->getData());
+            }
+
+            return;
+        }
+
+        $this->assertStringContainsString($prompt, $chats[0]->getData()['gen_ai.input.messages'] ?? '');
+        $this->assertStringContainsString('OrderStatus', $chats[0]->getData()['gen_ai.output.messages'] ?? '');
+
+        $nextInput = json_decode($chats[1]->getData()['gen_ai.input.messages'] ?? '[]', true);
+        $assistantIndex = count($nextInput) - 2;
+        $this->assertSame('assistant', $nextInput[$assistantIndex]['role'] ?? null);
+        $this->assertSame('OrderStatus', $nextInput[$assistantIndex]['parts'][0]['name'] ?? null);
+        $this->assertSame('shipped', $nextInput[$assistantIndex + 1]['parts'][0]['content'] ?? null);
     }
 
     /**
