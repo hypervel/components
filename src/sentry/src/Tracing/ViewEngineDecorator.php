@@ -8,6 +8,8 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\View\Engine;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
+use Sentry\Tracing\SpanStatus;
+use Throwable;
 
 use function basename;
 
@@ -46,6 +48,13 @@ final class ViewEngineDecorator implements Engine
 
         try {
             return $this->engine->get($path, $data);
+        } catch (Throwable $exception) {
+            // Keep a status that was set explicitly while the view was rendering
+            if ($span->getStatus() === null) {
+                $span->setStatus(SpanStatus::internalError());
+            }
+
+            throw $exception;
         } finally {
             $span->finish();
 
