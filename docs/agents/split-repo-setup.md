@@ -1,14 +1,15 @@
 # GitHub split repositories
 
-Use this guide when asked to provision, configure, or audit Hypervel splits. Run commands from `hypervel/components` with GitHub admin access. For an audit, use only the read commands. Keep development, CI, and publishing in `components`.
+Use this guide when asked to provision, configure, or audit Hypervel splits. Run commands from `hypervel/components` with GitHub admin access. For an audit, perform the read-only checks and report differences. Keep development, CI, and publishing in `components`.
 
 ## Identify the destinations
 
-Match [bin/split.sh](../../bin/split.sh). Each immediate directory under `src/` or `skeletons/` publishes to `hypervel/<directory-name>`. Include forks. Check new packages on their source branch before merge.
+Match [bin/split.sh](../../bin/split.sh). Each immediate directory under `src/` or `skeletons/` publishes to `hypervel/<directory-name>`. Include forks. Use the default branch of `hypervel/components` even when working on a feature branch.
 
 ```bash
-git fetch origin 0.4
-git ls-tree -d --name-only origin/0.4 src/ skeletons/
+branch=$(gh api repos/hypervel/components --jq .default_branch)
+git fetch origin "$branch"
+git ls-tree -d --name-only "origin/$branch" src/ skeletons/
 gh api --paginate 'orgs/hypervel/repos?type=public&per_page=100' \
   --jq '.[] | [.name,.description,.archived,.default_branch] | @tsv'
 ```
@@ -17,10 +18,11 @@ For an organization-wide pass, also check unarchived read-only splits outside th
 
 ## Prepare each repository
 
-Set `name` to the directory name. Substitute `framework metapackage`, `Hypervel application skeleton`, or `React starter kit` for `$name component` where applicable. Check organization access before treating a 404 as a missing repo.
+Set `package_path` to the directory from the listing or the pending PR. Substitute `framework metapackage`, `Hypervel application skeleton`, or `React starter kit` for `$name component` where applicable. Check organization access before treating a 404 as a missing repo.
 
 ```bash
-name=example
+package_path=src/example
+name=${package_path##*/}
 repo="hypervel/$name"
 description="[READ ONLY] Subtree split of the $name component (see hypervel/components)"
 ```
@@ -39,7 +41,7 @@ The first split supplies the files and branch. Apply the settings below even on 
 
 ## Configure and verify
 
-Read the settings before and after. Apply only missing changes. Space bulk writes at least a second apart. Allow for stale security flags and cached public pages before reporting differences.
+Read the settings before and after. Apply only missing changes. Skip the Actions update on repos with live CI. Space bulk writes at least a second apart. Allow for stale security flags and cached public pages before reporting differences.
 
 ```bash
 gh api -X PATCH "repos/$repo" -f description="$description" \
@@ -80,12 +82,38 @@ curl -fsSL --compressed "https://github.com/$repo/commit/$sha" | grep -oE '"comm
 - **Commit comments** — In Settings → General → Commits, clear **Allow comments on individual commits**. This UI setting is independent of PRs and can override the organization default. Look for `commitCommentsEnabled: false`. A missing field or signed-out `canComment: false` proves nothing.
 - **Sponsorships** — Enable on every repo. Inherit [the organization's funding file](https://github.com/hypervel/.github/blob/main/.github/FUNDING.yml). Funding links can resolve when the button is hidden. Check the flag and the public Sponsor button after the first push.
 - **Publishing** — Verify immutable releases are enabled and enforced by the owner. Keep Git LFS objects out of archives. Leave branch and tag rules unchanged. The publisher force-pushes branches and tags split commits directly. Release immutability only protects tags attached to immutable GitHub Releases.
-- **Automation** — Keep Pages, Actions, CodeQL default setup, automatic Copilot reviews, and Dependabot version and security update PRs off. If enabled, disable security updates with `gh api -X DELETE "repos/$repo/automated-security-fixes"`. Keep the dependency graph, Dependabot alerts, secret scanning, and push protection on.
+- **Automation** — Keep Pages, CodeQL default setup, automatic Copilot reviews, and Dependabot version and security update PRs off. If enabled, disable security updates with `gh api -X DELETE "repos/$repo/automated-security-fixes"`. Keep the dependency graph, Dependabot alerts, secret scanning, and push protection on.
 - **Reporting** — Keep private vulnerability reporting off on splits. Inherit `SECURITY.md` from `hypervel/.github` directing reports to [the framework's private reporting channel](https://github.com/hypervel/components#security-vulnerabilities). Flag a missing policy once for the organization. Never add files to a split.
 - **About** — Show the description, sponsor, license, and releases/tags. Hide unused packages, deployments, and environments where available. Verify UI-only options in GitHub and distinguish unchecked settings from confirmed values.
 
 ## Publish and check delivery
 
-1. Before merge, run `bash bin/split.sh "$name" --check` at a commit containing the package. A missing destination blocks the full split. This checks read access only. Running without `--check` publishes the current branch.
-2. On a push to `0.4`, [the split workflow](../../.github/workflows/split.yml) publishes to `0.4`. Verify `git ls-remote --symref "git@github.com:$repo.git" HEAD refs/heads/0.4`. If the published branch exists but isn't the default, run `gh api -X PATCH "repos/$repo" -f default_branch=0.4 --jq .default_branch`. Preserve other branches. Empty repositories cannot change defaults.
-3. For splits with `composer.json`, check `https://packagist.org/packages/<vendor>/<package>.json` for the correct repository. The HTML page can redirect missing packages to search. Verify the auto-update notice on the package page and an active `packagist.org` hook for `push` and `repository_advisory`. Use [Packagist's GitHub integration](https://packagist.org/about#how-to-update-packages) for submission and hook setup when authorized. Never copy hook credentials or remove unrelated integrations.
+Publish only directories in `src/` or `skeletons/`. The [split workflow](../../.github/workflows/split.yml) publishes to the same branch name in each destination. Confirm its push triggers include `$branch`. Use Actions for publishing. Running `bin/split.sh` locally without `--check` force-pushes the checked-out branch.
+
+- **Package already on `$branch`** — To populate an empty destination, run `gh workflow run split.yml --repo hypervel/components --ref "$branch" -f repo="$name"` as a publishing maintainer. This publishes only that package.
+- **Package awaiting merge** — Before merge, run `bash bin/split.sh "$name" --check` on the branch containing the package. This checks read access only. A missing destination blocks the full split. The merge into `$branch` triggers the split automatically.
+
+Wait for the corresponding run to succeed. Run these checks for each package on `$branch` you're setting up or auditing.
+
+```bash
+git fetch origin "$branch"
+git rev-parse "origin/$branch:$package_path"
+gh api "repos/$repo/commits/$branch" --jq .commit.tree.sha
+git ls-remote --symref "git@github.com:$repo.git" HEAD "refs/heads/$branch"
+```
+
+The two tree hashes must match and `HEAD` must point to `refs/heads/$branch`. If that branch exists but isn't the default, report the mismatch during an audit or fix it during setup with `gh api -X PATCH "repos/$repo" -f default_branch="$branch" --jq .default_branch`. Repeat the `ls-remote` check after changing the default. Preserve other branches.
+
+## Register the package on Packagist
+
+For splits with a root `composer.json`, proceed only after verifying the published files and default branch.
+
+1. **Check registration** — Use the package name from `composer.json` to query `https://packagist.org/packages/{vendor}/{package}.json`. If registered, verify the repository URL. The HTML page can redirect missing packages to search.
+2. **Authenticate** — For writes, use the owner's Packagist username and main API token (usually stored in `~/.packagist_api_token`). If either is unavailable, ask the owner for the username or token file location. Use the `Authorization: Bearer {username}:{token}` header. Never expose the token in output, command arguments, URLs, or logs.
+3. **Register and import** — For missing packages, call both endpoints in order with `Content-Type: application/json` and the body `{"repository":"https://github.com/hypervel/{name}"}`.
+   - `POST https://packagist.org/api/create-package`
+   - `POST https://packagist.org/api/update-package`
+4. **Verify publication** — Allow time for the import. Check Composer's metadata at `https://repo.packagist.org/p2/{vendor}/{package}~dev.json`. For the development version of `$branch`, verify `source.url` points to the split repo and `source.reference` matches its branch commit. Confirm the package page reports automatic updates and GitHub has an active `packagist.org` webhook for `push` and `repository_advisory`. Use [Packagist's GitHub integration](https://packagist.org/about#how-to-update-packages) if automatic setup failed. Never copy webhook credentials or remove unrelated integrations.
+5. **Check maintainers** — Compare the Packagist maintainer lists of three established Hypervel packages whose split repositories are not archived. If the lists differ, check more packages and report the inconsistencies. List the maintainers missing from the new package and ask the owner which to add. Never add or remove maintainers without explicit approval. For each approved addition, use `PUT https://packagist.org/api/packages/{vendor}/{package}/maintainers/{username}` and verify the resulting maintainer list.
+
+See the [Packagist API documentation](https://packagist.org/apidoc) for authentication and endpoint details.
