@@ -493,7 +493,7 @@ Use these paths for service-specific test directories under `tests/Integration/{
 | `Database/{MySql\|MariaDb\|Postgres\|Sqlite}/` | The matching database |
 | `Redis/` | Redis, Valkey, and Redis Cluster |
 
-Put a test class shared by multiple databases directly in `Database/`. Use `#[RequiresDatabase(...)]` on the class or individual methods when only some drivers apply. Use a driver directory for a class specific to one database.
+Put a concrete test class shared by multiple databases directly in `Database/`. CI runs it against every supported database. Use `#[RequiresDatabase(...)]` on the class or individual methods when only some drivers apply. Handle minor driver differences, such as file-backed SQLite setup or driver-specific assertions, inline or in a shared helper instead of splitting shared tests across per-driver subclasses. Use a driver directory for a class specific to one database.
 
 ### Base classes
 
@@ -643,9 +643,11 @@ public static function flushState(): void
 
 ### Per-package base test cases
 
-Do **not** create per-package abstract test case classes (e.g., `EngineTestCase`, `CoroutineTestCase`) just for coroutine support — it's already on the base class.
+When most test classes in a package share setup such as `getPackageProviders()`, `defineEnvironment()`, container mocks or fixtures, put it in an abstract `TestCase` in the package's test namespace. Extract nontrivial shared helpers when doing so makes the tests easier to understand and maintain. Keep test-specific setup and behavior visible in the tests that need it.
 
-A per-package base class is only justified when there is shared setUp logic — e.g., shared container mock setup, shared helpers, or shared test fixtures that multiple test classes in the package need.
+Use descriptive names for specialized bases or bases shared across packages where the name clarifies their purpose, such as `DatabaseTestCase` or `RedisCacheTestCase`.
+
+Do not create a package-specific base solely for coroutine support. The framework base classes already provide it.
 
 ### Test doubles
 
