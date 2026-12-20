@@ -71,8 +71,12 @@ class DeniedPermissionTest extends TestCase
     {
         $permissionClass = $this->app->make(PermissionContract::class);
         $webPermission = $permissionClass::findByName('edit-articles', 'web');
+        $webNewsPermission = $permissionClass::findByName('edit-news', 'web');
         $apiPermission = $permissionClass::create(['name' => 'edit-articles', 'guard_name' => 'api']);
+        $apiRole = $this->app->make(RoleContract::class)::create(['name' => 'api-editor', 'guard_name' => 'api']);
+        $apiRole->givePermissionTo($apiPermission);
 
+        $this->testUser->assignRole($apiRole);
         $this->testUser->givePermissionTo($webPermission);
         $this->testUser->denyPermissionTo($apiPermission);
 
@@ -80,6 +84,26 @@ class DeniedPermissionTest extends TestCase
         $this->assertFalse($this->testUser->hasPermissionTo('edit-articles', 'api'));
         $this->assertFalse($this->testUser->hasPermissionTo($apiPermission));
         $this->assertTrue($this->testUser->hasPermissionTo($webPermission));
+
+        $this->testUser->revokePermissionTo(['edit-articles']);
+
+        $this->assertFalse($this->testUser->hasPermissionTo('edit-articles'));
+        $this->assertFalse($this->testUser->hasPermissionTo($webPermission));
+        $this->assertFalse($this->testUser->hasPermissionTo('edit-articles', 'api'));
+        $this->assertTrue($this->testUser->hasDeniedPermission($apiPermission));
+
+        $this->testUser->givePermissionTo([$webPermission, $webNewsPermission]);
+        $this->testUser->revokePermissionTo([$webNewsPermission, 'edit-articles']);
+
+        $this->assertFalse($this->testUser->hasPermissionTo($webPermission));
+        $this->assertFalse($this->testUser->hasPermissionTo($webNewsPermission));
+        $this->assertFalse($this->testUser->hasPermissionTo('edit-articles', 'api'));
+        $this->assertTrue($this->testUser->hasDeniedPermission($apiPermission));
+
+        $this->testUser->revokePermissionTo([$apiPermission]);
+
+        $this->assertFalse($this->testUser->hasDeniedPermission($apiPermission));
+        $this->assertTrue($this->testUser->hasPermissionTo('edit-articles', 'api'));
     }
 
     public function testRoleDeniedPermissionOverridesDirectPermission(): void

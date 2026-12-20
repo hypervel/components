@@ -27,6 +27,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use stdClass;
 use TypeError;
 
 class HasRolesCustomPivot extends MorphPivot
@@ -948,6 +949,66 @@ class HasRolesTest extends TestCase
         $this->assertTrue($this->testUser->hasAnyRole('testRole', 'role does not exist'));
     }
 
+    #[DataProvider('permissionModelsProvider')]
+    public function testItCanDetermineThatAUserHasOneOfTheRolesInASupportCollection(bool $customModels): void
+    {
+        if ($customModels) {
+            $this->setUpCustomModels();
+        }
+
+        $writer = app(Role::class)->create(['name' => TestRolePermissionsEnum::Writer->value]);
+        $collections = [
+            collect(['role does not exist', 'testRole']),
+            collect([$this->testAdminRole->getKey(), $this->testUserRole->getKey()]),
+            collect([TestRolePermissionsEnum::Writer]),
+            collect([$this->testUserRole->fresh()]),
+            collect(['missing' => 'role does not exist', 'assigned' => $this->testUserRole->fresh()]),
+        ];
+
+        foreach ($collections as $roles) {
+            $this->assertFalse($this->testUser->hasRole($roles));
+        }
+
+        $this->testUser->assignRole($this->testUserRole, $writer);
+
+        foreach ($collections as $roles) {
+            $this->assertTrue($this->testUser->hasRole($roles));
+            $this->assertTrue($this->testUser->hasRole($roles, 'web'));
+            $this->assertFalse($this->testUser->hasRole($roles, 'admin'));
+            $this->assertTrue($this->testUser->hasAnyRole($roles));
+        }
+
+        $this->assertFalse($this->testUser->hasRole(collect()));
+        $this->assertFalse($this->testUser->hasAnyRole(collect()));
+        $this->assertFalse($this->testUser->hasRole(collect(['role does not exist'])));
+        $this->assertFalse($this->testUser->hasRole(collect([$this->testAdminRole])));
+    }
+
+    public function testItDistinguishesSameNamedRolesOnDifferentGuardsInCollections(): void
+    {
+        $webRole = app(Role::class)->create(['name' => TestRolePermissionsEnum::Writer->value, 'guard_name' => 'web']);
+        $apiRole = app(Role::class)->create(['name' => TestRolePermissionsEnum::Writer->value, 'guard_name' => 'api']);
+
+        $this->testUser->assignRole($apiRole);
+
+        $collections = [
+            collect([$apiRole->name]),
+            collect([TestRolePermissionsEnum::Writer]),
+            collect([$apiRole->getKey()]),
+            collect([$apiRole->fresh()]),
+            $apiRole->newCollection([$apiRole->fresh()]),
+        ];
+
+        foreach ($collections as $roles) {
+            $this->assertTrue($this->testUser->hasRole($roles));
+            $this->assertTrue($this->testUser->hasRole($roles, 'api'));
+            $this->assertFalse($this->testUser->hasRole($roles, 'web'));
+        }
+
+        $this->assertFalse($this->testUser->hasRole(collect([$webRole])));
+        $this->assertFalse($this->testUser->hasRole($webRole->newCollection([$webRole])));
+    }
+
     public function testItCanDetermineThatAUserHasAllOfTheGivenRoles(): void
     {
         $roleModel = app(Role::class);
@@ -1008,6 +1069,33 @@ class HasRolesTest extends TestCase
         $this->assertTrue($this->testUser->hasExactRoles(['testRole', 'second role', 'third role']));
         $this->assertTrue($this->testUser->hasExactRoles(['testRole', 'second role', 'third role'], 'web'));
         $this->assertFalse($this->testUser->hasExactRoles(['testRole', 'second role', 'third role'], 'fakeGuard'));
+    }
+
+    #[DataProvider('exactRolesGuardProvider')]
+    public function testItOnlyCountsRolesOfTheGivenGuardWhenCheckingExactRoles(array|string $roles, ?string $guard, bool $expected): void
+    {
+        app(Role::class)->create(['name' => 'apiRole', 'guard_name' => 'api']);
+
+        $this->testUser->assignRole('testRole');
+        $this->testUser->assignRole(app(Role::class)->findByName('apiRole', 'api'));
+
+        $this->assertSame($expected, $this->testUser->hasExactRoles($roles, $guard));
+    }
+
+    /**
+     * Provide role and guard combinations for exact-role checks.
+     */
+    public static function exactRolesGuardProvider(): array
+    {
+        return [
+            'web role on web guard' => ['testRole', 'web', true],
+            'api role on api guard' => ['apiRole', 'api', true],
+            'both roles without guard' => [['testRole', 'apiRole'], null, true],
+            'one role without guard' => ['testRole', null, false],
+            'both roles on web guard' => [['testRole', 'apiRole'], 'web', false],
+            'api role on web guard' => ['apiRole', 'web', false],
+            'web role on unknown guard' => ['testRole', 'fakeGuard', false],
+        ];
     }
 
     public function testItCanDetermineThatAUserDoesNotHaveARoleFromAnotherGuard(): void
@@ -1087,6 +1175,30 @@ class HasRolesTest extends TestCase
         $this->expectException(TypeError::class);
 
         $this->testUser->hasRole(new class {});
+    }
+
+    public function testItChecksSupportCollectionItemsLikeArrayItemsAndStopsAtTheFirstMatchingRole(): void
+    {
+        $this->testUser->assignRole($this->testUserRole);
+
+        foreach ([[null], [false], [1.5], [new stdClass]] as $roles) {
+            try {
+                $this->testUser->hasRole(collect($roles));
+                $this->fail('Expected TypeError for unsupported collection item in hasRole().');
+            } catch (TypeError) {
+            }
+
+            try {
+                $this->testUser->hasAnyRole(collect($roles));
+                $this->fail('Expected TypeError for unsupported collection item in hasAnyRole().');
+            } catch (TypeError) {
+            }
+        }
+
+        $this->assertTrue($this->testUser->hasRole(collect(['testRole', null])));
+
+        $this->expectException(TypeError::class);
+        $this->testUser->hasRole(collect([null, 'testRole']));
     }
 
     public function testItCanRetrieveRoleNames(): void

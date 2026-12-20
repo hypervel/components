@@ -754,8 +754,6 @@ trait HasRoles
      */
     public function hasRole(array|Collection|int|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
-        $roleCollection = $this->getCachedRoles();
-
         if (is_string($roles) && str_contains($roles, '|')) {
             $roles = $this->convertPipeToArray($roles);
         }
@@ -770,8 +768,14 @@ trait HasRoles
             return false;
         }
 
+        if ($roles instanceof Collection && ! $roles instanceof EloquentCollection) {
+            return $this->hasRole($roles->all(), $guard);
+        }
+
+        $roleCollection = $this->getCachedRoles();
         $hasGuard = $guard !== null && $guard !== '';
-        if ($roles instanceof Collection) {
+
+        if ($roles instanceof EloquentCollection) {
             $this->ensureRoleCollectionMatchesPartition($roles);
 
             return $roles->intersect(
@@ -881,6 +885,10 @@ trait HasRoles
     {
         $roleCollection = $this->getCachedRoles();
 
+        if ($guard !== null && $guard !== '') {
+            $roleCollection = $roleCollection->whereStrict('guard_name', $guard);
+        }
+
         if (is_string($roles) && str_contains($roles, '|')) {
             $roles = $this->convertPipeToArray($roles);
         }
@@ -917,10 +925,6 @@ trait HasRoles
         }
 
         foreach ($roleCollection as $role) {
-            if ($guard !== null && $guard !== '' && $role->guard_name !== $guard) {
-                return false;
-            }
-
             if ($keys !== []) {
                 $key = $this->requireModelKey($role);
                 if (isset($keys[$key])) {
