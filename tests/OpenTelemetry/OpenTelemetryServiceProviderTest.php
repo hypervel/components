@@ -10,7 +10,6 @@ use Hypervel\Console\Events\ArtisanStarting;
 use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Contracts\Console\Application as ConsoleApplicationContract;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Log\LogManager;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
@@ -23,7 +22,6 @@ use Hypervel\ServerProcess\Events\AfterProcessHandle;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Monolog\Level;
@@ -42,11 +40,6 @@ use function dirname;
 class OpenTelemetryServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [OpenTelemetryServiceProvider::class];
-    }
 
     public function testProviderRegistersTheManagerFacadeAndStandardInterfaces(): void
     {

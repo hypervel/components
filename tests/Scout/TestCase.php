@@ -9,9 +9,6 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Testbench\TestCase as BaseTestCase;
 
-/**
- * Base test case for Scout feature tests.
- */
 abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;

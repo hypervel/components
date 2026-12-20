@@ -8,12 +8,9 @@ use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\ArtisanStarting;
 use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Core\Events\AfterWorkerStart;
-use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
 use Hypervel\ServerProcess\Events\AfterProcessHandle;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
-use Hypervel\Testbench\TestCase;
 
 use function getenv;
 use function putenv;
@@ -39,11 +36,6 @@ class ServerOpenTelemetryServiceProviderTest extends TestCase
                 ? putenv('APP_RUNNING_IN_CONSOLE')
                 : putenv("APP_RUNNING_IN_CONSOLE={$this->originalRunningInConsole}");
         }
-    }
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [OpenTelemetryServiceProvider::class];
     }
 
     public function testServerModeRegistersNoStandaloneCliLifecycle(): void
