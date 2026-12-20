@@ -7,17 +7,21 @@ namespace Hypervel\Foundation\Testing;
 use Closure;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabaseTransactions;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use LogicException;
+use Throwable;
 
 use function property_exists;
 
 trait RefreshDatabase
 {
     use CanConfigureMigrationCommands;
+    use InteractsWithDatabaseTransactions;
     use InteractsWithParallelDatabase;
 
     /**
@@ -170,11 +174,8 @@ trait RefreshDatabase
 
         // For coroutine tests, transaction handling happens in setUpRefreshDatabaseInCoroutine()
         if (! $this->runsTestsInCoroutine()) {
-            $this->beginDatabaseTransactionWork();
-
-            $this->beforeApplicationDestroyed(function () {
-                $this->rollbackDatabaseTransactionWork();
-            });
+            $this->startTestTransaction();
+            $this->beforeApplicationDestroyed($this->rollbackActiveDatabaseTransaction(...));
         }
     }
 
@@ -269,7 +270,7 @@ trait RefreshDatabase
      */
     protected function setUpRefreshDatabaseInCoroutine(): void
     {
-        $this->beginDatabaseTransactionWork();
+        $this->startTestTransaction();
         $this->finishDatabaseRefresh();
     }
 
@@ -278,13 +279,21 @@ trait RefreshDatabase
      */
     private function finishDatabaseRefresh(): void
     {
-        $this->afterRefreshingDatabase();
+        try {
+            $this->afterRefreshingDatabase();
 
-        $seeder = $this->seedAfterRefresh;
-        $this->seedAfterRefresh = null;
+            if ($this->seedAfterRefresh !== null) {
+                ($this->seedAfterRefresh)($this);
+                $this->seedAfterRefresh = null;
+            }
+        } catch (Throwable $error) {
+            try {
+                $this->rollbackActiveDatabaseTransaction();
+            } catch (Throwable $cleanup) {
+                $error = Coroutine::preferCancellation($error, $cleanup);
+            }
 
-        if ($seeder !== null) {
-            $seeder($this);
+            throw $error;
         }
     }
 
@@ -295,24 +304,7 @@ trait RefreshDatabase
      */
     protected function tearDownRefreshDatabaseInCoroutine(): void
     {
-        $this->rollbackDatabaseTransactionWork();
-    }
-
-    /**
-     * Start transactions on all connections.
-     */
-    protected function beginDatabaseTransactionWork(): void
-    {
-        $database = $this->app->make('db');
-        $connections = $this->connectionsToTransact();
-
-        // Create a testing-aware transaction manager that properly handles afterCommit callbacks
-        $this->app->instance(
-            'db.transactions',
-            $transactionsManager = new DatabaseTransactionsManager($connections)
-        );
-
-        $transactionsManager->beginTransactions($database);
+        $this->rollbackActiveDatabaseTransaction();
     }
 
     /**
@@ -320,37 +312,7 @@ trait RefreshDatabase
      */
     protected function rollbackDatabaseTransactionWork(): void
     {
-        $database = $this->app->make('db');
-
-        foreach ($this->connectionsToTransact() as $name) {
-            $connection = $database->connection($name);
-            $dispatcher = $connection->getEventDispatcher();
-
-            $connection->unsetEventDispatcher();
-
-            try {
-                if (! $connection->inTransaction()) {
-                    RefreshDatabaseState::$migrated = false;
-                }
-
-                $connection->forgetRecordModificationState();
-                $connection->rollBack(0);
-            } finally {
-                if ($dispatcher !== null) {
-                    $connection->setEventDispatcher($dispatcher);
-                }
-            }
-        }
-    }
-
-    /**
-     * The database connections that should have transactions.
-     */
-    protected function connectionsToTransact(): array
-    {
-        return property_exists($this, 'connectionsToTransact')
-            ? $this->connectionsToTransact
-            : [null];
+        $this->rollbackTestTransactions(checkForImplicitCommit: true);
     }
 
     /**
