@@ -80,7 +80,7 @@ class DataParameterTest extends TestCase
 
         $propertyWithDefault = $parameter('propertyWithDefault');
 
-        // Defaults are read from reflection when needed, so the metadata keeps none (README).
+        // Defaults are read from reflection when needed, so the metadata keeps none (DIFFERENCES.md).
         $this->assertSame('propertyWithDefault', $propertyWithDefault->name);
         $this->assertTrue($propertyWithDefault->isPromoted);
         $this->assertTrue($propertyWithDefault->hasDefaultValue);

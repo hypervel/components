@@ -180,7 +180,7 @@ use Hypervel\Contracts\Support\Arrayable;
 
 Some packages also define package-local contracts, such as `Hypervel\Permission\Contracts\Role` or `Hypervel\Scout\Contracts\SearchableInterface`. When porting a package, prefer the contract namespace used by the Hypervel package you are integrating with.
 
-Hypervel contracts require some methods and parent interfaces that Laravel's contracts omit, so code type-hinted against a contract can use its full public API without casting to concrete classes. Custom implementations must provide them; extending the framework's standard implementation supplies them. See the `Differences From Laravel` section of [hypervel/contracts](https://github.com/hypervel/contracts/blob/{{version}}/README.md#differences-from-laravel) and the owning package's `README.md` for contract-specific additions.
+Hypervel contracts require some methods and parent interfaces that Laravel's contracts omit, so code type-hinted against a contract can use its full public API without casting to concrete classes. Custom implementations must provide them; extending the framework's standard implementation supplies them. See [hypervel/contracts](https://github.com/hypervel/contracts/blob/{{version}}/DIFFERENCES.md) and the owning package's `DIFFERENCES.md` for contract-specific additions.
 
 <a name="missing-equivalents"></a>
 ### Missing Equivalents
@@ -695,12 +695,12 @@ Import Laravel data into Hypervel's schema using its migrations, rather than add
 
 Restart the server and other long-running processes after changing file or environment signing keys. See [signing-key rotation](/docs/{{version}}/passport#rotating-signing-keys).
 
-Custom guards, controllers, middleware and cookie-factory subclasses must match Hypervel's constructor and protected method signatures. In particular, guards read `RequestContext` instead of accepting `setRequest()`, `CreateFreshApiToken` passes its guard explicitly, and server-building methods live on `ServerFactory`. Consult the package's [API differences](https://github.com/hypervel/passport#differences-from-laravel) and [Passport documentation](/docs/{{version}}/passport) when porting extensions.
+Custom guards, controllers, middleware and cookie-factory subclasses must match Hypervel's constructor and protected method signatures. In particular, guards read `RequestContext` instead of accepting `setRequest()`, `CreateFreshApiToken` passes its guard explicitly, and server-building methods live on `ServerFactory`. Consult the package's [API differences](https://github.com/hypervel/passport/blob/{{version}}/DIFFERENCES.md) and [Passport documentation](/docs/{{version}}/passport) when porting extensions.
 
 <a name="pennant"></a>
 ### Pennant
 
-Replace `laravel/pennant` with `hypervel/pennant` and the `Laravel\Pennant` namespace with `Hypervel\Pennant`. Use Hypervel's Pennant migration, or convert an existing table's `name` and `scope` columns to match it: on MySQL and MariaDB, it uses binary columns so names and scopes that differ only by case, accents, or trailing spaces are stored separately. Checking a feature for an Eloquent model without a key throws an exception, so pass a saved model or an explicit scope. Changing `pennant.stores` configuration at runtime has no effect on stores that have already been resolved; see [configuration](/docs/{{version}}/pennant#configuration). Subclasses of Pennant's drivers, decorator, or manager must match Hypervel's constructors and protected methods; see the package's [API differences](https://github.com/hypervel/pennant#differences-from-laravel).
+Replace `laravel/pennant` with `hypervel/pennant` and the `Laravel\Pennant` namespace with `Hypervel\Pennant`. Use Hypervel's Pennant migration, or convert an existing table's `name` and `scope` columns to match it: on MySQL and MariaDB, it uses binary columns so names and scopes that differ only by case, accents, or trailing spaces are stored separately. Checking a feature for an Eloquent model without a key throws an exception, so pass a saved model or an explicit scope. Changing `pennant.stores` configuration at runtime has no effect on stores that have already been resolved; see [configuration](/docs/{{version}}/pennant#configuration). Subclasses of Pennant's drivers, decorator, or manager must match Hypervel's constructors and protected methods; see the package's [API differences](https://github.com/hypervel/pennant/blob/{{version}}/DIFFERENCES.md).
 
 <a name="permission"></a>
 ### Permission
@@ -976,7 +976,7 @@ Hypervel stores job batches in a relational database. Laravel's DynamoDB batch r
 
 To process compatible jobs dispatched by Laravel, enable the [Laravel bridge](/docs/{{version}}/laravel-bridge). Keep each batch and its jobs in one framework.
 
-Use Hypervel's batching migrations and copy the shipped `queue.batching` settings into custom queue configurations. Laravel's `job_batches` table lacks the driver and accounting columns Hypervel needs. Code that reads the `failed_job_ids` column directly must use `$batch->failedJobIds` instead. Adapt custom repositories to the [Bus contract differences](https://github.com/hypervel/bus#differences-from-laravel).
+Use Hypervel's batching migrations and copy the shipped `queue.batching` settings into custom queue configurations. Laravel's `job_batches` table lacks the driver and accounting columns Hypervel needs. Code that reads the `failed_job_ids` column directly must use `$batch->failedJobIds` instead. Adapt custom repositories to the [Bus contract differences](https://github.com/hypervel/bus/blob/{{version}}/DIFFERENCES.md).
 
 Hypervel's queue migration generators look for a separate `create_{table}_table` migration for each configured table. If you port a bundled Laravel jobs migration, check which tables it creates before generating additional migrations.
 

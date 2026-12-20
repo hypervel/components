@@ -1,12 +1,9 @@
-Image for Hypervel
-===
+# Hypervel Image
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/image)
+Image manipulation, transformation, and driver management for Hypervel.
 
-Documentation: https://hypervel.org/docs/images
+- Documentation: https://hypervel.org/docs/images
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Image
 
-## Differences From Laravel
-
-Custom image drivers and transformation handlers must be registered during worker boot. Registrations affect every subsequent request handled by that worker.
-
-Ported from: https://github.com/laravel/framework
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

@@ -1,8 +1,8 @@
-Hashing for Hypervel
-===
+# Hypervel Hashing
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/hashing)
+Bcrypt and Argon2 password hashing drivers for Hypervel.
 
-Documentation: https://hypervel.org/docs/hashing
+- Documentation: https://hypervel.org/docs/hashing
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Hashing
 
-Ported from: https://github.com/laravel/framework/tree/master/src/Illuminate/Hashing
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

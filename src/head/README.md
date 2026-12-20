@@ -1,12 +1,9 @@
-Head for Hypervel
-===
+# Hypervel Head
 
-Documentation: https://hypervel.org/docs/head
+HTML document head, meta tags, Open Graph, and structured data management for Hypervel.
 
-## Differences From Laravel
+- Documentation: https://hypervel.org/docs/head
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/head
 
-Head configuration is shared for the worker lifetime. Register defaults and error pages during boot; use the runtime resolvers for request-specific values. See [runtime defaults](https://hypervel.org/docs/head#runtime-defaults).
-
-Livewire integration is not provided. Use Blade or Inertia for page rendering.
-
-Ported from: https://github.com/laravel/head
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

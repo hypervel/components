@@ -1,22 +1,9 @@
-Broadcasting for Hypervel
-===
+# Hypervel Broadcasting
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/broadcasting)
+Real-time event broadcasting over WebSockets and pub/sub channels for Hypervel.
 
-Documentation: https://hypervel.org/docs/broadcasting
+- Documentation: https://hypervel.org/docs/broadcasting
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Broadcasting
 
-## Differences From Laravel
-
-The outgoing channel formatter and incoming channel authorizer are also worker-wide and should be configured during worker boot.
-
-`Broadcaster::retrieveUser()` takes an optional third `$options` argument holding the matched channel's options. Custom broadcasters that override it must add the parameter.
-
-Custom drivers may opt into Hypervel's connection pooling through the broadcast manager.
-
-The default Pusher/Reverb client rejects Guzzle's `max_host_connections` and `max_total_connections` options because enforcing them across coroutines requires an unsafe shared multi-handler. Bound broadcast concurrency or use rate limiting instead.
-
-Mercure uses a standalone HTTP hub. FrankenPHP's in-process `mercure_publish()` integration is not available under Swoole. Set [`topic_prefix`](https://hypervel.org/docs/broadcasting#mercure) if your hub requires a prefix other than `https://hypervel.alt/echo/`.
-
-The broadcast service provider does not implement Laravel's `DeferrableProvider` marker because Hypervel has no deferred service provider mechanism.
-
-Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Broadcasting
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

@@ -1029,7 +1029,7 @@ class ValidationTest extends TestCase
             ])
             ->assertRules(['collection' => ['nullable', 'array']], payload: [])
             ->assertRules(['collection' => ['nullable', 'array']], payload: ['collection' => null])
-            // A nullable collection may be omitted, so it has no present rule (README).
+            // A nullable collection may be omitted, so it has no present rule (DIFFERENCES.md).
             ->assertRules([
                 'collection' => ['nullable', 'array'],
                 'collection.0.string' => ['required', 'string'],
@@ -3610,7 +3610,7 @@ class ValidationTest extends TestCase
             public ?string $bio = null;
         };
 
-        // Unlike Spatie, omitted defaulted properties still compile declared attributes, including active scenario presence rules (README).
+        // Unlike Spatie, omitted defaulted properties still compile declared attributes, including active scenario presence rules (DIFFERENCES.md).
         DataValidationAsserter::for($dataClass)
             ->assertRules([
                 'password' => ['sometimes', 'string'],

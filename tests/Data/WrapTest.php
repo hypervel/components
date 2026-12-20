@@ -210,7 +210,7 @@ class WrapTest extends TestCase
             return SimpleData::from(request()->input('string'))->wrap('data');
         });
 
-        // Responses use 200 for every method; Spatie returns 201 for every POST (README).
+        // Responses use 200 for every method; Spatie returns 201 for every POST (DIFFERENCES.md).
         $this->performRequest('Hello World')
             ->assertOk()
             ->assertJson(['data' => ['string' => 'Hello World']]);

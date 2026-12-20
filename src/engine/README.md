@@ -1,7 +1,8 @@
-Engine for Hypervel
-===
+# Hypervel Engine
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/engine)
+Swoole-powered coroutine engine primitives for sockets, channels, signals, and barriers in Hypervel.
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).
 
 ## Architecture
 

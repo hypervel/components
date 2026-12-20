@@ -1,4 +1,7 @@
-HTTP Server for Hypervel
-===
+# Hypervel HTTP Server
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/http-server)
+Bridges Swoole HTTP requests and responses to Hypervel's HTTP kernel.
+
+- Documentation: https://hypervel.org/docs/server
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

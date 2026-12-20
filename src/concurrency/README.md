@@ -1,12 +1,9 @@
-Concurrency for Hypervel
-===
+# Hypervel Concurrency
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/concurrency)
+Concurrent task execution facade and drivers for Hypervel.
 
-Documentation: https://hypervel.org/docs/concurrency
+- Documentation: https://hypervel.org/docs/concurrency
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Concurrency
 
-## Differences From Laravel
-
-Hypervel uses its Swoole coroutine driver by default; the process and sync drivers remain available explicitly. Laravel's fork driver is omitted because coroutine concurrency is Hypervel's native lightweight execution model.
-
-Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Concurrency
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

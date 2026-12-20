@@ -1054,7 +1054,7 @@ class CreationTest extends TestCase
             public array|string $collection;
         };
 
-        // Unlike Spatie, Hypervel surfaces construction failures in union properties instead of falling back (README).
+        // Unlike Spatie, Hypervel surfaces construction failures in union properties instead of falling back (DIFFERENCES.md).
         $factory = $dataClass::factory();
 
         try {

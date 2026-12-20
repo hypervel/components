@@ -58,7 +58,7 @@ class RequestTest extends TestCase
             return new SimpleData(request()->input('string'));
         });
 
-        // Responses use 200 for every method; Spatie returns 201 for every POST (README).
+        // Responses use 200 for every method; Spatie returns 201 for every POST (DIFFERENCES.md).
         $this->postJson('/example-route', [
             'string' => 'Hello',
         ])
@@ -69,7 +69,7 @@ class RequestTest extends TestCase
     public function testIsPossibleToOverwriteTheStatusResponseCode(): void
     {
         Route::post('/example-route', function (): SimpleData {
-            // withResponse() replaces Spatie's calculateResponseStatus() override (README).
+            // withResponse() replaces Spatie's calculateResponseStatus() override (DIFFERENCES.md).
             return new class(request()->input('string')) extends SimpleData {
                 /**
                  * Customize the outgoing response status.

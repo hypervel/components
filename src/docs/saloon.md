@@ -2941,7 +2941,7 @@ Hypervel Saloon keeps the connector, request, middleware, authentication, respon
 
 </div>
 
-The [package README](https://github.com/hypervel/components/blob/0.4/src/saloon/README.md) documents API differences and their Hypervel equivalents.
+The package's [DIFFERENCES.md](https://github.com/hypervel/components/blob/0.4/src/saloon/DIFFERENCES.md) documents API differences and their Hypervel equivalents.
 
 <a name="credits"></a>
 ## Credits

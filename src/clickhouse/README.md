@@ -1,11 +1,10 @@
-Hypervel ClickHouse
-===
+# Hypervel ClickHouse
 
-Documentation: https://hypervel.org/docs/clickhouse
+ClickHouse database integration for Hypervel.
 
-## Differences From Laravel
-
-- [Array predicate operands](https://hypervel.org/docs/clickhouse#array-predicates) remain complete ClickHouse values instead of being reduced to their first member. `whereIn()` retains Laravel's scalar-list API.
-- Database operations that ClickHouse cannot honor, such as transactions and row locks, are unsupported rather than approximated.
+- Documentation: https://hypervel.org/docs/clickhouse
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for license notices covering code derived from `laravel-clickhouse`.
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

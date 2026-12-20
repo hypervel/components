@@ -1,12 +1,9 @@
-YAML for Hypervel
-===
+# Hypervel YAML
 
-Documentation: https://hypervel.org/docs/yaml
+YAML parsing, document editing, and serialization for PHP.
 
-## Differences From eemeli/yaml
+- Documentation: https://hypervel.org/docs/yaml
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/eemeli/yaml
 
-Node ranges use byte offsets in normalized UTF-8. Use `Document::positionAt()` when you need a line and column, including a UTF-16 column for editors. Integers outside PHP’s native range are returned as `BigInteger` values.
-
-See [the upstream mapping](UPSTREAM.md) for the source revision and [the ISC license](licenses/eemeli-yaml.txt) for derived code.
-
-Ported from: https://github.com/eemeli/yaml
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).
