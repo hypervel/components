@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Integration\NestedSet\Database;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\NestedSet\ScopedNodeUuidTest as BaseScopedNodeUuidTest;
 
-#[RequiresDatabase(['mariadb', 'pgsql'])]
+#[RequiresDatabase(['mysql' => '>=8.0', 'mariadb', 'pgsql'])]
 class ScopedNodeUuidTest extends BaseScopedNodeUuidTest
 {
 }

@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Integration\NestedSet\Database;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\NestedSet\NodeTest as BaseNodeTest;
 
-#[RequiresDatabase(['mariadb', 'pgsql'])]
+#[RequiresDatabase(['mysql' => '>=8.0', 'mariadb', 'pgsql'])]
 class NodeTest extends BaseNodeTest
 {
 }

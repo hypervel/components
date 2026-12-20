@@ -12,10 +12,12 @@ use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 
 use function Hypervel\Coroutine\parallel;
 use function microtime;
 
+#[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class ConnectionLockTimeoutTest extends DatabaseTestCase
 {
     private const string CONNECTION_NAME = 'lock_timeout_test';
@@ -43,10 +45,6 @@ class ConnectionLockTimeoutTest extends DatabaseTestCase
 
     public function testLockTimeoutIsAppliedWhenPooledConnectionsAreCreatedAndReconnected(): void
     {
-        if ($this->driver === 'sqlite') {
-            $this->markTestSkipped('SQLite uses its existing busy_timeout connection option.');
-        }
-
         $pool = new DatabasePool($this->app, self::CONNECTION_NAME);
 
         /** @var PooledConnection $pooledConnection */
@@ -80,10 +78,6 @@ class ConnectionLockTimeoutTest extends DatabaseTestCase
 
     public function testLockTimeoutErrorsAreClassifiedAndRetried(): void
     {
-        if ($this->driver === 'sqlite') {
-            $this->markTestSkipped('SQLite uses its existing busy_timeout connection option.');
-        }
-
         $holderPool = new DatabasePool($this->app, self::CONNECTION_NAME);
         $contenderPool = new DatabasePool($this->app, self::CONNECTION_NAME);
 

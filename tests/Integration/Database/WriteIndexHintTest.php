@@ -12,12 +12,12 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_map;
 use function count;
 use function Hypervel\Coroutine\parallel;
-use function in_array;
 use function range;
 
 class WriteIndexHintTest extends DatabaseTestCase
@@ -104,12 +104,11 @@ class WriteIndexHintTest extends DatabaseTestCase
         $this->assertSame([28 => 1], DB::table('hinted_posts')->whereIn('id', [27, 28])->pluck('votes', 'id')->all());
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb', 'sqlite'])]
     #[TestWith(['update'])]
     #[TestWith(['delete'])]
     public function testAWriteForcingAnIndexThatDoesNotExistFails(string $operation): void
     {
-        $this->skipIfDriver('pgsql');
-
         try {
             $query = DB::table('hinted_posts')->forceIndex('hinted_posts_missing_index')->where('id', 1);
             $operation === 'update' ? $query->update(['votes' => 1]) : $query->delete();
@@ -123,14 +122,11 @@ class WriteIndexHintTest extends DatabaseTestCase
         $this->assertSame(30, DB::table('hinted_posts')->count());
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb'])]
     #[TestWith(['update'])]
     #[TestWith(['delete'])]
     public function testAWriteForcingThePrimaryKeyLocksOnlyTheRowsItNames(string $operation): void
     {
-        if (! in_array($this->driver, ['mysql', 'mariadb'], true)) {
-            $this->markTestSkipped('InnoDB locks the rows a statement reads; other databases are not affected.');
-        }
-
         if ($operation === 'delete') {
             DB::table('hinted_posts')->where('id', 1)->update(['votes' => 1]);
         }

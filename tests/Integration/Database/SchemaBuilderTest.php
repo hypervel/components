@@ -262,12 +262,9 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->assertSame('0', $columns->firstWhere('name', 'column_to_change')['default']);
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
     public function testCompoundPrimaryWithAutoIncrement(): void
     {
-        if ($this->driver === 'sqlite') {
-            $this->markTestSkipped('Compound primary key with an auto increment column is not supported on SQLite.');
-        }
-
         Schema::create('test', function (Blueprint $table) {
             $table->id();
             $table->uuid();
@@ -296,12 +293,9 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->assertTrue(Schema::hasIndex('test', ['id'], 'primary'));
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb', 'sqlite'])]
     public function testModifyingColumnToAutoIncrementColumn(): void
     {
-        if ($this->driver === 'pgsql') {
-            $this->markTestSkipped('Changing a column to auto increment is not supported on PostgreSQL.');
-        }
-
         Schema::create('test', function (Blueprint $table) {
             $table->unsignedBigInteger('id');
         });
@@ -317,12 +311,9 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->assertTrue(Schema::hasIndex('test', ['id'], 'primary'));
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
     public function testAddingAutoIncrementColumn(): void
     {
-        if ($this->driver === 'sqlite') {
-            $this->markTestSkipped('Adding a primary column is not supported on SQLite.');
-        }
-
         Schema::create('test', function (Blueprint $table) {
             $table->string('name');
         });
@@ -649,13 +640,9 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->assertFalse(Schema::hasIndex('foo', ['baz', 'bar'], 'primary'));
     }
 
-    #[RequiresDatabase(['mysql', 'pgsql', 'sqlite'])]
+    #[RequiresDatabase(['mysql' => '>=8.0.13', 'pgsql', 'sqlite'])]
     public function testExpressionIndexesDoNotExposePartialColumnLists(): void
     {
-        $connection = DB::connection();
-        if ($connection->getDriverName() === 'mysql' && version_compare($connection->getServerVersion(), '8.0.13', '<')) {
-            $this->markTestSkipped('Functional indexes require MySQL 8.0.13 or later.');
-        }
         Schema::create('index_facts', function (Blueprint $table): void {
             $table->integer('account_id');
             $table->string('name');
@@ -1028,12 +1015,9 @@ class SchemaBuilderTest extends DatabaseTestCase
         ));
     }
 
+    #[RequiresDatabase(['mysql', 'mariadb', 'sqlite', 'pgsql' => '>=18'])]
     public function testGettingGeneratedColumns(): void
     {
-        if ($this->driver === 'pgsql' && version_compare($this->getConnection()->getServerVersion(), '18', '<')) {
-            $this->markTestSkipped('Test requires a PostgreSQL connection >= 18');
-        }
-
         Schema::create('test', function (Blueprint $table) {
             $table->integer('price');
 
