@@ -181,7 +181,7 @@ class TenantQueueLocksTest extends TestCase
         $this->assertSame(2, DB::table('jobs')->count());
 
         $payload = json_decode((string) DB::table('jobs')->orderBy('id')->value('payload'), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('tenant-array', JobContext::hidden($payload, 'laravel_unique_job_cache_store'));
+        $this->assertSame('tenant-array', JobContext::hidden($payload, 'hypervel:queue:unique:cache-store'));
 
         $this->workDatabaseQueue();
         $this->workDatabaseQueue();

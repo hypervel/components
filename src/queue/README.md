@@ -7,6 +7,8 @@ Documentation: https://hypervel.org/docs/queues
 
 ## Differences From Laravel
 
+- Hypervel uses its own job handler, context keys, worker signals, and lock prefixes. Enable the [Laravel bridge](https://hypervel.org/docs/laravel-bridge) to process compatible Laravel jobs.
+- Queue migration generators check each configured table's migration filename separately. See [porting queues](https://hypervel.org/docs/porting-from-laravel#queues).
 - Finished batches and their results are pruned automatically. Set `queue.batching.pruning.hours` to the retention period your application needs.
 - Daemon jobs own their database routing, log context and scoped-container state. Laravel's `Worker::$flushStickyConnections` setting and the worker constructor's `$resetScope` callback are omitted; a worker-wide reset could affect concurrent jobs. `JobAttempted::$memoryUsage` reports PHP's peak allocated memory across jobs in the worker. See [porting queues](https://hypervel.org/docs/porting-from-laravel#queues).
 - Laravel's DynamoDB failed-job provider is not provided. Use database or file storage for failed jobs. `FailedJobProviderInterface::flush()` accepts an optional `?string $queue = null` parameter so custom providers can filter by queue.

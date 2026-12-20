@@ -252,8 +252,7 @@ class DebounceLock
             ? Queue::resolveJobLockScope($job, $connection)
             : null;
 
-        // IMPORTANT: Uses Laravel's prefix for cross-framework queue interoperability.
-        return 'laravel_debounced_job:'
+        return Queue::protocol()->debounceLockPrefix
             . ($scope !== null ? $scope . ':' : '')
             . $jobName . ':' . $debounceId;
     }

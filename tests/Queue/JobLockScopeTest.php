@@ -21,23 +21,23 @@ class JobLockScopeTest extends TestCase
         $global = (new WithoutOverlapping('orders'))->globally();
 
         $this->assertSame(
-            'laravel_unique_job:' . JobLockScopeTestJob::class . ':u-1',
+            'hypervel:queue:unique:' . JobLockScopeTestJob::class . ':u-1',
             UniqueLock::getKey($job),
         );
         $this->assertSame(
-            'laravel_debounced_job:' . JobLockScopeTestJob::class . ':d-1',
+            'hypervel:queue:debounce:' . JobLockScopeTestJob::class . ':d-1',
             DebounceLock::getKey($job),
         );
         $this->assertSame(
-            'laravel-queue-overlap:' . JobLockScopeTestJob::class . ':orders',
+            'hypervel:queue:overlap:' . JobLockScopeTestJob::class . ':orders',
             $middleware->getLockKey($job),
         );
         $this->assertSame(
-            'laravel-queue-overlap:orders',
+            'hypervel:queue:overlap:orders',
             $shared->getLockKey($job),
         );
         $this->assertSame(
-            'laravel-queue-overlap:' . JobLockScopeTestJob::class . ':orders',
+            'hypervel:queue:overlap:' . JobLockScopeTestJob::class . ':orders',
             $global->getLockKey($job),
         );
 
@@ -46,31 +46,31 @@ class JobLockScopeTest extends TestCase
             : 'tenant-uuid-1');
 
         $this->assertSame(
-            'laravel_unique_job:tenant-uuid-1:' . JobLockScopeTestJob::class . ':u-1',
+            'hypervel:queue:unique:tenant-uuid-1:' . JobLockScopeTestJob::class . ':u-1',
             UniqueLock::getKey($job),
         );
         $this->assertSame(
-            'laravel_unique_job:' . JobLockScopeTestJob::class . ':u-1',
+            'hypervel:queue:unique:' . JobLockScopeTestJob::class . ':u-1',
             UniqueLock::getKeyForConnection($job, 'central'),
         );
         $this->assertSame(
-            'laravel_debounced_job:tenant-uuid-1:' . JobLockScopeTestJob::class . ':d-1',
+            'hypervel:queue:debounce:tenant-uuid-1:' . JobLockScopeTestJob::class . ':d-1',
             DebounceLock::getKey($job),
         );
         $this->assertSame(
-            'laravel_debounced_job:' . JobLockScopeTestJob::class . ':d-1',
+            'hypervel:queue:debounce:' . JobLockScopeTestJob::class . ':d-1',
             DebounceLock::getKeyForConnection($job, 'central'),
         );
         $this->assertSame(
-            'laravel-queue-overlap:tenant-uuid-1:' . JobLockScopeTestJob::class . ':orders',
+            'hypervel:queue:overlap:tenant-uuid-1:' . JobLockScopeTestJob::class . ':orders',
             $middleware->getLockKey($job),
         );
         $this->assertSame(
-            'laravel-queue-overlap:tenant-uuid-1:orders',
+            'hypervel:queue:overlap:tenant-uuid-1:orders',
             $shared->getLockKey($job),
         );
         $this->assertSame(
-            'laravel-queue-overlap:' . JobLockScopeTestJob::class . ':orders',
+            'hypervel:queue:overlap:' . JobLockScopeTestJob::class . ':orders',
             $global->getLockKey($job),
         );
 

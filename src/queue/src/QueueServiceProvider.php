@@ -9,7 +9,6 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Contracts\Database\ModelIdentifier;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Queue\Concerns\RegistersQueueConnectors;
 use Hypervel\Queue\Console\BatchesTableCommand;
@@ -44,8 +43,6 @@ use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 use Laravel\SerializableClosure\SerializableClosure;
 
-use function class_alias;
-use function class_exists;
 use function get_debug_type;
 use function is_string;
 
@@ -95,8 +92,6 @@ class QueueServiceProvider extends ServiceProvider
             TableCommand::class,
             WorkCommand::class,
         ]);
-
-        $this->registerLaravelInteropAliases();
     }
 
     /**
@@ -164,26 +159,6 @@ class QueueServiceProvider extends ServiceProvider
     {
         // The handler retains per-job command state, so concurrent jobs need fresh instances.
         $this->app->bind(CallQueuedHandler::class);
-        $this->app->bind('Illuminate\Queue\CallQueuedHandler', CallQueuedHandler::class);
-    }
-
-    /**
-     * Register class aliases for cross-framework queue interoperability.
-     *
-     * These aliases allow Hypervel workers to process jobs dispatched by Laravel
-     * and vice versa. The payload's "job" field references Illuminate\Queue\CallQueuedHandler,
-     * and serialized models use Illuminate\Contracts\Database\ModelIdentifier. Without these
-     * aliases, Hypervel cannot resolve those classes from Laravel-dispatched job payloads.
-     */
-    protected function registerLaravelInteropAliases(): void
-    {
-        if (! class_exists('Illuminate\Queue\CallQueuedHandler', autoload: false)) {
-            class_alias(CallQueuedHandler::class, 'Illuminate\Queue\CallQueuedHandler');
-        }
-
-        if (! class_exists('Illuminate\Contracts\Database\ModelIdentifier', autoload: false)) {
-            class_alias(ModelIdentifier::class, 'Illuminate\Contracts\Database\ModelIdentifier');
-        }
     }
 
     /**

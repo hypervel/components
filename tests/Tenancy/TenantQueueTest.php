@@ -633,7 +633,7 @@ class TenantQueueTest extends TestCase
         );
         $this->assertSame(
             serialize($target->id),
-            $failedPayload['illuminate:log:context']['data'][
+            $failedPayload['hypervel:log:context']['data'][
                 TenancyManager::LOG_CONTEXT_KEY
             ],
         );
@@ -651,7 +651,7 @@ class TenantQueueTest extends TestCase
         );
         $this->assertSame(
             serialize($target->id),
-            $retriedPayload['illuminate:log:context']['data'][
+            $retriedPayload['hypervel:log:context']['data'][
                 TenancyManager::LOG_CONTEXT_KEY
             ],
         );
@@ -812,15 +812,15 @@ class TenantQueueTest extends TestCase
     public function testPayloadFilterRemovesOnlyTenantContext(): void
     {
         Context::add('trace_id', 'trace');
-        Context::addHidden('laravel_unique_job_key', 'unique');
+        Context::addHidden('hypervel:queue:unique:key', 'unique');
         $payload = [
             'data' => ['command' => new CentralTenantCapturingJob],
-            'illuminate:log:context' => Context::dehydrate(),
+            'hypervel:log:context' => Context::dehydrate(),
         ];
 
         $filtered = $this->app->make(TenantJobContext::class)
             ->filterPayload('sync', null, $payload);
-        $context = $filtered['illuminate:log:context'];
+        $context = $filtered['hypervel:log:context'];
 
         $this->assertArrayHasKey('trace_id', $context['data']);
         $this->assertArrayNotHasKey(
@@ -828,7 +828,7 @@ class TenantQueueTest extends TestCase
             $context['data'],
         );
         $this->assertArrayHasKey(
-            'laravel_unique_job_key',
+            'hypervel:queue:unique:key',
             $context['hidden'],
         );
     }
@@ -848,7 +848,7 @@ class TenantQueueTest extends TestCase
                     [],
                 ),
             ],
-            'illuminate:log:context' => Context::dehydrate(),
+            'hypervel:log:context' => Context::dehydrate(),
         ];
 
         $filtered = $this->app->make(TenantJobContext::class)
@@ -857,7 +857,7 @@ class TenantQueueTest extends TestCase
         $this->assertSame([], $filtered);
         $this->assertArrayHasKey(
             TenancyManager::LOG_CONTEXT_KEY,
-            $payload['illuminate:log:context']['data'],
+            $payload['hypervel:log:context']['data'],
         );
     }
 

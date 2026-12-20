@@ -558,13 +558,13 @@ class QueueDeferredQueueTest extends TestCase
         $this->assertArrayNotHasKey('__deferred.later.test', $_SERVER);
         $this->assertNotNull($callback);
         $this->assertTrue(
-            $cache->restoreLock($metadata['laravel_unique_job_key'], $metadata['laravel_unique_job_lock_owner'])->isLocked()
+            $cache->restoreLock($metadata['hypervel:queue:unique:key'], $metadata['hypervel:queue:unique:owner'])->isLocked()
         );
 
         $callback(true);
 
         $this->assertFalse(
-            $cache->restoreLock($metadata['laravel_unique_job_key'], $metadata['laravel_unique_job_lock_owner'])->isLocked()
+            $cache->restoreLock($metadata['hypervel:queue:unique:key'], $metadata['hypervel:queue:unique:owner'])->isLocked()
         );
     }
 

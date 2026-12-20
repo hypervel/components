@@ -11,6 +11,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Foundation\Application;
 use Hypervel\Queue\BackgroundQueue;
+use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\DeferredQueue;
 use Hypervel\Queue\Failed\DatabaseFailedJobProvider;
 use Hypervel\Queue\Failed\DatabaseUuidFailedJobProvider;
@@ -27,12 +28,26 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use RuntimeException;
+use stdClass;
 
 class QueueServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;
 
     // REMOVED: DynamoDbFailedJobProviderTest; DynamoDB failed-job storage is unsupported.
+
+    public function testEachResolutionIsolatesTheRunningCommand(): void
+    {
+        $handler = $this->app->make(CallQueuedHandler::class);
+        $runningCommand = new stdClass;
+        $property = new ReflectionProperty(CallQueuedHandler::class, 'runningCommand');
+        $property->setValue($handler, $runningCommand);
+
+        $anotherHandler = $this->app->make(CallQueuedHandler::class);
+        $this->assertNotSame($handler, $anotherHandler);
+        $this->assertSame($runningCommand, $handler->getRunningCommand());
+        $this->assertNull($anotherHandler->getRunningCommand());
+    }
 
     public function testBackgroundAndDeferredConnectionsAreLazyAndReportExceptions(): void
     {

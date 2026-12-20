@@ -76,11 +76,11 @@ class DispatchLockContextTest extends TestCase
         $this->assertNull(DispatchLockContext::peekPayloadMetadata($other));
         $metadata = DispatchLockContext::peekPayloadMetadata($registered);
         $this->assertNotNull($metadata);
-        $this->assertNotSame('', $metadata['laravel_unique_job_lock_owner']);
+        $this->assertNotSame('', $metadata['hypervel:queue:unique:owner']);
         $this->assertSame([
-            'laravel_unique_job_cache_store' => 'unique',
-            'laravel_unique_job_key' => 'laravel_unique_job:' . DispatchLockContextJob::class . ':registered',
-            'laravel_unique_job_lock_owner' => $metadata['laravel_unique_job_lock_owner'],
+            'hypervel:queue:unique:cache-store' => 'unique',
+            'hypervel:queue:unique:key' => 'hypervel:queue:unique:' . DispatchLockContextJob::class . ':registered',
+            'hypervel:queue:unique:owner' => $metadata['hypervel:queue:unique:owner'],
         ], $metadata);
         $this->assertSame($metadata, DispatchLockContext::peekPayloadMetadata($registered));
 
@@ -125,9 +125,9 @@ class DispatchLockContextTest extends TestCase
         $queue->push($job);
 
         $this->assertIsArray($metadata);
-        $this->assertSame($expectedStore, $metadata['laravel_unique_job_cache_store']);
-        $this->assertSame('laravel_unique_job:' . get_class($job) . ':' . $kind, $metadata['laravel_unique_job_key']);
-        $this->assertNotSame('', $metadata['laravel_unique_job_lock_owner']);
+        $this->assertSame($expectedStore, $metadata['hypervel:queue:unique:cache-store']);
+        $this->assertSame('hypervel:queue:unique:' . get_class($job) . ':' . $kind, $metadata['hypervel:queue:unique:key']);
+        $this->assertNotSame('', $metadata['hypervel:queue:unique:owner']);
         $this->assertNull(DispatchLockContext::peekPayloadMetadata($job));
 
         if ($job instanceof DispatchLockContextNullableCacheJob) {
@@ -174,26 +174,26 @@ class DispatchLockContextTest extends TestCase
         $this->assertTrue($lock->acquireForDispatch($first));
         $firstMetadata = DispatchLockContext::peekPayloadMetadata($first);
         $this->assertNotNull($firstMetadata);
-        $this->assertNotSame('', $firstMetadata['laravel_unique_job_lock_owner']);
+        $this->assertNotSame('', $firstMetadata['hypervel:queue:unique:owner']);
 
         UniqueLock::releaseOwned(
             $cache,
             $key,
-            $firstMetadata['laravel_unique_job_lock_owner'],
+            $firstMetadata['hypervel:queue:unique:owner'],
         );
 
         $this->assertTrue($lock->acquireForDispatch($second));
         $secondMetadata = DispatchLockContext::peekPayloadMetadata($second);
         $this->assertNotNull($secondMetadata);
-        $this->assertNotSame('', $secondMetadata['laravel_unique_job_lock_owner']);
+        $this->assertNotSame('', $secondMetadata['hypervel:queue:unique:owner']);
         $this->assertNotSame(
-            $firstMetadata['laravel_unique_job_lock_owner'],
-            $secondMetadata['laravel_unique_job_lock_owner'],
+            $firstMetadata['hypervel:queue:unique:owner'],
+            $secondMetadata['hypervel:queue:unique:owner'],
         );
 
         DispatchLockContext::release($first);
 
-        $secondLock = $cache->restoreLock($key, $secondMetadata['laravel_unique_job_lock_owner']);
+        $secondLock = $cache->restoreLock($key, $secondMetadata['hypervel:queue:unique:owner']);
         $this->assertTrue($secondLock->isOwnedByCurrentProcess());
 
         DispatchLockContext::release($second);
@@ -244,9 +244,9 @@ class DispatchLockContextTest extends TestCase
 
         $this->assertNull($result);
         $this->assertSame([
-            'laravel_unique_job_cache_store' => 'unique',
-            'laravel_unique_job_key' => 'laravel_unique_job:' . DispatchLockContextJob::class . ':after-commit',
-            'laravel_unique_job_lock_owner' => 'owner',
+            'hypervel:queue:unique:cache-store' => 'unique',
+            'hypervel:queue:unique:key' => 'hypervel:queue:unique:' . DispatchLockContextJob::class . ':after-commit',
+            'hypervel:queue:unique:owner' => 'owner',
         ], $metadata);
         $this->assertNull(DispatchLockContext::peekPayloadMetadata($job));
     }

@@ -635,7 +635,7 @@ Custom OAuth authenticators must implement `getScopes(): ?array`. Overrides of e
 
 For Pusher and Reverb, replace Guzzle's `max_host_connections` and `max_total_connections` client options with bounded coroutine concurrency or rate limiting. The default client rejects these options because their shared transport cannot be driven safely by concurrent coroutines. See [Pusher broadcasting](/docs/{{version}}/broadcasting#pusher-manual-installation).
 
-Mercure applications must configure a standalone HTTP hub. Hypervel runs on Swoole and does not use FrankenPHP's in-process `mercure_publish()` integration. See [Mercure broadcasting](/docs/{{version}}/broadcasting#mercure).
+Mercure applications must configure a standalone HTTP hub. Hypervel runs on Swoole and does not use FrankenPHP's in-process `mercure_publish()` integration. Hypervel's topic prefix defaults to `https://hypervel.alt/echo/`. Set `topic_prefix` explicitly if other publishers or hub permissions depend on a particular prefix. See [Mercure broadcasting](/docs/{{version}}/broadcasting#mercure).
 
 <a name="notifications"></a>
 ### Notifications
@@ -974,7 +974,11 @@ Remove assignments to `Worker::$flushStickyConnections`: daemon jobs already hav
 
 Hypervel stores job batches in a relational database. Laravel's DynamoDB batch repository and DynamoDB failed-job provider are not available. Supported failed-job drivers are `database`, `database-uuids`, `file`, and `null`. See the [queue documentation](/docs/{{version}}/queues) for connection and worker configuration.
 
-Use Hypervel's batching migrations and copy the shipped `queue.batching` settings into custom queue configurations. Compatible jobs can share a queue backend, restart signals and lock keys with Laravel, but one framework must maintain a batch's SQL records. Code that reads the `failed_job_ids` column directly must use `$batch->failedJobIds` instead. Adapt custom repositories to the [Bus contract differences](https://github.com/hypervel/bus#differences-from-laravel).
+To process compatible jobs dispatched by Laravel, enable the [Laravel bridge](/docs/{{version}}/laravel-bridge). Keep each batch and its jobs in one framework.
+
+Use Hypervel's batching migrations and copy the shipped `queue.batching` settings into custom queue configurations. Laravel's `job_batches` table lacks the driver and accounting columns Hypervel needs. Code that reads the `failed_job_ids` column directly must use `$batch->failedJobIds` instead. Adapt custom repositories to the [Bus contract differences](https://github.com/hypervel/bus#differences-from-laravel).
+
+Hypervel's queue migration generators look for a separate `create_{table}_table` migration for each configured table. If you port a bundled Laravel jobs migration, check which tables it creates before generating additional migrations.
 
 When dispatching batched jobs to a queue such as Redis or SQS inside a transaction on the batch's database connection, omit `beforeCommit()`. Delivery waits for that transaction to commit, and the commit itself can report a delivery error. See [dispatching batches and database transactions](/docs/{{version}}/queues#dispatching-batches-and-database-transactions).
 

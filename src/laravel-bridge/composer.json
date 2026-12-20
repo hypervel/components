@@ -1,0 +1,51 @@
+{
+    "name": "hypervel/laravel-bridge",
+    "description": "Process Laravel queue jobs with Hypervel workers.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "php",
+        "laravel",
+        "queue",
+        "hypervel"
+    ],
+    "authors": [
+        {
+            "name": "Albert Chen",
+            "email": "albert@hypervel.org"
+        },
+        {
+            "name": "Raj Siva-Rajah",
+            "homepage": "https://github.com/binaryfire"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/hypervel/components/issues",
+        "source": "https://github.com/hypervel/components"
+    },
+    "require": {
+        "php": "^8.5",
+        "hypervel/attributes": "^0.4",
+        "hypervel/contracts": "^0.4",
+        "hypervel/queue": "^0.4",
+        "hypervel/support": "^0.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hypervel\\LaravelBridge\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4-dev"
+        },
+        "hypervel": {
+            "providers": [
+                "Hypervel\\LaravelBridge\\LaravelBridgeServiceProvider"
+            ]
+        }
+    }
+}

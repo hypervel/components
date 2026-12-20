@@ -6,6 +6,7 @@ namespace Hypervel\Queue\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Repository as Cache;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\InteractsWithTime;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -45,7 +46,7 @@ class RestartCommand extends Command
             return self::FAILURE;
         }
 
-        $this->cache->forever(Worker::RESTART_SIGNAL_CACHE_KEY, $this->currentTime());
+        $this->cache->forever(Queue::protocol()->restartSignalKey, $this->currentTime());
 
         $this->components->info('Broadcasting queue restart signal.');
 

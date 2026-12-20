@@ -174,15 +174,15 @@ class JobDispatchingTest extends QueueTestCase
 
         $this->assertSame(
             'worker-array',
-            unserialize($payload['illuminate:log:context']['hidden']['laravel_unique_job_cache_store'])
+            unserialize($payload['hypervel:log:context']['hidden']['hypervel:queue:unique:cache-store'])
         );
         $this->assertSame(
-            'laravel_unique_job:' . UniqueJob::class . ':after-response-metadata',
-            unserialize($payload['illuminate:log:context']['hidden']['laravel_unique_job_key'])
+            'hypervel:queue:unique:' . UniqueJob::class . ':after-response-metadata',
+            unserialize($payload['hypervel:log:context']['hidden']['hypervel:queue:unique:key'])
         );
         $this->assertNotSame(
             '',
-            unserialize($payload['illuminate:log:context']['hidden']['laravel_unique_job_lock_owner'])
+            unserialize($payload['hypervel:log:context']['hidden']['hypervel:queue:unique:owner'])
         );
     }
 
@@ -219,16 +219,16 @@ class JobDispatchingTest extends QueueTestCase
         Job::dispatch('ordinary');
 
         $this->assertArrayNotHasKey(
-            'laravel_unique_job_cache_store',
-            $ordinaryPayload['illuminate:log:context']['hidden']
+            'hypervel:queue:unique:cache-store',
+            $ordinaryPayload['hypervel:log:context']['hidden']
         );
         $this->assertArrayNotHasKey(
-            'laravel_unique_job_key',
-            $ordinaryPayload['illuminate:log:context']['hidden']
+            'hypervel:queue:unique:key',
+            $ordinaryPayload['hypervel:log:context']['hidden']
         );
         $this->assertSame(
             'value',
-            unserialize($ordinaryPayload['illuminate:log:context']['hidden']['persistent'])
+            unserialize($ordinaryPayload['hypervel:log:context']['hidden']['persistent'])
         );
     }
 
@@ -239,9 +239,9 @@ class JobDispatchingTest extends QueueTestCase
 
         $hidden = [
             'persistent' => 'value',
-            'laravel_unique_job_cache_store' => 'database',
-            'laravel_unique_job_key' => 'laravel_unique_job:parent:',
-            'laravel_unique_job_lock_owner' => 'parent-owner',
+            'hypervel:queue:unique:cache-store' => 'database',
+            'hypervel:queue:unique:key' => 'hypervel:queue:unique:parent:',
+            'hypervel:queue:unique:owner' => 'parent-owner',
         ];
         $context = ContextRepository::getInstance()->add('request_id', 'request')->addHidden($hidden);
         $ordinaryPayload = null;
@@ -266,8 +266,8 @@ class JobDispatchingTest extends QueueTestCase
         }
 
         $this->assertSame($failure, $caught);
-        $this->assertSame(['persistent' => serialize('value')], $ordinaryPayload['illuminate:log:context']['hidden']);
-        $this->assertSame(['request_id' => serialize('request')], $ordinaryPayload['illuminate:log:context']['data']);
+        $this->assertSame(['persistent' => serialize('value')], $ordinaryPayload['hypervel:log:context']['hidden']);
+        $this->assertSame(['request_id' => serialize('request')], $ordinaryPayload['hypervel:log:context']['data']);
         $this->assertSame($hidden, $context->allHidden());
         $this->assertSame(['request_id' => 'request'], $context->all());
     }
@@ -425,7 +425,7 @@ class JobDispatchingTest extends QueueTestCase
      */
     private function getJobLock(string $job, mixed $value = null): bool
     {
-        return $this->app->get(Repository::class)->lock('laravel_unique_job:' . $job . ':' . $value, 10)->get();
+        return $this->app->get(Repository::class)->lock('hypervel:queue:unique:' . $job . ':' . $value, 10)->get();
     }
 
     private function dispatchAfterResponseInChildCoroutine(callable $callback): void

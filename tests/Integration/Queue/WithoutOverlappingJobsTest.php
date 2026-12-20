@@ -169,22 +169,22 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $job = new OverlappingTestJob;
 
         $this->assertSame(
-            'laravel-queue-overlap:' . OverlappingTestJob::class . ':7',
+            'hypervel:queue:overlap:' . OverlappingTestJob::class . ':7',
             (new WithoutOverlapping(7))->getLockKey($job)
         );
 
         $this->assertSame(
-            'laravel-queue-overlap:7',
+            'hypervel:queue:overlap:7',
             (new WithoutOverlapping(7))->shared()->getLockKey($job)
         );
 
         $this->assertSame(
-            'laravel-queue-overlap:' . OverlappingTestJob::class . ':key',
+            'hypervel:queue:overlap:' . OverlappingTestJob::class . ':key',
             (new WithoutOverlapping('key'))->getLockKey($job)
         );
 
         $this->assertSame(
-            'laravel-queue-overlap:key',
+            'hypervel:queue:overlap:key',
             (new WithoutOverlapping('key'))->shared()->getLockKey($job)
         );
 
@@ -204,12 +204,12 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $job = new OverlappingTestJobWithDisplayName;
 
         $this->assertSame(
-            'laravel-queue-overlap:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':key',
+            'hypervel:queue:overlap:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':key',
             (new WithoutOverlapping('key'))->getLockKey($job)
         );
 
         $this->assertSame(
-            'laravel-queue-overlap:key',
+            'hypervel:queue:overlap:key',
             (new WithoutOverlapping('key'))->shared()->getLockKey($job)
         );
 
