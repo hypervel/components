@@ -337,6 +337,8 @@ class ExportTenantDataTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }

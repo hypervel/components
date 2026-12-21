@@ -43,6 +43,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
             globalReferences: [$this->reference()],
             globalMorphs: [$this->morph()],
@@ -151,6 +153,16 @@ class TenantArchiveManifestTest extends TestCase
         ], $decoded->expectedGroups());
     }
 
+    public function testRejectsAnUnclaimedFileOnTheRootEvenWhenEmpty(): void
+    {
+        $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        $manifest['tables'][0]['file_count'] = 1;
+
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('invalid file totals');
+        TenantArchiveManifest::fromJson(json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
     public function testRejectsANonzeroLargestRowForAnEmptyGroup(): void
     {
         $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
@@ -199,6 +211,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 0,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -228,6 +242,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 2,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -257,6 +273,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
             globalReferences: [[
                 'table' => 'orders',
@@ -326,6 +344,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
             globalReferences: [
                 $this->reference(),
@@ -593,6 +613,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -617,6 +639,8 @@ class TenantArchiveManifestTest extends TestCase
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }

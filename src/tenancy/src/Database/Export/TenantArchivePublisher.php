@@ -28,10 +28,8 @@ use Throwable;
 
 use function array_fill_keys;
 use function array_keys;
-use function in_array;
 use function str_starts_with;
 use function strlen;
-use function strpos;
 use function strrpos;
 use function substr;
 
@@ -512,7 +510,7 @@ class TenantArchivePublisher
     }
 
     /**
-     * Yield package-owned paths from one final-prefix listing.
+     * List only descriptor directories so publication never walks the attached files.
      *
      * @param array<string, true> $expected
      * @return iterable<string>
@@ -525,41 +523,26 @@ class TenantArchivePublisher
     ): iterable {
         $prefix = "{$path->prefix}/";
 
-        foreach (
-            $driver->listContents($path->prefix, true) as $attributes
-        ) {
-            if (
-                ! $attributes->isFile()
-                || ! str_starts_with($attributes->path(), $prefix)
-            ) {
-                continue;
+        foreach (self::PACKAGE_ROOTS as $root) {
+            foreach ($driver->listContents($prefix . $root, true) as $attributes) {
+                if (! $attributes->isFile() || ! str_starts_with($attributes->path(), $prefix)) {
+                    continue;
+                }
+
+                $relative = substr($attributes->path(), strlen($prefix));
+                $lastSeparator = strrpos($relative, '/');
+                $group = $lastSeparator === false ? $relative : substr($relative, 0, $lastSeparator);
+                if (! isset($expected[$group])) {
+                    throw TenantDataOperationException::incompleteArchiveAtPath(
+                        $diskName,
+                        $path->prefix,
+                        $group,
+                        'the final prefix contains an unexpected package-owned group',
+                    );
+                }
+
+                yield $relative;
             }
-
-            $relative = substr($attributes->path(), strlen($prefix));
-            $separator = strpos($relative, '/');
-            $root = $separator === false
-                ? $relative
-                : substr($relative, 0, $separator);
-
-            if (! in_array($root, self::PACKAGE_ROOTS, true)) {
-                continue;
-            }
-
-            $lastSeparator = strrpos($relative, '/');
-            $group = $lastSeparator === false
-                ? $relative
-                : substr($relative, 0, $lastSeparator);
-
-            if (! isset($expected[$group])) {
-                throw TenantDataOperationException::incompleteArchiveAtPath(
-                    $diskName,
-                    $path->prefix,
-                    $group,
-                    'the final prefix contains an unexpected package-owned group',
-                );
-            }
-
-            yield $relative;
         }
     }
 }

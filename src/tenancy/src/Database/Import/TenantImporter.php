@@ -12,6 +12,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Builder;
@@ -21,14 +22,18 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
+use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFiles;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveRecord;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
@@ -46,6 +51,7 @@ use Hypervel\Tenancy\Events\TenantImporting;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
+use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Support\ModelPersistence;
@@ -56,6 +62,7 @@ use Throwable;
 
 use function array_all;
 use function array_column;
+use function array_diff;
 use function array_diff_key;
 use function array_fill;
 use function array_fill_keys;
@@ -80,6 +87,9 @@ use function json_encode;
 use function sort;
 use function strlen;
 
+/**
+ * @phpstan-type PreparedRow array{identity: string, archive: array<string, mixed>, canonical: array<string, mixed>, destination_owned: list<string>, transformer: null|TenantTableTransformer, files?: list<TenantArchiveFile>}
+ */
 class TenantImporter
 {
     /**
@@ -92,6 +102,8 @@ class TenantImporter
         protected TenantArchiveSchemaFingerprint $fingerprint,
         protected TenantArchiveRowCodec $codec,
         protected TenantArchiveObjectReader $reader,
+        protected TenantArchiveFiles $files,
+        protected TenantFilesystemDriver $filesystems,
         protected TenantPurger $purger,
         protected TenancyManager $tenancy,
         protected TenantRepository $repository,
@@ -223,16 +235,16 @@ class TenantImporter
 
         // A delayed job may still refresh its lease after activation or after
         // setup has changed restored data. Its cursor alone cannot authorize a write.
-        $tenant = $this->findTenant($tenantKey);
+        $tenant = $this->findTenant($tenantKey, full: $cursor->stage === TenantImportStage::Insert && $manifest->hasFiles());
         if ($this->hasActivated($tenant, $manifestHash)) {
             return new ImportDeliveryResult(true, $cursor);
         }
 
         $pending = $this->ownsShell($tenant, $manifestHash);
-        if ($pending && ($finalization = $tenant->import_finalization) !== null) {
+        if ($pending && isset($tenant->import_finalization['skipped_rows'])) {
             $cursor = new TenantImportCursor(
                 stage: TenantImportStage::Finalize,
-                skippedRows: $finalization['skipped_rows'],
+                skippedRows: $tenant->import_finalization['skipped_rows'],
             );
         }
 
@@ -256,6 +268,7 @@ class TenantImporter
                 $manifest,
                 $manifestHash,
                 $nodes,
+                $tenant === null,
             ),
             TenantImportStage::Discard => $this->discardDelivery(
                 $tenantKey,
@@ -269,6 +282,7 @@ class TenantImporter
                 $manifest,
                 $nodes,
                 $cursor,
+                $tenant,
             ),
             TenantImportStage::Restore => $this->restoreDelivery(
                 $disk,
@@ -410,6 +424,7 @@ class TenantImporter
         TenantArchiveManifest $manifest,
         string $manifestHash,
         array $nodes,
+        bool $absent,
     ): ImportDeliveryResult {
         $node = $this->rootNode($nodes, $manifest);
         $entry = $manifest->tableOrFail($node->table);
@@ -465,11 +480,20 @@ class TenantImporter
         $databaseRow['imported_manifest_hash'] = $manifestHash;
         $databaseRow['import_finalization'] = null;
 
+        $shell = null;
+        if ($absent) {
+            // Keep archive timestamps dirty so Eloquent preserves them on creation.
+            $shell = $this->tenantModel()->setRawAttributes($databaseRow, false);
+            if ($manifest->hasFiles()) {
+                $shell->import_finalization = ['roots' => $this->filesystems->claimImportRoots($shell)];
+            }
+        }
+
         try {
             $next = $this->connection()->transaction(function () use (
                 $manifest,
                 $manifestHash,
-                $databaseRow,
+                $shell,
             ): TenantImportCursor {
                 $tenant = $this->findTenant(
                     $manifest->tenantKey,
@@ -498,15 +522,10 @@ class TenantImporter
                     );
                 }
 
-                $tenant = $this->tenantModel();
-                // Keep every archive timestamp dirty so Eloquent does not
-                // replace it with the destination's current time.
-                $tenant->setRawAttributes($databaseRow, false);
-                $tenant->withLifecycleMutation(
-                    static function () use ($tenant): void {
-                        ModelPersistence::save($tenant);
-                    },
-                );
+                if ($shell === null) {
+                    throw TenantImportException::staleShellChanged($manifest->tenantKey);
+                }
+                $shell->withLifecycleMutation(static fn () => ModelPersistence::save($shell));
 
                 return new TenantImportCursor(
                     stage: TenantImportStage::Insert,
@@ -575,6 +594,7 @@ class TenantImporter
         TenantArchiveManifest $manifest,
         array $nodes,
         TenantImportCursor $cursor,
+        Tenant $tenant,
     ): ImportDeliveryResult {
         $nodes = $this->exportedNodes($nodes);
         $limits = new TenantArchiveStatementLimits;
@@ -608,18 +628,27 @@ class TenantImporter
                 totalRows: $entry['row_count'],
                 largestRowBytes: $entry['largest_row_bytes'],
                 callback: function (
-                    TenantArchiveObjectHeader $_header,
+                    TenantArchiveObjectHeader $header,
                     mixed $stream,
                     string $objectPath,
-                ) use ($node, $manifest, $limits, &$skippedRows): void {
-                    [$keys, $accessKeys, $skipped] = $this->connection()->transaction(
-                        fn (): array => $this->insertObject(
+                ) use ($node, $manifest, $limits, &$skippedRows, $tenant, $disk, $path): void {
+                    $rows = $node->archivesFiles
+                        ? iterator_to_array($this->reader->records($stream, $objectPath, $header), false)
+                        : $this->rows($stream, $objectPath);
+
+                    if ($header->fileCount > 0) {
+                        [$keys, $accessKeys, $skipped] = $this->insertObject(
                             $node,
                             $manifest->tenantKey,
-                            $this->rows($stream, $objectPath),
+                            $rows,
                             $limits,
-                        ),
-                    );
+                            fn (array $missing) => $this->insertWithFiles($node, $missing, $limits, $tenant, $disk, $path, $manifest->operationUuid),
+                        );
+                    } else {
+                        [$keys, $accessKeys, $skipped] = $this->connection()->transaction(
+                            fn (): array => $this->insertObject($node, $manifest->tenantKey, $rows, $limits),
+                        );
+                    }
 
                     if ($skipped > 0) {
                         $skippedRows[$node->table] = ($skippedRows[$node->table] ?? 0) + $skipped;
@@ -634,9 +663,11 @@ class TenantImporter
                     }
                 },
                 previous: $previous,
+                fileCount: $entry['file_count'],
+                fileBytes: $entry['file_bytes'],
             );
 
-            $budget->consume($previous->rowBytes);
+            $budget->consume($previous->rowBytes + $previous->fileBytes);
             if ($nextObject === $entry['object_count']) {
                 ++$index;
                 $nextObject = 1;
@@ -703,26 +734,23 @@ class TenantImporter
                 totalRows: $entry['row_count'],
                 largestRowBytes: $entry['largest_row_bytes'],
                 callback: function (
-                    TenantArchiveObjectHeader $_header,
+                    TenantArchiveObjectHeader $header,
                     mixed $stream,
                     string $objectPath,
                 ) use ($node, $manifest): void {
-                    $this->connection()->transaction(
-                        function () use (
-                            $node,
-                            $manifest,
-                            $stream,
-                            $objectPath,
-                        ): void {
-                            $this->restoreObject(
-                                $node,
-                                $manifest->tenantKey,
-                                $this->rows($stream, $objectPath),
-                            );
-                        },
-                    );
+                    if ($node->archivesFiles) {
+                        $rows = [];
+                        foreach ($this->reader->records($stream, $objectPath, $header) as $record) {
+                            $rows[] = $record->row;
+                        }
+                    } else {
+                        $rows = $this->rows($stream, $objectPath);
+                    }
+                    $this->connection()->transaction(fn () => $this->restoreObject($node, $manifest->tenantKey, $rows));
                 },
                 previous: $previous,
+                fileCount: $entry['file_count'],
+                fileBytes: $entry['file_bytes'],
             );
 
             $budget->consume($previous->rowBytes);
@@ -769,8 +797,8 @@ class TenantImporter
             $tenant = $connection->transaction(function () use ($tenantKey, $manifestHash, $cursor): ?Tenant {
                 $tenant = $this->lockPendingShell($tenantKey, $manifestHash);
                 // Once setup starts, replaying the archive could overwrite destination settings.
-                if ($tenant !== null && $tenant->import_finalization === null) {
-                    $tenant->import_finalization = ['skipped_rows' => $cursor->skippedRows];
+                if ($tenant !== null && ! isset($tenant->import_finalization['skipped_rows'])) {
+                    $tenant->import_finalization = [...($tenant->import_finalization ?? []), 'skipped_rows' => $cursor->skippedRows];
                     $this->saveImportState($tenant);
                 }
 
@@ -1099,7 +1127,8 @@ class TenantImporter
     /**
      * Insert missing rows and verify rows already committed by a prior delivery.
      *
-     * @param list<array<string, mixed>> $archiveRows
+     * @param list<array<string, mixed>|TenantArchiveRecord> $archiveRows
+     * @param null|Closure(list<PreparedRow>): void $insertWithFiles
      * @return array{list<string>, list<string>, int} repository cache keys, access-cache keys, and skipped row count
      */
     protected function insertObject(
@@ -1107,6 +1136,7 @@ class TenantImporter
         string $tenantKey,
         array $archiveRows,
         TenantArchiveStatementLimits $limits,
+        ?Closure $insertWithFiles = null,
     ): array {
         $cacheKeys = [];
         $accessKeys = [];
@@ -1116,7 +1146,8 @@ class TenantImporter
         $prepared = [];
         $skipped = 0;
 
-        foreach ($archiveRows as $archiveRow) {
+        foreach ($archiveRows as $record) {
+            $archiveRow = $record instanceof TenantArchiveRecord ? $record->row : $record;
             $this->ensureRowIsOwned($node, $archiveRow, $tenantKey, $owner);
             $transformed = $this->transformForImport(
                 $node,
@@ -1149,25 +1180,19 @@ class TenantImporter
             }
 
             $transformed['identity'] = $this->codec->portableKeyIdentity($node, $transformed['canonical']);
+            if ($record instanceof TenantArchiveRecord) {
+                $transformed['files'] = $record->files;
+            }
             $prepared[] = $transformed;
         }
 
         if ($prepared !== []) {
-            $query = $this->connection()->table($node->table);
-            $columns = array_fill_keys(array_keys($node->columns), null);
-            $sql = $query->getGrammar()->compileInsert($query, [$columns]);
-            $batches = $limits->batches(
-                $query->getConnection(),
-                $this->missingRows($node, $tenantKey, $prepared, $limits),
-                $this->config->integer('tenancy.data_operations.chunk_bytes'),
-                strlen($sql),
-                3 * count($columns) + 2,
-                [],
-                $node->table,
-                'insert',
-            );
-            foreach ($batches as $batch) {
-                $query->insert($batch);
+            $missing = $this->missingRows($node, $tenantKey, $prepared, $limits);
+            if ($insertWithFiles !== null) {
+                // Finish all replay checks before staging even the first attachment.
+                $insertWithFiles(iterator_to_array($missing, false));
+            } else {
+                $this->insertMissing($node, $missing, $limits);
             }
         }
 
@@ -1175,10 +1200,119 @@ class TenantImporter
     }
 
     /**
-     * Verify replayed rows in lookup batches and convert only missing rows for insertion.
+     * Stage every missing file in tenant scope before opening the writer transaction.
      *
-     * @param list<array{identity: string, archive: array<string, mixed>, canonical: array<string, mixed>, destination_owned: list<string>, transformer: null|TenantTableTransformer}> $prepared
+     * @param list<PreparedRow> $missing
+     */
+    private function insertWithFiles(
+        TenantTableNode $node,
+        array $missing,
+        TenantArchiveStatementLimits $limits,
+        Tenant $tenant,
+        Filesystem $disk,
+        TenantArchivePath $path,
+        string $exportUuid,
+    ): void {
+        if ($missing === []) {
+            return;
+        }
+
+        $group = TenantArchiveGroup::table($node->table);
+        $columns = array_flip($node->effectivePortableKey());
+        $operations = [];
+        foreach ($missing as $row) {
+            $transformer = $row['transformer'];
+            if (! $transformer instanceof ArchivesTenantFiles) {
+                throw MisconfigurationException::because("the transformer for [{$node->table}] must implement " . ArchivesTenantFiles::class . '.');
+            }
+
+            $key = array_intersect_key($row['archive'], $columns);
+            foreach ($row['files'] as $file) {
+                $source = $path->file($exportUuid, $group, $key, $file->name);
+                $operations[] = fn () => $this->files->read(
+                    $file,
+                    $disk,
+                    $source,
+                    static fn (mixed $stream) => $transformer->restoreFile($row['canonical'], $file, $stream),
+                );
+            }
+        }
+
+        $this->filesystems->ensureImportRootsMatch($tenant->import_finalization['roots']);
+        $this->tenancy->forTenant($tenant, function () use ($operations, $node, $missing, $limits): void {
+            $targets = $this->files->transfer($operations);
+            $this->connection()->transaction(fn () => $this->insertMissing($node, $missing, $limits, $targets));
+        });
+    }
+
+    /**
+     * Batch the final destination values, including any reconstructed inline bytes.
+     *
+     * @param iterable<PreparedRow> $missing
+     * @param list<mixed> $targets
+     */
+    private function insertMissing(TenantTableNode $node, iterable $missing, TenantArchiveStatementLimits $limits, array $targets = []): void
+    {
+        $query = $this->connection()->table($node->table);
+        $columns = array_fill_keys(array_keys($node->columns), null);
+        $sql = $query->getGrammar()->compileInsert($query, [$columns]);
+        $batches = $limits->batches(
+            $query->getConnection(),
+            $this->insertBindings($node, $missing, $targets, $query->getConnection()),
+            $this->config->integer('tenancy.data_operations.chunk_bytes'),
+            strlen($sql),
+            3 * count($columns) + 2,
+            [],
+            $node->table,
+            'insert',
+        );
+        foreach ($batches as $batch) {
+            $query->insert($batch);
+        }
+    }
+
+    /**
+     * Attach staged files in declaration order, then validate and convert the complete row.
+     *
+     * @param iterable<PreparedRow> $missing
+     * @param list<mixed> $targets
      * @return iterable<int, array<string, mixed>>
+     */
+    private function insertBindings(TenantTableNode $node, iterable $missing, array $targets, ConnectionInterface $connection): iterable
+    {
+        $offset = 0;
+        $deferred = $node->deferredColumns();
+        foreach ($missing as $row) {
+            $canonical = $row['canonical'];
+            $transformer = $row['transformer'];
+            if ($transformer instanceof ArchivesTenantFiles && ! empty($row['files'])) {
+                foreach ($row['files'] as $file) {
+                    $canonical = $transformer->restored($canonical, $file, $targets[$offset++], $connection);
+                }
+
+                $owned = array_flip(array_diff($row['destination_owned'], $node->effectivePortableKey(), $deferred, ['tenant_id']));
+                foreach ($row['canonical'] as $column => $value) {
+                    if (! isset($owned[$column]) && (! array_key_exists($column, $canonical) || $canonical[$column] !== $value)) {
+                        throw MisconfigurationException::because("the file transformer for [{$node->table}] changed protected column [{$column}].");
+                    }
+                }
+            }
+
+            // Both file callbacks need the original projection, even when an
+            // insert must wait for Restore to fill a cyclic reference.
+            foreach ($deferred as $column) {
+                $canonical[$column] = null;
+            }
+            $transformer?->ensureDestinationStateIsValid($row['archive'], $canonical);
+            yield $this->codec->importColumnBindings($node->driver, $node->columns, $canonical, $node->table);
+        }
+    }
+
+    /**
+     * Verify replayed rows in lookup batches and yield only missing rows.
+     *
+     * @param list<PreparedRow> $prepared
+     * @return iterable<int, PreparedRow>
      */
     protected function missingRows(
         TenantTableNode $node,
@@ -1204,17 +1338,16 @@ class TenantImporter
             foreach ($indexes as $index) {
                 $row = $prepared[$index];
                 $actual = $existing[$row['identity']] ?? null;
-                $row['canonical'] = $comparisons[$index] ?? $row['canonical'];
-
-                // Restore writes all deferred columns together. A replay may see the
-                // initial nulls or the exact values already restored from this archive.
-                if ($actual === null || array_all($deferred, static fn (string $column): bool => $actual[$column] === null)) {
-                    foreach ($deferred as $column) {
-                        $row['canonical'][$column] = null;
-                    }
-                }
 
                 if ($actual !== null) {
+                    $row['canonical'] = $comparisons[$index] ?? $row['canonical'];
+                    // Restore writes all deferred columns together. A replay may see the
+                    // initial nulls or the exact values already restored from this archive.
+                    if ($deferred !== [] && array_all($deferred, static fn (string $column): bool => $actual[$column] === null)) {
+                        foreach ($deferred as $column) {
+                            $row['canonical'][$column] = null;
+                        }
+                    }
                     $this->ensureRowMatches($node, $row, $actual);
 
                     continue;
@@ -1226,16 +1359,7 @@ class TenantImporter
                     );
                 }
 
-                $row['transformer']?->ensureDestinationStateIsValid(
-                    $row['archive'],
-                    $row['canonical'],
-                );
-                yield $this->codec->importColumnBindings(
-                    $node->driver,
-                    $node->columns,
-                    $row['canonical'],
-                    $node->table,
-                );
+                yield $row;
             }
         }
     }
@@ -1566,6 +1690,8 @@ class TenantImporter
         int $largestRowBytes,
         Closure $callback,
         ?TenantArchiveObjectHeader $previous = null,
+        int $fileCount = 0,
+        int $fileBytes = 0,
     ): TenantArchiveObjectHeader {
         if ($sequence < 1 || $sequence > $objectCount) {
             throw TenantImportException::invalidArchive(
@@ -1606,6 +1732,8 @@ class TenantImporter
                 $objectCount,
                 $totalRows,
                 $largestRowBytes,
+                $fileCount,
+                $fileBytes,
                 $objectPath,
                 $group,
             ): TenantArchiveObjectHeader {
@@ -1623,6 +1751,11 @@ class TenantImporter
                     throw TenantImportException::invalidArchive(
                         "archive group [{$group}] does not match its declared largest row size",
                     );
+                }
+
+                if ($header->cumulativeFileCount > $fileCount || $header->cumulativeFileBytes > $fileBytes
+                    || ($sequence === $objectCount && ($header->cumulativeFileCount !== $fileCount || $header->cumulativeFileBytes !== $fileBytes))) {
+                    throw TenantImportException::invalidArchive("archive group [{$group}] does not match its declared file totals");
                 }
 
                 $callback($header, $stream, $objectPath);
@@ -1763,6 +1896,7 @@ class TenantImporter
                 $node->table,
                 $node->archiveName,
                 $node->transformerVersion,
+                $node->archivesFiles,
             );
 
             foreach ($node->globalReferences as $reference) {
@@ -2120,11 +2254,12 @@ class TenantImporter
     }
 
     /**
-     * Read import state from the writer, loading the full root for locked mutations.
+     * Load the full writer row only for locked mutations and tenant storage.
      */
     protected function findTenant(
         string $tenantKey,
         bool $lock = false,
+        bool $full = false,
     ): ?Tenant {
         $tenant = $this->tenantModel();
         $query = $tenant->newQuery()
@@ -2133,7 +2268,7 @@ class TenantImporter
 
         if ($lock) {
             $query->lockForUpdate();
-        } else {
+        } elseif (! $full) {
             $query->select([$tenant->getKeyName(), 'status', 'activated_at', 'imported_manifest_hash', 'import_finalization', 'purge_started_at']);
         }
 

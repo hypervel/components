@@ -14,9 +14,12 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFiles;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveIdentity;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -25,6 +28,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectWriter;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveRecord;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveTailFinder;
@@ -35,6 +39,7 @@ use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantExporting;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenantArchiveSourceException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
@@ -47,8 +52,10 @@ use function array_flip;
 use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
+use function array_key_last;
 use function array_keys;
 use function array_map;
+use function array_slice;
 use function array_unique;
 use function array_values;
 use function count;
@@ -71,6 +78,7 @@ class TenantExporter
         protected TenantArchiveObjectWriter $writer,
         protected TenantArchiveTailFinder $tails,
         protected TenantArchivePublisher $publisher,
+        protected TenantArchiveFiles $files,
         protected TenancyManager $tenancy,
         protected Dispatcher $events,
     ) {
@@ -192,7 +200,7 @@ class TenantExporter
         }
 
         $nodes = $this->preflight->validateForExport();
-        $this->sourceTenant($tenantKey);
+        $tenant = $this->sourceTenant($tenantKey);
 
         if ($candidate !== null) {
             $this->ensureCandidateIsCurrent(
@@ -233,7 +241,7 @@ class TenantExporter
                 $dependency === null ? $node->transformerVersion : null,
             );
 
-            $this->produceGroup($disk, $path, $operationUuid, $identity, $group, $tenantKey, $source, $node, $dependency, $budget);
+            $this->produceGroup($disk, $path, $operationUuid, $identity, $group, $tenant, $source, $node, $dependency, $budget);
             if ($budget->exhausted()) {
                 return new ExportDeliveryResult(false);
             }
@@ -311,7 +319,7 @@ class TenantExporter
         string $operationUuid,
         string $groupIdentity,
         string $group,
-        string $tenantKey,
+        Tenant $tenant,
         TenantExportSource $source,
         TenantTableNode $node,
         TenantGlobalReference|TenantGlobalMorph|null $dependency,
@@ -323,10 +331,11 @@ class TenantExporter
         $previous = null;
         $cursor = null;
         $originalTail = $tail;
+        $archivesFiles = $dependency === null && $node->archivesFiles;
 
         while ($tail > 0) {
             try {
-                $facts = $this->readTail($disk, $prefix, $group, $tail, $operationUuid, $groupIdentity);
+                $facts = $this->readTail($disk, $prefix, $group, $tail, $operationUuid, $groupIdentity, $archivesFiles);
                 $cursor = $dependency === null
                     ? $this->portableKey($node, $facts['row'], 'archive tail')
                     : $this->ledgerIdentity($facts['row'], $group);
@@ -343,23 +352,39 @@ class TenantExporter
 
         $chunkSize = $this->chunkSize();
         $chunkBytes = $this->config->integer('tenancy.data_operations.chunk_bytes');
-        $rows = $this->groupRows($node, $dependency, $tenantKey, $source, $chunkSize, $chunkBytes, $cursor);
-        foreach ($this->chunks($rows, $chunkSize, $chunkBytes) as $chunk) {
-            ConnectionResolver::releaseIdleConnections();
-            $previous = $this->writeObject(
-                $disk,
-                $path,
-                $operationUuid,
-                $groupIdentity,
-                $group,
-                ++$tail,
-                $chunk,
-                $previous,
-            );
-            unset($chunk);
-            $budget->consume($previous->rowBytes);
-            if ($budget->exhausted()) {
-                return;
+        $transformer = $archivesFiles ? $this->transformer($node) : null;
+        $restarted = false;
+        while (true) {
+            $rows = $this->groupRows($node, $dependency, $tenant->getTenantKey(), $source, $chunkSize, $chunkBytes, $cursor);
+            $chunks = $this->chunks($rows, $chunkSize, $chunkBytes);
+            if ($transformer instanceof ArchivesTenantFiles) {
+                $chunks = $this->fileChunks($chunks, $tenant, $transformer, $node, $disk, $path, $operationUuid, $chunkBytes);
+            }
+
+            try {
+                foreach ($chunks as $chunk) {
+                    ConnectionResolver::releaseIdleConnections();
+                    $previous = $this->writeObject($disk, $path, $operationUuid, $groupIdentity, $group, $tail + 1, $chunk, $previous);
+                    ++$tail;
+                    if ($archivesFiles && ($last = $chunk[array_key_last($chunk)]) instanceof TenantArchiveRecord) {
+                        $cursor = $this->portableKey($node, $last->row, 'file owner');
+                    }
+                    unset($chunk, $last);
+                    $budget->consume($previous->rowBytes + $previous->fileBytes);
+                    if ($budget->exhausted()) {
+                        return;
+                    }
+                }
+                break;
+            } catch (TenantArchiveSourceException $exception) {
+                if ($restarted) {
+                    throw $exception;
+                }
+                // Retention may have removed a row that a caught-up replica still returns.
+                // Re-plan from the last verified key, keeping its sequence and remaining budget.
+                unset($chunks, $rows, $exception);
+                $restarted = true;
+                $source = new TenantExportSource($source->asOf, $this->connection(), null, null);
             }
         }
 
@@ -398,6 +423,90 @@ class TenantExporter
         if ($chunk !== []) {
             yield $chunk;
         }
+    }
+
+    /**
+     * Size a bounded window, then copy only the files belonging to the next object.
+     *
+     * @param iterable<list<array<string, mixed>>> $windows
+     * @param ArchivesTenantFiles<mixed> $transformer
+     * @return iterable<list<TenantArchiveRecord>>
+     */
+    private function fileChunks(
+        iterable $windows,
+        Tenant $tenant,
+        ArchivesTenantFiles $transformer,
+        TenantTableNode $node,
+        Filesystem $disk,
+        TenantArchivePath $path,
+        string $operationUuid,
+        int $chunkBytes,
+    ): iterable {
+        $group = TenantArchiveGroup::table($node->table);
+        foreach ($windows as $rows) {
+            $records = $this->tenancy->forTenant($tenant, function () use ($rows, $transformer): array {
+                $records = [];
+                foreach ($rows as $row) {
+                    $records[] = new TenantArchiveRecord($row, $transformer->files($row));
+                }
+
+                return $this->files->resolveSizes($records);
+            });
+
+            $chunk = [];
+            $bytes = 0;
+            foreach ($records as $record) {
+                $size = $record->fileBytes();
+                if ($chunk !== [] && ($bytes >= $chunkBytes || $size > $chunkBytes - $bytes)) {
+                    yield $this->captureFiles($tenant, $chunk, $node, $disk, $path, $operationUuid, $group);
+                    $chunk = [];
+                    $bytes = 0;
+                }
+                $chunk[] = $record;
+                $bytes += $size;
+            }
+            if ($chunk !== []) {
+                yield $this->captureFiles($tenant, $chunk, $node, $disk, $path, $operationUuid, $group);
+            }
+            unset($chunk, $records, $rows, $record);
+        }
+    }
+
+    /**
+     * Publish file bytes before the corresponding temporary descriptor.
+     *
+     * @param list<TenantArchiveRecord> $records
+     * @return list<TenantArchiveRecord>
+     */
+    private function captureFiles(
+        Tenant $tenant,
+        array $records,
+        TenantTableNode $node,
+        Filesystem $disk,
+        TenantArchivePath $path,
+        string $operationUuid,
+        string $group,
+    ): array {
+        $operations = [];
+        foreach ($records as $record) {
+            $key = $this->portableKey($node, $record->row, 'file owner');
+            foreach ($record->files as $file) {
+                $target = $path->file($operationUuid, $group, $key, $file->name);
+                $operations[] = fn (): TenantArchiveFile => $this->files->capture($file, $disk, $target);
+            }
+        }
+
+        $captured = $this->tenancy->forTenant($tenant, fn (): array => $this->files->transfer($operations));
+        $offset = 0;
+        foreach ($records as $index => $record) {
+            $count = count($record->files);
+            if ($count !== 0) {
+                $records[$index] = new TenantArchiveRecord($record->row, array_slice($captured, $offset, $count));
+                $offset += $count;
+            }
+        }
+
+        return $records;
     }
 
     /**
@@ -847,7 +956,7 @@ class TenantExporter
     /**
      * Write one temporary archive object.
      *
-     * @param list<array<string, mixed>> $rows
+     * @param list<array<string, mixed>|TenantArchiveRecord> $rows
      */
     protected function writeObject(
         Filesystem $disk,
@@ -890,6 +999,7 @@ class TenantExporter
         int $sequence,
         string $operationUuid,
         string $groupIdentity,
+        bool $archivesFiles,
     ): array {
         $object = TenantArchiveObject::create($group, $sequence);
 
@@ -902,13 +1012,13 @@ class TenantExporter
             function (
                 TenantArchiveObjectHeader $header,
                 mixed $stream,
-            ) use ($object): array {
+            ) use ($object, $archivesFiles): array {
                 $last = null;
-
-                foreach (
-                    $this->reader->rows($stream, $object->path) as $row
-                ) {
-                    $last = $row;
+                $rows = $archivesFiles
+                    ? $this->reader->records($stream, $object->path, $header)
+                    : $this->reader->rows($stream, $object->path);
+                foreach ($rows as $row) {
+                    $last = $row instanceof TenantArchiveRecord ? $row->row : $row;
                 }
 
                 if ($last === null || $header->rowCount < 1) {
@@ -1035,7 +1145,7 @@ class TenantExporter
             }
 
             $group = TenantArchiveGroup::table($node->table);
-            [$rowCount, $objectCount, $largest] = $this->groupSummary(
+            [$rowCount, $objectCount, $largest, $fileBytes, $fileCount] = $this->groupSummary(
                 $disk,
                 $prefix,
                 $group,
@@ -1046,6 +1156,7 @@ class TenantExporter
                     $node->archiveName,
                     $node->transformerVersion,
                 ),
+                $node->archivesFiles,
             );
             $tables[] = [
                 'name' => $node->table,
@@ -1055,6 +1166,8 @@ class TenantExporter
                 'row_count' => $rowCount,
                 'object_count' => $objectCount,
                 'largest_row_bytes' => $largest,
+                'file_bytes' => $fileBytes,
+                'file_count' => $fileCount,
             ];
 
             foreach ($node->globalReferences as $reference) {
@@ -1145,9 +1258,9 @@ class TenantExporter
     }
 
     /**
-     * Return a verified group's row count, object count and largest decoded row.
+     * Return row, object and attachment totals from a verified tail.
      *
-     * @return array{int, int, int}
+     * @return array{int, int, int, int, int}
      */
     protected function groupSummary(
         Filesystem $disk,
@@ -1155,11 +1268,12 @@ class TenantExporter
         string $group,
         string $operationUuid,
         string $groupIdentity,
+        bool $archivesFiles = false,
     ): array {
         $tail = $this->tails->find($disk, $prefix, $group);
 
         if ($tail === 0) {
-            return [0, 0, 0];
+            return [0, 0, 0, 0, 0];
         }
 
         $facts = $this->readTail(
@@ -1169,9 +1283,12 @@ class TenantExporter
             $tail,
             $operationUuid,
             $groupIdentity,
+            $archivesFiles,
         );
 
-        return [$facts['header']->cumulativeRowCount, $tail, $facts['header']->largestRowBytes];
+        $header = $facts['header'];
+
+        return [$header->cumulativeRowCount, $tail, $header->largestRowBytes, $header->cumulativeFileBytes, $header->cumulativeFileCount];
     }
 
     /**
@@ -1219,6 +1336,7 @@ class TenantExporter
                 $node->table,
                 $node->archiveName,
                 $node->transformerVersion,
+                $node->archivesFiles,
             );
 
             foreach ($node->globalReferences as $reference) {

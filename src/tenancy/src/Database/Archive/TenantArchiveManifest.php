@@ -12,6 +12,7 @@ use Hypervel\Tenancy\Models\Tenant;
 use JsonException;
 
 use function array_all;
+use function array_any;
 use function array_column;
 use function array_is_list;
 use function array_key_exists;
@@ -51,7 +52,9 @@ final readonly class TenantArchiveManifest
      *     transformer_version: null|string,
      *     row_count: int,
      *     object_count: int,
-     *     largest_row_bytes: int
+     *     largest_row_bytes: int,
+     *     file_bytes: int,
+     *     file_count: int
      * }> $tables
      * @param list<array{
      *     table: string,
@@ -217,6 +220,14 @@ final readonly class TenantArchiveManifest
     }
 
     /**
+     * Determine whether the destination must reserve storage, even for empty files.
+     */
+    public function hasFiles(): bool
+    {
+        return array_any($this->tables, static fn (array $table): bool => $table['file_count'] > 0);
+    }
+
+    /**
      * Return one table entry by name.
      *
      * @return null|array{
@@ -226,7 +237,9 @@ final readonly class TenantArchiveManifest
      *     transformer_version: null|string,
      *     row_count: int,
      *     object_count: int,
-     *     largest_row_bytes: int
+     *     largest_row_bytes: int,
+     *     file_bytes: int,
+     *     file_count: int
      * }
      */
     private function table(string $name): ?array
@@ -250,7 +263,9 @@ final readonly class TenantArchiveManifest
      *     transformer_version: null|string,
      *     row_count: int,
      *     object_count: int,
-     *     largest_row_bytes: int
+     *     largest_row_bytes: int,
+     *     file_bytes: int,
+     *     file_count: int
      * }
      */
     public function tableOrFail(string $name): array
@@ -291,12 +306,14 @@ final readonly class TenantArchiveManifest
         string $name,
         ?string $transformer,
         ?string $transformerVersion,
+        bool $archivesFiles = false,
     ): void {
         $table = $this->tableOrFail($name);
 
         if (
             $table['transformer'] !== $transformer
             || $table['transformer_version'] !== $transformerVersion
+            || (! $archivesFiles && $table['file_count'] !== 0)
         ) {
             throw TenantImportException::invalidArchive(
                 "table [{$name}] has a different archive projection. Match the archive name and transformer version for the same projection, or export a new archive after changing its behavior.",
@@ -677,7 +694,9 @@ final readonly class TenantArchiveManifest
      *     transformer_version: null|string,
      *     row_count: int,
      *     object_count: int,
-     *     largest_row_bytes: int
+     *     largest_row_bytes: int,
+     *     file_bytes: int,
+     *     file_count: int
      * }> $tables
      */
     private function validateTables(array $tables): void
@@ -735,6 +754,14 @@ final readonly class TenantArchiveManifest
             }
 
             $this->validateSummary($table, "table [{$name}]", 'row_count');
+
+            $bytes = $table['file_bytes'] ?? null;
+            $files = $table['file_count'] ?? null;
+            if (! is_int($files) || $files < 0 || ! is_int($bytes) || $bytes < 0
+                || ($files === 0 && $bytes !== 0)
+                || ($files > 0 && ($table['row_count'] === 0 || $transformer === null || $name === $this->rootTable))) {
+                throw TenantImportException::invalidArchive("table [{$name}] has invalid file totals");
+            }
         }
 
         if (! isset($names[$this->rootTable])) {
