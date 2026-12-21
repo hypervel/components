@@ -331,8 +331,9 @@ class SocialiteManagerTest extends TestCase
                 'redirect' => 'http://your-callback-url',
                 'scopes' => ['user:email'],
             ]);
-        $provider = $factory->driver('github')->scopes(['read:user', 'read:user']);
+        $provider = $factory->driver('github')->scopes(['read:user']);
         $this->assertSame(['user:email', 'read:user'], $provider->getScopes());
+        $this->assertSame(['user:email', 'read:user'], $provider->scopes(['read:user'])->getScopes());
     }
 
     public function testItCanInstantiateTheGithubDriverWithScopesFromConfigArrayOverwrittenByProgrammaticScopesUsingSetScopesMethod(): void
