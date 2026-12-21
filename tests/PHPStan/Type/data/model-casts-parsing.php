@@ -111,6 +111,8 @@ function testCasters(CastableModel $castable, MissingTableModel $missingTable, V
 
     // An attribute without a known column may be null.
     assertType('int|null', $missingTable->count);
+    assertType('int|null', $missingTable->{'2024'});
+    assertType('bool|null', $missingTable->{'0'});
     assertType('int|null', $virtual->quantity);
 }
 
@@ -288,11 +290,14 @@ class MissingTableModel extends Model
 {
     protected ?string $table = 'missing_table';
 
+    protected array $casts = ['2024' => 'int'];
+
     protected function casts(): array
     {
         return [
             'id' => 'string',
             'count' => 'int',
+            '0' => 'bool',
         ];
     }
 }

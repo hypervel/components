@@ -546,7 +546,7 @@ class BusFake implements Fake, QueueingDispatcher
         $jobNames = (new Collection($this->batches))
             ->map(fn ($batch) => $batch->jobs)
             ->flatten()
-            ->map(fn ($job) => $job::class)
+            ->map(fn ($job): string => $job::class)
             ->join("\n- ");
 
         PHPUnit::assertEmpty($this->batches, "The following batched jobs were dispatched unexpectedly:\n\n- {$jobNames}\n");

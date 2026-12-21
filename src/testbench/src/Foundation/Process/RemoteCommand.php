@@ -127,6 +127,8 @@ final class RemoteCommand
 
     /**
      * Resolve the top-level command name for the given invocation.
+     *
+     * @param array<int, string>|Closure|string $command
      */
     private function resolveCommandName(Closure|array|string $command): ?string
     {

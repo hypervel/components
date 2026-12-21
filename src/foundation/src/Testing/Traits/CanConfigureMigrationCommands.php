@@ -17,6 +17,8 @@ trait CanConfigureMigrationCommands
 {
     /**
      * The parameters that should be used when running "migrate:fresh".
+     *
+     * @return array<string, mixed>
      */
     protected function migrateFreshUsing(): array
     {

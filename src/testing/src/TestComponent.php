@@ -211,6 +211,8 @@ class TestComponent implements Stringable
 
     /**
      * Dynamically call methods on the underlying component.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -25,7 +25,7 @@ use function is_a;
  */
 class DatabaseNotification extends Model
 {
-    /** @use HasCollection<DatabaseNotificationCollection> */
+    /** @use HasCollection<DatabaseNotificationCollection<array-key, static & self>> */
     use HasCollection;
 
     public const string MODEL_BINDING = 'notifications.database_model';

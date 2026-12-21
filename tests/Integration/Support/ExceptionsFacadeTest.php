@@ -9,6 +9,7 @@ use Exception;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Foundation\Exceptions\Handler;
+use Hypervel\Foundation\Testing\Concerns\WithoutExceptionHandlingHandler;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Validator;
@@ -526,48 +527,48 @@ class ExceptionsFacadeTest extends TestCase
         Exceptions::fake();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(Handler::class, Exceptions::fake()->handler());
-        $this->assertFalse((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertNotInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
 
         Exceptions::fake();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(Handler::class, Exceptions::fake()->handler());
-        $this->assertFalse((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertNotInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
 
         $this->withoutExceptionHandling();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(ExceptionHandler::class, Exceptions::fake()->handler());
-        $this->assertTrue((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
 
         $this->withExceptionHandling();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(ExceptionHandler::class, Exceptions::fake()->handler());
-        $this->assertFalse((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertNotInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
 
         Exceptions::fake();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(Handler::class, Exceptions::fake()->handler());
-        $this->assertFalse((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertNotInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
     }
 
     public function testFlowBetweenTestExceptionHandlingAndFake(): void
     {
         $this->withoutExceptionHandling();
-        $this->assertTrue((new ReflectionClass(app(ExceptionHandler::class)))->isAnonymous());
+        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, app(ExceptionHandler::class));
 
         Exceptions::fake();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(ExceptionHandler::class, Exceptions::fake()->handler());
-        $this->assertTrue((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
 
         Exceptions::fake();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(ExceptionHandler::class, Exceptions::fake()->handler());
-        $this->assertTrue((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
 
         $this->withExceptionHandling();
         $this->assertInstanceOf(ExceptionHandlerFake::class, app(ExceptionHandler::class));
         $this->assertInstanceOf(Handler::class, Exceptions::fake()->handler());
-        $this->assertFalse((new ReflectionClass(Exceptions::fake()->handler()))->isAnonymous());
+        $this->assertNotInstanceOf(WithoutExceptionHandlingHandler::class, Exceptions::fake()->handler());
     }
 
     public function testWithDeprecationHandling(): void

@@ -43,6 +43,8 @@ class RecursiveDirectoryIterator extends SplRecursiveDirectoryIterator
      *
      * A link to a directory the walk is already inside would be entered forever, so it is skipped. Every
      * other linked directory is listed under the link's path, so one linked twice is listed under both.
+     *
+     * @return RecursiveCallbackFilterIterator<string, SplFileInfo, self>
      */
     public static function followingLinks(string $directory): RecursiveCallbackFilterIterator
     {

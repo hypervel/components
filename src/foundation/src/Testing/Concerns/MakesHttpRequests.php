@@ -49,21 +49,29 @@ trait MakesHttpRequests
 {
     /**
      * Additional headers for the request.
+     *
+     * @var array<string, mixed>
      */
     protected array $defaultHeaders = [];
 
     /**
      * Additional cookies for the request.
+     *
+     * @var array<string, mixed>
      */
     protected array $defaultCookies = [];
 
     /**
      * Additional cookies that will not be encrypted for the request.
+     *
+     * @var array<string, mixed>
      */
     protected array $unencryptedCookies = [];
 
     /**
      * Additional server variables for the request.
+     *
+     * @var array<string, mixed>
      */
     protected array $serverVariables = [];
 
@@ -92,6 +100,7 @@ trait MakesHttpRequests
     /**
      * Define additional headers to be sent with the request.
      *
+     * @param array<string, mixed> $headers
      * @return $this
      */
     public function withHeaders(array $headers): static
@@ -128,6 +137,7 @@ trait MakesHttpRequests
     /**
      * Remove headers from the request.
      *
+     * @param array<int, string> $headers
      * @return $this
      */
     public function withoutHeaders(array $headers): static
@@ -184,6 +194,7 @@ trait MakesHttpRequests
     /**
      * Define a set of server variables to be sent with the requests.
      *
+     * @param array<string, mixed> $server
      * @return $this
      */
     public function withServerVariables(array $server): static
@@ -196,7 +207,7 @@ trait MakesHttpRequests
     /**
      * Disable middleware for the test.
      *
-     * @param null|array|string $middleware
+     * @param null|array<int, string>|string $middleware
      * @return $this
      */
     public function withoutMiddleware($middleware = null): static
@@ -217,7 +228,7 @@ trait MakesHttpRequests
     /**
      * Enable the given middleware for the test.
      *
-     * @param null|array|string $middleware
+     * @param null|array<int, string>|string $middleware
      * @return $this
      */
     public function withMiddleware($middleware = null): static
@@ -238,6 +249,7 @@ trait MakesHttpRequests
     /**
      * Define additional cookies to be sent with the request.
      *
+     * @param array<string, mixed> $cookies
      * @return $this
      */
     public function withCookies(array $cookies): static
@@ -262,6 +274,7 @@ trait MakesHttpRequests
     /**
      * Define additional cookies that will not be encrypted before sending with the request.
      *
+     * @param array<string, mixed> $cookies
      * @return $this
      */
     public function withUnencryptedCookies(array $cookies): static
@@ -353,6 +366,9 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a GET request.
+     *
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function get(Stringable|string $uri, array $headers = []): TestResponse
     {
@@ -364,6 +380,9 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a GET request, expecting a JSON response.
+     *
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function getJson(Stringable|string $uri, array $headers = [], int $options = 0): TestResponse
     {
@@ -372,6 +391,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a POST request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function post(Stringable|string $uri, array $data = [], array $headers = []): TestResponse
     {
@@ -383,6 +406,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a POST request, expecting a JSON response.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function postJson(Stringable|string $uri, array $data = [], array $headers = [], int $options = 0): TestResponse
     {
@@ -391,6 +418,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a PUT request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function put(Stringable|string $uri, array $data = [], array $headers = []): TestResponse
     {
@@ -402,6 +433,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a PUT request, expecting a JSON response.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function putJson(Stringable|string $uri, array $data = [], array $headers = [], int $options = 0): TestResponse
     {
@@ -410,6 +445,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a PATCH request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function patch(Stringable|string $uri, array $data = [], array $headers = []): TestResponse
     {
@@ -421,6 +460,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a PATCH request, expecting a JSON response.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function patchJson(Stringable|string $uri, array $data = [], array $headers = [], int $options = 0): TestResponse
     {
@@ -429,6 +472,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a DELETE request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function delete(Stringable|string $uri, array $data = [], array $headers = []): TestResponse
     {
@@ -440,6 +487,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a DELETE request, expecting a JSON response.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function deleteJson(Stringable|string $uri, array $data = [], array $headers = [], int $options = 0): TestResponse
     {
@@ -448,6 +499,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with an OPTIONS request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function options(Stringable|string $uri, array $data = [], array $headers = []): TestResponse
     {
@@ -459,6 +514,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with an OPTIONS request, expecting a JSON response.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function optionsJson(Stringable|string $uri, array $data = [], array $headers = [], int $options = 0): TestResponse
     {
@@ -467,6 +526,9 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a HEAD request.
+     *
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function head(Stringable|string $uri, array $headers = []): TestResponse
     {
@@ -478,6 +540,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a QUERY request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function query(Stringable|string $uri, array $data = [], array $headers = []): TestResponse
     {
@@ -489,6 +555,10 @@ trait MakesHttpRequests
 
     /**
      * Visit the given URI with a QUERY request, expecting a JSON response.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function queryJson(
         Stringable|string $uri,
@@ -501,6 +571,10 @@ trait MakesHttpRequests
 
     /**
      * Call the given URI with a JSON request.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $headers
+     * @return TestResponse<SymfonyResponse>
      */
     public function json(string $method, Stringable|string $uri, array $data = [], array $headers = [], int $options = 0): TestResponse
     {
@@ -532,6 +606,12 @@ trait MakesHttpRequests
      * coroutine-local Context isolation. RequestContext is seeded because
      * tests bypass the HttpServer\Server adapter which normally does this
      * in onRequest().
+     *
+     * @param array<array-key, mixed> $parameters
+     * @param array<string, mixed> $cookies
+     * @param array<array-key, mixed> $files
+     * @param array<string, mixed> $server
+     * @return TestResponse<SymfonyResponse>
      */
     public function call(
         string $method,
@@ -732,6 +812,9 @@ trait MakesHttpRequests
 
     /**
      * Transform headers array to array of $_SERVER vars with HTTP_* format.
+     *
+     * @param array<string, mixed> $headers
+     * @return array<string, mixed>
      */
     protected function transformHeadersToServerVars(array $headers): array
     {
@@ -756,6 +839,9 @@ trait MakesHttpRequests
 
     /**
      * Extract the file uploads from the given data array.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected function extractFilesFromDataArray(array &$data): array
     {
@@ -780,6 +866,8 @@ trait MakesHttpRequests
 
     /**
      * If enabled, encrypt cookie values for request.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareCookiesForRequest(): array
     {
@@ -795,6 +883,8 @@ trait MakesHttpRequests
 
     /**
      * Prepare cookies for JSON requests.
+     *
+     * @return array<string, mixed>
      */
     protected function prepareCookiesForJsonRequest(): array
     {
@@ -803,7 +893,9 @@ trait MakesHttpRequests
 
     /**
      * Follow a redirect chain until a non-redirect is received.
-     * @param mixed $response
+     *
+     * @param TestResponse<SymfonyResponse> $response
+     * @return TestResponse<SymfonyResponse>
      */
     protected function followRedirects($response): TestResponse
     {

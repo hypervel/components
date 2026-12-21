@@ -487,14 +487,31 @@ class SQLiteGrammar extends Grammar
      */
     public function compileTruncate(Builder $query): array
     {
-        [$schema, $table] = $query->getConnection()->getSchemaBuilder()->parseSchemaAndTable($query->from);
+        [$schema, $table] = $this->connection->getSchemaBuilder()->parseSchemaAndTable($query->from);
 
-        $schema = $schema !== null ? $this->wrapValue($schema) . '.' : '';
+        $table = $this->connection->getTablePrefix() . $table;
 
-        return [
-            'delete from ' . $schema . 'sqlite_sequence where name = ?' => [$query->getConnection()->getTablePrefix() . $table],
-            'delete from ' . $this->wrapTable($query->from) => [],
-        ];
+        // An unqualified sqlite_sequence can resolve to a different schema than the table.
+        $sequenceSchema = $this->connection->withoutPretending(
+            fn () => $this->connection->scalar(
+                "select case when exists (select 1 from pragma_table_info('sqlite_sequence', db.name)) then db.name end "
+                . 'from pragma_database_list db where db.name = coalesce(?, db.name) collate nocase '
+                . 'and exists (select 1 from pragma_table_info(?, db.name)) '
+                . "order by db.name = 'temp' desc, db.seq limit 1",
+                [$schema, $table],
+                false
+            )
+        );
+
+        $statements = [];
+
+        if ($sequenceSchema !== null) {
+            $statements['delete from ' . $this->wrapValue($sequenceSchema) . '.sqlite_sequence where name = ? collate nocase'] = [$table];
+        }
+
+        $statements['delete from ' . $this->wrapTable($query->from)] = [];
+
+        return $statements;
     }
 
     /**

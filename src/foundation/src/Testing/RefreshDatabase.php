@@ -71,7 +71,7 @@ trait RefreshDatabase
             if (isset(RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
                 // A lease loses setPdo() on release; restore the pool's shared database instead.
                 if ($resolver instanceof DatabaseConnectionResolver
-                    && $resolver->restoreInMemoryPdoIfPooled($name, RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
+                    && $resolver->restoreInMemoryPdoIfPooled($connectionName, RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
                     continue;
                 }
 
@@ -124,14 +124,10 @@ trait RefreshDatabase
      */
     protected function refreshTestDatabase(): void
     {
-        $hasMockConsoleOutput = property_exists($this, 'mockConsoleOutput');
-        $shouldMockOutput = $hasMockConsoleOutput ? $this->mockConsoleOutput : null;
+        $shouldMockOutput = $this->mockConsoleOutput;
+        $this->mockConsoleOutput = false;
 
         try {
-            if ($hasMockConsoleOutput) {
-                $this->mockConsoleOutput = false;
-            }
-
             $migrateRefresh = property_exists($this, 'migrateRefresh') && (bool) $this->migrateRefresh;
             if (
                 $migrateRefresh
@@ -160,9 +156,7 @@ trait RefreshDatabase
                 }
             }
         } finally {
-            if ($hasMockConsoleOutput) {
-                $this->mockConsoleOutput = $shouldMockOutput;
-            }
+            $this->mockConsoleOutput = $shouldMockOutput;
         }
 
         // For coroutine tests, transaction handling happens in setUpRefreshDatabaseInCoroutine()

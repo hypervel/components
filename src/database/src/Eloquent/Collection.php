@@ -53,7 +53,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Whether each collection class inherits the methods its conversions do without when they convert the models together.
      *
-     * @var array<class-string<self>, bool>
+     * @var array<class-string<self<*, *>>, bool>
      */
     protected static array $defaultSerialization = [];
 
@@ -427,7 +427,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         $this->pluck($relation)
             ->filter()
-            ->groupBy(fn ($model) => $model::class)
+            ->groupBy(fn ($model): string => $model::class)
             ->each(fn ($models, $className) => static::make($models)->load(
                 $relations[$className] ?? $relations[$models->first()->getMorphClass()] ?? []
             ));
@@ -448,7 +448,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         $this->pluck($relation)
             ->filter()
-            ->groupBy(fn ($model) => $model::class)
+            ->groupBy(fn ($model): string => $model::class)
             ->each(fn ($models, $className) => static::make($models)->loadCount(
                 $relations[$className] ?? $relations[$models->first()->getMorphClass()] ?? []
             ));

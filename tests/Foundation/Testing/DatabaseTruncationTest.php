@@ -21,6 +21,7 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
+use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -70,8 +71,7 @@ class DatabaseTruncationTest extends TestCase
     {
         $this->app = null;
         static::$allTables = [];
-        RefreshDatabaseState::$migrated = false;
-        RefreshDatabaseState::$inMemoryConnections = [];
+        ResetRefreshDatabaseState::run();
         $this->tablesToTruncate = null;
         $this->exceptTables = null;
         $this->connectionsToTruncate = [null];
@@ -603,6 +603,33 @@ class DatabaseTruncationTest extends TestCase
         $this->truncateDatabaseTables();
     }
 
+    public function testTruncateTablesForAllConnectionsResolvesDefaultConnectionName(): void
+    {
+        $this->app->instance('config', new Repository([
+            'database' => [
+                'default' => 'testing',
+                'migrations' => ['table' => 'migrations'],
+            ],
+        ]));
+        $this->exceptTables = ['testing' => ['baz']];
+
+        $connection = $this->arrangeConnection($truncatedTables, [
+            ['schema' => null, 'name' => 'migrations', 'schema_qualified_name' => 'migrations'],
+            ['schema' => null, 'name' => 'foo', 'schema_qualified_name' => 'foo'],
+            ['schema' => null, 'name' => 'bar', 'schema_qualified_name' => 'bar'],
+            ['schema' => null, 'name' => 'baz', 'schema_qualified_name' => 'baz'],
+        ], withoutForeignKeyConstraints: true);
+
+        $database = Double::for(DatabaseManager::class)->strict();
+        $database->expects('connection')->with(null)->returns($connection);
+        $this->app->instance('db', $database);
+
+        $this->truncateTablesForAllConnections();
+
+        $this->assertSame(['foo', 'bar'], $truncatedTables);
+        $this->assertArrayHasKey('testing', static::$allTables);
+    }
+
     /**
      * Arrange a connection that records truncated tables.
      *
@@ -617,12 +644,19 @@ class DatabaseTruncationTest extends TestCase
         string $prefix = '',
         ?string $builder = null,
         ?array $schemas = null,
-        ?RuntimeException $failure = null
+        ?RuntimeException $failure = null,
+        bool $withoutForeignKeyConstraints = false
     ): Connection {
         $actual = [];
         $allTables = array_map(fn (array $table): array => $table + ['partition_of' => null], $allTables);
 
         $schema = Double::for($builder ?? Builder::class)->passthru();
+
+        if ($withoutForeignKeyConstraints) {
+            $schema->expects('withoutForeignKeyConstraints')->resolves(
+                static fn (callable $callback): mixed => $callback()
+            );
+        }
 
         if ($schemas === []) {
             $schema->expects('getTables')->never();

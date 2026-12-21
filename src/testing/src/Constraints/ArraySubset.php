@@ -16,12 +16,17 @@ use function var_export;
 
 class ArraySubset extends Constraint
 {
+    /**
+     * @var iterable<array-key, mixed>
+     */
     protected iterable $subset;
 
     protected bool $strict;
 
     /**
      * Create a new array subset constraint instance.
+     *
+     * @param iterable<array-key, mixed> $subset
      */
     public function __construct(iterable $subset, bool $strict = false)
     {
@@ -93,6 +98,9 @@ class ArraySubset extends Constraint
 
     /**
      * Convert an iterable to an array.
+     *
+     * @param iterable<array-key, mixed> $other
+     * @return array<array-key, mixed>
      */
     protected function toArray(iterable $other): array
     {

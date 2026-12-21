@@ -9,6 +9,7 @@ trait InteractsWithSession
     /**
      * Set the session to the given array.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function withSession(array $data): static
@@ -21,6 +22,7 @@ trait InteractsWithSession
     /**
      * Set the session to the given array.
      *
+     * @param array<string, mixed> $data
      * @return $this
      */
     public function session(array $data): static

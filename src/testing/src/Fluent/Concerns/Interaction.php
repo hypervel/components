@@ -16,6 +16,8 @@ trait Interaction
 {
     /**
      * The list of interacted properties.
+     *
+     * @var list<array-key>
      */
     protected array $interacted = [];
 

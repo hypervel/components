@@ -248,6 +248,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
     /**
      * An empty bag that a request with no input of that kind copies.
+     *
+     * @var InputBag<*>
      */
     private static InputBag $emptyInputBag;
 

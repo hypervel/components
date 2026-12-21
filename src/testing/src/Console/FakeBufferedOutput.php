@@ -48,8 +48,8 @@ class FakeBufferedOutput extends BufferedOutput
      *
      * @param array<int, string> $expected
      * @param array<int, string> $expectedSubstrings
-     * @param array<int, string> $unexpected
-     * @param array<int, string> $unexpectedSubstrings
+     * @param array<int, array-key> $unexpected
+     * @param array<int, array-key> $unexpectedSubstrings
      * @param array<int, string> $expectedPromptFrames
      */
     public function __construct(

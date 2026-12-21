@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Inertia;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Http\Response;
 use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\InertiaServiceProvider;
 use Hypervel\Support\Facades\View;
 use Hypervel\Testbench\TestCase as Testbench;
 use Hypervel\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 use function is_array;
 use function is_callable;
@@ -53,7 +53,7 @@ abstract class TestCase extends Testbench
      * Make a mock request through the given middleware.
      *
      * @param array<int, class-string>|class-string $middleware
-     * @return TestResponse<Response>
+     * @return TestResponse<SymfonyResponse>
      */
     protected function makeMockRequest(mixed $view, string|array $middleware = []): TestResponse
     {

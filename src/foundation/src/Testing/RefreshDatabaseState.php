@@ -11,7 +11,7 @@ class RefreshDatabaseState
     /**
      * The current SQLite in-memory database connections.
      *
-     * @var array<string, PDO>
+     * @var array<array-key, PDO>
      */
     public static array $inMemoryConnections = [];
 
@@ -19,7 +19,7 @@ class RefreshDatabaseState
      * The settings used to open the retained SQLite connections.
      *
      * @internal
-     * @var array<string, array<string, mixed>>
+     * @var array<array-key, array<string, mixed>>
      */
     public static array $inMemoryConnectionConfigurations = [];
 

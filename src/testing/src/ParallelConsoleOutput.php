@@ -43,13 +43,13 @@ class ParallelConsoleOutput extends ConsoleOutput
     /**
      * Write a message to the output.
      *
-     * @param iterable|string $messages
+     * @param iterable<array-key, string>|string $messages
      */
     public function write($messages, bool $newline = false, int $options = 0): void
     {
         $messages = (new Collection($messages))
             ->filter(fn ($message) => ! Str::contains($message, $this->ignore));
 
-        $this->output->write($messages->toArray(), $newline, $options);
+        $this->output->write($messages->all(), $newline, $options);
     }
 }

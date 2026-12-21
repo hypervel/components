@@ -18,6 +18,7 @@ use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\TransactionBeginning;
 use Hypervel\Database\Events\TransactionCommitted;
 use Hypervel\Database\Events\TransactionRolledBack;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
@@ -371,12 +372,12 @@ class DatabaseManager implements ConnectionResolverInterface
             $this->disconnectManagerOwnedConnection(ConnectionName::parse($variant));
         }
 
-        foreach ($variants as $variant) {
-            // Clear context so next connection() gets a fresh pooled connection
-            CoroutineContext::forget($this->getConnectionContextKey($variant));
+        $leaseState = CoroutineContext::get(ConnectionLeaseState::CONTEXT_KEY);
 
-            // Clear cached connection for SimpleConnectionResolver (non-pooled mode)
-            unset($this->connections[$variant]);
+        foreach ($variants as $variant) {
+            // Deferred release still owns the session, but idle cleanup must not revisit a purged pool.
+            CoroutineContext::forget($this->getConnectionContextKey($variant));
+            unset($leaseState->leases[$variant], $this->connections[$variant]);
         }
 
         // Clear resolver-level caching (e.g., DatabaseConnectionResolver's static cache)
