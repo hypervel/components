@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Tests\Integration\Tenancy\Database;
+
+use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\BinaryParameter;
+use Hypervel\Database\MySqlConnection;
+use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Facades\Storage;
+use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\CreateTenant;
+use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
+use Hypervel\Tenancy\Database\Import\TenantImporter;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
+use Hypervel\Testbench\Attributes\RequiresDatabase;
+use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
+use Hypervel\Tests\Tenancy\Fixtures\RunsTenantDataOperations;
+use Hypervel\Tests\Tenancy\TestCase;
+use PDO;
+
+use function array_column;
+use function array_search;
+use function intdiv;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function str_repeat;
+use function strlen;
+use function strtolower;
+
+#[RequiresDatabase(['mysql', 'mariadb', 'pgsql', 'sqlite'])]
+class TenantArchiveBatchDatabaseTest extends TestCase
+{
+    use InteractsWithTenancyDatabases;
+    use RunsTenantDataOperations;
+
+    private string $tempDir;
+
+    /**
+     * Use a local archive disk and declare both dependencies on the catalog.
+     */
+    protected function defineEnvironment(Application $app): void
+    {
+        parent::defineEnvironment($app);
+
+        $this->tempDir = ParallelTesting::tempDir('TenantArchiveBatch');
+        $app->make('config')->set([
+            'filesystems.disks.tenancy-export' => ['driver' => 'local', 'root' => $this->tempDir],
+            'queue.connections.tenancy-test' => ['driver' => 'redis', 'retry_after' => 3900],
+            'tenancy.data_operations.connection' => 'tenancy-test',
+            'tenancy.data_operations.queue' => 'tenancy-data',
+            'tenancy.export.disk' => 'tenancy-export',
+            'tenancy.domains.platform_domains' => [],
+            'tenancy.schema.global_tables' => ['catalog'],
+            'tenancy.schema.global_references' => [[
+                'table' => 'items', 'columns' => ['region', 'edition'],
+                'foreign_table' => 'catalog', 'foreign_columns' => ['region', 'edition'],
+                'compatibility_columns' => ['details'],
+            ]],
+            'tenancy.schema.global_morphs' => [[
+                'table' => 'items', 'morph' => 'subject', 'alias' => 'catalog',
+                'target_table' => 'catalog', 'target_key' => 'id',
+                'compatibility_columns' => ['details'],
+            ]],
+        ]);
+    }
+
+    /**
+     * Remove the temporary archive.
+     */
+    protected function tearDown(): void
+    {
+        (new Filesystem)->deleteDirectory($this->tempDir);
+
+        parent::tearDown();
+    }
+
+    public function testImportsAndReplaysCompositePagesAndDistinctGlobalDependencies(): void
+    {
+        $this->withIsolatedTenantSchema(function (string $connectionName, string $driver): void {
+            try {
+                $this->createTables($driver);
+                $create = $this->app->make(CreateTenant::class);
+                $tenant = $create->handle(['name' => 'First', 'slug' => 'first']);
+                $other = $create->handle(['name' => 'Second', 'slug' => 'second']);
+                $this->seedItems($driver, $tenant->getTenantKey(), $other->getTenantKey());
+                $this->archiveTenant($tenant);
+
+                $path = TenantArchivePath::from('exports/batches');
+                $manifest = $this->exportTenant($tenant, $path);
+                $this->assertSame(2, $manifest->tableOrFail('items')['object_count']);
+                $this->assertSame(1002, $manifest->tableOrFail('items')['row_count']);
+                $this->assertSame(1001, $manifest->globalReferences[0]['fact_count']);
+                $this->assertSame(1001, $manifest->globalMorphs[0]['fact_count']);
+
+                DB::table('items')->where('tenant_id', $tenant->getTenantKey())->delete();
+                DB::table('tenant_domains')->where('tenant_id', $tenant->getTenantKey())->delete();
+                DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
+
+                if (DB::connection() instanceof MySqlConnection) {
+                    // Exercise the manifest check without changing the server's packet limit.
+                    $data = json_decode($manifest->toJson(), true, flags: JSON_THROW_ON_ERROR);
+                    $index = array_search('items', array_column($data['tables'], 'name'), true);
+                    $data['tables'][$index]['largest_row_bytes'] = (int) DB::scalar('select @@SESSION.max_allowed_packet');
+                    $disk = Storage::disk('tenancy-export');
+                    $disk->put($path->manifest(), json_encode($data, JSON_THROW_ON_ERROR));
+                    $this->assertThrows(
+                        fn () => $this->app->make(TenantImporter::class)->preflightImport('tenancy-export', $path),
+                        TenantImportException::class,
+                        'insert for [items]',
+                    );
+                    $disk->put($path->manifest(), $manifest->toJson());
+                }
+
+                $this->importTenant($manifest, $path);
+
+                $items = DB::table('items')->where('tenant_id', $tenant->getTenantKey());
+                $this->assertSame(1002, $items->count());
+                $this->assertSame(1, DB::table('items')->where('tenant_id', $other->getTenantKey())->count());
+                $this->assertSame('€', $items->where('sequence', 1001)->value('label'));
+            } finally {
+                Schema::dropIfExists('items');
+                Schema::dropIfExists('catalog');
+            }
+        });
+    }
+
+    #[RequiresDatabase(['mysql', 'mariadb'])]
+    public function testPacketLimitsIncludeFixedBindingsAndRespectTheWritersPrepareMode(): void
+    {
+        $connection = DB::connection();
+        $this->assertInstanceOf(MySqlConnection::class, $connection);
+        $limits = new class extends TenantArchiveStatementLimits {
+            /**
+             * Force small batches on the real writer.
+             */
+            public function packetLimit(MySqlConnection $connection): int
+            {
+                return 1024;
+            }
+        };
+        $pdo = $connection->getPdo();
+        $original = $pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES);
+        $lookup = static fn (array $keys, string $tenant): array => iterator_to_array($limits->batches(
+            $connection,
+            $keys,
+            8192,
+            strlen('select id from items where tenant_id = ? and id in (?)'),
+            3,
+            [$tenant],
+            'items',
+            'lookup',
+        ));
+        try {
+            $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, true);
+            $keys = [['id' => str_repeat("'", 200)], ['id' => str_repeat("'", 200)]];
+            $this->assertCount(1, $lookup($keys, 'a'));
+            $this->assertCount(2, $lookup($keys, str_repeat("'", 100)));
+
+            // Escaping leaves room for six tenant bytes before the packet reaches 1024.
+            $body = str_repeat("'", 480);
+            $this->assertCount(1, $lookup([['id' => $body]], 'tenant'));
+            $this->assertThrows(
+                static fn () => $lookup([['id' => $body]], 'tenant1'),
+                TenantImportException::class,
+                'lookup for [items] requires at least 1024 bytes',
+            );
+
+            $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+            $this->assertCount(1, $lookup([['id' => $body]], 'tenant1'));
+
+            // One native string has 17 bytes of overhead at this length.
+            $limits->ensureRootFits($connection, 'tenants', ['settings' => str_repeat("'", 1006)]);
+            $this->assertThrows(
+                static fn () => $limits->ensureRootFits($connection, 'tenants', ['settings' => str_repeat("'", 1007)]),
+                TenantImportException::class,
+                'insert for [tenants] requires at least 1024 bytes',
+            );
+        } finally {
+            $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, $original);
+        }
+    }
+
+    /**
+     * Exercise parent affinity and collation on SQLite and JSON equality on PostgreSQL.
+     */
+    private function createTables(string $driver): void
+    {
+        Schema::create('catalog', static function (Blueprint $table) use ($driver): void {
+            $table->uuid('id')->primary();
+            $region = $table->string('region');
+            if ($driver === 'sqlite') {
+                $region->collation('NOCASE');
+            }
+            $table->string('edition');
+            $table->unique(['region', 'edition']);
+            $table->json('details');
+        });
+
+        Schema::create('items', static function (Blueprint $table) use ($driver): void {
+            $table->tenantUuid();
+            $table->integer('sequence');
+            $table->string('region');
+            $table->primary(['tenant_id', 'sequence', 'region']);
+            if ($driver === 'sqlite') {
+                $table->integer('edition');
+            } else {
+                $table->string('edition');
+            }
+            $table->foreign(['region', 'edition'])->references(['region', 'edition'])->on('catalog');
+            $table->uuidMorphs('subject');
+            $table->text('label')->nullable();
+            $table->decimal('amount', 12, 2);
+            $table->binary('payload');
+            $table->jsonb('attributes');
+        });
+    }
+
+    /**
+     * Repeat one reference across the page boundary and overlap a second tenant's key.
+     */
+    private function seedItems(string $driver, string $tenant, string $other): void
+    {
+        $catalog = $items = [];
+        for ($index = 0; $index <= 1000; ++$index) {
+            $id = (string) Str::uuid7();
+            $region = $index % 2 === 0 ? 'East' : 'West';
+            $edition = (string) (1 + intdiv($index, 2));
+            $catalog[] = ['id' => $id, 'region' => $region, 'edition' => $edition, 'details' => '{"name":"€"}'];
+            $items[] = [
+                'tenant_id' => $tenant, 'sequence' => $index,
+                'region' => $driver === 'sqlite' ? strtolower($region) : $region,
+                'edition' => $edition, 'subject_type' => 'catalog', 'subject_id' => $id,
+                'label' => $index === 0 ? '€' : null, 'amount' => '12.34', 'attributes' => '{"x":true}',
+                'payload' => match ($driver) {
+                    'pgsql' => '\x610062',
+                    'sqlite' => new BinaryParameter("a\0b"),
+                    default => "a\0b",
+                },
+            ];
+        }
+        if ($driver === 'sqlite') {
+            // Numeric comparison would also match this unreferenced text key.
+            $catalog[] = ['id' => (string) Str::uuid7(), 'region' => 'East', 'edition' => '01', 'details' => '{}'];
+        }
+        $items[] = ['sequence' => 1001] + $items[0];
+        $items[] = ['tenant_id' => $other] + $items[0];
+
+        DB::table('catalog')->insert($catalog);
+        DB::table('items')->insert($items);
+    }
+}
