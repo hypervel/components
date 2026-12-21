@@ -115,7 +115,7 @@ class TenantImporter
             $manifest = $this->readManifest($diskName, $path);
             $nodes = $this->preflight->validateForImport();
             $this->ensureSchemaMatches($manifest, $nodes);
-            $this->ensureRowsFit($manifest, $nodes, new TenantArchiveStatementLimits);
+            $this->ensureRowsFit($manifest, $nodes, new TenantArchiveStatementLimits, checkReplay: true);
 
             return $manifest;
         });
@@ -168,17 +168,35 @@ class TenantImporter
     }
 
     /**
-     * Determine whether the exact import completed before its lease was lost.
+     * Determine whether this archive has already activated its tenant.
      */
     public function completedImport(
         string $tenantKey,
         string $manifestHash,
     ): bool {
-        $tenant = $this->findTenant($tenantKey);
+        return $this->hasActivated($this->findTenant($tenantKey), $manifestHash);
+    }
 
+    /**
+     * Recognize a committed activation even after suspension or archival.
+     */
+    private function hasActivated(?Tenant $tenant, string $manifestHash): bool
+    {
         return $tenant !== null
             && $tenant->getTenantStatus() !== TenantStatus::Provisioning
             && $tenant->activated_at !== null
+            && $tenant->imported_manifest_hash === $manifestHash;
+    }
+
+    /**
+     * Determine whether the restore still owns the destination.
+     *
+     * @phpstan-assert-if-true =Tenant $tenant
+     */
+    private function ownsShell(?Tenant $tenant, string $manifestHash): bool
+    {
+        return $tenant !== null
+            && $tenant->getTenantStatus() === TenantStatus::Provisioning
             && $tenant->imported_manifest_hash === $manifestHash;
     }
 
@@ -203,6 +221,25 @@ class TenantImporter
         $nodes = $this->preflight->validateForImport();
         $this->ensureSchemaMatches($manifest, $nodes);
 
+        // A delayed job may still refresh its lease after activation or after
+        // setup has changed restored data. Its cursor alone cannot authorize a write.
+        $tenant = $this->findTenant($tenantKey);
+        if ($this->hasActivated($tenant, $manifestHash)) {
+            return new ImportDeliveryResult(true, $cursor);
+        }
+
+        $pending = $this->ownsShell($tenant, $manifestHash);
+        if ($pending && ($finalization = $tenant->import_finalization) !== null) {
+            $cursor = new TenantImportCursor(
+                stage: TenantImportStage::Finalize,
+                skippedRows: $finalization['skipped_rows'],
+            );
+        }
+
+        if (! $pending && in_array($cursor->stage, [TenantImportStage::Insert, TenantImportStage::Restore, TenantImportStage::Finalize], true)) {
+            throw TenantImportException::staleShellChanged($tenantKey);
+        }
+
         return match ($cursor->stage) {
             TenantImportStage::Preflight => $this->preflightDelivery(
                 $disk,
@@ -210,6 +247,8 @@ class TenantImporter
                 $manifest,
                 $nodes,
                 $cursor,
+                $tenant,
+                $pending,
             ),
             TenantImportStage::Prepare => $this->prepareDelivery(
                 $disk,
@@ -222,6 +261,7 @@ class TenantImporter
                 $tenantKey,
                 $operationUuid,
                 $cursor,
+                $pending,
             ),
             TenantImportStage::Insert => $this->insertDelivery(
                 $disk,
@@ -256,11 +296,13 @@ class TenantImporter
         TenantArchiveManifest $manifest,
         array $nodes,
         TenantImportCursor $cursor,
+        ?Tenant $tenant,
+        bool $pending,
     ): ImportDeliveryResult {
         $groups = $this->preflightGroups($manifest, $nodes);
         $limits = new TenantArchiveStatementLimits;
-        if ($cursor->index === 0 && $cursor->nextObject === 1) {
-            $this->ensureRowsFit($manifest, $nodes, $limits);
+        if (! $pending && $cursor->index === 0 && $cursor->nextObject === 1) {
+            $this->ensureRowsFit($manifest, $nodes, $limits, checkReplay: false);
         }
         $budget = new TenantArchiveDeliveryBudget($this->config);
         $index = $cursor->index;
@@ -297,6 +339,7 @@ class TenantImporter
                     $group,
                     $manifest,
                     $limits,
+                    $tenant,
                     &$seenPlatformDomainKeys,
                     &$projectedPrimaryRoleSlots,
                 ): void {
@@ -306,6 +349,7 @@ class TenantImporter
                             $rows,
                             $group['node'],
                             $manifest,
+                            $tenant,
                         ),
                         'domains' => $this->preflightDomains(
                             $rows,
@@ -419,6 +463,7 @@ class TenantImporter
         $databaseRow['purge_eligible_at'] = null;
         $databaseRow['purge_started_at'] = null;
         $databaseRow['imported_manifest_hash'] = $manifestHash;
+        $databaseRow['import_finalization'] = null;
 
         try {
             $next = $this->connection()->transaction(function () use (
@@ -432,12 +477,7 @@ class TenantImporter
                 );
 
                 if ($tenant !== null) {
-                    if (
-                        $tenant->getTenantStatus()
-                            === TenantStatus::Provisioning
-                        && $tenant->imported_manifest_hash
-                            === $manifestHash
-                    ) {
+                    if ($this->ownsShell($tenant, $manifestHash)) {
                         return new TenantImportCursor(
                             stage: TenantImportStage::Insert,
                         );
@@ -492,11 +532,16 @@ class TenantImporter
         string $tenantKey,
         string $operationUuid,
         TenantImportCursor $cursor,
+        bool $pending,
     ): ImportDeliveryResult {
         if ($cursor->expectedStaleManifestHash === null) {
             throw TenantImportException::invalidArchive(
                 'the stale-shell discard cursor has no manifest hash',
             );
+        }
+
+        if ($pending) {
+            return new ImportDeliveryResult(false, new TenantImportCursor(stage: TenantImportStage::Prepare));
         }
 
         $result = $this->purger->discardImportShell(
@@ -515,8 +560,8 @@ class TenantImporter
         return new ImportDeliveryResult(false, new TenantImportCursor(
             stage: TenantImportStage::Discard,
             expectedStaleManifestHash: $cursor->expectedStaleManifestHash,
-            discardInitial: false,
-        ));
+            discardInitial: ! $result->initialStageCompleted,
+        ), blockedBy: $result->blockedBy);
     }
 
     /**
@@ -706,77 +751,66 @@ class TenantImporter
     }
 
     /**
-     * Commit the imported tenant's terminal lifecycle fact.
+     * Complete required setup before making the restored tenant available.
      */
     protected function finalizeDelivery(
         TenantArchiveManifest $manifest,
         string $manifestHash,
         TenantImportCursor $cursor,
     ): ImportDeliveryResult {
-        $invalidators = $this->preflight->cacheInvalidators();
-
-        if ($invalidators !== []) {
-            $tenant = $this->findTenant($manifest->tenantKey);
-
-            if (
-                $tenant !== null
-                && $tenant->getTenantStatus() === TenantStatus::Provisioning
-                && $tenant->imported_manifest_hash === $manifestHash
-            ) {
-                foreach ($invalidators as $invalidator) {
-                    $invalidator->invalidateTenantCache($manifest->tenantKey);
-                }
-            }
+        foreach ($this->preflight->cacheInvalidators() as $invalidator) {
+            $invalidator->invalidateTenantCache($manifest->tenantKey);
         }
 
-        $alreadyFinalized = $this->connection()->transaction(function () use (
-            $manifest,
-            $manifestHash,
-        ): bool {
-            $tenant = $this->findTenant($manifest->tenantKey, lock: true);
+        $finalizers = $this->preflight->importFinalizers();
+        $connection = $this->connection();
+        $tenantKey = $manifest->tenantKey;
+        if ($finalizers !== []) {
+            $tenant = $connection->transaction(function () use ($tenantKey, $manifestHash, $cursor): ?Tenant {
+                $tenant = $this->lockPendingShell($tenantKey, $manifestHash);
+                // Once setup starts, replaying the archive could overwrite destination settings.
+                if ($tenant !== null && $tenant->import_finalization === null) {
+                    $tenant->import_finalization = ['skipped_rows' => $cursor->skippedRows];
+                    $this->saveImportState($tenant);
+                }
 
-            if (
-                $tenant !== null
-                && $tenant->getTenantStatus() !== TenantStatus::Provisioning
-                && $tenant->activated_at !== null
-                && $tenant->imported_manifest_hash === $manifestHash
-            ) {
-                return true;
+                return $tenant;
+            });
+
+            if ($tenant === null) {
+                return new ImportDeliveryResult(true, $cursor);
             }
 
-            if (
-                $tenant === null
-                || $tenant->getTenantStatus()
-                    !== TenantStatus::Provisioning
-                || $tenant->imported_manifest_hash !== $manifestHash
-            ) {
-                throw TenantImportException::staleShellChanged(
-                    $manifest->tenantKey,
-                );
+            $skippedRows = $tenant->import_finalization['skipped_rows'];
+            $this->tenancy->withImportFinalization($tenant, $manifestHash, static function () use ($finalizers, $manifest, $skippedRows): void {
+                foreach ($finalizers as $finalizer) {
+                    $finalizer->finalize($manifest, $skippedRows);
+                }
+            });
+        } else {
+            $skippedRows = $cursor->skippedRows;
+        }
+
+        // Setup can commit changes to the root. Activate a freshly locked copy.
+        $activated = $connection->transaction(function () use ($tenantKey, $manifestHash): bool {
+            $tenant = $this->lockPendingShell($tenantKey, $manifestHash);
+            if ($tenant === null) {
+                return false;
             }
 
-            $tenant->withLifecycleMutation(
-                static function () use ($tenant): void {
-                    $tenant->status = TenantStatus::Active;
-                    $tenant->activated_at = CarbonImmutable::now()->ceilSecond();
-                    $tenant->archived_at = null;
-                    $tenant->purge_eligible_at = null;
-                    // Finalization owns only lifecycle state; the source
-                    // root timestamps remain archive-owned.
-                    $tenant::withoutTimestamps(
-                        static function () use ($tenant): void {
-                            ModelPersistence::save($tenant);
-                        },
-                    );
-                },
-            );
+            $tenant->import_finalization = null;
+            $tenant->status = TenantStatus::Active;
+            $tenant->activated_at = CarbonImmutable::now()->ceilSecond();
+            $tenant->archived_at = null;
+            $tenant->purge_eligible_at = null;
+            $this->saveImportState($tenant);
 
-            return false;
+            return true;
         });
 
-        if (! $alreadyFinalized && $this->events->hasListeners(TenantImported::class)) {
+        if ($activated && $this->events->hasListeners(TenantImported::class)) {
             try {
-                $this->events->dispatch(new TenantImported($manifest, $cursor->skippedRows));
+                $this->events->dispatch(new TenantImported($manifest, $skippedRows));
             } catch (Throwable $throwable) {
                 if (Coroutine::causedByCancellation($throwable)) {
                     throw $throwable;
@@ -790,6 +824,33 @@ class TenantImporter
     }
 
     /**
+     * Lock the shell for a lifecycle transition, returning null if already activated.
+     */
+    private function lockPendingShell(string $tenantKey, string $manifestHash): ?Tenant
+    {
+        $tenant = $this->findTenant($tenantKey, lock: true);
+        if ($this->hasActivated($tenant, $manifestHash)) {
+            return null;
+        }
+
+        if (! $this->ownsShell($tenant, $manifestHash)) {
+            throw TenantImportException::staleShellChanged($tenantKey);
+        }
+
+        return $tenant;
+    }
+
+    /**
+     * Keep the timestamps restored from the archive or written by a finalizer.
+     */
+    private function saveImportState(Tenant $tenant): void
+    {
+        $tenant->withLifecycleMutation(static fn () => $tenant::withoutTimestamps(
+            static fn () => ModelPersistence::save($tenant),
+        ));
+    }
+
+    /**
      * Validate the root row and target state before any shell is created.
      *
      * @param list<array<string, mixed>> $rows
@@ -798,6 +859,7 @@ class TenantImporter
         array $rows,
         TenantTableNode $node,
         TenantArchiveManifest $manifest,
+        ?Tenant $tenant,
     ): void {
         if (count($rows) !== 1) {
             throw TenantImportException::invalidArchive(
@@ -809,7 +871,6 @@ class TenantImporter
         $this->ensureRowIsOwned($node, $row, $manifest->tenantKey, $this->tenantModel()->getKeyName());
         $this->ensureRootSlugIsValid($row, $manifest->tenantKey);
         $this->transformForImport($node, $row);
-        $tenant = $this->findTenant($manifest->tenantKey);
 
         if (
             $tenant !== null
@@ -1974,6 +2035,7 @@ class TenantImporter
         TenantArchiveManifest $manifest,
         array $nodes,
         TenantArchiveStatementLimits $limits,
+        bool $checkReplay,
     ): void {
         $connection = $this->connection();
         if (! $connection instanceof MySqlConnection) {
@@ -1989,9 +2051,7 @@ class TenantImporter
             $largest = $manifest->tableOrFail($node->table)['largest_row_bytes'];
             if ($largest >= $limit) {
                 // Replay may only need the keys of rows already present.
-                $tenant = $this->findTenant($manifest->tenantKey);
-                if ($tenant !== null && $tenant->getTenantStatus() === TenantStatus::Provisioning
-                    && $tenant->imported_manifest_hash === $manifest->hash()) {
+                if ($checkReplay && $this->ownsShell($this->findTenant($manifest->tenantKey), $manifest->hash())) {
                     return;
                 }
 
@@ -2060,19 +2120,21 @@ class TenantImporter
     }
 
     /**
-     * Find the target tenant, optionally locking it for update.
+     * Read import state from the writer, loading the full root for locked mutations.
      */
     protected function findTenant(
         string $tenantKey,
         bool $lock = false,
     ): ?Tenant {
-        $query = $this->tenantModel()
-            ->newQuery()
+        $tenant = $this->tenantModel();
+        $query = $tenant->newQuery()
             ->useWritePdo()
             ->whereKey($tenantKey);
 
         if ($lock) {
             $query->lockForUpdate();
+        } else {
+            $query->select([$tenant->getKeyName(), 'status', 'activated_at', 'imported_manifest_hash', 'import_finalization', 'purge_started_at']);
         }
 
         /** @var null|Tenant */

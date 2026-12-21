@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\RefreshableLock;
+use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Import\ImportDeliveryResult;
@@ -19,6 +20,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\NullLogger;
 use RuntimeException;
 use Throwable;
 
@@ -66,7 +69,7 @@ class ImportTenantDataTest extends TestCase
         $delivery->expects('release')->returns(true);
         $dispatcher->expects('dispatch')->never();
 
-        $job->handle($locks, $importer, $dispatcher);
+        $job->handle($locks, $importer, $dispatcher, new NullLogger);
     }
 
     /**
@@ -119,7 +122,33 @@ class ImportTenantDataTest extends TestCase
             ->returns('job-id');
         $delivery->expects('release')->returns(true);
 
-        $job->handle($locks, $importer, $dispatcher);
+        $job->handle($locks, $importer, $dispatcher, new NullLogger);
+    }
+
+    #[TestWith([TenantImportStage::Prepare, true, null], 'starting discard')]
+    #[TestWith([TenantImportStage::Discard, true, 30], 'cleaner made progress')]
+    #[TestWith([TenantImportStage::Discard, true, 30, TenantExternalStateCleaner::class], 'still blocked')]
+    #[TestWith([TenantImportStage::Discard, false, null], 'deleting rows')]
+    public function testOnlyRepeatedCleanupPassesWaitForBackoff(TenantImportStage $stage, bool $initial, ?int $delay, ?string $blockedBy = null): void
+    {
+        $job = $this->job();
+        $job->cursor = new TenantImportCursor(stage: $stage);
+        $job->blockedCleanupCleaner = TenantExternalStateCleaner::class;
+        $job->blockedCleanupPasses = 3;
+        $next = new TenantImportCursor(stage: TenantImportStage::Discard, expectedStaleManifestHash: str_repeat('b', 32), discardInitial: $initial);
+        $delivery = Double::for(Lock::class)->strict();
+        $delivery->expects('release')->returns(true);
+        $locks = Double::for(DataOperationLocks::class)->strict();
+        $locks->expects('acquireDelivery')->returns($delivery);
+        $locks->expects('restore')->returns(Double::for(RefreshableLock::class)->strict());
+        $importer = Double::for(TenantImporter::class)->strict();
+        $importer->expects('import')->returns(new ImportDeliveryResult(false, $next, $blockedBy));
+        $dispatcher = Double::for(Dispatcher::class)->strict();
+        $dispatcher->expects('dispatch')->with(Argument::capture($continuation));
+        $job->handle($locks, $importer, $dispatcher, new NullLogger);
+
+        $this->assertSame($delay, $continuation->delay);
+        $this->assertSame($blockedBy === null ? 0 : 4, $continuation->blockedCleanupPasses);
     }
 
     /**
@@ -143,7 +172,7 @@ class ImportTenantDataTest extends TestCase
         $dispatcher->expects('dispatch')->never();
         $delivery->expects('release')->returns(true);
 
-        $job->handle($locks, $importer, $dispatcher);
+        $job->handle($locks, $importer, $dispatcher, new NullLogger);
     }
 
     /**
@@ -172,7 +201,7 @@ class ImportTenantDataTest extends TestCase
             'lost its lease for tenant [tenant-a]',
         );
 
-        $job->handle($locks, $importer, $dispatcher);
+        $job->handle($locks, $importer, $dispatcher, new NullLogger);
     }
 
     /**
@@ -191,7 +220,7 @@ class ImportTenantDataTest extends TestCase
         $importer->expects('import')->never();
         $dispatcher->expects('dispatch')->never();
 
-        $job->handle($locks, $importer, $dispatcher);
+        $job->handle($locks, $importer, $dispatcher, new NullLogger);
 
         $job->assertReleased(30);
     }
@@ -218,7 +247,7 @@ class ImportTenantDataTest extends TestCase
         $delivery->expects('release')->returns(true);
 
         try {
-            $job->handle($locks, $importer, $dispatcher);
+            $job->handle($locks, $importer, $dispatcher, new NullLogger);
 
             $this->fail('Expected the import delivery to fail.');
         } catch (Throwable $throwable) {

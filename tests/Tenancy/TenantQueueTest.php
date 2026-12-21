@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tenancy;
 
+use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Config\Repository;
@@ -57,6 +58,7 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantContextRestored;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
+use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Exceptions\TenantMissingForJobException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
 use Hypervel\Tenancy\Models\Tenant;
@@ -72,6 +74,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\NullLogger;
 use RuntimeException;
 use Throwable;
 
@@ -226,6 +229,31 @@ class TenantQueueTest extends TestCase
         $this->assertSame($tenant->id, $tenancy->tenantKey());
         $this->assertFalse($tenancy->isBypassed());
         $this->assertSame($outcome, $tenancy->resolution());
+    }
+
+    public function testImportSetupPrivilegeStopsAtJobAndDeferredLockBoundaries(): void
+    {
+        $tenant = Tenant::create(['name' => 'Restoring', 'status' => TenantStatus::Provisioning]);
+        $hash = str_repeat('a', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['skipped_rows' => []],
+        ])->save());
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->withImportFinalization($tenant, $hash, function () use ($tenancy, &$release): void {
+            $release = DispatchLockContext::captureReleaseContext();
+            $this->assertThrows(fn () => Queue::connection('sync')->push(new TenantWriteJob), TenantLifecycleException::class);
+            parallel([function () use ($tenancy): void {
+                $this->assertThrows(fn () => $tenancy->ensureTenantWriteAllowed('child'), TenantLifecycleException::class);
+            }]);
+            $tenancy->ensureTenantWriteAllowed('setup');
+        });
+
+        $release(function () use ($tenant, $tenancy): void {
+            $this->assertSame($tenant->id, $tenancy->tenantKey());
+            $this->assertThrows(fn () => $tenancy->ensureTenantWriteAllowed('release'), TenantLifecycleException::class);
+        });
+        $this->assertFalse($tenancy->hasTenant());
     }
 
     /**
@@ -397,7 +425,7 @@ class TenantQueueTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
@@ -455,6 +483,7 @@ class TenantQueueTest extends TestCase
         $oldImporter->expects('requireManifest')
             ->returns($manifest);
         $oldImporter->expects('completedImport')
+            ->times(2)
             ->with($manifest->tenantKey, $manifest->hash())
             ->returns(false);
         $oldImporter->expects('import')->never();
@@ -512,7 +541,7 @@ class TenantQueueTest extends TestCase
         $this->assertSame($oldOperation, $orphan->operationUuid);
 
         try {
-            $orphan->handle($oldLocks, $oldImporter, $bus);
+            $orphan->handle($oldLocks, $oldImporter, $bus, new NullLogger);
 
             $this->fail('Expected the orphan to lose its released lease.');
         } catch (TenantDataOperationException $exception) {
@@ -540,6 +569,7 @@ class TenantQueueTest extends TestCase
             ->returns($manifest);
         $newImporter->expects('requireManifest')
             ->returns($manifest);
+        $newImporter->expects('completedImport')->returns(false);
         $newImporter->expects('import')
             ->returns(new ImportDeliveryResult(
                 completed: true,
@@ -564,7 +594,7 @@ class TenantQueueTest extends TestCase
         $this->assertSame($newOperation, $fresh->operationUuid);
 
         try {
-            $fresh->handle($newLocks, $newImporter, $bus);
+            $fresh->handle($newLocks, $newImporter, $bus, new NullLogger);
         } finally {
             $freshQueued->delete();
         }
@@ -1276,6 +1306,17 @@ class NestedTenantCapturingJob implements ShouldQueue
     public function handle(TenancyManager $tenancy): void
     {
         TenantQueueObservation::$nested[] = 'inner:' . $tenancy->tenantKey();
+    }
+}
+
+class TenantWriteJob implements ShouldQueue
+{
+    /**
+     * Attempt a scoped write from a nested job.
+     */
+    public function handle(TenancyManager $tenancy): void
+    {
+        $tenancy->ensureTenantWriteAllowed('nested job');
     }
 }
 

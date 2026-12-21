@@ -108,6 +108,7 @@ class ImportTenantTest extends TestCase
 
                 return $manifest;
             });
+        $importer->expects('completedImport')->with($manifest->tenantKey, $manifest->hash())->returns(false);
         $dispatcher->expects('dispatch')
             ->with(Argument::satisfies(function (ImportTenantData $job) use (
                 &$operationUuid,
@@ -287,6 +288,7 @@ class ImportTenantTest extends TestCase
         $locks->expects('acquire')->returns($lease);
         $importer->expects('requireManifest')
             ->returns($manifest);
+        $importer->expects('completedImport')->returns(false);
         $dispatcher->expects('dispatch')
             ->throws($failure);
         $lease->expects('release')->returns(true);
@@ -352,7 +354,7 @@ class ImportTenantTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
