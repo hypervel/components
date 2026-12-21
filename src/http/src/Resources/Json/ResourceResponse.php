@@ -64,6 +64,11 @@ class ResourceResponse implements Responsable
             $data = [($this->wrapper() ?? 'data') => $data];
         }
 
+        // Even an empty merge renumbers preserved keys in an unwrapped collection.
+        if ($with === [] && $additional === []) {
+            return $data;
+        }
+
         return array_merge_recursive($data, $with, $additional);
     }
 
