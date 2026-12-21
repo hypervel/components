@@ -39,6 +39,7 @@ class TenantArchivePublisher
         'tables',
         'global-references',
         'global-morphs',
+        'participants',
     ];
 
     /**

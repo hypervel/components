@@ -22,7 +22,10 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Contracts\UsesTenantExportOperation;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDatasetChunk;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -30,6 +33,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\Export\ExportDeliveryResult;
 use Hypervel\Tenancy\Database\Export\TenantArchivePublisher;
 use Hypervel\Tenancy\Database\Export\TenantExporter;
@@ -44,12 +48,14 @@ use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantPurgeRecord;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use League\Flysystem\DirectoryListing;
+use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -204,9 +210,11 @@ class TenantExporterTest extends TestCase
         $candidate = $this->produceCandidate($tenant, $operation, $path);
 
         $driver = Double::for($disk->getDriver())->passthru();
+        $disk->put($path->finalObject(TenantArchivePath::dataset($operation, 'unused', 1)), 'abandoned');
         $driver->expects('listContents')->times(minimum: 1)->resolves(function (string $location, bool $deep) use ($disk, $path): DirectoryListing {
             $this->assertNotSame($path->prefix, rtrim($location, '/'));
             $this->assertFalse(str_starts_with($location, "{$path->prefix}/files"));
+            $this->assertFalse(str_starts_with($location, "{$path->prefix}/datasets"));
 
             return $disk->getDriver()->listContents($location, $deep);
         });
@@ -216,6 +224,171 @@ class TenantExporterTest extends TestCase
         $this->assertSame(strlen('first') + strlen('replacement'), $table['file_bytes']);
         $this->assertSame('first', $disk->get($path->file($operation, $group, ['id' => $first], 'body')));
         $this->assertSame('replacement', $disk->get($path->file($operation, $group, ['id' => $last], 'body')));
+    }
+
+    public function testDatasetResumesAfterTheLastVerifiedPayloadAndRepairsItsTail(): void
+    {
+        config()->set(['tenancy.data_operations.chunks_per_delivery' => 2, 'tenancy.data_operations.chunk_bytes' => 50]);
+        $tenant = $this->createArchivedTenant();
+        $operation = (string) Str::uuid7();
+        $path = TenantArchivePath::from('exports/history');
+        $group = TenantArchiveGroup::participant('a/b');
+        $this->assertSame('participants/p-a%2Fb', $group);
+        $disk = $this->disk();
+        $disk->put('bundle', 'retained');
+        $attempts = 0;
+        $cancelled = new CanceledException('Interrupted range');
+        $participant = Double::for(TenantArchiveParticipant::class)->strict();
+        $participant->allows('key')->returns('a/b');
+        $participant->allows('version')->returns(2);
+        $participant->allows('export')->resolves(function (Tenant $source, string $uuid, ?array $cursor, Closure $write) use ($tenant, $operation, $cancelled, &$attempts): TenantArchiveResult {
+            $this->assertSame($operation, $uuid);
+            $this->assertSame($tenant->id, $source->id);
+            $this->assertSame($tenant->id, $this->app->make(TenancyManager::class)->tenantKey());
+            if ($cursor === null) {
+                $chunk = TenantArchiveDatasetChunk::file(['id' => 1], ['id' => 1], new TenantArchiveFile('audit', 'tenancy-export', 'bundle'));
+            } elseif ($cursor === ['id' => 1]) {
+                $bytes = static function () use (&$attempts, $cancelled): iterable {
+                    yield 'new';
+                    if (++$attempts === 1) {
+                        throw $cancelled;
+                    }
+                    yield '!';
+                };
+                $chunk = TenantArchiveDatasetChunk::stream(['id' => 2], ['id' => 2], $bytes());
+            } else {
+                $this->assertSame(['id' => 2], $cursor);
+
+                return TenantArchiveResult::complete(['through' => 2]);
+            }
+            $this->assertFalse($write($chunk));
+            $this->assertThrows(fn () => $write($chunk), LogicException::class, 'no longer available');
+
+            return TenantArchiveResult::incomplete();
+        });
+        $this->app->instance('audit', $participant);
+        $this->app->tag('audit', TenantArchiveParticipant::TAG);
+        $this->assertThrows(fn () => $this->produceCandidate($tenant, $operation, $path), static fn (CanceledException $failure): bool => $failure === $cancelled);
+        $second = $path->finalObject(TenantArchivePath::dataset($operation, 'a/b', 2));
+        $this->assertSame("exports/history/datasets/{$operation}/p-a%2Fb/0000000000000000002", $second);
+        $this->assertFalse($disk->exists($second));
+        $this->assertTrue($disk->delete('bundle'));
+        $candidate = $this->produceCandidate($tenant, $operation, $path);
+        $this->assertSame('new!', $disk->get($second));
+        $this->assertTrue($disk->delete($second));
+        $this->corruptBody($disk, $path->temporaryObject($operation, TenantArchiveObject::create($group, 2)->path));
+        $repaired = $this->produceCandidate($tenant, $operation, $path);
+        $this->assertSame($candidate->hash(), $repaired->hash());
+        $published = $this->completeExport($tenant, $operation, $path, $repaired);
+        $this->assertSame('new!', $disk->get($second));
+        $this->assertSame([
+            'key' => 'a/b', 'version' => 2, 'metadata' => ['through' => 2],
+            'object_count' => 2, 'file_bytes' => 12, 'largest_file_bytes' => 8,
+        ], $published->participantOrFail('a/b'));
+    }
+
+    public function testPinsDatasetDeclarationsUntilPublicationAndProtectsForeignFinalObjects(): void
+    {
+        $tenant = $this->createArchivedTenant();
+        $path = TenantArchivePath::from('a:pinned');
+        $operation = (string) Str::uuid7();
+        $version = 1;
+        $participant = Double::for(TenantArchiveParticipant::class)->strict();
+        $participant->allows('key')->returns('audit');
+        $participant->allows('version')->resolves(static function () use (&$version): int {
+            return $version;
+        });
+        $participant->allows('export')->resolves(function (Tenant $tenant, string $uuid, ?array $cursor, Closure $write): TenantArchiveResult {
+            if ($cursor === null) {
+                $write(TenantArchiveDatasetChunk::stream(['id' => 1], [], []));
+
+                return TenantArchiveResult::incomplete();
+            }
+
+            $this->assertThrows(fn () => $write(TenantArchiveDatasetChunk::stream($cursor, [], [])), MisconfigurationException::class, 'advance its cursor');
+
+            return TenantArchiveResult::complete();
+        });
+        $this->app->instance('audit', $participant);
+        $this->app->tag('audit', TenantArchiveParticipant::TAG);
+        $exporter = $this->exporter();
+        $deliver = fn (?TenantArchiveManifest $candidate = null) => $exporter->export(
+            $tenant->id,
+            $operation,
+            'tenancy-export',
+            $path,
+            $this->asOf,
+            $candidate,
+            expectedParticipants: $candidate ? null : [['key' => 'audit', 'version' => 1]],
+        );
+        $deliver();
+        $deliver();
+        $object = TenantArchiveObject::create(TenantArchiveGroup::participant('audit'), 1);
+        $temporary = $path->temporaryObject($operation, $object->path);
+        $disk = $this->disk();
+        $this->assertTrue($disk->exists($temporary));
+        $other = Double::for(TenantArchiveParticipant::class)->strict();
+        $other->allows('key')->returns('other');
+        $other->allows('version')->returns(1);
+        $this->app->instance('audit', $other);
+        $this->assertThrows($deliver, TenantDataOperationException::class, 'changed during export');
+        $this->app->instance('audit', $participant);
+        $candidate = $deliver()->manifest;
+        $this->assertTrue($candidate->hasDatasetChunks());
+        $this->assertSame(0, $candidate->participantOrFail('audit')['file_bytes']);
+        $version = 2;
+        $this->assertThrows(fn () => $deliver($candidate), TenantDataOperationException::class, 'changed during export');
+
+        $otherPath = TenantArchivePath::from('exports/other-version');
+        $foreign = $this->produceCandidate($tenant, $operation, $otherPath);
+        $group = TenantArchiveGroup::participant('audit');
+        $this->assertNotSame($candidate->expectedGroups()[$group]['identity'], $foreign->expectedGroups()[$group]['identity']);
+        $version = 1;
+        $disk->copy($otherPath->temporaryObject($operation, $object->path), $path->finalObject($object->path));
+        $this->assertThrows(fn () => $this->completeExport($tenant, $operation, $path, $candidate), TenantDataOperationException::class, 'foreign');
+        $this->assertFalse($disk->exists($path->manifest()));
+    }
+
+    public function testBindsTheProjectionAndDatasetToOneOperationAcrossRepairAndBackoff(): void
+    {
+        $operation = (string) Str::uuid7();
+        $this->app->make(TenantTablePolicyRegistrar::class)->register(
+            'tests',
+            new TenantTablePolicy(table: 'export_nodes', transformer: UsesTenantExportOperation::class),
+        );
+        $transformer = Double::for(UsesTenantExportOperation::class)->strict();
+        $transformer->allows('version')->returns('1');
+        $bound = Double::for(UsesTenantExportOperation::class)->strict();
+        $bound->allows('export')->resolves(static fn (array $row): array => $row + ['source' => $operation]);
+        $transformer->expects('forExport')->with($operation)->times(minimum: 2)->returns($bound->instance());
+        $this->app->instance(UsesTenantExportOperation::class, $transformer);
+        $tenant = $this->tenantWithExportRows(1);
+        $path = TenantArchivePath::from('exports/projection');
+        $group = TenantArchiveGroup::table('export_nodes');
+        $writer = null;
+        $participant = Double::for(TenantArchiveParticipant::class)->strict();
+        $participant->allows('key')->returns('audit');
+        $participant->allows('version')->returns(1);
+        $participant->expects('export')->times(2)->resolves(function (Tenant $tenant, string $uuid, ?array $cursor, Closure $write) use ($operation, &$writer): TenantArchiveResult {
+            $this->assertSame($operation, $uuid);
+            if ($writer === null) {
+                $writer = $write;
+
+                return TenantArchiveResult::blocked();
+            }
+
+            return TenantArchiveResult::complete();
+        });
+        $this->app->instance('audit', $participant);
+        $this->app->tag('audit', TenantArchiveParticipant::TAG);
+        config()->set('tenancy.data_operations.chunks_per_delivery', 4);
+        $result = $this->exporter()->export($tenant->id, $operation, 'tenancy-export', $path, $this->asOf);
+        $this->assertSame('participant:audit', $result->blockedBy);
+        $this->assertNull($result->manifest);
+        $this->assertThrows(fn () => $writer(TenantArchiveDatasetChunk::stream(['id' => 1], [], [])), LogicException::class, 'no longer available');
+        $this->corruptBody($this->disk(), $path->temporaryObject($operation, TenantArchiveObject::create($group, 1)->path));
+        $candidate = $this->produceCandidate($tenant, $operation, $path);
+        $this->assertSame($operation, $this->temporaryObjectRows($candidate, $path, $group)[0]['source']);
     }
 
     public function testUsesTheWholeSizingWindowWhenOneRangeVanishesAndAnotherGrows(): void

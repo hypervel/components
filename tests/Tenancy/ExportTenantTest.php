@@ -90,6 +90,7 @@ class ExportTenantTest extends TestCase
 
                 return 'export-position';
             });
+        $preflight->expects('archiveParticipants')->returns([]);
         $dispatcher->expects('dispatch')
             ->with(Argument::satisfies(function (ExportTenantData $job) use (
                 &$operationUuid,
@@ -100,6 +101,7 @@ class ExportTenantTest extends TestCase
                     && $job->path === 'exports/tenant-a'
                     && $job->candidate === null
                     && $job->commitId === 'export-position'
+                    && $job->expectedParticipants === []
                     && $job->initial
                     && $job->timeout === 1800
                     && $job->tries === 7
@@ -295,6 +297,7 @@ class ExportTenantTest extends TestCase
         $preflight->expects('exportDiskName')
             ->returns('archives');
         $exporter->expects('preflightExport');
+        $preflight->expects('archiveParticipants')->returns([]);
         $locks->expects('acquire')
             ->returns($tenantLease);
         $locks->expects('acquireExportPath')

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Export;
 
+use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -16,7 +17,10 @@ use Hypervel\Database\Query\JoinClause;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Contracts\UsesTenantExportOperation;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDatasetChunk;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFileTransfer;
@@ -29,6 +33,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectWriter;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRecord;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveTailFinder;
@@ -45,6 +50,7 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use LogicException;
 use RuntimeException;
 
 use function array_diff;
@@ -61,7 +67,11 @@ use function array_values;
 use function count;
 use function is_array;
 use function json_encode;
+use function max;
 
+/**
+ * @phpstan-import-type Participant from TenantArchiveManifest
+ */
 class TenantExporter
 {
     /**
@@ -113,6 +123,8 @@ class TenantExporter
 
     /**
      * Run one bounded export delivery using the same start time across retries and continuations.
+     *
+     * @param null|list<array{key: string, version: int}> $expectedParticipants
      */
     public function export(
         string $tenantKey,
@@ -123,6 +135,7 @@ class TenantExporter
         ?TenantArchiveManifest $candidate = null,
         bool $initial = false,
         ?string $commitId = null,
+        ?array $expectedParticipants = null,
     ): ExportDeliveryResult {
         try {
             return $this->tenancy->withoutTenantScope(
@@ -135,6 +148,7 @@ class TenantExporter
                     candidate: $candidate,
                     initial: $initial,
                     commitId: $commitId,
+                    expectedParticipants: $expectedParticipants,
                 ),
             );
         } catch (TenantImportException $exception) {
@@ -150,6 +164,8 @@ class TenantExporter
 
     /**
      * Execute one export delivery without tenant scoping.
+     *
+     * @param null|list<array{key: string, version: int}> $expectedParticipants
      */
     protected function run(
         string $tenantKey,
@@ -160,6 +176,7 @@ class TenantExporter
         ?TenantArchiveManifest $candidate,
         bool $initial,
         ?string $commitId,
+        ?array $expectedParticipants,
     ): ExportDeliveryResult {
         $disk = $this->preflight->exportDisk($diskName);
         ConnectionResolver::releaseIdleConnections();
@@ -196,6 +213,22 @@ class TenantExporter
                 $diskName,
                 $path->prefix,
                 'the carried candidate belongs to another tenant or export operation',
+            );
+        }
+
+        $participants = $this->preflight->archiveParticipants();
+        $versions = DataOperationPreflight::participantVersions($participants);
+        if ($candidate !== null) {
+            $expectedParticipants = array_map(static fn (array $entry): array => [
+                'key' => $entry['key'], 'version' => $entry['version'],
+            ], $candidate->participants);
+        }
+        if ($expectedParticipants !== null && $versions !== $expectedParticipants) {
+            throw TenantDataOperationException::invalidExportArchiveState(
+                $operationUuid,
+                $diskName,
+                $path->prefix,
+                'the registered dataset participants or their versions changed during export',
             );
         }
 
@@ -247,6 +280,27 @@ class TenantExporter
             }
         }
 
+        $summaries = [];
+        foreach ($versions as $version) {
+            $key = $version['key'];
+            $summary = $this->produceDataset(
+                $participants[$key],
+                $key,
+                $version['version'],
+                $tenant,
+                $disk,
+                $diskName,
+                $path,
+                $operationUuid,
+                $archive['identity'],
+                $budget,
+            );
+            if ($summary instanceof ExportDeliveryResult) {
+                return $summary;
+            }
+            $summaries[] = $summary;
+        }
+
         ConnectionResolver::releaseIdleConnections();
 
         return new ExportDeliveryResult(
@@ -261,6 +315,7 @@ class TenantExporter
                 sourceDriver: $archive['source_driver'],
                 archiveIdentity: $archive['identity'],
                 path: $path,
+                participants: $summaries,
             ),
         );
     }
@@ -311,6 +366,108 @@ class TenantExporter
     }
 
     /**
+     * Commit each dataset cursor only after its payload and descriptor are durable.
+     *
+     * @return ExportDeliveryResult|Participant
+     */
+    private function produceDataset(
+        TenantArchiveParticipant $participant,
+        string $key,
+        int $version,
+        Tenant $tenant,
+        Filesystem $disk,
+        string $diskName,
+        TenantArchivePath $path,
+        string $operationUuid,
+        string $archiveIdentity,
+        TenantArchiveDeliveryBudget $budget,
+    ): array|ExportDeliveryResult {
+        $group = TenantArchiveGroup::participant($key);
+        $identity = TenantArchiveIdentity::group($archiveIdentity, $group, $key, (string) $version);
+        $prefix = $path->temporaryPrefix($operationUuid);
+        [$previous, $resume, $originalTail] = $this->resumeGroup(
+            $disk,
+            $prefix,
+            $group,
+            $operationUuid,
+            $identity,
+            function (TenantArchiveObjectHeader $header, mixed $stream, string $objectPath): array {
+                $row = $this->reader->datasetRecord($stream, $objectPath, $header)->row;
+
+                return [$row['cursor'], $row['largest_file_bytes']];
+            },
+        );
+        [$cursor, $largest] = $resume ?? [null, 0];
+
+        $active = true;
+        $write = function (TenantArchiveDatasetChunk $chunk) use (
+            &$active,
+            &$cursor,
+            &$previous,
+            &$largest,
+            $budget,
+            $key,
+            $path,
+            $operationUuid,
+            $disk,
+            $diskName,
+            $identity,
+            $group,
+        ): bool {
+            // @phpstan-ignore booleanNot.alwaysFalse (The finally block revokes a retained callback through this reference.)
+            if (! $active || $budget->exhausted()) {
+                throw new LogicException("The writer for dataset [{$key}] is no longer available.");
+            }
+            if ($chunk->cursor === $cursor) {
+                throw MisconfigurationException::because("Dataset [{$key}] must advance its cursor after each chunk.");
+            }
+
+            $sequence = ($previous->sequence ?? 0) + 1;
+            $target = TenantArchivePath::dataset($operationUuid, $key, $sequence);
+            ConnectionResolver::releaseIdleConnections();
+            $file = $chunk->file !== null
+                ? $this->files->capture($chunk->file, $disk, $path->finalObject($target))
+                : $this->files->captureStream($chunk->contents, $disk, $diskName, $path, $target);
+            $maximum = max($largest, $file->size);
+            $record = new TenantArchiveRecord([
+                'cursor' => $chunk->cursor,
+                'metadata' => $chunk->metadata,
+                'largest_file_bytes' => $maximum,
+            ], [$file]);
+            $previous = $this->writeObject($disk, $path, $operationUuid, $identity, $group, $sequence, [$record], $previous);
+            $cursor = $chunk->cursor;
+            $largest = $maximum;
+            $budget->consume($previous->rowBytes + $previous->fileBytes);
+
+            return ! $budget->exhausted();
+        };
+
+        try {
+            $result = $this->tenancy->forTenant($tenant, static fn (): TenantArchiveResult => $participant->export($tenant, $operationUuid, $cursor, $write));
+        } finally {
+            $active = false;
+        }
+
+        if ($budget->exhausted() || ! $result->completed) {
+            return new ExportDeliveryResult(false, blockedBy: ! $budget->exhausted() && $result->blocked ? "participant:{$key}" : null);
+        }
+
+        $count = $previous->sequence ?? 0;
+        if ($count < $originalTail) {
+            $this->deleteTemporaryTail($disk, $prefix, $group, $originalTail);
+        }
+
+        return [
+            'key' => $key,
+            'version' => $version,
+            'metadata' => $result->metadata,
+            'object_count' => $count,
+            'file_bytes' => $previous->cumulativeFileBytes ?? 0,
+            'largest_file_bytes' => $largest,
+        ];
+    }
+
+    /**
      * Resume from the last verified object, replacing only an unfinished tail.
      */
     protected function produceGroup(
@@ -325,37 +482,33 @@ class TenantExporter
         TenantGlobalReference|TenantGlobalMorph|null $dependency,
         TenantArchiveDeliveryBudget $budget,
     ): void {
-        ConnectionResolver::releaseIdleConnections();
         $prefix = $path->temporaryPrefix($operationUuid);
-        $tail = $this->tails->find($disk, $prefix, $group);
-        $previous = null;
-        $cursor = null;
-        $originalTail = $tail;
         $archivesFiles = $dependency === null && $node->archivesFiles;
+        [$previous, $cursor, $originalTail] = $this->resumeGroup(
+            $disk,
+            $prefix,
+            $group,
+            $operationUuid,
+            $groupIdentity,
+            function (TenantArchiveObjectHeader $header, mixed $stream, string $objectPath) use ($node, $dependency, $archivesFiles, $group): array {
+                $row = $this->lastRow($header, $stream, $objectPath, $archivesFiles);
 
-        while ($tail > 0) {
-            try {
-                $facts = $this->readTail($disk, $prefix, $group, $tail, $operationUuid, $groupIdentity, $archivesFiles);
-                $cursor = $dependency === null
-                    ? $this->portableKey($node, $facts['row'], 'archive tail')
-                    : $this->ledgerIdentity($facts['row'], $group);
-                $previous = $facts['header'];
-                unset($facts);
-                break;
-            } catch (TenantImportException $exception) {
-                if ($tail !== $originalTail) {
-                    throw $exception;
-                }
-                --$tail;
-            }
-        }
+                return $dependency === null
+                    ? $this->portableKey($node, $row, 'archive tail')
+                    : $this->ledgerIdentity($row, $group);
+            },
+        );
+        $tail = $previous->sequence ?? 0;
 
         $chunkSize = $this->chunkSize();
         $chunkBytes = $this->config->integer('tenancy.data_operations.chunk_bytes');
-        $transformer = $archivesFiles ? $this->transformer($node) : null;
         $restarted = false;
         while (true) {
-            $rows = $this->groupRows($node, $dependency, $tenant->getTenantKey(), $source, $chunkSize, $chunkBytes, $cursor);
+            $transformer = $dependency === null ? $this->transformer($node) : null;
+            if ($transformer instanceof UsesTenantExportOperation) {
+                $transformer = $transformer->forExport($operationUuid);
+            }
+            $rows = $this->groupRows($node, $dependency, $tenant->getTenantKey(), $source, $chunkSize, $chunkBytes, $cursor, $transformer);
             $chunks = $this->chunks($rows, $chunkSize, $chunkBytes);
             if ($transformer instanceof ArchivesTenantFiles) {
                 $chunks = $this->fileChunks($chunks, $tenant, $transformer, $node, $disk, $path, $operationUuid, $chunkBytes);
@@ -523,6 +676,7 @@ class TenantExporter
         int $chunkSize,
         int $chunkBytes,
         ?array $cursor,
+        ?TenantTableTransformer $transformer,
     ): iterable {
         if ($dependency === null) {
             $columns = array_keys($node->columns);
@@ -538,7 +692,6 @@ class TenantExporter
                 [$node->columns],
             );
             $after = $cursor === null ? null : array_map(static fn (string $key): mixed => $cursor[$key], $keys);
-            $transformer = $this->transformer($node);
             foreach ($query->rows($source, $after) as $row) {
                 yield $this->transformForExport($node, $row, $transformer);
             }
@@ -985,51 +1138,61 @@ class TenantExporter
     }
 
     /**
-     * Read and verify one group's trailing object.
+     * Resume from the tail, or its predecessor if the last write was interrupted.
      *
-     * @return array{
-     *     header: TenantArchiveObjectHeader,
-     *     row: array<string, mixed>
-     * }
+     * @template TCursor of array
+     * @param Closure(TenantArchiveObjectHeader, resource, string): TCursor $resume
+     * @return array{?TenantArchiveObjectHeader, null|TCursor, int}
      */
-    protected function readTail(
+    private function resumeGroup(
         Filesystem $disk,
         string $prefix,
         string $group,
-        int $sequence,
         string $operationUuid,
         string $groupIdentity,
-        bool $archivesFiles,
+        Closure $resume,
     ): array {
-        $object = TenantArchiveObject::create($group, $sequence);
-
-        return $this->reader->read(
-            $disk,
-            "{$prefix}/{$object->path}",
-            $object,
-            $operationUuid,
-            $groupIdentity,
-            function (
-                TenantArchiveObjectHeader $header,
-                mixed $stream,
-            ) use ($object, $archivesFiles): array {
-                $last = null;
-                $rows = $archivesFiles
-                    ? $this->reader->records($stream, $object->path, $header)
-                    : $this->reader->rows($stream, $object->path);
-                foreach ($rows as $row) {
-                    $last = $row instanceof TenantArchiveRecord ? $row->row : $row;
+        ConnectionResolver::releaseIdleConnections();
+        $tail = $this->tails->find($disk, $prefix, $group);
+        for ($sequence = $tail; $sequence > 0; --$sequence) {
+            $object = TenantArchiveObject::create($group, $sequence);
+            try {
+                return $this->reader->read(
+                    $disk,
+                    "{$prefix}/{$object->path}",
+                    $object,
+                    $operationUuid,
+                    $groupIdentity,
+                    static fn (TenantArchiveObjectHeader $header, mixed $stream): array => [
+                        $header, $resume($header, $stream, $object->path), $tail,
+                    ],
+                );
+            } catch (TenantImportException $exception) {
+                if ($sequence !== $tail) {
+                    throw $exception;
                 }
+            }
+        }
 
-                if ($last === null || $header->rowCount < 1) {
-                    throw TenantImportException::invalidArchive(
-                        "archive object [{$object->path}] is empty",
-                    );
-                }
+        return [null, null, $tail];
+    }
 
-                return ['header' => $header, 'row' => $last];
-            },
-        );
+    /**
+     * Decode the cursor row while validating every record in the trailing object.
+     *
+     * @param resource $stream
+     * @return array<string, mixed>
+     */
+    private function lastRow(TenantArchiveObjectHeader $header, mixed $stream, string $path, bool $archivesFiles): array
+    {
+        $rows = $archivesFiles
+            ? $this->reader->records($stream, $path, $header)
+            : $this->reader->rows($stream, $path);
+        foreach ($rows as $row) {
+            $last = $row instanceof TenantArchiveRecord ? $row->row : $row;
+        }
+
+        return $last ?? throw TenantImportException::invalidArchive("archive object [{$path}] is empty");
     }
 
     /**
@@ -1122,6 +1285,7 @@ class TenantExporter
      * Create the bounded candidate manifest from verified temporary tails.
      *
      * @param list<TenantTableNode> $nodes
+     * @param list<Participant> $participants
      */
     protected function createCandidate(
         Filesystem $disk,
@@ -1133,6 +1297,7 @@ class TenantExporter
         string $sourceDriver,
         string $archiveIdentity,
         TenantArchivePath $path,
+        array $participants,
     ): TenantArchiveManifest {
         $prefix = $path->temporaryPrefix($operationUuid);
         $tables = [];
@@ -1254,6 +1419,7 @@ class TenantExporter
             tables: $tables,
             globalReferences: $references,
             globalMorphs: $morphs,
+            participants: $participants,
         );
     }
 
@@ -1276,17 +1442,19 @@ class TenantExporter
             return [0, 0, 0, 0, 0];
         }
 
-        $facts = $this->readTail(
+        $object = TenantArchiveObject::create($group, $tail);
+        $header = $this->reader->read(
             $disk,
-            $prefix,
-            $group,
-            $tail,
+            "{$prefix}/{$object->path}",
+            $object,
             $operationUuid,
             $groupIdentity,
-            $archivesFiles,
-        );
+            function (TenantArchiveObjectHeader $header, mixed $stream) use ($object, $archivesFiles): TenantArchiveObjectHeader {
+                $this->lastRow($header, $stream, $object->path, $archivesFiles);
 
-        $header = $facts['header'];
+                return $header;
+            },
+        );
 
         return [$header->cumulativeRowCount, $tail, $header->largestRowBytes, $header->cumulativeFileBytes, $header->cumulativeFileCount];
     }

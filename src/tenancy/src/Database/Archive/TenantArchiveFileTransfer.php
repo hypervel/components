@@ -19,6 +19,7 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use RuntimeException;
 use Throwable;
+use UnexpectedValueException;
 
 use function array_values;
 use function feof;
@@ -30,6 +31,7 @@ use function hash_init;
 use function hash_update;
 use function in_array;
 use function is_resource;
+use function is_string;
 use function reset;
 use function rewind;
 use function stream_get_meta_data;
@@ -142,13 +144,94 @@ class TenantArchiveFileTransfer
      */
     public function capture(TenantArchiveFile $file, Filesystem $archive, string $path): TenantArchiveFile
     {
-        return $this->read($file, $this->filesystems->disk($file->disk), null, static function (mixed $stream, string $checksum) use ($file, $archive, $path): TenantArchiveFile {
-            if (! $archive->writeStream($path, $stream) || $archive->size($path) !== $file->size) {
-                throw new RuntimeException("Unable to store tenant archive file [{$path}] completely.");
-            }
+        if ($file->size === null) {
+            $file = $this->resolveSize($file);
+        }
+
+        return $this->read($file, $this->filesystems->disk($file->disk), null, function (mixed $stream, string $checksum) use ($file, $archive, $path): TenantArchiveFile {
+            $this->upload($archive, $path, $stream, $file->size);
 
             return new TenantArchiveFile($file->name, $file->disk, $file->path, $file->size, $checksum, $file->checksumAlgorithm);
         });
+    }
+
+    /**
+     * Finish the source range before borrowing the archive disk's client.
+     *
+     * @param iterable<string> $contents
+     */
+    public function captureStream(iterable $contents, Filesystem $archive, string $diskName, TenantArchivePath $archivePath, string $path): TenantArchiveFile
+    {
+        $stream = $this->openSpool();
+        try {
+            $hash = hash_init('xxh128');
+            $size = 0;
+            foreach ($contents as $chunk) {
+                if (! is_string($chunk) || strlen($chunk) > PHP_INT_MAX - $size) {
+                    throw new UnexpectedValueException('A tenant dataset must yield byte strings within the supported size.');
+                }
+                $size += strlen($chunk);
+                hash_update($hash, $chunk);
+                $this->writeChunk($stream, $chunk);
+            }
+            unset($chunk);
+
+            if (! rewind($stream)) {
+                throw new RuntimeException('Unable to rewind the tenant file spool.');
+            }
+            $file = new TenantArchiveFile('dataset', $diskName, $path, $size, hash_final($hash));
+            $this->upload($archive, $archivePath->finalObject($path), $stream, $size);
+
+            return $file;
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+    }
+
+    /**
+     * Verify that the complete payload reached the archive.
+     *
+     * @param resource $stream
+     */
+    private function upload(Filesystem $archive, string $path, mixed $stream, int $size): void
+    {
+        ConnectionResolver::releaseIdleConnections();
+        if (! $archive->writeStream($path, $stream) || $archive->size($path) !== $size) {
+            throw new RuntimeException("Unable to store tenant archive file [{$path}] completely.");
+        }
+    }
+
+    /**
+     * Open a seekable spool that spills to disk.
+     *
+     * @return resource
+     */
+    private function openSpool(): mixed
+    {
+        $stream = fopen('php://temp', 'w+b');
+        if ($stream === false) {
+            throw new RuntimeException('Unable to open the tenant file spool.');
+        }
+
+        return $stream;
+    }
+
+    /**
+     * Write the whole chunk, including any remainder after a partial write.
+     *
+     * @param resource $stream
+     */
+    private function writeChunk(mixed $stream, string $chunk): void
+    {
+        $length = strlen($chunk);
+        for ($offset = 0; $offset < $length; $offset += $written) {
+            $written = fwrite($stream, substr($chunk, $offset));
+            if ($written === false || $written === 0) {
+                throw new RuntimeException('Unable to write the tenant file spool.');
+            }
+        }
     }
 
     /**
@@ -172,10 +255,7 @@ class TenantArchiveFileTransfer
                 $metadata = stream_get_meta_data($source);
                 $buffered = $metadata['seekable'] && in_array($metadata['stream_type'], ['TEMP', 'MEMORY'], true);
                 if (! $buffered) {
-                    $spool = fopen('php://temp', 'w+b');
-                    if ($spool === false) {
-                        throw new RuntimeException('Unable to open the tenant file spool.');
-                    }
+                    $spool = $this->openSpool();
                 }
 
                 $hash = hash_init($file->checksumAlgorithm);
@@ -193,12 +273,7 @@ class TenantArchiveFileTransfer
                     $size += $length;
                     hash_update($hash, $chunk);
                     if ($spool !== null) {
-                        for ($offset = 0; $offset < $length; $offset += $written) {
-                            $written = fwrite($spool, substr($chunk, $offset));
-                            if ($written === false || $written === 0) {
-                                throw new RuntimeException('Unable to write the tenant file spool.');
-                            }
-                        }
+                        $this->writeChunk($spool, $chunk);
                     }
                 }
             } catch (UnableToReadFile|UnableToCheckExistence $exception) {
