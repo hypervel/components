@@ -71,7 +71,6 @@ class EloquentArrayReaderTest extends DatabaseTestCase
         $query->whereKey(5);
 
         $this->assertSame($expected[0]->toArray(), $reader->first());
-        $this->assertSame(['title' => 'A', 'primary_author' => null], $reader->firstOrFail('title'));
         $this->assertSame($expected[1]->toArray(), $reader->find(2));
         $this->assertSame($expected[2]->toArray(), $reader->findOrFail(3));
         $this->assertNull($reader->find(100));
@@ -137,13 +136,22 @@ class EloquentArrayReaderTest extends DatabaseTestCase
         $this->assertSame($expected, $reader->get()->all());
     }
 
-    public function testWarmReadsRespectStrictAccessToMissingForeignKeys(): void
+    public function testWarmReadsRequireTheForeignKey(): void
     {
         Book::query()->asArray()->get();
-        Model::preventAccessingMissingAttributes();
 
-        $this->expectException(MissingAttributeException::class);
-        Book::with('primaryAuthor')->select('title')->asArray()->get();
+        foreach ([
+            fn () => Book::with('primaryAuthor')->select('title')->get(),
+            fn () => Book::with('primaryAuthor')->select('title')->asArray()->get(),
+            fn () => Book::with('primaryAuthor')->asArray()->firstOrFail('title'),
+        ] as $read) {
+            try {
+                $read();
+                $this->fail('The missing foreign key was ignored.');
+            } catch (MissingAttributeException $exception) {
+                $this->assertStringContainsString('[author_id]', $exception->getMessage());
+            }
+        }
     }
 
     public function testEagerLoadsRunInOrderAndOnlyOnceWhenAConstraintAddsDefaults(): void
@@ -212,7 +220,6 @@ class EloquentArrayReaderTest extends DatabaseTestCase
         foreach ([
             Book::with('primaryAuthor.books', 'editor'),
             Book::with('primaryAuthor', 'reviews'),
-            Book::with('primaryAuthor')->select('title'),
             Book::withJoined('primaryAuthor:id,name'),
             Book::with('reviewers'),
         ] as $query) {

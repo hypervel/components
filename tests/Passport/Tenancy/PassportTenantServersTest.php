@@ -238,7 +238,7 @@ class PassportTenantServersTest extends PassportTestCase
             return $clients->createAuthorizationCodeGrantClient('Second App', ['https://app.example/callback']);
         });
 
-        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]);
         $user->grantTenantAccess($first);
         $this->actingAs($user, 'web');
 

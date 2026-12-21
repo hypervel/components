@@ -272,8 +272,6 @@ class HasPermissionsTest extends TestCase
     #[DataProvider('permissionScopeProvider')]
     public function testPermissionScopesRejectKeylessModelInputs(string $scope, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $keylessPermission = app(Permission::class)->select(['name', 'guard_name'])->where('name', 'edit-blog')->firstOrFail();
         $permissions = $mixed ? [$this->testUserPermission, $keylessPermission] : $keylessPermission;
 
@@ -743,8 +741,6 @@ class HasPermissionsTest extends TestCase
     #[DataProvider('permissionMutationProvider')]
     public function testPermissionMutationsRejectKeylessModelInputs(string $method, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $this->testUser->givePermissionTo('edit-news');
         $keylessPermission = app(Permission::class)->select(['name', 'guard_name'])->where('name', 'edit-blog')->firstOrFail();
         $permissions = $mixed ? [$this->testUserPermission, $keylessPermission] : [$keylessPermission];
@@ -782,8 +778,6 @@ class HasPermissionsTest extends TestCase
         string $method,
         array $arguments,
     ): void {
-        Model::preventAccessingMissingAttributes(false);
-
         $this->testUser->givePermissionTo('edit-news');
         $keylessUser = User::query()
             ->select('email')
@@ -822,7 +816,6 @@ class HasPermissionsTest extends TestCase
     #[TestWith([true])]
     public function testMissingPermissionKeysCannotMatchEachOther(bool $role): void
     {
-        Model::preventAccessingMissingAttributes(false);
         $subject = $role ? $this->testUserRole : $this->testUser;
         $subject->givePermissionTo('edit-articles')->load('permissions:name,guard_name');
         $other = app(Permission::class)->select('name', 'guard_name')->where('name', 'edit-blog')->firstOrFail();
@@ -837,7 +830,6 @@ class HasPermissionsTest extends TestCase
 
     public function testRevokingAPermissionModelArrayUsesThePrimaryKeyWithoutRequiringName(): void
     {
-        Model::preventAccessingMissingAttributes(false);
         $this->testUser->givePermissionTo('edit-articles');
         $permission = $this->testUserPermission->newQuery()
             ->select($this->testUserPermission->getKeyName(), 'guard_name')

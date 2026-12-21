@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Permission\Traits;
 
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\DB;
@@ -216,8 +215,6 @@ class HasAssignedModelsTest extends TestCase
     #[DataProvider('reverseAssignmentProvider')]
     public function testReverseAssignmentsRejectKeylessModelInputs(string $method, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $assignedUser = User::create(['email' => 'assigned@test.com']);
         $otherUser = User::create(['email' => 'other@test.com']);
         $assignedUser->assignRole($this->testUserRole);
@@ -358,7 +355,6 @@ class HasAssignedModelsTest extends TestCase
 
     public function testOnlyUntypedIdsRequireTheRoleGuard(): void
     {
-        Model::preventAccessingMissingAttributes(false);
         $role = $this->testAdminRole->newQuery()->select('id', 'name')->findOrFail($this->testAdminRole->getKey());
 
         $role->assignToModels($this->testAdmin);
@@ -378,8 +374,6 @@ class HasAssignedModelsTest extends TestCase
     #[DataProvider('reverseAssignmentOwnerProvider')]
     public function testReverseAssignmentsRejectAKeylessPersistedRoleBeforeMutation(string $method): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $assignedUser = User::create(['email' => 'assigned@test.com']);
         $replacementUser = User::create(['email' => 'replacement@test.com']);
         $assignedUser->assignRole($this->testUserRole);

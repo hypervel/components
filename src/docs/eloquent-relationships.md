@@ -2165,7 +2165,7 @@ $books = Book::with('author:id,name,book_id')->get();
 ```
 
 > [!WARNING]
-> When using this feature, you should always include the `id` column and any relevant foreign key columns in the list of columns you wish to retrieve.
+> Include the primary and foreign keys Eloquent needs to match the models. For example, when eager loading a `commentable` `morphTo` relationship, select `commentable_id` and `commentable_type` on the parent query. Reading an omitted key throws a [missing attribute exception](/docs/{{version}}/eloquent#missing-attributes).
 
 <a name="joined-eager-loading"></a>
 #### Joined Eager Loading

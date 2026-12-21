@@ -1981,29 +1981,25 @@ class ResourceTest extends TestCase
 
     public function testItThrowsNoErrorInStrictModeWhenResourceIsPaginated(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-        try {
-            Route::get('/', function () {
-                $paginator = new LengthAwarePaginator(
-                    collect([new Post(['id' => 5, 'title' => 'Test Title', 'reading_time' => 3.0])]),
-                    10,
-                    15,
-                    1
-                );
+        Model::shouldBeStrict();
 
-                return PostResourceWithJsonOptions::collection($paginator);
-            });
-
-            $response = $this->withoutExceptionHandling()->get(
-                '/',
-                ['Accept' => 'application/json']
+        Route::get('/', function (): ResourceCollection {
+            $paginator = new LengthAwarePaginator(
+                collect([(new Post)->newFromBuilder(['id' => 5, 'title' => 'Test Title', 'reading_time' => 3.0])]),
+                10,
+                15,
+                1
             );
 
-            $response->assertStatus(200);
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+            return PostResourceWithJsonOptions::collection($paginator);
+        });
+
+        $response = $this->withoutExceptionHandling()->get(
+            '/',
+            ['Accept' => 'application/json']
+        );
+
+        $response->assertStatus(200);
     }
 
     public function testResourceSkipsWrappingWhenDataKeyExists(): void

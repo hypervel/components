@@ -726,6 +726,8 @@ Hypervel compiles integer and float values passed to Scout's Algolia `where`, `w
 
 Applications using `sentry/sentry-laravel` can switch to `hypervel/sentry` and replace the `Sentry\Laravel\` namespace with `Hypervel\Sentry\`. Hypervel's Sentry configuration reads the DSN from `SENTRY_HYPERVEL_DSN`, falling back to `SENTRY_DSN`, so rename `SENTRY_LARAVEL_DSN` in your environment files; otherwise, Sentry stays disabled. Likewise, replace `SENTRY_LOGS_LEVEL` with `SENTRY_LOG_LEVEL`. See the [Sentry documentation](/docs/{{version}}/sentry).
 
+Remove registrations of `Integration::missingAttributeViolationReporter()`. Sentry reports `MissingAttributeException` through the exception handler.
+
 <a name="socialite"></a>
 ### Socialite
 
@@ -865,6 +867,8 @@ Hypervel's drivers are designed around its Swoole runtime and do not mirror ever
 ### Database
 
 Hypervel supports MySQL, MariaDB, PostgreSQL, and SQLite database connections. SQL Server, MongoDB, and DynamoDB database integrations are not supported.
+
+Eloquent always throws when you read a [missing attribute](/docs/{{version}}/eloquent#missing-attributes) on a retrieved model. Remove calls to `preventAccessingMissingAttributes`, `preventsAccessingMissingAttributes`, and `handleMissingAttributeViolationUsing`. Review partial selects, including relationship keys. Load counters and JSON columns before incrementing a model or updating a JSON path, even after `create` when the database supplies a default. Mark [custom casts](/docs/{{version}}/eloquent-mutators#custom-casts) that require their column with `RequiresRetrievedAttribute`. Check [user models](/docs/{{version}}/authentication#introduction-database-considerations) without a password or remember token column. In tests, supply the attributes your guard reads or reload the user before calling `actingAs`.
 
 Hypervel requires a newer MariaDB version than Laravel. Check the [supported database versions](/docs/{{version}}/database#introduction) and upgrade older servers before porting.
 

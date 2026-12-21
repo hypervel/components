@@ -672,7 +672,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         );
         $client->grantTenantAccess($first);
         $client->grantTenantAccess($second);
-        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]);
         $user->grantTenantAccess($first);
 
         $this->get('https://localhost/.well-known/oauth-authorization-server')

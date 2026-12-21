@@ -7,6 +7,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 use BackedEnum;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Database\Eloquent\Casts\Concerns\ComparesStoredEnumAttributes;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
@@ -34,7 +35,7 @@ class AsEnumArrayObject implements Castable
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
-        return new class($arguments) implements CastsAttributes {
+        return new class($arguments) implements CastsAttributes, RequiresRetrievedAttribute {
             use ComparesStoredEnumAttributes;
 
             /** @var array{class-string<UnitEnum>} */

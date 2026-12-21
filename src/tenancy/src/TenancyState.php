@@ -57,11 +57,13 @@ final class TenancyState implements ReplicableContext
      */
     public static function cloneTenant(Tenant&Model $tenant): Tenant&Model
     {
-        return $tenant->newInstance([], $tenant->exists)
-            ->setRawAttributes(
-                $tenant->exists ? $tenant->getRawOriginal() : $tenant->getAttributes(),
-                $tenant->exists,
-            );
+        $copy = $tenant->newInstance([], $tenant->exists);
+        $copy->wasRecentlyCreated = $tenant->wasRecentlyCreated;
+
+        return $copy->setRawAttributes(
+            $tenant->exists ? $tenant->getRawOriginal() : $tenant->getAttributes(),
+            $tenant->exists,
+        );
     }
 
     /**

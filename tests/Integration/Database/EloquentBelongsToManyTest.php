@@ -583,12 +583,12 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $result = $post->tags()->findOr(1, ['id'], fn () => 'callback result');
         $this->assertInstanceOf(Tag::class, $result);
         $this->assertSame(1, $result->id);
-        $this->assertNull($result->name);
+        $this->assertArrayNotHasKey('name', $result->getAttributes());
 
         $result = $post->tags()->findOr(1, 'id', fn () => 'callback result');
         $this->assertInstanceOf(Tag::class, $result);
         $this->assertSame(1, $result->id);
-        $this->assertNull($result->name);
+        $this->assertArrayNotHasKey('name', $result->getAttributes());
 
         $result = $post->tags()->findOr(2, fn () => 'callback result');
         $this->assertSame('callback result', $result);
@@ -613,8 +613,8 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $this->assertInstanceOf(Collection::class, $result);
         $this->assertSame(1, $result[0]->id);
         $this->assertSame(2, $result[1]->id);
-        $this->assertNull($result[0]->name);
-        $this->assertNull($result[1]->name);
+        $this->assertArrayNotHasKey('name', $result[0]->getAttributes());
+        $this->assertArrayNotHasKey('name', $result[1]->getAttributes());
 
         $result = $post->tags()->findOr([1, 2, 3], fn () => 'callback result');
         $this->assertSame('callback result', $result);
@@ -639,8 +639,8 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $this->assertInstanceOf(Collection::class, $result);
         $this->assertSame(1, $result[0]->id);
         $this->assertSame(2, $result[1]->id);
-        $this->assertNull($result[0]->name);
-        $this->assertNull($result[1]->name);
+        $this->assertArrayNotHasKey('name', $result[0]->getAttributes());
+        $this->assertArrayNotHasKey('name', $result[1]->getAttributes());
 
         $result = $post->tags()->findOr(new Collection([1, 2, 3]), fn () => 'callback result');
         $this->assertSame('callback result', $result);

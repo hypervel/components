@@ -10,6 +10,7 @@ use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Casts\Attribute;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Support\Collection;
@@ -140,6 +141,24 @@ class ModelAttributeShortcutsTest extends TestCase
         $this->assertSame('cast options', $post->options);
     }
 
+    #[TestWith([CastingPost::class, 'views', 'cast views'])]
+    #[TestWith([CastingPost::class, 'status', 'cast status'])]
+    #[TestWith([DefaultOptionsPost::class, 'options', []])]
+    public function testCustomConversionsOnlyReceiveNullForNewOrLoadedAttributes(string $class, string $key, array|string $expected): void
+    {
+        $post = new $class;
+        $this->assertSame($expected, $post->{$key});
+
+        $post->exists = true;
+        $post->setRawAttributes([$key => null]);
+        $this->assertSame($expected, $post->{$key});
+
+        $post->setRawAttributes([]);
+        $this->assertFalse(isset($post->{$key}));
+        $this->expectExceptionObject(new MissingAttributeException($post, $key));
+        $post->{$key};
+    }
+
     #[TestWith([FullPathPost::class, DateNormalizingPost::class])]
     #[TestWith([DateNormalizingPost::class, FullPathPost::class])]
     public function testAModelsOwnCastNormalizationDecidesTheConversion(string $first, string $second): void
@@ -176,11 +195,10 @@ class ModelAttributeShortcutsTest extends TestCase
     {
         $author = new Author;
         $post = (new Post)->setRelation('author', $author)->setRelation('editor', null);
+        $post->exists = true;
 
         $this->assertSame($author, $post->author);
         $this->assertSame($author, $post->getAttribute('author'));
-
-        Model::preventAccessingMissingAttributes();
 
         $this->assertNull($post->editor);
     }
@@ -200,6 +218,10 @@ class ModelAttributeShortcutsTest extends TestCase
         $this->assertSame('headline', $post->headline);
         $this->assertNull($post->options);
         $this->assertNull($post->save);
+
+        $post->exists = true;
+        $this->assertFalse(isset($post->options));
+        $this->assertFalse(isset($post->save));
     }
 
     public function testAModelsOwnRelationLookupStillRuns(): void
@@ -465,6 +487,17 @@ class CastingPost extends Post
     protected function castAttribute(string $key, mixed $value): mixed
     {
         return 'cast ' . $key;
+    }
+}
+
+class DefaultOptionsPost extends Post
+{
+    /**
+     * Supply an empty array for null options.
+     */
+    protected function castAttribute(string $key, mixed $value): mixed
+    {
+        return $key === 'options' && $value === null ? [] : parent::castAttribute($key, $value);
     }
 }
 

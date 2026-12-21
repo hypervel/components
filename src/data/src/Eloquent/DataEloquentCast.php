@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Data\Eloquent;
 
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Contracts\TransformableData;
 use Hypervel\Data\Exceptions\CannotCastData;
@@ -22,7 +23,7 @@ use function json_last_error_msg;
  * @extends AbstractDataEloquentCast<TData>
  * @implements CastsAttributes<null|TData,null|array|TData>
  */
-class DataEloquentCast extends AbstractDataEloquentCast implements CastsAttributes
+class DataEloquentCast extends AbstractDataEloquentCast implements CastsAttributes, RequiresRetrievedAttribute
 {
     /**
      * Transform the stored attribute into data.

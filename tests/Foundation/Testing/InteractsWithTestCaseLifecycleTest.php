@@ -13,6 +13,7 @@ use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
 use Hypervel\ObjectPool\PoolManager as ObjectPoolManager;
 use Hypervel\Support\Facades\DB;
@@ -22,6 +23,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting as ParallelTestingService;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
@@ -37,10 +39,23 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
     public function testLazyDatabaseTraitIsBootedOnceThroughRefreshDatabaseDependency(): void
     {
         $testCase = new FoundationLazyDatabaseTraitsTestCaseFixture('testPlaceholder');
+        $connections = RefreshDatabaseState::$inMemoryConnections;
+        $configurations = RefreshDatabaseState::$inMemoryConnectionConfigurations;
+        $migrated = RefreshDatabaseState::$migrated;
 
-        $testCase->bootDatabaseTraits();
+        try {
+            RefreshDatabaseState::$inMemoryConnections = ['previous' => Double::for(PDO::class)->strict()->instance()];
+            RefreshDatabaseState::$inMemoryConnectionConfigurations = ['previous' => ['database' => ':memory:']];
+            RefreshDatabaseState::$migrated = true;
 
-        $this->assertSame(1, $testCase->refreshDatabaseCalls());
+            $testCase->bootDatabaseTraits($this->app);
+
+            $this->assertSame(1, $testCase->refreshDatabaseCalls());
+        } finally {
+            RefreshDatabaseState::$inMemoryConnections = $connections;
+            RefreshDatabaseState::$inMemoryConnectionConfigurations = $configurations;
+            RefreshDatabaseState::$migrated = $migrated;
+        }
     }
 
     public function testFoundationTeardownAttemptsEveryPhaseAndPreservesTheEarliestFailure(): void
@@ -363,8 +378,12 @@ class FoundationLazyDatabaseTraitsTestCaseFixture extends FoundationTestCase
         ++$this->refreshDatabaseCalls;
     }
 
-    public function bootDatabaseTraits(): void
+    /**
+     * Set up the database traits against the active application's configuration.
+     */
+    public function bootDatabaseTraits(ApplicationContract $app): void
     {
+        $this->app = $app;
         $this->setUpDatabaseTraits(array_flip(class_uses_recursive(static::class)));
     }
 

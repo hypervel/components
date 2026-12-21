@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Permission;
 
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
 use Hypervel\Permission\Contracts\Role as RoleContract;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
@@ -130,7 +129,6 @@ class DeniedPermissionTest extends TestCase
     #[TestWith(['roles:name,guard_name', true])]
     public function testPartialAssignmentsCannotHideADeny(string $relation, bool $wildcard): void
     {
-        Model::preventAccessingMissingAttributes(false);
         config()->set('permission.enable_wildcard_permission', $wildcard);
         $this->flushPermissionState();
         $this->testUser->assignRole($this->testUserRole);
@@ -149,7 +147,6 @@ class DeniedPermissionTest extends TestCase
 
     public function testDenyByNameRequiresTheStoredPermissionName(): void
     {
-        Model::preventAccessingMissingAttributes(false);
         $this->testUser->denyPermissionTo('edit-articles')->load('permissions:id,guard_name');
 
         $this->expectException(MissingAttributeException::class);
@@ -162,7 +159,6 @@ class DeniedPermissionTest extends TestCase
     #[TestWith(['hasDeniedPermissionViaRoles', ['name', 'guard_name']])]
     public function testDenyChecksRequireThePermissionIdentity(string $method, array $columns): void
     {
-        Model::preventAccessingMissingAttributes(false);
         $this->testUserRole->denyPermissionTo('edit-articles');
         $this->testUser->assignRole($this->testUserRole)->givePermissionTo('edit-articles');
         $permission = $this->testUserPermission->newQuery()->select($columns)->findOrFail($this->testUserPermission->getKey());

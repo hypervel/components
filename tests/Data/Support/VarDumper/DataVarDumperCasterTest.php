@@ -90,7 +90,7 @@ class DataVarDumperCasterTest extends TestCase
         $this->assertStringContainsString('display_name', $output);
         $this->assertStringContainsString('Taylor', $output);
         $this->assertStringNotContainsString('_additional', $output);
-        $this->assertStringNotContainsString('partialDefinitions', $output);
+        $this->assertStringNotContainsString('_partialDefinitions', $output);
         $this->assertStringNotContainsString('secret', $output);
 
         $simpleOutput = $this->dump(SimpleData::from('Hello'));

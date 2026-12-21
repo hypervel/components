@@ -31,7 +31,7 @@ class LogoutFlowTest extends FeatureTestCase
     public function testMatchingHintEndsBothRelyingPartySessionsEvenAfterApplicationSessionExpiry(bool $expired, bool $revoked): void
     {
         Bus::fake();
-        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]);
         $this->actingAs($user, 'web');
         $client = $this->client();
         $clientId = 'https://rp.example/client.json';
@@ -80,7 +80,7 @@ class LogoutFlowTest extends FeatureTestCase
     {
         $this->app->bind(PreventRequestForgery::class, LogoutForgeryMiddleware::class);
         Oidc::logoutView(static fn (array $parameters): array => ['parameters' => $parameters['parameters'], 'error' => $parameters['error']]);
-        $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']), 'web');
+        $this->actingAs(User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]), 'web');
         $client = $this->client();
         $parameters = ['client_id' => $client->id, 'post_logout_redirect_uri' => 'https://rp.example/logged-out?from=app'];
 

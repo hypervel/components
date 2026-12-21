@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Database\EloquentJoinedRelationsTest;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\HasMany;
@@ -105,10 +106,24 @@ class EloquentJoinedRelationsTest extends DatabaseTestCase
     {
         Author::retrieved(fn () => $this->fail('The foreign key was not selected.'));
 
-        $book = Book::withJoined('author:id,name')->findOrFail(1, ['id']);
+        $this->expectException(MissingAttributeException::class);
+        $this->expectExceptionMessage('[author_id]');
+        Book::withJoined('author:id,name')->findOrFail(1, ['id']);
+    }
+
+    public function testCheckingARelationRequiresItsForeignKey(): void
+    {
+        $book = Book::findOrFail(1, ['id']);
 
         $this->assertSame(['id' => 1], $book->getAttributes());
-        $this->assertFalse($book->author->exists);
+        try {
+            isset($book->author);
+            $this->fail('The missing foreign key was ignored.');
+        } catch (MissingAttributeException $exception) {
+            $this->assertStringContainsString('[author_id]', $exception->getMessage());
+        }
+
+        $this->assertFalse($book->relationLoaded('author'));
     }
 
     public function testCountAndLaterPagesUseTheOriginalQueryAndRunConstraintsOncePerPage(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Data\Eloquent;
 
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Contracts\TransformableData;
@@ -26,7 +27,7 @@ use function json_last_error_msg;
  * @extends AbstractDataEloquentCast<TData>
  * @implements CastsAttributes<null|TDataCollection,null|array<array-key, array<array-key, mixed>|TData>|Arrayable<array<array-key, array<array-key, mixed>|TData>>|TDataCollection>
  */
-class DataCollectionEloquentCast extends AbstractDataEloquentCast implements CastsAttributes
+class DataCollectionEloquentCast extends AbstractDataEloquentCast implements CastsAttributes, RequiresRetrievedAttribute
 {
     protected const string DEFAULT_STORED_VALUE = '[]';
 

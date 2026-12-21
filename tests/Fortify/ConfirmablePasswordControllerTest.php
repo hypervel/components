@@ -40,6 +40,7 @@ class ConfirmablePasswordControllerTest extends TestCase
         $this->user = TestConfirmPasswordUser::forceCreate([
             'name' => 'Taylor Otwell',
             'email' => 'taylor@laravel.com',
+            'email_verified_at' => null,
             'password' => bcrypt('secret'),
         ]);
     }
@@ -399,6 +400,7 @@ class ConfirmablePasswordControllerTest extends TestCase
         return Admin::forceCreate([
             'name' => 'Admin User',
             'email' => 'admin@example.test',
+            'email_verified_at' => null,
             'password' => bcrypt('secret'),
         ]);
     }

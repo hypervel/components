@@ -502,7 +502,7 @@ class TenantModelTest extends TestCase
      */
     public function testTenantRootRejectsInstanceCounterMutation(): void
     {
-        $tenant = $this->tenant('acme');
+        $tenant = $this->tenant('acme')->refresh();
 
         $this->expectException(TenantLifecycleException::class);
         $this->expectExceptionMessage('bulk operation [increment]');

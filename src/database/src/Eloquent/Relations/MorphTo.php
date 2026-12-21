@@ -124,9 +124,7 @@ class MorphTo extends BelongsTo
             return parent::getResults();
         }
 
-        if ($this->parent::preventsAccessingMissingAttributes()) {
-            $this->parent->ensureMorphTypeIsLoaded($this->morphType, $this->foreignKey);
-        }
+        $this->parent->ensureMorphTypeIsLoaded($this->morphType, $this->foreignKey);
 
         return $this->getDefaultFor($this->parent);
     }

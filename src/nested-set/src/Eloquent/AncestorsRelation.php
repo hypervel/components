@@ -295,7 +295,7 @@ class AncestorsRelation extends BaseRelation
      */
     protected function intervalColumns(Model $model): array
     {
-        $columns = array_fill_keys(array_keys($this->scopeValues($model)), false);
+        $columns = array_fill_keys($this->scopeAttributes($model), false);
         $columns[$model->getLftName()] = true; /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         $columns[$model->getRgtName()] = true; /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 

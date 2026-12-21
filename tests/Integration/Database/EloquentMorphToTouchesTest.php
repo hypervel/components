@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database\EloquentMorphToTouchesTest;
 
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Schema\Blueprint;
@@ -59,28 +60,25 @@ class EloquentMorphToTouchesTest extends DatabaseTestCase
         $this->assertSame($partial->getKey(), $post->getKey());
 
         DB::enableQueryLog();
-        $this->assertNull($partial->commentable);
+        foreach ([
+            fn () => $partial->commentable,
+            fn () => $partial->commentable()->withDefault(['label' => 'unknown'])->getResults(),
+        ] as $read) {
+            try {
+                $read();
+                $this->fail('The missing morph type was ignored.');
+            } catch (MissingAttributeException $exception) {
+                $this->assertStringContainsString('[commentable_type]', $exception->getMessage());
+            }
+        }
+
         $partial->commentable()->touch();
         $this->assertSame([], DB::getQueryLog());
         $this->assertNull($partial->commentable()->value('id'));
 
-        Model::preventAccessingMissingAttributes();
-        try {
-            $violations = [];
-            Model::handleMissingAttributeViolationUsing(static function (Model $model, string $key) use (&$violations): void {
-                $violations[] = $key;
-            });
-            $default = $partial->commentable()->withDefault(['label' => 'unknown'])->getResults();
-            $this->assertSame('unknown', $default->label);
-            $this->assertSame(['commentable_type'], $violations);
-            $this->assertSame($settings, $partial->rawSettings());
-
-            $partial->commentable()->associate($post);
-            $this->assertTrue($post->is($partial->commentable));
-        } finally {
-            Model::handleMissingAttributeViolationUsing(null);
-            Model::preventAccessingMissingAttributes(false);
-        }
+        $this->assertSame($settings, $partial->rawSettings());
+        $partial->commentable()->associate($post);
+        $this->assertTrue($post->is($partial->commentable));
     }
 
     public function testNull(): void

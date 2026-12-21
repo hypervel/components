@@ -87,8 +87,6 @@ class EloquentModelRefreshTest extends DatabaseTestCase
 
     public function testFreshRejectsPersistedModelsMissingThePrimaryKey(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $post = Post::create(['title' => 'partial']);
         $partialPost = Post::query()->select('title')->findOrFail($post->id);
 
@@ -100,8 +98,6 @@ class EloquentModelRefreshTest extends DatabaseTestCase
 
     public function testRefreshRejectsPersistedModelsMissingThePrimaryKey(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $post = Post::create(['title' => 'partial']);
         $partialPost = Post::query()->select('title')->findOrFail($post->id);
 

@@ -13,6 +13,7 @@ use Hypervel\Passport\Passport;
 use Hypervel\Passport\Token;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Contracts\Tenant;
+use Hypervel\Tenancy\Models\Scopes\TenantCredentialScope;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -45,7 +46,9 @@ class PassportCredentialObserver
 
         if ($owner === null && ($credential instanceof DeviceCode
             || ($credential instanceof Token && $credential->user_id === null))) {
-            $owner = $client?->getAttribute('tenant_id');
+            $owner = $client !== null && $client::hasGlobalScope(TenantCredentialScope::class)
+                ? $client->getAttribute('tenant_id')
+                : null;
         }
 
         if (! is_string($owner) || $owner === '') {

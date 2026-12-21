@@ -1600,3 +1600,50 @@ Measured one step at a time, the timestamp read alone took `model-read-timestamp
 A first version marked the timestamp columns as direct reads with a value that is true in a condition, which added a comparison to every read of a plain attribute: 157.9 → 170.0 ns (ranges 156–159 / 170–171). The mark is now one the plain read's own condition already rejects.
 
 What is left of a timestamp read is `asDateTime()`: Carbon's `createFromFormat()` is 1,350 ns against 700 ns for the native call, the connection's date format 420 ns across a chain of eight calls, and the default date factory check about 200 ns. Remembering the date format per class was not tried: the chain is what honors a held connection and a changed default connection.
+
+## Missing attribute checks
+
+Compared with `e8eeeb5db` with its switch off on PHP 8.5.14. Seven fresh processes per version ran in alternating order on one core with CLI OPcache on, file update protection set to zero and JIT off. Times are medians and ranges of process medians in nanoseconds per operation, with five 55 ms samples per process.
+
+| Operation | Switch off | Mandatory |
+| --- | ---: | ---: |
+| `model-read` | 414 (413–415) | 413 (412–420) |
+| `model-read-uuid` | 521 (518–527) | 522 (518–531) |
+| `model-read-casts-first` | 4,078 (4,017–4,162) | 4,059 (3,898–4,132) |
+| `model-read-casts-repeat` | 3,987 (3,813–4,056) | 3,859 (3,747–3,989) |
+| `hydrate-100` | 22,167 (22,068–22,365) | 22,466 (22,202–23,040) |
+| `model-isset` | 170 (170–170) | 154 (153–154) |
+| `model-isset-relation` | 162 (160–163) | 201 (200–203) |
+| `model-isset-accessor` | 1,255 (1,252–1,273) | 1,433 (1,425–1,455) |
+| `model-isset-missing` | 768 (767–770) | 979 (963–985) |
+| `model-data-get-missing` | 1,641 (1,630–1,653) | 2,083 (2,057–2,108) |
+| `model-to-array-null-casts` | 1,773 (1,741–1,784) | 1,619 (1,604–1,638) |
+
+A stored column needs no record of the existence check. For a missing name or a virtual accessor, Eloquent saves the current model and key in the coroutine and restores them after the read. This keeps a nested read of another missing column strict. A missing name costs twice that overhead in `data_get()` because it checks the array offset and then the property.
+
+The missing cast case checks both a primitive and an enum. The virtual cast reads the account name from a different column. The override forwards to the parent. First reads use fresh clones.
+
+| Operation | Switch off | Mandatory | Mandatory with extra cache |
+| --- | ---: | ---: | ---: |
+| `model-isset-missing-cast` | 1,582 (1,561–1,594) | 1,861 (1,838–1,869) | 1,725 (1,713–1,728) |
+| `model-isset-virtual-cast` | 1,258 (1,236–1,267) | 1,336 (1,323–1,351) | 1,240 (1,235–1,283) |
+| `model-read-virtual-cast` | 1,174 (1,168–1,241) | 1,086 (1,079–1,095) | 993 (986–1,017) |
+| `model-isset-missing-cast-first` | 2,726 (2,704–2,741) | 2,918 (2,880–3,013) | 3,127 (3,092–3,216) |
+| `model-isset-virtual-cast-first` | 2,660 (2,596–2,736) | 2,514 (2,482–2,557) | 2,646 (2,595–2,670) |
+| `model-read-virtual-cast-first` | 2,606 (2,560–2,661) | 2,296 (2,262–2,356) | 2,356 (2,345–2,421) |
+| `model-isset-missing-cast-override` | 1,639 (1,623–1,668) | 1,836 (1,819–1,866) | 1,734 (1,721–1,765) |
+| `model-isset-virtual-cast-override` | 1,267 (1,252–1,308) | 1,369 (1,359–1,412) | 1,300 (1,267–1,307) |
+| `model-read-virtual-cast-override` | 1,229 (1,202–1,252) | 1,173 (1,138–1,205) | 1,043 (1,035–1,059) |
+| `model-isset-missing-cast-override-first` | 2,800 (2,789–2,830) | 2,952 (2,922–3,023) | 3,132 (3,089–3,275) |
+| `model-isset-virtual-cast-override-first` | 2,685 (2,660–2,822) | 2,584 (2,521–2,691) | 2,685 (2,595–2,718) |
+| `model-read-virtual-cast-override-first` | 2,625 (2,589–2,657) | 2,333 (2,317–2,374) | 2,400 (2,381–2,457) |
+
+A separate `requiresAttribute` entry in the model's cast metadata saved time on repeat reads but added 376 bytes of peak heap on first use and slowed first reads. The existing class and enum checks already cache their results.
+
+Skipping primitive conversion for an omitted column avoids checking encryption on a virtual cast. Peak heap on first use fell by 376 bytes. A loaded null still goes through type resolution so malformed decimal scales fail. Serialization stops when the cast returns null.
+
+In an earlier comparison with the switch on, a missing name took 1,104 ns, a virtual accessor 1,063 ns and a loaded relation 367 ns. The coroutine-local design took 1,035, 1,008 and 226 ns respectively in that run. The accessor fixture differs from the one above.
+
+- Storing the probe on the model took 864 ns for a miss but let concurrent coroutines see each other's checks.
+- Catching the exception took about 1,500–6,000 ns per miss depending on stack depth.
+- A separate lookup for existence checks took 745 ns for a miss but duplicated attribute resolution. Overriding `getAttribute()` forced a fallback that took 1,826–3,301 ns.

@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Notifications;
 use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Notifications\DatabaseNotification;
@@ -45,9 +44,15 @@ class DatabaseNotificationTest extends TestCase
     #[DataProvider('notificationStateMethodProvider')]
     public function testPersistedNotificationsRejectMissingReadStateBeforeMutation(string $method): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
-        $notification = new TrackedDatabaseNotification;
+        $notification = new class extends TrackedDatabaseNotification {
+            /**
+             * Return the read timestamp when available.
+             */
+            protected function getReadAtAttribute(?string $value): ?string
+            {
+                return $value;
+            }
+        };
         $notification->exists = true;
         $notification->setRawAttributes(['id' => 'notification-id'], true);
 

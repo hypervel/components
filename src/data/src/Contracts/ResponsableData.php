@@ -12,6 +12,11 @@ use Symfony\Component\HttpFoundation\Response;
 interface ResponsableData extends Responsable
 {
     /**
+     * Set the HTTP status code for the outgoing response.
+     */
+    public function withResponseStatus(int $statusCode): static;
+
+    /**
      * Create an HTTP response that represents the data object.
      */
     public function toResponse(Request $request): Response;

@@ -7,6 +7,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Contracts\Database\Eloquent\ComparesCastableAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Model;
@@ -34,7 +35,7 @@ class AsVector implements Castable
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
-        return new class implements CastsAttributes, ComparesCastableAttributes {
+        return new class implements CastsAttributes, RequiresRetrievedAttribute, ComparesCastableAttributes {
             // Eloquent otherwise caches an assigned Arrayable and returns it instead of a float array.
             public bool $withoutObjectCaching = true;
 

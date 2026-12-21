@@ -252,7 +252,7 @@ class PartitionModelTest extends PartitionTestCase
             $table->integer('counter')->default(0);
         });
 
-        $roleA = PartitionedRole::create(['name' => 'owner']);
+        $roleA = PartitionedRole::create(['name' => 'owner', 'counter' => 0]);
         $roleA->increment('counter', 2);
         $roleA->decrementQuietly('counter');
 
@@ -273,7 +273,7 @@ class PartitionModelTest extends PartitionTestCase
             $table->integer('counter')->default(0);
         });
 
-        $role = PartitionedRole::create(['name' => 'owner']);
+        $role = PartitionedRole::create(['name' => 'owner', 'counter' => 0]);
 
         $this->expectException(PermissionPartitionViolation::class);
 

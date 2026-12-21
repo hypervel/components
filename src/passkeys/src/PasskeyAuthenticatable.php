@@ -88,9 +88,7 @@ trait PasskeyAuthenticatable
      */
     public function getPasskeyDisplayName(): string
     {
-        return $this->getAttribute('name')
-            ?? $this->getAttribute('email')
-            ?? (string) $this->getAuthIdentifier();
+        return $this->name ?? $this->email ?? (string) $this->getAuthIdentifier();
     }
 
     /**
@@ -102,7 +100,6 @@ trait PasskeyAuthenticatable
      */
     public function getPasskeyUsername(): string
     {
-        return $this->getAttribute('email')
-            ?? (string) $this->getAuthIdentifier();
+        return $this->email ?? (string) $this->getAuthIdentifier();
     }
 }

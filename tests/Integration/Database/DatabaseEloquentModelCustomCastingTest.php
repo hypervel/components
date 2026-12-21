@@ -38,7 +38,7 @@ class DatabaseEloquentModelCustomCastingTest extends DatabaseTestCase
         Schema::create('test_eloquent_model_with_custom_casts', function (Blueprint $table) {
             $table->increments('id');
             $table->timestamps();
-            $table->decimal('price');
+            $table->decimal('price')->nullable();
         });
     }
 
@@ -192,6 +192,18 @@ class DatabaseEloquentModelCustomCastingTest extends DatabaseTestCase
         $model->decrement('price', new Decimal('200.002'));
 
         $this->assertSame((new Decimal('220.987'))->getValue(), $model->price->getValue());
+    }
+
+    public function testDeviableCastsLeaveNullCountersNull(): void
+    {
+        $model = TestEloquentModelWithCustomCast::create()->fresh();
+
+        $model->increment('price', new Decimal('1.5'));
+        $this->assertNull($model->getAttributes()['price']);
+
+        $model->decrementEach(['price' => 1.5]);
+        $this->assertNull($model->getAttributes()['price']);
+        $this->assertNull($model->fresh()->getAttributes()['price']);
     }
 
     public function testSerializableCasts(): void

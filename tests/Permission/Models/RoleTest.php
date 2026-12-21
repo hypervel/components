@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Permission\Models\RoleTest;
 
 use BackedEnum;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Exceptions\GuardDoesNotMatch;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
@@ -348,8 +347,6 @@ class RoleTest extends TestCase
 
     public function testGuardNameRejectsPersistedRolesMissingTheGuardColumn(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $role = RoleModel::query()
             ->select($this->testUserRole->getKeyName(), 'name')
             ->findOrFail($this->testUserRole->getKey());
@@ -362,8 +359,6 @@ class RoleTest extends TestCase
 
     public function testUsersRelationRejectsRolesMissingTheGuardColumn(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $role = RoleModel::query()
             ->select($this->testUserRole->getKeyName(), 'name')
             ->findOrFail($this->testUserRole->getKey());

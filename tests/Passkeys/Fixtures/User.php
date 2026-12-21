@@ -13,4 +13,12 @@ class User extends Authenticatable implements PasskeyUser
     use PasskeyAuthenticatable;
 
     protected array $guarded = [];
+
+    /**
+     * Authenticate these users without a password.
+     */
+    public function getAuthPassword(): ?string
+    {
+        return null;
+    }
 }

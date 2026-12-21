@@ -40,7 +40,6 @@ function test(User $user, Post $post, Comment $comment, Article $article, Databa
 
     User::handleLazyLoadingViolationUsing(fn (Model $model, string $key) => 'handled');
     User::handleDiscardedAttributeViolationUsing(fn (Model $model, array $keys) => 'handled');
-    User::handleMissingAttributeViolationUsing(fn (Model $model, string $key) => 'default');
 
     assertType('Hypervel\Database\Eloquent\Builder<User>', User::query());
     assertType('Hypervel\Database\Eloquent\Builder<User>', $user->newQuery());

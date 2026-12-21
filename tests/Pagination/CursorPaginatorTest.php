@@ -334,8 +334,6 @@ class CursorPaginatorTest extends TestCase
     #[DataProvider('missingCursorParameterProvider')]
     public function testMissingOrNullCursorParametersThrow(array|object $item, string $parameter): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $paginator = new CursorPaginator([$item], 1, null, [
             'parameters' => [$parameter],
         ]);

@@ -147,8 +147,6 @@ class EloquentModelTest extends DatabaseTestCase
     #[DataProvider('persistedMutationOperations')]
     public function testPersistedModelMutationsRejectMissingPrimaryKeys(string $operation): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $storedModel = TestModel2::create([
             'name' => 'original',
             'title' => 'title',
@@ -211,8 +209,6 @@ class EloquentModelTest extends DatabaseTestCase
 
     public function testDirtyFreeAndVetoedPartialModelMutationsDoNotRequireThePrimaryKey(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $storedModel = TestModel2::create([
             'name' => 'original',
             'title' => 'title',

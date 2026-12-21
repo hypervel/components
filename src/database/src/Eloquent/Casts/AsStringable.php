@@ -6,6 +6,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Stringable;
 use Stringable as BaseStringable;
@@ -19,7 +20,7 @@ class AsStringable implements Castable
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
-        return new class implements CastsAttributes {
+        return new class implements CastsAttributes, RequiresRetrievedAttribute {
             /**
              * Cast the stored value to a stringable instance.
              */

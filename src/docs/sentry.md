@@ -121,7 +121,7 @@ You may also capture exceptions and messages yourself using the Sentry SDK's [`c
 <a name="model-violations"></a>
 ### Model Violations
 
-Eloquent can [prevent lazy loading](/docs/{{version}}/eloquent-relationships#preventing-lazy-loading), as well as [silently discarded and missing attributes](/docs/{{version}}/eloquent#configuring-eloquent-strictness). Rather than throwing an exception in production, you may report these violations to Sentry from the `boot` method of your application's `AppServiceProvider`:
+Eloquent can [prevent lazy loading](/docs/{{version}}/eloquent-relationships#preventing-lazy-loading) and [silently discarding attributes](/docs/{{version}}/eloquent#configuring-eloquent-strictness). You may report these violations to Sentry in production from the `boot` method of your application's `AppServiceProvider`.
 
 ```php
 use Hypervel\Database\Eloquent\Model;
@@ -136,7 +136,7 @@ if ($this->app->isProduction()) {
 }
 ```
 
-Likewise, the `discardedAttributeViolationReporter` and `missingAttributeViolationReporter` methods may be passed to `Model::handleDiscardedAttributeViolationUsing` and `Model::handleMissingAttributeViolationUsing`.
+To report discarded attributes, pass `Integration::discardedAttributeViolationReporter()` to `Model::handleDiscardedAttributeViolationUsing`.
 
 By default, each violation is reported once per request or job, after it finishes. You may change this behavior, or pass a closure that should also be called for each violation:
 

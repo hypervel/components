@@ -72,7 +72,7 @@ class EloquentModelLoadCountTest extends DatabaseTestCase
     {
         $model = BaseModel::first();
 
-        $this->assertNull($model->deletedrelated_count);
+        $this->assertArrayNotHasKey('deletedrelated_count', $model->getAttributes());
 
         $model->loadCount('deletedrelated');
 
@@ -82,7 +82,7 @@ class EloquentModelLoadCountTest extends DatabaseTestCase
 
         $model = BaseModel::first();
 
-        $this->assertNull($model->deletedrelated_count);
+        $this->assertArrayNotHasKey('deletedrelated_count', $model->getAttributes());
 
         $model->loadCount('deletedrelated');
 

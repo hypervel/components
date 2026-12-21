@@ -53,7 +53,7 @@ class PasskeyAuthenticatableTest extends TestCase
             $table->timestamps();
         });
 
-        $user = MinimalUser::create(['email' => 'only@example.com']);
+        $user = MinimalUser::create(['email' => 'only@example.com'])->fresh();
 
         $this->assertSame('only@example.com', $user->getPasskeyDisplayName());
         $this->assertSame('only@example.com', $user->getPasskeyUsername());
@@ -66,7 +66,7 @@ class PasskeyAuthenticatableTest extends TestCase
             $table->timestamps();
         });
 
-        $user = BareUser::create();
+        $user = BareUser::create()->fresh();
 
         $this->assertSame((string) $user->id, $user->getPasskeyDisplayName());
         $this->assertSame((string) $user->id, $user->getPasskeyUsername());

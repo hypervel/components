@@ -23,6 +23,14 @@ class User extends Model implements AuthenticatableContract
 
     protected array $hidden = ['password'];
 
+    /**
+     * Disable remember tokens for this table.
+     */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
+
     protected static function newFactory(): UserFactory
     {
         return UserFactory::new();
