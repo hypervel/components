@@ -37,7 +37,7 @@ class ModelWatcher extends Watcher
      * Record an action.
      *
      * @param string $event The event name (e.g., "eloquent.created: App\Models\User")
-     * @param array $data The wildcard listener payload
+     * @param array<array-key, mixed> $data The wildcard listener payload
      */
     public function recordAction(string $event, array $data): void
     {
@@ -81,6 +81,8 @@ class ModelWatcher extends Watcher
 
     /**
      * Get all hydration entries.
+     *
+     * @return array<string, IncomingEntry>
      */
     public function getHydrations(): array
     {

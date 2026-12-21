@@ -54,6 +54,8 @@ class NotificationWatcher extends Watcher
 
     /**
      * Extract the tags for the given event.
+     *
+     * @return array<array-key, string>
      */
     private function tags(NotificationSent $event): array
     {

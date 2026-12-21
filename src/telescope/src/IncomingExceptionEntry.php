@@ -15,6 +15,7 @@ class IncomingExceptionEntry extends IncomingEntry
      * Create a new incoming entry instance.
      *
      * @param Throwable $exception the underlying exception instance
+     * @param array<array-key, mixed> $content
      */
     public function __construct(
         public Throwable $exception,

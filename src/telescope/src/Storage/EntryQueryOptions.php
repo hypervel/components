@@ -35,6 +35,8 @@ class EntryQueryOptions
 
     /**
      * The list of UUIDs of entries to retrieve.
+     *
+     * @var null|array<int, string>
      */
     public ?array $uuids = null;
 
@@ -81,6 +83,7 @@ class EntryQueryOptions
     /**
      * Set the list of UUIDs of entries to retrieve.
      *
+     * @param null|array<int, string> $uuids
      * @return $this
      */
     public function uuids(?array $uuids): static

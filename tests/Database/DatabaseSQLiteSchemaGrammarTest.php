@@ -1190,6 +1190,16 @@ class DatabaseSQLiteSchemaGrammarTest extends TestCase
         });
 
         $this->assertEquals(['alter table "users" drop column "name"'], $blueprint->toSql());
+
+        $blueprint = new Blueprint($this->getConnection(), 'users', function ($table) {
+            $table->dropColumn(['status' => 'old_status']);
+            $table->dropColumn(['status' => 'legacy_status']);
+        });
+
+        $this->assertSame([
+            'alter table "users" drop column "old_status"',
+            'alter table "users" drop column "legacy_status"',
+        ], $blueprint->toSql());
     }
 
     public function testRenamingAndChangingColumnsWork(): void

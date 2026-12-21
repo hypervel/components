@@ -122,6 +122,8 @@ class ScheduleWatcher extends Watcher
 
     /**
      * Create an entry for the given scheduled command.
+     *
+     * @param array<string, mixed> $outcome
      */
     protected function makeEntry(Event $task, array $outcome): IncomingEntry
     {

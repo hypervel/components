@@ -25,6 +25,8 @@ class DumpWatcher extends Watcher
 
     /**
      * Create a new watcher instance.
+     *
+     * @param array<string, mixed> $options
      */
     public function __construct(
         protected CacheFactory $cache,

@@ -29,6 +29,8 @@ class QueueController extends EntryController
 
     /**
      * Get an entry with the given ID.
+     *
+     * @return array<string, mixed>
      */
     public function show(EntriesRepository $storage, string $id): array
     {

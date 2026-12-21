@@ -259,6 +259,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Run a select statement and retain its completed analytical metadata.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function selectResult(string $sql, array $bindings = [], bool $useReadPdo = true, ?QueryOptions $options = null): Result
     {
@@ -294,6 +296,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Defer a select statement until its single-use row stream is advanced.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function selectStream(string $sql, array $bindings = [], bool $useReadPdo = true, ?QueryOptions $options = null): ResultStream
     {
@@ -319,6 +323,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Export binary chunks in a native format without replaying partial output.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function streamFormat(string $sql, string $format, array $bindings = [], bool $useReadPdo = true, ?QueryOptions $options = null): RawStream
     {
@@ -333,6 +339,7 @@ class Connection extends BaseConnection implements LeasableConnection
     /**
      * Dispatch stream completion only after the framework's successful lifecycle.
      *
+     * @param array<array-key, mixed> $bindings
      * @return Generator<int, stdClass|string>
      */
     protected function runQueryStream(string $sql, array $bindings, StreamContext $context, QueryOptions $options, bool $useReadPdo, ?string $format = null): Generator
@@ -358,6 +365,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Execute a bound statement and retain its completion metadata.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function statementResult(string $sql, array $bindings = [], ?QueryOptions $options = null): Result
     {
@@ -366,6 +375,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Execute a SQL insert with explicit acknowledgement policy and no replay.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function insertResult(string $sql, array $bindings = [], ?QueryOptions $options = null, ?InsertOptions $insertOptions = null): Result
     {
@@ -614,6 +625,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Run a write through the same hooks, diagnostics, and response lifecycle.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function runStatement(string $sql, array $bindings, QueryOptions $options, bool $unprepared = false, ?InsertOptions $insertOptions = null): Result
     {
@@ -666,6 +679,7 @@ class Connection extends BaseConnection implements LeasableConnection
     /**
      * Execute one logical query, owning attempts without retaining its public stream.
      *
+     * @param array<array-key, mixed> $bindings
      * @param null|Closure(): iterable<array-key, string>|iterable<array-key, string> $input
      * @return Generator<int, stdClass|string, mixed, ?QueryCompleted>
      */
@@ -999,6 +1013,8 @@ class Connection extends BaseConnection implements LeasableConnection
 
     /**
      * Capture resolved diagnostics consistently for preparation and transfer failures.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function newRequestQueryException(Request $request, array $bindings, ClickHouseException|ConnectionException $failure, string $queryId, string $role, ?Transport $transport): QueryException
     {

@@ -139,6 +139,9 @@ class RequestWatcher extends Watcher
 
     /**
      * Format the given headers.
+     *
+     * @param array<array-key, list<null|string>> $headers
+     * @return array<array-key, string>
      */
     protected function headers(array $headers): array
     {
@@ -160,6 +163,9 @@ class RequestWatcher extends Watcher
 
     /**
      * Format the given payload.
+     *
+     * @param array<array-key, mixed>|string $payload
+     * @return array<array-key, mixed>|string
      */
     protected function payload(array|string $payload): array|string
     {
@@ -175,6 +181,8 @@ class RequestWatcher extends Watcher
 
     /**
      * Extract the session variables from the given request.
+     *
+     * @return array<array-key, mixed>
      */
     private function sessionVariables(Request $request): array
     {
@@ -197,6 +205,8 @@ class RequestWatcher extends Watcher
 
     /**
      * Extract the input from the given request.
+     *
+     * @return array<array-key, mixed>|string
      */
     private function input(Request $request): array|string
     {
@@ -218,6 +228,8 @@ class RequestWatcher extends Watcher
 
     /**
      * Format the given response object.
+     *
+     * @return array<array-key, mixed>|string
      */
     protected function response(Response $response): array|string
     {
@@ -279,6 +291,8 @@ class RequestWatcher extends Watcher
 
     /**
      * Extract the data from the given view in array form.
+     *
+     * @return array<string, mixed>
      */
     protected function extractDataFromView(View $view): array
     {
@@ -305,6 +319,8 @@ class RequestWatcher extends Watcher
      *
      * Returns both visible and hidden context. Returns null
      * when no context exists to avoid showing an empty tab.
+     *
+     * @return null|array{data: array<array-key, mixed>, hidden: array<array-key, mixed>}
      */
     protected function facadeContext(): ?array
     {
@@ -328,6 +344,8 @@ class RequestWatcher extends Watcher
 
     /**
      * Get the coroutine context data for the request.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getContext(): array
     {

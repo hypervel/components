@@ -185,7 +185,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
             $rows = [];
 
             foreach ($chunk as $entry) {
-                /** @var array $content */
+                /** @var array<array-key, mixed> $content */
                 $content = $entry->content;
                 $entry->content = $this->encodeContent($content);
                 $rows[] = $entry->toArray();
@@ -206,6 +206,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Encode entry content for storage.
+     *
+     * @param array<array-key, mixed> $content
      */
     protected function encodeContent(array $content): string
     {
@@ -286,6 +288,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store the tags for the given entries.
+     *
+     * @param Collection<string, array<array-key, string>> $results
      */
     protected function storeTags(Collection $results): void
     {
@@ -313,6 +317,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Store a chunk of tags even when some already exist.
+     *
+     * @param array<int, array{entry_uuid: string, tag: string}> $tags
      */
     protected function insertChunkOfTags(array $tags): void
     {
@@ -374,6 +380,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Get the tags that should be monitored.
+     *
+     * @return null|array<int, string>
      */
     public function getMonitorTags(): ?array
     {
@@ -382,6 +390,8 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * Set the tags that should be monitored.
+     *
+     * @param null|array<int, string> $tags
      */
     public function setMonitorTags(?array $tags): void
     {

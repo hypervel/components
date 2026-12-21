@@ -86,6 +86,8 @@ class EventHandler
 
     /**
      * Create a new event handler instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         private readonly Container $container,
@@ -135,6 +137,8 @@ class EventHandler
 
     /**
      * Pass through the event and capture any errors.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $method, array $arguments): void
     {

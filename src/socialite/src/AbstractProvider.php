@@ -6,6 +6,7 @@ namespace Hypervel\Socialite;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
 use Hypervel\Http\Request;
@@ -14,6 +15,8 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Str;
 use LogicException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 
 use function array_replace;
@@ -24,6 +27,8 @@ abstract class AbstractProvider
 
     /**
      * The custom parameters to be sent with the request.
+     *
+     * @var array<string, mixed>
      */
     protected array $parameters = [];
 
@@ -38,11 +43,15 @@ abstract class AbstractProvider
      * Seeded once at registration/build time via withConfig(). Persists for the
      * worker lifetime as the fallback for getConfig() when no per-request
      * override exists in coroutine context.
+     *
+     * @var array<array-key, mixed>
      */
     protected array $additionalConfig = [];
 
     /**
      * Create a new provider instance.
+     *
+     * @param array<string, mixed> $guzzle
      */
     public function __construct(Request $request, protected array $guzzle = [])
     {
@@ -55,6 +64,7 @@ abstract class AbstractProvider
      * On a worker-cached provider, the configuration persists and affects every
      * subsequent request. Use setConfig() for per-request overrides.
      *
+     * @param array<array-key, mixed> $config
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -71,6 +81,7 @@ abstract class AbstractProvider
      * The override is isolated to the current coroutine and must be applied
      * independently on the redirect and callback requests.
      *
+     * @param array<array-key, mixed> $config
      * @return $this
      */
     public function setConfig(#[SensitiveParameter] array $config): static
@@ -84,6 +95,8 @@ abstract class AbstractProvider
      * Get a value from the provider configuration.
      *
      * Reads per-request context first, falls back to baseline instance property.
+     *
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     protected function getConfig(?string $key = null, mixed $default = null): mixed
     {
@@ -105,7 +118,7 @@ abstract class AbstractProvider
 
             if (! isset($this->guzzle['handler'])) {
                 // Guzzle applies client-level connection options only to the default handler it builds.
-                /** @var HandlerStack $handler */
+                /** @var HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>> $handler */
                 $handler = $client->getConfig('handler');
                 $handler->push(new ReleaseIdleDatabaseConnections, 'release_idle_database_connections');
             }
@@ -196,6 +209,7 @@ abstract class AbstractProvider
     /**
      * Set the custom parameters of the request.
      *
+     * @param array<string, mixed> $parameters
      * @return $this
      */
     public function with(array $parameters): static
@@ -207,6 +221,8 @@ abstract class AbstractProvider
 
     /**
      * Get the custom parameters of the request.
+     *
+     * @return array<string, mixed>
      */
     protected function getParameters(): array
     {

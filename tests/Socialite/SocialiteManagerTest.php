@@ -333,6 +333,7 @@ class SocialiteManagerTest extends TestCase
             ]);
         $provider = $factory->driver('github')->scopes(['read:user']);
         $this->assertSame(['user:email', 'read:user'], $provider->getScopes());
+        $this->assertSame(['user:email', 'read:user'], $provider->scopes(['read:user'])->getScopes());
     }
 
     public function testItCanInstantiateTheGithubDriverWithScopesFromConfigArrayOverwrittenByProgrammaticScopesUsingSetScopesMethod(): void

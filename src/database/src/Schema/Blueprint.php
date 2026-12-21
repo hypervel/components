@@ -507,7 +507,8 @@ class Blueprint
      */
     public function dropColumn(array|string $columns): Fluent
     {
-        $columns = is_array($columns) ? $columns : func_get_args();
+        // Repeated string keys would overwrite earlier statements when merging one drop per column.
+        $columns = is_array($columns) ? array_values($columns) : func_get_args();
 
         return $this->addCommand('dropColumn', ['columns' => $columns]);
     }

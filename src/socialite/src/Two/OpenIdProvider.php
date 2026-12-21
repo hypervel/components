@@ -35,7 +35,7 @@ abstract class OpenIdProvider extends AbstractProvider
     /**
      * The OpenID Connect configuration.
      *
-     * @var null|array{url: string, config: array}
+     * @var null|array{url: string, config: array<string, mixed>}
      */
     protected ?array $openidConfig = null;
 
@@ -150,6 +150,9 @@ abstract class OpenIdProvider extends AbstractProvider
     }
 
     /**
+     * Get the provider's OpenID Connect configuration.
+     *
+     * @return array<string, mixed>
      * @throws ConfigurationFetchingException
      */
     protected function getOpenIdConfig(bool $refresh = false): array
@@ -211,6 +214,8 @@ abstract class OpenIdProvider extends AbstractProvider
 
     /**
      * Get user based on the OIDC token.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getUserByOIDCToken(#[SensitiveParameter] string $token): array
     {
@@ -223,6 +228,8 @@ abstract class OpenIdProvider extends AbstractProvider
 
     /**
      * Validate the OIDC payload.
+     *
+     * @param array<array-key, mixed> $data
      */
     protected function validateOIDCPayload(array $data): void
     {

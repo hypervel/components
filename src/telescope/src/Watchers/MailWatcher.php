@@ -79,6 +79,9 @@ class MailWatcher extends Watcher
 
     /**
      * Convert the given addresses into a readable format.
+     *
+     * @param null|array<int, Address>|array<string, null|string> $addresses
+     * @return null|array<string, null|string>
      */
     protected function formatAddresses(?array $addresses): ?array
     {
@@ -97,6 +100,9 @@ class MailWatcher extends Watcher
 
     /**
      * Extract the tags from the message.
+     *
+     * @param array<string, mixed> $data
+     * @return array<array-key, string>
      */
     private function tags(mixed $message, array $data): array
     {

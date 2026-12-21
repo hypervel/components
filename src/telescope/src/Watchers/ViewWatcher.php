@@ -75,6 +75,8 @@ class ViewWatcher extends Watcher
 
     /**
      * Extract the keys from the given view in array form.
+     *
+     * @return list<string>
      */
     protected function extractKeysFromData(ViewContract $view): array
     {
@@ -85,6 +87,8 @@ class ViewWatcher extends Watcher
 
     /**
      * Format the view's composers and creators.
+     *
+     * @return list<array{name: string, type: string}>
      */
     protected function formatComposers(ViewContract $view): array
     {
@@ -104,6 +108,8 @@ class ViewWatcher extends Watcher
 
     /**
      * Get all view composers for the given event.
+     *
+     * @return Collection<int, string>
      */
     protected function getComposersForEvent(string $eventName): Collection
     {
@@ -131,6 +137,8 @@ class ViewWatcher extends Watcher
 
     /**
      * Determine if the composer is wrapped for a wildcard event.
+     *
+     * @param array<string, mixed> $variables
      */
     protected function isWildcardViewComposer(array $variables, ReflectionFunction $closure): bool
     {

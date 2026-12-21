@@ -46,6 +46,8 @@ class LinkedInProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get the basic profile fields for the user.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getBasicProfile(#[SensitiveParameter] string $token): array
     {
@@ -70,6 +72,8 @@ class LinkedInProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get the email address for the user.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getEmailAddress(#[SensitiveParameter] string $token): array
     {

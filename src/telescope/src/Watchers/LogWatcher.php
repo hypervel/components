@@ -56,7 +56,7 @@ class LogWatcher extends Watcher
 
         $content = [
             'level' => $event->level,
-            'message' => $this->interpolate((string) $event->message, $context),
+            'message' => $this->interpolate($event->message, $context),
             'context' => $context,
         ];
 
@@ -71,6 +71,8 @@ class LogWatcher extends Watcher
 
     /**
      * Interpolate the given message with the given context values.
+     *
+     * @param array<array-key, mixed> $context
      */
     private function interpolate(string $message, array $context): string
     {
@@ -87,6 +89,8 @@ class LogWatcher extends Watcher
 
     /**
      * Extract tags from the given event.
+     *
+     * @return array<array-key, string>
      */
     private function tags(MessageLogged $event): array
     {

@@ -23,6 +23,8 @@ class ExtractTags
 {
     /**
      * Get the tags for the given object.
+     *
+     * @return array<array-key, string>
      */
     public static function from(mixed $target): array
     {
@@ -37,6 +39,8 @@ class ExtractTags
 
     /**
      * Determine the tags for the given job.
+     *
+     * @return array<array-key, string>
      */
     public static function fromJob(mixed $job): array
     {
@@ -51,6 +55,9 @@ class ExtractTags
 
     /**
      * Determine the tags for the given array.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<int, string>
      */
     public static function fromArray(array $data): array
     {
@@ -63,6 +70,8 @@ class ExtractTags
 
     /**
      * Extract tags from job object.
+     *
+     * @return array<array-key, string>
      */
     protected static function extractExplicitTags(mixed $job): array
     {
@@ -73,6 +82,8 @@ class ExtractTags
 
     /**
      * Determine tags for the given queued listener.
+     *
+     * @return array<array-key, string>
      */
     protected static function tagsForListener(mixed $job): array
     {
@@ -85,6 +96,9 @@ class ExtractTags
 
     /**
      * Determine tags for the given job.
+     *
+     * @param array<int, object> $targets
+     * @return array<array-key, string>
      */
     protected static function explicitTags(array $targets): array
     {
@@ -95,6 +109,8 @@ class ExtractTags
 
     /**
      * Get the actual target for the given job.
+     *
+     * @return list<object>
      */
     protected static function targetsFor(mixed $job): array
     {
@@ -114,6 +130,9 @@ class ExtractTags
 
     /**
      * Get the models from the given object.
+     *
+     * @param array<int, object> $targets
+     * @return Collection<int, Model>
      */
     protected static function modelsFor(array $targets): Collection
     {
@@ -157,6 +176,8 @@ class ExtractTags
 
     /**
      * Resolve the given value.
+     *
+     * @return null|Collection<int, Model>
      */
     protected static function resolveValue(mixed $value): ?Collection
     {

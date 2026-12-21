@@ -60,6 +60,8 @@ readonly class Endpoint
 
     /**
      * Create a validated endpoint from a URL-parsed, single-host configuration.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(#[SensitiveParameter] array $config)
     {

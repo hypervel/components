@@ -63,6 +63,8 @@ class JobWatcher extends Watcher
 
     /**
      * Record a job being created.
+     *
+     * @param array<string, mixed> $payload
      */
     public function recordJob(string $connection, ?string $queue, array $payload): ?IncomingEntry
     {
@@ -177,6 +179,8 @@ class JobWatcher extends Watcher
      * Returns both visible and hidden context since jobs receive both,
      * and "hidden" only means hidden from log output, not from Telescope.
      * Returns null when no context exists.
+     *
+     * @return null|array{data: array<array-key, mixed>, hidden: array<array-key, mixed>}
      */
     protected function facadeContext(): ?array
     {
@@ -200,6 +204,10 @@ class JobWatcher extends Watcher
 
     /**
      * Get the default entry data for the given job.
+     *
+     * @param array<string, mixed> $payload
+     * @param array<array-key, mixed> $data
+     * @return array<string, mixed>
      */
     protected function defaultJobData(string $connection, ?string $queue, array $payload, array $data): array
     {
@@ -215,6 +223,9 @@ class JobWatcher extends Watcher
 
     /**
      * Extract the job "data" from the job payload.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<array-key, mixed>
      */
     protected function data(array $payload): array
     {
@@ -232,6 +243,9 @@ class JobWatcher extends Watcher
 
     /**
      * Extract the tags from the job payload.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<array-key, string>
      */
     protected function tags(array $payload): array
     {
@@ -246,6 +260,8 @@ class JobWatcher extends Watcher
 
     /**
      * Update the batch.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function updateBatch(array $payload): void
     {
@@ -275,6 +291,7 @@ class JobWatcher extends Watcher
     /**
      * Get the command from the given payload.
      *
+     * @param array{command: string, ...} $data
      * @throws RuntimeException
      */
     protected function getCommand(array $data): mixed
@@ -293,6 +310,7 @@ class JobWatcher extends Watcher
     /**
      * Get the batch ID from the given payload.
      *
+     * @param array{command: string, ...} $data
      * @throws RuntimeException
      */
     protected function getBatchId(array $data): ?string

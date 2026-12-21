@@ -578,6 +578,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Execute bound schema SQL with its native completion policy.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @param array<string, bool|float|int|string> $settings
      */
     protected function executeStatement(string $sql, array $bindings, array $settings): Result
     {
@@ -744,6 +747,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * List dictionary definitions and observed load state without forcing a load.
      *
+     * @param null|array<array-key, string>|string $schema
      * @return list<DictionaryInfo>
      */
     public function dictionaries(array|string|null $schema = null): array

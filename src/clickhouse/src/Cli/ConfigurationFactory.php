@@ -35,6 +35,8 @@ class ConfigurationFactory
 
     /**
      * Create native client configuration from the command's selected connection.
+     *
+     * @param array<string, mixed> $config
      */
     public function make(#[SensitiveParameter] array $config): DatabaseCliConfiguration
     {

@@ -12,6 +12,8 @@ class LogChannel extends LogManager
 {
     /**
      * Create the Sentry logs channel.
+     *
+     * @param array<string, mixed> $config
      */
     public function __invoke(array $config = []): Logger
     {

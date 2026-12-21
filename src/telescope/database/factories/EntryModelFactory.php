@@ -8,6 +8,9 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Storage\EntryModel;
 
+/**
+ * @extends Factory<EntryModel>
+ */
 class EntryModelFactory extends Factory
 {
     /**

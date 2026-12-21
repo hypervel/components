@@ -18,6 +18,8 @@ class ExtractProperties
      * Extract the properties for the given object in array form.
      *
      * The given array is ready for storage.
+     *
+     * @return array<string, mixed>
      */
     public static function from(mixed $target): array
     {

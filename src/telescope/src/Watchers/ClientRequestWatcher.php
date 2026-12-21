@@ -114,6 +114,9 @@ class ClientRequestWatcher extends Watcher
      *
      * The last transfer stats hold the prepared request of the final redirect, including the
      * request options and middleware changes; the entry request is used when there are none.
+     *
+     * @param array<string, mixed> $options
+     * @param array<array-key, string> $customTags
      */
     protected function recordTransfer(RequestInterface $request, ?TransferStats $stats, ?ResponseInterface $response, array $options, array $customTags): void
     {
@@ -156,6 +159,9 @@ class ClientRequestWatcher extends Watcher
      * those original options, so this describes caller intent and may differ
      * from bytes replaced later in the handler stack. Raw and third-party
      * traffic is parsed from the PSR-7 body instead.
+     *
+     * @param array<string, mixed> $options
+     * @return array<array-key, mixed>|string
      */
     protected function buildPayload(RequestInterface $request, array $options): array|string
     {
@@ -168,6 +174,9 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Format the structured payload from Hypervel's HTTP client.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>|string
      */
     protected function structuredPayload(RequestInterface $request, array $data): array|string
     {
@@ -185,6 +194,9 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Format multipart data for display.
+     *
+     * @param array<int, array{name: array-key, contents: mixed, ...}> $data
+     * @return array<array-key, mixed>
      */
     protected function formatMultipartData(array $data): array
     {
@@ -220,6 +232,9 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Format the structured payload with size limit and parameter hiding.
+     *
+     * @param array<array-key, mixed> $payload
+     * @return array<array-key, mixed>|string
      */
     protected function payload(array $payload): array|string
     {
@@ -232,6 +247,10 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Format a structured payload for entry storage.
+     *
+     * @param array<array-key, mixed> $payload
+     * @param array<int, string> $hidden
+     * @return array<array-key, mixed>|string
      */
     protected function formatStructuredPayload(array $payload, array $hidden, int $sizeLimit): array|string
     {
@@ -256,6 +275,8 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Extract the payload from the raw PSR-7 request body.
+     *
+     * @return array<array-key, mixed>|string
      */
     protected function getRequestPayload(RequestInterface $request): array|string
     {
@@ -330,6 +351,8 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Extract response data from the PSR-7 response.
+     *
+     * @return array<string, mixed>
      */
     protected function getResponse(ResponseInterface $response): array
     {
@@ -342,6 +365,8 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Extract the payload from the PSR-7 response body.
+     *
+     * @return array<array-key, mixed>|string
      */
     protected function getResponsePayload(ResponseInterface $response): array|string
     {
@@ -413,6 +438,9 @@ class ClientRequestWatcher extends Watcher
 
     /**
      * Format the given headers.
+     *
+     * @param array<array-key, array<int, string>> $headers
+     * @return array<array-key, string>
      */
     protected function headers(array $headers): array
     {

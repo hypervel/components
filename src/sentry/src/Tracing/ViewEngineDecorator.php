@@ -72,6 +72,8 @@ final class ViewEngineDecorator implements Engine
 
     /**
      * Proxy method calls to the underlying engine.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {

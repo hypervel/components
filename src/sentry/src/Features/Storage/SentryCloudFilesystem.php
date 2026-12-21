@@ -14,6 +14,8 @@ class SentryCloudFilesystem implements Cloud, DecoratedFilesystem, FlysystemFile
 
     /**
      * Create a new cloud filesystem decorator.
+     *
+     * @param array<string, mixed> $defaultData
      */
     public function __construct(Cloud $filesystem, array $defaultData, bool $recordSpans, bool $recordBreadcrumbs)
     {

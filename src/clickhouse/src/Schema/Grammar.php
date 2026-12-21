@@ -41,6 +41,9 @@ use function str_replace;
 use function strtolower;
 use function trim;
 
+/**
+ * @phpstan-import-type DictionaryDefault from DictionaryAttributeDefinition
+ */
 class Grammar extends BaseGrammar
 {
     use CompilesPartitions;
@@ -66,6 +69,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a native table definition and its inline keys and indexes.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileCreate(Blueprint $blueprint, Fluent $command): string
     {
@@ -251,6 +256,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Render literals without the casts or placeholders dictionary DEFAULT rejects.
+     *
+     * @param DictionaryDefault $value
      */
     protected function dictionaryDefault(array|Expression|bool|float|int|string|null $value): string
     {
@@ -367,6 +374,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an added column.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileAdd(Blueprint $blueprint, Fluent $command): string
     {
@@ -400,6 +409,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Remove an explicitly named native column attribute.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileRemoveColumnAttribute(Blueprint $blueprint, Fluent $command): string
     {
@@ -409,6 +420,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Drop a table and wait until its data has been removed.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDrop(Blueprint $blueprint, Fluent $command): string
     {
@@ -417,6 +430,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Drop a table if it exists and wait for removal.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropIfExists(Blueprint $blueprint, Fluent $command): string
     {
@@ -426,6 +441,7 @@ class Grammar extends BaseGrammar
     /**
      * Drop the selected columns in their declared order.
      *
+     * @param Fluent<string, *> $command
      * @return list<string>
      */
     public function compileDropColumn(Blueprint $blueprint, Fluent $command): array
@@ -447,6 +463,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Rename a table using the existing schema and prefix conventions.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileRename(Blueprint $blueprint, Fluent $command): string
     {
@@ -516,6 +534,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Create a named collection without treating its name as a qualified table.
+     *
+     * @param array<string, bool|float|int|string> $values
      */
     public function compileCreateNamedCollection(string $name, array $values, ?string $cluster = null): string
     {
@@ -530,6 +550,7 @@ class Grammar extends BaseGrammar
     /**
      * Set and remove collection keys without changing the meaning of dotted names.
      *
+     * @param array<string, bool|float|int|string> $changes
      * @param list<string> $deletes
      */
     public function compileAlterNamedCollection(string $name, array $changes, array $deletes = [], ?string $cluster = null): string
@@ -638,6 +659,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Change a table's sorting key or leave its inline create clause to compileCreate().
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileOrderBy(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -653,6 +676,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Keep partition keys within a new table definition.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compilePartitionBy(Blueprint $blueprint, Fluent $command): null
     {
@@ -665,6 +690,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Change the sampling key or leave its inline clause to compileCreate().
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileSampleBy(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -673,6 +700,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Keep the primary key within the create statement.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compilePrimary(Blueprint $blueprint, Fluent $command): null
     {
@@ -685,6 +714,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Add an index separately only when the table already exists.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileSkipIndex(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -693,6 +724,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Remove a data-skipping index and its stored data.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropSkipIndex(Blueprint $blueprint, Fluent $command): string
     {
@@ -735,6 +768,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Add a projection separately only when the table already exists.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileProjection(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -743,6 +778,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Remove a projection and its stored data.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileDropProjection(Blueprint $blueprint, Fluent $command): string
     {
@@ -751,6 +788,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the body captured when a projection was attached to its Blueprint.
+     *
+     * @param Fluent<string, *> $command
      */
     protected function projectionDefinition(Fluent $command): string
     {
@@ -771,6 +810,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Set a table TTL separately only when the table already exists.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileTtl(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -779,6 +820,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Set engine settings separately only when the table already exists.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileSettings(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -788,6 +831,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Set a table comment separately only when the table already exists.
+     *
+     * @param Fluent<string, *> $command
      */
     public function compileTableComment(Blueprint $blueprint, Fluent $command): ?string
     {
@@ -796,6 +841,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a trusted skip-index expression and its explicit granularity.
+     *
+     * @param Fluent<string, *> $index
      */
     protected function skipIndexDefinition(Fluent $index): string
     {
@@ -823,6 +870,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile named storage settings with native scalar literals.
+     *
+     * @param array<string, bool|float|int|string> $settings
      */
     protected function settingAssignments(array $settings): string
     {
@@ -1013,6 +1062,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Preserve explicit schema filters while excluding system databases by default.
+     *
+     * @param null|array<array-key, string>|string $schema
      */
     protected function compileSchemaWhereClause(string|array|null $schema, string $column): string
     {
@@ -1120,6 +1171,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Observe dictionary state without loading it or requesting hidden credentials.
+     *
+     * @param null|array<array-key, string>|string $schema
      */
     public function compileDictionaries(string|array|null $schema): string
     {
@@ -1197,6 +1250,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Apply type modifiers while preserving the native wrapper order.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function getColumnType(Fluent $column): Type
     {
@@ -1241,6 +1296,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Number Laravel enum labels consecutively using the smallest supported enum.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeEnum(Fluent $column): string
     {
@@ -1257,6 +1314,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the char column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeChar(Fluent $column): string
     {
@@ -1265,6 +1324,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the string column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeString(Fluent $column): string
     {
@@ -1273,6 +1334,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the tinyText column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTinyText(Fluent $column): string
     {
@@ -1281,6 +1344,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the text column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeText(Fluent $column): string
     {
@@ -1289,6 +1354,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the mediumText column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMediumText(Fluent $column): string
     {
@@ -1297,6 +1364,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the longText column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeLongText(Fluent $column): string
     {
@@ -1305,6 +1374,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the tinyInteger column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTinyInteger(Fluent $column): string
     {
@@ -1313,6 +1384,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the smallInteger column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeSmallInteger(Fluent $column): string
     {
@@ -1321,6 +1394,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the mediumInteger column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMediumInteger(Fluent $column): string
     {
@@ -1329,6 +1404,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the integer column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeInteger(Fluent $column): string
     {
@@ -1337,6 +1414,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the bigInteger column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeBigInteger(Fluent $column): string
     {
@@ -1345,6 +1424,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the float column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeFloat(Fluent $column): string
     {
@@ -1353,6 +1434,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the double column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDouble(Fluent $column): string
     {
@@ -1361,6 +1444,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the decimal column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDecimal(Fluent $column): string
     {
@@ -1369,6 +1454,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the boolean column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeBoolean(Fluent $column): string
     {
@@ -1377,6 +1464,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the json column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeJson(Fluent $column): string
     {
@@ -1385,6 +1474,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the jsonb column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeJsonb(Fluent $column): string
     {
@@ -1393,6 +1484,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the date column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDate(Fluent $column): string
     {
@@ -1401,6 +1494,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the dateTime column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDateTime(Fluent $column): string
     {
@@ -1409,6 +1504,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the dateTimeTz column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeDateTimeTz(Fluent $column): string
     {
@@ -1419,6 +1516,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the timestamp column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTimestamp(Fluent $column): string
     {
@@ -1427,6 +1526,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the timestampTz column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTimestampTz(Fluent $column): string
     {
@@ -1437,6 +1538,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the time column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeTime(Fluent $column): string
     {
@@ -1445,6 +1548,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the year column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeYear(Fluent $column): string
     {
@@ -1453,6 +1558,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the binary column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeBinary(Fluent $column): string
     {
@@ -1461,6 +1568,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the uuid column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeUuid(Fluent $column): string
     {
@@ -1469,6 +1578,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the ulid column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeUlid(Fluent $column): string
     {
@@ -1477,6 +1588,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the ipAddress column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeIpAddress(Fluent $column): string
     {
@@ -1485,6 +1598,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile the macAddress column type.
+     *
+     * @param Fluent<string, *> $column
      */
     protected function typeMacAddress(Fluent $column): string
     {

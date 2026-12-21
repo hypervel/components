@@ -63,6 +63,8 @@ class EventHandler
 
     /**
      * Create a new tracing event handler instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(array $config)
     {
@@ -96,6 +98,8 @@ class EventHandler
 
     /**
      * Pass through the event and capture any errors.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $method, array $arguments): void
     {

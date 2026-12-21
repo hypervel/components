@@ -28,16 +28,22 @@ class User extends AbstractUser
 
     /**
      * The scopes the user authorized. The approved scopes may be a subset of the requested scopes.
+     *
+     * @var array<int, string>
      */
     public array $approvedScopes = [];
 
     /**
      * The complete access token response.
+     *
+     * @var array<array-key, mixed>
      */
     public array $accessTokenResponseBody = [];
 
     /**
      * Create a fake OAuth 2 user instance.
+     *
+     * @param array<string, mixed> $attributes
      */
     public static function fake(#[SensitiveParameter] array $attributes = []): static
     {
@@ -101,6 +107,7 @@ class User extends AbstractUser
     /**
      * Set the scopes that were approved by the user during authentication.
      *
+     * @param array<int, string> $approvedScopes
      * @return $this
      */
     public function setApprovedScopes(array $approvedScopes): static
@@ -113,6 +120,7 @@ class User extends AbstractUser
     /**
      * Set the complete access token response on the user.
      *
+     * @param array<array-key, mixed> $accessTokenResponseBody
      * @return $this
      */
     public function setAccessTokenResponseBody(#[SensitiveParameter] array $accessTokenResponseBody): static

@@ -47,6 +47,7 @@ trait FilesystemDecorator
 {
     protected Filesystem $filesystem;
 
+    /** @var array<string, mixed> */
     protected array $defaultData;
 
     protected bool $recordSpans;
@@ -351,6 +352,8 @@ trait FilesystemDecorator
 
     /**
      * Trace a transfer while preserving the wrapped disk's identity check.
+     *
+     * @param array<string, mixed>|string $options
      */
     protected function transferToDisk(string $method, Filesystem|string|UnitEnum $disk, string $from, ?string $to, array|string $options): bool
     {
@@ -520,6 +523,7 @@ trait FilesystemDecorator
     /**
      * Get the description and data for one or more paths.
      *
+     * @param array<array-key, string>|string $pathOrPaths
      * @return array{0: string, 1: array<string, mixed>}
      */
     protected function getDescriptionAndDataForPathOrPaths(array|string $pathOrPaths): array
@@ -537,6 +541,8 @@ trait FilesystemDecorator
 
     /**
      * Dynamically proxy calls to the wrapped filesystem.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {
