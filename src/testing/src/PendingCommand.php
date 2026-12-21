@@ -197,7 +197,7 @@ class PendingCommand
     /**
      * Specify a table that should be printed when the command runs.
      *
-     * @param array<int, mixed> $headers
+     * @param array<array-key, mixed> $headers
      * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $rows
      * @param array<int, string|TableStyle> $columnStyles
      * @return $this
