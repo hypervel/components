@@ -41,7 +41,7 @@ use function mb_strtolower;
 use function simplexml_load_string;
 use function str_contains;
 
-/** @template TDto = mixed */
+/** @template-covariant TDto = mixed */
 class Response extends HttpResponse
 {
     /**

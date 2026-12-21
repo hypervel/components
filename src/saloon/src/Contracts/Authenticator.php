@@ -11,7 +11,7 @@ interface Authenticator
     /**
      * Apply the authentication to the request.
      *
-     * @param PendingRequest<*> $pendingRequest
+     * @param PendingRequest<mixed> $pendingRequest
      */
     public function set(PendingRequest $pendingRequest): void;
 }

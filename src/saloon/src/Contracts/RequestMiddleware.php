@@ -11,7 +11,7 @@ interface RequestMiddleware
     /**
      * Handle an outgoing request.
      *
-     * @param PendingRequest<*> $pendingRequest
+     * @param PendingRequest<mixed> $pendingRequest
      */
     public function __invoke(PendingRequest $pendingRequest): ?FakeResponse;
 }

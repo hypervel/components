@@ -11,6 +11,7 @@ use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\SoloRequest;
+use Hypervel\Saloon\Traits\Request\HasConnector;
 
 use function PHPStan\Testing\assertType;
 
@@ -21,6 +22,13 @@ class SaloonTypeUserData
 /** @extends Response<SaloonTypeUserData> */
 class SaloonTypeUserResponse extends Response
 {
+}
+
+abstract class SaloonTypeRequestWithoutDto extends Request
+{
+    use HasConnector;
+
+    protected string $connector = SaloonTypeConnector::class;
 }
 
 /** @extends Request<SaloonTypeUserData> */
@@ -124,8 +132,11 @@ function assertSaloonContractTypes(
     $pendingRequest = (new SaloonTypeConnector)->createPendingRequest(new SaloonTypeGetUserRequest);
     $response = (new SaloonTypeConnector)->send(new SaloonTypeGetUserRequest);
 
+    $pendingRequest->middleware()->onRequest($requestMiddleware)->onResponse($responseMiddleware);
+
     assertType('Hypervel\Saloon\Contracts\FakeResponse|null', $requestMiddleware($pendingRequest));
-    assertType('Hypervel\Saloon\Http\Response<*>|null', $responseMiddleware($response));
-    assertType('class-string<Hypervel\Saloon\Http\Response<*>>|null', $pendingRequest->resolveResponseClass($response));
-    assertType('Hypervel\Saloon\Http\Response<*>', $dto->setResponse($response)->getResponse());
+    assertType('Hypervel\Saloon\Http\Response<mixed>|null', $responseMiddleware($response));
+    assertType('Hypervel\Saloon\Http\Response<mixed>', $pendingRequest->executeResponsePipeline($response));
+    assertType('class-string<Hypervel\Saloon\Http\Response>|null', $pendingRequest->resolveResponseClass($response));
+    assertType('Hypervel\Saloon\Http\Response<mixed>', $dto->setResponse($response)->getResponse());
 }

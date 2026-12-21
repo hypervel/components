@@ -11,8 +11,8 @@ interface ResponseMiddleware
     /**
      * Handle an incoming response.
      *
-     * @param Response<*> $response
-     * @return null|Response<*>
+     * @param Response<mixed> $response
+     * @return null|Response<mixed>
      */
     public function __invoke(Response $response): ?Response;
 }
