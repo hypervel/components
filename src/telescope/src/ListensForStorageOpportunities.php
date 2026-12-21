@@ -157,6 +157,8 @@ trait ListensForStorageOpportunities
 
     /**
      * Get the current processing jobs.
+     *
+     * @return list<true>
      */
     protected static function getProcessingJobs(): array
     {
@@ -165,6 +167,8 @@ trait ListensForStorageOpportunities
 
     /**
      * Add a processing job to the stack.
+     *
+     * @return list<true>
      */
     protected static function addProcessingJob(): array
     {
@@ -178,6 +182,8 @@ trait ListensForStorageOpportunities
 
     /**
      * Pop the last processing job from the stack.
+     *
+     * @return list<true>
      */
     protected static function popProcessingJob(): array
     {

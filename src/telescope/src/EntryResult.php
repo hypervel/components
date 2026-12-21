@@ -25,9 +25,9 @@ class EntryResult implements JsonSerializable
      * @param string $batchId the entry's batch ID
      * @param string $type the entry's type
      * @param null|string $familyHash the entry's family hash
-     * @param array $content the entry's content
+     * @param array<array-key, mixed> $content the entry's content
      * @param CarbonInterface $createdAt the datetime that the entry was recorded
-     * @param array $tags the tags assigned to the entry
+     * @param array<array-key, string> $tags the tags assigned to the entry
      */
     public function __construct(
         public mixed $id,
@@ -59,6 +59,8 @@ class EntryResult implements JsonSerializable
 
     /**
      * Get the array representation of the entry.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

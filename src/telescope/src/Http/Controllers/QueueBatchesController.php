@@ -32,6 +32,8 @@ class QueueBatchesController extends EntryController
 
     /**
      * Get an entry with the given ID.
+     *
+     * @return array<string, mixed>
      */
     public function show(EntriesRepository $storage, string $id): array
     {
@@ -39,7 +41,7 @@ class QueueBatchesController extends EntryController
 
         $storage->update(Collection::make([
             new EntryUpdate(
-                (string) $id,
+                $id,
                 EntryType::BATCH,
                 $batch?->toArray() ?: []
             ),

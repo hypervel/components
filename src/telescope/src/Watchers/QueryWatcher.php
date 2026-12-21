@@ -64,6 +64,8 @@ class QueryWatcher extends Watcher
 
     /**
      * Get the tags for the query.
+     *
+     * @return list<string>
      */
     protected function tags(QueryExecuted $event): array
     {
@@ -80,6 +82,8 @@ class QueryWatcher extends Watcher
 
     /**
      * Format the given bindings to strings.
+     *
+     * @return array<array-key, mixed>
      */
     protected function formatBindings(QueryExecuted $event): array
     {

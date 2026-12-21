@@ -11,6 +11,8 @@ class EntryUpdate
 {
     /**
      * The changes to be applied on the tags.
+     *
+     * @var array{removed: array<array-key, string>, added: array<array-key, string>}
      */
     public array $tagsChanges = ['removed' => [], 'added' => []];
 
@@ -19,7 +21,7 @@ class EntryUpdate
      *
      * @param string $uuid the entry's UUID
      * @param string $type the entry's type
-     * @param array $changes the properties that should be updated on the entry
+     * @param array<string, mixed> $changes the properties that should be updated on the entry
      */
     public function __construct(
         public string $uuid,
@@ -39,6 +41,7 @@ class EntryUpdate
     /**
      * Set the properties that should be updated.
      *
+     * @param array<string, mixed> $changes
      * @return $this
      */
     public function change(array $changes): static
@@ -51,6 +54,7 @@ class EntryUpdate
     /**
      * Add tags to the entry.
      *
+     * @param array<array-key, string> $tags
      * @return $this
      */
     public function addTags(array $tags): static
@@ -65,6 +69,7 @@ class EntryUpdate
     /**
      * Remove tags from the entry.
      *
+     * @param array<array-key, string> $tags
      * @return $this
      */
     public function removeTags(array $tags): static

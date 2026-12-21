@@ -26,6 +26,8 @@ class DumpController extends EntryController
 
     /**
      * List the entries of the given type.
+     *
+     * @return array<string, mixed>
      */
     public function index(Request $request, EntriesRepository $storage): array
     {

@@ -112,7 +112,7 @@ class ListCommand extends Command
     /**
      * Get the table headers and row formatter for the given entry type.
      *
-     * @return array{0: list<string>, 1: Closure(EntryResult): array}
+     * @return array{list<string>, Closure(EntryResult): list<mixed>}
      */
     protected function tableColumns(?string $type): array
     {

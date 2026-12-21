@@ -74,6 +74,8 @@ abstract class ModelViolationReporter
 
     /**
      * Get the context data for the violation.
+     *
+     * @return array<string, string>
      */
     abstract protected function getViolationContext(Model $model, string $property): array;
 
@@ -116,6 +118,8 @@ abstract class ModelViolationReporter
 
     /**
      * Report the violation to Sentry.
+     *
+     * @param null|array{'code.filepath': string, 'code.function': null|string, 'code.lineno': int} $origin
      */
     private function report(Model $model, string $property, ?array $origin): void
     {

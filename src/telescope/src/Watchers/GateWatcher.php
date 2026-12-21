@@ -41,6 +41,8 @@ class GateWatcher extends Watcher
 
     /**
      * Record a gate check.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function recordGateCheck(mixed $user, string $ability, mixed $result, array $arguments): mixed
     {
@@ -96,6 +98,9 @@ class GateWatcher extends Watcher
 
     /**
      * Format the given arguments.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @return array<array-key, mixed>
      */
     private function formatArguments(array $arguments): array
     {

@@ -67,6 +67,8 @@ class ExceptionWatcher extends Watcher
 
     /**
      * Extract the tags for the given event.
+     *
+     * @return array<array-key, string>
      */
     protected function tags(MessageLogged $event): array
     {
@@ -78,6 +80,8 @@ class ExceptionWatcher extends Watcher
 
     /**
      * Determine if the event should be ignored.
+     *
+     * @phpstan-assert-if-false array{exception: Throwable, ...} $event->context
      */
     private function shouldIgnore(mixed $event): bool
     {

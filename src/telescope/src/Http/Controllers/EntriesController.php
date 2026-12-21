@@ -10,6 +10,8 @@ class EntriesController
 {
     /**
      * Delete all of the entries from storage.
+     *
+     * @return array{success: true}
      */
     public function destroy(ClearableRepository $storage): array
     {

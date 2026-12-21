@@ -16,6 +16,8 @@ trait RegistersWatchers
 {
     /**
      * The class names of the registered watchers.
+     *
+     * @var list<class-string>
      */
     protected static array $watchers = [];
 

@@ -93,11 +93,15 @@ class Telescope
 
     /**
      * The callbacks that filter the entries that should be recorded.
+     *
+     * @var list<Closure>
      */
     public static array $filterUsing = [];
 
     /**
      * The callbacks that filter the batches that should be recorded.
+     *
+     * @var list<Closure>
      */
     public static array $filterBatchUsing = [];
 
@@ -122,16 +126,22 @@ class Telescope
 
     /**
      * The list of hidden request headers.
+     *
+     * @var list<string>
      */
     public static array $hiddenRequestHeaders = self::DEFAULT_HIDDEN_REQUEST_HEADERS;
 
     /**
      * The list of hidden request parameters.
+     *
+     * @var list<string>
      */
     public static array $hiddenRequestParameters = self::DEFAULT_HIDDEN_REQUEST_PARAMETERS;
 
     /**
      * The list of hidden response parameters.
+     *
+     * @var list<string>
      */
     public static array $hiddenResponseParameters = self::DEFAULT_HIDDEN_RESPONSE_PARAMETERS;
 
@@ -152,6 +162,8 @@ class Telescope
 
     /**
      * The URIs that should be ignored.
+     *
+     * @var array<int, string>
      */
     protected static array $ignoredUris = [];
 
@@ -221,6 +233,8 @@ class Telescope
 
     /**
      * Get the URIs that should be ignored.
+     *
+     * @return array<int, string>
      */
     protected static function getIgnoredUris(): array
     {
@@ -356,6 +370,8 @@ class Telescope
 
     /**
      * Get the entries queue.
+     *
+     * @return list<IncomingEntry>
      */
     public static function getEntriesQueue(): array
     {
@@ -366,6 +382,8 @@ class Telescope
 
     /**
      * Get the updates queue.
+     *
+     * @return list<EntryUpdate>
      */
     public static function getUpdatesQueue(): array
     {
@@ -594,6 +612,8 @@ class Telescope
 
     /**
      * Record the given exception.
+     *
+     * @param array<array-key, string> $tags
      */
     public static function catch(Throwable $e, array $tags = []): void
     {
@@ -770,6 +790,8 @@ class Telescope
 
     /**
      * Collect the entries for storage.
+     *
+     * @return Collection<int, IncomingEntry>
      */
     protected static function collectEntries(string $batchId): Collection
     {
@@ -785,6 +807,8 @@ class Telescope
 
     /**
      * Collect the updated entries for storage.
+     *
+     * @return Collection<int, EntryUpdate>
      */
     protected static function collectUpdates(string $batchId): Collection
     {
@@ -804,6 +828,8 @@ class Telescope
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every recorded request across all coroutines.
+     *
+     * @param array<int, string> $headers
      */
     #[BootOnly]
     public static function hideRequestHeaders(array $headers): static
@@ -821,6 +847,8 @@ class Telescope
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every recorded request across all coroutines.
+     *
+     * @param array<int, string> $attributes
      */
     #[BootOnly]
     public static function hideRequestParameters(array $attributes): static
@@ -838,6 +866,8 @@ class Telescope
      *
      * The list persists in a static property for the worker lifetime and
      * applies to every recorded response across all coroutines.
+     *
+     * @param array<int, string> $attributes
      */
     #[BootOnly]
     public static function hideResponseParameters(array $attributes): static
@@ -940,6 +970,8 @@ class Telescope
 
     /**
      * Get the default JavaScript variables for Telescope.
+     *
+     * @return array{path: string, timezone: string, recording: bool}
      */
     public static function scriptVariables(): array
     {

@@ -89,6 +89,8 @@ abstract class Feature
 
     /**
      * Retrieve the user configuration.
+     *
+     * @return array<string, mixed>
      */
     protected function getUserConfig(): array
     {

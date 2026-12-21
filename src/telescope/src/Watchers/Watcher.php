@@ -25,7 +25,7 @@ abstract class Watcher
     /**
      * Create a new watcher instance.
      *
-     * @param array $options the configured watcher options
+     * @param array<string, mixed> $options the configured watcher options
      */
     public function __construct(
         public array $options = []
@@ -39,6 +39,8 @@ abstract class Watcher
 
     /**
      * Set the watcher options.
+     *
+     * @param array<string, mixed> $options
      */
     public function setOptions(array $options): static
     {
@@ -49,6 +51,10 @@ abstract class Watcher
 
     /**
      * Hide the given parameters.
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<int, string> $hidden
+     * @return array<array-key, mixed>
      */
     protected function hideParameters(array $data, array $hidden): array
     {

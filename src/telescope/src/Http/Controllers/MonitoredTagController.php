@@ -19,6 +19,8 @@ class MonitoredTagController
 
     /**
      * Get all of the tags being monitored.
+     *
+     * @return array{tags: array<int, string>}
      */
     public function index(): array
     {
@@ -29,6 +31,8 @@ class MonitoredTagController
 
     /**
      * Begin monitoring the given tag.
+     *
+     * @return array{success: true}
      */
     public function store(Request $request): array
     {
@@ -41,6 +45,8 @@ class MonitoredTagController
 
     /**
      * Stop monitoring the given tag.
+     *
+     * @return array{success: true}
      */
     public function destroy(Request $request): array
     {

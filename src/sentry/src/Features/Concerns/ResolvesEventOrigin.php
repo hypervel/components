@@ -22,7 +22,8 @@ trait ResolvesEventOrigin
     /**
      * Resolve the code location of the first application frame of the event.
      *
-     * @param null|array $backtrace a backtrace captured earlier, for an event whose origin is no longer on the stack
+     * @param null|list<array{file?: string, line?: int, ...}> $backtrace a backtrace captured earlier, for an event whose origin is no longer on the stack
+     * @return null|array{'code.filepath': string, 'code.function': null|string, 'code.lineno': int}
      */
     protected function resolveEventOrigin(?array $backtrace = null): ?array
     {

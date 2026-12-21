@@ -20,6 +20,8 @@ class Avatar
 
     /**
      * Get an avatar URL for an entry user.
+     *
+     * @param array<string, mixed> $user
      */
     public static function url(array $user): ?string
     {
@@ -48,6 +50,8 @@ class Avatar
 
     /**
      * Find the custom avatar for a user.
+     *
+     * @param array<string, mixed> $user
      */
     protected static function resolve(array $user): ?string
     {

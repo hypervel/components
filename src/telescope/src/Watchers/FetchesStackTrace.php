@@ -14,6 +14,9 @@ trait FetchesStackTrace
 {
     /**
      * Find the first frame in the stack trace outside of Telescope/Hypervel.
+     *
+     * @param array<int, int> $forgetLines
+     * @return null|array{file: string, line: int, ...}
      */
     protected function getCallerFromStackTrace(array $forgetLines = []): ?array
     {
@@ -38,6 +41,8 @@ trait FetchesStackTrace
 
     /**
      * Get the file paths that should not be used by backtraces.
+     *
+     * @return array<int, string>
      */
     protected function ignoredPaths(): array
     {

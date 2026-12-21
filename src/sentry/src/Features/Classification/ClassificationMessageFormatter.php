@@ -65,6 +65,8 @@ class ClassificationMessageFormatter
 
     /**
      * Describe the question using Sentry's evaluation types.
+     *
+     * @return array<string, mixed>
      */
     private static function formatQuestion(Question $question): array
     {
@@ -93,6 +95,8 @@ class ClassificationMessageFormatter
 
     /**
      * Describe the answer using Sentry's evaluation types.
+     *
+     * @return array<array-key, mixed>
      */
     private static function formatAnswer(Answer $answer): array
     {

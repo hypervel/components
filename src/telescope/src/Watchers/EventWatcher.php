@@ -49,6 +49,8 @@ class EventWatcher extends Watcher
 
     /**
      * Record an event was fired.
+     *
+     * @param array<array-key, mixed> $payload
      */
     public function recordEvent(string $event, array $payload): void
     {
@@ -63,13 +65,16 @@ class EventWatcher extends Watcher
             'payload' => empty($formattedPayload) ? null : $formattedPayload,
             'listeners' => $this->formatListeners($event),
             'broadcast' => class_exists($event)
-                ? in_array(ShouldBroadcast::class, (array) class_implements($event), true)
+                ? in_array(ShouldBroadcast::class, class_implements($event), true)
                 : false,
         ])->tags(class_exists($event) && is_object($payload[0] ?? null) ? ExtractTags::from($payload[0]) : []));
     }
 
     /**
      * Extract the payload and tags from the event.
+     *
+     * @param array<array-key, mixed> $payload
+     * @return array<array-key, mixed>
      */
     protected function extractPayload(string $event, array $payload): array
     {
@@ -88,6 +93,8 @@ class EventWatcher extends Watcher
 
     /**
      * Format list of event listeners.
+     *
+     * @return list<array{name: string, queued: bool}>
      */
     protected function formatListeners(string $eventName): array
     {

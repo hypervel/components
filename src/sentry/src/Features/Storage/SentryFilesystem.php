@@ -14,6 +14,8 @@ class SentryFilesystem implements DecoratedFilesystem, Filesystem, FlysystemFile
 
     /**
      * Create a new filesystem decorator.
+     *
+     * @param array<string, mixed> $defaultData
      */
     public function __construct(Filesystem $filesystem, array $defaultData, bool $recordSpans, bool $recordBreadcrumbs)
     {

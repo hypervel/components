@@ -43,11 +43,15 @@ class IncomingEntry
 
     /**
      * The entry's content.
+     *
+     * @var array<array-key, mixed>|string
      */
     public array|string $content = [];
 
     /**
      * The entry's tags.
+     *
+     * @var array<array-key, string>
      */
     public array $tags = [];
 
@@ -58,6 +62,8 @@ class IncomingEntry
 
     /**
      * Create a new incoming entry instance.
+     *
+     * @param array<array-key, mixed> $content
      */
     public function __construct(array $content, ?string $uuid = null)
     {
@@ -137,6 +143,7 @@ class IncomingEntry
     /**
      * Merge tags into the entry's existing tags.
      *
+     * @param array<array-key, string> $tags
      * @return $this
      */
     public function tags(array $tags): static
@@ -244,6 +251,8 @@ class IncomingEntry
 
     /**
      * Determine if the incoming entry is a dump.
+     *
+     * @phpstan-assert-if-true IncomingDumpEntry $this
      */
     public function isDump(): bool
     {
@@ -292,6 +301,8 @@ class IncomingEntry
 
     /**
      * Get an array representation of the entry for storage.
+     *
+     * @return array<string, null|array<array-key, mixed>|string>
      */
     public function toArray(): array
     {

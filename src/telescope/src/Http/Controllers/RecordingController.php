@@ -18,6 +18,8 @@ class RecordingController
 
     /**
      * Toggle recording.
+     *
+     * @return array{success: true}
      */
     public function toggle(): array
     {

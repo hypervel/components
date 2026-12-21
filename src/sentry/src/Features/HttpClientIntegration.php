@@ -177,6 +177,8 @@ class HttpClientIntegration extends Feature
      *
      * The last transfer stats hold the prepared request of the final redirect, including the
      * request options and middleware changes; the entry request is used when there are none.
+     *
+     * @param null|list<array{file?: string, line?: int, ...}> $backtrace
      */
     private function recordTransfer(?Span $span, RequestInterface $request, ?TransferStats $stats, ?ResponseInterface $response, ?array $backtrace): void
     {

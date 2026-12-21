@@ -105,6 +105,8 @@ class HypervelRequestFetcher implements RequestFetcherInterface
 
     /**
      * Create the PSR-7 request with the given headers.
+     *
+     * @param array<array-key, list<null|string>> $headers
      */
     private function createServerRequest(Request $request, array $headers, string $body): ServerRequest
     {
@@ -138,6 +140,8 @@ class HypervelRequestFetcher implements RequestFetcherInterface
      *
      * Only form requests use their parsed body with data collection, so all other bodies are read
      * raw. An empty parsed body would also hide the raw body from the legacy body collector.
+     *
+     * @return null|array<array-key, mixed>
      */
     private function parsedBody(Request $request, bool $canCollectLegacyBody, string $content): ?array
     {

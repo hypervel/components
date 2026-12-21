@@ -99,6 +99,8 @@ COMMAND;
 
     /**
      * Write the given values to the `.env` file.
+     *
+     * @param array<string, string> $values
      */
     private function setEnvValues(array $values): bool
     {

@@ -15,6 +15,8 @@ class ExceptionContext
 {
     /**
      * Get the exception code context for the given exception.
+     *
+     * @return array<int, string>
      */
     public static function get(Throwable $exception): array
     {
@@ -24,6 +26,8 @@ class ExceptionContext
 
     /**
      * Get the exception code context when eval() failed.
+     *
+     * @return null|array<int, string>
      */
     protected static function getEvalContext(Throwable $exception): ?array
     {
@@ -38,6 +42,8 @@ class ExceptionContext
 
     /**
      * Get the exception code context from a file.
+     *
+     * @return array<int, string>
      */
     protected static function getFileContext(Throwable $exception): array
     {

@@ -21,6 +21,8 @@ class IncomingDumpEntry extends IncomingEntry
 
     /**
      * Assign entry point parameters from the given batch entries.
+     *
+     * @param array<int, IncomingEntry> $batch
      */
     public function assignEntryPointFromBatch(array $batch): void
     {

@@ -32,6 +32,8 @@ class ExceptionController extends EntryController
 
     /**
      * Update an entry with the given ID.
+     *
+     * @return array<string, mixed>
      */
     public function update(EntriesRepository $storage, Request $request, string $id): array
     {

@@ -26,6 +26,7 @@ use function explode;
  */
 class EntryModel extends Model
 {
+    /** @use HasFactory<EntryModelFactory> */
     use HasFactory;
 
     /**
@@ -87,6 +88,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given type.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function whereType(Builder $query, ?string $type): static
@@ -101,6 +103,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given batch ID.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function whereBatchId(Builder $query, EntryQueryOptions $options): static
@@ -115,6 +118,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given entry UUIDs.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function whereUuids(Builder $query, EntryQueryOptions $options): static
@@ -129,6 +133,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given tag.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function whereTag(Builder $query, EntryQueryOptions $options): static
@@ -151,6 +156,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given family hash.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function whereFamilyHash(Builder $query, EntryQueryOptions $options): static
@@ -165,6 +171,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given pagination options.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function whereBeforeSequence(Builder $query, EntryQueryOptions $options): static
@@ -179,6 +186,7 @@ class EntryModel extends Model
     /**
      * Scope the query for the given display options.
      *
+     * @param Builder<static> $query
      * @return $this
      */
     protected function filter(Builder $query, EntryQueryOptions $options): static

@@ -22,6 +22,8 @@ abstract class EntryController
 
     /**
      * List the entries of the given type.
+     *
+     * @return array<string, mixed>
      */
     public function index(Request $request, EntriesRepository $storage): array
     {
@@ -36,6 +38,8 @@ abstract class EntryController
 
     /**
      * Get an entry with the given ID.
+     *
+     * @return array<string, mixed>
      */
     public function show(EntriesRepository $storage, string $id): array
     {

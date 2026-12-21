@@ -82,6 +82,8 @@ class ReverbWatcher extends Watcher
 
     /**
      * Extract entry content from the event.
+     *
+     * @return array<string, null|string>
      */
     protected function extractEventData(string $eventName, object $event): array
     {
@@ -124,6 +126,8 @@ class ReverbWatcher extends Watcher
 
     /**
      * Extract tags for the entry.
+     *
+     * @return list<string>
      */
     protected function extractTags(object $event): array
     {
@@ -156,6 +160,8 @@ class ReverbWatcher extends Watcher
 
     /**
      * Map config event names to Reverb event classes.
+     *
+     * @return array<string, class-string>
      */
     protected function eventMap(): array
     {
@@ -172,6 +178,8 @@ class ReverbWatcher extends Watcher
 
     /**
      * Default events to record.
+     *
+     * @return list<string>
      */
     protected function defaultEvents(): array
     {

@@ -73,6 +73,8 @@ class RedisWatcher extends Watcher
 
     /**
      * Format the given Redis command.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     private function formatCommand(string $command, array $parameters): string
     {

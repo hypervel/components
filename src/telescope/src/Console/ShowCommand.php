@@ -235,6 +235,9 @@ class ShowCommand extends Command
 
     /**
      * Get the field configuration for a given entry type.
+     *
+     * @param array<array-key, mixed> $content
+     * @return array<string, mixed>
      */
     protected function entryFieldConfig(string $type, array $content): array
     {
@@ -343,6 +346,9 @@ class ShowCommand extends Command
 
     /**
      * Render the batch context for the given entry.
+     *
+     * @param Collection<string, Collection<int, EntryResult>> $batchByType
+     * @param Collection<int, string> $requestedTypes
      */
     protected function renderBatchContext(string $batchId, Collection $batchByType, Collection $requestedTypes): void
     {
@@ -373,6 +379,8 @@ class ShowCommand extends Command
 
     /**
      * Render the batch query section with stats.
+     *
+     * @param Collection<int, EntryResult> $queries
      */
     protected function renderBatchQueries(Collection $queries): void
     {
@@ -412,6 +420,8 @@ class ShowCommand extends Command
 
     /**
      * Render the batch exception section.
+     *
+     * @param Collection<int, EntryResult> $exceptions
      */
     protected function renderBatchExceptions(Collection $exceptions): void
     {
@@ -435,6 +445,8 @@ class ShowCommand extends Command
 
     /**
      * Render the batch cache section with hit rate.
+     *
+     * @param Collection<int, EntryResult> $cacheEntries
      */
     protected function renderBatchCache(Collection $cacheEntries): void
     {
@@ -462,6 +474,8 @@ class ShowCommand extends Command
 
     /**
      * Render the batch log section.
+     *
+     * @param Collection<int, EntryResult> $logs
      */
     protected function renderBatchLogs(Collection $logs): void
     {
@@ -504,6 +518,8 @@ class ShowCommand extends Command
 
     /**
      * Render a titled single-column list of literal text items.
+     *
+     * @param array<int, string> $items
      */
     protected function listing(string $title, array $items): void
     {
@@ -547,6 +563,8 @@ class ShowCommand extends Command
 
     /**
      * Render a stack trace.
+     *
+     * @param array<int, array{file?: string, line?: int, ...}> $trace
      */
     protected function renderTrace(array $trace, int $limit = 15): void
     {
@@ -561,6 +579,8 @@ class ShowCommand extends Command
 
     /**
      * Format the authenticated user for display.
+     *
+     * @param array<string, mixed> $user
      */
     protected function formatUser(array $user): string
     {
@@ -573,6 +593,8 @@ class ShowCommand extends Command
 
     /**
      * Format an array of email addresses for display.
+     *
+     * @param array<string, null|string> $addresses
      */
     protected function formatAddresses(array $addresses): string
     {
