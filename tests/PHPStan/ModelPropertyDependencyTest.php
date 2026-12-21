@@ -405,7 +405,7 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
         $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
     }
 
-    public function testHasFactoryAndSearchableStaticPropertyLookupsWorkWithRealColumnsAndUnknownSchema(): void
+    public function testHasFactoryAndSearchableWorkWithRealColumnsAndUnknownSchema(): void
     {
         $applicationPath = $this->copyApplication();
 
@@ -451,7 +451,7 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
         ];
 
         // Real database columns named `factory` and `scoutBuilder` keep instance inference intact
-        // without triggering property.staticAccess inside HasFactory or Searchable.
+        // without triggering property.staticAccess inside Searchable.
         file_put_contents($applicationPath . '/database/migrations/2026_01_05_000000_create_tracked_items_table.php', <<<'PHP'
             <?php
 

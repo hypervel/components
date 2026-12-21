@@ -8,7 +8,6 @@ use App\PostBuilder;
 use Attribute;
 use App\User;
 use Hypervel\Database\Eloquent\Attributes\Boot;
-use Hypervel\Database\Eloquent\Attributes\Connection;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
 use Hypervel\Database\Eloquent\Attributes\ScopedBy;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
@@ -123,9 +122,9 @@ class BootListenedModel extends FixedConnectionModel
 {
 }
 
-#[Connection('sqlite')]
-class AttributeConnection extends Model
+class DirectConnection extends Model
 {
+    protected UnitEnum|string|null $connection = 'sqlite';
 }
 
 class DefaultConnection extends Model
@@ -165,7 +164,7 @@ function instantiate(PlainModel $openModel, FinalModel $finalModel, string $open
 {
     PlainModel::make();
     PlainModel::MAKE();
-    AttributeConnection::make();
+    DirectConnection::make();
     $finalModel::make();
     $finalClass::make();
     ($flag ? PlainModel::class : FinalModel::class)::make();

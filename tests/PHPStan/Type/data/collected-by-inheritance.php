@@ -21,10 +21,6 @@ function test(): void
     assertType('CollectedByInheritance\StringCollection<int, CollectedByInheritance\LeadingBackslashString>', LeadingBackslashString::all());
     assertType('CollectedByInheritance\BaseCollection<int, CollectedByInheritance\TraitParentChild>', TraitParentChild::all());
     assertType('CollectedByInheritance\BaseCollection<int, CollectedByInheritance\TraitChild>', TraitChild::all());
-    // Hypervel: without the attribute, HasCollection uses the static $collectionClass, which a child inherits.
-    assertType('CollectedByInheritance\StringCollection<int, CollectedByInheritance\ClassCollectionParent>', ClassCollectionParent::all());
-    assertType('CollectedByInheritance\StringCollection<int, CollectedByInheritance\ClassCollectionChild>', ClassCollectionChild::all());
-    assertType('CollectedByInheritance\BaseCollection<int, CollectedByInheritance\AttributeOverClassCollection>', AttributeOverClassCollection::all());
 }
 
 #[CollectedBy(BaseCollection::class)]
@@ -95,22 +91,6 @@ class TraitParentChild extends TraitParent
 class TraitChild extends BaseModel
 {
     use HasCollection;
-}
-
-class ClassCollectionParent extends Model
-{
-    protected static string $collectionClass = StringCollection::class;
-}
-
-class ClassCollectionChild extends ClassCollectionParent
-{
-
-}
-
-#[CollectedBy(BaseCollection::class)]
-class AttributeOverClassCollection extends ClassCollectionParent
-{
-
 }
 
 /**

@@ -4,17 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
-use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\PHPStan\Properties\ModelHelper;
-use Hypervel\PHPStan\Reflection\ReflectionHelper;
-use Hypervel\PHPStan\Reflection\SourceFiles;
 use PhpParser\Node;
-use PhpParser\Node\Arg;
-use PhpParser\Node\Attribute;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
-use PhpParser\Node\Stmt\ClassLike;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -23,24 +17,19 @@ use PHPStan\Node\InClassNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\InitializerExprContext;
 use PHPStan\Reflection\InitializerExprTypeResolver;
-use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use ReflectionException;
 
-use function array_map;
-use function array_values;
 use function sprintf;
-use function strcasecmp;
 
 /**
  * This rule validates that the properties a model appends are computed properties,
  * which serialization reads through a get accessor or a class cast.
  *
- * Unlike upstream, the rule reads both `$appends` and `#[Appends]`, and checks each concrete
- * model with the appends it inherits. A database column can be appended when a get accessor
- * or class cast computes it, while a set-only accessor does not make a property computed.
+ * Check each concrete model with the appends it inherits. A database column can be appended
+ * when a get accessor or class cast computes it. A set-only accessor cannot compute a value.
  *
  * @implements Rule<InClassNode>
  */
@@ -65,7 +54,6 @@ class ModelAppendsRule implements Rule
         private ModelHelper $modelHelper,
         private ModelRuleHelper $modelRuleHelper,
         private InitializerExprTypeResolver $initializerExprTypeResolver,
-        private ReflectionProvider $reflectionProvider,
     ) {
     }
 
@@ -104,13 +92,13 @@ class ModelAppendsRule implements Rule
 
         $errors = [];
 
-        foreach ($this->appendedProperties($classReflection, $node, $scope) as [$name, $line, $declaration]) {
+        foreach ($this->appendedProperties($classReflection, $node) as [$name, $line]) {
             if ($this->modelRuleHelper->isComputedProperty($classReflection, $name)) {
                 continue;
             }
 
             $errors[] = RuleErrorBuilder::message($classReflection->hasInstanceProperty($name)
-                ? sprintf("Property '%s' is not a computed property, remove from %s.", $name, $declaration)
+                ? sprintf("Property '%s' is not a computed property, remove from \$appends.", $name)
                 : sprintf("Property '%s' does not exist in model.", $name))
                 ->identifier('hypervel.modelAppends')
                 ->line($line)
@@ -121,103 +109,60 @@ class ModelAppendsRule implements Rule
     }
 
     /**
-     * Get each property the model appends, with the line to report it at and the declaration naming it.
+     * Get each property the model appends and the line to report it on.
      *
-     * Like HasAttributes::initializeHasAttributes(), the #[Appends] properties are added to those of $appends.
-     * A parent's or trait's appends are reported at the model, which can define what they need. Reflection
-     * reparses expressions without their positions, so the model's own declarations are read from its source.
+     * Report inherited appends at the model, which can define what they need. Reflection
+     * reparses expressions without their positions, so read local declarations from source.
      *
-     * @param DependencyTracker&Scope $scope
-     * @return list<array{string, int, string}>
+     * @return list<array{string, int}>
      */
-    private function appendedProperties(ClassReflection $classReflection, InClassNode $node, Scope $scope): array
+    private function appendedProperties(ClassReflection $classReflection, InClassNode $node): array
     {
-        $class = $node->getOriginalNode();
-        $properties = [];
         $property = $classReflection->getNativeReflection()->getProperty('appends');
 
-        if ($property->hasDefaultValue()) {
-            $declaringClass = $property->getDeclaringClass();
-            $declared = $declaringClass->getName() === $classReflection->getName();
-            $context = InitializerExprContext::fromClass($declaringClass->getName(), $declaringClass->getFileName() ?: null);
-            $default = $declared ? $this->modelRuleHelper->declaredPropertyDefault($class, 'appends') : $property->getDefaultValueExpression();
-
-            foreach ($this->listedNames($default === null ? [] : [$default], $context) as [$name, $expression]) {
-                $properties[] = [$name, $declared ? $expression->getStartLine() : $node->getStartLine(), '$appends'];
-            }
+        if (! $property->hasDefaultValue()) {
+            return [];
         }
 
-        $attribute = ReflectionHelper::findClassAttribute($classReflection, Appends::class);
+        $declaringClass = $property->getDeclaringClass();
+        $declared = $declaringClass->getName() === $classReflection->getName();
+        $default = $declared
+            ? $this->modelRuleHelper->declaredPropertyDefault($node->getOriginalNode(), 'appends')
+            : $property->getDefaultValueExpression();
 
-        if ($attribute !== null) {
-            $source = $attribute[2];
+        if ($default === null) {
+            return [];
+        }
 
-            foreach (SourceFiles::forAttributeArguments($this->reflectionProvider, $source, Appends::class) as $file) {
-                if ($file !== $scope->getFile()) {
-                    $scope->trackFileDependency($file);
-                }
-            }
+        $context = InitializerExprContext::fromClass($declaringClass->getName(), $declaringClass->getFileName() ?: null);
+        $properties = [];
 
-            $declared = $source->getName() === $classReflection->getName();
-            $arguments = $declared
-                ? array_map(static fn (Arg $argument): Expr => $argument->value, $this->findAttributeNode($class)->args ?? [])
-                : array_values($source->getNativeReflection()->getAttributes(Appends::class)[0]->getArgumentsExpressions());
-
-            foreach ($this->listedNames($arguments, InitializerExprContext::fromClassReflection($source)) as [$name, $expression]) {
-                $properties[] = [$name, $declared ? $expression->getStartLine() : $node->getStartLine(), '#[Appends]'];
-            }
+        foreach ($this->listedNames($default, $context) as [$name, $expression]) {
+            $properties[] = [$name, $declared ? $expression->getStartLine() : $node->getStartLine()];
         }
 
         return $properties;
     }
 
     /**
-     * Find the #[Appends] attribute in the class's source.
-     */
-    private function findAttributeNode(ClassLike $class): ?Attribute
-    {
-        foreach ($class->attrGroups as $attributeGroup) {
-            foreach ($attributeGroup->attrs as $attribute) {
-                if (strcasecmp($attribute->name->toString(), Appends::class) === 0) {
-                    return $attribute;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Get the constant names a $appends default or the #[Appends] arguments list, each with the expression naming it.
+     * Get the constant names in the default array with their source expressions.
      *
-     * Like the Appends constructor, a first array argument holds the names, and otherwise each argument is one.
-     *
-     * @param list<Expr> $expressions
      * @return list<array{string, Expr}>
      */
-    private function listedNames(array $expressions, InitializerExprContext $context): array
+    private function listedNames(Expr $default, InitializerExprContext $context): array
     {
-        $first = $expressions[0] ?? null;
-
-        if ($first instanceof Array_) {
-            $names = [];
-
-            // An unpacked item lists the names of the array it spreads.
-            foreach ($first->items as $item) {
-                $names = [...$names, ...($item->unpack ? $this->arrayNames($item->value, $context) : $this->constantNames($item->value, $context))];
-            }
-
-            return $names;
-        }
-
-        if ($first !== null && $this->initializerExprTypeResolver->getType($first, $context)->isArray()->yes()) {
-            return $this->arrayNames($first, $context);
+        if (! $default instanceof Array_) {
+            return $this->arrayNames($default, $context);
         }
 
         $names = [];
 
-        foreach ($expressions as $expression) {
-            $names = [...$names, ...$this->constantNames($expression, $context)];
+        foreach ($default->items as $item) {
+            $values = $item->unpack ? $this->arrayNames($item->value, $context) : $this->constantNames($item->value, $context);
+
+            foreach ($values as $value) {
+                $names[] = $value;
+            }
         }
 
         return $names;

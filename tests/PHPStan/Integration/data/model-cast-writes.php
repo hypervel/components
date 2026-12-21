@@ -4,7 +4,6 @@ namespace ModelCastWrites;
 
 use DateTimeImmutable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 
@@ -60,9 +59,10 @@ enum PureStatus
     case One;
 }
 
-#[Table('model_with_casts')]
 class EnumCastModel extends Model
 {
+    protected ?string $table = 'model_with_casts';
+
     protected array $casts = [
         'int' => IntStatus::class,
         'string' => StringStatus::class,
@@ -70,27 +70,30 @@ class EnumCastModel extends Model
     ];
 }
 
-#[Table('model_with_casts')]
 class CasterModel extends Model
 {
+    protected ?string $table = 'model_with_casts';
+
     protected array $casts = [
         'nullable_collection' => LabelCast::class,
     ];
 }
 
-#[Table('model_with_casts')]
 class SoftDeleteCastModel extends Model
 {
     use SoftDeletes;
+
+    protected ?string $table = 'model_with_casts';
 
     protected array $casts = [
         'deleted_at' => LabelCast::class,
     ];
 }
 
-#[Table('missing_table')]
 class UnknownTableModel extends Model
 {
+    protected ?string $table = 'missing_table';
+
     protected array $casts = [
         'count' => 'int',
     ];

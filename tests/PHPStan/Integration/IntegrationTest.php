@@ -243,10 +243,10 @@ class IntegrationTest extends PHPStanTestCase
         yield 'model-cast-writes' => [
             __DIR__ . '/data/model-cast-writes.php',
             [
-                18 => ['Property ModelCastWrites\EnumCastModel::$int (int|ModelCastWrites\IntStatus|numeric-string) does not accept \'one\'.'],
-                24 => ['Property ModelCastWrites\EnumCastModel::$integer (ModelCastWrites\PureStatus|string) does not accept int.'],
-                31 => ['Property ModelCastWrites\CasterModel::$nullable_collection (ModelCastWrites\Label) does not accept null.'],
-                45 => ['Property ModelCastWrites\SoftDeleteCastModel::$deleted_at (ModelCastWrites\Label) does not accept DateTimeImmutable.'],
+                17 => ['Property ModelCastWrites\EnumCastModel::$int (int|ModelCastWrites\IntStatus|numeric-string) does not accept \'one\'.'],
+                23 => ['Property ModelCastWrites\EnumCastModel::$integer (ModelCastWrites\PureStatus|string) does not accept int.'],
+                30 => ['Property ModelCastWrites\CasterModel::$nullable_collection (ModelCastWrites\Label) does not accept null.'],
+                44 => ['Property ModelCastWrites\SoftDeleteCastModel::$deleted_at (ModelCastWrites\Label) does not accept DateTimeImmutable.'],
             ],
         ];
 
@@ -617,10 +617,10 @@ class IntegrationTest extends PHPStanTestCase
         yield [
             __DIR__ . '/data/model-accessors.php',
             [
-                81 => ['Property ModelAccessors\AccessorModel::$name (string) does not accept int.'],
-                86 => ['Property ModelAccessors\AccessorModel::$email (int) does not accept string.'],
-                91 => ['Property ModelAccessors\AccessorModel::$virtual (string) does not accept int.'],
-                95 => ['Property ModelAccessors\AccessorModel::$password (int) does not accept string.'],
+                82 => ['Property ModelAccessors\AccessorModel::$name (string) does not accept int.'],
+                87 => ['Property ModelAccessors\AccessorModel::$email (int) does not accept string.'],
+                92 => ['Property ModelAccessors\AccessorModel::$virtual (string) does not accept int.'],
+                96 => ['Property ModelAccessors\AccessorModel::$password (int) does not accept string.'],
             ],
         ];
 

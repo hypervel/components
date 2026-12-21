@@ -8,10 +8,13 @@ use App\Member;
 use App\MemberWithCustomKey;
 use App\MemberWithJsonCasts;
 use App\MemberWithNonIncrementingStringKey;
-use App\MemberWithoutTimestampsAttribute;
-use App\MemberWithoutTimestampsTable;
+use App\MemberWithoutTimestamps;
 use App\UuidModel;
 use Hypervel\Database\Migrations\Migration;
+use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
+use Hypervel\Permission\Models\Permission;
+use Hypervel\Permission\Models\Role;
+use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\MigrationCache;
 use Hypervel\PHPStan\Properties\MigrationHelper;
@@ -83,7 +86,7 @@ class ModelPropertyHelperTest extends PHPStanTestCase
     }
 
     #[Test]
-    public function itUsesCustomTableNameFromTablePhpAttributeWhenCheckingDatabaseProperty(): void
+    public function itUsesCustomTableNameWhenCheckingDatabaseProperty(): void
     {
         $modelPropertyHelper = $this->buildModelPropertyHelper(
             [__DIR__ . '/data/basic_migration'],
@@ -91,15 +94,12 @@ class ModelPropertyHelperTest extends PHPStanTestCase
 
         $classReflection = $this->reflectionProvider->getClass(Member::class);
 
-        // The model uses #[Table(name: 'users')], not the default 'members' derived from
-        // the class name. The fix ensures initializeModelAttributes() is called so the correct
-        // table is resolved and columns from the users table are found.
         self::assertTrue($modelPropertyHelper->hasDatabaseProperty($classReflection, 'email')->yes());
         self::assertTrue($modelPropertyHelper->hasDatabaseProperty($classReflection, 'nonexistent_column')->no());
     }
 
     #[Test]
-    public function itUsesCustomKeyMetadataFromTablePhpAttribute(): void
+    public function itUsesCustomKeyMetadata(): void
     {
         $modelPropertyHelper = $this->buildModelPropertyHelper([__DIR__ . '/data/basic_migration']);
         $classReflection = $this->reflectionProvider->getClass(MemberWithCustomKey::class);
@@ -124,21 +124,35 @@ class ModelPropertyHelperTest extends PHPStanTestCase
     }
 
     #[Test]
-    public function itAppliesAttributesThatDisableTimestamps(): void
+    public function itInitializesTenantKeysWithoutConstructingPermissionModels(): void
+    {
+        PermissionRegistrar::useTenancyIntegration(Double::for(TenancyIntegration::class)->strict());
+
+        try {
+            foreach ([Role::class, Permission::class] as $class) {
+                $model = ModelHelper::newInstanceWithoutConstructor($this->reflectionProvider->getClass($class));
+
+                self::assertSame('string', $model->getKeyType());
+                self::assertFalse($model->getIncrementing());
+            }
+        } finally {
+            PermissionRegistrar::useTenancyIntegration(null);
+        }
+    }
+
+    #[Test]
+    public function itReadsTimestampsAsStringsWhenTimestampCastingIsDisabled(): void
     {
         $modelPropertyHelper = $this->buildModelPropertyHelper([__DIR__ . '/data/basic_migration']);
+        $classReflection = $this->reflectionProvider->getClass(MemberWithoutTimestamps::class);
 
-        foreach ([MemberWithoutTimestampsTable::class, MemberWithoutTimestampsAttribute::class] as $modelClass) {
-            $classReflection = $this->reflectionProvider->getClass($modelClass);
-
-            self::assertTrue($modelPropertyHelper->hasDatabaseProperty($classReflection, 'created_at')->yes());
-            self::assertInstanceOf(
-                StringType::class,
-                TypeCombinator::removeNull(
-                    $modelPropertyHelper->getDatabaseProperty($classReflection, 'created_at')->getReadableType(),
-                ),
-            );
-        }
+        self::assertTrue($modelPropertyHelper->hasDatabaseProperty($classReflection, 'created_at')->yes());
+        self::assertInstanceOf(
+            StringType::class,
+            TypeCombinator::removeNull(
+                $modelPropertyHelper->getDatabaseProperty($classReflection, 'created_at')->getReadableType(),
+            ),
+        );
     }
 
     /**

@@ -422,7 +422,7 @@ class MigrationHelperTest extends PHPStanTestCase
      * Unlike upstream, the column is named after the model's custom key, as Blueprint::foreignIdFor() names it.
      */
     #[Test]
-    public function itResolvesForeignIdForColumnTypeUsingTablePhpAttribute(): void
+    public function itResolvesForeignIdForColumnTypeUsingCustomKey(): void
     {
         $migrationHelper = $this->createMigrationHelper([
             __DIR__ . '/data/basic_migration',

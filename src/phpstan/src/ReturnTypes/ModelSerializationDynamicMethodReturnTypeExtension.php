@@ -8,9 +8,6 @@ use DateTimeInterface;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Database\Eloquent\Attributes\Appends;
-use Hypervel\Database\Eloquent\Attributes\Hidden;
-use Hypervel\Database\Eloquent\Attributes\Visible;
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsCollection;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
@@ -43,13 +40,10 @@ use PHPStan\Type\UnionType;
 use function array_filter;
 use function array_merge;
 use function array_unique;
-use function array_values;
-use function class_basename;
 use function explode;
 use function in_array;
 use function is_array;
 use function is_string;
-use function lcfirst;
 use function str_contains;
 
 /**
@@ -112,9 +106,9 @@ class ModelSerializationDynamicMethodReturnTypeExtension implements DynamicMetho
                 return null;
             }
 
-            $appends = $this->configuredNames($class, Appends::class);
-            $hidden = $this->configuredNames($class, Hidden::class);
-            $visible = $this->configuredNames($class, Visible::class);
+            $appends = $this->configuredNames($class, 'appends');
+            $hidden = $this->configuredNames($class, 'hidden');
+            $visible = $this->configuredNames($class, 'visible');
             $names = array_unique(array_merge($databaseNames, $appends));
 
             if ($names === []) {
@@ -140,32 +134,15 @@ class ModelSerializationDynamicMethodReturnTypeExtension implements DynamicMetho
     }
 
     /**
-     * Get the names a model configures through its property and the class attribute that Model::resolveClassAttribute() finds.
+     * Get the attribute names declared in a model property.
      *
-     * @param class-string<Appends|Hidden|Visible> $attributeClass
      * @return array<string>
      */
-    private function configuredNames(ClassReflection $class, string $attributeClass): array
+    private function configuredNames(ClassReflection $class, string $property): array
     {
-        $defaults = $class->getNativeReflection()->getProperty(lcfirst(class_basename($attributeClass)))->getDefaultValue();
-        $defaults = is_array($defaults) ? array_filter($defaults, is_string(...)) : [];
+        $names = $class->getNativeReflection()->getProperty($property)->getDefaultValue();
 
-        do {
-            foreach ([$class, ...$class->getTraits()] as $source) {
-                $config = $source->getNativeReflection()->getAttributes($attributeClass)[0] ?? null;
-
-                if ($config !== null) {
-                    $arguments = array_values($config->getArguments());
-                    $columns = is_array($arguments[0] ?? null) ? $arguments[0] : $arguments;
-
-                    return array_unique(array_merge($defaults, array_filter($columns, is_string(...))));
-                }
-            }
-
-            $class = $class->getParentClass();
-        } while ($class !== null);
-
-        return $defaults;
+        return is_array($names) ? array_filter($names, is_string(...)) : [];
     }
 
     /**

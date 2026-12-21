@@ -9,10 +9,8 @@ use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\PHPStan\Reflection\AttributeClassNameResolver;
-use Hypervel\PHPStan\Reflection\SourceFiles;
 use Hypervel\Support\Str;
 use LogicException;
-use PHPStan\Analyser\DeclarationDependencyTracker;
 use PHPStan\Analyser\OutOfClassScope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
@@ -63,7 +61,6 @@ class BuilderHelper
      */
     public function __construct(
         private readonly ReflectionProvider $reflectionProvider,
-        private readonly DeclarationDependencyTracker $declarationDependencyTracker,
         private readonly AttributeClassNameResolver $attributeClassNames,
     ) {
         $this->scope = new OutOfClassScope;
@@ -197,9 +194,7 @@ class BuilderHelper
     /**
      * Determine the builder Model::newModelQuery() returns, which newQuery() and the unscoped queries build on.
      *
-     * Without an override, this is the builder Model::newEloquentBuilder() creates: an override's declared
-     * return, else a builder named by the UseEloquentBuilder attribute, else the $builder default (which
-     * upstream ignores).
+     * Without a method override, use the builder named by UseEloquentBuilder or the base builder.
      */
     private function determineModelQueryBuilder(ClassReflection $modelReflection): string|Type
     {
@@ -231,16 +226,7 @@ class BuilderHelper
             return $builderClassName;
         }
 
-        // A property default is not part of the model's declarations.
-        foreach (SourceFiles::forInstance($this->reflectionProvider, $modelReflection, Model::class) as $file) {
-            $this->declarationDependencyTracker->trackFileDependency($modelReflection, $file);
-        }
-
-        $builderClassName = $modelReflection->getNativeReflection()->getDefaultProperties()['builder'];
-
-        return is_string($builderClassName) && $this->reflectionProvider->hasClass($builderClassName)
-            ? $builderClassName
-            : EloquentBuilder::class;
+        return EloquentBuilder::class;
     }
 
     /**
