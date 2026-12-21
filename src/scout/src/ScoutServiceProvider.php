@@ -11,6 +11,7 @@ use Algolia\AlgoliaSearch\Http\GuzzleHttpClient;
 use Algolia\AlgoliaSearch\Support\AlgoliaAgent;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Foundation\Application as HypervelApplication;
 use Hypervel\Http\Client\Factory as HttpFactory;
@@ -30,6 +31,8 @@ use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 use Meilisearch\Client as MeilisearchClient;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Typesense\Client as TypesenseClient;
 
 use function class_exists;
@@ -206,6 +209,8 @@ class ScoutServiceProvider extends ServiceProvider
 
     /**
      * Create the reusable SDK transport and return idle database sessions before requests.
+     *
+     * @return HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>>
      */
     protected function createHttpHandler(): HandlerStack
     {

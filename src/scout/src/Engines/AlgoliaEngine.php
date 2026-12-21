@@ -172,6 +172,9 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
 
     /**
      * Perform the given search on the engine.
+     *
+     * @param Builder<*> $builder
+     * @param array<string, mixed> $options
      */
     protected function performSearch(Builder $builder, array $options = []): mixed
     {
@@ -249,6 +252,8 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
 
     /**
      * Get the filter expression for the query.
+     *
+     * @param Builder<*> $builder
      */
     protected function filters(Builder $builder): string
     {
@@ -676,6 +681,8 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
 
     /**
      * Dynamically call the Algolia client instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

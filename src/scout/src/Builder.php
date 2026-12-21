@@ -418,6 +418,8 @@ class Builder
 
     /**
      * Get the keys of search results.
+     *
+     * @return Collection<int, int|string>
      */
     public function keys(): Collection
     {
@@ -456,6 +458,8 @@ class Builder
 
     /**
      * Paginate the given query into a simple paginator.
+     *
+     * @return PaginatorContract<int, TModel>
      */
     public function simplePaginate(
         ?int $perPage = null,
@@ -486,7 +490,6 @@ class Builder
         $rawResults = $this->applyAfterRawSearchCallback(
             $engine->runPaginate($this, $perPage, $page)
         );
-        /** @var array<TModel> $mappedModels */
         $mappedModels = $engine->map(
             $this,
             $rawResults,
@@ -509,6 +512,8 @@ class Builder
 
     /**
      * Paginate the given query into a length-aware paginator.
+     *
+     * @return LengthAwarePaginatorContract<int, TModel>
      */
     public function paginate(
         ?int $perPage = null,
@@ -539,7 +544,6 @@ class Builder
         $rawResults = $this->applyAfterRawSearchCallback(
             $engine->runPaginate($this, $perPage, $page)
         );
-        /** @var array<TModel> $mappedModels */
         $mappedModels = $engine->map(
             $this,
             $rawResults,
@@ -561,6 +565,8 @@ class Builder
 
     /**
      * Paginate the given query into a length-aware paginator with raw data.
+     *
+     * @return LengthAwarePaginatorContract<array-key, mixed>
      */
     public function paginateRaw(
         ?int $perPage = null,
@@ -606,6 +612,8 @@ class Builder
 
     /**
      * Paginate the given query into a simple paginator with raw data.
+     *
+     * @return PaginatorContract<array-key, mixed>
      */
     public function simplePaginateRaw(
         ?int $perPage = null,

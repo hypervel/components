@@ -348,6 +348,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Perform the given search on the engine.
      *
+     * @param Builder<*> $builder
      * @param array<string, mixed> $options
      * @throws TypesenseClientError
      */
@@ -372,6 +373,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Execute the given search using the appropriate Typesense endpoint.
      *
+     * @param Builder<*> $builder
      * @param array<string, mixed> $options
      * @throws TypesenseClientError
      */
@@ -422,6 +424,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Perform a paginated search on the engine.
      *
+     * @param Builder<*> $builder
      * @return array{hits: array<mixed>, found: int, out_of: int, page: int, request_params: array<string, mixed>}
      * @throws TypesenseClientError
      */
@@ -472,6 +475,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Build the search parameters for a given Scout query builder.
      *
+     * @param Builder<*> $builder
      * @return array<string, mixed>
      */
     public function buildSearchParameters(Builder $builder, int $page, ?int $perPage): array
@@ -529,6 +533,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Apply semantic and hybrid search parameters to the search parameters.
      *
+     * @param Builder<*> $builder
      * @param array<string, mixed> $parameters
      * @return array<string, mixed>
      */
@@ -639,6 +644,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Build the "vector_query" parameter for the search.
      *
+     * @param Builder<*> $builder
      * @param array<string, mixed> $settings
      */
     protected function buildVectorQueryParameter(Builder $builder, array $settings): ?string
@@ -720,6 +726,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
     /**
      * Prepare the filters for a given search query.
+     *
+     * @param Builder<*> $builder
      */
     protected function filters(Builder $builder): string
     {
@@ -878,7 +886,11 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Map the given results to instances of the given model.
      *
-     * @return EloquentCollection<int, Model&SearchableInterface>
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return EloquentCollection<int, TModel>
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {
@@ -905,6 +917,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
         $scoutModels = $model->getScoutModelsByIds($builder, $objectIds);
 
+        /** @var EloquentCollection<int, TModel> */
         return $scoutModels
             ->filter(static function (Model $m) use ($objectIds): bool {
                 return in_array($m->getScoutKey(), $objectIds, false);
@@ -1303,6 +1316,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
     /**
      * Dynamically proxy missing methods to the Typesense client instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

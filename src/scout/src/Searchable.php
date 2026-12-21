@@ -121,7 +121,7 @@ trait Searchable
         });
 
         HasManyThrough::macro('searchable', function (?int $chunk = null): void {
-            /** @var HasManyThrough $this */
+            /** @var HasManyThrough<*, *, *> $this */
             $chunkSize = $chunk ?? config()->integer('scout.chunk.searchable', Scout::DEFAULT_CHUNK_SIZE);
 
             $this->chunkById($chunkSize, function (Collection $models): void {
@@ -144,7 +144,7 @@ trait Searchable
         });
 
         HasManyThrough::macro('unsearchable', function (?int $chunk = null): void {
-            /** @var HasManyThrough $this */
+            /** @var HasManyThrough<*, *, *> $this */
             $chunkSize = $chunk ?? config()->integer('scout.chunk.unsearchable', Scout::DEFAULT_CHUNK_SIZE);
 
             $this->chunkById($chunkSize, function (Collection $models): void {

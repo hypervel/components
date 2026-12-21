@@ -247,6 +247,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build semantic and hybrid search parameters.
      *
+     * @param Builder<*> $builder
      * @return array<string, mixed>
      */
     protected function semanticSearchParameters(Builder $builder): array
@@ -297,6 +298,9 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Perform the given search on the engine.
+     *
+     * @param Builder<*> $builder
+     * @param array<string, mixed> $searchParams
      */
     protected function performSearch(Builder $builder, array $searchParams = []): mixed
     {
@@ -334,6 +338,8 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Get the filter string for the query.
+     *
+     * @param Builder<*> $builder
      */
     protected function filters(Builder $builder): string
     {
@@ -418,6 +424,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Get the sort array for the query.
      *
+     * @param Builder<*> $builder
      * @return array<string>
      */
     protected function buildSortFromOrderByClauses(Builder $builder): array
@@ -978,6 +985,8 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Dynamically call the Meilisearch client instance.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

@@ -125,6 +125,8 @@ class TenancyIntegration
 
     /**
      * Apply the current tenant to one terminal external search.
+     *
+     * @param Builder<*> $builder
      */
     public function prepareBuilder(
         Builder $builder,
