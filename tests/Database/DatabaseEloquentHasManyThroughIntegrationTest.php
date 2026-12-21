@@ -315,12 +315,12 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $result = Country::first()->posts()->findOr(1, ['posts.id'], fn (): string => 'callback result');
         $this->assertInstanceOf(Post::class, $result);
         $this->assertSame(1, $result->id);
-        $this->assertNull($result->title);
+        $this->assertArrayNotHasKey('title', $result->getAttributes());
 
         $result = Country::first()->posts()->findOr(1, 'posts.id', fn (): string => 'callback result');
         $this->assertInstanceOf(Post::class, $result);
         $this->assertSame(1, $result->id);
-        $this->assertNull($result->title);
+        $this->assertArrayNotHasKey('title', $result->getAttributes());
 
         $result = Country::first()->posts()->findOr(2, fn (): string => 'callback result');
         $this->assertSame('callback result', $result);
@@ -351,8 +351,8 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $this->assertInstanceOf(Collection::class, $result);
         $this->assertSame(1, $result[0]->id);
         $this->assertSame(2, $result[1]->id);
-        $this->assertNull($result[0]->title);
-        $this->assertNull($result[1]->title);
+        $this->assertArrayNotHasKey('title', $result[0]->getAttributes());
+        $this->assertArrayNotHasKey('title', $result[1]->getAttributes());
 
         $result = Country::first()->posts()->findOr([1, 2, 3], fn () => 'callback result');
         $this->assertSame('callback result', $result);
@@ -378,8 +378,8 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $this->assertInstanceOf(Collection::class, $result);
         $this->assertSame(1, $result[0]->id);
         $this->assertSame(2, $result[1]->id);
-        $this->assertNull($result[0]->title);
-        $this->assertNull($result[1]->title);
+        $this->assertArrayNotHasKey('title', $result[0]->getAttributes());
+        $this->assertArrayNotHasKey('title', $result[1]->getAttributes());
 
         $result = Country::first()->posts()->findOr(new Collection([1, 2, 3]), fn () => 'callback result');
         $this->assertSame('callback result', $result);

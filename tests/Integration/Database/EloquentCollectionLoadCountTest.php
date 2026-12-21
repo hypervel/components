@@ -127,8 +127,6 @@ class EloquentCollectionLoadCountTest extends DatabaseTestCase
 
     public function testLoadCountRejectsModelsMissingThePrimaryKeyWithoutQuerying(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $post = Post::query()->select('some_default_value')->firstOrFail();
 
         DB::enableQueryLog();
