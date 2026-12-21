@@ -241,11 +241,11 @@ if (! array_key_exists($column, $this->attributes)) {
     throw new MissingAttributeException($this, $column);
 }
 
-if ($this->isClassDeviable($column)) {
-    $this->{$column} = $this->deviateClassCastableAttribute($method, $column, $amount);
-} elseif ($this->attributes[$column] !== null) {
-    // The statement leaves a null column null. The stored value is tested, as an accessor may not return null for it.
-    $this->{$column} = $this->{$column} + ($method === 'increment' ? $amount : $amount * -1);
+// SQL leaves a null counter null, even when an accessor or cast presents it as zero.
+if ($this->attributes[$column] !== null) {
+    $this->{$column} = $this->isClassDeviable($column)
+        ? $this->deviateClassCastableAttribute($method, $column, $amount)
+        : $this->{$column} + ($method === 'increment' ? $amount : $amount * -1);
 }
 ```
 
