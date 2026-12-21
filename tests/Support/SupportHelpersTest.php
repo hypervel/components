@@ -29,6 +29,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use RuntimeException;
+use SplFixedArray;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -523,6 +524,7 @@ class SupportHelpersTest extends TestCase
 
         $this->assertSame('Not found', data_get($arrayAccessIterable, 'empty.{first}', 'Not found'));
         $this->assertSame('Not found', data_get($arrayAccessIterable, 'empty.{last}', 'Not found'));
+        $this->assertSame('Not found', data_get(new SplFixedArray, '{first}', fn () => 'Not found'));
     }
 
     public function testDataGetFirstLastDirectivesOnKeyedArrays(): void

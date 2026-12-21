@@ -136,8 +136,12 @@ if (! function_exists('data_get')) {
                 default => $segment,
             };
 
+            if ($segment === null) {
+                return value($default);
+            }
+
             if (is_array($target)) {
-                if ($segment === null || ! array_key_exists($segment, $target)) {
+                if (! array_key_exists($segment, $target)) {
                     return value($default);
                 }
 
