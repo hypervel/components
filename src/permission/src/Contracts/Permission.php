@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Permission\Contracts;
 
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
 use Hypervel\Permission\Models\Permission as PermissionModel;
-use Hypervel\Permission\Models\Role as RoleModel;
 use UnitEnum;
 
 /**
@@ -17,19 +17,21 @@ use UnitEnum;
  *
  * @mixin PermissionModel
  *
- * @phpstan-require-extends PermissionModel
+ * @phpstan-require-extends Model
  */
 interface Permission
 {
     /**
      * Get the roles that have this permission.
      *
-     * @return BelongsToMany<RoleModel, covariant PermissionModel>
+     * @return BelongsToMany<covariant Model&Role, covariant Model&self, *, *>
      */
     public function roles(): BelongsToMany;
 
     /**
      * Find a permission by its name.
+     *
+     * @return Model&self
      *
      * @throws PermissionDoesNotExist
      */
@@ -38,12 +40,16 @@ interface Permission
     /**
      * Find a permission by its id.
      *
+     * @return Model&self
+     *
      * @throws PermissionDoesNotExist
      */
     public static function findById(int|string $id, ?string $guardName): self;
 
     /**
      * Find or Create a permission by its name and guard name.
+     *
+     * @return Model&self
      */
     public static function findOrCreate(UnitEnum|string $name, ?string $guardName): self;
 }

@@ -80,25 +80,27 @@ class RequestTest extends TestCase
 
     public function testCanSetTheResponseStatusCode(): void
     {
-        Route::post('/example-route', function (): Data {
-            $data = new class('Internal error', true, 3) extends Data {
-                /**
-                 * Create a payload with its own response metadata.
-                 */
-                public function __construct(
-                    public readonly string $responseStatus,
-                    public readonly bool $wrap,
-                    public readonly int $partialDefinitions,
-                ) {
-                }
-            };
-
-            return $data->withResponseStatus(202);
+        Route::post('/example-route', function (): SimpleData {
+            return SimpleData::from('Hello')->withResponseStatus(202);
         });
 
         $this->postJson('/example-route')
             ->assertStatus(202)
-            ->assertExactJson(['responseStatus' => 'Internal error', 'wrap' => true, 'partialDefinitions' => 3]);
+            ->assertJson(['string' => 'Hello']);
+    }
+
+    public function testPayloadFieldsAreIndependentOfResponseSettings(): void
+    {
+        $payload = ['responseStatus' => 418, 'wrap' => true, 'partialDefinitions' => 'draft'];
+        $data = ResponseFieldsData::from($payload);
+        $request = Request::create('/');
+
+        $this->assertSame(200, $data->toResponse($request)->getStatusCode());
+
+        $response = $data->withResponseStatus(202)->wrap('result')->toResponse($request);
+
+        $this->assertSame(202, $response->getStatusCode());
+        $this->assertSame(['result' => $payload], $response->getData(true));
     }
 
     public function testCanSetTheResponseStatusCodeOfADataCollection(): void
@@ -183,6 +185,15 @@ class RequestTest extends TestCase
             ->assertOk()
             ->assertJson(['name' => 'Rick Astley', 'street' => 'Sesame']);
     }
+}
+
+class ResponseFieldsData extends Data
+{
+    public ?int $responseStatus;
+
+    public bool $wrap;
+
+    public string $partialDefinitions;
 }
 
 class TestDataWithAuthorizationFailure extends Data

@@ -15,6 +15,9 @@ use function array_values;
 use function in_array;
 use function strtolower;
 
+/**
+ * @phpstan-import-type ParameterValue from ParameterMapping
+ */
 class OperationVariant
 {
     private ?ParameterMapping $parameters = null;
@@ -48,6 +51,8 @@ class OperationVariant
 
     /**
      * Fix a wire parameter, qualifying its location when its name is ambiguous.
+     *
+     * @param ParameterValue $value
      */
     public function fixedParameter(string $name, array|stdClass|string|int|float|bool|null $value, ?string $in = null): static
     {

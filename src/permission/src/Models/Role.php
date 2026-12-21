@@ -36,7 +36,7 @@ use function Hypervel\Support\enum_value;
  * @property string $guard_name
  * @property null|CarbonInterface $created_at
  * @property null|CarbonInterface $updated_at
- * @property-read Collection<int, Permission> $permissions
+ * @property-read Collection<int, Model&PermissionContract> $permissions
  * @property-read Collection<int, Model> $users
  */
 class Role extends Model implements RoleContract
@@ -82,6 +82,7 @@ class Role extends Model implements RoleContract
     /**
      * Create a new role.
      *
+     * @param array<string, mixed> $attributes
      * @return Role|RoleContract
      *
      * @throws RoleAlreadyExists
@@ -123,6 +124,8 @@ class Role extends Model implements RoleContract
 
     /**
      * A role may be given various permissions.
+     *
+     * @return BelongsToMany<Model&PermissionContract, $this, *>
      */
     public function permissions(): BelongsToMany
     {
@@ -131,6 +134,8 @@ class Role extends Model implements RoleContract
 
     /**
      * Build the role-permission relation for a captured context.
+     *
+     * @return BelongsToMany<Model&PermissionContract, $this>
      */
     protected function permissionAssignmentRelation(
         ?PermissionRelationContext $context = null,
@@ -149,6 +154,8 @@ class Role extends Model implements RoleContract
 
     /**
      * A role belongs to some users of the model associated with its guard.
+     *
+     * @return BelongsToMany<Model, $this, *, *>
      */
     public function users(): BelongsToMany
     {
@@ -239,6 +246,7 @@ class Role extends Model implements RoleContract
     /**
      * Finds a role based on an array of parameters.
      *
+     * @param array<string, mixed> $params
      * @return null|Role|RoleContract
      */
     protected static function findByParam(array $params = []): ?RoleContract
@@ -266,6 +274,9 @@ class Role extends Model implements RoleContract
 
     /**
      * Get the current cached roles.
+     *
+     * @param array<string, mixed> $params
+     * @return Collection<int, Model>
      */
     protected static function getRoles(array $params = [], bool $onlyOne = false): Collection
     {
@@ -276,6 +287,7 @@ class Role extends Model implements RoleContract
     /**
      * Get the current cached first role.
      *
+     * @param array<string, mixed> $params
      * @return null|Role|RoleContract
      */
     protected static function getRole(array $params = []): ?RoleContract

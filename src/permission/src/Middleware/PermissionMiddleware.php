@@ -33,6 +33,8 @@ class PermissionMiddleware
 
     /**
      * Handle an incoming request.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $permission
      */
     public function handle(Request $request, Closure $next, array|string|UnitEnum $permission, ?string $guard = null): Response
     {
@@ -67,6 +69,8 @@ class PermissionMiddleware
 
     /**
      * Specify the permission and guard for the middleware.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $permission
      */
     public static function using(array|string|UnitEnum $permission, ?string $guard = null): string
     {
@@ -79,6 +83,8 @@ class PermissionMiddleware
 
     /**
      * Parse the permissions into a pipe-delimited string.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $permission
      */
     protected static function parsePermissionsToString(array|string|UnitEnum $permission): string
     {

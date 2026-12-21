@@ -73,6 +73,7 @@ trait PaginatesDatabaseVectorSearch
     /**
      * Resolve and validate a hybrid pagination window.
      *
+     * @param Builder<*> $builder
      * @return array{int, int, int}
      */
     protected function hybridPaginationWindow(Builder $builder, ?int $perPage, string $pageName, ?int $page): array
@@ -167,6 +168,7 @@ trait PaginatesDatabaseVectorSearch
     /**
      * Resolve the current pagination values.
      *
+     * @param Builder<*> $builder
      * @return array{int, int, int}
      */
     protected function resolvePaginationState(Builder $builder, ?int $perPage, string $pageName, ?int $page): array
@@ -181,6 +183,8 @@ trait PaginatesDatabaseVectorSearch
 
     /**
      * Resolve the maximum number of results for the search.
+     *
+     * @param Builder<*> $builder
      */
     protected function resolveResultLimit(Builder $builder): int
     {

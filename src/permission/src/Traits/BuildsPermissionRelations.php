@@ -32,7 +32,10 @@ trait BuildsPermissionRelations
     /**
      * Build a partition-aware belongs-to-many relation.
      *
-     * @param class-string<Model> $related
+     * @template TRelatedModel of Model
+     *
+     * @param class-string<TRelatedModel> $related
+     * @return PartitionedBelongsToMany<TRelatedModel, $this>
      */
     protected function permissionBelongsToMany(
         string $related,
@@ -69,7 +72,10 @@ trait BuildsPermissionRelations
     /**
      * Build a partition-aware morph-to-many relation.
      *
-     * @param class-string<Model> $related
+     * @template TRelatedModel of Model
+     *
+     * @param class-string<TRelatedModel> $related
+     * @return PartitionedMorphToMany<TRelatedModel, $this>
      */
     protected function permissionMorphToMany(
         string $related,
@@ -127,6 +133,11 @@ trait BuildsPermissionRelations
 
     /**
      * Build the related query using the relation's captured partition.
+     *
+     * @template TRelatedModel of Model
+     *
+     * @param TRelatedModel $related
+     * @return Builder<TRelatedModel>
      */
     protected function permissionRelationQuery(Model $related, ?PermissionPartition $partition): Builder
     {

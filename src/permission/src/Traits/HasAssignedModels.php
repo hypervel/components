@@ -148,6 +148,11 @@ trait HasAssignedModels
 
     /**
      * Build a morphedByMany relation pointing to a specific model class.
+     *
+     * @template TRelatedModel of Model
+     *
+     * @param class-string<TRelatedModel> $modelClass
+     * @return MorphToMany<TRelatedModel, $this>
      */
     protected function relationForModel(
         string $modelClass,

@@ -19,6 +19,8 @@ class DeferredUpDownCounter implements UpDownCounterInterface
 
     /**
      * Create a deferred up-down counter.
+     *
+     * @param array<string, mixed> $advisory
      */
     public function __construct(
         protected readonly string $name,
@@ -51,6 +53,8 @@ class DeferredUpDownCounter implements UpDownCounterInterface
 
     /**
      * Add a value to the current up-down counter.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     #[Override]
     public function add(mixed $amount, iterable $attributes = [], mixed $context = null): void

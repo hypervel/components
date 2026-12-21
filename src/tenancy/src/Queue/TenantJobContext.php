@@ -42,6 +42,9 @@ class TenantJobContext
 
     /**
      * Remove tenancy from payloads that must execute centrally.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
      */
     public function filterPayload(
         ?string $connection,
@@ -175,6 +178,8 @@ class TenantJobContext
 
     /**
      * Return the direct queued command class when one is present.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function jobClass(array $payload): ?string
     {
@@ -201,6 +206,8 @@ class TenantJobContext
 
     /**
      * Return the serialized tenant key carried by Context.
+     *
+     * @param array<string, mixed> $payload
      */
     protected function tenantKey(array $payload): ?string
     {

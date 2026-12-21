@@ -31,10 +31,11 @@ trait HasTenantAccessGrants
     /**
      * Return access grants for the current tenant.
      *
-     * @return MorphMany<Model, $this>
+     * @return MorphMany<TenantAccessGrant, $this>
      */
     public function tenantAccessGrants(): MorphMany
     {
+        /** @var class-string<TenantAccessGrant> $class */
         $class = Container::getInstance()
             ->make(Repository::class)
             ->string('tenancy.access_grants.model');

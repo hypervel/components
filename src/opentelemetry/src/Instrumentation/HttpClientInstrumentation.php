@@ -263,6 +263,8 @@ class HttpClientInstrumentation extends AbstractInstrumentation
 
     /**
      * Determine whether this request should create a client span.
+     *
+     * @param array<string, mixed> $options
      */
     protected function shouldTrace(array $options): bool
     {
@@ -317,7 +319,8 @@ class HttpClientInstrumentation extends AbstractInstrumentation
      * Return recording-only request attributes.
      *
      * @param array<string, string> $methodAttributes
-     * @return array<string, null|array|bool|float|int|string>
+     * @param array<string, mixed> $options
+     * @return array<string, int|list<string>|string>
      */
     protected function requestTraceAttributes(
         RequestInterface $request,

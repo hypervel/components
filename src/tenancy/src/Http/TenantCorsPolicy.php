@@ -36,6 +36,8 @@ class TenantCorsPolicy
 
     /**
      * Resolve CORS configuration before route tenant resolution.
+     *
+     * @return array<string, mixed>
      */
     public function forHostRequest(Request $request): array
     {
@@ -62,6 +64,8 @@ class TenantCorsPolicy
 
     /**
      * Resolve CORS configuration after route tenant resolution.
+     *
+     * @return array<string, mixed>
      */
     public function forResolvedRequest(
         Request $request,
@@ -78,6 +82,8 @@ class TenantCorsPolicy
 
     /**
      * Resolve fail-closed tenant CORS configuration.
+     *
+     * @return array<string, mixed>
      */
     protected function forTenant(
         Request $request,
@@ -111,6 +117,8 @@ class TenantCorsPolicy
 
     /**
      * Resolve fail-closed landlord CORS configuration.
+     *
+     * @return array<string, mixed>
      */
     protected function forLandlord(Request $request): array
     {
@@ -175,6 +183,8 @@ class TenantCorsPolicy
 
     /**
      * Return explicit deny CORS configuration.
+     *
+     * @return array<string, mixed>
      */
     protected function denied(): array
     {
@@ -185,6 +195,7 @@ class TenantCorsPolicy
      * Return application CORS configuration with exact origins.
      *
      * @param list<string> $origins
+     * @return array<string, mixed>
      */
     protected function withOrigins(array $origins): array
     {

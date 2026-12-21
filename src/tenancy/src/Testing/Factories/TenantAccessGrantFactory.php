@@ -58,6 +58,8 @@ class TenantAccessGrantFactory extends Factory
 
     /**
      * Set the access-grant subject.
+     *
+     * @param Factory<*>|Model $subject
      */
     public function forSubject(Factory|Model $subject): static
     {

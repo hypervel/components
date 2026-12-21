@@ -33,6 +33,8 @@ final readonly class TenantPurgePlanTable
 
     /**
      * Return the deletion instructions independently of the current row count.
+     *
+     * @return array{string, string, null|string, list<string>}
      */
     public function definition(): array
     {

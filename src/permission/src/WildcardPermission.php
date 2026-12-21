@@ -51,6 +51,7 @@ class WildcardPermission implements Wildcard
     /**
      * Build a wildcard index of the given permissions, keyed by guard.
      *
+     * @param Collection<array-key, Model> $permissions
      * @return array<string, array<string, mixed>>
      */
     protected function indexPermissions(Collection $permissions): array

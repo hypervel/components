@@ -127,6 +127,8 @@ class ActivityLogManager
 
     /**
      * Forward a fluent root call to a fresh activity logger.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

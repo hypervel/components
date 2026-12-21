@@ -51,10 +51,17 @@ use function is_string;
 use function is_subclass_of;
 use function method_exists;
 
+/**
+ * @phpstan-type PermissionValue int|(Model&Permission)|string|UnitEnum
+ * @phpstan-type PermissionSelection PermissionValue|array<array-key, PermissionValue>|Collection<array-key, PermissionValue>
+ * @phpstan-type PermissionInput PermissionValue|array<array-key, PermissionInput>|Collection<array-key, PermissionInput>
+ * @phpstan-type PermissionAssignment null|PermissionValue|array<array-key, PermissionAssignment>|Collection<array-key, PermissionAssignment>
+ */
 trait HasPermissions
 {
     use BuildsPermissionRelations;
 
+    /** @var null|class-string<Model&Permission> */
     private ?string $permissionClass = null;
 
     private ?string $wildcardClass = null;
@@ -318,6 +325,8 @@ trait HasPermissions
 
     /**
      * Get the permission model class.
+     *
+     * @return class-string<Model&Permission>
      */
     public function getPermissionClass(): string
     {
@@ -352,6 +361,8 @@ trait HasPermissions
 
     /**
      * A model may have multiple direct permissions.
+     *
+     * @return BelongsToMany<Model&Permission, $this, *>
      */
     public function permissions(): BelongsToMany
     {
@@ -360,6 +371,8 @@ trait HasPermissions
 
     /**
      * Build the direct permission assignment relation for a captured context.
+     *
+     * @return BelongsToMany<Model&Permission, $this, *>
      */
     protected function permissionAssignmentRelation(
         ?PermissionRelationContext $context = null,
@@ -380,10 +393,12 @@ trait HasPermissions
 
     /**
      * Get the immutable context captured by a permission assignment relation.
+     *
+     * @param BelongsToMany<*, *, *, *> $relation
      */
     protected function permissionRelationContext(BelongsToMany $relation): PermissionRelationContext
     {
-        /** @var PartitionedBelongsToMany|PartitionedMorphToMany $relation */
+        /** @var PartitionedBelongsToMany<*, *>|PartitionedMorphToMany<*, *> $relation */
         return $relation->getPermissionRelationContext();
     }
 
@@ -400,6 +415,8 @@ trait HasPermissions
 
     /**
      * Get cached direct permission assignments for this model.
+     *
+     * @return Collection<int, Model&Permission>
      */
     protected function getCachedDirectPermissions(): Collection
     {
@@ -498,6 +515,8 @@ trait HasPermissions
 
     /**
      * Get direct permissions for a model-returning public API.
+     *
+     * @return Collection<int, Model&Permission>
      */
     protected function directPermissionsForModelResult(): Collection
     {
@@ -516,6 +535,8 @@ trait HasPermissions
 
     /**
      * Return allowed direct permissions.
+     *
+     * @return Collection<int, Model&Permission>
      */
     protected function allowedDirectPermissions(): Collection
     {
@@ -528,6 +549,7 @@ trait HasPermissions
      * Scope the model query to certain permissions only.
      *
      * @param Builder<static> $query
+     * @param PermissionSelection $permissions
      * @return Builder<static>
      */
     // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
@@ -554,7 +576,9 @@ trait HasPermissions
     /**
      * Add an effective permission predicate for the given permission ids.
      *
-     * @param array<int, int|string> $permissionIds
+     * @param Builder<static> $query
+     * @param array<array-key, int|string> $permissionIds
+     * @return Builder<static>
      */
     protected function whereEffectivePermission(Builder $query, array $permissionIds): Builder
     {
@@ -565,10 +589,8 @@ trait HasPermissions
             return $query;
         }
 
-        foreach ($permissionIds as $index => $permissionId) {
-            $method = $index === 0 ? 'where' : 'orWhere';
-
-            $query->{$method}(
+        foreach ($permissionIds as $permissionId) {
+            $query->orWhere(
                 fn (Builder $query) => $query
                     ->where(fn (Builder $query) => $this->wherePermissionEffect($query, $permissionId, false))
                     ->whereNot(fn (Builder $query) => $this->wherePermissionEffect($query, $permissionId, true))
@@ -580,6 +602,10 @@ trait HasPermissions
 
     /**
      * Add a permission-effect predicate for direct and role-granted permissions.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $query
+     * @return Builder<TModel>
      */
     protected function wherePermissionEffect(Builder $query, int|string $permissionId, bool $denied): Builder
     {
@@ -600,6 +626,10 @@ trait HasPermissions
 
     /**
      * Add a direct permission-effect predicate.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $query
+     * @return Builder<TModel>
      */
     protected function whereDirectPermissionEffect(Builder $query, int|string $permissionId, bool $denied): Builder
     {
@@ -615,6 +645,10 @@ trait HasPermissions
 
     /**
      * Add a role permission-effect predicate.
+     *
+     * @template TModel of Model
+     * @param Builder<TModel> $query
+     * @return Builder<TModel>
      */
     protected function whereRolePermissionEffect(Builder $query, int|string $permissionId, bool $denied): Builder
     {
@@ -630,6 +664,7 @@ trait HasPermissions
      * whether indirectly by role or by direct permission.
      *
      * @param Builder<static> $query
+     * @param PermissionSelection $permissions
      * @return Builder<static>
      */
     // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
@@ -641,11 +676,15 @@ trait HasPermissions
     /**
      * Convert the given permissions to permission models.
      *
+     * @param PermissionSelection $permissions
+     * @return array<array-key, Model&Permission>
+     *
      * @throws PermissionDoesNotExist
      */
     protected function convertToPermissionModels(array|Collection|int|Permission|string|UnitEnum $permissions): array
     {
         if ($permissions instanceof Collection) {
+            /** @var array<array-key, PermissionValue> $permissions */
             $permissions = $permissions->all();
         }
 
@@ -789,7 +828,7 @@ trait HasPermissions
     /**
      * Determine if the model has any of the given permissions.
      *
-     * @param array|Collection|int|Permission|string|UnitEnum ...$permissions
+     * @param PermissionInput ...$permissions
      */
     public function hasAnyPermission(mixed ...$permissions): bool
     {
@@ -807,7 +846,7 @@ trait HasPermissions
     /**
      * Determine if the model has all of the given permissions.
      *
-     * @param array|Collection|int|Permission|string|UnitEnum ...$permissions
+     * @param PermissionInput ...$permissions
      */
     public function hasAllPermissions(mixed ...$permissions): bool
     {
@@ -857,6 +896,8 @@ trait HasPermissions
 
     /**
      * Return all the permissions the model has via roles.
+     *
+     * @return Collection<int, Model&Permission>
      */
     public function getPermissionsViaRoles(): Collection
     {
@@ -872,13 +913,13 @@ trait HasPermissions
 
     /**
      * Return all the permissions the model has, both directly and via roles.
+     *
+     * @return Collection<int, Model&Permission>
      */
     public function getAllPermissions(): Collection
     {
         $directPermissions = $this->directPermissionsForModelResult();
-        $viaRolePermissions = $this instanceof Permission
-            ? collect()
-            : $this->getPermissionsViaRolesWithPivots();
+        $viaRolePermissions = $this->getPermissionsViaRolesWithPivots();
         $deniedPermissionKeys = $this->deniedPermissionKeys($directPermissions, $viaRolePermissions);
 
         return $directPermissions
@@ -891,6 +932,8 @@ trait HasPermissions
 
     /**
      * Return all the permissions the model is denied, both directly and via roles.
+     *
+     * @return Collection<int, Model&Permission>
      */
     public function getDeniedPermissions(): Collection
     {
@@ -905,7 +948,8 @@ trait HasPermissions
     /**
      * Returns array of permissions ids.
      *
-     * @param array|Collection|int|Permission|string|UnitEnum $permissions
+     * @param PermissionAssignment $permissions
+     * @return list<int|string>
      */
     private function collectPermissions(
         mixed $permissions,
@@ -962,6 +1006,8 @@ trait HasPermissions
 
     /**
      * Grant the given permission(s) to the model.
+     *
+     * @param PermissionAssignment ...$permissions
      */
     public function givePermissionTo(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
     {
@@ -970,6 +1016,8 @@ trait HasPermissions
 
     /**
      * Deny the given permission(s) for the model.
+     *
+     * @param PermissionAssignment ...$permissions
      */
     public function denyPermissionTo(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
     {
@@ -979,7 +1027,7 @@ trait HasPermissions
     /**
      * Attach permissions with the given denied flag.
      *
-     * @param array<int, mixed> $permissions
+     * @param array<array-key, PermissionAssignment> $permissions
      */
     private function attachPermissions(array $permissions, bool $isDenied): static
     {
@@ -1059,6 +1107,7 @@ trait HasPermissions
     /**
      * Build the values for a bulk permission effect update.
      *
+     * @param BelongsToMany<*, *, *, *> $relation
      * @return array<string, mixed>
      */
     private function permissionEffectUpdate(BelongsToMany $relation, bool $isDenied): array
@@ -1100,6 +1149,8 @@ trait HasPermissions
 
     /**
      * Normalize an ID read directly from an assignment pivot.
+     *
+     * @param BelongsToMany<*, *, *, *> $relation
      */
     protected function normalizeRelatedPivotId(BelongsToMany $relation, mixed $id): int|string
     {
@@ -1111,8 +1162,10 @@ trait HasPermissions
     /**
      * Read current assignment pivots through their captured relation constraints.
      *
+     * @param BelongsToMany<*, *, *, *> $relation
      * @param array<int, string> $columns
      * @param null|array<int, int|string> $ids
+     * @return Collection<int, object>
      */
     protected function readCurrentAssignmentPivots(
         BelongsToMany $relation,
@@ -1133,6 +1186,7 @@ trait HasPermissions
      *
      * @param array<int, int|string> $allowed
      * @param array<int, int|string> $denied
+     * @param BelongsToMany<*, *, *, *> $relation
      * @return array{attached: array<int, int|string>, detached: array<int, int|string>, updated: array<int, int|string>}
      */
     private function synchronizePermissionAssignments(
@@ -1462,6 +1516,8 @@ trait HasPermissions
 
     /**
      * Remove all current permissions and set the given ones.
+     *
+     * @param PermissionAssignment ...$permissions
      */
     public function syncPermissions(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
     {
@@ -1540,6 +1596,8 @@ trait HasPermissions
 
     /**
      * Revoke the given permission(s).
+     *
+     * @param PermissionSelection $permission
      */
     public function revokePermissionTo(array|Collection|int|Permission|string|UnitEnum $permission): static
     {
@@ -1660,6 +1718,7 @@ trait HasPermissions
     /**
      * Index the model's assigned role keys for matching against permission roles.
      *
+     * @param Collection<array-key, Model> $roles
      * @return array<int|string, true>
      */
     private function roleKeySet(Collection $roles): array
@@ -1674,6 +1733,8 @@ trait HasPermissions
 
     /**
      * Return permissions granted through the model's roles with role-permission pivot data.
+     *
+     * @return Collection<int, Model&Permission>
      */
     protected function getPermissionsViaRolesWithPivots(): Collection
     {
@@ -1693,6 +1754,8 @@ trait HasPermissions
 
     /**
      * Load permissions granted through the model's roles with role-permission pivot data.
+     *
+     * @return Collection<int, Model&Permission>
      */
     protected function loadPermissionsViaRolesWithPivots(): Collection
     {
@@ -1752,6 +1815,9 @@ trait HasPermissions
 
     /**
      * Build lookup keys for denied permissions.
+     *
+     * @param Collection<array-key, Model> ...$permissionCollections
+     * @return array<string, true>
      */
     protected function deniedPermissionKeys(Collection ...$permissionCollections): array
     {
@@ -1819,6 +1885,8 @@ trait HasPermissions
 
     /**
      * Get a hydrated relation collection.
+     *
+     * @return Collection<int, Model>
      */
     protected function relationCollection(Model $model, string $relation): Collection
     {
@@ -1883,6 +1951,8 @@ trait HasPermissions
 
     /**
      * Get the permission names.
+     *
+     * @return Collection<int, string|UnitEnum>
      */
     public function getPermissionNames(): Collection
     {
@@ -1892,8 +1962,8 @@ trait HasPermissions
     /**
      * Get the stored permission models for the given permissions.
      *
-     * @param array|Collection|int|Permission|string|UnitEnum $permissions
-     * @return Collection|(Model&Permission)
+     * @param PermissionSelection $permissions
+     * @return Collection<array-key, PermissionValue>|(Model&Permission)
      */
     protected function getStoredPermission(
         mixed $permissions,
@@ -2046,6 +2116,8 @@ trait HasPermissions
 
     /**
      * Get the guard names for the model.
+     *
+     * @return Collection<array-key, string>
      */
     protected function getGuardNames(): Collection
     {
@@ -2071,7 +2143,7 @@ trait HasPermissions
     /**
      * Check if the model has All of the requested Direct permissions.
      *
-     * @param array|Collection|int|Permission|string|UnitEnum ...$permissions
+     * @param PermissionInput ...$permissions
      */
     public function hasAllDirectPermissions(mixed ...$permissions): bool
     {
@@ -2089,7 +2161,7 @@ trait HasPermissions
     /**
      * Check if the model has Any of the requested Direct permissions.
      *
-     * @param array|Collection|int|Permission|string|UnitEnum ...$permissions
+     * @param PermissionInput ...$permissions
      */
     public function hasAnyDirectPermission(mixed ...$permissions): bool
     {

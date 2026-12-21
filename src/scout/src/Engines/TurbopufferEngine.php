@@ -326,6 +326,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
      * Full-text rankings exclude documents without a query token, so the count
      * matches any token in the weighted searchable attributes as BM25 does.
      *
+     * @param Builder<*> $builder
      * @return null|array<int, mixed>
      */
     protected function countFilters(Builder $builder): ?array
@@ -356,6 +357,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Perform a search against Turbopuffer.
      *
+     * @param Builder<*> $builder
      * @return array<string, mixed>
      */
     protected function performSearch(Builder $builder, int $limit): array
@@ -406,6 +408,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build Turbopuffer search parameters for the query.
      *
+     * @param Builder<*> $builder
      * @return array<string, mixed>
      */
     public function buildSearchParameters(Builder $builder, int $limit): array
@@ -447,6 +450,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build a hybrid full-text and semantic query.
      *
+     * @param Builder<*> $builder
      * @return array<string, mixed>
      */
     protected function buildHybridSearchParameters(Builder $builder, int $limit): array
@@ -493,6 +497,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build the ranking expression for the query.
      *
+     * @param Builder<*> $builder
      * @return array<int, mixed>
      */
     protected function rankBy(Builder $builder): array
@@ -525,6 +530,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build the full-text ranking expression for a query.
      *
+     * @param Builder<*> $builder
      * @return array<int, mixed>
      */
     protected function fullTextRankBy(Builder $builder): array
@@ -547,6 +553,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Get the validated BM25 weights of the model's searchable attributes.
      *
+     * @param Builder<*> $builder
      * @return array<string, float|int|numeric-string>
      */
     protected function searchableAttributeWeights(Builder $builder): array
@@ -575,6 +582,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build the semantic ranking expression for a query.
      *
+     * @param Builder<*> $builder
      * @return array<int, mixed>
      */
     protected function semanticRankBy(Builder $builder): array
@@ -593,6 +601,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
     /**
      * Build filters for the query.
      *
+     * @param Builder<*> $builder
      * @return null|array<int, mixed>
      */
     protected function filters(Builder $builder): ?array
@@ -687,6 +696,8 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Resolve a Scout field name to a Turbopuffer field name.
+     *
+     * @param Builder<*> $builder
      */
     protected function field(Builder $builder, string $field): string
     {
@@ -964,6 +975,8 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Get the Turbopuffer namespace for a search.
+     *
+     * @param Builder<*> $builder
      */
     protected function namespace(Builder $builder): TurbopufferNamespace
     {

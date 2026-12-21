@@ -178,6 +178,8 @@ class TenantDomainTransformer implements TenantTableTransformer
 
     /**
      * Validate the stored policy for requests to a non-primary domain.
+     *
+     * @param array<string, mixed> $row
      */
     protected function validateCanonicalBehavior(array $row): void
     {

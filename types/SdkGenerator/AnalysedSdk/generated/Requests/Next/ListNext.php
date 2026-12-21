@@ -26,8 +26,6 @@ class ListNext extends Request implements Paginatable, HasRequestPagination
     use RequiresAuth;
 
     protected Method $method = Method::GET;
-
-    /** @var class-string<Response<mixed>> */
     protected ?string $response = ProviderResponse::class;
 
     /**

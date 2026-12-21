@@ -22,6 +22,9 @@ use function str_starts_with;
 use function trim;
 use function usort;
 
+/**
+ * @phpstan-import-type SourceValue from SourceNode
+ */
 class TypeMapping
 {
     /** @var list<array{kind: 'extension'|'format'|'pointer'|'schema', selector: string, type: ExternalType|string, source: ?string, file: ?string, value: mixed}> */
@@ -71,6 +74,8 @@ class TypeMapping
 
     /**
      * Map schemas carrying the given extension name and exact value.
+     *
+     * @param SourceValue $value
      */
     public function extension(string $name, array|stdClass|BigInteger|string|int|float|bool|null $value, string|ExternalType $type): static
     {

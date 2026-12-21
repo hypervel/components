@@ -29,8 +29,6 @@ class CreatePayload extends Request
     use RequiresAuth;
 
     protected Method $method = Method::POST;
-
-    /** @var class-string<Response<mixed>> */
     protected ?string $response = ProviderResponse::class;
 
     /**

@@ -141,7 +141,7 @@ class ResponseMapping
     /**
      * Use a handwritten Saloon response subclass for additional response behavior.
      *
-     * @param class-string<Response> $class
+     * @param class-string<Response<*>> $class
      */
     public function response(string $class): static
     {

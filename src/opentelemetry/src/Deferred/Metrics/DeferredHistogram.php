@@ -20,6 +20,8 @@ class DeferredHistogram implements HistogramInterface
 
     /**
      * Create a deferred histogram.
+     *
+     * @param array<string, mixed> $advisory
      */
     public function __construct(
         protected readonly string $name,
@@ -52,6 +54,8 @@ class DeferredHistogram implements HistogramInterface
 
     /**
      * Record a value in the current histogram.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     #[Override]
     public function record(

@@ -136,6 +136,7 @@ trait ResponsableData
     /**
      * Get original collection items without transforming or enumerating them twice.
      *
+     * @param BaseDataCollectable<array-key, *> $data
      * @return Collection<array-key, BaseData>
      */
     protected function responseItems(BaseDataCollectable $data): Collection

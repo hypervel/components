@@ -429,6 +429,8 @@ class Tenant extends Model implements TenantContract
 
     /**
      * Interact with the tenant's slug.
+     *
+     * @return Attribute<never, string>
      */
     protected function slug(): Attribute
     {

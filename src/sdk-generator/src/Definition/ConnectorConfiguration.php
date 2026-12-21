@@ -17,6 +17,9 @@ use function is_string;
 use function strtolower;
 use function trim;
 
+/**
+ * @phpstan-type ConnectorValue null|array<array-key, ConnectorValue>|scalar
+ */
 class ConnectorConfiguration
 {
     private ?string $connection = null;
@@ -24,10 +27,10 @@ class ConnectorConfiguration
     /** @var array<string, list<string>|string> */
     private array $headers = [];
 
-    /** @var array<string, mixed> */
+    /** @var array<string, ConnectorValue> */
     private array $query = [];
 
-    /** @var array<string, mixed> */
+    /** @var array<string, ConnectorValue> */
     private array $options = [];
 
     private ?string $baseUrl = null;
@@ -67,6 +70,8 @@ class ConnectorConfiguration
 
     /**
      * Add a static connector query parameter.
+     *
+     * @param ConnectorValue $value
      */
     public function query(string $name, array|string|int|float|bool|null $value): static
     {
@@ -77,6 +82,8 @@ class ConnectorConfiguration
 
     /**
      * Set a static HTTP request option.
+     *
+     * @param ConnectorValue $value
      */
     public function option(string $name, array|string|int|float|bool|null $value): static
     {
@@ -204,7 +211,7 @@ class ConnectorConfiguration
      * Snapshot literal arrays without retaining PHP references or mutable objects.
      *
      * @param array<array-key, mixed> $values
-     * @return array<array-key, mixed>
+     * @return array<array-key, ConnectorValue>
      */
     private function copyValues(array $values, string $definition): array
     {

@@ -13,15 +13,15 @@ use Hypervel\Support\Facades\Facade;
  * @method static \OpenTelemetry\Context\ContextInterface extract(array<string, mixed> $carrier, \OpenTelemetry\Context\ContextInterface|null $context = null)
  * @method static bool flush()
  * @method static array<string, mixed> inject(array<string, mixed> $carrier = [], \OpenTelemetry\Context\ContextInterface|null $context = null)
- * @method static \OpenTelemetry\API\Logs\LoggerInterface logger(string $name = 'hypervel.application', string|null $version = null, string|null $schemaUrl = null, iterable $attributes = [])
- * @method static \OpenTelemetry\API\Metrics\MeterInterface meter(string $name = 'hypervel.application', string|null $version = null, string|null $schemaUrl = null, iterable $attributes = [])
+ * @method static \OpenTelemetry\API\Logs\LoggerInterface logger(string $name = 'hypervel.application', string|null $version = null, string|null $schemaUrl = null, iterable<string, null|array<array-key, mixed>|bool|float|int|string> $attributes = [])
+ * @method static \OpenTelemetry\API\Metrics\MeterInterface meter(string $name = 'hypervel.application', string|null $version = null, string|null $schemaUrl = null, iterable<string, null|array<array-key, mixed>|bool|float|int|string> $attributes = [])
  * @method static \OpenTelemetry\Context\Propagation\TextMapPropagatorInterface propagator()
  * @method static void resolveCacheKeyUsing(\Closure $resolver)
  * @method static void resolveRedisQueryTextUsing(\Closure $resolver)
  * @method static void resolveUrlTemplateUsing(\Closure $resolver)
  * @method static void resolveUserUsing(\Closure $resolver)
- * @method static mixed trace(string $name, \Closure $callback, iterable $attributes = [])
- * @method static \OpenTelemetry\API\Trace\TracerInterface tracer(string $name = 'hypervel.application', string|null $version = null, string|null $schemaUrl = null, iterable $attributes = [])
+ * @method static mixed trace(string $name, \Closure $callback, iterable<string, null|array<array-key, mixed>|bool|float|int|string> $attributes = [])
+ * @method static \OpenTelemetry\API\Trace\TracerInterface tracer(string $name = 'hypervel.application', string|null $version = null, string|null $schemaUrl = null, iterable<string, null|array<array-key, mixed>|bool|float|int|string> $attributes = [])
  *
  * @see \Hypervel\OpenTelemetry\OpenTelemetryManager
  */

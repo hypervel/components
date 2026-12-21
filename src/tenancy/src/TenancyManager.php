@@ -452,6 +452,8 @@ class TenancyManager
      * status, with optional landlord inclusion. Builders page by primary key in
      * ascending or requested descending order. Limited selections honor their
      * explicit order, and iterables keep their own order.
+     *
+     * @param null|Builder<covariant Model&TenantContract>|iterable<mixed, Model&TenantContract> $tenants
      */
     public function runForEach(Builder|iterable|null $tenants, Closure $callback, bool $includeLandlord = false): TenantBatchResult
     {
@@ -488,6 +490,9 @@ class TenancyManager
 
     /**
      * Preserve bounded selections while paging ordinary batches by primary key.
+     *
+     * @param Builder<covariant Model&TenantContract> $selection
+     * @return iterable<int, Model&TenantContract>
      */
     protected function iterateSelection(Builder $selection): iterable
     {

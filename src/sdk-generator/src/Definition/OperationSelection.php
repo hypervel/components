@@ -19,6 +19,9 @@ use function str_starts_with;
 use function strlen;
 use function trim;
 
+/**
+ * @phpstan-import-type SourceValue from SourceNode
+ */
 class OperationSelection
 {
     /** @var array<'method'|'operation'|'path'|'source'|'tag', list<string>> */
@@ -140,6 +143,8 @@ class OperationSelection
 
     /**
      * Include operations with an extension equal to one of its configured values.
+     *
+     * @param SourceValue $value
      */
     public function includeExtension(string $name, array|stdClass|BigInteger|string|int|float|bool|null $value): static
     {
@@ -150,6 +155,8 @@ class OperationSelection
 
     /**
      * Exclude operations with the given extension value.
+     *
+     * @param SourceValue $value
      */
     public function excludeExtension(string $name, array|stdClass|BigInteger|string|int|float|bool|null $value): static
     {

@@ -32,6 +32,8 @@ class RoleMiddleware
 
     /**
      * Handle an incoming request.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $role
      */
     public function handle(Request $request, Closure $next, array|string|UnitEnum $role, ?string $guard = null): Response
     {
@@ -64,6 +66,8 @@ class RoleMiddleware
 
     /**
      * Specify the role and guard for the middleware.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $role
      */
     public static function using(array|string|UnitEnum $role, ?string $guard = null): string
     {
@@ -76,6 +80,8 @@ class RoleMiddleware
 
     /**
      * Parse the roles into a pipe-delimited string.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $role
      */
     protected static function parseRolesToString(array|string|UnitEnum $role): string
     {

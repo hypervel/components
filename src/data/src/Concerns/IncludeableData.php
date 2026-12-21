@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Concerns;
 
+use Closure;
 use Hypervel\Data\Contracts\IncludeableData as IncludeableDataContract;
 use Hypervel\Data\Support\Partials\ForwardsToPartialsDefinition;
 use Hypervel\Data\Support\Partials\PartialsDefinition;
@@ -88,6 +89,8 @@ trait IncludeableData
 
     /**
      * Get class-owned permanent include definitions.
+     *
+     * @return array<array-key, bool|Closure|string>
      */
     protected function includeProperties(): array
     {
@@ -96,6 +99,8 @@ trait IncludeableData
 
     /**
      * Get class-owned permanent exclude definitions.
+     *
+     * @return array<array-key, bool|Closure|string>
      */
     protected function excludeProperties(): array
     {
@@ -104,6 +109,8 @@ trait IncludeableData
 
     /**
      * Get class-owned permanent only definitions.
+     *
+     * @return array<array-key, bool|Closure|string>
      */
     protected function onlyProperties(): array
     {
@@ -112,6 +119,8 @@ trait IncludeableData
 
     /**
      * Get class-owned permanent except definitions.
+     *
+     * @return array<array-key, bool|Closure|string>
      */
     protected function exceptProperties(): array
     {
