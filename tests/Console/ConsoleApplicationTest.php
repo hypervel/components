@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Console;
 
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Attributes\Aliases;
-use Hypervel\Console\Attributes\Signature;
 use Hypervel\Console\Command;
 use Hypervel\Console\ContainerCommandLoader;
 use Hypervel\Contracts\Foundation\Application;
@@ -17,6 +16,7 @@ use Hypervel\Tests\Console\Fixtures\FakeCommandWithInputPrompting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
 use ReflectionProperty;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -53,7 +53,7 @@ class ConsoleApplicationTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // extractCommandName (tested indirectly through resolve)
+    // Lazy command discovery
     // ---------------------------------------------------------------
 
     public function testResolveLazilyRegistersCommandWithAsCommandAttribute(): void
@@ -76,14 +76,12 @@ class ConsoleApplicationTest extends TestCase
         $this->assertArrayHasKey('test:signed', $this->getCommandMap($app));
     }
 
-    public function testResolveLazilyRegistersCommandWithSignatureAttribute(): void
+    public function testLazyDiscoveryRejectsAnAliasesAttributeOnASignedCommand(): void
     {
-        $app = $this->createApp();
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('$aliases');
 
-        $result = $app->resolve(StubSignatureAttributeCommand::class);
-
-        $this->assertNull($result);
-        $this->assertArrayHasKey('test:signed-attribute', $this->getCommandMap($app));
+        $this->createApp()->resolve(StubAliasesAttributeCommand::class);
     }
 
     public function testResolveLazilyRegistersCommandWithNameProperty(): void
@@ -98,13 +96,18 @@ class ConsoleApplicationTest extends TestCase
 
     public function testResolveRegistersAllPipeAliases(): void
     {
-        $app = $this->createApp();
-
-        $app->resolve(StubAliasedCommand::class);
+        $app = $this->createApp($this->app);
+        $app->resolve(StubChildAliasedCommand::class);
+        $app->setContainerCommandLoader();
 
         $map = $this->getCommandMap($app);
         $this->assertArrayHasKey('test:primary', $map);
         $this->assertArrayHasKey('test:alias', $map);
+        $this->assertArrayHasKey('test:extra', $map);
+
+        $command = $app->get('test:alias');
+        $this->assertSame($command, $app->get('test:extra'));
+        $this->assertSame($command, $app->get('test:primary'));
     }
 
     public function testResolveAddsCommandViaApplicationResolution(): void
@@ -124,15 +127,20 @@ class ConsoleApplicationTest extends TestCase
         $this->assertArrayNotHasKey('test:dynamic', $this->getCommandMap($artisan));
     }
 
-    public function testAsCommandAttributeTakesPriorityOverSignature(): void
+    public function testHiddenSymfonyCommandResolvesByAliasBeforeItsPrimaryName(): void
     {
-        $app = $this->createApp();
-
-        $app->resolve(StubAttributeOverridesSignatureCommand::class);
+        $app = $this->createApp($this->app);
+        $app->resolve(StubHiddenSymfonyCommand::class);
+        $app->setContainerCommandLoader();
 
         $map = $this->getCommandMap($app);
-        $this->assertArrayHasKey('test:from-attribute', $map);
-        $this->assertArrayNotHasKey('test:from-signature', $map);
+        $this->assertArrayNotHasKey('', $map);
+        $this->assertArrayHasKey('test:hidden', $map);
+        $this->assertArrayHasKey('test:hidden-alias', $map);
+
+        $command = $app->get('test:hidden-alias');
+        $this->assertTrue($command->isHidden());
+        $this->assertSame($command, $app->get('test:hidden'));
     }
 
     public function testResolveEagerlyAddsCommandInstance(): void
@@ -311,37 +319,6 @@ class ConsoleApplicationTest extends TestCase
 
         // Access alias DIRECTLY — never resolve the primary name first.
         $this->assertInstanceOf(StubSignatureWithAliasCommand::class, $app->get('test:signed-alias'));
-    }
-
-    public function testSignatureAttributeCommandWithAliasesResolvesDirectlyByAlias(): void
-    {
-        $app = $this->createApp($this->app);
-        $app->resolve(StubSignatureAttributeCommand::class);
-        $app->setContainerCommandLoader();
-
-        // Access alias DIRECTLY — never resolve the primary name first.
-        $this->assertInstanceOf(StubSignatureAttributeCommand::class, $app->get('test:signed-attribute-alias'));
-    }
-
-    public function testAliasesAttributeCommandResolvesDirectlyByAlias(): void
-    {
-        $app = $this->createApp($this->app);
-        $app->resolve(StubAliasesAttributeCommand::class);
-        $app->setContainerCommandLoader();
-
-        $this->assertInstanceOf(StubAliasesAttributeCommand::class, $app->get('test:aliases-attribute-alias'));
-    }
-
-    public function testAliasesAttributeOverridesSignatureAliasesInCommandMap(): void
-    {
-        $app = $this->createApp();
-
-        $app->resolve(StubAliasesAttributeOverridesSignatureCommand::class);
-
-        $map = $this->getCommandMap($app);
-        $this->assertArrayHasKey('test:aliases-attribute', $map);
-        $this->assertArrayHasKey('test:aliases-attribute-override', $map);
-        $this->assertArrayNotHasKey('test:aliases-attribute-ignored', $map);
     }
 
     public function testResolvingCommandsWithNoAliasViaAttribute(): void
@@ -595,14 +572,8 @@ class ConsoleApplicationTest extends TestCase
 // -- Test stub commands ---------------------------------------------------
 
 #[AsCommand(name: 'test:attributed')]
-class StubAttributedCommand extends Command
+class StubAttributedCommand extends SymfonyCommand
 {
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
 }
 
 class StubSignatureCommand extends Command
@@ -617,39 +588,10 @@ class StubSignatureCommand extends Command
     }
 }
 
-#[Signature('test:signed-attribute {--option}', aliases: ['test:signed-attribute-alias'])]
-class StubSignatureAttributeCommand extends Command
-{
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
-
-#[Signature('test:aliases-attribute {--option}')]
-#[Aliases(['test:aliases-attribute-alias'])]
+#[Aliases(['test:alias'])]
 class StubAliasesAttributeCommand extends Command
 {
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
-
-#[Signature('test:aliases-attribute {--option}', aliases: ['test:aliases-attribute-ignored'])]
-#[Aliases(['test:aliases-attribute-override'])]
-class StubAliasesAttributeOverridesSignatureCommand extends Command
-{
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
+    protected ?string $signature = 'test:primary {--option}';
 }
 
 class StubNamedCommand extends Command
@@ -676,6 +618,11 @@ class StubAliasedCommand extends Command
     }
 }
 
+class StubChildAliasedCommand extends StubAliasedCommand
+{
+    protected array $aliases = ['test:extra'];
+}
+
 /**
  * Command whose name can only be determined at construction time.
  */
@@ -690,22 +637,15 @@ class StubDynamicCommand extends SymfonyCommand
     }
 }
 
-#[AsCommand(name: 'test:from-attribute')]
-class StubAttributeOverridesSignatureCommand extends Command
+#[AsCommand(name: 'test:hidden', aliases: ['test:hidden-alias'], hidden: true)]
+class StubHiddenSymfonyCommand extends SymfonyCommand
 {
-    protected ?string $signature = 'test:from-signature {--option}';
-
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
 }
 
-#[AsCommand(name: 'test:late')]
 class StubLateCommand extends Command
 {
+    protected ?string $name = 'test:late';
+
     /**
      * Execute the console command.
      */
@@ -715,14 +655,8 @@ class StubLateCommand extends Command
 }
 
 #[AsCommand(name: 'alias-test:attr', aliases: ['alias-test:attr-alias'])]
-class StubCommandWithAttributeAlias extends Command
+class StubCommandWithAttributeAlias extends SymfonyCommand
 {
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
 }
 
 class StubCommandWithPropertyAlias extends Command
@@ -782,9 +716,10 @@ class StubStatefulCommand extends Command
     }
 }
 
-#[AsCommand(name: 'test:execution-identity')]
 class StubExecutionIdentityCommand extends Command
 {
+    protected ?string $name = 'test:execution-identity';
+
     /**
      * Create a command that records each execution instance.
      */

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console;
 
+use Closure;
 use Hypervel\Console\Attributes\Aliases;
+use Hypervel\Console\Attributes\Description;
 use Hypervel\Console\Attributes\Help;
 use Hypervel\Console\Attributes\Hidden;
 use Hypervel\Console\Attributes\Signature;
@@ -33,9 +35,12 @@ use Hypervel\Tests\Console\Fixtures\Commands\Traits\Foo;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Application as ConsoleApplication;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputDefinition;
@@ -630,42 +635,27 @@ class CommandTest extends TestCase
         $this->assertSame(str_repeat('*', 14), $emojiBorder);
     }
 
-    public function testSignatureAttributeCanSetAliases(): void
+    // REMOVED: Command configuration attributes and their precedence rules.
+    #[DataProvider('unsupportedCommandAttributes')]
+    public function testUnsupportedCommandAttributesPointToTheirProperties(Closure $create, string $property): void
     {
-        $command = new SignatureWithAliasesCommand;
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($property);
 
-        $this->assertSame('foo:bar', $command->getName());
-        $this->assertSame(['bar:baz', 'baz:qux'], $command->getAliases());
+        $create();
     }
 
-    public function testAliasesAttributeCanSetAliases(): void
+    /**
+     * Provide unsupported command attributes and their replacements.
+     */
+    public static function unsupportedCommandAttributes(): iterable
     {
-        $command = new AliasesAttributeCommand;
-
-        $this->assertSame('foo:bar', $command->getName());
-        $this->assertSame(['bar:baz', 'baz:qux'], $command->getAliases());
-    }
-
-    public function testAliasesAttributeOverridesSignatureAliases(): void
-    {
-        $command = new AliasesAttributeOverridesSignatureCommand;
-
-        $this->assertSame('foo:bar', $command->getName());
-        $this->assertSame(['override:alias'], $command->getAliases());
-    }
-
-    public function testHiddenAttributeHidesCommand(): void
-    {
-        $command = new HiddenCommand;
-
-        $this->assertTrue($command->isHidden());
-    }
-
-    public function testHelpAttributeCanSetHelp(): void
-    {
-        $command = new HelpCommand;
-
-        $this->assertSame('Extended help text.', $command->getHelp());
+        yield 'signature' => [fn () => new #[Signature('foo:bar')] class extends Command {}, '$signature'];
+        yield 'description' => [fn () => new #[Description('Example')] class extends Command {}, '$description'];
+        yield 'help' => [fn () => new #[Help('Example')] class extends Command {}, '$help'];
+        yield 'hidden' => [fn () => new #[Hidden] class extends Command {}, '$hidden'];
+        yield 'aliases' => [fn () => new #[Aliases(['foo:baz'])] class extends Command {}, '$aliases'];
+        yield 'Symfony command' => [fn () => new #[AsCommand('foo:bar')] class extends Command {}, '$name'];
     }
 
     public function testUsageAttributeCanSetUsages(): void
@@ -702,70 +692,12 @@ class CommandTestStubCommand extends Command
     }
 }
 
-#[Signature('foo:bar', aliases: ['bar:baz', 'baz:qux'])]
-class SignatureWithAliasesCommand extends Command
-{
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
-
-#[Signature('foo:bar')]
-#[Hidden]
-class HiddenCommand extends Command
-{
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
-
-#[Signature('foo:bar')]
-#[Help('Extended help text.')]
-class HelpCommand extends Command
-{
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
-
-#[Signature('foo:bar {user}')]
 #[Usage('foo:bar 1')]
 #[Usage('foo:bar 1 --force')]
 class UsageCommand extends Command
 {
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
+    protected ?string $signature = 'foo:bar {user}';
 
-#[Signature('foo:bar')]
-#[Aliases(['bar:baz', 'baz:qux'])]
-class AliasesAttributeCommand extends Command
-{
-    /**
-     * Execute the console command.
-     */
-    public function handle(): void
-    {
-    }
-}
-
-#[Signature('foo:bar', aliases: ['ignored:alias'])]
-#[Aliases(['override:alias'])]
-class AliasesAttributeOverridesSignatureCommand extends Command
-{
     /**
      * Execute the console command.
      */

@@ -69,7 +69,6 @@ use OpenTelemetry\SDK\Metrics\Data\Metric;
 use OpenTelemetry\SDK\Metrics\Data\Sum;
 use OpenTelemetry\SDK\Trace\SpanDataInterface;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\Console\Attribute\AsCommand;
 use UnitEnum;
 
 use function array_filter;
@@ -659,7 +658,6 @@ class OtelNotTenantAwareJob implements NotTenantAware
     }
 }
 
-#[AsCommand(name: 'otel:direct-tenant')]
 class OtelDirectTenantCommand extends Command
 {
     use TenantAwareCommand;
@@ -692,7 +690,6 @@ class OtelDirectTenantCommand extends Command
     }
 }
 
-#[AsCommand(name: 'otel:nested')]
 class OtelNestedConsoleCommand extends Command
 {
     protected ?string $signature = 'otel:nested';
@@ -703,7 +700,6 @@ class OtelNestedConsoleCommand extends Command
     }
 }
 
-#[AsCommand(name: 'otel:excluded')]
 class OtelExcludedConsoleCommand extends Command
 {
     protected ?string $signature = 'otel:excluded';
@@ -714,7 +710,6 @@ class OtelExcludedConsoleCommand extends Command
     }
 }
 
-#[AsCommand(name: 'otel:zero-outer')]
 class OtelZeroHandlerOuterCommand extends Command
 {
     protected ?string $signature = 'otel:zero-outer';

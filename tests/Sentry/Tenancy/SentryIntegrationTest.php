@@ -29,7 +29,6 @@ use ReflectionProperty;
 use Sentry\Event;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
 use function array_filter;
@@ -259,7 +258,6 @@ class SentryIntegrationTest extends TestCase
     }
 }
 
-#[AsCommand(name: 'sentry:test-all-tenants')]
 class SentryMultiTenantCommand extends Command
 {
     use TenantAwareCommand;
