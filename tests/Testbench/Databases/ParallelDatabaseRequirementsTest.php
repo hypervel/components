@@ -145,7 +145,7 @@ class ParallelPostgresMigrationsFixture extends ParallelDatabaseRequirementsFixt
     use DatabaseMigrations;
 }
 
-#[RequiresDatabase('sqlite', '>=3.0.0', connection: 'reporting')]
+#[RequiresDatabase(['mysql', 'sqlite' => '>=3.0.0'], connection: 'reporting')]
 class ParallelSqliteReportingFixture extends ParallelDatabaseRequirementsFixture
 {
     /**

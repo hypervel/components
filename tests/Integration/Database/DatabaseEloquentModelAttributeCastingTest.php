@@ -259,6 +259,14 @@ class DatabaseEloquentModelAttributeCastingTest extends DatabaseTestCase
         }
 
         $this->assertSame(1, $model->virtualNullCalls);
+
+        unset($model->virtual_null_cached);
+        $this->assertNull($model->virtual_null_cached);
+        $this->assertSame(2, $model->virtualNullCalls);
+
+        $model->virtual_null_cached = null;
+        $this->assertNull($model->virtual_null_cached);
+        $this->assertSame(3, $model->virtualNullCalls);
     }
 
     public function testAttributesByDefaultDontCacheBooleans(): void
@@ -522,13 +530,9 @@ class TestEloquentModelWithAttributeCast extends Model
 
 class AttributeCastAddress
 {
-    public $lineOne;
-
-    public $lineTwo;
-
-    public function __construct($lineOne, $lineTwo)
-    {
-        $this->lineOne = $lineOne;
-        $this->lineTwo = $lineTwo;
+    public function __construct(
+        public $lineOne,
+        public $lineTwo,
+    ) {
     }
 }

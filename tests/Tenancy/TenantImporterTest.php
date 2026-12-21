@@ -12,7 +12,9 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SQLiteConnection;
@@ -28,6 +30,7 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
+use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
@@ -55,10 +58,13 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\SurfaceMatcher;
+use Hypervel\Tenancy\TenantAccessGrantManager;
+use Hypervel\Tenancy\TenantAccessGrantRepository;
 use Hypervel\Tenancy\TenantDomainManager;
 use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Tenancy\Fixtures\RunsTenantDataOperations;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -80,6 +86,7 @@ use function strtolower;
 class TenantImporterTest extends TestCase
 {
     use RefreshDatabase;
+    use RunsTenantDataOperations;
     use VerifiesDoubles;
 
     private string $tempDir;
@@ -657,7 +664,7 @@ class TenantImporterTest extends TestCase
             'app',
         );
         $node = collect(
-            $this->app->make(TenantTableGraph::class)->tables(),
+            $this->app->make(TenantTableGraph::class)->archiveTables(),
         )->first(
             static fn (TenantTableNode $node): bool => $node->table
                 === 'tenant_domains',
@@ -692,6 +699,92 @@ class TenantImporterTest extends TestCase
                 $domain->type,
             ),
         ], $keys);
+    }
+
+    /**
+     * Assert restoring and replaying access-grant rows evicts warm denial cache entries.
+     */
+    public function testRestoredAndReplayedAccessGrantsEvictCachedDenials(): void
+    {
+        Schema::create('import_grant_subjects', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        $this->addGlobalTable('import_grant_subjects');
+
+        $subject = ImportGrantSubject::create(['name' => 'Taylor']);
+        /** @var Tenant $tenant */
+        $tenant = $this->app->make(CreateTenant::class)->handle([
+            'name' => 'Acme',
+            'slug' => strtolower((string) Str::uuid7()),
+        ]);
+        $grantManager = $this->app->make(TenantAccessGrantManager::class);
+        $grantRepository = $this->app->make(TenantAccessGrantRepository::class);
+        $grantManager->grant($subject, $tenant, 'member');
+
+        $this->assertNotNull($grantRepository->find($subject, $tenant));
+
+        DB::table('tenants')
+            ->where('id', $tenant->getTenantKey())
+            ->update([
+                'status' => TenantStatus::Archived->value,
+                'archived_at' => now(),
+                'purge_eligible_at' => now()->addDays(30),
+            ]);
+        $tenant->refresh();
+        $path = TenantArchivePath::from('imports/access-grants-restore');
+        $manifest = $this->export($tenant, $path);
+
+        // Remove the tenant and its grant, then prime a warm cached denial.
+        $grantRow = DB::table('tenant_access_grants')
+            ->where('tenant_id', $tenant->getTenantKey())
+            ->first();
+        $this->assertNotNull($grantRow);
+        DB::table('tenant_access_grants')->where('tenant_id', $tenant->getTenantKey())->delete();
+        DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
+        $expectedKey = $grantRepository->subjectCacheKey($tenant->getTenantKey(), $subject->getMorphClass(), $subject->id);
+        $grantRepository->forgetMany([$expectedKey]);
+
+        $this->assertNull($grantRepository->find($subject, $tenant->getTenantKey()));
+
+        // Import the archive: bulk insert must evict the warm denial cache entry.
+        $importer = $this->app->make(TenantImporter::class);
+        $cursor = new TenantImportCursor;
+        $operationUuid = (string) Str::uuid7();
+        $deliveries = 0;
+
+        do {
+            $result = $importer->import(
+                tenantKey: $manifest->tenantKey,
+                operationUuid: $operationUuid,
+                manifestHash: $manifest->hash(),
+                diskName: 'tenancy-export',
+                path: $path,
+                cursor: $cursor,
+            );
+            $cursor = $result->cursor;
+            $this->assertLessThan(100, ++$deliveries);
+        } while (! $result->completed);
+
+        $restored = $grantRepository->find($subject, $tenant->getTenantKey());
+        $this->assertNotNull($restored);
+        $this->assertTrue($restored->isActive);
+        $this->assertSame('member', $restored->grantType);
+
+        // Replaying an already-present grant row also requests access-cache invalidation.
+        $node = array_find(
+            $this->app->make(TenantTableGraph::class)->archiveTables(),
+            static fn (TenantTableNode $node): bool => $node->table === 'tenant_access_grants',
+        );
+        $this->assertInstanceOf(TenantTableNode::class, $node);
+        $codec = $this->app->make(TenantArchiveRowCodec::class);
+        $accessKeys = $this->app->make(InspectableTenantImporter::class)->insertAccessKeys(
+            $node,
+            $tenant->getTenantKey(),
+            [$codec->export($node, (array) $grantRow)],
+        );
+
+        $this->assertSame([$expectedKey], $accessKeys);
     }
 
     /**
@@ -929,7 +1022,7 @@ class TenantImporterTest extends TestCase
             $table->rawColumn('amount', 'json');
         });
         $tenantKey = $this->createArchivedTenant()->getTenantKey();
-        $node = array_find($this->app->make(TenantTableGraph::class)->tables(), static fn (TenantTableNode $node): bool => $node->table === 'import_amounts');
+        $node = array_find($this->app->make(TenantTableGraph::class)->archiveTables(), static fn (TenantTableNode $node): bool => $node->table === 'import_amounts');
         $this->assertInstanceOf(TenantTableNode::class, $node);
 
         $rows = [
@@ -947,9 +1040,200 @@ class TenantImporterTest extends TestCase
         $importer->insertRows($node, $tenantKey, $rows);
     }
 
+    public function testRoundTripsAndReplaysSqliteBinaryColumnsAsNativeBlobs(): void
+    {
+        $this->createOwnedTable('import_binary_payloads', static function (Blueprint $table): void {
+            $table->binary('payload');
+            $table->binary('optional_payload')->nullable();
+        });
+
+        $tenant = $this->createArchivedTenant();
+        $tenantKey = $tenant->getTenantKey();
+        $rawBytes = "\x00\x01\x7f\x80\xff";
+        $binaryRowId = (string) Str::uuid7();
+        $emptyRowId = (string) Str::uuid7();
+
+        DB::table('import_binary_payloads')->insert([
+            [
+                'id' => $binaryRowId,
+                'tenant_id' => $tenantKey,
+                'payload' => new BinaryParameter($rawBytes),
+                'optional_payload' => new BinaryParameter("\xff\x00"),
+            ],
+            [
+                'id' => $emptyRowId,
+                'tenant_id' => $tenantKey,
+                'payload' => new BinaryParameter(''),
+                'optional_payload' => null,
+            ],
+        ]);
+
+        $path = TenantArchivePath::from('imports/sqlite-binary-blobs');
+        $manifest = $this->exportTenant($tenant, $path);
+        DB::table('import_binary_payloads')->where('tenant_id', $tenantKey)->delete();
+        DB::table('tenant_domains')->where('tenant_id', $tenantKey)->delete();
+        DB::table('tenants')->where('id', $tenantKey)->delete();
+
+        // importTenant() replays every Insert stage delivery against the newly inserted binary rows.
+        $this->assertTrue($this->importTenant($manifest, $path)->completed);
+
+        $binaryRow = DB::table('import_binary_payloads')
+            ->selectRaw('id, payload, typeof(payload) as payload_type, optional_payload, typeof(optional_payload) as optional_type')
+            ->where('id', $binaryRowId)
+            ->first();
+        $this->assertNotNull($binaryRow);
+        $this->assertSame('blob', $binaryRow->payload_type);
+        $this->assertSame($rawBytes, $binaryRow->payload);
+        $this->assertSame('blob', $binaryRow->optional_type);
+        $this->assertSame("\xff\x00", $binaryRow->optional_payload);
+
+        $emptyRow = DB::table('import_binary_payloads')
+            ->selectRaw('id, payload, typeof(payload) as payload_type, optional_payload, typeof(optional_payload) as optional_type')
+            ->where('id', $emptyRowId)
+            ->first();
+        $this->assertNotNull($emptyRow);
+        $this->assertSame('blob', $emptyRow->payload_type);
+        $this->assertSame('', $emptyRow->payload);
+        $this->assertSame('null', $emptyRow->optional_type);
+        $this->assertNull($emptyRow->optional_payload);
+
+        $this->assertSame(
+            $binaryRowId,
+            DB::table('import_binary_payloads')
+                ->where('tenant_id', $tenantKey)
+                ->where('payload', new BinaryParameter($rawBytes))
+                ->value('id'),
+        );
+
+        // Mutating one byte before the redelivered insert triggers the binary projection conflict check.
+        DB::table('import_binary_payloads')->where('tenant_id', $tenantKey)->delete();
+        DB::table('tenant_domains')->where('tenant_id', $tenantKey)->delete();
+        DB::table('tenants')->where('id', $tenantKey)->delete();
+
+        $corrupted = false;
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('conflicts with the archive-owned projection');
+
+        $this->importTenant($manifest, $path, static function (TenantImportCursor $cursor) use ($binaryRowId, &$corrupted): void {
+            if ($corrupted || $cursor->stage !== TenantImportStage::Insert) {
+                return;
+            }
+
+            if (DB::table('import_binary_payloads')->where('id', $binaryRowId)->exists()) {
+                DB::table('import_binary_payloads')
+                    ->where('id', $binaryRowId)
+                    ->update(['payload' => new BinaryParameter("\x00\x01\x7f\x80\xfe")]);
+                $corrupted = true;
+            }
+        });
+    }
+
+    public function testRetriesCacheInvalidationBeforeActivatingImportedTenant(): void
+    {
+        $tenant = $this->createArchivedTenant();
+        $path = TenantArchivePath::from('imports/cache-invalidator-retry');
+        $manifest = $this->export($tenant, $path);
+        DB::table('tenant_domains')->where('tenant_id', $tenant->getTenantKey())->delete();
+        DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
+
+        $attempts = 0;
+        $observed = [];
+        $failure = new RuntimeException('Cache invalidation failed before activation.');
+        $invalidator = new class($attempts, $observed, $failure) implements TenantCacheInvalidator {
+            /**
+             * @param list<array{tenant: string, status: TenantStatus, txLevel: int}> $observed
+             */
+            public function __construct(
+                public int &$attempts,
+                public array &$observed,
+                private readonly RuntimeException $failure,
+            ) {
+            }
+
+            public function invalidateTenantCache(string $tenantKey): void
+            {
+                ++$this->attempts;
+                $tenant = Tenant::query()->findOrFail($tenantKey);
+                $this->observed[] = [
+                    'tenant' => $tenantKey,
+                    'status' => $tenant->status,
+                    'txLevel' => DB::transactionLevel(),
+                ];
+
+                if ($this->attempts === 1) {
+                    throw $this->failure;
+                }
+            }
+        };
+
+        $this->app->instance('test.import_cache_invalidator', $invalidator);
+        $this->app->tag(['test.import_cache_invalidator'], TenantCacheInvalidator::TAG);
+
+        $importer = $this->app->make(TenantImporter::class);
+        $operationUuid = (string) Str::uuid7();
+        $cursor = new TenantImportCursor;
+        $caught = null;
+
+        for ($delivery = 0; $delivery < 100; ++$delivery) {
+            try {
+                $result = $importer->import(
+                    tenantKey: $manifest->tenantKey,
+                    operationUuid: $operationUuid,
+                    manifestHash: $manifest->hash(),
+                    diskName: 'tenancy-export',
+                    path: $path,
+                    cursor: $cursor,
+                );
+            } catch (Throwable $throwable) {
+                $caught = $throwable;
+
+                break;
+            }
+
+            $cursor = $result->cursor;
+        }
+
+        $this->assertSame($failure, $caught);
+        $this->assertSame(1, $attempts);
+        $this->assertSame(TenantImportStage::Finalize, $cursor->stage);
+        $this->assertSame(TenantStatus::Provisioning, Tenant::query()->findOrFail($manifest->tenantKey)->status);
+        $this->assertSame(TenantStatus::Provisioning, $observed[0]['status']);
+        // RefreshDatabase wraps the test in an outer transaction (level 1); finalization did not open a nested one.
+        $this->assertSame(DB::transactionLevel(), $observed[0]['txLevel']);
+
+        $result = $importer->import(
+            tenantKey: $manifest->tenantKey,
+            operationUuid: $operationUuid,
+            manifestHash: $manifest->hash(),
+            diskName: 'tenancy-export',
+            path: $path,
+            cursor: $cursor,
+        );
+
+        $this->assertTrue($result->completed);
+        $this->assertSame(2, $attempts);
+        $this->assertSame(TenantStatus::Active, Tenant::query()->findOrFail($manifest->tenantKey)->status);
+
+        // Duplicate finalized delivery skips re-invalidating an already-active tenant.
+        $duplicate = $importer->import(
+            tenantKey: $manifest->tenantKey,
+            operationUuid: $operationUuid,
+            manifestHash: $manifest->hash(),
+            diskName: 'tenancy-export',
+            path: $path,
+            cursor: $cursor,
+        );
+
+        $this->assertTrue($duplicate->completed);
+        $this->assertSame(2, $attempts);
+    }
+
     public function testRestartedImportFinishesDiscardBeforeRebuildingTheShell(): void
     {
-        config(['tenancy.redis.purge_connections' => []]);
+        config([
+            'tenancy.redis.purge_connections' => [],
+            'cache.stores.tenant' => ['driver' => 'tenant', 'store' => 'array'],
+        ]);
         $tenant = $this->createArchivedTenant();
         $path = TenantArchivePath::from('imports/restarted-discard');
         $manifest = $this->export($tenant, $path);
@@ -1482,7 +1766,7 @@ class TenantImporterTest extends TestCase
             'parent_id' => null,
         ]);
         $node = collect(
-            $this->app->make(TenantTableGraph::class)->tables(),
+            $this->app->make(TenantTableGraph::class)->archiveTables(),
         )->first(
             static fn (TenantTableNode $node): bool => $node->table
                 === 'import_nodes',
@@ -1512,6 +1796,42 @@ class TenantImporterTest extends TestCase
                     'parent_id' => $foreignParent,
                 ],
             );
+    }
+
+    /**
+     * Refuse archive rows owned by another tenant before inserting any rows.
+     */
+    public function testRefusesArchiveRowsOwnedByAnotherTenant(): void
+    {
+        $this->createOwnedTable('import_records', static function (Blueprint $table): void {
+            $table->string('label');
+        });
+
+        $tenant = $this->createArchivedTenant();
+        $otherTenant = $this->createArchivedTenant();
+        $recordsNode = collect($this->app->make(TenantTableGraph::class)->archiveTables())
+            ->first(static fn (TenantTableNode $node): bool => $node->table === 'import_records');
+        $this->assertInstanceOf(TenantTableNode::class, $recordsNode);
+
+        $importer = $this->app->make(InspectableTenantImporter::class);
+
+        $this->assertThrows(
+            static fn (): array => $importer->insertRows($recordsNode, $tenant->getTenantKey(), [
+                [
+                    'id' => (string) Str::uuid7(),
+                    'tenant_id' => $tenant->getTenantKey(),
+                    'label' => 'Own row',
+                ],
+                [
+                    'id' => (string) Str::uuid7(),
+                    'tenant_id' => $otherTenant->getTenantKey(),
+                    'label' => 'Foreign row',
+                ],
+            ]),
+            TenantImportException::class,
+            'table [import_records] contains a row owned by another tenant',
+        );
+        $this->assertSame(0, DB::table('import_records')->count());
     }
 
     /**
@@ -1872,6 +2192,20 @@ class InspectableTenantImporter extends TenantImporter
     }
 
     /**
+     * Insert or verify archive rows and return the access-cache keys to forget.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<string>
+     */
+    public function insertAccessKeys(
+        TenantTableNode $node,
+        string $tenantKey,
+        array $rows,
+    ): array {
+        return $this->insertObject($node, $tenantKey, $rows)[1];
+    }
+
+    /**
      * Validate deferred references through the production importer.
      *
      * @param array<string, mixed> $row
@@ -1891,4 +2225,14 @@ class InspectableTenantImporter extends TenantImporter
     {
         return $this->connectionOverride ?? parent::connection();
     }
+}
+
+class ImportGrantSubject extends Model
+{
+    public bool $timestamps = false;
+
+    protected ?string $table = 'import_grant_subjects';
+
+    /** @var list<string> */
+    protected array $fillable = ['name'];
 }

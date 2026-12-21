@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Exceptions\PaginatedCollectionIsAlwaysWrapped;
 use Hypervel\Data\Normalizers\Normalized\Normalized;
@@ -18,7 +16,6 @@ use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Collections\CustomCollection;
 use Hypervel\Tests\Data\Fixtures\DummyDto;
 use Hypervel\Tests\Data\Fixtures\LazyData;
@@ -33,14 +30,6 @@ use function strtoupper;
 
 class DataCollectionTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     // REMOVED: 'can filter a collection' and 'can reject items within a collection'; DataCollection's filter() and reject() are deprecated upstream, so use toCollection().
 
     public function testItCanPutItemsThroughAPaginatedDataCollection(): void
@@ -101,6 +90,22 @@ class DataCollectionTest extends TestCase
         unset($collection[4]);
 
         $this->assertCount(4, $collection);
+    }
+
+    public function testCastsOffsetSetValueToTheCollectionDataClass(): void
+    {
+        $collection = SimpleData::collect([
+            'A', 'B',
+        ], DataCollection::class);
+
+        $anonymousData = new class extends Data {
+            public string $string = 'test';
+        };
+
+        $collection[1] = $anonymousData;
+
+        $this->assertInstanceOf(SimpleData::class, $collection[1]);
+        $this->assertEquals('test', $collection[1]->string);
     }
 
     public function testCanUpdateDataPropertiesWithinACollection(): void

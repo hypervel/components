@@ -49,9 +49,7 @@ class TenantCorsPolicy
             return $this->config->array('cors');
         }
 
-        $domain = $this->tenants->findByHostname(
-            strtolower(rtrim($request->getHost(), '.')),
-        );
+        $domain = $this->tenants->findByHostname(rtrim($request->getHost(), '.'), $request);
 
         return $domain === null
             ? $this->config->array('cors')
@@ -92,7 +90,7 @@ class TenantCorsPolicy
             return $this->denied();
         }
 
-        $originDomain = $this->resolveOriginDomain($origin);
+        $originDomain = $this->resolveOriginDomain($origin, $request);
 
         if (
             $originDomain === null
@@ -135,7 +133,7 @@ class TenantCorsPolicy
     /**
      * Resolve the serving tenant domain named by a serialized origin.
      */
-    protected function resolveOriginDomain(string $origin): ?DomainRecord
+    protected function resolveOriginDomain(string $origin, Request $request): ?DomainRecord
     {
         $scheme = parse_url($origin, PHP_URL_SCHEME);
         $hostname = parse_url($origin, PHP_URL_HOST);
@@ -155,7 +153,7 @@ class TenantCorsPolicy
             return null;
         }
 
-        return $this->tenants->findByHostname($hostname);
+        return $this->tenants->findByHostname($hostname, $request);
     }
 
     /**

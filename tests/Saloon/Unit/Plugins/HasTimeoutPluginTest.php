@@ -5,30 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit\Plugins;
 
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\Plugins\HasTimeout;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TimeoutConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\TimeoutRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 class HasTimeoutPluginTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testARequestIsGivenADefaultTimeoutAndConnectTimeout(): void
     {
         $options = $this->captureOptions();

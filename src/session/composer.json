@@ -24,7 +24,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-ctype": "*",
         "ext-mbstring": "*",
         "ext-session": "*",
@@ -45,9 +45,8 @@
         "hypervel/redis": "^0.4",
         "hypervel/routing": "^0.4",
         "hypervel/support": "^0.4",
-        "symfony/console": "^8.1.10",
-        "symfony/finder": "^8.1",
-        "symfony/http-foundation": "^8.1.11"
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2"
     },
     "suggest": {
         "ext-redis": "Required to use the Redis session driver (^6.1); user session tracking requires ^6.3."

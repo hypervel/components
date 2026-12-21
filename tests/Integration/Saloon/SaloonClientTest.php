@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Saloon;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Http\Request;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Saloon\TestCase;
 
 use function array_map;
 use function array_slice;
@@ -23,14 +21,6 @@ class SaloonClientTest extends TestCase
     use InteractsWithServer;
 
     protected int $serverPort = 19505;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Set up the test server connection.

@@ -8,6 +8,8 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use UnitEnum;
 
+use function func_get_args;
+
 /**
  * @template TBuilder of Builder
  */
@@ -123,6 +125,6 @@ trait HasBuilder
      */
     public static function with(array|string $relations): Builder
     {
-        return parent::with($relations);
+        return parent::with(...func_get_args());
     }
 }

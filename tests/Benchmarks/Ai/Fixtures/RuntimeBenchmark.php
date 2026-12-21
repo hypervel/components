@@ -85,6 +85,14 @@ class RuntimeBenchmark extends TestCase
     use OpenAiHelpers;
 
     /**
+     * Prepare conversation storage before profiling the runtime.
+     */
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(self::CONVERSATION_MIGRATIONS);
+    }
+
+    /**
      * Configure dummy credentials without enabling external requests.
      */
     protected function defineEnvironment(Application $app): void

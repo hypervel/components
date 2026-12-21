@@ -29,6 +29,11 @@ class SerializationPass implements NonCopyableContext
     public ?bool $createsDefaultDates = null;
 
     /**
+     * Whether dates are created by the default factory, in a zone other than UTC, with no test clock.
+     */
+    public ?bool $createsDefaultZoneDates = null;
+
+    /**
      * Whether each connection stores dates in the standard format, keyed by connection name.
      *
      * Models without a connection name are left out: they follow the default connection,

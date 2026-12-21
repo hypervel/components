@@ -7,9 +7,9 @@ namespace Hypervel\Tests\Integration\Routing\AuthorizeMiddlewareAttributeTest;
 use Hypervel\Auth\Middleware\Authorize as AuthorizeMiddleware;
 use Hypervel\Routing\Attributes\Controllers\Authorize;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 
-class AuthorizeMiddlewareAttributeTest extends RoutingTestCase
+class AuthorizeMiddlewareAttributeTest extends TestCase
 {
     public function testAttributeIsRespected(): void
     {

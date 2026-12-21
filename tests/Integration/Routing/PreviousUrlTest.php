@@ -8,11 +8,11 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Session\SessionServiceProvider;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 
 use function array_filter;
 
-class PreviousUrlTest extends RoutingTestCase
+class PreviousUrlTest extends TestCase
 {
     public function testPreviousUrlWithoutSession(): void
     {

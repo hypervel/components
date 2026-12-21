@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Generators;
 
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+
 class ListenerMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected $files = [
         'app/Listeners/FooListener.php',
         'tests/Feature/Listeners/FooListenerTest.php',
@@ -104,5 +108,22 @@ class ListenerMakeCommandTest extends TestCase
 
         $this->assertFilenameExists('app/Listeners/FooListener.php');
         $this->assertFilenameExists('tests/Feature/Listeners/FooListenerTest.php');
+    }
+
+    public function testItCanGenerateListenerFileForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        $this->artisan('make:listener', [
+            'name' => 'SendReceipt',
+            '--event' => 'OrderPlaced',
+            '--module' => $module->name,
+        ])->assertExitCode(0);
+
+        $path = $module->sourcePath('Listeners/SendReceipt.php');
+        $this->assertFileExists($path);
+        $contents = file_get_contents($path);
+        $this->assertStringContainsString('namespace Modules\Shop\Listeners;', $contents);
+        $this->assertStringContainsString('use Modules\Shop\Events\OrderPlaced;', $contents);
     }
 }

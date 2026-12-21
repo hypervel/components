@@ -17,6 +17,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Support\Attributes\TestsOnly;
+use LogicException;
 use PDO;
 use Throwable;
 use UnitEnum;
@@ -337,6 +338,26 @@ class DatabaseConnectionResolver extends ConnectionResolver implements CachedCon
         $pool->restoreSharedInMemorySqlitePdo($pdo);
 
         return true;
+    }
+
+    /**
+     * Ensure a transaction started during setup can reach the non-coroutine test.
+     *
+     * @internal
+     * @param array<int, null|string|UnitEnum> $connections
+     */
+    public function ensureSharedConnections(array $connections): void
+    {
+        foreach ($connections as $connection) {
+            $name = ConnectionName::parse($this->connectionName($connection));
+
+            if ($this->poolEnabled($name)) {
+                throw new LogicException(
+                    "A test transaction on [{$name->requested}] cannot outlive its setup coroutine. "
+                    . "Enable test coroutines, disable pool.testing_enabled on [{$name->base}], or use DatabaseTruncation or DatabaseMigrations."
+                );
+            }
+        }
     }
 
     /**

@@ -245,13 +245,15 @@ php artisan install:broadcasting --mercure
 
 Hypervel publishes to a standalone Mercure hub over HTTP.
 
+Hypervel prefixes channel and whisper topics with `https://hypervel.alt/echo/`. If several applications share a hub, set a distinct `topic_prefix` for each Mercure connection in `config/broadcasting.php`. Echo reads the prefix from the authorization response.
+
 <a name="mercure-manual-installation"></a>
 #### Manual Installation
 
 To install Mercure support manually, you should install the Symfony Mercure component, the Symfony HTTP client, and the JWT library:
 
 ```shell
-composer require symfony/mercure:^0.8 symfony/http-client:^8.1 web-token/jwt-library:^4.3.1
+composer require symfony/mercure:^0.10.0 symfony/http-client:^8.2.2 web-token/jwt-library:^4.3.1
 ```
 
 Next, you should configure the Mercure connection in your application's `.env` file:
@@ -873,7 +875,7 @@ Broadcaster::authorizeChannelsUsing(function (Request $request, string $channel)
 });
 ```
 
-If the callback returns `null`, the authorization request will be denied. Otherwise, Hypervel will use the returned name to find the matching `Broadcast::channel` definition. The `private-` and `presence-` prefixes have already been removed before the callback is invoked. The original channel name is still used to sign the authorization response.
+If the callback returns `null`, the authorization request will be denied. Otherwise, Hypervel will use the returned name to find the matching `Broadcast::channel` definition. If you return a string, Hypervel searches every registration. You may instead return an `AuthorizedChannel` instance to search only registrations made without the `global` option, or pass `global: true` to search only those made with `['global' => true]`. Its optional `authorizeUser` callback receives the authenticated user and may deny the request before model binding and your channel callback run. The `private-` and `presence-` prefixes have already been removed before the callback is invoked. The original channel name is still used to sign the authorization response.
 
 You should register the callback in the `boot` method of a service provider. The callback is shared by every broadcaster for the lifetime of the worker. During tests, you may remove it by passing `null` to the `authorizeChannelsUsing` method.
 

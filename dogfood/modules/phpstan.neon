@@ -1,0 +1,11 @@
+includes:
+  - vendor/hypervel/components/src/phpstan/extension.neon
+
+parameters:
+  level: 5
+  paths:
+    - app
+    - config
+    - modules
+  moduleAllowedAppClasses:
+    - App\Models\User

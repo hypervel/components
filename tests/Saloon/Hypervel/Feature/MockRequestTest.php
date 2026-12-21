@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Hypervel\Feature;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Exceptions\NoMockResponseFoundException;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\DifferentServiceConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\QueryParameterConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
@@ -19,6 +16,7 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\DifferentServiceUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\ErrorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterConnectorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // The plugin's fixtures are older copies of the core fixtures, so these tests use the core ones.
 // REMOVED: Feature/ResponseRecorderTest - the deprecated record(), stopRecording(), isRecording(), recordResponse(),
@@ -26,14 +24,6 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 // by the active mock client, and the SentSaloonRequest event observes every sent response.
 class MockRequestTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testARequestCanBeMockedWithASequence(): void
     {
         Saloon::fake([

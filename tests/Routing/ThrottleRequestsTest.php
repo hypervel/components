@@ -9,7 +9,7 @@ use Hypervel\Http\Request;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 use Hypervel\Routing\Middleware\ThrottleRequests;
 use Hypervel\Routing\Route;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use RuntimeException;
 
 enum NamedLimiter: string
@@ -17,7 +17,7 @@ enum NamedLimiter: string
     case Uploads = 'uploads';
 }
 
-class ThrottleRequestsTest extends RoutingTestCase
+class ThrottleRequestsTest extends TestCase
 {
     public function testAuthenticatedIntegerIdentifierIsNormalizedForRequestSignature(): void
     {

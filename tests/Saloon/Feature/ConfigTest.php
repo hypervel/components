@@ -5,24 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Feature;
 
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Request as HttpRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 class ConfigTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testDefaultGuzzleConfigOptionsAreSent(): void
     {
         $options = $this->captureOptions();

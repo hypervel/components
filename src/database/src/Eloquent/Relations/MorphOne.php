@@ -38,11 +38,7 @@ class MorphOne extends MorphOneOrMany implements SupportsPartialRelations
 
     public function initRelation(array $models, string $relation): array
     {
-        foreach ($models as $model) {
-            $model->setRelation($relation, $this->getDefaultFor($model));
-        }
-
-        return $models;
+        return $this->initializeDefaultRelation($models, $relation);
     }
 
     public function match(array $models, EloquentCollection $results, string $relation): array

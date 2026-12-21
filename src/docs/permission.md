@@ -51,6 +51,7 @@
     - [Setting the Current Team](#setting-the-current-team)
     - [Team Roles](#team-roles)
     - [Switching Teams](#switching-teams)
+    - [Resolving `teams()` Method Collisions](#resolving-teams-method-collisions)
 - [Wildcard Permissions](#wildcard-permissions)
 - [Polymorphic Models](#polymorphic-models)
 - [Custom Models](#custom-models)
@@ -81,6 +82,8 @@ $role->givePermissionTo('edit articles');
 
 $user->assignRole('writer');
 ```
+
+Hypervel Permission is ported from [Spatie Laravel Permission](https://github.com/spatie/laravel-permission) and adapted for Hypervel's coroutine runtime.
 
 Permissions are registered with Hypervel's [authorization gate](/docs/{{version}}/authorization), so you may check them using `can`, `@can`, policies, and authorization middleware as usual:
 
@@ -141,8 +144,8 @@ The migration reads its table and column names from the permission configuration
 
 - Customize the [table and column names](#table-and-column-names) in the configuration file.
 - Enable [teams](#teams) if you plan to use them, so the migration adds the team columns.
-- Change the key column types in the published migration if your models use [UUID or ULID keys](#uuid-and-ulid-keys).
-- Replace the migration with a [partitioned schema](#partitioned-schema) if you will use row partitioning.
+- Configure [UUID or ULID keys](#uuid-and-ulid-keys): when [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, roles and permissions use UUID keys automatically and subject keys follow `Schema::morphUsingUuids()` / `Schema::morphUsingUlids()`; for standalone applications, update the key column types in the published migration.
+- Replace the migration with a [partitioned schema](#partitioned-schema) if you will use standalone row partitioning without [Tenancy](/docs/{{version}}/tenancy#permission).
 
 The default migration makes `name` and `guard_name` unique together, so the same name may be used by different guards.
 
@@ -452,6 +455,8 @@ These methods accept a model, an ID, or an array or collection mixing models and
 $role->assignToModels([1, 2, 3], App\Models\User::class);
 ```
 
+When [teams](#teams) are enabled, these methods only affect assignments in the current team (set with `setPermissionsTeamId`), just like `assignRole`, `removeRole`, and `syncRoles`. For example, `syncModels` replaces the models that have the role in the current team and leaves the role's assignments in other teams untouched.
+
 <a name="checking-roles"></a>
 ### Checking Roles
 
@@ -570,7 +575,9 @@ if ($user->hasPermissionTo($permission->id, 'admin')) {
 }
 ```
 
-You may pass a permission name, ID, enum, or `Permission` model, with an optional guard name as the second argument. Integers and UUID or ULID strings are looked up by key; other strings are permission names. The `hasPermissionTo` method throws a `PermissionDoesNotExist` exception when no matching permission exists, while `checkPermissionTo` returns `false` instead.
+You may pass a permission name, ID, enum, or `Permission` model. Integers and UUID or ULID strings are looked up by key. Other strings are permission names. The optional second argument selects the guard for the lookup. When you pass a `Permission` model, its own guard applies to both grants and denials.
+
+If you select specific columns when loading roles or permissions, include the primary key, `name`, and `guard_name`. A check that needs an omitted column can throw a `MissingAttributeException`. If a lookup finds no matching permission, `hasPermissionTo` throws a `PermissionDoesNotExist` exception and `checkPermissionTo` returns `false`.
 
 A direct permission is assigned to the model itself rather than through one of its roles. For example, if the `writer` role may edit articles and the user is also given permission to delete articles, only the second is a direct permission:
 
@@ -713,7 +720,7 @@ $user->revokePermissionTo('edit articles');
 $user->revokePermissionTo(['edit articles', 'delete articles']);
 ```
 
-This removes the assignment whether it currently allows or denies the permission.
+Both `givePermissionTo` and `revokePermissionTo` accept a permission name, a permission ID (integer, UUID, or ULID), a `Hypervel\Permission\Models\Permission` instance, a backed or unit enum, or an array or collection of these. Revoking removes the assignment whether it currently allows or denies the permission.
 
 <a name="retrieving-permissions"></a>
 ### Retrieving Permissions
@@ -1216,15 +1223,21 @@ php artisan permission:create-role writer web "create articles|edit articles"
 php artisan permission:create-role writer web --team-id=1
 ```
 
-The `permission:assign-role` command assigns a role to a user, given the role name, the user's ID, and optionally the guard name and user model class:
+The `permission:assign-role` command assigns a role to a user by passing the role name and the user's ID, creating the role if it does not exist yet. Pass a third argument to select a guard (which must match one of the user's guards; when omitted, the role model's default guard is used), and a fourth argument if your user model is not `App\Models\User` (in which case the guard argument is also required). When teams are enabled, pass `--team-id` to assign the role within a team; if teams are disabled, passing `--team-id` prints a warning and assigns no role:
 
 ```shell
-php artisan permission:assign-role writer 1 web "App\Models\User"
+php artisan permission:assign-role writer 1
+
+php artisan permission:assign-role writer 1 api
+
+php artisan permission:assign-role writer 1 web "App\Models\Admin"
+
+php artisan permission:assign-role writer 1 --team-id=1
 ```
 
 The `permission:cache-reset` command [clears the permission cache](#caching), and `permission:setup-teams` creates a migration that adds the [team](#teams) columns to existing tables.
 
-When row partitioning is enabled, the commands that read or write permission data run within the application's current partition and throw an exception when none is set, so set the [partition context](#partition-context) before running them. The `permission:setup-teams` command only creates a migration and does not need a partition.
+When row partitioning is enabled, the commands that read or write permission data run within the application's current partition and throw an exception when none is set, so set the [partition context](#partition-context) before running them (or run them through `tenants:run` when using [Tenancy](/docs/{{version}}/tenancy#permission)). The `permission:setup-teams` command only creates a migration and does not need a partition.
 
 <a name="row-partitioning"></a>
 ## Row Partitioning
@@ -1260,7 +1273,9 @@ The column must be a simple SQL identifier. The resolver may return an integer, 
 <a name="partitioned-schema"></a>
 ### Partitioned Schema
 
-The package's migration is not partitioned. If you use partitioning, replace it with your own migration that adds the same non-null partition column to all five tables:
+When [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, Permission's stock migration and `permission:setup-teams` upgrade migration handle the tenant-partitioned schema automatically and give the stock `Role` and `Permission` models UUID primary keys. The `permission:setup-teams` upgrade expects tables that are already tenant-partitioned and use the stock constraint names—converting an existing standalone schema requires its own data migration, and custom published schemas should adjust the generated migration's constraint names before running it.
+
+For standalone applications configuring their own row partitioning without Tenancy, the package's migration is not partitioned. Replace it with your own migration that adds the same non-null partition column to all five tables:
 
 - `roles`
 - `permissions`
@@ -1428,7 +1443,7 @@ The current partition is part of every cache key the package uses, so each parti
 
 The `permission:cache-reset` command and `forgetCachedPermissions` method clear only the current partition and throw an exception when no partition is set. To reset every partition, loop over your own workspaces, set each one's context, and reset its cache.
 
-When a custom migration recreates partitioned tables, reset each affected partition's cache this way. Otherwise, cached assignments from the old tables may apply to new records that reuse their keys.
+When upgrading a partitioned schema (such as enabling teams), recreating partitioned tables, or deploying a change to the configured role or permission model's table or query scopes, drain requests and jobs using the previous layout first so in-flight reads cannot re-warm stale cache entries. The stock permission migration and the migration generated by `permission:setup-teams` evict cached partitions automatically when they run under [Tenancy](/docs/{{version}}/tenancy#permission). For custom partitioned migrations, non-Tenancy partitions, or model and scope changes that do not invalidate caches automatically, reset each affected partition's cache after deploying—under Tenancy, run `php artisan tenants:run --all-tenants -- permission:cache-reset`, plus `php artisan tenants:run --tenant=landlord -- permission:cache-reset` when Permission is also used in the landlord context. Otherwise, cached catalog or assignment entries from before the change may continue serving stale records until they expire.
 
 Partitioning adds no queries to permission checks or assignments. Each query gains one partition condition, and each assignment row stores the partition value. Warm permission checks run no queries, and loading the role and permission catalog takes three queries, the same as without partitioning.
 
@@ -1445,7 +1460,7 @@ The package's models and methods add the partition condition, write the partitio
 
 Lower-level database APIs skip some or all of this. When you use the query builder directly, save a generic pivot, call `toBase`, `getQuery`, or `newQueryWithoutScopes`, remove the partition scope, truncate a table, insert from a select, or force delete through a query, you must add the partition condition or value yourself, use a transaction where needed, and reset the cache of each affected partition.
 
-Eloquent's `insert`, `insertOrIgnore`, `insertGetId`, `upsert`, `fillAndInsert`, `fillAndInsertOrIgnore`, and `fillAndInsertGetId` methods bypass model saves, so they skip the partition checks. Query `update`, `increment`, and `decrement` calls keep the partition condition but skip cache clearing, and must not change the partition column. Reset the current partition's cache after any of these writes.
+Eloquent's `insert`, `insertOrIgnore`, `insertGetId`, `upsert`, `fillAndInsert`, `fillAndInsertOrIgnore`, and `fillAndInsertGetId` methods bypass model saves, so they skip the partition checks. Query `update`, `increment`, and `decrement` calls keep the partition condition but skip cache clearing, and must not change the partition column. Reset the current partition's cache after any of these writes. When using [Tenancy](/docs/{{version}}/tenancy#permission), these lower-level escape hatches also bypass the tenant write freeze, so check `Tenancy::ensureTenantWriteAllowed('roles')` (passing the table or model name) before mutating permission tables directly.
 
 <a name="teams"></a>
 ## Teams
@@ -1559,6 +1574,46 @@ Reading the `roles` or `permissions` relationship directly returns what was load
 $roles = $user->unsetRelation('roles')->roles;
 ```
 
+<a name="running-a-callback-on-another-team"></a>
+#### Running a Callback on Another Team
+
+Use `runOnAnotherTeam($team, $user, $callback)` to temporarily switch teams for a permission check or assignment. Pass a team ID or an instance of your configured team model, and a user model that uses `HasRoles`.
+
+This helper requires teams to be enabled and `permission.models.team` to be configured. The team must exist; an invalid model or unknown ID throws an `InvalidArgumentException` before the callback runs:
+
+```php
+$canEdit = runOnAnotherTeam($team, $user, function () use ($user) {
+    return $user->can('edit-articles');
+});
+```
+
+The helper returns the callback's result. It restores the original team ID, including `null`, even if the callback throws. Exceptions still propagate to the caller, and nested calls restore their enclosing team's context.
+
+Before and after the callback, the helper clears the supplied user's loaded `roles` and `permissions` relations and wildcard permission index. It does not flush the shared permission cache or roll back database changes made by the callback.
+
+The active team ID is scoped to the current coroutine. Only the supplied user's cached relations and wildcard index are cleared; if your callback uses other loaded user instances, clear their team-specific state as well. The helper does not check whether the user belongs to the requested team; authorize that separately when needed.
+
+<a name="resolving-teams-method-collisions"></a>
+### Resolving `teams()` Method Collisions
+
+The `HasRoles` trait defines a `teams()` relationship regardless of whether the teams feature is enabled. If your `User` model also uses another trait that defines a `teams()` method (such as a `HasTeams` trait), PHP raises a trait method collision error. Keep your own `teams()` method and alias the permission relation instead:
+
+```php
+use App\Concerns\HasTeams;
+use Hypervel\Foundation\Auth\User as Authenticatable;
+use Hypervel\Permission\Traits\HasRoles;
+
+class User extends Authenticatable
+{
+    use HasRoles, HasTeams {
+        HasTeams::teams insteadof HasRoles;
+        HasRoles::teams as permissionTeams;
+    }
+}
+```
+
+The package does not call `teams()` internally, so roles and permissions continue to work normally. Use `$user->permissionTeams` when you need the teams the user has roles in.
+
 <a name="wildcard-permissions"></a>
 ## Wildcard Permissions
 
@@ -1581,7 +1636,7 @@ $user->hasPermissionTo('posts.create'); // true
 $user->hasPermissionTo('posts.edit'); // true
 ```
 
-A trailing `*` is implied, so assigning `posts` also grants `posts.create` and `posts.edit`. In a checked name, `*` means "all" rather than "any": checking `posts.*` passes when the user was given `posts.*` or `posts`, but not when they only have `posts.create`.
+Assigning `posts` grants both `posts` itself and permissions with additional parts, such as `posts.create` and `posts.edit`. Assigning `posts.*` grants permissions with at least one part after `posts`, but does not grant `posts` itself because a trailing `*` does not match an omitted part. In a checked name, `*` means "all" rather than "any": checking `posts.*` passes when the user was given `posts.*` or `posts`, but not when they only have `posts.create`.
 
 A part may also list several values separated by commas:
 
@@ -1811,7 +1866,9 @@ The `deleteQuietly` method skips model events, including the package's checks an
 <a name="uuid-and-ulid-keys"></a>
 ## UUID and ULID Keys
 
-The published migration uses integer keys. If your user models use UUIDs, change the morph key column in both the `model_has_roles` and `model_has_permissions` tables before running the migration. Use `ulid` instead of `uuid` for ULIDs:
+When [Tenancy](/docs/{{version}}/tenancy#permission) is enabled, the stock migration automatically creates UUID primary keys for `roles` and `permissions` and uses `$table->morphKey()` for subject IDs in `model_has_roles` and `model_has_permissions`, following `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` (or integer keys by default). The stock `Role` and `Permission` models also generate UUID primary keys automatically without editing the migration or adding `HasUuids`.
+
+For standalone applications without Tenancy, the published migration uses integer keys. If your user models use UUIDs, change the morph key column in both the `model_has_roles` and `model_has_permissions` tables before running the migration. Use `ulid` instead of `uuid` for ULIDs:
 
 ```php
 // Before...
@@ -1825,7 +1882,7 @@ You may also rename the morph key column, for example to `model_uuid`, using the
 
 All models receiving assignments must use the same key type as these morph columns. A string morph column does not support mixing integer user IDs and UUID client IDs: PostgreSQL rejects the resulting column comparisons, and MySQL and MariaDB may lose indexed lookups when comparing integers to strings.
 
-If your role or permission models use UUIDs, [extend the package's models](#custom-models) and add the `HasUuids` trait:
+For standalone applications whose role or permission models use UUIDs, [extend the package's models](#custom-models) and add the `HasUuids` trait:
 
 ```php
 use Hypervel\Database\Eloquent\Concerns\HasUuids;

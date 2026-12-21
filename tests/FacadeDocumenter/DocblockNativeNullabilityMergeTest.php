@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class DocblockNativeNullabilityMergeTest extends FacadeDocumenterTestCase
+class DocblockNativeNullabilityMergeTest extends TestCase
 {
     /**
      * When the docblock declares a non-nullable precise type and the native

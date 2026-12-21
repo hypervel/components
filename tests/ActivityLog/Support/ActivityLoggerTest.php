@@ -531,6 +531,30 @@ class ActivityLoggerTest extends TestCase
         );
     }
 
+    public function testReplacesBackedEnumPlaceholdersWithTheirValue(): void
+    {
+        $articleClass = new class extends Article {
+            protected ?string $table = 'articles';
+
+            protected array $casts = ['status' => StringBackedEnum::class];
+        };
+
+        $article = $articleClass::create(['status' => StringBackedEnum::Draft]);
+
+        $activity = activity()->performedOn($article)->log('Status is :subject.status');
+
+        $this->assertSame('Status is draft', $activity->description);
+    }
+
+    public function testLeavesPlaceholdersThatCannotBeConvertedToAStringUntouched(): void
+    {
+        $activity = activity()
+            ->withProperties(['tags' => ['a', 'b'], 'empty' => null])
+            ->log('Tags :properties.tags; empty [:properties.empty]');
+
+        $this->assertSame('Tags :properties.tags; empty []', $activity->description);
+    }
+
     public function testCanLogAnActivityWithEvent(): void
     {
         $article = Article::create(['name' => 'article name']);

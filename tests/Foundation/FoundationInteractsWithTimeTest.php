@@ -9,6 +9,7 @@ use DateInterval;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithTime;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\DateFactory;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\InteractsWithTime as SupportInteractsWithTime;
 use Hypervel\Tests\TestCase;
@@ -139,6 +140,29 @@ class FoundationInteractsWithTimeTest extends TestCase
         $this->assertSame(999, $formatter->availableAt(-1));
     }
 
+    public function testTimestampsFollowTheConfiguredDateHandler(): void
+    {
+        Date::useCallable(static fn (): CarbonImmutable => CarbonImmutable::createFromTimestampUTC('1000.000001'));
+        $formatter = new SupportInteractsWithTimeTestFixture;
+
+        $this->assertSame(1000, $formatter->currentTime());
+        $this->assertSame(1002, $formatter->availableAt(1));
+    }
+
+    public function testTimestampsFollowAReplacedDateFactory(): void
+    {
+        Date::swap(new class extends DateFactory {
+            public function now(): CarbonImmutable
+            {
+                return CarbonImmutable::createFromTimestampUTC(1000);
+            }
+        });
+        $formatter = new SupportInteractsWithTimeTestFixture;
+
+        $this->assertSame(1000, $formatter->currentTime());
+        $this->assertSame(1001, $formatter->availableAt(1));
+    }
+
     public function testFutureIntervalDeadlinesRoundUpWithoutDelayingZeroOrInvertedIntervals(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC('1000.900000'));
@@ -166,6 +190,7 @@ class SupportInteractsWithTimeTestFixture
 {
     use SupportInteractsWithTime {
         availableAt as public;
+        currentTime as public;
         runTimeForHumans as public;
     }
 }

@@ -34,6 +34,21 @@ class ValidationDataTest extends TestCase
         $this->assertSame($data, ValidationData::decodeKeys(ValidationData::encodeKeys($data)));
     }
 
+    public function testDecodeKeysPreservesCustomDecodingForPlainAndNumericKeys(): void
+    {
+        $decoder = new class extends ValidationData {
+            /**
+             * Mark every decoded key.
+             */
+            public static function replacePlaceholderInString(string $value): string
+            {
+                return "decoded-{$value}";
+            }
+        };
+
+        $this->assertSame(['decoded-4' => ['decoded-name' => 'A']], $decoder::decodeKeys([4 => ['name' => 'A']]));
+    }
+
     /**
      * Test placeholder state initializes lazily and can be flushed.
      */
@@ -103,6 +118,24 @@ class ValidationDataTest extends TestCase
         ], ValidationData::initializeAndGatherData('items.*', [
             'items' => ['' => ['name' => 'Taylor']],
         ]));
+    }
+
+    public function testGathersRepeatedWildcardMatchesInInputOrderAndKeepsNullValues(): void
+    {
+        $items = [
+            'z' => ['name' => 'Taylor', 'age' => 30],
+            'a' => null,
+            'b' => ['name' => 'Alex'],
+        ];
+
+        $this->assertSame([
+            'items.z.name' => 'Taylor',
+            'items.z.age' => 30,
+            'items.a' => null,
+            'items.b.name' => 'Alex',
+            'items.z' => $items['z'],
+            'items.b' => $items['b'],
+        ], ValidationData::initializeAndGatherData('items.*', ['items' => $items]));
     }
 
     public function testInitializeAndGatherDataPreservesRootNumericKeys(): void

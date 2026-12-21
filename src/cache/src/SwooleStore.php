@@ -67,6 +67,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     protected SwooleTable $table;
 
+    /** @var array{seed: int} */
+    private readonly array $hashOptions;
+
     /**
      * Locally registered interval cache keys.
      *
@@ -85,6 +88,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         protected SerializableClassPolicy $serializableClassPolicy = new SerializableClassPolicy,
     ) {
         $this->table = $this->state->table();
+        $this->hashOptions = ['seed' => $this->state->hashSeed()];
     }
 
     /**
@@ -95,10 +99,14 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         $tableKey = $this->userKey($key);
         $record = $this->rawGet($tableKey);
 
-        if (! $this->recordIsFalseOrExpired($record)) {
-            $this->recordHit($tableKey);
+        if ($record !== false) {
+            $now = $this->getCurrentTimestamp();
 
-            return $this->unserialize($record['value']);
+            if (! $this->recordIsFalseOrExpired($record, $now)) {
+                $this->recordHit($tableKey, $now);
+
+                return $this->unserialize($record['value']);
+            }
         }
 
         if ($this->hasLocalInterval($key)) {
@@ -132,7 +140,13 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
      */
     public function many(array $keys): array
     {
-        return collect($keys)->mapWithKeys(fn ($key) => [$key => $this->get($key)])->all();
+        $results = [];
+
+        foreach ($keys as $key) {
+            $results[$key] = $this->get($key);
+        }
+
+        return $results;
     }
 
     /**
@@ -571,9 +585,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
      *
      * @param false|TableRow $record
      */
-    protected function recordIsFalseOrExpired(array|false $record): bool
+    protected function recordIsFalseOrExpired(array|false $record, ?float $now = null): bool
     {
-        return $record === false || $record['expiration'] <= $this->getCurrentTimestamp();
+        return $record === false || $record['expiration'] <= ($now ?? $this->getCurrentTimestamp());
     }
 
     /**
@@ -783,10 +797,10 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     /**
      * Record a cache hit.
      */
-    protected function recordHit(string $key): void
+    protected function recordHit(string $key, ?float $now = null): void
     {
         if ($this->evictionPolicy === static::EVICTION_POLICY_LRU) {
-            $this->table->update($key, ['last_used_at' => $this->getCurrentTimestamp()]);
+            $this->table->update($key, ['last_used_at' => $now ?? $this->getCurrentTimestamp()]);
 
             return;
         }
@@ -1208,9 +1222,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
      */
     protected function hashedTableKey(string $prefix, string $key): string
     {
-        return $prefix . hash('xxh128', $key, false, [
-            'seed' => $this->state->hashSeed(),
-        ]);
+        return $prefix . hash('xxh128', $key, false, $this->hashOptions);
     }
 
     /**

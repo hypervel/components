@@ -12,6 +12,8 @@ use PHPUnit\Event\Test\FinishedSubscriber;
 use Throwable;
 
 use function class_exists;
+use function gc_collect_cycles;
+use function gc_enabled;
 
 /**
  * Coordinates exactly one global cleanup after every test method.
@@ -103,6 +105,15 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
+        try {
+            if (gc_enabled()) {
+                // Collect cycles after releasing framework state so prior stream teardown cannot yield in a later coroutine test.
+                gc_collect_cycles();
+            }
+        } catch (Throwable $throwable) { // @phpstan-ignore catch.neverThrown (gc_collect_cycles invokes destructors of collected objects)
+            $exception = Coroutine::preferCancellation($exception, $throwable);
+        }
+
         if ($exception !== null) {
             throw $exception;
         }
@@ -150,6 +161,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Auth\SessionGuard::class);
         $this->callIfLoaded(\Hypervel\Auth\TokenGuard::class);
         $this->callIfLoaded(\Hypervel\Broadcasting\Broadcasters\Broadcaster::class);
+        $this->callIfLoaded(\Hypervel\Broadcasting\BroadcastManager::class);
         $this->callIfLoaded(\Hypervel\Bus\DispatchLockContext::class);
         $this->callIfLoaded(\Hypervel\Bus\PendingBatch::class);
         $this->callIfLoaded(\Hypervel\Cache\Console\ClearCommand::class);
@@ -163,6 +175,8 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Console\Scheduling\Event::class);
         $this->callIfLoaded(\Hypervel\Console\Scheduling\Schedule::class);
         $this->callIfLoaded(\Hypervel\Container\BoundMethod::class);
+        // Close coroutine-backed resources before the container drops its references.
+        $this->callIfLoaded(\Hypervel\Support\CoroutineCleanup::class);
         if (class_exists(\Hypervel\Container\Container::class, false)) {
             \Hypervel\Container\Container::flushState();
             \Hypervel\Container\Container::setInstance(null);
@@ -260,6 +274,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Http\Request::flushState();
         }
         $this->callIfLoaded(\Hypervel\Http\Resources\Json\JsonResource::class);
+        $this->callIfLoaded(\Hypervel\Http\Resources\Json\ResourceCollection::class);
         $this->callIfLoaded(\Hypervel\Http\Resources\JsonApi\JsonApiResource::class);
         $this->callIfLoaded(\Hypervel\Http\Response::class);
         $this->callIfLoaded(\Hypervel\Http\UploadedFile::class);
@@ -284,7 +299,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Queue\Queue::class);
         $this->callIfLoaded(\Hypervel\Queue\Worker::class);
         $this->callIfLoaded(\Hypervel\RateLimiter\RateLimiter::class);
-        $this->callIfLoaded(\Hypervel\Redis\RedisConnection::class, 'flushMacros');
+        $this->callIfLoaded(\Hypervel\Redis\RedisConnection::class);
         $this->callIfLoaded(\Hypervel\Routing\CallableDispatcher::class);
         $this->callIfLoaded(\Hypervel\Routing\ControllerDispatcher::class);
         $this->callIfLoaded(\Hypervel\Routing\ImplicitRouteBinding::class, 'flushCache');
@@ -325,6 +340,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
             \Hypervel\Support\Facades\Facade::setFacadeApplication(null);
         }
         $this->callIfLoaded(\Hypervel\Support\Fluent::class);
+        $this->callIfLoaded(\Hypervel\Support\IpAddress::class);
         $this->callIfLoaded(\Hypervel\Support\LazyCollection::class);
         $this->callIfLoaded(\Hypervel\Support\Lottery::class);
         $this->callIfLoaded(\Hypervel\Support\Number::class);
@@ -385,9 +401,11 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushSanctumState();
         $this->flushScoutState();
         $this->flushSentryState();
+        $this->callIfLoaded(\Hypervel\Notifications\Slack\SlackMessage::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Ssh\Console\BenchmarkCommand::class);
         $this->callIfLoaded(\Hypervel\Ssh\Console\SoakCommand::class);
         $this->flushTelescopeState();
+        $this->flushTenancyState();
         $this->flushTestbenchState();
         $this->flushWayfinderState();
     }
@@ -497,6 +515,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     {
         $this->callIfLoaded(\Hypervel\Mcp\Server::class);
         $this->callIfLoaded(\Hypervel\Mcp\Server\Middleware\AddWwwAuthenticateHeader::class);
+        $this->callIfLoaded(\Hypervel\Mcp\Server\Middleware\ValidateOrigin::class);
         $this->callIfLoaded(\Hypervel\Mcp\Server\Primitive::class);
         $this->callIfLoaded(\Hypervel\Mcp\Server\Skill::class);
         $this->callIfLoaded(\Hypervel\Mcp\Request::class, 'flushMacros');
@@ -504,6 +523,8 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Mcp\ResponseFactory::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Client\ClientManager::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Client\OAuth\AuthServerDiscovery::class);
+        $this->callIfLoaded(\Hypervel\Mcp\Client\ResponseCache::class);
+        $this->callIfLoaded(\Hypervel\Mcp\Transport\JsonRpcRequest::class);
         $this->callIfLoaded(\Hypervel\Mcp\Server\Registrar::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Server\Testing\TestResponse::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\Mcp\Server\Testing\TestListResponse::class, 'flushMacros');
@@ -608,7 +629,12 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushSentryState(): void
     {
         $this->callIfExists(\Hypervel\Sentry\Features\HttpClientIntegration::class, 'flushState');
-        if (class_exists(\Sentry\SentrySdk::class, false)) {
+        // Only reset Sentry SDK globals when hypervel/sentry is installed and pins the compatible SDK API.
+        if (
+            class_exists(\Sentry\SentrySdk::class, false)
+            && class_exists(\Hypervel\Sentry\SentryServiceProvider::class)
+        ) {
+            \Sentry\SentrySdk::setCancellationDetector(null);
             \Sentry\SentrySdk::setRuntimeContextStorage(null);
             \Sentry\SentrySdk::init();
         }
@@ -628,6 +654,15 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfExists(\Hypervel\Telescope\Watchers\ClientRequestWatcher::class, 'flushState');
         $this->callIfExists(\Hypervel\Telescope\Watchers\DumpWatcher::class, 'flushState');
         $this->callIfLoaded(\Hypervel\Telescope\Watchers\RedisWatcher::class);
+    }
+
+    /**
+     * Flush Tenancy state.
+     */
+    protected function flushTenancyState(): void
+    {
+        $this->callIfLoaded(\Hypervel\Tenancy\TenancyManager::class);
+        $this->callIfLoaded(\Hypervel\Tenancy\TenantImpersonation::class);
     }
 
     /**

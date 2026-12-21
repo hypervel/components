@@ -25,6 +25,31 @@ class JsonApiRequestTest extends TestCase
         $this->assertSame([], $request->sparseFields('posts'));
     }
 
+    public function testZeroIsAFieldAndRelationshipName(): void
+    {
+        $request = JsonApiRequest::create('/?fields[users]=0&include=0');
+        $this->assertSame(['0'], $request->sparseFields('users'));
+        $this->assertSame(['0'], $request->sparseIncluded());
+
+        $request = JsonApiRequest::create('/?include=posts,posts.0');
+        $this->assertSame([1 => '0'], $request->sparseIncluded('posts'));
+    }
+
+    public function testSelectionsFollowReplacedRequestInput(): void
+    {
+        $request = JsonApiRequest::create('/?fields[users]=name&include=posts');
+        $this->assertSame(['name'], $request->sparseFields('users'));
+        $this->assertSame(['posts'], $request->sparseIncluded());
+
+        $copy = $request->duplicate(query: ['fields' => ['users' => 'email'], 'include' => 'teams']);
+        $this->assertSame(['email'], $copy->sparseFields('users'));
+        $this->assertSame(['teams'], $copy->sparseIncluded());
+
+        $request->initialize(server: ['REQUEST_METHOD' => 'GET']);
+        $this->assertFalse($request->hasSparseFieldset('users'));
+        $this->assertSame([], $request->sparseIncluded());
+    }
+
     public function testItCanResolveEmptySparseFields(): void
     {
         $request = JsonApiRequest::create(uri: '/');

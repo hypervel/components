@@ -5,15 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit;
 
 use GuzzleHttp\Psr7\Uri;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Exceptions\PendingRequestException;
 use Hypervel\Saloon\Http\UrlResolver;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\AbsoluteEndpointRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use JsonSerializable;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,14 +19,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 // Upstream's URLHelper maps to UrlResolver, which joins and validates URLs and merges query parameters.
 class URLHelperTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     #[DataProvider('urlsToJoin')]
     public function testTheUrlHelperWillJoinTwoUrlsTogether(string $baseUrl, string $endpoint, string $expected): void
     {

@@ -19,6 +19,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\DatabaseTransactionsManager;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Str;
 use Hypervel\Tests\ActivityLog\Models\ActivityWithoutUpdatedAt;
 use Hypervel\Tests\ActivityLog\Models\Article;
 use Hypervel\Tests\ActivityLog\Models\User;
@@ -29,6 +30,7 @@ use RuntimeException;
 
 use function array_filter;
 use function array_values;
+use function is_string;
 use function range;
 use function str_starts_with;
 use function strtolower;
@@ -91,18 +93,25 @@ class ActivityBufferTest extends TestCase
         try {
             config()->set('activity-log.activity_model', UuidActivityLog::class);
 
-            $activity = activity()->log('uuid activity');
+            $first = activity()->log('first');
+            $second = activity()->log('second');
 
-            $this->assertNotNull($activity);
-            // Prevent the final equality from passing vacuously on null === null.
-            $this->assertNotNull($activity->getKey());
+            $this->assertNotNull($first);
+            $this->assertNotNull($second);
+            $this->assertTrue(is_string($first->getKey()) && Str::isUuid($first->getKey()));
+            $this->assertTrue(is_string($second->getKey()) && Str::isUuid($second->getKey()));
+            $this->assertNotSame($first->getKey(), $second->getKey());
             $this->assertSame(0, UuidActivityLog::query()->count());
 
             $this->buffer()->flush();
 
-            $this->assertSame(
-                $activity->getKey(),
-                UuidActivityLog::query()->firstOrFail()->getKey(),
+            $storedIds = UuidActivityLog::query()->pluck('id');
+
+            $this->assertCount(2, $storedIds);
+            $this->assertTrue($storedIds->every(static fn (mixed $id): bool => is_string($id) && Str::isUuid($id)));
+            $this->assertEqualsCanonicalizing(
+                [$first->getKey(), $second->getKey()],
+                $storedIds->all(),
             );
         } finally {
             ActivityBuffer::finalizeCurrent();
@@ -814,6 +823,7 @@ class ActivityBufferTest extends TestCase
         $queryBuilder->expects('insert')->returns(false);
 
         $configuration = Double::for(ActivityLogConfiguration::class)->strict();
+        $configuration->allows('tenancyIntegration')->returns(null);
         $configuration->expects('activityModelInstance')->returns($activity);
         $configuration->expects('bufferBatchSize')->returns(1);
         $buffer = new ActivityBuffer($configuration);

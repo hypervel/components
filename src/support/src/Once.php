@@ -53,9 +53,7 @@ class Once
 
         $hash = $onceable->hash;
 
-        if (! isset($this->values[$object])) {
-            $this->values[$object] = [];
-        }
+        $this->values[$object] ??= [];
 
         $objects = $onceable->objects();
 

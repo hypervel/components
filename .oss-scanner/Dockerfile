@@ -4,7 +4,7 @@
 #
 # Network access is only available while this image builds. PHP test dependencies are installed here.
 # Run `hypervel-services-start` to start Redis. Testbench uses in-memory SQLite by default.
-FROM ghcr.io/hypervel/components-ci:php8.5-swoole6.3.0
+FROM ghcr.io/hypervel/components-ci:php8.5-swoole6.3.2
 
 ENV DEBIAN_FRONTEND=noninteractive \
     COMPOSER_ALLOW_SUPERUSER=1 \
@@ -24,7 +24,7 @@ RUN { echo 'memory_limit=-1'; \
       echo 'error_reporting=E_ALL'; \
     } > /usr/local/etc/php/conf.d/oss-scanner.ini
 
-# hypervel-services-start starts Redis, which is not managed by the base image's Supervisor configuration.
+# hypervel-services-start starts Redis for offline test runs.
 # You can run it again safely.
 RUN printf '%s\n' '#!/bin/sh' \
       'pgrep -x redis-server >/dev/null || redis-server --daemonize yes --dir /tmp' \

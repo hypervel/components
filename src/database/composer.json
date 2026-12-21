@@ -25,10 +25,10 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "ext-pdo": "*",
-        "ext-swoole": "^6.3.0-stable",
+        "ext-swoole": "^6.3.2-stable",
         "brick/math": "^1.0",
         "hypervel/attributes": "^0.4",
         "hypervel/broadcasting": "^0.4",
@@ -51,12 +51,12 @@
         "hypervel/prompts": "^0.4",
         "hypervel/queue": "^0.4",
         "hypervel/support": "^0.4",
-        "nesbot/carbon": "^3.15.3@dev",
+        "nesbot/carbon": "^3.16.0",
         "psr/log": "^3.0",
-        "symfony/console": "^8.1.10",
-        "symfony/finder": "^8.1",
-        "symfony/polyfill-php86": "^1.36",
-        "symfony/process": "^8.1"
+        "symfony/console": "^8.2.2",
+        "symfony/finder": "^8.2.2",
+        "symfony/polyfill-php86": "^1.44.1",
+        "symfony/process": "^8.2.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24"

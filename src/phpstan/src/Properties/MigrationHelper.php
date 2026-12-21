@@ -182,7 +182,7 @@ class MigrationHelper
 
         foreach ($this->getMigrationFiles() as $file) {
             try {
-                $schemaAggregator->addStatements($this->parser->parseFile($file->getPathname()));
+                $schemaAggregator->addStatements($this->parser->parseFile($file->getPathname()), $file->getPathname());
             } catch (ParserErrorsException) {
                 // Unlike upstream, which skipped the file, its changes are unknown.
                 $schemaAggregator->invalidate();

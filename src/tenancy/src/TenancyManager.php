@@ -6,12 +6,16 @@ namespace Hypervel\Tenancy;
 
 use Closure;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Context\NonCopyableContext;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Queue\Job;
+use Hypervel\Contracts\Container\Container as ContainerContract;
+use Hypervel\Contracts\Foundation\CachesRoutes;
+use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\Facades\Context;
+use Hypervel\Log\Context\Repository as ContextRepository;
+use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenancyException;
@@ -19,10 +23,14 @@ use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
+use Hypervel\Tenancy\Http\Controllers\ConsumeImpersonation;
+use Hypervel\Tenancy\Http\Controllers\ConsumeSessionHandoff;
+use Hypervel\Tenancy\Http\Controllers\HandleTenantCorsPreflight;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Throwable;
+use WeakMap;
 
 use function is_string;
 
@@ -30,7 +38,16 @@ class TenancyManager
 {
     private const string STACK_CONTEXT_KEY = '__tenancy.state_stack';
 
+    private const string REFRESH_TOKEN_CONTEXT_KEY = '__tenancy.refresh_token';
+
     public const string LOG_CONTEXT_KEY = 'tenancy.tenant_key';
+
+    protected const bool DEFAULT_REGISTERS_ROUTES = true;
+
+    /**
+     * Whether tenancy should register its credential routes automatically.
+     */
+    protected static bool $registersRoutes = self::DEFAULT_REGISTERS_ROUTES;
 
     /**
      * Create the tenancy manager.
@@ -38,7 +55,79 @@ class TenancyManager
     public function __construct(
         protected TenantRepository $repository,
         protected Repository $config,
+        protected ContainerContract $app,
     ) {
+    }
+
+    /**
+     * Determine whether tenancy should register its credential routes automatically.
+     */
+    public static function shouldRegisterRoutes(): bool
+    {
+        return static::$registersRoutes;
+    }
+
+    /**
+     * Prevent tenancy from registering its credential routes automatically.
+     *
+     * The route registration flag persists in shared static state for the worker
+     * lifetime and affects route bootstrapping.
+     */
+    #[BootOnly]
+    public static function ignoreRoutes(): void
+    {
+        static::$registersRoutes = false;
+    }
+
+    /**
+     * Register the host-neutral session handoff and impersonation routes.
+     *
+     * @param null|array<string, mixed> $attributes
+     */
+    public function routes(?array $attributes = null): void
+    {
+        if ($this->app instanceof CachesRoutes && $this->app->routesAreCached()) {
+            return;
+        }
+
+        $attributes = $attributes ?: [
+            'middleware' => [
+                'web',
+                'tenancy.resolve-domain',
+                'tenancy.session',
+            ],
+        ];
+
+        /** @var Registrar $router */
+        $router = $this->app->make('router');
+
+        $router->group($attributes, static function (Registrar $router): void {
+            $router->get(
+                '/_tenancy/handoff/{token}',
+                ConsumeSessionHandoff::class,
+            )->name(TenantSessionHandoff::ROUTE_NAME);
+
+            $router->get(
+                '/_tenancy/impersonation/{token}',
+                ConsumeImpersonation::class,
+            )->name(TenantImpersonation::ROUTE_NAME);
+        });
+    }
+
+    /**
+     * Register the CORS preflight route inside a path-resolved tenant route group.
+     */
+    public function corsRoutes(): void
+    {
+        if ($this->app instanceof CachesRoutes && $this->app->routesAreCached()) {
+            return;
+        }
+
+        /** @var Registrar $router */
+        $router = $this->app->make('router');
+
+        $router->options('{tenancyCorsPlaceholder?}', HandleTenantCorsPreflight::class)
+            ->where('tenancyCorsPlaceholder', '.*');
     }
 
     /**
@@ -156,6 +245,7 @@ class TenancyManager
         }
 
         CoroutineContext::get(self::STACK_CONTEXT_KEY)?->refreshTenant($tenant);
+        CoroutineContext::forget(self::REFRESH_TOKEN_CONTEXT_KEY);
     }
 
     /**
@@ -188,6 +278,18 @@ class TenancyManager
         } finally {
             $this->popState();
         }
+    }
+
+    /**
+     * Run a callback with the landlord tenant established.
+     *
+     * @template TResult
+     * @param Closure(): TResult $callback
+     * @return TResult
+     */
+    public function forLandlord(Closure $callback): mixed
+    {
+        return $this->forTenant($this->landlord(), $callback);
     }
 
     /**
@@ -283,9 +385,9 @@ class TenancyManager
     /**
      * Guard an ordinary write against the current tenant lifecycle.
      *
-     * @internal
+     * @param string $target The model class or table name shown in a denied-write error
      */
-    public function ensureTenantWriteAllowed(string $modelClass): void
+    public function ensureTenantWriteAllowed(string $target): void
     {
         $state = $this->captureState();
         $tenant = $state?->tenant();
@@ -305,10 +407,10 @@ class TenancyManager
                 return;
             }
 
-            throw TenantArchivedException::forWrite($modelClass);
+            throw TenantArchivedException::forWrite($target);
         }
 
-        throw TenantLifecycleException::importShellWrite($modelClass);
+        throw TenantLifecycleException::importShellWrite($target);
     }
 
     /**
@@ -438,28 +540,30 @@ class TenancyManager
      *
      * @internal
      */
-    public function pushState(?Job $job = null): void
+    public function pushState(): void
     {
         $stack = CoroutineContext::getOrSet(self::STACK_CONTEXT_KEY, static fn (): TenancyStateStack => new TenancyStateStack);
-        $stack->push($this->captureState(), $job);
+        $stack->push($this->captureState());
     }
 
     /**
-     * Restore the caller after a callback or matching job attempt.
+     * Restore the caller after a callback or job attempt.
      *
      * @internal
      */
-    public function popState(?Job $job = null): void
+    public function popState(): void
     {
         $stack = CoroutineContext::get(self::STACK_CONTEXT_KEY);
         if ($stack === null) {
             return;
         }
 
-        $saved = $stack->pop($job);
-        if ($saved !== false) {
-            $this->replaceState($saved);
+        $previous = $stack->pop();
+
+        if ($previous !== $this->captureState()) {
+            $this->replaceState($previous);
         }
+
         if ($stack->isEmpty()) {
             CoroutineContext::forget(self::STACK_CONTEXT_KEY);
         }
@@ -488,6 +592,55 @@ class TenancyManager
     }
 
     /**
+     * Reconcile the hydrated log context with the active tenant frame.
+     *
+     * @internal
+     */
+    public function reconcileLogContext(ContextRepository $context): void
+    {
+        $tenantKey = $this->tenantKey();
+
+        if ($tenantKey === null) {
+            $context->forget(self::LOG_CONTEXT_KEY);
+
+            return;
+        }
+
+        if ($context->get(self::LOG_CONTEXT_KEY) !== $tenantKey) {
+            $context->add(self::LOG_CONTEXT_KEY, $tenantKey);
+        }
+    }
+
+    /**
+     * Create an execution-local tenant resolver invalidated by local lifecycle refreshes.
+     *
+     * Accepts a persisted tenant key (loaded fresh per execution) or an unsaved tenant
+     * model (captured as a detached snapshot and cloned once per execution).
+     *
+     * @internal
+     *
+     * @return Closure(): (Model&TenantContract)
+     */
+    public function lazyTenantResolver(string|(TenantContract&Model) $target): Closure
+    {
+        $source = is_string($target) ? $target : TenancyState::cloneTenant($target);
+        /** @var WeakMap<NonCopyableContext, Model&TenantContract> $resolved */
+        $resolved = new WeakMap;
+
+        return function () use ($source, $resolved): TenantContract&Model {
+            /** @var NonCopyableContext $token */
+            $token = CoroutineContext::getOrSet(
+                self::REFRESH_TOKEN_CONTEXT_KEY,
+                static fn (): NonCopyableContext => new class implements NonCopyableContext {},
+            );
+
+            return $resolved[$token] ??= is_string($source)
+                ? $this->loadTenantByKey($source)
+                : TenancyState::cloneTenant($source);
+        };
+    }
+
+    /**
      * Return the current state or an empty frame.
      */
     protected function state(): TenancyState
@@ -511,17 +664,22 @@ class TenancyManager
     {
         if ($state === null) {
             CoroutineContext::forget(TenancyState::CONTEXT_KEY);
-            Context::forget(self::LOG_CONTEXT_KEY);
-
-            return;
-        }
-
-        CoroutineContext::set(TenancyState::CONTEXT_KEY, $state);
-
-        if ($state->tenantKey === null) {
-            Context::forget(self::LOG_CONTEXT_KEY);
         } else {
-            Context::add(self::LOG_CONTEXT_KEY, $state->tenantKey);
+            CoroutineContext::set(TenancyState::CONTEXT_KEY, $state);
         }
+
+        if ($state?->tenantKey !== null) {
+            ContextRepository::getInstance()->add(self::LOG_CONTEXT_KEY, $state->tenantKey);
+        } elseif (ContextRepository::hasInstance()) {
+            ContextRepository::getInstance()->forget(self::LOG_CONTEXT_KEY);
+        }
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$registersRoutes = self::DEFAULT_REGISTERS_ROUTES;
     }
 }

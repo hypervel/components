@@ -12,6 +12,7 @@ use Hypervel\Routing\Route;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Arr;
+use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Http\Request as SwooleRequest;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -21,7 +22,7 @@ use Symfony\Component\Routing\RequestContext as SymfonyRequestContext;
 
 use function explode;
 
-class CompiledRouteCollectionTest extends RoutingTestCase
+class CompiledRouteCollectionTest extends TestCase
 {
     protected RouteCollection $routeCollection;
 
@@ -310,6 +311,24 @@ class CompiledRouteCollectionTest extends RoutingTestCase
         $this->collection()->match(Request::create('/foo'));
     }
 
+    public function testMatchingNeverAnswersMethodNotAllowedForPathsTheCompiledMatcherRefuses(): void
+    {
+        $this->routeCollection->add(
+            $this->newRoute('GET', 'files/{path}', ['uses' => 'FooController@index', 'as' => 'files'])->where('path', '.*')
+        );
+
+        $routes = $this->collection();
+
+        foreach (['/files/a%2f..%2fb.txt', '/files/a/./b.txt'] as $uri) {
+            try {
+                $routes->match(Request::create($uri));
+                $this->fail("Expected NotFoundHttpException for [{$uri}].");
+            } catch (NotFoundHttpException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     #[TestWith(['account', 'account'])]
     #[TestWith(['secure/{resource}', 'secure/report'])]
     public function testMatchingRespectsHttpsOnlyRoutes(string $uri, string $path): void
@@ -456,6 +475,27 @@ class CompiledRouteCollectionTest extends RoutingTestCase
 
         $this->assertSame(['user' => 'changed', 'post' => '34'], $route->parameters());
         $this->assertSame(['user' => '12', 'post' => '34'], $route->originalParameters());
+    }
+
+    public function testCompiledMatchesKeepMethodsAndParametersSeparateAcrossRequests(): void
+    {
+        foreach (['GET', 'POST', 'PROPFIND'] as $method) {
+            $this->routeCollection->add($this->newRoute($method, '/items/{id}', [
+                'uses' => 'ItemController@handle',
+                'as' => $method,
+            ]));
+        }
+
+        $routes = $this->collection();
+
+        foreach (['GET', 'POST', 'PROPFIND', 'HEAD', 'GET'] as $id => $method) {
+            $request = StaticMatchTrackingRequest::create("/items/{$id}", $method);
+            $route = $routes->match($request);
+
+            $this->assertSame($method === 'HEAD' ? 'GET' : $method, $route->getName());
+            $this->assertSame((string) $id, $route->parameter('id'));
+            $this->assertSame(1, $request->hostReads);
+        }
     }
 
     public function testCompiledMatchBindsEmptyParameterState(): void
@@ -798,6 +838,21 @@ class CompiledRouteCollectionTest extends RoutingTestCase
 
         $this->assertSame('profile/{user}/posts/{post}/show', $route->uri());
         $this->assertSame(['user' => 'username', 'post' => 'slug'], $route->bindingFields());
+    }
+
+    public function testScopedResourceKeepsDomainAndPrefixBindingFields(): void
+    {
+        $this->router->setRoutes($this->routeCollection);
+        $this->router->group(['domain' => '{team:code}.example.test', 'prefix' => '{author:slug}'], function () {
+            $this->router->resource('posts', 'PostController')->only('show')->scoped(['post' => 'uuid']);
+        });
+
+        $route = $this->collection()->match(Request::create('https://writers.example.test/alice/posts/abc'));
+
+        $this->assertSame(['team' => 'writers', 'author' => 'alice', 'post' => 'abc'], $route->parameters());
+        $this->assertSame('code', $route->bindingFieldFor('team'));
+        $this->assertSame('slug', $route->bindingFieldFor('author'));
+        $this->assertSame('uuid', $route->bindingFieldFor('post'));
     }
 
     public function testReadOnlySessionRoutesAreProperlySaved(): void

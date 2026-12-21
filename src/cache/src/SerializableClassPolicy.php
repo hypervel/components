@@ -26,16 +26,11 @@ final class SerializableClassPolicy
     private array $resolvers = [];
 
     /**
-     * The finalized class policy.
+     * The options to pass to unserialize once the policy is finalized.
      *
-     * @var null|false|list<class-string>
+     * @var null|array{allowed_classes?: false|list<class-string>}
      */
-    private array|false|null $resolvedClasses = null;
-
-    /**
-     * Whether the policy has been finalized for this process.
-     */
-    private bool $finalized = false;
+    private ?array $resolvedOptions = null;
 
     /**
      * Create a serializable class policy.
@@ -60,7 +55,7 @@ final class SerializableClassPolicy
     #[BootOnly(whenShared: true)]
     public function allowUsing(Closure $resolver): void
     {
-        if ($this->finalized) {
+        if ($this->resolvedOptions !== null) {
             throw new LogicException(
                 'Serializable cache classes must be declared from a service provider boot() method before the cache policy is finalized during process startup.'
             );
@@ -79,12 +74,11 @@ final class SerializableClassPolicy
     #[BootOnly(whenShared: true)]
     public function finalize(): void
     {
-        if ($this->finalized) {
+        if ($this->resolvedOptions !== null) {
             return;
         }
 
-        $this->resolvedClasses = $this->resolve();
-        $this->finalized = true;
+        $this->resolvedOptions = $this->resolveOptions();
         $this->configuredClassesResolver = null;
         $this->resolvers = [];
     }
@@ -94,30 +88,26 @@ final class SerializableClassPolicy
      */
     public function unserialize(string $value): mixed
     {
-        $classes = $this->finalized
-            ? $this->resolvedClasses
-            : $this->resolve();
+        $options = $this->resolvedOptions ?? $this->resolveOptions();
 
-        return $classes === null
-            ? unserialize($value)
-            : unserialize($value, ['allowed_classes' => $classes]);
+        return $options === [] ? unserialize($value) : unserialize($value, $options);
     }
 
     /**
-     * Resolve the effective serializable class policy.
+     * Resolve the unserialize options from the current class declarations.
      *
-     * @return null|false|list<class-string>
+     * @return array{allowed_classes?: false|list<class-string>}
      */
-    private function resolve(): array|false|null
+    private function resolveOptions(): array
     {
         if ($this->configuredClassesResolver === null) {
-            return null;
+            return [];
         }
 
         $configured = ($this->configuredClassesResolver)();
 
         if ($configured === null || $configured === true) {
-            return null;
+            return [];
         }
 
         if ($configured !== false && ! is_array($configured)) {
@@ -141,10 +131,10 @@ final class SerializableClassPolicy
         }
 
         if ($configured === false && $classes === []) {
-            return false;
+            return ['allowed_classes' => false];
         }
 
-        return array_values(array_unique($classes));
+        return ['allowed_classes' => array_values(array_unique($classes))];
     }
 
     /**

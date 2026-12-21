@@ -7,11 +7,13 @@ namespace Hypervel\Tests\Testbench\Databases;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
@@ -19,9 +21,9 @@ use Override;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 
+use function Hypervel\Testbench\workbench_path;
 use function touch;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 #[WithConfig('database.connections.testing.pool.testing_enabled', false)]
 class LazilyRefreshDatabaseFileConnectionTest extends TestCase
@@ -84,10 +86,41 @@ class LazilyRefreshDatabaseFileConnectionTest extends TestCase
     #[Depends('itRunsTheTriggeringStatementInsideTheLazyTransaction')]
     public function itRollsBackTheStatementThatTriggeredLazyRefresh(): void
     {
+        $this->assertSame([], $this->cachedTestMigratorProcessors);
+        $this->assertFalse(RefreshDatabaseState::$lazilyRefreshed);
+
         $this->assertSame(
             0,
             DB::table('users')->where('email', 'lazy-refresh@example.com')->count(),
         );
+    }
+
+    #[Test]
+    #[DefineDatabase('loadWorkbenchMigrations')]
+    #[WithMigration('notifications')]
+    #[Depends('itRollsBackTheStatementThatTriggeredLazyRefresh')]
+    public function itLoadsMethodMigrationsOnFirstUse(): void
+    {
+        $this->assertFalse(RefreshDatabaseState::$lazilyRefreshed);
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('notifications'));
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('testbench_users'));
+    }
+
+    /**
+     * Register a package path from a deferred database attribute.
+     */
+    protected function loadWorkbenchMigrations(): void
+    {
+        $this->loadMigrationsFrom(workbench_path('database/migrations'));
+    }
+
+    #[Test]
+    #[Depends('itLoadsMethodMigrationsOnFirstUse')]
+    public function itRestoresTheOrdinaryLazySchema(): void
+    {
+        $this->assertFalse(DB::getSchemaBuilder()->hasTable('notifications'));
+        $this->assertFalse(DB::getSchemaBuilder()->hasTable('testbench_users'));
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('users'));
     }
 
     #[Test]

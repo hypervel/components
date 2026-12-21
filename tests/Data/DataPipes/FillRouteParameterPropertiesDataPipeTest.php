@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\DataPipes\FillRouteParameterPropertiesDataPipeTest;
 
 use Hypervel\Container\Attributes\RouteParameter;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
 use Hypervel\Tests\Data\Fixtures\NestedData;
+use Hypervel\Tests\Data\TestCase;
 
 class FillRouteParameterPropertiesDataPipeTest extends TestCase
 {
@@ -23,14 +21,6 @@ class FillRouteParameterPropertiesDataPipeTest extends TestCase
     // REMOVED: 'skips replacing properties when route parameter properties exist and replacing is disabled' and
     // 'skips properties it cannot find a route parameter for'; a contextual value always wins, including null.
     // REMOVED: 'throws when trying to fill from a route parameter that has a scalar value'; covered by FromRouteParameterPropertyTest.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanFillDataPropertiesWithRouteParameters(): void
     {

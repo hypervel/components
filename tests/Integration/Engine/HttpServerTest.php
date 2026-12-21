@@ -6,8 +6,8 @@ namespace Hypervel\Tests\Integration\Engine;
 
 use Hypervel\Engine\Http\Client;
 use Hypervel\Support\Json;
+use Swoole\Coroutine\Http\Client as NativeClient;
 
-use function count;
 use function uniqid;
 
 /**
@@ -40,30 +40,31 @@ class HttpServerTest extends EngineIntegrationTestCase
 
     public function testHttpServerCookies(): void
     {
-        $client = new Client($this->getServerHost(), $this->getServerPort());
+        $client = new NativeClient($this->getServerHost(), $this->getServerPort());
+        $id = uniqid();
 
-        $client->setCookies(['key' => 'value']);
+        try {
+            $client->setCookies(['key' => 'value']);
+            $this->assertCookieExchange($client, 'id', $id, ['key' => 'value']);
+            $this->assertCookieExchange($client, 'id2', uniqid(), ['key' => 'value', 'id' => $id]);
+            $client->setCookies([]);
+            $this->assertCookieExchange($client, 'id2', uniqid(), []);
+        } finally {
+            $client->close();
+        }
+    }
 
-        $response = $client->request('POST', '/set-cookies', ['user_id' => uniqid()], Json::encode(['id' => $id = uniqid()]));
-        $this->assertSame(200, $response->statusCode);
-        $this->assertSame(1, count($response->getHeaders()['set-cookie']));
-        $this->assertStringStartsWith('id=' . $id, $response->getHeaders()['set-cookie'][0]);
-        $json = Json::decode((string) $response->getBody());
-        $this->assertSame(['key' => 'value'], $json);
-
-        $response = $client->request('POST', '/set-cookies', [], Json::encode(['id2' => $id2 = uniqid()]));
-        $this->assertSame(200, $response->statusCode);
-        $this->assertSame(1, count($response->getHeaders()['set-cookie']));
-        $this->assertStringStartsWith('id2=' . $id2, $response->getHeaders()['set-cookie'][0]);
-        $json = Json::decode((string) $response->getBody());
-        $this->assertSame(['key' => 'value', 'id' => $id], $json);
-
-        $client->setCookies([]);
-        $response = $client->request('POST', '/set-cookies', [], Json::encode(['id2' => $id2 = uniqid()]));
-        $this->assertSame(200, $response->statusCode);
-        $this->assertSame(1, count($response->getHeaders()['set-cookie']));
-        $this->assertStringStartsWith('id2=' . $id2, $response->getHeaders()['set-cookie'][0]);
-        $json = Json::decode((string) $response->getBody());
-        $this->assertSame([], $json);
+    /**
+     * Check the cookies received by the server and the one it sends back.
+     *
+     * @param array<string, string> $expected
+     */
+    private function assertCookieExchange(NativeClient $client, string $name, string $value, array $expected): void
+    {
+        $this->assertTrue($client->post('/set-cookies', Json::encode([$name => $value])));
+        $this->assertSame(200, $client->statusCode);
+        $this->assertCount(1, $client->set_cookie_headers);
+        $this->assertStringStartsWith($name . '=' . $value, $client->set_cookie_headers[0]);
+        $this->assertSame($expected, Json::decode($client->body));
     }
 }

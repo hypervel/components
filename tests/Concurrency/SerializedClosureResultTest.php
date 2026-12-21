@@ -16,6 +16,7 @@ use TypeError;
 use function base64_encode;
 use function hash_hmac;
 use function serialize;
+use function str_repeat;
 
 class SerializedClosureResultTest extends TestCase
 {
@@ -208,6 +209,44 @@ class SerializedClosureResultTest extends TestCase
         $this->assertNotNull($caught, 'Expected the transported exception to be thrown.');
         $this->assertSame(ConcurrentProcessExceptionFixtures::PUBLIC_VALUE_EXCEPTION, $caught::class);
         $this->assertSame($value, $caught->value);
+    }
+
+    public function testItFindsAValidEnvelopeBeforeTrailingProcessOutput(): void
+    {
+        $key = 'test-envelope-key';
+        $payload = ['successful' => true, 'result' => base64_encode(serialize('result'))];
+        $encoded = base64_encode(Json::encode($payload));
+        $signature = hash_hmac('sha256', $encoded, $key);
+        $envelope = "\n@@HYPERVEL-CONCURRENCY-V1@@{$encoded}@@{$signature}@@\n";
+
+        $this->assertSame(
+            $payload,
+            SerializedClosureResult::parseEnvelope($envelope . "output after the envelope \x1f\x8b", $key),
+        );
+    }
+
+    public function testItRejectsAnEnvelopeWithAnInvalidSignature(): void
+    {
+        $key = 'test-envelope-key';
+        $encoded = base64_encode(Json::encode(['successful' => true, 'result' => base64_encode(serialize('result'))]));
+        $invalid = "\n@@HYPERVEL-CONCURRENCY-V1@@{$encoded}@@" . str_repeat('0', 64) . "@@\n";
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The concurrent process did not return a valid result envelope.');
+
+        SerializedClosureResult::parseEnvelope($invalid, $key);
+    }
+
+    public function testItRejectsASignedPayloadWithoutASuccessfulField(): void
+    {
+        $key = 'test-envelope-key';
+        $encoded = base64_encode(Json::encode(['result' => base64_encode(serialize('result'))]));
+        $signature = hash_hmac('sha256', $encoded, $key);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The concurrent process did not return a valid result envelope.');
+
+        SerializedClosureResult::parseEnvelope("\n@@HYPERVEL-CONCURRENCY-V1@@{$encoded}@@{$signature}@@\n", $key);
     }
 
     /**

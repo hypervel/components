@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\Console;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use Symfony\Component\Process\Process;
 
 use function dirname;
@@ -21,11 +20,6 @@ class DataMakeCommandTest extends TestCase
      * @var list<string>
      */
     protected array $generatedFiles = [];
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     protected function tearDown(): void
     {

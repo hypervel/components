@@ -21,11 +21,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 use ReflectionClass;
 use ReflectionFunction;
+use ReflectionMethod;
 use ReflectionParameter;
 use RuntimeException;
 use UnitEnum;
@@ -38,10 +40,10 @@ use function count;
 use function dirname;
 use function explode;
 use function func_get_args;
-use function get_class;
 use function hash;
 use function Hypervel\Support\enum_value;
 use function implode;
+use function intdiv;
 use function is_array;
 use function is_callable;
 use function is_iterable;
@@ -57,6 +59,8 @@ use function str_replace;
 class Gate implements GateContract
 {
     use HandlesAuthorization;
+
+    private const int MAX_ABILITY_METHODS = 1024;
 
     /**
      * All of the defined abilities using class@method notation.
@@ -92,11 +96,14 @@ class Gate implements GateContract
     protected ?ArrayObject $policyClassCache = null;
 
     /**
-     * Cached guest-access results for class methods.
+     * Gate classes whose guest checks depend only on the parameter signature.
      *
-     * Stores whether a method's first parameter allows null (nullable type
-     * or null default value). Persists for the worker lifetime — method
-     * signatures don't change at runtime.
+     * @var array<class-string, bool>
+     */
+    private static array $defaultGuestParameterChecks = [];
+
+    /**
+     * Guest eligibility for declared class and method names.
      *
      * @var array<string, bool>
      */
@@ -113,10 +120,7 @@ class Gate implements GateContract
     protected static ?WeakMap $guestCallbackCache = null;
 
     /**
-     * Cached ability name to method name mappings.
-     *
-     * Persists for the worker lifetime — ability names are fixed strings.
-     * Bounded by the number of unique ability names in the application.
+     * Recently converted dashed ability names.
      *
      * @var array<string, string>
      */
@@ -223,11 +227,12 @@ class Gate implements GateContract
         }
 
         if (is_callable($callback)) {
+            unset($this->stringCallbacks[$ability]);
             $this->abilities[$ability] = $callback;
         } elseif (is_string($callback)) {
+            $handler = $this->buildAbilityCallback($ability, $callback);
             $this->stringCallbacks[$ability] = $callback;
-
-            $this->abilities[$ability] = $this->buildAbilityCallback($ability, $callback);
+            $this->abilities[$ability] = $handler;
         } else {
             throw new InvalidArgumentException("Callback must be a callable, callback array, or a 'Class@method' string.");
         }
@@ -450,21 +455,21 @@ class Gate implements GateContract
             $arguments
         );
 
-        if (is_null($result)) {
-            $result = $this->callAuthCallback($user, $ability, $arguments);
-        }
+        $result ??= $this->callAuthCallback($user, $ability, $arguments);
 
         // After calling the authorization callback, we will call the "after" callbacks
         // that are registered with the Gate, which allows a developer to do logging
         // if that is required for this application. Then we'll return the result.
-        return tap($this->callAfterCallbacks(
+        $result = $this->callAfterCallbacks(
             $user,
             $ability,
             $arguments,
             $result
-        ), function ($result) use ($user, $ability, $arguments) {
-            $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
-        });
+        );
+
+        $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
+
+        return $result;
     }
 
     /**
@@ -481,7 +486,7 @@ class Gate implements GateContract
         }
 
         if (is_array($class)) {
-            $className = is_string($class[0]) ? $class[0] : get_class($class[0]);
+            $className = is_string($class[0]) ? $class[0] : $class[0]::class;
 
             return $this->methodAllowsGuests($className, $class[1]);
         }
@@ -490,32 +495,49 @@ class Gate implements GateContract
     }
 
     /**
+     * Determine whether guest eligibility can be shared across gates.
+     */
+    private static function usesDefaultGuestParameterCheck(): bool
+    {
+        return self::$defaultGuestParameterChecks[static::class] ??= (new ReflectionMethod(
+            static::class,
+            'parameterAllowsGuests'
+        ))->class === self::class;
+    }
+
+    /**
      * Determine if the given class method allows guests.
      */
     protected function methodAllowsGuests(mixed $class, string $method): bool
     {
-        $className = is_string($class) ? $class : get_class($class);
+        $className = is_string($class) ? $class : $class::class;
         $key = $className . '::' . $method;
+        $cacheable = static::class === self::class || self::usesDefaultGuestParameterCheck();
 
-        return static::$guestMethodCache[$key] ??= $this->resolveMethodAllowsGuests($className, $method);
-    }
+        if ($cacheable && ($allowed = static::$guestMethodCache[$key] ?? null) !== null) {
+            return $allowed;
+        }
 
-    /**
-     * Resolve whether a class method allows guest users via reflection.
-     */
-    private function resolveMethodAllowsGuests(string $className, string $method): bool
-    {
         try {
             $reflection = new ReflectionClass($className);
 
-            $method = $reflection->getMethod($method);
+            if (! $reflection->hasMethod($method)) {
+                return false;
+            }
+
+            $target = $reflection->getMethod($method);
         } catch (Exception) {
             return false;
         }
 
-        $parameters = $method->getParameters();
+        $parameters = $target->getParameters();
+        $allowed = isset($parameters[0]) && $this->parameterAllowsGuests($parameters[0]);
 
-        return isset($parameters[0]) && $this->parameterAllowsGuests($parameters[0]);
+        if ($cacheable && $reflection->name === $className && $target->name === $method) {
+            static::$guestMethodCache[$key] = $allowed;
+        }
+
+        return $allowed;
     }
 
     /**
@@ -523,7 +545,7 @@ class Gate implements GateContract
      */
     protected function callbackAllowsGuests(callable $callback): bool
     {
-        if (is_object($callback)) {
+        if (is_object($callback) && (static::class === self::class || self::usesDefaultGuestParameterCheck())) {
             $cache = static::$guestCallbackCache ??= new WeakMap;
 
             return $cache[$callback] ??= $this->resolveCallbackAllowsGuests($callback);
@@ -560,9 +582,28 @@ class Gate implements GateContract
      */
     protected function callAuthCallback(mixed $user, string $ability, array $arguments): bool|Response|null
     {
-        $callback = $this->resolveAuthCallback($user, $ability, $arguments);
+        // A subclass may override resolveAuthCallback() or resolvePolicyCallback(), so it is given the
+        // callback they return. The base gate makes the calls that callback would make, with no closure
+        // built per check: keep the two in step.
+        if (static::class !== self::class) {
+            $callback = $this->resolveAuthCallback($user, $ability, $arguments);
 
-        return $callback($user, ...$arguments);
+            return $callback($user, ...$arguments);
+        }
+
+        if (isset($arguments[0])
+            && (is_object($arguments[0]) || is_string($arguments[0]))
+            && ! is_null($policy = $this->getPolicyFor($arguments[0]))
+            && is_callable([$policy, $method = $this->formatAbilityToMethod($ability)])) {
+            return $this->callPolicyBefore($policy, $user, $ability, $arguments)
+                ?? $this->callPolicyMethod($policy, $method, $user, $arguments);
+        }
+
+        $callback = $user !== null
+            ? ($this->abilities[$ability] ?? null)
+            : $this->resolveAbilityCallback($user, $ability);
+
+        return $callback === null ? null : $callback($user, ...$arguments);
     }
 
     /**
@@ -638,12 +679,20 @@ class Gate implements GateContract
             return $callback;
         }
 
+        return $this->resolveAbilityCallback($user, $ability) ?? function () {};
+    }
+
+    /**
+     * Resolve the callable defined for the given ability.
+     */
+    private function resolveAbilityCallback(mixed $user, string $ability): ?callable
+    {
         if (isset($this->stringCallbacks[$ability])) {
             [$class, $method] = Str::parseCallback($this->stringCallbacks[$ability]);
 
-            if ($this->canBeCalledWithUser($user, $class, $method ?: '__invoke')) {
-                return $this->abilities[$ability];
-            }
+            return $this->canBeCalledWithUser($user, $class, $method ?: '__invoke')
+                ? $this->abilities[$ability]
+                : null;
         }
 
         if (isset($this->abilities[$ability])
@@ -651,7 +700,7 @@ class Gate implements GateContract
             return $this->abilities[$ability];
         }
 
-        return function () {};
+        return null;
     }
 
     /**
@@ -660,7 +709,7 @@ class Gate implements GateContract
     public function getPolicyFor(object|string $class): mixed
     {
         if (is_object($class)) {
-            $class = get_class($class);
+            $class = $class::class;
         }
 
         // Explicitly registered policies are a fast hash lookup, so they bypass the cache.
@@ -758,6 +807,12 @@ class Gate implements GateContract
 
         $classDirnameSegments = explode('\\', $classDirname);
 
+        $registry = $this->container->bound(ModuleRegistry::class)
+            ? $this->container->make(ModuleRegistry::class)
+            : null;
+
+        $module = $registry?->forClass($class);
+
         return Arr::wrap(Collection::times(count($classDirnameSegments), function ($index) use ($class, $classDirnameSegments) {
             $classDirname = implode('\\', array_slice($classDirnameSegments, 0, $index));
 
@@ -765,6 +820,11 @@ class Gate implements GateContract
         })->when(str_contains($classDirname, '\Models\\'), function ($collection) use ($class, $classDirname) {
             return $collection->concat([str_replace('\Models\\', '\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy'])
                 ->concat([str_replace('\Models\\', '\Models\Policies\\', $classDirname) . '\\' . class_basename($class) . 'Policy']);
+        })->when($module !== null, function ($collection) use ($registry, $module) {
+            // Unlike Laravel, a module class is only given a policy from its own module. The
+            // candidates reach above the module's namespace, where a class with the same
+            // name belongs to another module or to the application.
+            return $collection->filter(fn ($policy) => $registry->forClass($policy) === $module);
         })->reverse()->values()->first(function ($class) {
             return class_exists($class);
         }) ?: [$classDirname . '\Policies\\' . class_basename($class) . 'Policy']);
@@ -881,8 +941,24 @@ class Gate implements GateContract
      */
     protected function formatAbilityToMethod(string $ability): string
     {
-        return static::$abilityMethodCache[$ability]
-            ??= (str_contains($ability, '-') ? Str::camel($ability) : $ability);
+        if (! str_contains($ability, '-')) {
+            return $ability;
+        }
+
+        if (isset(static::$abilityMethodCache[$ability])) {
+            return static::$abilityMethodCache[$ability];
+        }
+
+        // Ability names can vary on every request. Evict in batches to avoid copying the cache on every miss at capacity.
+        if (count(static::$abilityMethodCache) >= self::MAX_ABILITY_METHODS) {
+            static::$abilityMethodCache = array_slice(
+                static::$abilityMethodCache,
+                intdiv(self::MAX_ABILITY_METHODS, 2),
+                preserve_keys: true
+            );
+        }
+
+        return static::$abilityMethodCache[$ability] = Str::camel($ability);
     }
 
     /**
@@ -1112,7 +1188,7 @@ class Gate implements GateContract
             $method = $fallbackMethod;
         } else {
             throw new RuntimeException(
-                'Policy [' . ($policy ? get_class($policy) : 'null')
+                'Policy [' . ($policy ? $policy::class : 'null')
                 . '] does not define an [' . $nativeMethod . '] or [' . $fallbackMethod . '] method.'
             );
         }
@@ -1156,7 +1232,7 @@ class Gate implements GateContract
 
         if ($scopeResult !== $query) {
             throw new LogicException(
-                'Policy [' . get_class($policy) . '] query scope [' . $method
+                'Policy [' . $policy::class . '] query scope [' . $method
                 . '] must return the same Eloquent builder instance it receives.'
             );
         }
@@ -1233,6 +1309,7 @@ class Gate implements GateContract
      */
     public static function flushState(): void
     {
+        self::$defaultGuestParameterChecks = [];
         static::$guestMethodCache = [];
         static::$guestCallbackCache = null;
         static::$abilityMethodCache = [];

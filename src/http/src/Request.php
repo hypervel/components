@@ -16,6 +16,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\IpAddress;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
@@ -36,13 +37,10 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
-use function array_diff;
 use function array_filter;
-use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_reverse;
-use function array_search;
 use function array_values;
 use function call_user_func;
 use function count;
@@ -60,8 +58,10 @@ use function microtime;
 use function preg_match;
 use function preg_replace;
 use function rawurldecode;
+use function round;
 use function rtrim;
 use function sprintf;
+use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strcasecmp;
@@ -115,6 +115,17 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     ];
 
     /**
+     * Normalized HeaderBag keys for direct reads. Keep the original names above for conflict messages.
+     */
+    private const array TRUSTED_HEADER_KEYS = [
+        self::HEADER_X_FORWARDED_FOR => 'x-forwarded-for',
+        self::HEADER_X_FORWARDED_HOST => 'x-forwarded-host',
+        self::HEADER_X_FORWARDED_PROTO => 'x-forwarded-proto',
+        self::HEADER_X_FORWARDED_PORT => 'x-forwarded-port',
+        self::HEADER_X_FORWARDED_PREFIX => 'x-forwarded-prefix',
+    ];
+
+    /**
      * The timestamp when the server started processing the request.
      */
     protected float $startedAtTimestamp;
@@ -139,6 +150,9 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      * @var null|array<array-key, null|array<mixed>|UploadedFile>
      */
     protected ?array $convertedFiles = null;
+
+    /** @var null|array<array-key, mixed> */
+    private ?array $convertedFilesSource = null;
 
     /**
      * The user resolver callback.
@@ -171,6 +185,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected array $trustedProxiesValue = [];
 
     /**
+     * The last remote address and its match against this request's trusted proxies.
+     *
+     * @var null|array{string, bool}
+     */
+    protected ?array $trustedProxyMatch = null;
+
+    /**
      * Bitmask of trusted forwarded-headers for the current request.
      */
     protected int $trustedHeaderSetValue = -1;
@@ -190,9 +211,9 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     protected array $trustedHostsValue = [];
 
     /**
-     * Memoized cache of parsed trusted-header values for this request.
+     * The latest header inputs, client IP, inferred scheme and parsed values per header type.
      *
-     * @var array<string, list<string>>
+     * @var array<int, array{?string, ?string, ?string, ?bool, list<string>}>
      */
     protected array $trustedValuesCacheValue = [];
 
@@ -224,6 +245,23 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      * @var array<string, ReflectionProperty>
      */
     private static array $baseRequestProperties = [];
+
+    /**
+     * An empty bag that a request with no input of that kind copies.
+     *
+     * @var InputBag<*>
+     */
+    private static InputBag $emptyInputBag;
+
+    /**
+     * An empty bag that a request without attributes copies.
+     */
+    private static ParameterBag $emptyParameterBag;
+
+    /**
+     * An empty bag that a request without files copies.
+     */
+    private static FileBag $emptyFileBag;
 
     // Request::capture() is omitted because the Swoole bridge creates each request.
 
@@ -287,6 +325,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         parent::initialize($query, $request, $attributes, $cookies, $files, $server, $content);
 
+        $this->json = null;
+        $this->convertedFiles = $this->convertedFilesSource = null;
         $this->transportRequestUri = null;
 
         $this->trustedProxiesValue = [];
@@ -317,26 +357,37 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         HeaderBag $headers,
         ?string $pathInfo,
     ): void {
+        $fresh = static::class === self::class && ! isset($this->startedAtTimestamp);
         $this->startedAtTimestamp = (float) ($server['REQUEST_TIME_FLOAT'] ?? microtime(true));
 
         $server['REQUEST_TIME_FLOAT'] ??= $this->startedAtTimestamp;
         $server['REQUEST_TIME'] ??= (int) $this->startedAtTimestamp;
 
-        $this->setBaseRequestProperty('request', new InputBag($request));
-        $this->setBaseRequestProperty('query', new InputBag($query));
-        $this->setBaseRequestProperty('attributes', new ParameterBag($attributes));
-        $this->setBaseRequestProperty('cookies', new InputBag($cookies));
-        $this->setBaseRequestProperty('files', new FileBag($files));
-        $this->setBaseRequestProperty('server', new ServerBag($server));
-        $this->setBaseRequestProperty('headers', $headers);
+        // The bags are written raw, which skips Symfony's public-property deprecation hook.
+        // Most of them are empty on most requests, and a copy of an empty bag skips its constructor.
+        $properties = self::$baseRequestProperties ?: self::initializeRequestProperties();
+        $properties['request']->setRawValue($this, $request === [] ? clone self::$emptyInputBag : new InputBag($request));
+        $properties['query']->setRawValue($this, $query === [] ? clone self::$emptyInputBag : new InputBag($query));
+        $properties['attributes']->setRawValue($this, $attributes === [] ? clone self::$emptyParameterBag : new ParameterBag($attributes));
+        $properties['cookies']->setRawValue($this, $cookies === [] ? clone self::$emptyInputBag : new InputBag($cookies));
+        $properties['files']->setRawValue($this, $files === [] ? clone self::$emptyFileBag : new FileBag($files));
+        $properties['server']->setRawValue($this, new ServerBag($server));
+        $properties['headers']->setRawValue($this, $headers);
 
         $this->content = $content;
+        $this->pathInfo = $pathInfo;
+        $this->transportRequestUri = $pathInfo === null ? null : (string) $server['REQUEST_URI'];
+
+        if ($fresh) {
+            return;
+        }
+
+        $this->json = null;
+        $this->convertedFiles = $this->convertedFilesSource = null;
         $this->languages = null;
         $this->charsets = null;
         $this->encodings = null;
         $this->acceptableContentTypes = null;
-        $this->pathInfo = $pathInfo;
-        $this->transportRequestUri = $pathInfo === null ? null : (string) $server['REQUEST_URI'];
         $this->requestUri = null;
         $this->baseUrl = null;
         $this->basePath = null;
@@ -351,14 +402,23 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     }
 
     /**
-     * Set a Symfony Request bag without triggering its public-property deprecation hook.
+     * Prepare the raw bag accessors and empty bags shared by requests.
+     *
+     * @return array<string, ReflectionProperty>
      */
-    private function setBaseRequestProperty(string $name, object $value): void
+    private static function initializeRequestProperties(): array
     {
-        $property = self::$baseRequestProperties[$name]
-            ??= new ReflectionProperty(SymfonyRequest::class, $name);
+        $properties = [];
 
-        $property->setRawValue($this, $value);
+        foreach (['request', 'query', 'attributes', 'cookies', 'files', 'server', 'headers'] as $name) {
+            $properties[$name] = new ReflectionProperty(SymfonyRequest::class, $name);
+        }
+
+        self::$emptyInputBag = new InputBag;
+        self::$emptyParameterBag = new ParameterBag;
+        self::$emptyFileBag = new FileBag;
+
+        return self::$baseRequestProperties = $properties;
     }
 
     /**
@@ -404,25 +464,33 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             return;
         }
 
-        $remoteIndexes = array_keys($proxies, 'REMOTE_ADDR', true);
-        if ($remoteIndexes !== []) {
-            $remote = $request->server->get('REMOTE_ADDR');
-            if ($remote === null) {
-                $proxies = array_values(array_diff($proxies, ['REMOTE_ADDR']));
-            } else {
-                foreach ($remoteIndexes as $index) {
-                    $proxies[$index] = $remote;
+        // Resolve by value so references in the caller's list cannot change trust behind the request's caches.
+        $resolved = [];
+        $includePrivateRanges = false;
+
+        foreach ($proxies as $key => $proxy) {
+            if ($proxy === 'REMOTE_ADDR') {
+                $proxy = $request->server->get('REMOTE_ADDR');
+
+                if ($proxy === null) {
+                    continue;
                 }
+            } elseif ($proxy === 'PRIVATE_SUBNETS' || $proxy === 'private_ranges') {
+                $includePrivateRanges = true;
+
+                continue;
             }
+
+            $resolved[$key] = $proxy;
         }
 
-        if (false !== ($i = array_search('PRIVATE_SUBNETS', $proxies, true))
-            || false !== ($i = array_search('private_ranges', $proxies, true))) {
-            unset($proxies[$i]);
-            $proxies = array_merge($proxies, IpUtils::PRIVATE_SUBNETS);
+        if ($includePrivateRanges) {
+            $resolved = array_merge($resolved, IpUtils::PRIVATE_RANGES);
+        } elseif (count($resolved) !== count($proxies)) {
+            $resolved = array_values($resolved);
         }
 
-        $request->trustedProxiesValue = $proxies;
+        $request->trustedProxiesValue = $resolved;
         $request->trustedHeaderSetValue = $trustedHeaderSet;
         $request->resetTrustedRequestCaches();
     }
@@ -501,6 +569,16 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     }
 
     /**
+     * Get the request start time in Unix seconds with microsecond precision.
+     */
+    public function startedAtTimestamp(): float
+    {
+        return static::class === self::class
+            ? round($this->startedAtTimestamp, 6)
+            : $this->startedAt()->getPreciseTimestamp(6) / 1_000_000;
+    }
+
+    /**
      * Get the request method.
      */
     public function method(): string
@@ -529,6 +607,11 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function url(): string
     {
+        // Avoid normalizing a query string only to discard it. Subclasses may override getUri().
+        if (static::class === self::class) {
+            return rtrim($this->getSchemeAndHttpHost() . $this->getBaseUrl() . $this->getPathInfo(), '/');
+        }
+
         return rtrim(preg_replace('/\?.*/', '', $this->getUri()), '/');
     }
 
@@ -537,11 +620,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function fullUrl(): string
     {
-        $query = $this->getQueryString();
+        if (! $query = $this->getQueryString()) {
+            return $this->url();
+        }
 
-        $question = $this->getBaseUrl() . $this->getPathInfo() === '/' ? '/?' : '?';
+        $path = $this->getBaseUrl() . $this->getPathInfo();
+        $url = static::class === self::class ? rtrim($this->getSchemeAndHttpHost() . $path, '/') : $this->url();
 
-        return $query ? $this->url() . $question . $query : $this->url();
+        return $url . ($path === '/' ? '/?' : '?') . $query;
     }
 
     /**
@@ -715,9 +801,22 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function prefetch(): bool
     {
-        return strcasecmp($this->server->get('HTTP_X_MOZ') ?? '', 'prefetch') === 0
-            || strcasecmp($this->headers->get('Purpose') ?? '', 'prefetch') === 0
-            || strcasecmp(trim(explode(';', $this->headers->get('Sec-Purpose') ?? '', 2)[0]), 'prefetch') === 0;
+        $mozillaPurpose = $this->server->get('HTTP_X_MOZ');
+
+        if ($mozillaPurpose !== null && strcasecmp($mozillaPurpose, 'prefetch') === 0) {
+            return true;
+        }
+
+        $headers = $this->headers->all();
+        $purpose = $headers['purpose'][0] ?? null;
+
+        if ($purpose !== null && strcasecmp($purpose, 'prefetch') === 0) {
+            return true;
+        }
+
+        $securePurpose = $headers['sec-purpose'][0] ?? null;
+
+        return $securePurpose !== null && strcasecmp(trim(explode(';', $securePurpose, 2)[0]), 'prefetch') === 0;
     }
 
     /**
@@ -744,6 +843,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     public function ips(): array
     {
         return $this->getClientIps();
+    }
+
+    /**
+     * Get the network of the client IP address.
+     */
+    public function ipNetwork(): ?string
+    {
+        return ($ip = $this->ip()) === null ? null : IpAddress::network($ip);
     }
 
     /**
@@ -774,6 +881,11 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         if ($this->isFromTrustedProxy()
             && $trustedPrefixValues = $this->getTrustedValues(self::HEADER_X_FORWARDED_PREFIX)) {
             $trustedPrefix = rtrim($trustedPrefixValues[0], '/');
+
+            // Match Symfony's guard against non-path prefixes that could alter generated URL hosts.
+            if ($trustedPrefix !== '' && preg_match('#^/(?!/)[^\s\\\?\#]*+$#D', $trustedPrefix) !== 1) {
+                $trustedPrefix = '';
+            }
         }
 
         return $trustedPrefix . $this->getBaseUrlReal();
@@ -801,15 +913,17 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function getPort(): int|string|null
     {
-        if ($this->isFromTrustedProxy() && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_PORT)) {
+        $trustedProxy = $this->isFromTrustedProxy();
+
+        if ($trustedProxy && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_PORT)) {
             $host = $host[0];
-        } elseif ($this->isFromTrustedProxy() && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
+        } elseif ($trustedProxy && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
             $host = $host[0];
-        } elseif (! $host = $this->headers->get('HOST')) {
+        } elseif (! $host = $this->headers->get('host')) {
             return $this->server->get('SERVER_PORT');
         }
 
-        if ($host[0] === '[') {
+        if (str_starts_with($host, '[')) {
             $closingBracketPosition = strrpos($host, ']');
             $pos = strpos($host, ':', $closingBracketPosition === false ? 0 : $closingBracketPosition);
         } else {
@@ -848,7 +962,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         if ($this->isFromTrustedProxy() && $host = $this->getTrustedValues(self::HEADER_X_FORWARDED_HOST)) {
             $host = $host[0];
         } else {
-            $host = $this->headers->get('HOST') ?: $this->server->get('SERVER_NAME') ?: $this->server->get('SERVER_ADDR', '');
+            $host = $this->headers->get('host') ?: $this->server->get('SERVER_NAME') ?: $this->server->get('SERVER_ADDR', '');
         }
 
         // The host is read several times per request, so a validated result is kept for its raw value.
@@ -904,8 +1018,17 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function isFromTrustedProxy(): bool
     {
-        return $this->trustedProxiesValue
-            && IpUtils::checkIp($this->server->get('REMOTE_ADDR', ''), $this->trustedProxiesValue);
+        if ($this->trustedProxiesValue === []) {
+            return false;
+        }
+
+        $address = $this->server->get('REMOTE_ADDR', '');
+
+        if ($this->trustedProxyMatch === null || $this->trustedProxyMatch[0] !== $address) {
+            $this->trustedProxyMatch = [$address, IpUtils::checkIp($address, $this->trustedProxiesValue)];
+        }
+
+        return $this->trustedProxyMatch[1];
     }
 
     /**
@@ -1006,6 +1129,25 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     }
 
     /**
+     * Share the decoded JSON bag with post() when importing a request.
+     *
+     * @internal
+     */
+    public function initializeJsonInput(): void
+    {
+        if (static::class !== self::class) {
+            // Subclasses may customize decoding or keep a reference to the original request bag.
+            $this->request->replace($this->json()->all());
+            $this->setJson($this->request);
+
+            return;
+        }
+
+        $properties = self::$baseRequestProperties ?: self::initializeRequestProperties();
+        $properties['request']->setRawValue($this, $this->json());
+    }
+
+    /**
      * Get the input source for the request.
      *
      * @return InputBag<*>
@@ -1044,7 +1186,12 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
         $request->setDefaultRequestLocale($from->getDefaultLocale());
 
-        $request->setJson($from->json());
+        // A form request may change its input during validation. Keep the JSON and POST
+        // bags linked within the copy without letting it change the original request.
+        if ($from->json !== null || $from::class !== self::class || $request::class !== self::class) {
+            $json = $from->json();
+            $request->setJson($json === $from->request ? $request->request : clone $json);
+        }
 
         if ($from->hasSession()) {
             $request->setHypervelSession($from->session());
@@ -1075,11 +1222,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $newRequest->content = $request->content;
 
         if ($newRequest->isJson()) {
-            // Fill the request bag with the JSON payload and share the same bag
-            // as the JSON cache, mirroring the aliasing of a direct assignment
-            // without hitting Symfony 8.1's deprecated property setter.
-            $newRequest->request->replace($newRequest->json()->all());
-            $newRequest->setJson($newRequest->request);
+            $newRequest->initializeJsonInput();
         }
 
         if ($request instanceof self) {
@@ -1102,7 +1245,16 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function duplicate(?array $query = null, ?array $request = null, ?array $attributes = null, ?array $cookies = null, ?array $files = null, ?array $server = null): static
     {
-        return parent::duplicate($query, $request, $attributes, $cookies, $this->filterFiles($files), $server);
+        // Symfony takes null to mean keep the files and an empty array to mean clear them.
+        $files = $this->filterFiles($files) ?? ($files === null ? null : []);
+        $duplicate = parent::duplicate($query, $request, $attributes, $cookies, $files, $server);
+        $duplicate->transportRequestUri = null;
+
+        if ($request !== null && $this->json === $this->request) {
+            $duplicate->json = $duplicate->request;
+        }
+
+        return $duplicate;
     }
 
     /**
@@ -1111,7 +1263,14 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     #[Override]
     public function __clone(): void
     {
+        $sharesRequestBag = $this->json === $this->request;
         parent::__clone();
+
+        if ($this->json !== null) {
+            $this->json = $sharesRequestBag ? $this->request : clone $this->json;
+        }
+
+        $this->convertedFiles = $this->convertedFilesSource = null;
 
         // Symfony's duplicate() clones the request internally, so this covers
         // both direct clone calls and duplicate() without duplicating reset code.
@@ -1138,6 +1297,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     protected function resetTrustedRequestCaches(): void
     {
+        $this->trustedProxyMatch = null;
         $this->trustedValuesCacheValue = [];
         $this->validatedHostValue = null;
         $this->isHostValidValue = true;
@@ -1155,36 +1315,60 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     }
 
     /**
+     * Avoid caching the request URI before middleware can rewrite it on servers without a front controller.
+     */
+    #[Override]
+    protected function prepareBaseUrl(): string
+    {
+        if ($this->server->get('SCRIPT_FILENAME', '') === '' && $this->server->get('SCRIPT_NAME', '') === '') {
+            return '';
+        }
+
+        return parent::prepareBaseUrl();
+    }
+
+    /**
      * Parse the trusted forwarded-header values for the requested type.
      *
      * @return list<string>
      */
     protected function getTrustedValues(int $type, ?string $ip = null): array
     {
-        // Header values are part of the key; trusted-proxy/header config changes
-        // clear this cache in the setters because they affect filtering too.
-        $cacheKey = $type . "\0"
-            . (($this->trustedHeaderSetValue & $type) ? $this->headers->get(self::TRUSTED_HEADERS[$type]) : '');
-        $cacheKey .= "\0" . $ip . "\0" . $this->headers->get(self::TRUSTED_HEADERS[self::HEADER_FORWARDED]);
+        $headers = $this->headers->all();
+        $header = ($this->trustedHeaderSetValue & $type)
+            ? ($headers[self::TRUSTED_HEADER_KEYS[$type]][0] ?? null)
+            : null;
+        $forwarded = ($this->trustedHeaderSetValue & self::HEADER_FORWARDED) && isset(self::FORWARDED_PARAMS[$type])
+            ? ($headers['forwarded'][0] ?? null)
+            : null;
 
-        if (isset($this->trustedValuesCacheValue[$cacheKey])) {
-            return $this->trustedValuesCacheValue[$cacheKey];
+        if ($header === null && $forwarded === null) {
+            return [];
+        }
+
+        $cached = $this->trustedValuesCacheValue[$type] ?? null;
+
+        // Only a port inferred from a Forwarded host depends on the current scheme.
+        if ($cached !== null
+            && $cached[0] === $header
+            && $cached[1] === $forwarded
+            && $cached[2] === $ip
+            && ($cached[3] === null || $cached[3] === $this->isSecure())
+        ) {
+            return $cached[4];
         }
 
         $clientValues = [];
         $forwardedValues = [];
+        $inferredSecure = null;
 
-        if (($this->trustedHeaderSetValue & $type)
-            && $this->headers->has(self::TRUSTED_HEADERS[$type])) {
-            foreach (explode(',', $this->headers->get(self::TRUSTED_HEADERS[$type])) as $value) {
+        if ($header !== null) {
+            foreach (explode(',', $header) as $value) {
                 $clientValues[] = ($type === self::HEADER_X_FORWARDED_PORT ? '0.0.0.0:' : '') . trim($value);
             }
         }
 
-        if (($this->trustedHeaderSetValue & self::HEADER_FORWARDED)
-            && isset(self::FORWARDED_PARAMS[$type])
-            && $this->headers->has(self::TRUSTED_HEADERS[self::HEADER_FORWARDED])) {
-            $forwarded = $this->headers->get(self::TRUSTED_HEADERS[self::HEADER_FORWARDED]);
+        if ($forwarded !== null) {
             $parts = HeaderUtils::split($forwarded, ',;=');
             $param = self::FORWARDED_PARAMS[$type];
 
@@ -1195,7 +1379,8 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
 
                 if ($type === self::HEADER_X_FORWARDED_PORT) {
                     if (str_ends_with($value, ']') || false === $value = strrchr($value, ':')) {
-                        $value = $this->isSecure() ? ':443' : ':80';
+                        $inferredSecure ??= $this->isSecure();
+                        $value = $inferredSecure ? ':443' : ':80';
                     }
                     $value = '0.0.0.0' . $value;
                 }
@@ -1210,27 +1395,26 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         }
 
         if ($forwardedValues === $clientValues || ! $clientValues) {
-            return $this->trustedValuesCacheValue[$cacheKey] = $forwardedValues;
+            $values = $forwardedValues;
+        } elseif (! $forwardedValues) {
+            $values = $clientValues;
+        } elseif (! $this->isForwardedValidValue) {
+            $values = $ip !== null ? ['0.0.0.0', $ip] : [];
+        } else {
+            $this->isForwardedValidValue = false;
+
+            throw new ConflictingHeadersException(sprintf(
+                'The request has both a trusted "%s" header and a trusted "%s" header, conflicting with each other.'
+                . ' You should either configure your proxy to remove one of them,'
+                . ' or configure your project to distrust the offending one.',
+                self::TRUSTED_HEADERS[self::HEADER_FORWARDED],
+                self::TRUSTED_HEADERS[$type],
+            ));
         }
 
-        if (! $forwardedValues) {
-            return $this->trustedValuesCacheValue[$cacheKey] = $clientValues;
-        }
+        $this->trustedValuesCacheValue[$type] = [$header, $forwarded, $ip, $inferredSecure, $values];
 
-        if (! $this->isForwardedValidValue) {
-            return $this->trustedValuesCacheValue[$cacheKey] = $ip !== null
-                ? ['0.0.0.0', $ip]
-                : [];
-        }
-        $this->isForwardedValidValue = false;
-
-        throw new ConflictingHeadersException(sprintf(
-            'The request has both a trusted "%s" header and a trusted "%s" header, conflicting with each other.'
-            . ' You should either configure your proxy to remove one of them,'
-            . ' or configure your project to distrust the offending one.',
-            self::TRUSTED_HEADERS[self::HEADER_FORWARDED],
-            self::TRUSTED_HEADERS[$type],
-        ));
+        return $values;
     }
 
     /**
@@ -1249,14 +1433,18 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         $firstTrustedIp = null;
 
         foreach ($clientIps as $key => $clientIp) {
-            if (strpos($clientIp, '.')) {
-                $index = strpos($clientIp, ':');
-                if ($index) {
+            if (str_starts_with($clientIp, '[')) {
+                $index = strpos($clientIp, ']', 1);
+
+                // Leave an unclosed bracket for validation. Truncating it can produce a different valid IP.
+                if ($index !== false) {
+                    $clientIps[$key] = $clientIp = substr($clientIp, 1, $index - 1);
+                }
+            } elseif (($index = strpos($clientIp, ':')) !== false && str_contains($clientIp, '.')) {
+                // An IPv6 address with an embedded IPv4 address has more than one colon.
+                if (strpos($clientIp, ':', $index + 1) === false) {
                     $clientIps[$key] = $clientIp = substr($clientIp, 0, $index);
                 }
-            } elseif (str_starts_with($clientIp, '[')) {
-                $index = strpos($clientIp, ']', 1);
-                $clientIps[$key] = $clientIp = substr($clientIp, 1, $index - 1);
             }
 
             if (! filter_var($clientIp, FILTER_VALIDATE_IP)) {

@@ -67,8 +67,14 @@ class PruneTest extends RedisCacheTestCase
         ], $client->getHScanCalls());
         $calls = $client->getEvalShaCalls();
         $this->assertCount(2, $calls);
-        $this->assertSame([$tagKey, 'prefix:key1', 'prefix:key2', 'prefix:key3', 'key1', 'key2', 'key3'], $calls[0]['args']);
-        $this->assertSame(4, $calls[0]['num_keys']);
+        $this->assertSame([
+            $tagKey,
+            'prefix:key1', 'prefix:key1:_any:tags',
+            'prefix:key2', 'prefix:key2:_any:tags',
+            'prefix:key3', 'prefix:key3:_any:tags',
+            'users', 'key1', 'key2', 'key3',
+        ], $calls[0]['args']);
+        $this->assertSame(7, $calls[0]['num_keys']);
         $this->assertSame(['prefix:_any:tag:registry', $tagKey, 'users'], $calls[1]['args']);
         $this->assertSame(2, $calls[1]['num_keys']);
         $script = (new ClassInvoker($operation))->removeOrphanedFieldsScript();
@@ -123,6 +129,7 @@ class PruneTest extends RedisCacheTestCase
             ['zRange', 'prefix:_any:tag:registry'],
             ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
             ['exists', 'prefix:live'],
+            ['sismember', 'prefix:live:_any:tags', 'users'],
             ['exists', 'prefix:orphan1'],
             ['exists', 'prefix:orphan2'],
             ['hDel', 'prefix:_any:tag:users:entries', 'orphan1', 'orphan2'],

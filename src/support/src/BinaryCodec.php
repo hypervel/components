@@ -51,7 +51,7 @@ class BinaryCodec
     {
         $isBuiltInBinary = self::isBuiltInBinary($value, $format);
 
-        if (! $isBuiltInBinary && blank($value)) {
+        if (! $isBuiltInBinary && blank($value) && ! self::isBinary($value)) {
             return null;
         }
 
@@ -83,7 +83,7 @@ class BinaryCodec
     {
         $isBuiltInBinary = self::isBuiltInBinary($value, $format);
 
-        if (! $isBuiltInBinary && blank($value)) {
+        if (! $isBuiltInBinary && blank($value) && ! self::isBinary($value)) {
             return null;
         }
 

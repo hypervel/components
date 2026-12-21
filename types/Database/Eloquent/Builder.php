@@ -53,6 +53,8 @@ function test(
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->with(['relation' => function ($query) {
         // assertType('Hypervel\Database\Eloquent\Relations\Relation<*,*,*>', $query);
     }]));
+    assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->withJoined('relation:id,name'));
+    assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->withJoined(['relation:id' => fn ($relation) => $relation->where('active', true)]));
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->without('relation'));
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->withOnly(['relation']));
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->withOnly(['relation' => ['foo' => fn ($q) => $q]]));
@@ -65,6 +67,12 @@ function test(
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->hydrate([]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->fromQuery('foo', []));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->findMany([1, 2, 3]));
+    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $query->asArray()->get());
+    assertType('array<string, mixed>|null', $query->asArray()->find(1));
+    assertType('array<string, mixed>', $query->asArray()->findOrFail($user));
+    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $query->asArray()->find([1, 2]));
+    assertType('Hypervel\Support\LazyCollection<int, array<string, mixed>>', $user->posts()->asArray()->lazy());
+    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $query->asArray()->cursorPaginate()->getCollection());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->findOrFail([1]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->findOrNew([1]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->find([1]));
@@ -241,6 +249,7 @@ function test(
     assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', Post::on());
     assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', Post::onWriteConnection());
     assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', Post::with([]));
+    assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', Post::query()->withJoined('user:id', fn ($relation) => $relation->where('active', true)));
     assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', $post->newQuery());
     assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', $post->newEloquentBuilder($queryBuilder));
     assertType('Hypervel\Types\Builder\CommonBuilder<Hypervel\Types\Builder\Post>', $post->newModelQuery());

@@ -41,7 +41,6 @@ use function array_last;
 use function array_pop;
 use function array_values;
 use function class_exists;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_array;
@@ -190,7 +189,7 @@ class Schedule
     public function command(SymfonyCommand|string $command, array $parameters = []): Event
     {
         if ($command instanceof SymfonyCommand) {
-            $command = get_class($command);
+            $command = $command::class;
         }
 
         if (class_exists($command)) {
@@ -610,7 +609,7 @@ class Schedule
             // ScheduledTaskFailed follows ScheduledTaskFinished when a command exits with an error or a
             // Finished listener throws. Each run has its own coroutine, so this marker reports a run once.
             function (ScheduledTaskFinished|ScheduledTaskFailed $event) use ($threshold, $handler, $registration): void {
-                if ($event->runtime === null || $event->runtime <= $threshold) {
+                if ($event->runtime === null || $event->runtime <= $threshold || $event->task->wasSkippedDueToOverlapping()) {
                     return;
                 }
 

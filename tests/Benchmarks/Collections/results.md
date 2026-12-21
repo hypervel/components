@@ -160,3 +160,80 @@ Measured on prototypes with 1,000 integers, while a call without a key still bui
 | Moving the unique collection's own array pointer | 243 | none |
 
 Gathering the result in a plain array and reading the items without their iterator took another 18% to 35% off, and writing the comparison inline 10%. Both need a second copy of the loop, for a collection class that overrides `offsetSet()`, `getIterator()` or `duplicateComparator()`.
+
+## Skipping override lookups on the base collection
+
+The base collection can use the existing loops without looking up which methods it inherits. Subclasses still check the methods they override. The cost is per call, so it matters most on small collections.
+
+Compared with `39bf7472a` on PHP 8.5.13 with CLI OPcache on and JIT off. A temporary benchmark called each method on the same two integers. Each column shows the median in ns across seven alternating pairs, with three 40 ms samples per process. The second run swapped the worktrees.
+
+| Case | Before | After | Before, swapped | After, swapped |
+| --- | ---: | ---: | ---: | ---: |
+| `uniqueStrict()` | 369 | 343 | 370 | 343 |
+| `duplicatesStrict()` | 1,208 | 1,119 | 1,191 | 1,134 |
+| Subclass, `uniqueStrict()` | 374 | 376 | 368 | 369 |
+| Subclass, `duplicatesStrict()` | 1,194 | 1,235 | 1,195 | 1,233 |
+| Subclass overriding `filter()` and `first()`, `uniqueStrict()` | 1,342 | 1,384 | 1,328 | 1,357 |
+| Same overrides, `duplicatesStrict()` | 2,672 | 2,793 | 2,698 | 2,764 |
+
+On the regular suite, `unique-strict-15` took 668 → 656 ns and `duplicates-strict-100` took 12.20 → 12.17 µs. Both ranges overlapped. Peak heap was unchanged.
+
+## Path lookup, flattening and filtering
+
+Measured on PHP 8.5.13 with CLI OPcache on and JIT off. Each table isolates one change on top of the preceding ones, starting from `99868b492` with the single-value string searches applied. Median nanoseconds over seven alternating pairs of fresh processes with three 40 ms samples per process. Named benchmark scenarios are in backticks. The additional probes vary input shape and type.
+
+### Reading a path
+
+`data_get()` handles plain keys directly. A dotted path is split once and only a wildcard needs a copy of the remaining segments. The 100-row cases read nested names, collect ids or filter on a boolean field.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `data-get-array-1` | 189.3 | 52.5 | 187.4–195.2 / 52.2–54.4 | -432 |
+| `data-get-object-1` | 176.8 | 70.5 | 175.3–186.9 / 69.4–73.1 | -432 |
+| `data-get-array-access-1` | 262.8 | 155.8 | 258.7–272.6 / 155.1–163.4 | -432 |
+| `data-get-nested-1` | 343.6 | 238.8 | 338.7–378.3 / 236.2–246.4 | -216 |
+| `data-get-wildcard-100` | 28,847.1 | 15,910.6 | 28,253.1–28,969.2 / 14,866.2–17,205.5 | -216 |
+| `pluck-100` | 17,785.4 | 10,030.9 | 17,245.6–18,753.8 / 9,924.6–11,500.3 | -216 |
+| `where-100` | 74,285.5 | 58,525.8 | 72,841.1–77,279.7 / 58,109.0–71,700.5 | 0 |
+| Integer key | 209.3 | 40.3 | 207.1–251.4 / 39.9–41.6 | -432 |
+| Missing key | 206.4 | 70.7 | 203.9–239.9 / 70.3–71.8 | -432 |
+| Nested object path | 353.8 | 258.2 | 337.5–410.0 / 253.1–277.4 | -216 |
+| Integer offset on ArrayObject | 287.6 | 153.1 | 279.7–318.5 / 151.3–161.4 | -432 |
+| Escaped wildcard | 195.9 | 146.7 | 193.8–204.2 / 145.3–161.1 | -216 |
+| `request-plain` | 59,740.6 | 59,899.6 | 57,447.3–67,115.5 / 57,978.6–65,937.9 | 0 |
+| `request-chirps-page` | 716,599.1 | 707,679.1 | 697,076.2–799,391.6 / 695,903.5–756,145.6 | 0 |
+
+### Flattening
+
+Iterate nested values directly at depth one. Only convert items that are enumerables. Flattening 100 associative rows one level took 41% less time. Passing a single result array by reference through a second recursive method helped deep lists but made a three-item flat input 67% slower than the depth-one improvement alone.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `flatten-one-level-100` | 9,785.9 | 5,812.7 | 9,642.3–11,371.5 / 5,667.8–5,956.2 | -432 |
+| `flatten-all-100` | 26,796.2 | 24,852.7 | 26,451.9–32,615.3 / 24,089.9–30,239.7 | -216 |
+| Three flat items | 105.2 | 85.0 | 96.2–147.1 / 83.9–99.3 | 0 |
+| 100 lists at depth one | 7,332.1 | 5,861.3 | 7,163.7–8,300.4 / 5,770.6–6,585.0 | 0 |
+| 100 nested lists | 34,600.4 | 31,130.9 | 33,520.6–41,705.7 / 31,005.4–37,535.7 | -216 |
+| 100 nested collections | 20,881.6 | 18,862.3 | 19,861.8–24,279.8 / 18,574.6–22,442.1 | -216 |
+| `request-plain` | 59,547.2 | 59,832.4 | 58,921.2–65,145.3 / 57,355.9–68,262.1 | 0 |
+| `request-chirps-page` | 711,085.0 | 702,257.6 | 701,865.8–772,835.5 / 688,663.4–778,032.7 | 0 |
+
+### Comparing values
+
+`where()` normalizes its comparison value once. The predicate unwraps enums directly and checks object and string types without allocating two arrays and a closure per row. Both revisions in this table include the faster path lookup. The probes filter 100 rows unless specified.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `where-100` | 58,879.3 | 17,037.8 | 58,101.3–70,003.8 / 16,433.9–19,466.1 | +56 |
+| Object rows | 48,952.0 | 18,955.4 | 48,074.3–55,600.4 / 17,687.8–21,280.1 | +56 |
+| Backed enums | 46,837.3 | 17,816.3 | 45,898.1–55,486.7 / 16,840.2–19,888.4 | +56 |
+| Stringable values | 59,058.6 | 21,129.5 | 51,717.7–63,768.6 / 20,622.7–24,345.6 | -680 |
+| Integer equality | 58,305.3 | 13,312.6 | 54,824.6–65,653.6 / 13,090.0–16,681.4 | -520 |
+| Nested field | 69,749.7 | 35,892.0 | 67,738.2–86,254.5 / 35,114.0–42,356.8 | +56 |
+| Missing field against null | 64,729.5 | 16,953.6 | 61,267.6–76,834.2 / 16,529.0–20,034.3 | -520 |
+| One row | 1,177.1 | 744.7 | 1,121.8–1,342.4 / 731.1–889.6 | -360 |
+| Lazy collection | 54,015.3 | 22,031.3 | 52,999.0–54,353.7 / 21,535.9–27,783.1 | +56 |
+| `request-plain` | 58,700.7 | 58,300.6 | 58,022.1–60,761.3 / 57,548.7–61,019.2 | 0 |
+| `request-chirps-page` | 698,924.2 | 686,967.6 | 686,953.7–732,838.1 / 681,644.2–702,308.4 | 0 |
+
+Filtering 100 rows by a boolean took 71% less time. Peak heap rose by 56 bytes in that case and fell by 520 bytes for integer equality. The HTTP ranges overlapped in all three comparisons.

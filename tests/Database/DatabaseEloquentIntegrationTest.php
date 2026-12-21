@@ -2749,6 +2749,50 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame(4, UserWithInstanceCount::$instances);
     }
 
+    public function testCursorAppliesCallbacksAddedBetweenRowsWithoutReindexing(): void
+    {
+        User::insert([['email' => 'a@example.com'], ['email' => 'b@example.com'], ['email' => 'c@example.com']]);
+        $query = User::query()->orderBy('id');
+        $emails = [];
+
+        foreach ($query->cursor() as $key => $user) {
+            $emails[$key] = $user->email;
+
+            if ($key === 0) {
+                $query->afterQuery(fn (Collection $users) => $users->reject(fn (User $user) => $user->email === 'b@example.com'));
+            }
+        }
+
+        $this->assertSame([0 => 'a@example.com', 2 => 'c@example.com'], $emails);
+    }
+
+    public function testCursorChecksAutomaticEagerLoadingAsEachRowIsRead(): void
+    {
+        User::insert([['email' => 'a@example.com'], ['email' => 'b@example.com']]);
+        Model::automaticallyEagerLoadRelationships();
+        $cursor = User::query()->cursor()->getIterator();
+
+        $first = Model::withoutAutomaticallyEagerLoadingRelationships(fn () => $cursor->current());
+        $this->assertFalse($first->hasRelationAutoloadCallback());
+        $cursor->next();
+        $this->assertTrue($cursor->current()->hasRelationAutoloadCallback());
+    }
+
+    public function testCursorPreservesCustomCollectionSetupOnEveryRow(): void
+    {
+        User::insert([['email' => 'a@example.com'], ['email' => 'b@example.com']]);
+        $model = new class extends User {
+            public function newCollection(array $models = []): Collection
+            {
+                return parent::newCollection($models)->withRelationshipAutoloading();
+            }
+        };
+
+        $users = $model->newQuery()->cursor()->all();
+
+        $this->assertTrue($users[1]->hasRelationAutoloadCallback());
+    }
+
     public function testBelongsToManyRelationshipModelsAreProperlyHydratedOverCursorRequest(): void
     {
         $user = User::create(['email' => 'taylorotwell@gmail.com']);

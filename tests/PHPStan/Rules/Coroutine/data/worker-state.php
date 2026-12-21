@@ -420,7 +420,7 @@ class ContextualImplementation implements ContextualDependency
 
 class ConsumerService
 {
-    public function __construct(public ContextualDependency $dependency, public User $model)
+    public function __construct(public User $model, public ?ContextualDependency $dependency = null)
     {
     }
 }
@@ -598,7 +598,7 @@ class ProcessReport implements ShouldQueue
 
     public static int $runs = 0;
 
-    public function handle(JobService $service, Repository $config): void
+    public function handle(Repository $config, ?ContextualDependency $service = null): void
     {
         static::$runs++;
         $config->set('app.debug', true);
@@ -634,7 +634,7 @@ class ContextualConfigJob implements ShouldQueue
     }
 }
 
-class JobService
+class JobService implements ContextualDependency
 {
     private ?Request $request = null;
 

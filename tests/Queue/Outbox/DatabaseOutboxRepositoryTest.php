@@ -37,8 +37,6 @@ class DatabaseOutboxRepositoryTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Load only the shipped outbox schema.
      */

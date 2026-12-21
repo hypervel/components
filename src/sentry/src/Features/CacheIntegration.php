@@ -387,9 +387,7 @@ class CacheIntegration extends Feature
     {
         $this->pushSpan($span);
 
-        $remaining = CoroutineContext::get($this->contextKey('remaining_events'), []);
-        $remaining[] = $remainingEvents;
-        CoroutineContext::set($this->contextKey('remaining_events'), $remaining);
+        FeatureState::current()->cacheRemainingEvents[] = $remainingEvents;
     }
 
     /**
@@ -400,22 +398,19 @@ class CacheIntegration extends Feature
         // If a cache listener throws and its caller continues, tracing may remain
         // inaccurate until coroutine cleanup. We accept this request-local limitation
         // rather than add cache lifecycle hooks or AOP solely for that case.
-        $remaining = CoroutineContext::get($this->contextKey('remaining_events'), []);
+        $state = FeatureState::existing();
 
-        if ($remaining === []) {
+        if ($state === null || $state->cacheRemainingEvents === []) {
             return null;
         }
 
-        $index = array_key_last($remaining);
+        $index = array_key_last($state->cacheRemainingEvents);
 
-        if (! $failedOperation && --$remaining[$index] > 0) {
-            CoroutineContext::set($this->contextKey('remaining_events'), $remaining);
-
+        if (! $failedOperation && --$state->cacheRemainingEvents[$index] > 0) {
             return null;
         }
 
-        array_pop($remaining);
-        CoroutineContext::set($this->contextKey('remaining_events'), $remaining);
+        array_pop($state->cacheRemainingEvents);
 
         return $this->maybeFinishSpan($status);
     }

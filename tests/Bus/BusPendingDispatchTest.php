@@ -250,15 +250,15 @@ class BusPendingDispatchTest extends TestCase
 
         $this->assertSame($job, $deferredJob);
         $this->assertNotNull($metadata);
-        $this->assertSame('unique', $metadata['laravel_unique_job_cache_store']);
+        $this->assertSame('unique', $metadata['hypervel:queue:unique:cache-store']);
         $this->assertSame(
-            'laravel_unique_job:' . UniquePendingDispatchJob::class . ':after-response',
-            $metadata['laravel_unique_job_key'],
+            'hypervel:queue:unique:' . UniquePendingDispatchJob::class . ':after-response',
+            $metadata['hypervel:queue:unique:key'],
         );
-        $this->assertNotSame('', $metadata['laravel_unique_job_lock_owner']);
+        $this->assertNotSame('', $metadata['hypervel:queue:unique:owner']);
         $this->assertNull(DispatchLockContext::peekPayloadMetadata($job));
         $this->assertFalse(
-            $cache->restoreLock($metadata['laravel_unique_job_key'], $metadata['laravel_unique_job_lock_owner'])->isLocked()
+            $cache->restoreLock($metadata['hypervel:queue:unique:key'], $metadata['hypervel:queue:unique:owner'])->isLocked()
         );
     }
 

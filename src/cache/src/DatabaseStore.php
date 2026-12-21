@@ -13,9 +13,7 @@ use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\PostgresConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\SQLiteConnection;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use ReflectionMethod;
@@ -24,6 +22,7 @@ use RuntimeException;
 use function array_chunk;
 use function array_fill;
 use function array_fill_keys;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_unique;
@@ -157,36 +156,38 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
             return [];
         }
 
-        $results = array_fill_keys($keys, null);
+        $prefixedKeys = [];
 
-        // First we will retrieve all of the items from the cache using their keys and
-        // the prefix value.
-        $values = $this->table()
-            ->whereIn('key', array_map(function ($key) {
-                return $this->prefix . $key;
-            }, $keys))
-            ->get();
-
-        $currentTime = $this->currentTime();
-
-        // If this cache expiration date is past the current time, we will remove this
-        // item from the cache. Then we will return a null value since the cache is
-        // expired. We will use "Carbon" to make this comparison with the column.
-        [$values, $expired] = $values->partition(function ($cache) use ($currentTime) {
-            return $cache->expiration > $currentTime;
-        });
-
-        if ($expired->isNotEmpty()) {
-            $this->forgetManyIfExpired($expired->pluck('key')->all(), prefixed: true);
+        foreach ($keys as $key) {
+            $prefixedKeys[$key] = $this->prefix . $key;
         }
 
-        return Arr::map($results, function ($value, $key) use ($values) {
-            if ($cache = $values->firstWhere('key', $this->prefix . $key)) {
-                return $this->unserialize($cache->value);
-            }
+        $rows = $this->table()->whereIn('key', array_values($prefixedKeys))->get();
+        $currentTime = $this->currentTime();
+        $live = [];
+        $expired = [];
 
-            return $value;
-        });
+        foreach ($rows as $row) {
+            if ($row->expiration > $currentTime) {
+                $live[$row->key] ??= $row->value;
+            } else {
+                $expired[] = $row->key;
+            }
+        }
+
+        unset($rows, $row);
+
+        if ($expired !== []) {
+            $this->forgetManyIfExpired($expired, prefixed: true);
+        }
+
+        $results = [];
+
+        foreach ($prefixedKeys as $key => $prefixed) {
+            $results[$key] = array_key_exists($prefixed, $live) ? $this->unserialize($live[$prefixed]) : null;
+        }
+
+        return $results;
     }
 
     /**
@@ -443,10 +444,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     protected function forgetMany(array $keys): bool
     {
-        $this->table()->whereIn('key', (new Collection($keys))->flatMap(fn ($key) => [
-            $this->prefix . $key,
-            $this->prefix . Repository::FLEXIBLE_CREATED_KEY_PREFIX . $key,
-        ])->all())->delete();
+        $this->table()->whereIn('key', $this->keysForDeletion($keys))->delete();
 
         return true;
     }
@@ -459,17 +457,29 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     protected function forgetManyIfExpired(array $keys, bool $prefixed = false): bool
     {
         $this->table()
-            ->whereIn('key', (new Collection($keys))->flatMap(fn ($key) => $prefixed ? [
-                $key,
-                $this->prefix . Repository::FLEXIBLE_CREATED_KEY_PREFIX . Str::chopStart($key, $this->prefix),
-            ] : [
-                "{$this->prefix}{$key}",
-                $this->prefix . Repository::FLEXIBLE_CREATED_KEY_PREFIX . $key,
-            ])->all())
+            ->whereIn('key', $this->keysForDeletion($keys, $prefixed))
             ->where('expiration', '<=', $this->getTime())
             ->delete();
 
         return true;
+    }
+
+    /**
+     * Include the creation marker for each flexible cache entry.
+     *
+     * @param array<int, string> $keys
+     * @return list<string>
+     */
+    private function keysForDeletion(array $keys, bool $prefixed = false): array
+    {
+        $items = [];
+
+        foreach ($keys as $key) {
+            $items[] = $prefixed ? $key : $this->prefix . $key;
+            $items[] = $this->prefix . Repository::FLEXIBLE_CREATED_KEY_PREFIX . ($prefixed ? Str::chopStart($key, $this->prefix) : $key);
+        }
+
+        return $items;
     }
 
     /**
@@ -608,16 +618,23 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
+     * Determine whether binary payloads need encoding for the cache table.
+     */
+    private function requiresBase64Encoding(): bool
+    {
+        $connection = $this->connection();
+
+        return $connection instanceof PostgresConnection || $connection instanceof SQLiteConnection;
+    }
+
+    /**
      * Serialize the given value.
      */
     protected function serialize(mixed $value): string
     {
         $result = serialize($value);
 
-        $connection = $this->connection();
-
-        if (($connection instanceof PostgresConnection || $connection instanceof SQLiteConnection)
-            && str_contains($result, "\0")) {
+        if (str_contains($result, "\0") && $this->requiresBase64Encoding()) {
             $result = base64_encode($result);
         }
 
@@ -629,10 +646,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     protected function unserialize(string $value): mixed
     {
-        $connection = $this->connection();
-
-        if (($connection instanceof PostgresConnection || $connection instanceof SQLiteConnection)
-            && ! Str::contains($value, [':', ';'])) {
+        if (! str_contains($value, ':') && ! str_contains($value, ';') && $this->requiresBase64Encoding()) {
             $value = base64_decode($value);
         }
 

@@ -15,11 +15,9 @@ use Symfony\Component\Routing\Matcher\Dumper\CompiledUrlMatcherDumper;
 use Symfony\Component\Routing\RouteCollection as SymfonyRouteCollection;
 use Traversable;
 
-use function array_diff;
-use function array_filter;
+use function array_key_exists;
 use function array_keys;
 use function array_unique;
-use function array_values;
 use function count;
 use function implode;
 use function is_null;
@@ -28,6 +26,84 @@ use function str_ends_with;
 
 abstract class AbstractRouteCollection implements RouteCollectionInterface
 {
+    /**
+     * Listener constraints shared with routes registered after compilation.
+     *
+     * @var null|array<string, array<array-key, null|int>>
+     */
+    protected ?array $compiledPortMap = null;
+
+    /**
+     * Identify a registration without joining the host to the first path segment.
+     */
+    protected static function registrationKey(Route $route): string
+    {
+        return implode(' ', $route->methods()) . ' ' . $route->getDomain() . '/' . $route->uri();
+    }
+
+    /**
+     * Keep Laravel's lookup key unless it would hide another route. Port checks
+     * use the first route at this path, even when the full method lists differ.
+     *
+     * @param array<array-key, Route> $routes
+     */
+    protected static function uriKey(array $routes, Route $route, bool $includeMethods = true): string
+    {
+        $domain = $route->getDomain();
+        $key = $domain . $route->uri();
+        if (! isset($routes[$key])) {
+            return $key;
+        }
+
+        if (($routes[$key]->getDomain() ?? '') !== ($domain ?? '')) {
+            $key = '/' . $domain . '/' . $route->uri();
+        }
+
+        if ($includeMethods && isset($routes[$key]) && $routes[$key]->methods() !== $route->methods()) {
+            return '/' . self::registrationKey($route);
+        }
+
+        return $key;
+    }
+
+    /**
+     * Finish any registration awaiting fluent configuration.
+     */
+    protected function finishRegistration(): void
+    {
+    }
+
+    /**
+     * Check every verb before publishing any part of a registration.
+     *
+     * @param array<string, array<array-key, Route>> $routes
+     */
+    protected function checkRoutePorts(Route $route, array $routes = []): void
+    {
+        $domain = $route->getDomain();
+        $uri = $route->uri();
+        $path = $this->compiledPortMap === null ? null : $domain . '/' . $uri;
+
+        foreach ($route->methods() as $method) {
+            $candidates = $routes[$method] ?? [];
+            $key = $domain === null ? $uri : self::uriKey($candidates, $route, includeMethods: false);
+            if (isset($candidates[$key])) {
+                $port = $candidates[$key]->getPort();
+            } elseif ($path !== null && array_key_exists($path, $this->compiledPortMap[$method] ?? [])) {
+                $port = $this->compiledPortMap[$method][$path];
+            } else {
+                continue;
+            }
+
+            if ($port !== $route->getPort()) {
+                throw new LogicException(
+                    "Cannot register [{$method} {$domain}{$uri}] for multiple ports. "
+                    . 'Routes with the same method, domain and URI must use the same port.'
+                );
+            }
+        }
+    }
+
     /**
      * Handle the matched route.
      *
@@ -55,27 +131,50 @@ abstract class AbstractRouteCollection implements RouteCollectionInterface
     }
 
     /**
+     * Find a route for this method without binding the request.
+     */
+    protected function matchForMethod(Request $request): ?Route
+    {
+        return $this->matchAgainstRoutes($this->get($request->getMethod()), $request);
+    }
+
+    /**
      * Determine if any routes match on another HTTP verb.
      *
      * @return array<int, string>
      */
     protected function checkForAlternateVerbs(Request $request): array
     {
-        $routes = $this->getRoutesByMethod();
+        return $this->matchingMethods($request, $this->getRoutesByMethod());
+    }
+
+    /**
+     * Find alternate methods without merging or reindexing the route lists.
+     *
+     * @param array<string, array<array-key, Route>> $routes
+     * @param array<string, array<array-key, Route>> $domains
+     * @return array<int, string>
+     */
+    protected function matchingMethods(Request $request, array $routes, array $domains = []): array
+    {
+        $matches = [];
 
         // Explicitly registered custom methods also belong in the Allow header.
-        $methods = array_diff(array_unique([...Router::$verbs, ...array_keys($routes)]), [$request->getMethod()]);
+        $methods = array_unique([...Router::$verbs, ...array_keys($domains), ...array_keys($routes)]);
+        $current = $request->getMethod();
 
-        // Here we will spin through all verbs except for the current request verb and
-        // check to see if any routes respond to them. If they do, we will return a
-        // proper error response with the correct headers on the response string.
-        return array_values(array_filter(
-            $methods,
-            function (string $method) use ($request, $routes): bool {
-                return isset($routes[$method])
-                    && ! is_null($this->matchAgainstRoutes($routes[$method], $request, false));
+        foreach ($methods as $method) {
+            if ($method === $current) {
+                continue;
             }
-        ));
+
+            if ((isset($domains[$method]) && $this->matchAgainstRoutes($domains[$method], $request, false))
+                || (isset($routes[$method]) && $this->matchAgainstRoutes($routes[$method], $request, false))) {
+                $matches[] = $method;
+            }
+        }
+
+        return $matches;
     }
 
     /**

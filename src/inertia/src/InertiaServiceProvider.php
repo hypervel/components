@@ -7,6 +7,7 @@ namespace Hypervel\Inertia;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Http\Client\Factory as HttpFactory;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Inertia\DevTools\DevTools;
@@ -17,14 +18,17 @@ use Hypervel\Inertia\Ssr\HttpGateway;
 use Hypervel\Inertia\Support\Header;
 use Hypervel\Inertia\Testing\TestResponseMacros;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testing\TestResponse;
 use Hypervel\View\Compilers\BladeCompiler;
 use Hypervel\View\FileViewFinder;
+use Hypervel\View\ViewFinderInterface;
 use LogicException;
 
 use function array_filter;
 use function class_exists;
+use function is_dir;
 
 class InertiaServiceProvider extends ServiceProvider
 {
@@ -70,18 +74,45 @@ class InertiaServiceProvider extends ServiceProvider
     {
         $this->registerConsoleCommands();
         $this->registerRedirectMiddleware();
+        $this->registerModulePages();
 
-        // A null timeout is left out so the HTTP client's global options apply.
+        // Omit nulls to inherit the transport's idle limit and the HTTP client's global timeouts.
         $http->registerConnection(HttpGateway::CONNECTION, array_filter([
+            'transport' => $config->enum('inertia.ssr.transport', HttpTransport::class, HttpTransport::Curl),
+            'max_idle_handles' => $config->nullableInteger('inertia.ssr.max_idle_handles', null),
             // @phpstan-ignore hypervel.untypedConfigRead (HTTP timeouts may be integer or fractional seconds, or null to inherit global options.)
             'connect_timeout' => $config->get('inertia.ssr.connect_timeout', 2.0),
             // @phpstan-ignore hypervel.untypedConfigRead (HTTP timeouts may be integer or fractional seconds, or null to inherit global options.)
             'timeout' => $config->get('inertia.ssr.timeout', 5.0),
-        ], fn (mixed $timeout): bool => $timeout !== null));
+        ], static fn (mixed $value): bool => $value !== null));
 
         $this->publishes([
             __DIR__ . '/../config/inertia.php' => config_path('inertia.php'),
         ]);
+    }
+
+    /**
+     * Register enabled modules' page directories as namespaces on the Inertia view finder.
+     */
+    protected function registerModulePages(): void
+    {
+        $paths = [];
+
+        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
+            if (is_dir($pagesPath = $module->path('resources/js/pages'))) {
+                $paths[$module->name] = $pagesPath;
+            }
+        }
+
+        if ($paths === []) {
+            return;
+        }
+
+        $this->callAfterResolving('inertia.view-finder', function (ViewFinderInterface $finder) use ($paths): void {
+            foreach ($paths as $name => $path) {
+                $finder->addNamespace($name, $path);
+            }
+        });
     }
 
     /**

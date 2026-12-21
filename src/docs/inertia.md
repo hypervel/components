@@ -921,6 +921,32 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 resolve: name => resolvePageComponent(`./Pages/${name}.svelte`, import.meta.glob('./Pages/**/*.svelte')),
 ```
 
+<a name="client-side-setup-react-children-callback"></a>
+
+#### React Children Callback
+
+The React `App` component accepts a `children` callback for rendering components next to every page. Unlike the [`withApp`](#client-side-setup-customizing-the-app) callback, these components render inside the `App`, so they may use hooks like `usePage()`.
+
+```jsx
+createInertiaApp({
+    // ...
+    setup({ el, App, props }) {
+        createRoot(el).render(
+            <App {...props}>
+                {({ renderPage }) => (
+                    <>
+                        {renderPage()}
+                        <Toaster />
+                    </>
+                )}
+            </App>
+        )
+    },
+})
+```
+
+The `renderPage` function renders the current page with its [persistent layouts](#layouts-persistent-layouts) and [layout props](#layouts-layout-props).
+
 <a name="client-side-setup-configuring-defaults"></a>
 
 ### Configuring Defaults
@@ -8536,12 +8562,13 @@ return Inertia::flash('highlight', $project->id)
 
 Flash data is scoped to the current request. The middleware automatically persists it to the session when redirecting, returning an `Inertia::location()` response, or reloading after an asset version change. After the flash data is sent to the client, it is cleared and will not appear in subsequent requests.
 
-You may remove specific keys from the current flash data using `Inertia::forgetFlashed()`, passing a key, an enum, or an array of keys (including dot notation for nested values).
+You may remove keys from the flashed data before it reaches the page using `Inertia::forgetFlashed()`. The method accepts a single key, an enum, or an array of keys, and supports "dot" notation for nested values.
 
 ```php
-Inertia::forgetFlashed('toast');
+return Inertia::forgetFlashed('toast')->render('Users/Edit');
 
-Inertia::forgetFlashed(['toast', 'user.name']);
+// Or forget multiple keys...
+return Inertia::forgetFlashed(['toast', 'user.name'])->render('Users/Edit');
 ```
 
 <a name="flash-data-accessing-flash-data"></a>
@@ -11628,7 +11655,7 @@ The infinite scroll component provides several slots to customize the loading ex
 
 #### Default Slot
 
-The main content area where you render your data items. This slot receives loading state information.
+The main content area where you render your data items. This slot receives loading and failure state information.
 
 ```vue tab=Vue
 <InfiniteScroll
@@ -11720,12 +11747,72 @@ The `loading`, `previous`, and `next` slots receive the following properties:
 | `loading`         | Whether the slot is currently loading content  |
 | `loadingPrevious` | Whether previous content is loading            |
 | `loadingNext`     | Whether next content is loading                |
+| `failed`          | Whether the last request for the slot failed   |
+| `failedPrevious`  | Whether the last previous request failed       |
+| `failedNext`      | Whether the last next request failed           |
 | `fetch`           | Function to trigger loading for the slot       |
 | `hasMore`         | Whether more content is available for the slot |
 | `hasPrevious`     | Whether more previous content is available     |
 | `hasNext`         | Whether more next content is available         |
 | `manualMode`      | Whether manual mode is active                  |
 | `autoMode`        | Whether automatic loading is active            |
+
+<a name="infinite-scroll-failed-requests"></a>
+
+#### Failed Requests
+
+A request for the previous or next page may fail due to a network error or an HTTP error response. Since the component only loads more content once the trigger element re-enters the viewport, the list may appear stuck when the trigger stays in view. You may use the `failed` slot property to display an error message with a retry button that calls `fetch`.
+
+```vue tab=Vue
+<template>
+  <InfiniteScroll data="users">
+    <div v-for="user in users.data" :key="user.id">{{ user.name }}</div>
+
+    <template #next="{ loading, failed, fetch }">
+      <p v-if="loading">Loading more users...</p>
+      <button v-else-if="failed" @click="fetch">
+        Couldn't load more users. Retry
+      </button>
+    </template>
+  </InfiniteScroll>
+</template>
+```
+
+```jsx tab=React
+<InfiniteScroll
+  data="users"
+  next={({ loading, failed, fetch }) => (
+    <>
+      {loading && <p>Loading more users...</p>}
+      {failed && (
+        <button onClick={fetch}>Couldn't load more users. Retry</button>
+      )}
+    </>
+  )}
+>
+  {users.data.map((user) => (
+    <div key={user.id}>{user.name}</div>
+  ))}
+</InfiniteScroll>
+```
+
+```svelte tab=Svelte
+<InfiniteScroll data="users">
+    {#each users.data as user (user.id)}
+        <div>{user.name}</div>
+    {/each}
+
+    {#snippet next({ loading, failed, fetch })}
+        {#if loading}
+            <p>Loading more users...</p>
+        {:else if failed}
+            <button onclick={fetch}>Couldn't load more users. Retry</button>
+        {/if}
+    {/snippet}
+</InfiniteScroll>
+```
+
+Automatic loading resumes once the retry succeeds. Canceled requests are not considered failures. The `failedPrevious` and `failedNext` properties are available in every slot, including the [default slot](#infinite-scroll-default-slot), so you may also use them with [custom trigger elements](#infinite-scroll-element-targeting).
 
 <a name="infinite-scroll-custom-element"></a>
 
@@ -15136,6 +15223,12 @@ You may set the environment variable in your `phpunit.xml` to enable this only d
 
 ### Configuring the SSR Request
 
+Inertia uses a dedicated `inertia-ssr` connection for rendering, health checks and shutdown. By default, it uses cURL. To use the [Swoole transport](/docs/{{version}}/http-client#swoole-transport) for a local HTTP/1.1 server, set `INERTIA_SSR_TRANSPORT=swoole` in your application's `.env` file.
+
+When rendering with Swoole, Inertia disables Guzzle's automatic `Expect: 100-continue` header so it can send pages of 1 MiB or larger. Inertia preserves any `expect` option or `Expect` header you supply. Use cURL if your server requires the handshake.
+
+The `ssr.max_idle_handles` option in `config/inertia.php` controls how many idle handles each worker keeps for SSR. Leave it `null` to use the transport's default or set it to `0` to disable reuse. You may also set `INERTIA_SSR_MAX_IDLE_HANDLES` in your `.env` file.
+
 Requests to the SSR server default to a 2-second connect timeout and a 5-second total timeout. You may set the `connect_timeout` and `timeout` options in your `config/inertia.php` file so a slow or unresponsive SSR server doesn't delay your responses, as Inertia falls back to client-side rendering when the request fails. Set either option to `null` to use the HTTP client's global timeout instead.
 
 You may also configure these timeouts using the `INERTIA_SSR_CONNECT_TIMEOUT` and `INERTIA_SSR_TIMEOUT` environment variables.
@@ -15149,18 +15242,19 @@ You may also configure these timeouts using the `INERTIA_SSR_CONNECT_TIMEOUT` an
 
 The `inertia.ssr.backoff` option determines how long a worker skips SSR after a connection failure or malformed response. It defaults to 5 seconds, preventing concurrent requests from repeatedly contacting an unavailable SSR server.
 
-For more control, you may use the `Inertia::configureSsrRequestUsing()` method, typically from a service provider. The callback receives the `PendingRequest` before it is sent, so you may add retries, headers, or any other option supported by Hypervel's [HTTP client](/docs/{{version}}/http-client).
+For more control, you may use the `Inertia::configureSsrRequestUsing()` method. The callback receives the `PendingRequest` before it is sent, allowing you to override the configured transport, set headers or retry a failed request.
 
 ```php
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Inertia\Inertia;
 
 Inertia::configureSsrRequestUsing(function (PendingRequest $request) {
-    $request->timeout(5)->retry(2, throw: false);
+    $request->transport(HttpTransport::Swoole)->retry(2, throw: false);
 });
 ```
 
-Both the timeouts and the callback apply to render, health-check and shutdown requests. Since SSR requests use Hypervel's HTTP client, `Http::fake()` and `Http::preventStrayRequests()` also apply to them in tests.
+The callback applies to the current coroutine. Register it before rendering, checking the server's health or sending a shutdown request in each context where you need it. The configured timeouts apply to all three operations. Since SSR requests use Hypervel's HTTP client, `Http::fake()` and `Http::preventStrayRequests()` also apply to them in tests.
 
 <a name="server-side-rendering-disabling-ssr"></a>
 
@@ -15390,17 +15484,17 @@ class PodcastsControllerTest extends TestCase
                 ->component('Podcasts/Show')
                 ->has('podcast', fn (Assert $page) => $page
                     ->where('id', 41)
-                    ->where('subject', 'The Laravel Podcast')
-                    ->where('description', 'The Laravel Podcast brings you Laravel and PHP development news and discussion.')
+                    ->where('subject', 'The Hypervel Podcast')
+                    ->where('description', 'The Hypervel Podcast brings you Hypervel and PHP development news and discussion.')
                     ->has('seasons', 4)
                     ->has('seasons.4.episodes', 21)
                     ->has('host', fn (Assert $page) => $page
                         ->where('id', 1)
-                        ->where('name', 'Matt Stauffer')
+                        ->where('name', 'John Doe')
                     )
                     ->has('subscribers', 7, fn (Assert $page) => $page
                         ->where('id', 2)
-                        ->where('name', 'Claudio Dekker')
+                        ->where('name', 'Jane Doe')
                         ->where('platform', 'Apple Podcasts')
                         ->etc()
                         ->missing('email')

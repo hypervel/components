@@ -7,6 +7,7 @@ namespace Hypervel\Permission\Traits;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -36,8 +37,8 @@ use UnitEnum;
 use function array_column;
 use function array_diff_key;
 use function array_filter;
-use function array_flip;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_values;
@@ -426,6 +427,10 @@ trait HasPermissions
                     ->all(),
             );
 
+            if ($assignments === [] && $this->getPermissionClass() === $registrar->getPermissionClass()) {
+                return new Collection;
+            }
+
             $permissions = $registrar->getPermissions(
                 [$permissionKey => array_column($assignments, $permissionKey)],
                 false,
@@ -462,7 +467,7 @@ trait HasPermissions
             }
 
             if ($pivotConstraints !== []) {
-                $pivotInstance->setPivotConstraints($pivotConstraints);
+                $pivotInstance->setPivotConstraints([$pivotConstraints]);
             }
 
             return Collection::make($assignments)
@@ -668,6 +673,7 @@ trait HasPermissions
      * Find a permission.
      *
      * @param int|Permission|string|UnitEnum $permission
+     * @return Model&Permission
      *
      * @throws PermissionDoesNotExist
      */
@@ -698,6 +704,7 @@ trait HasPermissions
             $this->permissionRegistrar()->resolvePartition(),
         );
 
+        /** @var Model&Permission $permission */
         return $permission;
     }
 
@@ -716,11 +723,11 @@ trait HasPermissions
 
         $permission = $this->filterPermission($permission, $guardName);
 
-        if ($this->hasDeniedPermission($permission, $guardName)) {
+        if ($this->hasDeniedPermission($permission)) {
             return false;
         }
 
-        if ($this->hasDeniedPermissionViaRoles($permission, $guardName)) {
+        if ($this->hasDeniedPermissionViaRoles($permission)) {
             return false;
         }
 
@@ -746,8 +753,9 @@ trait HasPermissions
 
         if ($permission instanceof Permission) {
             $this->ensurePermissionMatchesPartition($permission, $registrar->resolvePartition());
-            $guardName = $permission->guard_name ?? $guardName;
-            $permission = $permission->name;
+            /** @var Model&Permission $permission */
+            $guardName = Guard::getRoleOrPermissionGuard($permission);
+            $permission = $this->permissionName($permission);
         }
 
         if (! is_string($permission)) {
@@ -839,10 +847,10 @@ trait HasPermissions
      */
     public function hasDirectPermission(mixed $permission): bool
     {
-        $permission = $this->filterPermission($permission);
+        $key = $this->requireModelKey($this->filterPermission($permission));
 
         $directPermission = $this->getCachedDirectPermissions()
-            ->first(fn (Model $directPermission): bool => $directPermission->getKey() === $permission->getKey());
+            ->first(fn (Model $directPermission): bool => $this->requireModelKey($directPermission) === $key);
 
         return $directPermission !== null && ! $this->pivotIsDenied($directPermission);
     }
@@ -941,6 +949,18 @@ trait HasPermissions
     }
 
     /**
+     * Read a permission name for a name-based lookup.
+     */
+    private function permissionName(Model $permission): mixed
+    {
+        if ($permission->exists && ! array_key_exists('name', $permission->getAttributes())) {
+            throw new MissingAttributeException($permission, 'name');
+        }
+
+        return $permission->getAttribute('name');
+    }
+
+    /**
      * Grant the given permission(s) to the model.
      */
     public function givePermissionTo(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
@@ -966,7 +986,7 @@ trait HasPermissions
         $model = $this;
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
         $permissions = $this->collectPermissions($permissions, $context->partition);
 
         if ($permissions === []) {
@@ -1046,7 +1066,7 @@ trait HasPermissions
         $values = ['is_denied' => $isDenied];
 
         // Like updateExistingPivot(), keep a timestamped pivot's updated_at current.
-        if ($relation->hasPivotColumn($updatedAt = $relation->updatedAt())) {
+        if (($updatedAt = $relation->getPivotUpdatedAtColumn()) !== null) {
             $values[$updatedAt] = $this->freshTimestamp();
         }
 
@@ -1362,28 +1382,32 @@ trait HasPermissions
      */
     protected function attachQueuedPermissionAssignments(array $assignments): void
     {
+        $registrar = $this->permissionRegistrar();
+
         foreach ($assignments as $assignment) {
-            $relation = $this->permissionAssignmentRelation($assignment['context']);
+            $registrar->withPartitionWriteContext($assignment['context']->partition, function () use ($assignment): void {
+                $relation = $this->permissionAssignmentRelation($assignment['context']);
 
-            if ($assignment['pivotClass'] !== Pivot::class) {
-                $relation->using($assignment['pivotClass']);
-            }
+                if ($assignment['pivotClass'] !== Pivot::class) {
+                    $relation->using($assignment['pivotClass']);
+                }
 
-            foreach ([false, true] as $isDenied) {
-                $permissions = [];
+                foreach ([false, true] as $isDenied) {
+                    $permissions = [];
 
-                foreach ($assignment['permissions'] as $permission) {
-                    if ($permission['is_denied'] === $isDenied) {
-                        $permissions[] = $permission['id'];
+                    foreach ($assignment['permissions'] as $permission) {
+                        if ($permission['is_denied'] === $isDenied) {
+                            $permissions[] = $permission['id'];
+                        }
+                    }
+
+                    if ($permissions !== []) {
+                        $relation->attach($permissions, $this->permissionAssignmentPivot($isDenied, $assignment['context']), false);
                     }
                 }
 
-                if ($permissions !== []) {
-                    $relation->attach($permissions, $this->permissionAssignmentPivot($isDenied, $assignment['context']), false);
-                }
-            }
-
-            $relation->touchIfTouching();
+                $relation->touchIfTouching();
+            });
         }
     }
 
@@ -1460,7 +1484,7 @@ trait HasPermissions
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
 
         $allowedIds = $this->collectPermissions($allowed, $context->partition);
         $deniedIds = $this->collectPermissions($denied, $context->partition);
@@ -1521,7 +1545,7 @@ trait HasPermissions
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureTeamIsSelectedForMutation($context);
+        $registrar->ensureMutationAllowed($context, $this->permissionAssignmentTable());
         $storedPermission = $this->getStoredPermission($permission, $context->partition);
         $permissions = $this->collectPermissions($storedPermission, $context->partition);
 
@@ -1596,15 +1620,24 @@ trait HasPermissions
             return false;
         }
 
-        $roles = $this->getCachedRoles();
-
-        if ($roles->isEmpty()) {
-            return false;
-        }
-
         $registrar = $this->permissionRegistrar();
 
-        if (! $registrar->hasDeniedRolePermissions()) {
+        // Loaded and unsaved models can have an empty role list without needing the catalog.
+        $catalogFirst = $this->exists && ! $this->relationLoaded('roles');
+        if ($catalogFirst) {
+            if ($registrar::partitioningEnabled()) {
+                // Skipping the role query must still reject a model from a different partition.
+                $this->assignmentContext($registrar);
+            }
+
+            if (! $registrar->hasDeniedRolePermissions()) {
+                return false;
+            }
+        }
+
+        $roles = $this->getCachedRoles();
+
+        if ($roles->isEmpty() || (! $catalogFirst && ! $registrar->hasDeniedRolePermissions())) {
             return false;
         }
 
@@ -1615,13 +1648,28 @@ trait HasPermissions
             return false;
         }
 
-        $roleIds = array_flip($roles->map(fn (Model $role): string => (string) $role->getKey())->all());
+        $roleIds = $this->roleKeySet($roles);
 
         return $this->relationCollection($storedPermission, 'roles')
             ->contains(
                 fn (Model $role): bool => isset($roleIds[(string) $role->getKey()])
                     && $this->pivotIsDenied($role)
             );
+    }
+
+    /**
+     * Index the model's assigned role keys for matching against permission roles.
+     *
+     * @return array<int|string, true>
+     */
+    private function roleKeySet(Collection $roles): array
+    {
+        $keys = [];
+        foreach ($roles as $role) {
+            $keys[(string) $this->requireModelKey($role)] = true;
+        }
+
+        return $keys;
     }
 
     /**
@@ -1658,36 +1706,37 @@ trait HasPermissions
             return collect();
         }
 
-        $roleIds = array_flip($roles->map(fn (Model $role): string => (string) $role->getKey())->all());
+        $roleIds = $this->roleKeySet($roles);
         $registrar = $this->permissionRegistrar();
 
-        return $registrar
-            ->getPermissions([], false, $this->getPermissionClass())
-            ->flatMap(
-                fn (Model $permission): Collection => $this->relationCollection($permission, 'roles')
-                    ->filter(fn (Model $role): bool => isset($roleIds[(string) $role->getKey()]))
-                    ->map(fn (Model $role): Model => $this->permissionWithRolePivot(
-                        $permission,
-                        $role,
-                        $registrar,
-                    ))
-            );
+        $permissions = [];
+
+        foreach ($registrar->getPermissionsForRoles(array_keys($roleIds), $this->getPermissionClass()) as $permission) {
+            foreach ($this->relationCollection($permission, 'roles') as $role) {
+                if (isset($roleIds[(string) $role->getKey()])) {
+                    $permissions[] = $this->permissionWithRolePivot($permission, $role, $registrar);
+                }
+            }
+        }
+
+        return new Collection($permissions);
     }
 
     /**
-     * Resolve a permission for matching without throwing.
+     * Resolve a permission for matching, returning null when it was not found.
      */
     protected function permissionForMatch(int|Permission|string|UnitEnum $permission, string $guardName): ?Model
     {
         $permissionKey = Guard::getModelKeyName($this->getPermissionClass());
 
         if ($permission instanceof Permission) {
-            if ($permission->guard_name !== $guardName) {
+            /** @var Model&Permission $permission */
+            if (Guard::getRoleOrPermissionGuard($permission) !== $guardName) {
                 return null;
             }
 
             return $this->permissionRegistrar()
-                ->getPermissions([$permissionKey => $permission->getKey(), 'guard_name' => $guardName], true, $this->getPermissionClass())
+                ->getPermissions([$permissionKey => $this->requireModelKey($permission), 'guard_name' => $guardName], true, $this->getPermissionClass())
                 ->first();
         }
 
@@ -1724,7 +1773,7 @@ trait HasPermissions
      */
     protected function permissionComparisonKey(Model $permission): string
     {
-        return $permission->getAttribute('guard_name') . ':' . $permission->getKey();
+        return Guard::getRoleOrPermissionGuard($permission) . ':' . $this->requireModelKey($permission);
     }
 
     /**
@@ -1795,21 +1844,22 @@ trait HasPermissions
         int|Permission|string|UnitEnum $permission,
         ?string $guardName = null,
     ): bool {
-        if ($guardName !== null && $storedPermission->getAttribute('guard_name') !== $guardName) {
+        if ($guardName !== null && Guard::getRoleOrPermissionGuard($storedPermission) !== $guardName) {
             return false;
         }
 
         if ($permission instanceof Permission) {
-            return $storedPermission->getKey() === $permission->getKey();
+            /** @var Model&Permission $permission */
+            return $this->requireModelKey($storedPermission) === $this->requireModelKey($permission);
         }
 
         $permission = enum_value($permission);
 
         if (is_int($permission) || PermissionRegistrar::isUid($permission)) {
-            return (string) $storedPermission->getKey() === (string) $permission;
+            return (string) $this->requireModelKey($storedPermission) === (string) $permission;
         }
 
-        return $storedPermission->getAttribute('name') === $permission;
+        return $this->permissionName($storedPermission) === $permission;
     }
 
     /**
@@ -1822,21 +1872,13 @@ trait HasPermissions
                 $permission,
                 $this->permissionRegistrar()->resolvePartition(),
             );
+            /** @var Model&Permission $permission */
+            $permissionGuard = Guard::getRoleOrPermissionGuard($permission);
+
+            return $guardName ?? $permissionGuard;
         }
 
-        if ($guardName !== null) {
-            return $guardName;
-        }
-
-        if ($permission instanceof Permission) {
-            $permissionGuard = $permission->guard_name ?? null;
-
-            if (is_string($permissionGuard) && $permissionGuard !== '') {
-                return $permissionGuard;
-            }
-        }
-
-        return $this->getDefaultGuardName();
+        return $guardName ?? $this->getDefaultGuardName();
     }
 
     /**
@@ -1875,19 +1917,57 @@ trait HasPermissions
         }
 
         if (is_array($permissions)) {
-            $permissions = array_map(function ($permission) use ($partition) {
+            $ids = [];
+            $names = [];
+
+            foreach ($permissions as $permission) {
                 if ($permission instanceof Permission) {
                     $this->ensurePermissionMatchesPartition($permission, $partition);
+                    /** @var Model&Permission $permission */
+                    $ids[] = $this->requireModelKey($permission);
 
-                    return $permission->name;
+                    continue;
                 }
 
-                return enum_value($permission);
-            }, $permissions);
+                $permission = enum_value($permission);
 
-            return $this->getPermissionClass()::whereIn('name', $permissions)
-                ->whereIn('guard_name', $this->getGuardNames())
-                ->get();
+                if (is_int($permission) || PermissionRegistrar::isUid($permission)) {
+                    $ids[] = $permission;
+                } else {
+                    $names[] = $permission;
+                }
+            }
+
+            if ($ids === [] && $names === []) {
+                return new EloquentCollection;
+            }
+
+            $permissionClass = $this->getPermissionClass();
+            $query = $permissionClass::query();
+
+            if ($ids !== [] && $names !== []) {
+                $keyName = Guard::getModelKeyName($permissionClass);
+                $defaultGuardName = $this->getDefaultGuardName();
+                $guardNames = $this->getGuardNames();
+
+                $query->where(
+                    static fn (Builder $subQuery) => $subQuery
+                        ->where(static fn (Builder $nameQuery) => $nameQuery
+                            ->whereIn('name', $names)
+                            ->where('guard_name', $defaultGuardName))
+                        ->orWhere(static fn (Builder $idQuery) => $idQuery
+                            ->whereIn($keyName, $ids)
+                            ->whereIn('guard_name', $guardNames))
+                );
+            } elseif ($ids !== []) {
+                $query->whereIn(Guard::getModelKeyName($permissionClass), $ids)
+                    ->whereIn('guard_name', $this->getGuardNames());
+            } else {
+                $query->whereIn('name', $names)
+                    ->where('guard_name', $this->getDefaultGuardName());
+            }
+
+            return $query->get();
         }
 
         if ($permissions instanceof Permission) {
@@ -1895,6 +1975,16 @@ trait HasPermissions
         }
 
         return $permissions;
+    }
+
+    /**
+     * Get the assignment table targeted by permission mutations on this model.
+     */
+    private function permissionAssignmentTable(): string
+    {
+        return $this instanceof Role
+            ? Config::roleHasPermissionsTable()
+            : Config::modelHasPermissionsTable();
     }
 
     /**
@@ -1945,8 +2035,12 @@ trait HasPermissions
      */
     protected function ensureModelSharesGuard(Permission|Role $roleOrPermission): void
     {
-        if (! $this->getGuardNames()->contains($roleOrPermission->guard_name)) {
-            throw GuardDoesNotMatch::create($roleOrPermission->guard_name, $this->getGuardNames());
+        /** @var Model&(Permission|Role) $roleOrPermission */
+        $guard = Guard::getRoleOrPermissionGuard($roleOrPermission);
+        $guards = $this->getGuardNames();
+
+        if (! $guards->containsStrict($guard)) {
+            throw GuardDoesNotMatch::create($guard, $guards);
         }
     }
 

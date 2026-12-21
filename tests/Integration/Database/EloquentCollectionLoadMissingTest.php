@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database\EloquentCollectionLoadMissingTest;
 
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Schema\Blueprint;
@@ -98,6 +99,27 @@ class EloquentCollectionLoadMissingTest extends DatabaseTestCase
         $this->assertTrue($posts[0]->comments[0]->relationLoaded('parent'));
         $this->assertTrue($posts[0]->comments[1]->parent->relationLoaded('revisions'));
         $this->assertArrayNotHasKey('id', $posts[0]->comments[1]->parent->revisions[0]->getAttributes());
+    }
+
+    public function testPositionalConstraintsDoNotTargetAnIntegerRelationshipKey(): void
+    {
+        Post::resolveRelationUsing('1', static fn (Post $post) => $post->comments());
+        $exclude = static fn (HasMany $comments) => $comments->whereKey(-1);
+
+        foreach (['load', 'loadMissing', 'fresh'] as $method) {
+            $post = Post::findOrFail(1)->{$method}('comments', $exclude);
+            $this->assertEmpty($post->getRelation('comments'));
+            $this->assertFalse($post->relationLoaded('1'));
+
+            $posts = Post::query()->whereKey(1)->get()->{$method}('comments', $exclude);
+            $this->assertEmpty($posts->first()->getRelation('comments'));
+            $this->assertFalse($posts->first()->relationLoaded('1'));
+        }
+
+        $this->assertEmpty(Post::with('comments', $exclude)->findOrFail(1)->getRelation('comments'));
+        $post = Post::with(['comments', 1 => $exclude])->findOrFail(1);
+        $this->assertCount(3, $post->getRelation('comments'));
+        $this->assertEmpty($post->getRelation('1'));
     }
 
     public function testLoadMissingWithClosure(): void

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit;
 
 use Exception;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Data\Pipe;
 use Hypervel\Saloon\Enums\PipeOrder;
 use Hypervel\Saloon\Exceptions\DuplicatePipeNameException;
@@ -16,25 +15,16 @@ use Hypervel\Saloon\Http\MiddlewarePipeline;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Pipeline;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\ErrorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use WeakReference;
 
 use function array_map;
 
 class MiddlewarePipelineTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testRequestMiddlewareCanAddAPipe(): void
     {
         $pipeline = new MiddlewarePipeline;

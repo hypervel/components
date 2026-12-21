@@ -222,6 +222,9 @@ public function withDelay(object $notifiable): array
 }
 ```
 
+> [!WARNING]
+> The Amazon SQS queue service has a maximum delay time of 15 minutes.
+
 <a name="customizing-the-notification-queue-connection"></a>
 #### Customizing the Notification Queue Connection
 
@@ -484,7 +487,7 @@ Sometimes you may need to send a notification to someone who is not stored as a 
 use Hypervel\Broadcasting\Channel;
 use Hypervel\Support\Facades\Notification;
 
-Notification::route('mail', 'taylor@example.com')
+Notification::route('mail', 'john@example.com')
     ->route('slack', '#slack-channel')
     ->route('broadcast', [new Channel('channel-name')])
     ->notify(new InvoicePaid($invoice));
@@ -1036,7 +1039,7 @@ php artisan migrate
 ```
 
 > [!NOTE]
-> If your notifiable models are using [UUID or ULID primary keys](/docs/{{version}}/eloquent#uuid-and-ulid-keys), you should replace the `morphs` method with [uuidMorphs](/docs/{{version}}/migrations#column-method-uuidMorphs) or [ulidMorphs](/docs/{{version}}/migrations#column-method-ulidMorphs) in the notification table migration.
+> If your notifiable models are using [UUID or ULID primary keys](/docs/{{version}}/eloquent#uuid-and-ulid-keys), call `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` during boot before migrating, or update the morph columns in the generated migration. When [Tenancy](/docs/{{version}}/tenancy#database-notifications) is enabled, `make:notifications-table` and `Notifiable` automatically create and scope tenant-owned database notifications unless `notifications` is declared global.
 
 <a name="formatting-database-notifications"></a>
 ### Formatting Database Notifications
@@ -1595,6 +1598,21 @@ return (new SlackMessage)
     ->text('One of your invoices has been paid!')
     ->headerBlock('Invoice Paid')
     ->dd();
+```
+
+<a name="testing-slack-messages"></a>
+#### Testing Slack Messages
+
+`SlackMessage` provides assertion helpers to verify a message's channel, fallback text, and block text in tests:
+
+```php
+$message = (new InvoicePaid($invoice))->toSlack($user);
+
+$message
+    ->assertTo('#billing')
+    ->assertHasText('One of your invoices has been paid!')
+    ->assertSeeInBlocks('Invoice Paid')
+    ->assertDontSeeInBlocks('Refund');
 ```
 
 <a name="routing-slack-notifications"></a>

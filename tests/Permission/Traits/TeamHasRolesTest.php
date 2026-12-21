@@ -163,17 +163,17 @@ class TeamHasRolesTest extends HasRolesTest
     {
         app(Role::class)->create(['name' => 'shared-role', 'team_test_id' => null]);
         DB::table(Config::rolesTable())->insert([
-            'name' => 'shared-role',
-            'guard_name' => 'web',
-            'team_test_id' => 1,
+            ['name' => 'shared-role', 'guard_name' => 'web', 'team_test_id' => 1],
+            ['name' => 'shared-role', 'guard_name' => 'web', 'team_test_id' => 2],
         ]);
 
-        setPermissionsTeamId(1);
+        foreach ([1, 2] as $team) {
+            setPermissionsTeamId($team);
+            $matches = app(PermissionRegistrar::class)->getRoles(['name' => 'shared-role', 'guard_name' => 'web']);
 
-        $matches = app(PermissionRegistrar::class)->getRoles(['name' => 'shared-role', 'guard_name' => 'web']);
-
-        $this->assertCount(2, $matches);
-        $this->assertTrue($matches->first()->is(app(Role::class)::findByName('shared-role')));
+            $this->assertSame([null, $team], $matches->pluck('team_test_id')->all());
+            $this->assertTrue($matches->first()->is(app(Role::class)::findByName('shared-role')));
+        }
     }
 
     public function testFallbackRoleLookupFiltersTeamsBeforeSelectingOneResult(): void

@@ -25,10 +25,8 @@ use OpenTelemetry\SemConv\Attributes\ServerAttributes;
 use OpenTelemetry\SemConv\Metrics\DbMetrics;
 use Throwable;
 
-use function array_filter;
 use function is_int;
 use function is_string;
-use function mb_substr;
 use function preg_match;
 use function round;
 use function str_contains;
@@ -120,7 +118,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
      */
     protected function queryExecuted(QueryExecuted $event): void
     {
-        if ($event->time === null) {
+        if ($event->time === null || $event->pretending) {
             return;
         }
 
@@ -220,18 +218,37 @@ class DatabaseInstrumentation extends AbstractInstrumentation
         ?string $operation,
         ?string $errorType,
     ): array {
+        $database = $connection->getDatabaseName();
         $address = $this->serverAddress($connection, $connectionRole);
         $port = $address === null ? null : $connection->getConfig('port');
 
-        return array_filter([
-            DbAttributes::DB_SYSTEM_NAME => $this->systemName($connection->getDriverName()),
-            DbAttributes::DB_NAMESPACE => $connection->getDatabaseName() ?: null,
-            DbAttributes::DB_OPERATION_NAME => $operation,
-            ServerAttributes::SERVER_ADDRESS => $address,
-            ServerAttributes::SERVER_PORT => is_int($port) && $port > 0 ? $port : null,
-            self::CONNECTION_ROLE_ATTRIBUTE => $connectionRole,
-            ErrorAttributes::ERROR_TYPE => $errorType,
-        ], static fn (mixed $value): bool => $value !== null);
+        $attributes = [DbAttributes::DB_SYSTEM_NAME => $this->systemName($connection->getDriverName())];
+
+        if ($database !== '') {
+            $attributes[DbAttributes::DB_NAMESPACE] = $database;
+        }
+
+        if ($operation !== null) {
+            $attributes[DbAttributes::DB_OPERATION_NAME] = $operation;
+        }
+
+        if ($address !== null) {
+            $attributes[ServerAttributes::SERVER_ADDRESS] = $address;
+        }
+
+        if (is_int($port) && $port > 0) {
+            $attributes[ServerAttributes::SERVER_PORT] = $port;
+        }
+
+        if ($connectionRole !== null) {
+            $attributes[self::CONNECTION_ROLE_ATTRIBUTE] = $connectionRole;
+        }
+
+        if ($errorType !== null) {
+            $attributes[ErrorAttributes::ERROR_TYPE] = $errorType;
+        }
+
+        return $attributes;
     }
 
     /**
@@ -259,9 +276,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
      */
     protected function queryText(string $query): string
     {
-        return $this->queryTextMaxLength === null
-            ? $query
-            : mb_substr($query, 0, $this->queryTextMaxLength, 'UTF-8');
+        return self::limitText($query, $this->queryTextMaxLength);
     }
 
     /**
@@ -283,19 +298,19 @@ class DatabaseInstrumentation extends AbstractInstrumentation
      */
     protected function serverAddress(Connection $connection, ?string $connectionRole): ?string
     {
-        if ($connectionRole === 'read'
-            && $connection->getConfig(Connection::READ_WRITE_TYPE_CONFIG_KEY) !== 'read'
-        ) {
+        $config = $connection->getConfig();
+
+        if ($connectionRole === 'read' && ($config[Connection::READ_WRITE_TYPE_CONFIG_KEY] ?? null) !== 'read') {
             return null;
         }
 
-        $socket = $connection->getConfig('unix_socket');
+        $socket = $config['unix_socket'] ?? null;
 
         if (is_string($socket) && $socket !== '') {
             return $socket;
         }
 
-        $host = $connection->getConfig('host');
+        $host = $config['host'] ?? null;
 
         return is_string($host) && $host !== '' ? $host : null;
     }

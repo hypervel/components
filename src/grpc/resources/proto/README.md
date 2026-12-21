@@ -13,7 +13,7 @@ workflow from the components repository root:
 composer generate:grpc-health
 ```
 
-The Composer command runs the pinned `protoc`, adds Hypervel's native PHP 8.4
+The Composer command runs the pinned `protoc`, adds Hypervel's native PHP 8.5
 constant types, runs the repository fixer, and then replaces the generated
 health classes. The canonical checked-in form is the result of that complete
 workflow. The generated `DO NOT EDIT` marker prohibits hand edits. Native

@@ -23,11 +23,6 @@ class DatabaseEloquentMySqlIntegrationTest extends MySqlTestCase
         }
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('database_eloquent_mysql_integration_users');
-    }
-
     public function testCreateOrFirst(): void
     {
         $user1 = DatabaseEloquentMySqlIntegrationUser::createOrFirst(['email' => 'taylorotwell@gmail.com']);

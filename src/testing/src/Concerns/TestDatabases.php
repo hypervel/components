@@ -5,33 +5,22 @@ declare(strict_types=1);
 namespace Hypervel\Testing\Concerns;
 
 use Hypervel\Contracts\Config\Repository as ConfigContract;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing;
+use Hypervel\Foundation\Testing\ParallelDatabaseConfiguration;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Schema;
 use InvalidArgumentException;
+use RuntimeException;
 
-use function array_key_exists;
-use function get_class;
-use function is_array;
 use function str_ends_with;
 
 trait TestDatabases
 {
-    /**
-     * Indicates if the test database schema is up to date.
-     *
-     * Intentionally process-lifetime during a parallel test worker run. The
-     * worker should migrate its test database once, not before every test that
-     * uses DatabaseTransactions.
-     */
-    protected static bool $schemaIsUpToDate = false;
-
     /**
      * Boot a test database.
      */
@@ -48,7 +37,7 @@ trait TestDatabases
         });
 
         ParallelTesting::setUpTestCase(function ($testCase) {
-            $uses = class_uses_recursive(get_class($testCase));
+            $uses = class_uses_recursive($testCase::class);
 
             $databaseTraits = [
                 Testing\DatabaseMigrations::class,
@@ -64,6 +53,7 @@ trait TestDatabases
                     $this->switchToDatabase($testDatabase);
 
                     if ($created) {
+                        Testing\RefreshDatabaseState::$migratedParallelDatabase = null;
                         ParallelTesting::callSetUpTestDatabaseBeforeMigratingCallbacks($testDatabase);
                     }
 
@@ -119,11 +109,19 @@ trait TestDatabases
      */
     protected function ensureSchemaIsUpToDate(): void
     {
-        if (! static::$schemaIsUpToDate) {
-            Artisan::call('migrate');
+        $config = config();
+        $connection = $config->string('database.default');
+        $target = [$connection, $config->string("database.connections.{$connection}.database")];
 
-            static::$schemaIsUpToDate = true;
+        if (Testing\RefreshDatabaseState::$migratedParallelDatabase === $target) {
+            return;
         }
+
+        if (Artisan::call('migrate') !== 0) {
+            throw new RuntimeException('Unable to migrate the parallel test database.');
+        }
+
+        Testing\RefreshDatabaseState::$migratedParallelDatabase = $target;
     }
 
     /**
@@ -153,10 +151,7 @@ trait TestDatabases
         /** @var ConfigContract $config */
         $config = config();
         $default = $config->string('database.default');
-        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
-            $config->array("database.connections.{$default}")
-        );
-        $this->validateManagedDatabaseTopology($configuration);
+        ParallelDatabaseConfiguration::normalize($config->array("database.connections.{$default}"));
 
         /** @var string $database */
         $database = DB::getConfig('database');
@@ -188,10 +183,7 @@ trait TestDatabases
         $config = config();
         $default = $config->string('database.default');
         $configurationPath = "database.connections.{$default}";
-        $configuration = (new ConfigurationUrlParser)->parseConfiguration(
-            $config->array($configurationPath)
-        );
-        $this->validateManagedDatabaseTopology($configuration);
+        $configuration = ParallelDatabaseConfiguration::normalize($config->array($configurationPath));
         $configuration['database'] = $database;
 
         $config->set($configurationPath, $configuration);
@@ -208,42 +200,5 @@ trait TestDatabases
         return str_ends_with($database, $suffix)
             ? $database
             : "{$database}{$suffix}";
-    }
-
-    /**
-     * Validate a managed database topology.
-     *
-     * @param array<string, mixed> $configuration
-     */
-    private function validateManagedDatabaseTopology(array $configuration): void
-    {
-        foreach (['read', 'write'] as $role) {
-            $endpoints = $configuration[$role] ?? null;
-
-            if (! is_array($endpoints)) {
-                continue;
-            }
-
-            $hasEndpointIdentity = array_key_exists('database', $endpoints)
-                || array_key_exists('url', $endpoints);
-
-            if (isset($endpoints[0])) {
-                foreach ($endpoints as $endpoint) {
-                    if (is_array($endpoint)
-                        && (array_key_exists('database', $endpoint) || array_key_exists('url', $endpoint))) {
-                        $hasEndpointIdentity = true;
-
-                        break;
-                    }
-                }
-            }
-
-            if ($hasEndpointIdentity) {
-                throw new InvalidArgumentException(
-                    'Read/write connections with endpoint-specific databases or URLs cannot be automatically managed during parallel testing. '
-                    . 'Configure a single database identity or run with --without-databases.'
-                );
-            }
-        }
     }
 }

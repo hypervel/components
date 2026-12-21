@@ -25,13 +25,17 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use WeakReference;
 
+use function array_column;
 use function ini_get;
 use function ini_set;
 use function max;
 use function memory_get_usage;
+use function usleep;
 
 class OutboxWorkerTest extends TestCase
 {
@@ -54,7 +58,7 @@ class OutboxWorkerTest extends TestCase
         $finished = 0;
         $this->relay->expects('claim')->with('primary', 2)->returns([$this->message(1), $this->message(2)]);
         $this->relay->expects('claim')->with('secondary', 1)->returns([$this->message(3)]);
-        $this->relay->expects('deliver')->times(2)->resolves(function (string $database) use ($releaseFirst, &$running, &$peak, &$finished): bool {
+        $this->relay->expects('deliver')->times(2)->resolves(function (string $database, array $messages) use ($releaseFirst, &$running, &$peak, &$finished): bool {
             $peak = max($peak, ++$running);
 
             try {
@@ -64,6 +68,7 @@ class OutboxWorkerTest extends TestCase
                     $releaseFirst->push(true);
                 }
 
+                $this->assertSame($database === 'primary' ? [1, 2] : [3], array_column($messages, 'id'));
                 ++$finished;
 
                 return true;
@@ -125,6 +130,58 @@ class OutboxWorkerTest extends TestCase
         $this->assertSame(0, $worker->run('second', new OutboxWorkerOptions(memory: 1024, once: true)));
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testBatchIsReleasedDuringPauseOrFailureBackoff(bool $delivered): void
+    {
+        Sleep::fake();
+
+        // A double would retain the messages in its call history.
+        $relay = new class extends OutboxRelay {
+            public WeakReference $message;
+
+            public ?Closure $pause = null;
+
+            public function __construct()
+            {
+            }
+
+            public function claim(string $database, int $limit): array
+            {
+                $message = new OutboxMessage(1, 'job', 'lease', 1, 'redis', 'default', '{}', [], null, 1, 1);
+                $this->message = WeakReference::create($message);
+
+                return [$message];
+            }
+
+            public function deliver(string $database, array $messages): bool
+            {
+                if ($this->pause === null) {
+                    usleep(1000);
+
+                    return false;
+                }
+
+                ($this->pause)();
+
+                return true;
+            }
+        };
+
+        $worker = $this->worker(relay: $relay);
+        if ($delivered) {
+            $relay->pause = fn () => ($this->signalHandler)(SIGUSR2);
+        }
+
+        Sleep::whenFakingSleep(function () use ($relay): void {
+            ($this->signalHandler)(SIGTERM);
+            $this->assertNull($relay->message->get());
+        });
+
+        $this->assertSame(0, $worker->run(null, new OutboxWorkerOptions(maxJobs: $delivered ? 2 : 1, memory: 1024)));
+        Sleep::assertSleptTimes(1);
+    }
+
     public function testFailureSleepKeepsThePublicationSlotOccupied(): void
     {
         Sleep::fake();
@@ -179,7 +236,7 @@ class OutboxWorkerTest extends TestCase
         CoroutineContext::set('request-only', true);
         $borrowed = false;
         $reads = 0;
-        $this->cache->allows('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->resolves(function () use (&$borrowed, &$reads): int {
+        $this->cache->allows('get')->with('hypervel:queue:restart')->resolves(function () use (&$borrowed, &$reads): int {
             $this->assertFalse(CoroutineContext::has('request-only'));
             $borrowed = true;
             Coroutine::defer(static function () use (&$borrowed): void { $borrowed = false; });
@@ -195,7 +252,7 @@ class OutboxWorkerTest extends TestCase
 
         $this->assertSame(0, $worker->run(null, new OutboxWorkerOptions(memory: 1024)));
         $this->assertFalse($borrowed);
-        $this->cache->received('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->times(3);
+        $this->cache->received('get')->with('hypervel:queue:restart')->times(3);
     }
 
     public function testRestartSignalIsNotReadWithoutInterruptionPolling(): void
@@ -284,14 +341,14 @@ class OutboxWorkerTest extends TestCase
     /**
      * Construct an isolated worker with observable dependencies and signal ownership.
      */
-    protected function worker(array $databases = ['primary']): OutboxWorker
+    protected function worker(array $databases = ['primary'], ?OutboxRelay $relay = null): OutboxWorker
     {
         $repository = Double::for(DatabaseOutboxRepository::class)->strict();
         $repository->allows('getDatabases')->returns($databases);
         $this->relay = Double::for(OutboxRelay::class)->strict();
         $this->exceptions = Double::for(ExceptionHandler::class)->strict();
         $this->cache = Double::for(Cache::class)->strict();
-        $this->cache->allows('get')->with(Worker::RESTART_SIGNAL_CACHE_KEY)->returns(null);
+        $this->cache->allows('get')->with('hypervel:queue:restart')->returns(null);
         $cacheFactory = Double::for(CacheFactory::class)->strict();
         $cacheFactory->allows('store')->returns($this->cache);
         $signals = Double::for(SignalRegistry::class)->strict();
@@ -301,7 +358,7 @@ class OutboxWorkerTest extends TestCase
         });
         $signals->expects('unregister')->with(Argument::satisfies(fn (object $owner): bool => $owner === $this->signalHandler));
 
-        return new OutboxWorker($repository, $this->relay, $cacheFactory, $this->exceptions, $signals);
+        return new OutboxWorker($repository, $relay ?? $this->relay, $cacheFactory, $this->exceptions, $signals);
     }
 
     /**

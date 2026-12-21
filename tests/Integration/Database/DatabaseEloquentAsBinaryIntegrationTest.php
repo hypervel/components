@@ -41,7 +41,10 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function afterRefreshingDatabase(): void
+    /**
+     * Create the tables before the transaction to avoid implicit commits on MySQL.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('binary_identifiers', function (Blueprint $table): void {
             $table->increments('id');
@@ -120,7 +123,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         $this->assertSame($nilUuid, $hydratedNil->uuid);
         $this->assertSame($nilUlid, $hydratedNil->ulid);
 
-        if (in_array($model->getConnection()->getDriverName(), ['pgsql', 'sqlite'], true)) {
+        if (in_array($model->getConnection()->getDriverName(), ['mariadb', 'pgsql', 'sqlite'], true)) {
             $saveOrIgnoreUuid = '550e8400-e29b-41d4-a716-446655440000';
             $saveOrIgnoreUlid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
             $saveOrIgnoreUuidBytes = Uuid::fromString($saveOrIgnoreUuid)->toBinary();
@@ -407,6 +410,7 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
     {
         foreach ([1, 2, 3] as $id) {
             AsBinaryIdentifierModel::create([
+                'id' => $id,
                 'uuid' => '00000000-0000-0000-0000-00000000000' . $id,
                 'ulid' => $id < 3 ? '00000000000000000000000001' : '00000000000000000000000002',
             ]);

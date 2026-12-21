@@ -8,9 +8,9 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Scout;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
-class FlushCommandTest extends ScoutTestCase
+class FlushCommandTest extends TestCase
 {
     public function testFlushCommandExplicitlyForcesTheModelFlush(): void
     {

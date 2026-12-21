@@ -17,7 +17,6 @@ use Override;
 use ReflectionMethod;
 use Stringable;
 
-use function array_all;
 use function array_diff;
 use function array_intersect;
 use function array_keys;
@@ -30,7 +29,6 @@ use function count;
 use function explode;
 use function func_get_args;
 use function func_num_args;
-use function get_class;
 use function is_array;
 use function is_callable;
 use function is_null;
@@ -133,7 +131,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
         $ids = is_array($key) ? array_diff($key, $result->modelKeys()) : $key;
 
-        $exception->setModel(get_class($model), $ids);
+        $exception->setModel($model::class, $ids);
 
         throw $exception;
     }
@@ -150,11 +148,7 @@ class Collection extends BaseCollection implements QueueableCollection
     public function load(array|string $relations): static
     {
         if ($this->isNotEmpty()) {
-            if (is_string($relations)) {
-                $relations = func_get_args();
-            }
-
-            $query = $this->first()->newQueryWithoutRelationships()->with($relations);
+            $query = $this->first()->newQueryWithoutRelationships()->with(Builder::eagerLoadArguments(func_get_args()));
 
             $this->items = $query->eagerLoadRelations($this->items);
         }
@@ -239,7 +233,7 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function loadCount(array|string $relations): static
     {
-        return $this->loadAggregate($relations, '*', 'count');
+        return $this->loadAggregate(Builder::eagerLoadArguments(func_get_args()), '*', 'count');
     }
 
     /**
@@ -324,13 +318,14 @@ class Collection extends BaseCollection implements QueueableCollection
     public function loadMissing(array|string $relations): static
     {
         if (is_string($relations)) {
-            $relations = func_get_args();
+            $relations = Builder::eagerLoadArguments(func_get_args());
         }
 
         if ($this->isNotEmpty() && $relations !== []) {
             $query = $this->first()->newQueryWithoutRelationships()->with($relations);
 
             foreach ($query->getEagerLoads() as $key => $value) {
+                $key = (string) $key;
                 $segments = explode('.', explode(':', $key)[0]);
 
                 if (str_contains($key, ':')) {
@@ -387,13 +382,13 @@ class Collection extends BaseCollection implements QueueableCollection
      * Load a relationship path if it is not already eager loaded.
      *
      * @param Collection<int, TModel> $models
-     * @param array<int, array<string, callable|string>> $path
+     * @param array<int, array<array-key, callable|string>> $path
      */
     protected function loadMissingRelation(self $models, array $path): void
     {
         $relation = array_shift($path);
 
-        $name = explode(':', key($relation))[0];
+        $name = explode(':', (string) key($relation))[0];
 
         if (is_string(reset($relation))) {
             $relation = reset($relation);
@@ -432,7 +427,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         $this->pluck($relation)
             ->filter()
-            ->groupBy(fn ($model) => get_class($model))
+            ->groupBy(fn ($model): string => $model::class)
             ->each(fn ($models, $className) => static::make($models)->load(
                 $relations[$className] ?? $relations[$models->first()->getMorphClass()] ?? []
             ));
@@ -453,7 +448,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         $this->pluck($relation)
             ->filter()
-            ->groupBy(fn ($model) => get_class($model))
+            ->groupBy(fn ($model): string => $model::class)
             ->each(fn ($models, $className) => static::make($models)->loadCount(
                 $relations[$className] ?? $relations[$models->first()->getMorphClass()] ?? []
             ));
@@ -611,7 +606,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $model = $this->first();
 
         $freshModels = $model->newQueryWithoutScopes()
-            ->with(is_string($with) ? func_get_args() : $with)
+            ->with(Builder::eagerLoadArguments(func_get_args()))
             ->whereIn($model->getKeyName(), array_values($modelKeys))
             ->get()
             ->getDictionary();
@@ -878,11 +873,9 @@ class Collection extends BaseCollection implements QueueableCollection
     protected function serializeModels(SerializationPass $pass): ?array
     {
         // A collection converted while related models are converted ahead of their parents keeps Laravel's path,
-        // and so does a collection class that customizes a method that path runs the models through.
-        if ($pass->convertsRelatedModels || ! (static::$defaultSerialization[static::class] ??= array_all(
-            ['__construct', 'all', 'contains', 'getArrayableItems', 'map', 'newInstance', 'toBase', 'useAsCallable'],
-            static fn (string $method): bool => ! is_subclass_of((new ReflectionMethod(static::class, $method))->class, self::class),
-        ))) {
+        // and so does a collection class with its own all(), which that path reads the models through.
+        if ($pass->convertsRelatedModels
+            || ! (static::$defaultSerialization[static::class] ??= ! is_subclass_of((new ReflectionMethod(static::class, 'all'))->class, self::class))) {
             return null;
         }
 
@@ -897,7 +890,7 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function getDictionary(?iterable $items = null): array
     {
-        $items = is_null($items) ? $this->items : $items;
+        $items ??= $this->items;
 
         $dictionary = [];
 
@@ -1122,7 +1115,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         return method_exists($model, 'getQueueableClassName')
             ? $model->getQueueableClassName()
-            : get_class($model);
+            : $model::class;
     }
 
     /**
@@ -1145,7 +1138,7 @@ class Collection extends BaseCollection implements QueueableCollection
             if ($queueableId === null) {
                 throw new LogicException(sprintf(
                     'Model [%s] has no queueable ID.',
-                    get_class($model)
+                    $model::class
                 ));
             }
 
@@ -1213,7 +1206,7 @@ class Collection extends BaseCollection implements QueueableCollection
             throw new LogicException('Unable to create query for empty collection.');
         }
 
-        $class = get_class($model);
+        $class = $model::class;
 
         if ($this->contains(fn ($model) => ! $model instanceof $class)) {
             throw new LogicException('Unable to create query for collection with mixed types.');
@@ -1232,6 +1225,24 @@ class Collection extends BaseCollection implements QueueableCollection
         }
 
         return $model->newModelQuery()->whereKey($modelKeys);
+    }
+
+    /**
+     * Prepare the object after unserialization.
+     */
+    public function __wakeup(): void
+    {
+        if (! Model::isAutomaticallyEagerLoadingRelationships()) {
+            return;
+        }
+
+        $callback = fn (array $tuples) => $this->loadMissingRelationshipChain($tuples);
+
+        foreach ($this->items as $model) {
+            if ($model instanceof Model) {
+                $model->autoloadRelationsUsing($callback, $this);
+            }
+        }
     }
 
     /**

@@ -461,18 +461,21 @@ class Arr
         $result = [];
 
         foreach ($array as $item) {
-            $item = $item instanceof Enumerable ? $item->all() : $item;
+            if ($item instanceof Enumerable) {
+                $item = $item->all();
+            }
 
             if (! is_array($item)) {
                 $result[] = $item;
-            } else {
-                $values = $depth === 1.0
-                    ? array_values($item)
-                    : static::flatten($item, $depth - 1);
+                continue;
+            }
 
-                foreach ($values as $value) {
-                    $result[] = $value;
-                }
+            if ($depth !== 1.0) {
+                $item = static::flatten($item, $depth - 1);
+            }
+
+            foreach ($item as $value) {
+                $result[] = $value;
             }
         }
 
@@ -535,14 +538,16 @@ class Arr
      */
     protected static function forgetPath(ArrayAccess|array &$array, array $parts): void
     {
-        while (count($parts) > 1) {
-            $part = array_shift($parts);
+        $last = count($parts) - 1;
+
+        for ($index = 0; $index < $last; ++$index) {
+            $part = $parts[$index];
 
             if ($array instanceof ArrayAccess) {
                 $nested = $array[$part] ?? null;
 
                 if (static::accessible($nested)) {
-                    static::forgetPath($nested, $parts);
+                    static::forgetPath($nested, array_slice($parts, $index + 1));
 
                     // ArrayAccess reads may return arrays by value; object children mutate in place.
                     if (is_array($nested)) {
@@ -554,14 +559,22 @@ class Arr
                 return;
             }
 
-            if (isset($array[$part]) && static::accessible($array[$part])) {
-                $array = &$array[$part];
-            } else {
+            if (! isset($array[$part]) || ! static::accessible($array[$part])) {
                 return;
             }
+
+            if (is_array($array[$part])) {
+                $array = &$array[$part];
+
+                continue;
+            }
+
+            // Bind to the object locally so offset callbacks can safely copy the parent array.
+            $child = $array[$part];
+            $array = &$child;
         }
 
-        unset($array[array_shift($parts)]);
+        unset($array[$parts[$last]]);
     }
 
     /**
@@ -596,15 +609,22 @@ class Arr
      */
     public static function get(mixed $array, string|int|float|null $key, mixed $default = null): mixed
     {
-        if (! static::accessible($array)) {
+        if ($key === null) {
+            return static::accessible($array) ? $array : value($default);
+        }
+
+        // A subclass may customize both accessible() and exists().
+        if (is_array($array) && static::class === self::class) {
+            if (is_float($key)) {
+                $key = (string) $key;
+            }
+
+            if (array_key_exists($key, $array)) {
+                return $array[$key];
+            }
+        } elseif (! static::accessible($array)) {
             return value($default);
-        }
-
-        if (is_null($key)) {
-            return $array;
-        }
-
-        if (static::exists($array, $key)) {
+        } elseif (static::exists($array, $key)) {
             return $array[is_float($key) && is_array($array) ? (string) $key : $key];
         }
 
@@ -612,8 +632,6 @@ class Arr
             return value($default);
         }
 
-        // Unlike Laravel, the base class checks plain array segments directly. A subclass keeps
-        // its accessible() and exists() overrides.
         $native = static::class === self::class;
 
         foreach (explode('.', (string) $key) as $segment) {
@@ -644,15 +662,27 @@ class Arr
             return false;
         }
 
+        $native = static::class === self::class;
+
         foreach ($keys as $key) {
             $subKeyArray = $array;
 
-            if (static::exists($array, $key)) {
+            if ($native && is_array($array)) {
+                if (array_key_exists(is_float($key) || is_null($key) ? (string) $key : $key, $array)) {
+                    continue;
+                }
+            } elseif (static::exists($array, $key)) {
                 continue;
             }
 
             foreach (explode('.', (string) $key) as $segment) {
-                if (static::accessible($subKeyArray) && static::exists($subKeyArray, $segment)) {
+                if ($native && is_array($subKeyArray)) {
+                    if (! array_key_exists($segment, $subKeyArray)) {
+                        return false;
+                    }
+
+                    $subKeyArray = $subKeyArray[$segment];
+                } elseif (static::accessible($subKeyArray) && static::exists($subKeyArray, $segment)) {
                     $subKeyArray = $subKeyArray[$segment];
                 } else {
                     return false;
@@ -994,8 +1024,14 @@ class Arr
 
         try {
             $items = array_map($callback, $array, $keys);
-        } catch (ArgumentCountError) {
-            // @phpstan-ignore argument.type (only reached by callbacks that reject the key argument, such as internal functions)
+        } catch (ArgumentCountError $exception) {
+            if (! is_unary_internal_callable($callback)) {
+                throw $exception;
+            }
+
+            unset($exception, $keys);
+
+            // @phpstan-ignore argument.type (a unary internal callback takes only the value)
             return array_map($callback, $array);
         }
 
@@ -1111,7 +1147,7 @@ class Arr
             $number = (int) $number;
         }
 
-        $requested = is_null($number) ? 1 : $number;
+        $requested = $number ?? 1;
 
         $count = count($array);
 
@@ -1197,8 +1233,11 @@ class Arr
             }
 
             if ($array[$key] instanceof ArrayAccess) {
-                // Preserve the child object's identity and other entries when updating its offsets.
-                return static::set($array[$key], implode('.', $keys), $value);
+                // As in forgetPath(), callbacks must not inherit a reference into the parent array.
+                $child = $array[$key];
+                unset($array);
+
+                return static::set($child, implode('.', $keys), $value);
             }
 
             $array = &$array[$key];

@@ -16,9 +16,10 @@ use Override;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function get_class;
 use function in_array;
+use function is_int;
 use function is_null;
+use function is_string;
 
 /**
  * @template TRelatedModel of Model
@@ -201,15 +202,12 @@ class MorphTo extends BelongsTo
 
         $query = $this->replayMacros($instance->newQuery())
             ->mergeConstraintsFrom($this->getQuery())
-            ->with(array_merge(
-                $this->getQuery()->getEagerLoads(),
-                (array) ($this->morphableEagerLoads[get_class($instance)] ?? [])
-            ))
+            ->with($this->eagerLoadsForType($instance::class))
             ->withCount(
-                (array) ($this->morphableEagerLoadCounts[get_class($instance)] ?? [])
+                (array) ($this->morphableEagerLoadCounts[$instance::class] ?? [])
             );
 
-        if ($callback = ($this->morphableConstraints[get_class($instance)] ?? null)) {
+        if ($callback = ($this->morphableConstraints[$instance::class] ?? null)) {
             $callback($query);
         }
 
@@ -219,6 +217,34 @@ class MorphTo extends BelongsTo
             $instance->qualifyColumn($ownerKey),
             $this->gatherKeysByType($type, $instance->getKeyType())
         )->get();
+    }
+
+    /**
+     * Combine loads in one pass through the builder so repeated names keep their constraints.
+     *
+     * @param class-string<Model> $type
+     * @return array<array-key, mixed>
+     */
+    private function eagerLoadsForType(string $type): array
+    {
+        $loads = $this->getQuery()->getEagerLoads();
+        $specific = (array) ($this->morphableEagerLoads[$type] ?? []);
+        $position = 0;
+
+        foreach ($specific as $key => $value) {
+            // Only a positional name may move. Reserve numeric keys for constraints in either map.
+            if (is_int($key) && is_string($value) && isset($loads[$key])) {
+                while (isset($loads[$position]) || isset($specific[$position])) {
+                    ++$position;
+                }
+
+                $key = $position;
+            }
+
+            $loads[$key] = $value;
+        }
+
+        return $loads;
     }
 
     /**

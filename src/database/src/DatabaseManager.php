@@ -206,9 +206,9 @@ class DatabaseManager implements ConnectionResolverInterface
      */
     public function resolveConnectionDirectly(string $name): Connection
     {
-        $connectionName = ConnectionName::parse($name);
+        if (! isset($this->connections[$name])) {
+            $connectionName = ConnectionName::parse($name);
 
-        if (! isset($this->connections[$connectionName->requested])) {
             $connection = $this->configure(
                 $this->makeConnection($connectionName)
             );
@@ -217,12 +217,12 @@ class DatabaseManager implements ConnectionResolverInterface
                 $connection->useWriteConnectionExclusively();
             }
 
-            $this->connections[$connectionName->requested] = $connection;
+            $this->connections[$name] = $connection;
 
             $this->dispatchConnectionEstablishedEvent($connection);
         }
 
-        return $this->connections[$connectionName->requested];
+        return $this->connections[$name];
     }
 
     /**
@@ -747,6 +747,10 @@ class DatabaseManager implements ConnectionResolverInterface
 
         // Like Laravel's listeners, these monitors only see transactions whose begin and completion events are delivered.
         $events->listen(TransactionBeginning::class, function (TransactionBeginning $event) {
+            if ($event->transactionLevel !== 1) {
+                return;
+            }
+
             $timing = $event->connection->transactionTiming($event);
 
             if ($timing !== null) {
@@ -755,6 +759,10 @@ class DatabaseManager implements ConnectionResolverInterface
         });
 
         $events->listen([TransactionCommitted::class, TransactionRolledBack::class], function (TransactionCommitted|TransactionRolledBack $event) {
+            if ($event->transactionLevel !== 0) {
+                return;
+            }
+
             $timing = $event->connection->transactionTiming($event);
 
             if (! $timing?->beginDelivered) {

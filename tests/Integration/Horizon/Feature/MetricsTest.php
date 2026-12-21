@@ -79,6 +79,21 @@ class MetricsTest extends IntegrationTestCase
         $this->assertSame(4, resolve(MetricsRepository::class)->throughputForQueue('default'));
     }
 
+    public function testMissingRuntimesCountAsZeroForJobsAndQueues(): void
+    {
+        $metrics = resolve(MetricsRepository::class);
+
+        foreach ([null, 6.0, null] as $runtime) {
+            $metrics->incrementJob(BasicJob::class, $runtime);
+            $metrics->incrementQueue('default', $runtime);
+        }
+
+        $this->assertSame(3, $metrics->throughputForJob(BasicJob::class));
+        $this->assertSame(3, $metrics->throughputForQueue('default'));
+        $this->assertSame(2.0, $metrics->runtimeForJob(BasicJob::class));
+        $this->assertSame(2.0, $metrics->runtimeForQueue('default'));
+    }
+
     public function testAverageRuntimeIsStoredPerJobClassInMilliseconds(): void
     {
         $stopwatch = Double::for(Stopwatch::class)->strict();

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http\Controllers;
 
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 
-class ConnectionsControllerTest extends ReverbTestCase
+class ConnectionsControllerTest extends TestCase
 {
     public function testCanReturnAConnectionCount(): void
     {

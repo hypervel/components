@@ -4,26 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Feature;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Connectors\NullConnector;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\SoloRequest;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Upstream's cases send real requests and are in tests/Integration/Saloon/Feature/SoloRequestTest.php.
 class SoloRequestTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testItSendsAnAbsoluteEndpointThroughTheNormalLifecycle(): void
     {
         $request = new SoloRequestStub;

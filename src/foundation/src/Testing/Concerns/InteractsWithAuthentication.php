@@ -6,8 +6,6 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Auth\Authenticatable as UserContract;
 
-use function get_class;
-
 trait InteractsWithAuthentication
 {
     /**
@@ -100,7 +98,7 @@ trait InteractsWithAuthentication
         $this->assertNotNull($expected, 'The current user is not authenticated.');
 
         $this->assertInstanceOf(
-            get_class($expected),
+            $expected::class,
             $user,
             'The currently authenticated user is not who was expected'
         );

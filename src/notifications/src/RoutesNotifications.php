@@ -39,7 +39,9 @@ trait RoutesNotifications
      */
     public function routeNotificationFor(string $driver, ?Notification $notification = null): mixed
     {
-        if (method_exists($this, $method = 'routeNotificationFor' . Str::studly($driver))) {
+        $studly = Str::studly($driver);
+
+        if ($studly !== '' && method_exists($this, $method = 'routeNotificationFor' . $studly)) {
             return $this->{$method}($notification);
         }
 

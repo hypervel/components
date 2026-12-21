@@ -12,7 +12,9 @@ use GuzzleHttp\Psr7\Response as Psr7Response;
 use GuzzleHttp\TransportSharing;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Guzzle\HandlerFactory;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Client\PendingRequest;
+use Hypervel\Http\Client\UnsupportedTransportException;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,6 +41,13 @@ use function substr_count;
 class HttpConnectionTest extends TestCase
 {
     protected bool $runTestsInCoroutine = false;
+
+    public function testNativeRequestsRequireACoroutine(): void
+    {
+        $this->expectException(UnsupportedTransportException::class);
+        $this->expectExceptionMessage('outside a coroutine');
+        (new Factory)->transport(HttpTransport::Swoole)->get('http://127.0.0.1:1');
+    }
 
     public function testConnectionReusesOneLowLevelHandlerAcrossFreshClientsAndConcurrentRequests(): void
     {
@@ -70,12 +79,12 @@ class HttpConnectionTest extends TestCase
     }
 
     #[DataProvider('pooledRequestOptions')]
-    public function testBufferedRequestsReuseConnectionsAcrossConcurrentBursts(bool $named, bool $async, array $options): void
+    public function testBufferedRequestsReuseConnectionsAcrossConcurrentBursts(bool $named, bool $async, array $options, ?HttpTransport $transport = null): void
     {
         $bursts = [];
         $failure = null;
 
-        run(function () use ($named, $async, $options, &$bursts, &$failure): void {
+        run(function () use ($named, $async, $options, $transport, &$bursts, &$failure): void {
             $server = new Server('127.0.0.1', 0, false, false);
             $ready = new Channel(4);
             $arrived = 0;
@@ -103,8 +112,11 @@ class HttpConnectionTest extends TestCase
 
             try {
                 for ($burst = 0; $burst < 2; ++$burst) {
-                    $bursts[] = parallel(array_fill(0, 4, function () use ($factory, $named, $async, $options, $url): string {
+                    $bursts[] = parallel(array_fill(0, 4, function () use ($factory, $named, $async, $options, $url, $transport): string {
                         $request = $named ? $factory->connection('api') : $factory->createPendingRequest();
+                        if ($transport !== null) {
+                            $request->transport($transport);
+                        }
                         $response = $request->async($async)
                             ->withOptions(['proxy' => '', 'version' => '1.1', ...$options])
                             ->timeout(3)->get($url);
@@ -140,6 +152,8 @@ class HttpConnectionTest extends TestCase
             'default async' => [false, true, []],
             'named sync' => [true, false, []],
             'named async' => [true, true, []],
+            'default Swoole' => [false, false, [], HttpTransport::Swoole],
+            'named Swoole' => [true, false, [], HttpTransport::Swoole],
             'explicit TLS version' => [true, false, ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT]],
         ];
     }
@@ -453,6 +467,7 @@ class HttpConnectionTest extends TestCase
             'handler' => ['handler', static fn () => null],
             'cookies' => ['cookies', true],
             'transport sharing' => ['transport_sharing', TransportSharing::HANDLER_PREFER],
+            'transport' => ['transport', 'swoole'],
             'max idle handles' => ['max_idle_handles', 8],
             'max idle multi handlers' => ['max_idle_multi_handlers', 4],
             'host connection cap' => ['max_host_connections', 5],
@@ -510,19 +525,21 @@ class HttpConnectionTest extends TestCase
         ];
     }
 
-    public function testAConnectionKeepingNoIdleHandlesReconnectsForEveryRequest(): void
+    #[TestWith([HttpTransport::Curl])]
+    #[TestWith([HttpTransport::Swoole])]
+    public function testAConnectionKeepingNoIdleHandlesReconnectsForEveryRequest(HttpTransport $transport): void
     {
         $ports = [];
         $failure = null;
 
-        run(static function () use (&$ports, &$failure): void {
+        run(static function () use ($transport, &$ports, &$failure): void {
             $server = new Server('127.0.0.1', 0, false, false);
             $server->handle('/', static function (ServerRequest $request, ServerResponse $response): void {
                 $response->end((string) $request->server['remote_port']);
             });
             Coroutine::create(fn (): bool => $server->start());
             $factory = new Factory;
-            $factory->registerConnection('api', ['transport_sharing' => TransportSharing::NONE, 'max_idle_handles' => 0]);
+            $factory->registerConnection('api', ['transport' => $transport, 'transport_sharing' => TransportSharing::NONE, 'max_idle_handles' => 0]);
 
             try {
                 for ($request = 0; $request < 3; ++$request) {

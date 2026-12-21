@@ -9,6 +9,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\QueryFailed;
 use Hypervel\Database\QueryException;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\DatabaseInstrumentation;
@@ -42,12 +43,14 @@ use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use OpenTelemetry\SemConv\Attributes\ExceptionAttributes;
 use OpenTelemetry\SemConv\Attributes\ServerAttributes;
 use OpenTelemetry\SemConv\Metrics\DbMetrics;
+use PDO;
 use PDOException;
 use RuntimeException;
 
 use function array_replace;
 use function array_values;
 use function count;
+use function mb_substr;
 
 class DatabaseInstrumentationTest extends TestCase
 {
@@ -110,6 +113,16 @@ class DatabaseInstrumentationTest extends TestCase
         Context::setStorage($this->previousStorage);
 
         parent::tearDown();
+    }
+
+    public function testZeroIsAValidDatabaseName(): void
+    {
+        $this->instrumentation()->register($this->options());
+        $this->events->dispatch(new QueryExecuted('select 1', [], 1.0, $this->connection('sqlite', '0')));
+
+        $span = $this->spanExporter->getSpans()[0];
+        $this->assertSame('SELECT 0', $span->getName());
+        $this->assertSame('0', $span->getAttributes()->get(DbAttributes::DB_NAMESPACE));
     }
 
     public function testRecordsSuccessfulQueriesWithExactEventTimingAndControlledAttributes(): void
@@ -280,6 +293,12 @@ class DatabaseInstrumentationTest extends TestCase
             'SELECT 😀',
             $spans[0]->getAttributes()->get(DbAttributes::DB_QUERY_TEXT),
         );
+
+        $this->events->dispatch(new QueryExecuted("a\xffb", [], 1, $connection, 'write'));
+        $this->assertSame(
+            mb_substr("a\xffb", 0, 8, 'UTF-8'),
+            $this->spanExporter->getSpans()[1]->getAttributes()->get(DbAttributes::DB_QUERY_TEXT),
+        );
     }
 
     public function testSkipsUnmeasuredManualQueriesWithoutReadingTheClock(): void
@@ -293,6 +312,36 @@ class DatabaseInstrumentationTest extends TestCase
         $this->assertCount(0, $this->spanExporter->getSpans());
         $this->metricReader->collect();
         $this->assertSame(0, $this->pointCount($this->metricExporter->collect(), DbMetrics::DB_CLIENT_OPERATION_DURATION));
+    }
+
+    public function testSkipsSimulatedPretendQueriesWithoutRecordingSpansOrMetrics(): void
+    {
+        $this->instrumentation()->register($this->options());
+
+        $connection = new SQLiteConnection(
+            new PDO('sqlite::memory:'),
+            'testing',
+            '',
+            ['driver' => 'sqlite', 'name' => 'primary'],
+        );
+        $connection->setEventDispatcher($this->events);
+
+        $this->events->defer(static function () use ($connection): void {
+            $connection->pretend(static function (Connection $connection): void {
+                $connection->statement('drop table "users"');
+
+                $connection->withoutPretending(static function () use ($connection): void {
+                    $connection->select('select 1');
+                });
+            });
+        });
+
+        $spans = $this->spanExporter->getSpans();
+        $this->assertCount(1, $spans);
+        $this->assertSame('select 1', $spans[0]->getAttributes()->get(DbAttributes::DB_QUERY_TEXT));
+
+        $this->metricReader->collect();
+        $this->assertCount(1, $this->metric(DbMetrics::DB_CLIENT_OPERATION_DURATION)->data->dataPoints);
     }
 
     public function testMetricsOnlyModeSkipsEveryTraceOnlyDetail(): void

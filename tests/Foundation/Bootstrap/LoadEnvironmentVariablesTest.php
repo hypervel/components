@@ -22,9 +22,6 @@ use function putenv;
 
 class LoadEnvironmentVariablesTest extends TestCase
 {
-    // PHPUnit's output capture runs outside the test coroutine.
-    protected bool $runTestsInCoroutine = false;
-
     private string|false $originalAppEnvPutenv;
 
     private mixed $originalAppEnvServer;

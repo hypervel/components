@@ -11,15 +11,17 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Console\Concerns\FindsOutboxMessages;
+use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
+use Hypervel\Queue\Queue;
 use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function array_key_exists;
+use function is_array;
 use function is_string;
 use function json_decode;
-use function unserialize;
 
 #[AsCommand(name: 'queue:outbox-forget')]
 class ForgetOutboxCommand extends Command
@@ -98,15 +100,18 @@ class ForgetOutboxCommand extends Command
      */
     protected function releaseUniqueLock(string $payload): void
     {
-        $hidden = json_decode($payload, true, flags: JSON_THROW_ON_ERROR)['illuminate:log:context']['hidden'] ?? [];
+        $decoded = json_decode($payload, true, flags: JSON_THROW_ON_ERROR);
+        $protocol = Queue::protocol();
+        $context = is_array($decoded) ? ($decoded[$protocol->logContextKey] ?? null) : null;
+        $hidden = is_array($context) && is_array($context['hidden'] ?? null) ? $context['hidden'] : [];
 
-        if (! array_key_exists('laravel_unique_job_key', $hidden)) {
+        if (! array_key_exists($protocol->uniqueJobKeyContextKey, $hidden)) {
             return;
         }
 
-        $store = unserialize($hidden['laravel_unique_job_cache_store'] ?? 'N;', ['allowed_classes' => false]);
-        $key = unserialize($hidden['laravel_unique_job_key'], ['allowed_classes' => false]);
-        $owner = unserialize($hidden['laravel_unique_job_lock_owner'] ?? 'N;', ['allowed_classes' => false]);
+        $store = JobContext::hidden($decoded, $protocol->uniqueJobCacheStoreContextKey);
+        $key = JobContext::hidden($decoded, $protocol->uniqueJobKeyContextKey);
+        $owner = JobContext::hidden($decoded, $protocol->uniqueJobLockOwnerContextKey);
 
         if (! is_string($store) || $store === '' || ! is_string($key) || $key === '' || ! is_string($owner) || $owner === '') {
             throw new LogicException('Unique-lock cleanup requires a named cache store, key, and owner token.');

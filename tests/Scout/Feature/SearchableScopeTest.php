@@ -14,12 +14,12 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Tests\Scout\Fixtures\Models\ConditionalSearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 /**
  * Tests for SearchableScope macros and event dispatch.
  */
-class SearchableScopeTest extends ScoutTestCase
+class SearchableScopeTest extends TestCase
 {
     public function testSearchableMacroDispatchesModelsImportedEvent(): void
     {

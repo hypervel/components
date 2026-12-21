@@ -31,6 +31,8 @@ class Coordinator
 
     /**
      * Determine if the coordinator is closing.
+     *
+     * @phpstan-impure Another coroutine can resume the coordinator between checks.
      */
     public function isClosing(): bool
     {

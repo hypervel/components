@@ -63,6 +63,13 @@ class EventWatcherTest extends FeatureTestCase
         $this->assertContains('PHP', $entry->content['payload']['data']);
     }
 
+    public function testClassNamedEventCanCarryANonObjectPayload(): void
+    {
+        Event::dispatch(DummyEvent::class, ['text']);
+
+        $this->assertSame(['text'], $this->loadTelescopeEntries()->sole()->content['payload']);
+    }
+
     public function testEventWatcherWithObjectPropertyCallsFormatForTelescopeMethodIfItExists(): void
     {
         Event::listen(DummyEventWithObject::class, function ($payload) {

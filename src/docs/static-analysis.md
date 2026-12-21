@@ -78,7 +78,9 @@
     - [Unique Jobs](#unique-jobs)
     - [Queue Configuration](#queue-configuration)
     - [Validation Rules](#validation-rules)
+    - [Module Boundaries](#module-boundaries)
     - [Deprecations](#deprecations)
+- [Credits](#credits)
 
 <a name="introduction"></a>
 ## Introduction
@@ -217,6 +219,12 @@ Parameters that accept directories take absolute paths, or paths relative to the
 | `checkUniqueJobUniqueFor` | `false` | [Unique Jobs](#unique-jobs) |
 | `noLegacyQueueProperties` | `true` | [Queue Configuration](#queue-configuration) |
 | `noPipeSeparatedValidationRules` | `true` | [Validation Rules](#validation-rules) |
+| `checkModuleDependencies` | `true` | [Module Boundaries](#module-boundaries) |
+| `checkModuleInternals` | `true` | [Module Boundaries](#module-boundaries) |
+| `noAppDependenciesInModules` | `true` | [Module Boundaries](#module-boundaries) |
+| `checkModuleTables` | `true` | [Module Boundaries](#module-boundaries) |
+| `modulePublicNamespaces` | `Contracts`, `Data`, `Database\Seeders`, `Enums`, `Events`, `Exceptions`, `Facades` | [Module Boundaries](#module-boundaries) |
+| `moduleAllowedAppClasses` | `[]` | [Module Boundaries](#module-boundaries) |
 
 PHPStan's own settings, such as its rule level, paths and baseline, keep working as usual. The extension changes one of them: it enables `reportIgnoresWithoutComments`, as described in [Fixing and Ignoring Diagnostics](#fixing-and-ignoring-diagnostics).
 
@@ -370,7 +378,7 @@ $schema->create('events', function (Blueprint $table) {
 });
 ```
 
-Dynamic migration code can limit attribute typing. Loops, helpers that receive a blueprint, and Blueprint macros without a [description](#describing-blueprint-macros) make the table unknown. The nested set and Scout `searchable` macros already have descriptions. A `switch` statement whose case can end early, such as through a `break` inside an `if`, makes the tables it changes unknown. PHPStan uses the [migration's effective getter](#migration-connections) to select its connection. When a migration, its base class or one of its traits assigns the `$connection` property outside the `down` method, such as in a constructor, the connection its calls use by default is unknown. A trait method a migration renames with `as` or selects with `insteadof`, or a method called by a dynamic name such as `$this->{$method}()`, makes every connection's schema unknown. A dynamic method name on the `Schema` facade or a schema builder, such as `Schema::{$method}()`, makes that connection's schema unknown. Unknown column names leave room for additional columns; unknown table names make the connection's schema unknown, and unknown connection names make every connection's schema unknown. A column created in only some branches reads as `mixed`.
+Dynamic migration code can limit attribute typing. PHPStan follows a `foreach` over a literal list of table names when its only statement creates or alters the table named by the loop variable. Other loops, helpers that receive a blueprint, and Blueprint macros without a [description](#describing-blueprint-macros) make the table unknown. The nested set and Scout `searchable` macros already have descriptions. A `switch` statement whose case can end early, such as through a `break` inside an `if`, makes the tables it changes unknown. PHPStan uses the [migration's effective getter](#migration-connections) to select its connection. When a migration, its base class or one of its traits assigns the `$connection` property outside the `down` method, such as in a constructor, the connection its calls use by default is unknown. A trait method a migration renames with `as` or selects with `insteadof`, or a method called by a dynamic name such as `$this->{$method}()`, makes every connection's schema unknown. A dynamic method name on the `Schema` facade or a schema builder, such as `Schema::{$method}()`, makes that connection's schema unknown. Unknown column names leave room for additional columns; unknown table names make the connection's schema unknown, and unknown connection names make every connection's schema unknown. A column created in only some branches reads as `mixed`.
 
 A migration whose `shouldRun()` returns `false` is skipped. PHPStan reads literal booleans and boolean configuration values with literal keys. For guards it cannot read, it allows for both outcomes.
 
@@ -1443,8 +1451,8 @@ Eloquent methods that accept a column, such as `where`, `firstWhere`, `value`, `
 ```php
 // Parameter #1 $attributes of static method ...::create() expects array<model property of App\Models\User, mixed>...
 User::create([
-    'name' => 'Taylor',
-    'emial' => 'taylor@example.com',
+    'name' => 'John',
+    'emial' => 'john@example.com',
 ]);
 ```
 
@@ -1553,9 +1561,9 @@ A model's static `make` method builds a query for the model before creating it, 
 
 ```php
 // Called 'Model::make()' which performs unnecessary work, use 'new Model()'.
-$user = User::make(['name' => 'Taylor']);
+$user = User::make(['name' => 'John']);
 
-$user = new User(['name' => 'Taylor']);
+$user = new User(['name' => 'John']);
 ```
 
 This suggestion applies only when direct construction preserves the behavior of `make`. Models using the default connection, global scopes such as `SoftDeletes`, boot methods or custom construction are excluded, as are calls through `static` in extensible classes. You may disable the check using `noModelMake`.
@@ -1750,6 +1758,37 @@ When a pipe-separated string contains a `regex` or `not_regex` rule, PHPStan rep
 
 An explicit rule list treats each string as one rule, so PHPStan skips pipes inside its elements. Rule arrays built in variables, helpers or closures are not followed. Constants and conditional values inside a directly supplied array are checked. You may disable the rule using `noPipeSeparatedValidationRules`.
 
+<a name="module-boundaries"></a>
+### Module Boundaries
+
+Applications using [modules](/docs/{{version}}/modules) are checked by four boundary rules, all enabled by default. Analysis includes every installed module whether or not it is enabled in the environment where PHPStan runs — disabled modules still have their migrations, views, translations and configuration loaded for analysis without booting their providers, routes or commands.
+
+**Undeclared dependencies (`hypervel.module.undeclaredDependency`).** Code inside a module may reference classes from another module only when that module is listed directly in its `composer.json` `require` (or `require-dev` for files under the module's `tests/` directory). Transitive dependencies do not qualify. Fix by adding the module to `require` (or `require-dev`) and running `php artisan module:sync`, or by removing the coupling. Disable with `checkModuleDependencies`.
+
+**Internal access (`hypervel.module.internalAccess`).** Code outside a module — another module or the application — may reference only that module's public API. A class is public when it carries an `@api` PHPDoc tag or sits under one of the namespaces in `modulePublicNamespaces` relative to the module's root namespace (by default: `Contracts`, `Data`, `Database\Seeders`, `Enums`, `Events`, `Exceptions` and `Facades`). Marking a class `@internal` keeps it private even inside a public namespace. Test files are skipped. Fix by using an existing public class, marking the class `@api`, moving it into a public namespace, or introducing a contract or event. Disable with `checkModuleInternals`.
+
+**Application dependencies (`hypervel.module.appDependency`).** Code inside a module may not reference classes in the application namespace unless listed in `moduleAllowedAppClasses` (empty by default; the application skeleton lists `App\Models\User`). Test files are skipped. Fix by moving shared code into a module or depending on a contract, or add an intentional shared application class to `moduleAllowedAppClasses`. Disable with `noAppDependenciesInModules`.
+
+**Cross-module table access (`hypervel.module.tableAccess`).** Query-builder calls (`table`, `from` and `join` variants) outside a module may not name a table created by that module's migrations. Test files are skipped. Fix by querying through the owning module's public models, contracts or services instead. Disable with `checkModuleTables`.
+
+```neon
+parameters:
+    modulePublicNamespaces:
+        - Contracts
+        - Data
+        - Database\Seeders
+        - Enums
+        - Events
+        - Exceptions
+        - Facades
+    moduleAllowedAppClasses:
+        - App\Models\User
+```
+
+The class-name rules check static references only; runtime coupling through configuration keys, route names, view names or container string keys is not detected statically. The table rule checks literal table names (stripping `as` aliases) and skips raw SQL, dynamically built names, schema-qualified names, expressions, subqueries and tables that exist only in a schema dump. Use `php artisan test --module=<name> --without-unrelated-modules` to verify runtime isolation.
+
+Legitimate reasons to ignore a module diagnostic are rare — mainly temporary ignores during an incremental migration away from coupled legacy code, or an intentional read-only cross-module reporting query where going through the owning module's API is impractical. Always document the reason on the `@phpstan-ignore` comment.
+
 <a name="deprecations"></a>
 ### Deprecations
 
@@ -1760,3 +1799,8 @@ Code inside a deprecated method, class or trait may use other deprecated APIs wi
 Deprecation checks do not cover methods and properties reached through proxies such as `$users->each`, `optional($user)` or `$user->when($active)`.
 
 To disable deprecation reporting, add `phpstan/phpstan-deprecation-rules` to the `extra.phpstan/extension-installer.ignore` list in your `composer.json`. If you load extensions manually, remove the deprecation rules' `rules.neon` include.
+
+<a name="credits"></a>
+## Credits
+
+Hypervel PHPStan builds on [Larastan](https://github.com/larastan/larastan) and has been adapted for Hypervel's coroutine runtime.

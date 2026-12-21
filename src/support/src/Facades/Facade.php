@@ -22,7 +22,6 @@ use RuntimeException;
 use Throwable;
 
 use function func_get_args;
-use function get_class;
 
 abstract class Facade
 {
@@ -207,7 +206,7 @@ abstract class Facade
     protected static function getMockableClass(): ?string
     {
         if ($root = static::getFacadeRoot()) {
-            return get_class($root);
+            return $root::class;
         }
 
         return null;

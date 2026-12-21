@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Reverb;
 use Hypervel\Console\Command as HypervelCommand;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 
-class DisabledReverbServiceProviderTest extends ReverbTestCase
+class DisabledReverbServiceProviderTest extends TestCase
 {
     /**
      * Define environment setup.

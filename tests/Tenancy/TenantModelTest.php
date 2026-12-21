@@ -39,6 +39,7 @@ use function sprintf;
 use function str_repeat;
 use function str_replace;
 use function strtoupper;
+use function substr_count;
 use function ucfirst;
 
 #[WithConfig('database.default', 'testing')]
@@ -1051,6 +1052,35 @@ class TenantModelTest extends TestCase
                 ->where('id', $otherRecord->id)
                 ->value('updated_at'),
         );
+    }
+
+    public function testNumericUpdateColumnsCanStoreTheOwnershipColumnName(): void
+    {
+        Schema::table('tenant_owned_records', fn (Blueprint $table) => $table->string('2024')->nullable());
+        $tenant = $this->tenant('acme');
+        $record = $this->ownedRecord($tenant, 'Current');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+
+        TenantOwnedRecord::query()->update(['2024' => 'tenant_id']);
+
+        $this->assertSame('tenant_id', $record->fresh()->getAttribute('2024'));
+    }
+
+    public function testScopedUpsertAssignsAnExplicitZeroTimestampColumnOnce(): void
+    {
+        $this->app->make(TenancyManager::class)->setTenant($this->tenant('acme'));
+        $model = new class extends TenantOwnedRecord {
+            public const ?string UPDATED_AT = '0';
+
+            protected ?string $table = 'tenant_owned_records';
+        };
+
+        $queries = DB::pretend(fn () => $model->newQuery()->upsert(
+            [['name' => 'sample', '0' => '2026-01-01 00:00:00']],
+            ['tenant_id', 'name'],
+        ));
+
+        $this->assertSame(1, substr_count($queries[0]['query'], '"0" = "excluded"."0"'));
     }
 
     #[TestWith(['update'])]

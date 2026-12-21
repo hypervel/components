@@ -6,6 +6,7 @@ namespace Hypervel\Tinker\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Foundation\PackageManifest;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Tinker\ClassAliasAutoloader;
 use Psy\Configuration;
 use Psy\Exception\BreakException;
@@ -75,13 +76,22 @@ class TinkerCommand extends Command
         $shell->addCommands($this->getCommands());
         $shell->setIncludes($this->argument('include'));
 
-        $path = $this->getHypervel()->make(PackageManifest::class)->vendorPath . '/composer/autoload_classmap.php';
+        $vendorPath = $this->getHypervel()->make(PackageManifest::class)->vendorPath;
+        $path = $vendorPath . '/composer/autoload_classmap.php';
+        $modulePaths = [];
+
+        foreach ($this->getHypervel()->make(ModuleRegistry::class)->enabled() as $module) {
+            if ($module->local) {
+                $modulePaths[] = $vendorPath . DIRECTORY_SEPARATOR . $module->package;
+            }
+        }
 
         $loader = ClassAliasAutoloader::register(
             $shell,
             $path,
             $appConfig->array('tinker.alias', []),
-            $appConfig->array('tinker.dont_alias', [])
+            $appConfig->array('tinker.dont_alias', []),
+            $modulePaths,
         );
 
         if ($code !== null) {

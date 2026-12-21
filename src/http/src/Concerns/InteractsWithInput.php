@@ -116,8 +116,8 @@ trait InteractsWithInput
     }
 
     /**
-     * Recursively merge files into input, keeping non-empty input values
-     * but allowing empty input values to be replaced by files.
+     * Recursively merge files into input, keeping non-empty scalar input values
+     * unless replaced by nested files while allowing blank values to be replaced.
      *
      * @param array<array-key, mixed> $input
      * @param array<array-key, mixed> $files
@@ -129,13 +129,14 @@ trait InteractsWithInput
             if (isset($input[$key])) {
                 $inputValue = $input[$key];
 
-                // If input value is blank (empty, null, etc.),
-                // let the file win. Otherwise keep the input value.
                 if (blank($inputValue)) {
                     $input[$key] = $value;
                 } elseif (is_array($inputValue) && is_array($value)) {
                     // Recursively merge nested arrays
                     $input[$key] = $this->mergeFilesWithInput($inputValue, $value);
+                } elseif (is_array($value) && $this->containsUploadedFile($value)) {
+                    // Nested files must still be validated
+                    $input[$key] = $value;
                 }
             } else {
                 $input[$key] = $value;
@@ -143,6 +144,26 @@ trait InteractsWithInput
         }
 
         return $input;
+    }
+
+    /**
+     * Determine if a nested files array contains at least one uploaded file.
+     *
+     * @param array<array-key, mixed> $files
+     */
+    protected function containsUploadedFile(array $files): bool
+    {
+        foreach ($files as $file) {
+            if ($file instanceof SymfonyUploadedFile) {
+                return true;
+            }
+
+            if (is_array($file) && $this->containsUploadedFile($file)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -229,7 +250,13 @@ trait InteractsWithInput
     {
         $files = $this->files->all();
 
-        return $this->convertedFiles ??= $this->convertUploadedFiles($files);
+        // Middleware can replace files directly on the public file bag.
+        if ($this->convertedFiles === null || $this->convertedFilesSource !== $files) {
+            $this->convertedFiles = $this->convertUploadedFiles($files);
+            $this->convertedFilesSource = $files;
+        }
+
+        return $this->convertedFiles;
     }
 
     /**
@@ -242,6 +269,10 @@ trait InteractsWithInput
      */
     protected function convertUploadedFiles(array $files): array
     {
+        if ($files === []) {
+            return [];
+        }
+
         return array_map(function ($file) {
             if (is_null($file) || (is_array($file) && empty(array_filter($file)))) {
                 return $file;

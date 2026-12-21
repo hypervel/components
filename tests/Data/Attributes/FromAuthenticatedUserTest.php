@@ -8,21 +8,12 @@ use Hypervel\Container\Attributes\CurrentUser;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Foundation\Auth\User;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class FromAuthenticatedUserTest extends TestCase
 {
     // Spatie's FromAuthenticatedUser is not included; Hypervel's CurrentUser contextual attribute supplies the user.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Define the additional guard used by the guard test.

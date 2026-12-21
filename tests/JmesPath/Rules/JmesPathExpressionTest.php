@@ -4,30 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\JmesPath\Rules;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\JmesPath\ExpressionLimits;
 use Hypervel\JmesPath\Facades\JmesPath;
-use Hypervel\JmesPath\JmesPathServiceProvider;
 use Hypervel\JmesPath\Rules\JmesPathExpression;
 use Hypervel\Support\Facades\Validator;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\JmesPath\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function strtoupper;
 
 class JmesPathExpressionTest extends TestCase
 {
-    /**
-     * Get package providers.
-     *
-     * @return array<int, class-string>
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [JmesPathServiceProvider::class];
-    }
-
     public function testAcceptsValidExpressions(): void
     {
         $this->assertTrue($this->validator('orders[?total > `100`].id', new JmesPathExpression)->passes());

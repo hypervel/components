@@ -228,6 +228,19 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         ], $store->many(['first', 'second', 'third']));
     }
 
+    public function testManyMatchesNumericStringKeysExactlyAndInRequestOrder(): void
+    {
+        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName());
+        $store->putMany(['01' => 'padded', '1' => 'one', '1e0' => 'exponent'], 60);
+
+        $this->assertSame([
+            '1e0' => 'exponent',
+            '001' => null,
+            1 => 'one',
+            '01' => 'padded',
+        ], $store->many(['1e0', '001', '1', '01', '1']));
+    }
+
     public function testManyWithExpiredKeys(): void
     {
         $this->insertToCacheTable('first', 'a', 0);

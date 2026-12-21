@@ -24,6 +24,21 @@ class HasRolesWithCustomModelsTest extends HasRolesTest
         $this->assertSame(Role::class, $this->testUserRole::class);
     }
 
+    public function testRoleKeysAreComparedByTheirExactStringValue(): void
+    {
+        $role = new Role(['name' => 'editor']);
+        $role->setAttribute($role->getKeyName(), '01')->save();
+        $other = new Role(['name' => 'writer']);
+        $other->setAttribute($other->getKeyName(), '1')->save();
+        $this->testUser->assignRole($role);
+
+        $this->assertTrue($this->testUser->hasRole($role));
+        $this->assertFalse($this->testUser->hasRole($other));
+        $this->assertFalse($this->testUser->hasRole(1));
+        $this->testUser->assignRole($other);
+        $this->assertTrue($this->testUser->hasRole(1));
+    }
+
     public function testBaseRoleRequestsReuseTheConfiguredCustomCatalogAndPrimaryKey(): void
     {
         $registrar = app(PermissionRegistrar::class);

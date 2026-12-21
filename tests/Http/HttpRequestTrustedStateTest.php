@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Http;
 use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -34,6 +35,21 @@ class HttpRequestTrustedStateTest extends TestCase
         $this->assertSame('9.9.9.9', $request->getClientIp());
     }
 
+    #[TestWith(['192.0.2.1:1234', '192.0.2.1'])]
+    #[TestWith(['[::ffff:192.0.2.1]:1234', '::ffff:192.0.2.1'])]
+    #[TestWith(['2001:db8::192.0.2.1', '2001:db8::192.0.2.1'])]
+    #[TestWith(['[2001:db8::1, 192.0.2.1', '192.0.2.1'])]
+    public function testGetClientIpsStripsPortsAndDiscardsMalformedAddresses(string $forwarded, string $expected): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_FOR' => $forwarded],
+            ['10.0.0.1'],
+            Request::HEADER_X_FORWARDED_FOR
+        );
+
+        $this->assertSame([$expected], $request->getClientIps());
+    }
+
     public function testGetClientIpsIgnoresXForwardedForFromUntrustedProxy(): void
     {
         $request = $this->trustedRequest(
@@ -54,6 +70,24 @@ class HttpRequestTrustedStateTest extends TestCase
         );
 
         $this->assertTrue($request->isFromTrustedProxy());
+    }
+
+    public function testProxyTrustFollowsChangesToTheRemoteAddressAndProxyList(): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_HOST' => 'public.test'],
+            ['10.0.0.1'],
+            Request::HEADER_X_FORWARDED_HOST,
+            'http://internal.test/'
+        );
+
+        $this->assertSame('public.test', $request->getHost());
+
+        $request->server->set('REMOTE_ADDR', '10.0.0.2');
+        $this->assertSame('internal.test', $request->getHost());
+
+        Request::setTrustedProxies(['10.0.0.2'], Request::HEADER_X_FORWARDED_HOST);
+        $this->assertSame('public.test', $request->getHost());
     }
 
     public function testGetHostWithoutTrustReadsHttpHost(): void
@@ -179,6 +213,40 @@ class HttpRequestTrustedStateTest extends TestCase
         $this->assertSame(8080, $request->getPort());
     }
 
+    public function testInferredForwardedPortTracksTheCurrentScheme(): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_FORWARDED' => 'host=example.com'],
+            ['10.0.0.1'],
+            Request::HEADER_FORWARDED | Request::HEADER_X_FORWARDED_PROTO
+        );
+
+        $this->assertSame(80, $request->getPort());
+
+        $request->server->set('HTTPS', 'on');
+        $this->assertSame(443, $request->getPort());
+
+        $request->headers->set('X-Forwarded-Proto', 'http');
+        $this->assertSame(80, $request->getPort());
+    }
+
+    public function testRemovingAnEmptyForwardedHostRestoresTheRequestHostAndPort(): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_HOST' => ''],
+            ['10.0.0.1'],
+            Request::HEADER_X_FORWARDED_HOST,
+            'https://example.com:8443/'
+        );
+
+        $this->assertSame('', $request->getHost());
+        $this->assertSame(443, $request->getPort());
+
+        $request->headers->remove('X-Forwarded-Host');
+        $this->assertSame('example.com', $request->getHost());
+        $this->assertSame(8443, $request->getPort());
+    }
+
     public function testGetBaseUrlIncludesXForwardedPrefix(): void
     {
         $request = $this->trustedRequest(
@@ -195,6 +263,23 @@ class HttpRequestTrustedStateTest extends TestCase
     {
         $request = $this->trustedRequest(
             ['REMOTE_ADDR' => '20.0.0.1', 'HTTP_X_FORWARDED_PREFIX' => '/app'],
+            ['10.0.0.1'],
+            Request::HEADER_X_FORWARDED_PREFIX,
+            '/users'
+        );
+
+        $this->assertSame('', $request->getBaseUrl());
+    }
+
+    #[TestWith(['//evil.example'])]
+    #[TestWith(['@evil.example'])]
+    #[TestWith(['/prefix?evil'])]
+    #[TestWith(['/prefix#evil'])]
+    #[TestWith(['/\evil.example'])]
+    public function testGetBaseUrlIgnoresNonPathXForwardedPrefix(string $prefix): void
+    {
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_PREFIX' => $prefix],
             ['10.0.0.1'],
             Request::HEADER_X_FORWARDED_PREFIX,
             '/users'
@@ -228,19 +313,37 @@ class HttpRequestTrustedStateTest extends TestCase
         $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '5.5.5.5']);
         RequestContext::set($request);
 
-        Request::setTrustedProxies(['REMOTE_ADDR'], Request::HEADER_X_FORWARDED_FOR);
+        $shortcut = 'REMOTE_ADDR';
+        Request::setTrustedProxies([&$shortcut], Request::HEADER_X_FORWARDED_FOR);
 
+        $this->assertSame('REMOTE_ADDR', $shortcut);
         $this->assertSame(['5.5.5.5'], Request::getTrustedProxies());
     }
 
-    public function testSetTrustedProxiesExpandsPrivateSubnetsSentinel(): void
+    public function testTrustedProxiesAreResolvedByValue(): void
+    {
+        $proxy = '10.0.0.1';
+        $request = $this->trustedRequest(
+            ['REMOTE_ADDR' => '10.0.0.1'],
+            [&$proxy],
+            Request::HEADER_X_FORWARDED_FOR
+        );
+
+        $proxy = '10.0.0.2';
+        $this->assertTrue($request->isFromTrustedProxy());
+        $this->assertSame(['10.0.0.1'], Request::getTrustedProxies());
+    }
+
+    #[TestWith(['PRIVATE_SUBNETS'])]
+    #[TestWith(['private_ranges'])]
+    public function testSetTrustedProxiesExpandsPrivateRangeShortcuts(string $shortcut): void
     {
         $request = Request::create('/');
         RequestContext::set($request);
 
-        Request::setTrustedProxies(['PRIVATE_SUBNETS'], Request::HEADER_X_FORWARDED_FOR);
+        Request::setTrustedProxies([$shortcut], Request::HEADER_X_FORWARDED_FOR);
 
-        $this->assertSame(IpUtils::PRIVATE_SUBNETS, Request::getTrustedProxies());
+        $this->assertSame(IpUtils::PRIVATE_RANGES, Request::getTrustedProxies());
     }
 
     public function testSetTrustedHostsCompilesRegexPatterns(): void

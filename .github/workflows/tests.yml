@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   RUN_BLOCKING_TESTS: true
 
@@ -26,7 +30,7 @@ jobs:
     name: Code Style and Skeleton Config
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.2' }}
 
     steps:
       - name: Checkout code
@@ -60,12 +64,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix: &runtime_matrix
-        php: ["8.4", "8.5"]
+        php: ["8.5"]
 
-    name: Framework Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.0' }})
+    name: Framework Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.2' }})
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
 
     services:
       mailpit:
@@ -100,10 +104,10 @@ jobs:
       fail-fast: false
       matrix: *runtime_matrix
 
-    name: PHPStan and Package Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.0' }})
+    name: PHPStan and Package Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.2' }})
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
 
     steps:
       - name: Checkout code
@@ -142,6 +146,14 @@ jobs:
         working-directory: dogfood/ai
         run: vendor/bin/testbench package:test --no-progress
 
+      - name: Install Modules dogfood dependencies
+        working-directory: dogfood/modules
+        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
+
+      - name: Run Modules dogfood suite
+        working-directory: dogfood/modules
+        run: php artisan test --no-progress
+
   javascript_tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -149,7 +161,7 @@ jobs:
     name: JavaScript
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.2' }}
 
     steps:
       - name: Checkout code

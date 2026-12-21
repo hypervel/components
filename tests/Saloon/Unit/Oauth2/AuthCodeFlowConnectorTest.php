@@ -4,30 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit\Oauth2;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Data\OAuthConfig;
 use Hypervel\Saloon\Exceptions\OAuthConfigValidationException;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\Http\Auth\AccessTokenAuthenticator;
 use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Date;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\OAuth2Connector;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Connectors take no mock client, so OAuth sends are faked through Saloon::fake(). The configuration is immutable,
 // so connectors receive changed configuration arguments instead of calling its setters.
 class AuthCodeFlowConnectorTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testTheOauth2ConfigClassCanBeConfiguredProperly(): void
     {
         $connector = new OAuth2Connector;

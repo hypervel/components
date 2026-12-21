@@ -144,8 +144,8 @@ class UniqueJobSchedulingTest extends TestCase
             ->resolves(function (UniqueTestJob $job) use (&$calls, $exception): void {
                 $metadata = DispatchLockContext::peekPayloadMetadata($job);
                 $this->assertNotNull($metadata);
-                $this->assertSame(UniqueLock::getKey($job), $metadata['laravel_unique_job_key']);
-                $this->assertNotSame('', $metadata['laravel_unique_job_lock_owner']);
+                $this->assertSame(UniqueLock::getKey($job), $metadata['hypervel:queue:unique:key']);
+                $this->assertNotSame('', $metadata['hypervel:queue:unique:owner']);
 
                 if (++$calls === 1) {
                     throw $exception;

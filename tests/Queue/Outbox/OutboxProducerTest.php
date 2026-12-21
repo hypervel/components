@@ -35,8 +35,6 @@ class OutboxProducerTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Select Redis without allowing staging to contact a transport.
      */

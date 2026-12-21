@@ -27,7 +27,6 @@ use Hypervel\Queue\RedisQueue;
 use Hypervel\Queue\SqsQueue;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -54,13 +53,10 @@ use function json_encode;
 use function range;
 use function str_starts_with;
 
-#[ResetRefreshDatabaseState]
 class OutboxDispatchTest extends TestCase
 {
     use RefreshDatabase;
     use VerifiesDoubles;
-
-    protected bool $migrateRefresh = true;
 
     /**
      * Configure the outbox source for the test database.

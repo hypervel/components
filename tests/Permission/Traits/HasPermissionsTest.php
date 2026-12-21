@@ -26,6 +26,7 @@ use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
 use function is_object;
@@ -403,6 +404,37 @@ class HasPermissionsTest extends TestCase
         $this->assertSame(0, $this->testUserRole->permissions()->count());
     }
 
+    #[DataProvider('revokePermissionArrayKindProvider')]
+    public function testItCanRevokeAnArrayOfPermissionsGivenByIdNameOrModel(string $kind): void
+    {
+        $articles = app(Permission::class)::findByName('edit-articles');
+        $news = app(Permission::class)::findByName('edit-news');
+
+        $this->testUserRole->givePermissionTo(['edit-articles', 'edit-news', 'edit-blog']);
+
+        $this->testUserRole->revokePermissionTo(match ($kind) {
+            'ids' => [$articles->getKey(), $news->getKey()],
+            'names' => ['edit-articles', 'edit-news'],
+            'ids and names' => [$articles->getKey(), 'edit-news'],
+            'models and ids' => [$articles, $news->getKey()],
+        });
+
+        $this->assertSame(['edit-blog'], $this->testUserRole->fresh()->getPermissionNames()->all());
+    }
+
+    /**
+     * Provide input kinds for revoking an array of permissions.
+     */
+    public static function revokePermissionArrayKindProvider(): array
+    {
+        return [
+            'ids' => ['ids'],
+            'names' => ['names'],
+            'ids and names' => ['ids and names'],
+            'models and ids' => ['models and ids'],
+        ];
+    }
+
     public function testItCanGiveAndRevokePermissionsModelsArray(): void
     {
         $models = [
@@ -417,6 +449,16 @@ class HasPermissionsTest extends TestCase
         $this->testUserRole->revokePermissionTo($models);
 
         $this->assertSame(0, $this->testUserRole->permissions()->count());
+    }
+
+    public function testItCanRevokeAPermissionModelArrayWhenANameLooksLikeAUuid(): void
+    {
+        $permission = app(Permission::class)::create(['name' => '3fc16114-ec20-4be3-9fb0-35c328557001']);
+
+        $this->testUserRole->givePermissionTo([$permission, 'edit-blog']);
+        $this->testUserRole->revokePermissionTo([$permission]);
+
+        $this->assertSame(['edit-blog'], $this->testUserRole->fresh()->getPermissionNames()->all());
     }
 
     public function testItCanGiveAndRevokePermissionsModelsCollection(): void
@@ -724,6 +766,7 @@ class HasPermissionsTest extends TestCase
             'grant mixed permissions' => ['givePermissionTo', true],
             'deny keyless permission' => ['denyPermissionTo', false],
             'revoke keyless permission' => ['revokePermissionTo', false],
+            'revoke mixed permissions' => ['revokePermissionTo', true],
             'sync keyless permission' => ['syncPermissions', false],
             'sync mixed permissions' => ['syncPermissions', true],
             'sync mixed permission effects' => ['syncPermissionEffects', true],
@@ -771,16 +814,36 @@ class HasPermissionsTest extends TestCase
         ];
     }
 
-    public function testRevokingAPermissionArrayPreservesNameBasedResolution(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testMissingPermissionKeysCannotMatchEachOther(bool $role): void
     {
         Model::preventAccessingMissingAttributes(false);
+        $subject = $role ? $this->testUserRole : $this->testUser;
+        $subject->givePermissionTo('edit-articles')->load('permissions:name,guard_name');
+        $other = app(Permission::class)->select('name', 'guard_name')->where('name', 'edit-blog')->firstOrFail();
 
-        $this->testUser->givePermissionTo('edit-blog');
-        $keylessPermission = app(Permission::class)->select(['name', 'guard_name'])->where('name', 'edit-blog')->firstOrFail();
+        $this->expectException(MissingAttributeException::class);
+        if ($role) {
+            $subject->hasPermissionTo($other);
+        } else {
+            $subject->hasDirectPermission($other);
+        }
+    }
 
-        $this->testUser->revokePermissionTo([$keylessPermission]);
+    public function testRevokingAPermissionModelArrayUsesThePrimaryKeyWithoutRequiringName(): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $this->testUser->givePermissionTo('edit-articles');
+        $permission = $this->testUserPermission->newQuery()
+            ->select($this->testUserPermission->getKeyName(), 'guard_name')
+            ->findOrFail($this->testUserPermission->getKey());
 
-        $this->assertFalse($this->testUser->fresh()->hasDirectPermission('edit-blog'));
+        $this->assertTrue($this->testUser->hasPermissionTo($permission));
+
+        $this->testUser->revokePermissionTo([$permission]);
+
+        $this->assertFalse($this->testUser->fresh()->hasDirectPermission('edit-articles'));
     }
 
     public function testItDoesNotRemoveAlreadyAssociatedPermissionsWhenAssigningNewPermissions(): void

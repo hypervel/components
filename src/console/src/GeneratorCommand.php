@@ -7,18 +7,22 @@ namespace Hypervel\Console;
 use Closure;
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\Concerns\FindsAvailableModels;
+use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use RuntimeException;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
 
 use function array_any;
+use function array_key_exists;
 use function array_slice;
 use function dirname;
 use function explode;
@@ -39,7 +43,10 @@ use function trim;
 
 abstract class GeneratorCommand extends Command implements PromptsForMissingInput
 {
-    use FindsAvailableModels;
+    use FindsAvailableModels {
+        findAvailableModels as protected findAvailableModelsIn;
+    }
+    use InteractsWithModules;
 
     /**
      * The filesystem instance.
@@ -186,6 +193,13 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             InputOption::VALUE_OPTIONAL,
             'The namespace for the class'
         ));
+
+        $definition->addOption(new InputOption(
+            'module',
+            'M',
+            InputOption::VALUE_REQUIRED,
+            'The module to generate the file in'
+        ));
     }
 
     /**
@@ -207,6 +221,8 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         if ($this->isReservedName($this->getNameInput())) {
             $this->fail('The name "' . $this->getNameInput() . '" is reserved by PHP.');
         }
+
+        $this->localModule();
 
         $name = $this->qualifyClass($this->getNameInput());
 
@@ -288,12 +304,34 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             return $model;
         }
 
-        return is_dir(app_path('Models'))
+        return is_dir($this->sourcePath('Models'))
             ? $rootNamespace . 'Models\\' . $model
             : $rootNamespace . $model;
     }
 
+    /**
+     * Qualify the given view name for the target module when one is selected.
+     */
+    protected function qualifyView(string $view): string
+    {
+        if ($module = $this->localModule()) {
+            return "{$module->name}::{$view}";
+        }
+
+        return $view;
+    }
+
     // Laravel's deprecated possibleModels() alias is omitted; use findAvailableModels().
+
+    /**
+     * Get a list of possible model names.
+     *
+     * @return array<int, string>
+     */
+    protected function findAvailableModels(?string $sourcePath = null): array
+    {
+        return $this->findAvailableModelsIn($sourcePath ?? $this->sourcePath());
+    }
 
     /**
      * Get a list of possible event names.
@@ -302,7 +340,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
      */
     protected function possibleEvents(): array
     {
-        $eventPath = app_path('Events');
+        $eventPath = $this->sourcePath('Events');
 
         if (! is_dir($eventPath)) {
             return [];
@@ -348,7 +386,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
         $name = Str::replaceFirst($this->rootNamespace(), '', $name);
 
-        return $this->hypervel->path() . '/' . str_replace('\\', '/', $name) . '.php';
+        return $this->sourcePath(str_replace('\\', '/', $name) . '.php');
     }
 
     /**
@@ -470,7 +508,55 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
      */
     protected function rootNamespace(): string
     {
-        return $this->hypervel->getNamespace();
+        return $this->localModule()?->namespace() ?? $this->hypervel->getNamespace();
+    }
+
+    /**
+     * Get the path to the target source directory.
+     */
+    protected function sourcePath(string $path = ''): string
+    {
+        if ($module = $this->localModule()) {
+            return $module->sourcePath($path);
+        }
+
+        return $this->hypervel->path($path);
+    }
+
+    /**
+     * Get the path to the target database directory.
+     */
+    protected function databasePath(string $path = ''): string
+    {
+        if ($module = $this->localModule()) {
+            return $module->path($path === '' ? 'database' : 'database/' . ltrim($path, '/'));
+        }
+
+        return $this->hypervel->databasePath($path);
+    }
+
+    /**
+     * Get the path to the target configuration directory.
+     */
+    protected function configPath(string $path = ''): string
+    {
+        if ($module = $this->localModule()) {
+            return $module->path($path === '' ? 'config' : 'config/' . ltrim($path, '/'));
+        }
+
+        return $this->hypervel->configPath($path);
+    }
+
+    /**
+     * Get the path to the target tests directory.
+     */
+    protected function testsPath(string $path = ''): string
+    {
+        if ($module = $this->localModule()) {
+            return $module->path($path === '' ? 'tests' : 'tests/' . ltrim($path, '/'));
+        }
+
+        return $this->hypervel->basePath($path === '' ? 'tests' : 'tests/' . ltrim($path, '/'));
     }
 
     /**
@@ -525,14 +611,37 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     }
 
     /**
-     * Get the first view directory path from the application configuration.
+     * Get the first view directory path from the application configuration or the target module.
      */
     protected function viewPath(string $path = ''): string
     {
+        if ($module = $this->localModule()) {
+            $views = $module->path('resources/views');
+
+            return $views . ($path !== '' ? DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR) : '');
+        }
+
         $views = $this->hypervel->make('config')->array('view.paths')[0]
             ?? $this->hypervel->basePath('resources/views');
 
         return $views . ($path ? DIRECTORY_SEPARATOR . $path : $path);
+    }
+
+    /**
+     * Run the given console command.
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    protected function runCommand(SymfonyCommand|string $command, array $arguments, OutputInterface $output): int
+    {
+        if (($module = $this->option('module')) !== null
+            && ! array_key_exists('--module', $arguments)
+            && ! array_key_exists('-M', $arguments)
+            && $this->resolveCommand($command)->getDefinition()->hasOption('module')) {
+            $arguments['--module'] = $module;
+        }
+
+        return parent::runCommand($command, $arguments, $output);
     }
 
     /**

@@ -112,7 +112,7 @@ class PasskeysTest extends TestCase
         ]);
 
         $this->assertNull($config['relying_party_id']);
-        $this->assertSame([], $config['allowed_origins']);
+        $this->assertNull($config['allowed_origins']);
         $this->assertNull($config['user_handle_secret']);
         $this->assertThrows(
             fn () => Passkeys::relyingPartyId(),
@@ -129,6 +129,11 @@ class PasskeysTest extends TestCase
             RuntimeException::class,
             'Passkey user handle secret must not be empty.',
         );
+
+        // When app.url is set and config values remain null, runtime resolution falls back to app.url.
+        config(['app.url' => 'https://fallback.example.com']);
+        $this->assertSame('fallback.example.com', Passkeys::relyingPartyId());
+        $this->assertSame(['https://fallback.example.com'], Passkeys::allowedOrigins());
     }
 
     public function testItThrowsWhenTheUserHandleSecretIsEmpty(): void
@@ -203,27 +208,48 @@ class PasskeysTest extends TestCase
         $this->assertSame(['https://example.com', 'https://app.example.com'], Passkeys::allowedOrigins());
     }
 
-    public function testRequestAwareAllowedOriginsOverrideConfigWhenRequestExists(): void
+    public function testAllowedOriginsCallbackOverridesConfigWhenRequestExists(): void
     {
         config(['passkeys.allowed_origins' => ['https://configured.example.com']]);
         RequestContext::set(Request::create('https://dynamic.example.com/passkeys/login/options'));
 
-        Passkeys::resolveAllowedOriginsUsing(
-            static fn (Request $request): array => ['https://' . $request->getHost()],
+        Passkeys::allowedOriginsUsing(
+            static fn (): array => ['https://' . RequestContext::get()->getHost()],
         );
 
         $this->assertSame(['https://dynamic.example.com'], Passkeys::allowedOrigins());
     }
 
-    public function testRequestAwareAllowedOriginsFallBackToConfigWithoutRequest(): void
+    public function testItResolvesTheCurrentAllowedOriginsFromTheCallback(): void
     {
-        config(['passkeys.allowed_origins' => ['https://configured.example.com']]);
+        config(['passkeys.allowed_origins' => ['https://configured.example']]);
+        $origins = ['https://client.example', 'https://another.example'];
 
-        Passkeys::resolveAllowedOriginsUsing(
-            static fn (): array => ['https://dynamic.example.com'],
+        Passkeys::allowedOriginsUsing(static function () use (&$origins): array {
+            return $origins;
+        });
+
+        $this->assertSame($origins, Passkeys::allowedOrigins());
+
+        $origins = ['https://new-client.example'];
+        $this->assertSame($origins, Passkeys::allowedOrigins());
+
+        $origins = [];
+        $this->assertThrows(
+            static fn (): array => Passkeys::allowedOrigins(),
+            RuntimeException::class,
+            'At least one passkey allowed origin must be configured.',
         );
 
-        $this->assertSame(['https://configured.example.com'], Passkeys::allowedOrigins());
+        Passkeys::allowedOriginsUsing(null);
+        $this->assertSame(['https://configured.example'], Passkeys::allowedOrigins());
+    }
+
+    public function testItAcceptsACollectionOfAllowedOriginsFromTheCallback(): void
+    {
+        Passkeys::allowedOriginsUsing(static fn () => collect(['https://client.example', '']));
+
+        $this->assertSame(['https://client.example'], Passkeys::allowedOrigins());
     }
 
     public function testConfigReadsAllowedOriginsFromEnvironment(): void
@@ -261,7 +287,7 @@ class PasskeysTest extends TestCase
         config(['passkeys.allowed_origins' => ['https://configured.example.com']]);
         RequestContext::set(Request::create('https://dynamic.example.com/passkeys/login/options'));
 
-        Passkeys::resolveAllowedOriginsUsing(
+        Passkeys::allowedOriginsUsing(
             static fn (): array => ['', null],
         );
 

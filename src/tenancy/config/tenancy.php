@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Hypervel\Tenancy\Enums\PassportServers;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Resolution\DenyAllTenantHeaderTrust;
@@ -24,21 +23,6 @@ return [
 
     'access_grants' => [
         'model' => TenantAccessGrant::class,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Passport Authorization Servers
-    |--------------------------------------------------------------------------
-    |
-    | A shared server uses one set of OAuth settings and signing keys. Choose
-    | "tenant" when each tenant operates its own authorization server with
-    | settings and signing keys stored in the database.
-    |
-    */
-
-    'passport' => [
-        'servers' => PassportServers::Shared,
     ],
 
     /*
@@ -77,7 +61,7 @@ return [
             'guard' => 'web',
             'requires_tenant' => true,
             'session' => 'platform',
-            'resolver' => 'domain',
+            'resolver' => env('TENANCY_APP_RESOLVER', 'domain'),
             'port' => null,
             'on_unresolved' => 'abort',
             'canonical_default' => 'redirect',
@@ -139,7 +123,7 @@ return [
     */
 
     'urls' => [
-        'origin_role' => 'app',
+        'origin_role' => env('TENANCY_URL_ORIGIN_ROLE', 'app'),
     ],
 
     /*
@@ -292,7 +276,15 @@ return [
         'dns_resolver' => UnconfiguredDnsResolver::class,
         'reverify_after_hours' => 24,
         'disable_after_failures' => 7,
-        'platform_domains' => [],
+        'platform_domains' => is_string($baseDomain = env('TENANCY_PLATFORM_BASE_DOMAIN')) && $baseDomain !== ''
+            ? [
+                'app' => [
+                    'base_domain' => $baseDomain,
+                    'role' => 'app',
+                    'primary' => true,
+                ],
+            ]
+            : [],
 
         // If you disable these checks, run tenants:domains:check regularly yourself.
         'checks' => [
@@ -334,59 +326,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Observability Integrations
-    |--------------------------------------------------------------------------
-    |
-    | When their service providers are loaded, the following integrations may
-    | add tenant context to supported observability tools. Security
-    | integrations are enabled automatically and are not controlled here.
-    |
-    */
-
-    'integrations' => [
-        'telescope' => true,
-        'sentry' => true,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Tenant Search
-    |--------------------------------------------------------------------------
-    |
-    | Here you may list each tenant-scoped searchable model and any index names
-    | Scout cannot discover from indexableAs() or searchableAs(). When a Scout
-    | prefix is configured, every additional index name must include it. For
-    | Algolia and Meilisearch, a different index returned by searchableAs()
-    | must also include the prefix. Direct search credentials use separate
-    | search-only parent keys, and a Typesense parent key must cover exactly
-    | the collections exposed by the listed models.
-    |
-    */
-
-    'scout' => [
-        'models' => [
-            // App\Models\Deploy::class => ['indexes' => ['myapp_deploys_popularity_desc']],
-        ],
-        'credentials' => [
-            'models' => [
-                // App\Models\Deploy::class,
-            ],
-            'ttl_seconds' => 300,
-            'algolia' => [
-                'parent_key' => env('TENANCY_SCOUT_ALGOLIA_SEARCH_KEY'),
-            ],
-            'meilisearch' => [
-                'parent_key' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY'),
-                'parent_key_uid' => env('TENANCY_SCOUT_MEILISEARCH_SEARCH_KEY_UID'),
-            ],
-            'typesense' => [
-                'parent_key' => env('TENANCY_SCOUT_TYPESENSE_SEARCH_KEY'),
-            ],
-        ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | PostgreSQL Row-Level Security
     |--------------------------------------------------------------------------
     |
@@ -401,7 +340,6 @@ return [
 
     'rls' => [
         'enabled' => (bool) env('TENANCY_RLS_ENABLED', false),
-        'connection' => env('DB_CONNECTION', 'sqlite'),
         'additional_connections' => array_values(array_filter(
             array_map(
                 trim(...),
@@ -420,28 +358,17 @@ return [
     | Schema Classification
     |--------------------------------------------------------------------------
     |
-    | Tables with a direct tenant_id column are discovered automatically. Every
-    | other table must be listed as global below, unless the package that owns
-    | it registers it. You may also define foreign key and polymorphic
-    | relationships from tenant-owned data to global records.
+    | Tables with a direct tenant_id column are discovered automatically.
+    | Framework infrastructure tables without tenant_id are treated as global
+    | by default. List any additional application global tables below, unless
+    | the package that owns them registers them. You may also define foreign
+    | key and polymorphic relationships from tenant-owned data to global
+    | records.
     |
     */
 
     'schema' => [
-        'global_tables' => [
-            'cache',
-            'cache_locks',
-            'failed_jobs',
-            'job_batch_deletions',
-            'job_batch_results',
-            'job_batches',
-            'job_outbox',
-            'jobs',
-            'migrations',
-            'password_reset_tokens',
-            'rate_limits',
-            'sessions',
-        ],
+        'global_tables' => [],
         'global_references' => [
             // [
             //     'table' => 'orders',
@@ -499,7 +426,7 @@ return [
     'data_operations' => [
         'chunk_size' => 1000,
         'chunks_per_delivery' => 100,
-        'connection' => env('TENANCY_DATA_OPERATIONS_CONNECTION', 'redis'),
+        'connection' => env('TENANCY_DATA_OPERATIONS_CONNECTION', 'tenancy-data'),
         'queue' => env('TENANCY_DATA_OPERATIONS_QUEUE', 'tenancy-data'),
         'tries' => 15,
         'backoff' => [60, 300],

@@ -8,13 +8,14 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_map;
+use function array_unique;
 use function count;
 
 /**
  * Flush scanned tag members without deleting concurrently added memberships.
  *
- * Skips reading reverse index and cross-tag cleanup. Orphaned hash fields
- * are left for the scheduled cleanup command to remove later.
+ * A hash can still list a key after another tag flushed it. Only the current
+ * reverse index can confirm that a reused key belongs to this tag.
  */
 class Flush
 {
@@ -42,8 +43,7 @@ class Flush
             return true;
         }
 
-        $tags = array_map(strval(...), $tags);
-        $isCluster = $this->context->isCluster();
+        $tags = array_unique(array_map(strval(...), $tags));
 
         // Flush one tag at a time so each chunk is only removed from the tag it was scanned
         // from. Removing every chunk from every requested tag multiplies the work by the tag
@@ -56,13 +56,13 @@ class Flush
                 $buffer[] = $key;
 
                 if (count($buffer) === self::CHUNK_SIZE) {
-                    $this->flushChunk($buffer, $tagKey, $isCluster);
+                    $this->flushChunk($buffer, $tag, $tagKey);
                     $buffer = [];
                 }
             }
 
             if ($buffer !== []) {
-                $this->flushChunk($buffer, $tagKey, $isCluster);
+                $this->flushChunk($buffer, $tag, $tagKey);
             }
         }
 
@@ -76,32 +76,69 @@ class Flush
     /**
      * Delete a bounded chunk of values and their scanned memberships.
      *
-     * @param array<int, int|string> $keys Cache keys without the store prefix
+     * @param list<string> $keys Cache keys without the store prefix
      */
-    private function flushChunk(array $keys, string $tagKey, bool $isCluster): void
+    private function flushChunk(array $keys, string $tag, string $tagKey): void
     {
-        $keys = array_map(strval(...), $keys);
-        $prefix = $this->context->prefix();
-        $reverseIndexKeys = array_map($this->context->reverseIndexKey(...), $keys);
-        $valueKeys = array_map(fn (string $key): string => $prefix . $key, $keys);
+        $indexes = array_map($this->context->reverseIndexKey(...), $keys);
+        $values = $this->context->prefixedKeys($keys);
 
-        $this->context->withConnection(function (RedisConnection $connection) use ($keys, $tagKey, $reverseIndexKeys, $valueKeys, $isCluster): void {
-            if ($isCluster) {
-                // Remove memberships before values so racing writers leave only
-                // orphaned metadata for Prune, never unindexed live values.
-                $connection->hdel($tagKey, ...$keys);
-                $connection->del(...$reverseIndexKeys);
-                $connection->unlink(...$valueKeys);
+        $this->context->withConnection(function (RedisConnection $connection) use ($keys, $tag, $tagKey, $indexes, $values): void {
+            [$member] = $this->context->anyTagMembers($connection, [$tag]);
+
+            if (! $this->context->spansSlots($connection)) {
+                $connection->evalWithShaCache(
+                    $this->flushChunkScript(),
+                    [$tagKey, ...$indexes, ...$values],
+                    [$member, ...$keys],
+                );
 
                 return;
             }
 
-            $connection->evalWithShaCache(
-                $this->flushChunkScript(),
-                [$tagKey, ...$reverseIndexKeys, ...$valueKeys],
-                [count($keys), ...$keys],
-            );
+            // Remove scanned fields first so a writer can publish fresh memberships.
+            $connection->hdel($tagKey, ...$keys);
+            $script = $this->flushGroupScript();
+
+            foreach ($this->context->hashTagGroups($connection, $keys) as $hashTag => $positions) {
+                if ($hashTag === '') {
+                    // Only the membership check and index removal can share a slot.
+                    foreach ($positions as $position) {
+                        if ($connection->evalWithShaCache($script, [$indexes[$position]], [$member]) === 1) {
+                            $connection->unlink($values[$position]);
+                        }
+                    }
+
+                    continue;
+                }
+
+                $pairs = [];
+                foreach ($positions as $position) {
+                    $pairs[] = $indexes[$position];
+                    $pairs[] = $values[$position];
+                }
+
+                $connection->evalWithShaCache($script, $pairs, [$member]);
+            }
         });
+    }
+
+    /**
+     * Delete index and value pairs, or report whether a lone index matched.
+     */
+    private function flushGroupScript(): string
+    {
+        return <<<'LUA'
+            for i = 1, #KEYS, 2 do
+                if redis.call('SISMEMBER', KEYS[i], ARGV[1]) == 1 then
+                    redis.call('DEL', KEYS[i])
+                    if not KEYS[i + 1] then return 1 end
+                    redis.call('UNLINK', KEYS[i + 1])
+                end
+            end
+
+            return 0
+            LUA;
     }
 
     /**
@@ -110,11 +147,20 @@ class Flush
     protected function flushChunkScript(): string
     {
         return <<<'LUA'
-            local keyCount = tonumber(ARGV[1])
+            local n = #ARGV - 1
+            local indexes, values = {}, {}
+            for i = 2, #ARGV do
+                if redis.call('SISMEMBER', KEYS[i], ARGV[1]) == 1 then
+                    indexes[#indexes + 1] = KEYS[i]
+                    values[#values + 1] = KEYS[n + i]
+                end
+            end
 
-            redis.call('HDEL', KEYS[1], unpack(ARGV, 2, #ARGV))
-            redis.call('DEL', unpack(KEYS, 2, keyCount + 1))
-            redis.call('UNLINK', unpack(KEYS, keyCount + 2, #KEYS))
+            redis.call('HDEL', KEYS[1], unpack(ARGV, 2))
+            if #indexes > 0 then
+                redis.call('DEL', unpack(indexes))
+                redis.call('UNLINK', unpack(values))
+            end
 
             return 1
             LUA;

@@ -12,10 +12,10 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 #[RequiresDatabase('pgsql')]
-class DatabaseEnginePostgresIntegrationTest extends ScoutTestCase
+class DatabaseEnginePostgresIntegrationTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void
     {

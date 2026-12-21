@@ -28,3 +28,22 @@ and its indexes, peak allocation during hydration, all models returned, and resi
 allocation after clearing. They exclude the pre-warmed cache store and the application.
 Peak and retained figures are from the last run. The results do not describe
 application-level page latency.
+
+# Permission cache build benchmark
+
+`Fixtures/PermissionCacheBuildBenchmark.php` measures rebuilding the shared permission catalog cache from the database with teams enabled. It is not part of the `*Test.php` suite, so run it explicitly on an idle machine:
+
+```shell
+CACHE_STORE=array php -d opcache.enable_cli=1 -d opcache.jit=disable vendor/bin/phpunit --no-progress \
+  tests/Benchmarks/Permission/Fixtures/PermissionCacheBuildBenchmark.php
+CACHE_STORE=array BENCH_EAGER_LOADING=1 php -d opcache.enable_cli=1 -d opcache.jit=disable vendor/bin/phpunit --no-progress \
+  tests/Benchmarks/Permission/Fixtures/PermissionCacheBuildBenchmark.php
+CACHE_STORE=array BENCH_ROLES=6621 php -d opcache.enable_cli=1 -d opcache.jit=disable vendor/bin/phpunit --no-progress \
+  tests/Benchmarks/Permission/Fixtures/PermissionCacheBuildBenchmark.php
+```
+
+It reports the median build time of three cold fills and the peak allocation of the last one. `BENCH_ROLES` (default 2000) team roles each get `BENCH_LINKS_PER_ROLE` (default 33) of `BENCH_PERMISSIONS` (default 77) permissions, on top of the five fixture permissions. Seeding is outside the measurement. Peak memory uses `memory_get_usage(false)`.
+
+`BENCH_EAGER_LOADING=1` compares against a subclass overriding `getPermissionsWithRoles()` to use eager loading with the same fixture. The output includes cold-build query counts and a SHA-256 hash of the serialized cache payload stored in the envelope. Compare hashes with the same fixture, including across cache stores. Database cache queries count toward the query total.
+
+The optimized path applies to the stock `Permission` and `Role` models without extra global scopes beyond `PermissionPartitionScope` or `retrieved` listeners, including targeted wildcard listeners. Custom registrars, models, scopes and observers use Eloquent's eager load to preserve their hydration behavior, pivot data and cached attributes. They do not receive the memory reduction.

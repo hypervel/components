@@ -250,9 +250,9 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected ?TransactionTiming $completedTransaction = null;
 
     /**
-     * The timings of outermost transactions, keyed by their begin and completion events.
+     * The outermost transaction that owned each query or transaction event.
      *
-     * @var null|WeakMap<TransactionBeginning|TransactionCommitted|TransactionRolledBack, TransactionTiming>
+     * @var null|WeakMap<QueryExecuted|TransactionBeginning|TransactionCommitted|TransactionRolledBack, TransactionTiming>
      */
     protected ?WeakMap $transactionTimings = null;
 
@@ -551,20 +551,28 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function pretend(Closure $callback): array
     {
-        return $this->withFreshQueryLog(function () use ($callback) {
-            $this->pretending = true;
+        // Unlike Laravel, preserve prior pretend state and the outer preview log across nested calls.
+        $previousPretending = $this->pretending;
+        $outerQueryLog = $previousPretending ? $this->queryLog : null;
 
-            try {
+        try {
+            return $this->withFreshQueryLog(function () use ($callback) {
+                $this->pretending = true;
+
                 // Basically to make the database connection "pretend", we will just return
                 // the default values for all the query methods, then we will return an
                 // array of queries that were "executed" within the Closure callback.
                 $callback($this);
 
                 return $this->queryLog;
-            } finally {
-                $this->pretending = false;
+            });
+        } finally {
+            $this->pretending = $previousPretending;
+
+            if ($outerQueryLog !== null) {
+                $this->queryLog = $outerQueryLog;
             }
-        });
+        }
     }
 
     /**
@@ -675,22 +683,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
                     );
                 }
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $events = $this->events;
-
-                if ($events?->hasListeners(QueryFailed::class)) {
-                    $events->dispatch(new QueryFailed(
-                        $query,
-                        $bindings,
-                        $this->getElapsedTime($start),
-                        $this,
-                        $exception,
-                        $this->latestReadWriteTypeUsed(),
-                    ));
-                }
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
 
                 throw $exception;
             }
@@ -779,22 +772,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             } catch (StreamClosedException $exception) {
                 throw $exception;
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $events = $this->events;
-
-                if ($events?->hasListeners(QueryFailed::class)) {
-                    $events->dispatch(new QueryFailed(
-                        $query,
-                        $bindings,
-                        $this->getElapsedTime($start),
-                        $this,
-                        $exception,
-                        $this->latestReadWriteTypeUsed(),
-                    ));
-                }
+                $this->dispatchQueryFailed($query, $bindings, $start, $exception);
 
                 throw $exception;
             }
@@ -802,6 +780,31 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             $this->logQuery($query, $bindings, $this->getElapsedTime($start));
         } finally {
             --$this->sessionPinDepth;
+        }
+    }
+
+    /**
+     * Dispatch the query failed event, unless the query was canceled.
+     *
+     * @param array<array-key, mixed> $bindings
+     */
+    protected function dispatchQueryFailed(string $query, array $bindings, float $start, Throwable $exception): void
+    {
+        if (Coroutine::causedByCancellation($exception)) {
+            return;
+        }
+
+        $events = $this->events;
+
+        if ($events?->hasListeners(QueryFailed::class)) {
+            $events->dispatch(new QueryFailed(
+                $query,
+                $bindings,
+                $this->getElapsedTime($start),
+                $this,
+                $exception,
+                $this->latestReadWriteTypeUsed(),
+            ));
         }
     }
 
@@ -901,14 +904,25 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     {
         $this->totalQueryDuration += $time ?? 0.0;
 
-        $readWriteType = $this->latestReadWriteTypeUsed();
         $events = $this->events;
         $hasQueryExecutedListeners = $events?->hasListeners(QueryExecuted::class) ?? false;
 
+        if (! $hasQueryExecutedListeners && $this->queryDurationHandlers === [] && ! $this->loggingQueries) {
+            return;
+        }
+
+        $readWriteType = $this->latestReadWriteTypeUsed();
+
         if ($hasQueryExecutedListeners || $this->queryDurationHandlers !== []) {
-            $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType);
+            $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType, $this->pretending);
+            $event->transactionLevel = $this->transactions;
 
             if ($hasQueryExecutedListeners && $events !== null) {
+                if ($this->timedTransaction !== null) {
+                    $this->transactionTimings ??= new WeakMap;
+                    $this->transactionTimings[$event] = $this->timedTransaction;
+                }
+
                 $events->dispatch($event);
             }
 
@@ -1016,11 +1030,11 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     }
 
     /**
-     * Get the timing of the outermost transaction the given event began or completed.
+     * Get the timing of the outermost transaction that owned the event.
      *
      * @internal
      */
-    public function transactionTiming(TransactionBeginning|TransactionCommitted|TransactionRolledBack $event): ?TransactionTiming
+    public function transactionTiming(QueryExecuted|TransactionBeginning|TransactionCommitted|TransactionRolledBack $event): ?TransactionTiming
     {
         return $this->transactionTimings[$event] ?? null;
     }
@@ -1036,6 +1050,22 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected function handleQueryException(QueryException $e, string $query, array $bindings, Closure $callback): mixed
     {
         if ($this->transactions >= 1 || ! $this->canReconnect()) {
+            if ($this->transactions === 0
+                && ! $this->reconnectAllowed
+                && $this->foreignKeyConstraintSuppressionDepth === 0
+                && $this->causedByLostConnection($e->getPrevious())
+            ) {
+                try {
+                    try {
+                        $this->forgetDriverResources();
+                    } finally {
+                        $this->notifyResourceReleaser();
+                    }
+                } catch (Throwable $cleanup) {
+                    throw Coroutine::preferCancellation($e, $cleanup);
+                }
+            }
+
             throw $e;
         }
 
@@ -1436,14 +1466,15 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
                         $this->nextTransactionDurationHandlerKey,
                         $this->getNameWithReadWriteType(),
                     );
-
-                    if ($beginning !== null) {
-                        $this->transactionTimings ??= new WeakMap;
-                        $this->transactionTimings[$beginning] = $this->timedTransaction;
-                    }
                 }
 
                 if ($beginning !== null && $events !== null) {
+                    if ($this->timedTransaction !== null) {
+                        $this->transactionTimings ??= new WeakMap;
+                        $this->transactionTimings[$beginning] = $this->timedTransaction;
+                    }
+
+                    $beginning->transactionLevel = $this->transactions;
                     $events->dispatch($beginning);
                 }
                 break;
@@ -1529,13 +1560,17 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
         $event = new $eventClass($this);
 
-        // The event may be delivered later, such as when the dispatcher defers it.
-        if ($timing !== null && $hasListeners) {
-            $this->transactionTimings ??= new WeakMap;
-            $this->transactionTimings[$event] = $timing;
-        }
+        // An outer completion still belongs to level zero if a callback already began a new transaction.
+        $event->transactionLevel = $timing !== null ? 0 : $this->transactions;
 
         if ($hasListeners && $events !== null) {
+            $owner = $timing ?? $this->timedTransaction;
+
+            if ($owner !== null) {
+                $this->transactionTimings ??= new WeakMap;
+                $this->transactionTimings[$event] = $owner;
+            }
+
             $events->dispatch($event);
         }
 

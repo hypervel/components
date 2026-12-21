@@ -10,6 +10,7 @@ use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\DateFactory;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use stdClass;
@@ -41,6 +42,16 @@ class CacheArrayStoreTest extends TestCase
 
         CarbonImmutable::setTestNow('2000-01-01 00:00:01.500'); // progress 0.001 seconds. 1 second since putting into cache.
         $this->assertNull($store->get('hello'));
+    }
+
+    public function testExpirationUsesTheConfiguredClock(): void
+    {
+        $store = new ArrayStore;
+        $store->put('key', 'value', 60);
+
+        DateFactory::use(static fn (CarbonImmutable $date): CarbonImmutable => $date->addHour());
+
+        $this->assertNull($store->get('key'));
     }
 
     public function testMultipleItemsCanBeSetAndRetrieved(): void

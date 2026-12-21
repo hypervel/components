@@ -8,6 +8,7 @@ use ArrayObject;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
+use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Support\Json;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
@@ -30,7 +31,7 @@ use function json_last_error_msg;
 use function sprintf;
 use function time;
 
-class JsonResponse extends BaseJsonResponse implements Transient
+class JsonResponse extends BaseJsonResponse implements Responsable, Transient
 {
     use Concerns\PreparesResponse;
     use ResponseTrait, Macroable {
@@ -77,10 +78,13 @@ class JsonResponse extends BaseJsonResponse implements Transient
         // array of headers, while Response's also accepts a prepared bag.
         // HTTP dates have one-second precision, so all responses created in the
         // same second can clone one value. Caller headers are applied afterward.
+        // The prototype also carries the JSON content type, so update() finds
+        // it there and does not set it again for every response.
         $timestamp = time();
 
         if (static::$headerPrototype === null) {
             static::$headerPrototype = new ResponseHeaderBag;
+            static::$headerPrototype->set('Content-Type', 'application/json');
             static::$headerPrototypeTimestamp = $timestamp;
         } elseif (static::$headerPrototypeTimestamp !== $timestamp) {
             static::$headerPrototype->set('Date', gmdate('D, d M Y H:i:s', $timestamp) . ' GMT');
@@ -194,6 +198,17 @@ class JsonResponse extends BaseJsonResponse implements Transient
     public function hasEncodingOption(int $option): bool
     {
         return (bool) ($this->encodingOptions & $option);
+    }
+
+    /**
+     * Create an HTTP response that represents the object.
+     *
+     * @param Request $request
+     * @return $this
+     */
+    public function toResponse(mixed $request): static
+    {
+        return $this;
     }
 
     /**

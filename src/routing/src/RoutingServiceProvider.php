@@ -132,15 +132,15 @@ class RoutingServiceProvider extends ServiceProvider
     {
         $this->app->bind(ServerRequestInterface::class, function ($app) {
             if (class_exists(PsrHttpFactory::class)) {
-                $illuminateRequest = $app->make('request');
-                $request = (new PsrHttpFactory)->createRequest($illuminateRequest);
+                $hypervelRequest = $app->make('request');
+                $request = (new PsrHttpFactory)->createRequest($hypervelRequest);
 
-                if ($illuminateRequest->getContentTypeFormat() !== 'json' && $illuminateRequest->request->count() === 0) {
+                if ($hypervelRequest->getContentTypeFormat() !== 'json' && $hypervelRequest->request->count() === 0) {
                     return $request;
                 }
 
                 return $request->withParsedBody(
-                    array_merge($request->getParsedBody() ?? [], $illuminateRequest->getPayload()->all())
+                    array_merge($request->getParsedBody() ?? [], $hypervelRequest->getPayload()->all())
                 );
             }
 

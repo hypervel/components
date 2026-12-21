@@ -7,12 +7,14 @@ namespace Hypervel\Head;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Head\Inertia\Integration as InertiaIntegration;
+use Hypervel\Head\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Head\Rendering\HeadRenderer;
 use Hypervel\Head\Routing\HeadRouteMacros;
 use Hypervel\Head\Schema\SchemaFactory;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
@@ -57,6 +59,10 @@ class HeadServiceProvider extends ServiceProvider
 
         // All providers must be registered before checking whether Inertia is loaded.
         (new InertiaIntegration($this->app))->register();
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->make(TenancyIntegration::class)->boot();
+        }
     }
 
     /**

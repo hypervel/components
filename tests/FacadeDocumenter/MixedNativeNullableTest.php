@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class MixedNativeNullableTest extends FacadeDocumenterTestCase
+class MixedNativeNullableTest extends TestCase
 {
     /**
      * When the docblock resolves to "mixed", adding "|null" to honour a

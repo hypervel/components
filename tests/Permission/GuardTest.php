@@ -27,6 +27,9 @@ class GuardTest extends TestCase
         config()->set('auth.guards.no-provider-guard', []);
 
         $this->assertNull(Guard::getModelForGuard('no-provider-guard'));
+
+        config()->set('auth.guards.no-provider-guard.provider', 'users');
+        $this->assertSame(User::class, Guard::getModelForGuard('no-provider-guard'));
     }
 
     public function testItResolvesTheModelForAGuardUsingAnLdapProvider(): void
@@ -57,6 +60,14 @@ class GuardTest extends TestCase
         Auth::shouldReceive('guard')->once()->with('fake-passport')->andReturn(Double::for(GuardContract::class)->strict());
 
         $this->assertNull(Guard::getPassportClient('web'));
+    }
+
+    public function testDefaultGuardMustMatchTheModelGuardExactly(): void
+    {
+        $this->testUser->setAttribute('guard_name', '01');
+        Auth::shouldUse('1');
+
+        $this->assertSame('01', Guard::getDefaultName($this->testUser));
     }
 
     public function testZeroGuardNamesRemainStringIdentifiers(): void
@@ -125,6 +136,10 @@ class GuardTest extends TestCase
         Passport::actingAsClient($client, guard: '0');
 
         $this->assertSame($client, Guard::getPassportClient(null));
+        $this->assertNull(Guard::getPassportClient('0'));
+
+        $client->setAttribute('guard_name', '00');
+        $this->assertSame($client, Guard::getPassportClient('00'));
         $this->assertNull(Guard::getPassportClient('0'));
     }
 

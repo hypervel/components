@@ -13,6 +13,7 @@ use ReflectionException;
 use ReflectionProperty;
 use RuntimeException;
 
+use function array_keys;
 use function array_map;
 
 class ClassMetadataCacheTest extends TestCase
@@ -79,6 +80,30 @@ class ClassMetadataCacheTest extends TestCase
             array_map(static fn (ReflectionProperty $property): string => $property->class . '::$' . $property->getName(), $properties),
         );
         $this->assertSame($properties, ClassMetadataCache::allProperties(ClassMetadataCachePrivateChildFixture::class));
+    }
+
+    public function testInstancePropertiesUseSerializedNamesAndIncludePrivateAncestors(): void
+    {
+        $target = new class extends ClassMetadataCachePrivateChildFixture {
+            public static int $counter = 0;
+
+            public string $name = 'name';
+
+            public string $computed {
+                get => $this->name;
+            }
+        };
+
+        $properties = ClassMetadataCache::instanceProperties($target);
+
+        $this->assertSame([
+            'name',
+            "\0*\0inherited",
+            "\0" . ClassMetadataCachePrivateChildFixture::class . "\0shared",
+            "\0" . ClassMetadataCachePrivateParentFixture::class . "\0shared",
+            "\0" . ClassMetadataCachePrivateGrandparentFixture::class . "\0grandparent",
+        ], array_keys($properties));
+        $this->assertSame($properties, ClassMetadataCache::instanceProperties($target::class));
     }
 
     public function testClassAttributeMetadataIsCached(): void
@@ -216,10 +241,12 @@ class ClassMetadataCacheTest extends TestCase
         ClassMetadataCache::hasClassAttribute(ClassMetadataCacheChildFixture::class, ClassMetadataCacheAttribute::class, ascend: true);
         ClassMetadataCache::usesTrait(ClassMetadataCacheTraitFixture::class, ClassMetadataCacheTrait::class);
         ClassMetadataCache::allProperties(ClassMetadataCachePrivateChildFixture::class);
+        ClassMetadataCache::instanceProperties(ClassMetadataCachePrivateChildFixture::class);
         ClassMetadataCache::flushState();
 
         $this->assertSame([], $this->staticProperty('methods'));
         $this->assertSame([], $this->staticProperty('allProperties'));
+        $this->assertSame([], $this->staticProperty('instanceProperties'));
         $this->assertSame([], $this->staticProperty('attributes'));
         $this->assertSame([], $this->staticProperty('classAttributePresence'));
         $this->assertSame([], $this->staticProperty('traits'));

@@ -9,7 +9,6 @@ use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Support\Arr;
 
 /**
- * @method string id()
  * @method string identifier()
  * @method Application app()
  * @method ?string origin()
@@ -38,6 +37,14 @@ class ChannelConnection
         protected Connection $connection,
         protected array $data = [],
     ) {
+    }
+
+    /**
+     * Get the socket ID used to exclude the originating connection.
+     */
+    public function id(): string
+    {
+        return $this->connection->id();
     }
 
     /**

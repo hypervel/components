@@ -41,6 +41,11 @@ class ClassMetadataCache
     protected static array $allProperties = [];
 
     /**
+     * @var array<class-string, array<string, ReflectionProperty>>
+     */
+    protected static array $instanceProperties = [];
+
+    /**
      * @var array<class-string, array<class-string, true>>
      */
     protected static array $traits = [];
@@ -150,6 +155,50 @@ class ClassMetadataCache
         }
 
         return static::$allProperties[$class] = $properties;
+    }
+
+    /**
+     * Get stored instance properties keyed by their PHP serialization names.
+     *
+     * Private names include the declaring class so a child and parent can use the same name.
+     *
+     * @param class-string|object $target
+     * @return array<string, ReflectionProperty>
+     */
+    public static function instanceProperties(object|string $target): array
+    {
+        $class = static::className($target);
+
+        if (isset(static::$instanceProperties[$class])) {
+            return static::$instanceProperties[$class];
+        }
+
+        $properties = [];
+        $reflection = static::reflectClass($class);
+        $filter = null;
+
+        do {
+            foreach ($reflection->getProperties($filter) as $property) {
+                if ($property->isStatic() || $property->isVirtual()) {
+                    continue;
+                }
+
+                $name = $property->getName();
+
+                if ($property->isPrivate()) {
+                    $name = "\0{$property->class}\0{$name}";
+                } elseif ($property->isProtected()) {
+                    $name = "\0*\0{$name}";
+                }
+
+                $properties[$name] = $property;
+            }
+
+            // Reflection already includes inherited public and protected properties.
+            $filter = ReflectionProperty::IS_PRIVATE;
+        } while ($reflection = $reflection->getParentClass());
+
+        return static::$instanceProperties[$class] = $properties;
     }
 
     /**
@@ -324,6 +373,7 @@ class ClassMetadataCache
         static::$defaultProperties = [];
         static::$properties = [];
         static::$allProperties = [];
+        static::$instanceProperties = [];
         static::$traits = [];
         static::$attributes = [];
         static::$classAttributePresence = [];

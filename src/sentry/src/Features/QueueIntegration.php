@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Sentry\Features;
 
 use Closure;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobExceptionOccurred;
@@ -73,8 +72,6 @@ class QueueIntegration extends Feature
     private const string QUEUE_PAYLOAD_DESTINATION_NAME = 'sentry_destination_name';
 
     private const string QUEUE_SPAN_DATA_ARGUMENTS = 'messaging.message.body.data';
-
-    private const string JOB_FRAMES_CONTEXT_KEY = '__sentry.queue.job_frames';
 
     /**
      * Indicate if the feature is applicable to the current environment.
@@ -201,16 +198,15 @@ class QueueIntegration extends Feature
      */
     public function handleJobProcessedQueueEvent(JobProcessed $event): void
     {
-        $frames = CoroutineContext::get(self::JOB_FRAMES_CONTEXT_KEY, []);
+        $state = FeatureState::existing();
 
-        if ($this->findActiveJobFrame($frames, $event->job) === null) {
+        if ($state === null || $this->findActiveJobFrame($state->jobFrames, $event->job) === null) {
             return;
         }
 
         // A nested job that failed and was caught leaves its scope above this job's scope
-        $frames = $this->discardEndedJobScopes($frames);
-        $frame = array_pop($frames);
-        CoroutineContext::set(self::JOB_FRAMES_CONTEXT_KEY, $frames);
+        $this->discardEndedJobScopes($state);
+        $frame = array_pop($state->jobFrames);
 
         if ($frame['span'] !== null) {
             $this->maybeFinishSpan(SpanStatus::ok());
@@ -224,12 +220,11 @@ class QueueIntegration extends Feature
      */
     public function handleJobProcessingQueueEvent(JobProcessing $event): void
     {
-        $frames = $this->discardEndedJobScopes(CoroutineContext::get(self::JOB_FRAMES_CONTEXT_KEY, []));
-
+        $state = FeatureState::current();
+        $this->discardEndedJobScopes($state);
         $this->pushScope();
 
-        $frames[] = ['job' => $event->job, 'span' => null, 'ended' => false];
-        CoroutineContext::set(self::JOB_FRAMES_CONTEXT_KEY, $frames);
+        $state->jobFrames[] = ['job' => $event->job, 'span' => null, 'ended' => false];
 
         if ($this->isBreadcrumbFeatureEnabled('queue_info')) {
             Integration::addBreadcrumb(new Breadcrumb(
@@ -312,8 +307,7 @@ class QueueIntegration extends Feature
 
         $this->pushSpan($span);
 
-        $frames[array_key_last($frames)]['span'] = $span;
-        CoroutineContext::set(self::JOB_FRAMES_CONTEXT_KEY, $frames);
+        $state->jobFrames[array_key_last($state->jobFrames)]['span'] = $span;
     }
 
     /**
@@ -338,23 +332,16 @@ class QueueIntegration extends Feature
      */
     public function handleJobAttemptedEvent(JobAttempted $event): void
     {
-        $frames = CoroutineContext::get(self::JOB_FRAMES_CONTEXT_KEY, []);
-        $index = $this->findActiveJobFrame($frames, $event->job);
+        $state = FeatureState::existing();
+        $index = $state === null ? null : $this->findActiveJobFrame($state->jobFrames, $event->job);
 
         if ($index === null) {
             return;
         }
 
-        $frames[$index]['ended'] = true;
-        $finishSpan = $event->canceled && $frames[$index]['span'] !== null;
-
-        if ($finishSpan) {
-            $frames[$index]['span'] = null;
-        }
-
-        CoroutineContext::set(self::JOB_FRAMES_CONTEXT_KEY, $frames);
-
-        if ($finishSpan) {
+        $state->jobFrames[$index]['ended'] = true;
+        if ($event->canceled && $state->jobFrames[$index]['span'] !== null) {
+            $state->jobFrames[$index]['span'] = null;
             $this->maybeFinishSpan($event->exception === null ? null : $this->cancellationStatus($event->exception));
         }
     }
@@ -388,7 +375,7 @@ class QueueIntegration extends Feature
      */
     public static function currentJobTransaction(): ?Transaction
     {
-        $frames = CoroutineContext::get(self::JOB_FRAMES_CONTEXT_KEY, []);
+        $frames = FeatureState::existing()->jobFrames ?? [];
         $index = self::findLatestActiveFrame($frames);
         $span = $index === null ? null : $frames[$index]['span'];
 
@@ -400,15 +387,14 @@ class QueueIntegration extends Feature
      */
     private function finishFailedJobSpan(Job $job): void
     {
-        $frames = CoroutineContext::get(self::JOB_FRAMES_CONTEXT_KEY, []);
-        $index = $this->findActiveJobFrame($frames, $job);
+        $state = FeatureState::existing();
+        $index = $state === null ? null : $this->findActiveJobFrame($state->jobFrames, $job);
 
-        if ($index === null || $frames[$index]['span'] === null) {
+        if ($index === null || $state->jobFrames[$index]['span'] === null) {
             return;
         }
 
-        $frames[$index]['span'] = null;
-        CoroutineContext::set(self::JOB_FRAMES_CONTEXT_KEY, $frames);
+        $state->jobFrames[$index]['span'] = null;
 
         $this->maybeFinishSpan(SpanStatus::internalError());
     }
@@ -446,29 +432,23 @@ class QueueIntegration extends Feature
 
     /**
      * Pop the scopes that ended job attempts retained after failing.
-     *
-     * @param list<array{job: Job, span: null|Span, ended: bool}> $frames
-     *
-     * @return list<array{job: Job, span: null|Span, ended: bool}>
      */
-    private function discardEndedJobScopes(array $frames): array
+    private function discardEndedJobScopes(FeatureState $state): void
     {
-        if ($frames === [] || ! end($frames)['ended']) {
-            return $frames;
+        if ($state->jobFrames === [] || ! end($state->jobFrames)['ended']) {
+            return;
         }
 
         $hub = SentrySdk::getCurrentHub();
         $currentSpan = $hub->getSpan();
 
         do {
-            array_pop($frames);
+            array_pop($state->jobFrames);
             $this->maybePopScope();
-        } while ($frames !== [] && end($frames)['ended']);
+        } while ($state->jobFrames !== [] && end($state->jobFrames)['ended']);
 
         // Spans that finished while a retained scope was on top only updated that scope, so carry the current span down
         $hub->setSpan($currentSpan);
-
-        return $frames;
     }
 
     /**

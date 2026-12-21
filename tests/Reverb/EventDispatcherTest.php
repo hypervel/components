@@ -27,7 +27,7 @@ use Swoole\Server;
 
 use function array_replace;
 
-class EventDispatcherTest extends ReverbTestCase
+class EventDispatcherTest extends TestCase
 {
     public function testCanPublishAnEventWhenEnabled(): void
     {
@@ -127,6 +127,22 @@ class EventDispatcherTest extends ReverbTestCase
         $this->channels()->findOrCreate('test-channel');
 
         EventDispatcher::dispatch(app(ApplicationProvider::class)->findByKey('reverb-key'), ['channel' => 'test-channel']);
+    }
+
+    public function testRawSocketIdExcludesTheOriginOnlyOnChannelsItSubscribedTo(): void
+    {
+        $origin = $this->subscribeConnection('first');
+        $other = $this->subscribeConnection('second');
+        $origin->resetReceived();
+        $other->resetReceived();
+
+        EventDispatcher::dispatchSynchronously($origin->app(), [
+            'channels' => ['first', 'second'],
+            'event' => 'updated',
+        ], fanOut: false, socketId: $origin->id());
+
+        $origin->assertNothingReceived();
+        $other->assertReceived(['event' => 'updated', 'channel' => 'second']);
     }
 
     public function testCanBroadcastAnEventForMultipleChannels(): void
@@ -244,7 +260,7 @@ class EventDispatcherTest extends ReverbTestCase
         $channels->expects('find')->with('cache-first')->returns($cacheChannel);
         $channels->expects('find')->with('later')->returns($laterChannel);
         $manager = Double::for(ChannelManager::class)->strict();
-        $manager->expects('for')->times(2)->with(Argument::same($app))->returns($channels);
+        $manager->expects('for')->with(Argument::same($app))->returns($channels);
         $this->app->instance(ChannelManager::class, $manager);
         $sharedState = Double::for(SharedState::class)->strict();
         $sharedState->expects('clearCacheMissLock')

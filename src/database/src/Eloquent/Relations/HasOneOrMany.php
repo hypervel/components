@@ -17,9 +17,8 @@ use Hypervel\Support\Arr;
 
 use function array_first;
 use function array_key_exists;
-use function array_last;
-use function array_merge;
-use function explode;
+use function array_replace;
+use function in_array;
 use function is_array;
 use function is_null;
 use function reset;
@@ -153,11 +152,16 @@ abstract class HasOneOrMany extends Relation
     {
         $dictionary = $this->buildDictionary($results);
 
+        $localKeys = $this->takeEagerKeys($models, $this->localKey);
+
+        // @phpstan-ignore function.impossibleType (@TODO: Remove once PHPStan recognizes subclasses of generic classes in static::class comparisons. https://github.com/phpstan/phpstan/issues/10498)
+        $builtIn = in_array(static::class, [HasMany::class, MorphMany::class], true);
+
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
         // matching very convenient and easy work. Then we'll just return them.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->getAttribute($this->localKey));
+        foreach ($models as $index => $model) {
+            $key = $this->getDictionaryKey($localKeys !== null ? $localKeys[$index] : $model->getAttribute($this->localKey));
 
             if ($key !== null && isset($dictionary[$key])) {
                 // Set the relation, applying the inverse relation if we have one...
@@ -168,7 +172,11 @@ abstract class HasOneOrMany extends Relation
                 } else {
                     $related = $this->getRelationValue($dictionary, $key, 'many');
                     $model->setRelation($relation, $related);
-                    $this->applyInverseRelationToCollection($related, $model);
+
+                    // Only built-in relations can skip the walk without bypassing a custom inverse hook.
+                    if (! $builtIn || $this->inverseRelationship !== null) {
+                        $this->applyInverseRelationToCollection($related, $model);
+                    }
                 }
             }
         }
@@ -248,7 +256,7 @@ abstract class HasOneOrMany extends Relation
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
         if (is_null($instance = $this->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_merge($attributes, value($values)));
+            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
 
             $this->setForeignAttributesForCreate($instance);
         }
@@ -288,7 +296,7 @@ abstract class HasOneOrMany extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $e) {
             return $this->useWritePdo()->where($attributes)->first() ?? throw $e;
         }
@@ -353,7 +361,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -476,7 +484,7 @@ abstract class HasOneOrMany extends Relation
     {
         // Pending-attribute mutators may read the relationship key.
         $attributes = [$this->getForeignKeyName() => $this->getParentKey()]
-            + array_merge($this->getQuery()->pendingAttributes, $attributes);
+            + array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         return $this->applyInverseRelationToModel($this->related->forceCreate($attributes));
     }
@@ -652,9 +660,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function getForeignKeyName(): string
     {
-        $segments = explode('.', $this->getQualifiedForeignKeyName());
-
-        return array_last($segments);
+        return $this->unqualifyColumn($this->getQualifiedForeignKeyName());
     }
 
     /**

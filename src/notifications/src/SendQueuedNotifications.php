@@ -18,17 +18,13 @@ use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
 use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\ReadsQueueAttributes;
-use Hypervel\Queue\Attributes\RetryFor;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\SerializesModels;
-use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Throwable;
 
-use function get_class;
-use function is_null;
 use function method_exists;
 use function property_exists;
 
@@ -113,7 +109,7 @@ class SendQueuedNotifications implements ShouldQueue
         if ($notification instanceof ShouldQueueAfterCommit) {
             $this->afterCommit = true;
         } else {
-            $this->afterCommit = property_exists($notification, 'afterCommit') ? $notification->afterCommit : null;
+            $this->afterCommit = property_exists($notification, 'afterCommit') ? ($notification->afterCommit ?? null) : null;
         }
 
         if (isset($notification->viaOutbox)) {
@@ -159,7 +155,7 @@ class SendQueuedNotifications implements ShouldQueue
      */
     public function displayName(): string
     {
-        return get_class($this->notification);
+        return $this->notification::class;
     }
 
     /**
@@ -192,9 +188,7 @@ class SendQueuedNotifications implements ShouldQueue
     public function retryUntil(): ?DateTimeInterface
     {
         if (! method_exists($this->notification, 'retryUntil') && ! isset($this->notification->retryUntil)) {
-            $retryFor = $this->getAttributeValue($this->notification, RetryFor::class);
-
-            return is_null($retryFor) ? null : CarbonImmutable::now()->addSeconds($retryFor);
+            return $this->retryForDeadline($this->notification);
         }
 
         return $this->notification->retryUntil ?? $this->notification->retryUntil();

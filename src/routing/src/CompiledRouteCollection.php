@@ -17,7 +17,6 @@ use Symfony\Component\Routing\Matcher\CompiledUrlMatcher;
 use Symfony\Component\Routing\RequestContext;
 
 use function array_fill_keys;
-use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_slice;
@@ -26,12 +25,12 @@ use function array_values;
 use function count;
 use function explode;
 use function implode;
-use function is_array;
 use function is_null;
 use function is_string;
 use function rtrim;
 use function sprintf;
 use function str_contains;
+use function str_replace;
 use function trim;
 
 /**
@@ -81,7 +80,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
     protected array $nameCache = [];
 
     /**
-     * An immutable request context template cloned for each match.
+     * The template for method-specific and request-specific contexts.
      */
     protected RequestContext $requestContextPrototype;
 
@@ -98,7 +97,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Matcher tables for configured listeners and a shared default for other ports.
      *
-     * @var array<int|string, array{array<int, mixed>, array<int, mixed>}>
+     * @var array<int|string, array{array<int, mixed>, array<string, CompiledUrlMatcher>}>
      */
     protected array $compiledByPort = [];
 
@@ -110,14 +109,11 @@ class CompiledRouteCollection extends AbstractRouteCollection
     protected bool $supportsDirectStaticMatching;
 
     /**
-     * The compiled matcher state used after an exact static path miss.
+     * Matchers by HTTP method when all listeners share one route table.
      *
-     * Removing the already-missed static table lets Symfony continue with dynamic
-     * routes without repeating the same static lookup.
-     *
-     * @var array<int, mixed>
+     * @var array<string, CompiledUrlMatcher>
      */
-    protected array $compiledWithoutStaticRoutes = [];
+    private array $matchers = [];
 
     /**
      * A cache of route names grouped by the HTTP method they respond to, built from the route attributes.
@@ -132,16 +128,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
      * @var null|array<string, string>
      */
     protected ?array $routeNameByAction = null;
-
-    /**
-     * Port lookup map for compiled routes, keyed by "METHOD domain+uri".
-     *
-     * Built lazily on first add() call. Used to detect port conflicts
-     * between compiled and dynamically-added routes.
-     *
-     * @var null|array<string, null|int>
-     */
-    protected ?array $compiledPortMap = null;
 
     /**
      * Create a new CompiledRouteCollection instance.
@@ -160,17 +146,12 @@ class CompiledRouteCollection extends AbstractRouteCollection
         // conditions at 4, and required schemes at index 3 of each route tuple.
         $this->requiresScheme = $this->compiledRoutesRequireScheme($compiled);
         $this->requiresFullRequestContext = ($compiled[4] ?? null) !== null;
-        $this->supportsDirectStaticMatching = ! empty($compiled[1])
-            && ! ($compiled[0] ?? false)
-            && ! $this->requiresScheme
-            && ! $this->requiresFullRequestContext;
-
-        if ($this->supportsDirectStaticMatching) {
-            $this->compiledWithoutStaticRoutes = $compiled;
-            $this->compiledWithoutStaticRoutes[1] = [];
-        }
-
+        $this->supportsDirectStaticMatching = ! empty($compiled[1]) && $this->matchesByMethodAndPath($compiled);
         $this->compiledByPort = $this->compileListenerTables($compiled, $attributes);
+
+        if ($this->compiledByPort === []) {
+            $this->matchers = $this->prepareMatchers($compiled);
+        }
     }
 
     /**
@@ -194,11 +175,47 @@ class CompiledRouteCollection extends AbstractRouteCollection
     }
 
     /**
+     * Determine whether matching is independent of the host, scheme and request conditions.
+     *
+     * @param array<int, mixed> $compiled
+     */
+    private function matchesByMethodAndPath(array $compiled): bool
+    {
+        return ! ($compiled[0] ?? false) && ! $this->requiresScheme && ! $this->requiresFullRequestContext;
+    }
+
+    /**
+     * Prepare matchers for parameterized routes with a fixed context per method.
+     *
+     * Symfony's match() keeps captures local. Only the route tables vary across
+     * listener ports, so their matchers can share the same read-only contexts.
+     *
+     * @param array<int, mixed> $compiled
+     * @param array<string, RequestContext> $contexts
+     * @return array<string, CompiledUrlMatcher>
+     */
+    private function prepareMatchers(array $compiled, array &$contexts = []): array
+    {
+        if (empty($compiled[2]) || ! $this->matchesByMethodAndPath($compiled)) {
+            return [];
+        }
+
+        $matchers = [];
+
+        foreach (Router::$verbs as $method) {
+            $contexts[$method] ??= (clone $this->requestContextPrototype)->setMethod($method);
+            $matchers[$method] = new CompiledUrlMatcher($compiled, $contexts[$method]);
+        }
+
+        return $matchers;
+    }
+
+    /**
      * Exclude routes on other listeners before Symfony matches or collects allowed methods.
      *
      * @param array<int, mixed> $compiled
      * @param array<array-key, CompiledRouteAttributes> $attributes
-     * @return array<int|string, array{array<int, mixed>, array<int, mixed>}>
+     * @return array<int|string, array{array<int, mixed>, array<string, CompiledUrlMatcher>}>
      */
     protected function compileListenerTables(array $compiled, array $attributes): array
     {
@@ -241,9 +258,11 @@ class CompiledRouteCollection extends AbstractRouteCollection
             }
         }
 
+        $contexts = [];
+
         foreach ($ports as $listener) {
             $table = $tables[$listener];
-            $tables[$listener] = [$table, [1 => []] + $table];
+            $tables[$listener] = [$table, $this->prepareMatchers($table, $contexts)];
         }
 
         return $tables;
@@ -256,7 +275,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function add(Route $route): Route
     {
-        $this->ensureNoCrossPortConflictWithCompiledRoutes($route);
+        $this->routes->compiledPortMap ??= $this->buildCompiledPortMap();
 
         $route = $this->routes->add($route);
         $this->hasDynamicRoutes = true;
@@ -265,44 +284,20 @@ class CompiledRouteCollection extends AbstractRouteCollection
     }
 
     /**
-     * Ensure a dynamically-added route doesn't conflict with a compiled route on port.
-     *
-     * @throws LogicException
-     */
-    protected function ensureNoCrossPortConflictWithCompiledRoutes(Route $route): void
-    {
-        $this->compiledPortMap ??= $this->buildCompiledPortMap();
-
-        $domainAndUri = $route->getDomain() . $route->uri();
-
-        foreach ($route->methods() as $method) {
-            $key = $method . $domainAndUri;
-
-            if (array_key_exists($key, $this->compiledPortMap)
-                && $this->compiledPortMap[$key] !== $route->getPort()
-            ) {
-                throw new LogicException(
-                    "Cannot register [{$method} {$domainAndUri}] for multiple ports. "
-                    . 'Routes with the same method, domain and URI must use the same port.'
-                );
-            }
-        }
-    }
-
-    /**
      * Build the port lookup map from compiled route attributes.
      *
-     * @return array<string, null|int>
+     * @return array<string, array<array-key, null|int>>
      */
     protected function buildCompiledPortMap(): array
     {
         $map = [];
 
         foreach ($this->attributes as $attributes) {
-            $domainAndUri = ($attributes['action']['domain'] ?? '') . $attributes['uri'];
+            $domain = str_replace(['http://', 'https://'], '', $attributes['action']['domain'] ?? '');
 
+            $path = $domain . '/' . $attributes['uri'];
             foreach ($attributes['methods'] as $method) {
-                $map[$method . $domainAndUri] = $attributes['action']['port'] ?? null;
+                $map[$method][$path] = $attributes['action']['port'] ?? null;
             }
         }
 
@@ -316,6 +311,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function refreshNameLookups(): void
     {
+        $this->routes->refreshNameLookups();
     }
 
     /**
@@ -325,21 +321,14 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function refreshActionLookups(): void
     {
+        $this->routes->refreshActionLookups();
     }
 
     /**
      * Find the first route matching a given request.
      *
-     * Clone an immutable RequestContext template per request for coroutine safety.
-     * A shared mutable context would race under coroutine interleaving. Ordinary
-     * routes populate only method and validated host; scheme and complete request
-     * metadata are resolved only when the compiled route table requires them.
-     *
-     * No request duplication needed — trailing slashes are trimmed via rtrim()
-     * on the path string, which is matched and given to compiled conditions as
-     * the trimmed request Laravel matches against would give it. The request
-     * itself keeps the URI it arrived with, avoiding the overhead of cloning
-     * the entire Request object.
+     * Match the trimmed path and pass it to compiled conditions as Laravel does,
+     * leaving the original request URI intact.
      *
      * @throws MethodNotAllowedHttpException
      * @throws NotFoundHttpException
@@ -348,64 +337,27 @@ class CompiledRouteCollection extends AbstractRouteCollection
     {
         $method = $request->getMethod();
         $path = rtrim($request->getPathInfo(), '/') ?: '/';
-        $skipStaticRoutes = false;
         $result = null;
 
         $compiled = $this->compiled;
-        $withoutStaticRoutes = $this->compiledWithoutStaticRoutes;
+        $matchers = $this->matchers;
 
         if ($this->compiledByPort !== []) {
-            [$compiled, $withoutStaticRoutes] = $this->compiledByPort[$request->server->getInt('SERVER_PORT')]
+            [$compiled, $matchers] = $this->compiledByPort[$request->server->getInt('SERVER_PORT')]
                 ?? $this->compiledByPort[''];
         }
 
-        if ($this->supportsDirectStaticMatching) {
-            $staticRoutes = str_contains($path, '%')
-                ? null
-                : ($compiled[1][$path] ?? false);
-
-            if (is_array($staticRoutes)) {
-                $result = $this->matchDirectStaticRoute($method, $path, $staticRoutes);
-
-                if ($result !== null) {
-                    // Preserve the host validation performed by Symfony's request context path.
-                    $request->getHost();
-                }
-            } else {
-                $skipStaticRoutes = $staticRoutes === false;
-            }
+        if ($this->supportsDirectStaticMatching && ! str_contains($path, '%') && isset($compiled[1][$path])) {
+            $result = $this->matchDirectStaticRoute($method, $path, $compiled[1][$path]);
         }
 
+        // Validate the host even when the route table doesn't depend on it.
+        $host = $request->getHost();
+
         if ($result === null) {
-            $host = $request->getHost();
-
-            if ($this->requiresFullRequestContext) {
-                $context = new RequestContext(
-                    method: $method,
-                    host: $host,
-                    scheme: $request->getScheme(),
-                    httpPort: $request->isSecure() ? 443 : (int) $request->getPort(),
-                    httpsPort: $request->isSecure() ? (int) $request->getPort() : 443,
-                    path: $path,
-                    queryString: $request->server->get('QUERY_STRING', ''),
-                );
-            } else {
-                $context = clone $this->requestContextPrototype;
-
-                if ($method !== 'GET') {
-                    $context->setMethod($method);
-                }
-
-                $context->setHost($host);
-
-                if ($this->requiresScheme) {
-                    $context->setScheme($request->getScheme());
-                }
-            }
-
-            $matcher = new CompiledUrlMatcher(
-                $skipStaticRoutes ? $withoutStaticRoutes : $compiled,
-                $context
+            $matcher = $matchers[$method] ?? new CompiledUrlMatcher(
+                $compiled,
+                $this->newRequestContext($request, $method, $host, $path),
             );
 
             try {
@@ -451,11 +403,45 @@ class CompiledRouteCollection extends AbstractRouteCollection
     }
 
     /**
+     * Build a private context for request-dependent matches and custom methods.
+     */
+    private function newRequestContext(Request $request, string $method, string $host, string $path): RequestContext
+    {
+        if ($this->requiresFullRequestContext) {
+            return new RequestContext(
+                method: $method,
+                host: $host,
+                scheme: $request->getScheme(),
+                httpPort: $request->isSecure() ? 443 : (int) $request->getPort(),
+                httpsPort: $request->isSecure() ? (int) $request->getPort() : 443,
+                path: $path,
+                queryString: $request->server->get('QUERY_STRING', ''),
+            );
+        }
+
+        $context = clone $this->requestContextPrototype;
+
+        if ($method !== 'GET') {
+            $context->setMethod($method);
+        }
+
+        $context->setHost($host);
+
+        if ($this->requiresScheme) {
+            $context->setScheme($request->getScheme());
+        }
+
+        return $context;
+    }
+
+    /**
      * Find a registered runtime route for the requested method.
      */
     protected function matchDynamicRoute(Request $request): ?Route
     {
-        return $this->matchAgainstRoutes($this->routes->get($request->getMethod()), $request);
+        return static::class === self::class
+            ? $this->routes->matchForMethod($request)
+            : $this->matchAgainstRoutes($this->routes->get($request->getMethod()), $request);
     }
 
     /**
@@ -501,16 +487,14 @@ class CompiledRouteCollection extends AbstractRouteCollection
             return $this->getRoutes();
         }
 
-        $routes = (new Collection($this->routeNamesByMethod()[$method] ?? []))
-            ->mapWithKeys(function (string $name): array {
-                $route = $this->getByName($name);
+        // Dynamic registrations take precedence over identical cached registrations in this lookup.
+        $routes = $this->routes->get($method);
+        foreach ($this->routeNamesByMethod()[$method] ?? [] as $name) {
+            $route = $this->getByName($name);
+            $routes[self::uriKey($routes, $route)] ??= $route;
+        }
 
-                return [$route->getDomain() . $route->uri => $route];
-            })
-            ->all();
-
-        // Dynamically added routes take precedence over cached routes with the same URI...
-        return $this->routes->get($method) + $routes;
+        return $routes;
     }
 
     /**
@@ -518,6 +502,10 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function hasNamedRoute(string $name): bool
     {
+        if ($this->hasDynamicRoutes) {
+            $this->routes->finishRegistration();
+        }
+
         return isset($this->attributes[$name]) || $this->routes->hasNamedRoute($name);
     }
 
@@ -528,6 +516,10 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function getByName(string $name): ?Route
     {
+        if ($this->hasDynamicRoutes) {
+            $this->routes->finishRegistration();
+        }
+
         if (isset($this->nameCache[$name])) {
             return $this->nameCache[$name];
         }
@@ -666,16 +658,16 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     protected function newRoute(array $attributes): Route
     {
-        if (empty($attributes['action']['prefix'] ?? '')) {
+        $prefix = trim($attributes['action']['prefix'] ?? '', '/');
+
+        if ($prefix === '') {
             $baseUri = $attributes['uri'];
         } else {
-            $prefix = trim($attributes['action']['prefix'], '/');
-
             $baseUri = trim(implode(
                 '/',
                 array_slice(
                     explode('/', trim($attributes['uri'], '/')),
-                    count($prefix !== '' ? explode('/', $prefix) : [])
+                    count(explode('/', $prefix))
                 )
             ), '/');
         }

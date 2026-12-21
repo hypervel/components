@@ -459,7 +459,7 @@ class DataPropertyTypeTest extends TestCase
 
     // REMOVED: 'cannot have multiple data types', 'cannot combine a data object and another type' and 'cannot combine
     // a data collection and another type'; skipped upstream, and Hypervel declares these unions and resolves each
-    // value against them (README).
+    // value against them (DIFFERENCES.md).
 
     /**
      * @param array<string, list<string>> $expected
@@ -483,7 +483,7 @@ class DataPropertyTypeTest extends TestCase
     /**
      * Get declarations with the base types each accepted type resolves from.
      *
-     * Spatie's ContextableData is not included in Hypervel (README).
+     * Spatie's ContextableData is not included in Hypervel (DIFFERENCES.md).
      *
      * @return iterable<string, array{object, array<string, list<string>>}>
      */

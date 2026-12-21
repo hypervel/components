@@ -39,6 +39,7 @@ use function array_keys;
 use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function is_string;
+use function rtrim;
 use function sort;
 use function ucfirst;
 use function usleep;
@@ -123,6 +124,37 @@ class TenantFilesystemTest extends TestCase
                 $root . '/' . $tenant->getTenantKey() . '/file.txt',
             ),
         );
+    }
+
+    /**
+     * Assert the shipped default tenant disk writes under storage/app/tenants,
+     * isolated from the framework local and public disks.
+     */
+    public function testDefaultTenantDiskIsIsolatedFromLocalAndPublicDisks(): void
+    {
+        $filesystems = $this->app->make(FilesystemManager::class);
+        $tenant = $this->tenant('isolated');
+        $tenantKey = $tenant->getTenantKey();
+        $tenantDir = storage_path('app/tenants/' . $tenantKey);
+
+        try {
+            $this->app->make(TenancyManager::class)->forTenant(
+                $tenant,
+                static fn (): bool|string => $filesystems->disk('tenant')->put('secret.txt', 'tenant-data'),
+            );
+
+            $tenantFile = $tenantDir . '/secret.txt';
+            $this->assertFileExists($tenantFile);
+            $this->assertSame('tenant-data', file_get_contents($tenantFile));
+
+            foreach (['local', 'public'] as $disk) {
+                $root = rtrim(config()->string("filesystems.disks.{$disk}.root"), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+
+                $this->assertStringStartsNotWith($root, $tenantFile);
+            }
+        } finally {
+            (new Filesystem)->deleteDirectory($tenantDir);
+        }
     }
 
     /**
@@ -581,6 +613,7 @@ class TenantFilesystemTest extends TestCase
             ],
         ]);
         $tenant = $this->tenant('first', $customRoot);
+        $other = $this->tenant('second', $customRoot);
         $tenancy = $this->app->make(TenancyManager::class);
         $shared = $filesystems->disk('tenant-shared');
         $custom = $filesystems->disk('tenant-custom');
@@ -588,8 +621,15 @@ class TenantFilesystemTest extends TestCase
         $tenancy->forTenant(
             $tenant,
             function () use ($shared, $custom): void {
-                $shared->put('file.txt', 'shared');
-                $custom->put('file.txt', 'custom');
+                $shared->put('file.txt', 'shared-first');
+                $custom->put('file.txt', 'custom-first');
+            },
+        );
+        $tenancy->forTenant(
+            $other,
+            function () use ($shared, $custom): void {
+                $shared->put('file.txt', 'shared-second');
+                $custom->put('file.txt', 'custom-second');
             },
         );
 
@@ -602,6 +642,14 @@ class TenantFilesystemTest extends TestCase
         );
         $this->assertDirectoryDoesNotExist(
             $customRoot . '/' . $tenant->getTenantKey(),
+        );
+        $this->assertSame(
+            'shared-second',
+            file_get_contents($sharedRoot . '/' . $other->getTenantKey() . '/file.txt'),
+        );
+        $this->assertSame(
+            'custom-second',
+            file_get_contents($customRoot . '/' . $other->getTenantKey() . '/file.txt'),
         );
         $this->assertSame(
             $shared,

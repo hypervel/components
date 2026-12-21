@@ -26,8 +26,8 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
-        "ext-swoole": "^6.3.0-stable",
+        "php": "^8.5",
+        "ext-swoole": "^6.3.2-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/cache": "^0.4",
         "hypervel/collections": "^0.4",
@@ -43,8 +43,8 @@
         "hypervel/macroable": "^0.4",
         "hypervel/queue": "^0.4",
         "hypervel/support": "^0.4",
-        "symfony/console": "^8.1.10",
-        "symfony/finder": "^8.1"
+        "symfony/console": "^8.2.2",
+        "symfony/finder": "^8.2.2"
     },
     "autoload": {
         "psr-4": {

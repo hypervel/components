@@ -104,6 +104,7 @@ class ServerTest extends TestCase
         $this->assertSame([], $environment->exceptionHandler->reported);
         $this->assertSame(200, $capture->status);
         $this->assertSame('application/grpc+proto', $capture->headers['content-type']);
+        $this->assertSame('', $capture->headers['content-encoding']);
         $this->assertSame('0', $capture->trailers['grpc-status']);
         $this->assertCount(1, $capture->ends);
         $this->assertCount(1, $capture->ends[0]);
@@ -240,7 +241,8 @@ class ServerTest extends TestCase
             'host' => 'grpc.example.test:5443',
             'content-type' => 'application/grpc+proto',
             'te' => 'trailers',
-            'x-padding' => str_repeat('a', 1024),
+            123 => str_repeat('a', 1024),
+            'x-tag' => 'kept',
         ];
         $metadataSize = MetadataCodec::wireSize([
             ':method' => 'POST',
@@ -249,9 +251,21 @@ class ServerTest extends TestCase
             ':path' => $path,
             'content-type' => $headers['content-type'],
             'te' => $headers['te'],
-            'x-padding' => $headers['x-padding'],
+            123 => $headers[123],
+            'x-tag' => $headers['x-tag'],
         ]);
+        $observedMetadata = null;
         $accepted = $this->environment(
+            static function (GrpcRouteRegistrar $registrar) use (&$observedMetadata): void {
+                $registrar->unary(
+                    'testing.Service/Unary',
+                    static function (GPBEmpty $request, ServerCallContext $context) use (&$observedMetadata): GPBEmpty {
+                        $observedMetadata = $context->metadata()->all();
+
+                        return $request;
+                    },
+                );
+            },
             maxMetadataSize: $metadataSize,
             tls: ['local_cert' => __FILE__, 'local_pk' => __FILE__],
         );
@@ -260,6 +274,7 @@ class ServerTest extends TestCase
         $accepted->server->onRequest($this->request(path: $path, headers: $headers), $acceptedResponse);
 
         $this->assertSame('0', $acceptedCapture->trailers['grpc-status']);
+        $this->assertSame(['x-tag' => ['kept']], $observedMetadata);
 
         $rejected = $this->environment(
             maxMetadataSize: $metadataSize - 1,
@@ -317,6 +332,22 @@ class ServerTest extends TestCase
         $this->assertSame('13', $capture->headers['grpc-status']);
         $this->assertArrayNotHasKey('x-invalid', $capture->headers);
         $this->assertCount(1, $environment->exceptionHandler->reported);
+    }
+
+    public function testCompressionHeaderFailureStopsEmission(): void
+    {
+        $environment = $this->environment();
+        $response = Double::for(SwooleResponse::class)->strict();
+        $response->expects('header')->with('content-encoding', '')->returns(false);
+        $response->expects('isWritable')->returns(false);
+
+        $environment->server->onRequest($this->request(), $response);
+
+        $this->assertCount(1, $environment->exceptionHandler->reported);
+        $this->assertSame(
+            'Unable to disable HTTP compression for the gRPC response.',
+            $environment->exceptionHandler->reported[0]->getMessage(),
+        );
     }
 
     public function testTransportFailureAfterEmissionDoesNotSendAReplacementAndCleansTheCall(): void
@@ -528,7 +559,7 @@ class ServerTest extends TestCase
     /**
      * Build a raw Swoole request.
      *
-     * @param array<string, string> $headers
+     * @param array<array-key, string> $headers
      */
     private function request(
         string $protocol = 'HTTP/2',

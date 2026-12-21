@@ -13,6 +13,7 @@
     - [Configuring Eloquent Strictness](#configuring-eloquent-strictness)
 - [Retrieving Models](#retrieving-models)
     - [Collections](#collections)
+    - [Retrieving Arrays](#retrieving-arrays)
     - [Chunking Results](#chunking-results)
     - [Chunking Using Lazy Collections](#chunking-using-lazy-collections)
     - [Cursors](#cursors)
@@ -623,6 +624,31 @@ foreach ($flights as $flight) {
 }
 ```
 
+<a name="retrieving-arrays"></a>
+### Retrieving Arrays
+
+If you only need the data you would get from calling `toArray` on your models, you may call `asArray` after building your query. For example, the following query returns a `Hypervel\Support\Collection` of arrays. Each array includes the flight's departure airport and respects the model's casts, accessors, and hidden attributes:
+
+```php
+$flights = Flight::with('departureAirport')
+    ->where('active', 1)
+    ->asArray()
+    ->get();
+```
+
+The reader takes a snapshot of your query. You may retrieve a single record, paginate the results, or process them in chunks without changing the original query. You may also call `asArray` on a relationship:
+
+```php
+$reader = $airport->flights()->orderBy('id')->asArray();
+
+$first = $reader->first();
+$page = $reader->paginate(50);
+```
+
+For bulk reads, Eloquent can often convert rows directly to arrays, including when loading `belongsTo` relationships. When your query needs models, for example to run a `retrieved` listener or an accessor, Eloquent builds and converts them for you.
+
+Use `get` without `asArray` when you need model instances. If you already have the models, call `toArray` on them or their collection. To retrieve raw database values without Eloquent serialization, use `toBase()->get()`.
+
 <a name="chunking-results"></a>
 ### Chunking Results
 
@@ -936,13 +962,19 @@ If you would like to save the model within a database transaction, you may use t
 $flight->saveOrFail();
 ```
 
-When using PostgreSQL or SQLite, the `saveOrIgnore` method may be used to insert a new model while ignoring a matching conflict. The method returns `false` when the model was not inserted:
+When using PostgreSQL, SQLite, or MariaDB, the `saveOrIgnore` method may be used to insert a new model while ignoring a matching conflict. The method returns `false` when the model was not inserted:
 
 ```php
 $flight = new Flight;
 $flight->flight_number = 'HV100';
 $flight->destination = 'Paris';
 
+$inserted = $flight->saveOrIgnore();
+```
+
+On PostgreSQL and SQLite, you may also pass `uniqueBy` to limit which conflict columns are ignored:
+
+```php
 $inserted = $flight->saveOrIgnore(uniqueBy: 'flight_number');
 ```
 
@@ -1062,8 +1094,8 @@ The `isDirty` method determines if any of the model's attributes have been chang
 use App\Models\User;
 
 $user = User::create([
-    'first_name' => 'Taylor',
-    'last_name' => 'Otwell',
+    'first_name' => 'John',
+    'last_name' => 'Doe',
     'title' => 'Developer',
 ]);
 
@@ -1089,8 +1121,8 @@ The `wasChanged` method determines if any attributes were changed when the model
 
 ```php
 $user = User::create([
-    'first_name' => 'Taylor',
-    'last_name' => 'Otwell',
+    'first_name' => 'John',
+    'last_name' => 'Doe',
     'title' => 'Developer',
 ]);
 

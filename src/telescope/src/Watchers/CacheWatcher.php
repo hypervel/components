@@ -10,7 +10,7 @@ use Hypervel\Cache\Events\KeyForgotten;
 use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Queue\Worker;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
@@ -127,7 +127,7 @@ class CacheWatcher extends Watcher
     private function shouldIgnore(mixed $event): bool
     {
         return Str::is(array_merge($this->options['ignore'] ?? [], [
-            Worker::RESTART_SIGNAL_CACHE_KEY,
+            Queue::protocol()->restartSignalKey,
             'framework/schedule*',
             'telescope:*',
         ]), $event->key);

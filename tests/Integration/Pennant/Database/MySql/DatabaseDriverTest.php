@@ -9,10 +9,10 @@ use Hypervel\Pennant\Feature;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Tests\Integration\Pennant\Database\MySqlFamilyDatabaseDriverTestCase;
+use Hypervel\Tests\Integration\Pennant\Database\DatabaseDriverTestCase;
 
 #[RequiresDatabase('mysql')]
-class DatabaseDriverTest extends MySqlFamilyDatabaseDriverTestCase
+class DatabaseDriverTest extends DatabaseDriverTestCase
 {
     public function testConcurrentWinnerIsReturnedInsideARepeatableReadTransaction(): void
     {

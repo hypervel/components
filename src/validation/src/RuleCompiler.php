@@ -25,6 +25,7 @@ use function is_scalar;
 use function is_string;
 use function preg_match;
 use function serialize;
+use function str_contains;
 use function trim;
 
 /**
@@ -185,13 +186,14 @@ final class RuleCompiler
      *
      * @param list<array{0: mixed, 1: array<int, mixed>}> $parsedRules
      * @param list<string> $numericRules
-     * @return array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool}
+     * @return array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool}
      */
     private static function collectContext(array $parsedRules, array $numericRules): array
     {
         $numeric = false;
         $dateFormat = null;
         $hasSiblingArrayRule = false;
+        $sometimes = false;
 
         foreach ($parsedRules as [$parsedName, $parsedParameters]) {
             if (! is_string($parsedName)) {
@@ -209,12 +211,17 @@ final class RuleCompiler
             if ($parsedName === 'Array') {
                 $hasSiblingArrayRule = true;
             }
+
+            if ($parsedName === 'Sometimes') {
+                $sometimes = true;
+            }
         }
 
         return [
             'numeric' => $numeric,
             'dateFormat' => $dateFormat,
             'hasSiblingArrayRule' => $hasSiblingArrayRule,
+            'sometimes' => $sometimes,
         ];
     }
 
@@ -226,7 +233,7 @@ final class RuleCompiler
      * Everything else becomes a DelegatedCheck.
      *
      * @param array{0: mixed, 1: array<int, mixed>} $parsedRule
-     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool} $context
      */
     private static function compileRule(mixed $rule, array $parsedRule, AttributePlan $plan, array $context): void
     {
@@ -367,11 +374,14 @@ final class RuleCompiler
      * Returns null if the rule is not inline-eligible (it will become a DelegatedCheck).
      *
      * @param list<mixed> $parameters
-     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool} $context
      */
     private static function tryInline(string $ruleName, array $parameters, array $context): ?InlineCheck
     {
         return match ($ruleName) {
+            // With "sometimes", a missing attribute skips the rule, which the delegated check decides.
+            'Required' => $parameters === [] && ! $context['sometimes'] ? new InlineCheck(CheckType::Required) : null,
+
             'String' => new InlineCheck(CheckType::TypeString),
             'Numeric' => $parameters === [] ? new InlineCheck(CheckType::TypeNumeric) : null,
             'Integer' => $parameters === []
@@ -467,7 +477,7 @@ final class RuleCompiler
      * Returns null when there's no numeric parameter.
      *
      * @param list<mixed> $parameters
-     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool} $context
      */
     private static function tryInlineSize(CheckType $type, array $parameters, array $context): ?InlineCheck
     {
@@ -491,7 +501,7 @@ final class RuleCompiler
      * Returns null when the parameter count is wrong or bounds aren't numeric.
      *
      * @param list<mixed> $parameters
-     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool} $context
      */
     private static function tryInlineSizeBetween(array $parameters, array $context): ?InlineCheck
     {
@@ -553,7 +563,7 @@ final class RuleCompiler
      * referenced attribute's value.
      *
      * @param list<mixed> $parameters
-     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool} $context
+     * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool} $context
      */
     private static function tryInlineDate(CheckType $type, array $parameters, array $context): ?InlineCheck
     {
@@ -561,7 +571,9 @@ final class RuleCompiler
             return null;
         }
 
-        if (ValidationRuleParser::looksLikeDateFieldReference($parameters[0])) {
+        if (ValidationRuleParser::looksLikeDateFieldReference($parameters[0])
+            || (is_string($parameters[0]) && str_contains($parameters[0], '*'))
+        ) {
             return null;
         }
 

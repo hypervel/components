@@ -7,6 +7,7 @@ namespace Hypervel\Testbench\Attributes;
 use Attribute;
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Testbench\Contracts\Attributes\Actionable;
 use Hypervel\Testbench\Contracts\Attributes\AfterEach;
 use Hypervel\Testbench\Contracts\Attributes\BeforeEach;
@@ -25,7 +26,7 @@ final class DefineDatabase implements Actionable, AfterEach, BeforeEach
      * Construct a new attribute.
      */
     public function __construct(
-        public readonly string $method,
+        public readonly Closure|string $method,
         public readonly bool $defer = true
     ) {
     }
@@ -35,7 +36,10 @@ final class DefineDatabase implements Actionable, AfterEach, BeforeEach
      */
     public function beforeEach(ApplicationContract $app): void
     {
-        ResetRefreshDatabaseState::run();
+        // A deferred callback can already have opened the non-coroutine test's transaction.
+        if (! RefreshDatabaseState::$lazilyRefreshed) {
+            ResetRefreshDatabaseState::run();
+        }
     }
 
     /**

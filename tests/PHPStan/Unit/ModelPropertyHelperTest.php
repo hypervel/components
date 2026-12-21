@@ -72,6 +72,17 @@ class ModelPropertyHelperTest extends PHPStanTestCase
     }
 
     #[Test]
+    public function itDoesNotTreatTheModelsOwnAttributeMethodsAsAccessors(): void
+    {
+        $helper = $this->buildModelPropertyHelper([]);
+        $model = $this->reflectionProvider->getClass(Member::class);
+
+        self::assertFalse($helper->hasAccessor($model, '_'));
+        self::assertNull($helper->getGetMutatorType($model, '_'));
+        self::assertSame('mixed', $helper->getAccessor($model, '_')->getWritableType()->describe(VerbosityLevel::typeOnly()));
+    }
+
+    #[Test]
     public function itUsesCustomTableNameFromTablePhpAttributeWhenCheckingDatabaseProperty(): void
     {
         $modelPropertyHelper = $this->buildModelPropertyHelper(
@@ -308,8 +319,8 @@ class ModelPropertyHelperTest extends PHPStanTestCase
             $expected[] = ValueDependencyCollector::getId(DirectoryResultCacheValueExtension::class, $collector->getDirectoryKey($directory, '*'));
         }
 
-        // App migrations and dumps, the provider path, and both Testbench paths.
-        self::assertCount(5, $expected);
+        // App migrations and dumps, the provider path, both Testbench paths, and the three fixture modules.
+        self::assertCount(8, $expected);
 
         $usingModel = $this->analyseValueDependencies(__DIR__ . '/data/model-schema-dependency.php');
 

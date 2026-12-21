@@ -637,7 +637,7 @@ class RedisPoolHeartbeatTest extends TestCase
             $this->assertTrue($connection->pingStarted->pop());
             $this->assertTrue(Coroutine::cancelById($parent->getId()));
             $this->assertInstanceOf(CanceledException::class, $captured);
-            $this->assertSame('Waiting for a child coroutine was canceled.', $captured->getMessage());
+            $this->assertSame('Waiting for child coroutines was canceled.', $captured->getMessage());
             $this->assertInstanceOf(CanceledException::class, $connection->cancellation);
             $this->assertIsInt($connection->coroutineId);
             $this->assertFalse(Coroutine::exists($connection->coroutineId));

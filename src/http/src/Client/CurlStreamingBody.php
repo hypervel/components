@@ -13,7 +13,6 @@ use GuzzleHttp\Handler\CurlFactoryInterface;
 use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
-use GuzzleHttp\Psr7\BufferStream;
 use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\TransferStats;
 use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
@@ -21,6 +20,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Coroutine;
 use Hypervel\ObjectPool\PoolErrorReporter;
 use Hypervel\Support\Attributes\Unsupported;
+use Hypervel\Support\FailureReporter;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
@@ -29,14 +29,12 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_replace;
-use function curl_getinfo;
 use function curl_multi_add_handle;
 use function curl_multi_exec;
 use function curl_multi_info_read;
 use function curl_multi_remove_handle;
 use function curl_multi_select;
 use function curl_multi_strerror;
-use function curl_pause;
 use function hrtime;
 use function min;
 use function stripos;
@@ -56,8 +54,6 @@ class CurlStreamingBody implements StreamInterface
 
     protected bool $attached = false;
 
-    protected bool $completed = false;
-
     protected bool $closed = false;
 
     protected bool $exposed = false;
@@ -70,14 +66,10 @@ class CurlStreamingBody implements StreamInterface
 
     protected int $pendingOffset = 0;
 
-    protected ?ResponseInterface $completedResponse = null;
-
     protected ?TransferStats $completedStats = null;
 
     /** @var null|array<string, list<string>> */
     protected ?array $pendingTrailers = null;
-
-    protected RequestInterface $request;
 
     /**
      * Take ownership of a configured transfer and its bounded receive buffer.
@@ -85,18 +77,16 @@ class CurlStreamingBody implements StreamInterface
      * @param array<string, mixed> $options
      */
     public function __construct(
-        protected CurlStreamingHandler $handler,
-        protected CurlFactoryInterface $factory,
+        protected ?CurlStreamingHandler $handler,
+        protected ?CurlFactoryInterface $factory,
         protected ?CurlStreamingConnection $connection,
         protected ?EasyHandle $easy,
-        protected BufferStream $buffer,
-        protected bool &$paused,
+        protected CurlStreamingSink $buffer,
         protected array $options,
         protected float $startedAt,
         protected ?float $headerDeadline,
         protected float $readTimeout,
     ) {
-        $this->request = $easy->request;
     }
 
     /**
@@ -104,9 +94,12 @@ class CurlStreamingBody implements StreamInterface
      */
     public function response(): ResponseInterface
     {
+        $request = $this->easy->request;
         $response = null;
 
         try {
+            $this->buffer->setHandle($this->easy->handle);
+
             if (curl_multi_add_handle($this->connection->handle, $this->easy->handle) !== CURLM_OK) {
                 throw new RuntimeException('Unable to start the streaming request.');
             }
@@ -116,29 +109,25 @@ class CurlStreamingBody implements StreamInterface
             $auth = $this->options['curl'] ?? [];
             $negotiatesAuth = isset($auth[CURLOPT_HTTPAUTH]) || isset($auth[CURLOPT_PROXYAUTH]);
 
-            while (! $this->completed) {
-                $this->advance();
-                $response = $this->easy?->response;
+            while (($response = $this->advance()) === null) {
+                $response = $this->easy->response;
 
-                $status = $response?->getStatusCode();
-                if ($status >= 200 || $status === 101) {
+                if ($response !== null) {
                     // libcurl may discard a 417 body, in which case Guzzle removes its content headers at completion.
                     $waitForBody = $negotiatesAuth
-                        || ($status === 417 && stripos($this->request->getHeaderLine('Expect'), '100-continue') !== false);
+                        || ($response->getStatusCode() === 417 && stripos($request->getHeaderLine('Expect'), '100-continue') !== false);
                     if (! $waitForBody || ! $this->buffer->eof()) {
                         break;
                     }
                 }
 
-                if (! $this->completed) {
-                    $this->wait($idleDeadline, headers: true);
-                }
+                $this->wait($idleDeadline, $request);
             }
-
-            $response = $this->easy->response ?? $this->completedResponse;
 
             // A pre-header retry creates and exposes its own streaming response.
             if ($response->getBody() instanceof self) {
+                $this->close();
+
                 return $response;
             }
 
@@ -148,50 +137,49 @@ class CurlStreamingBody implements StreamInterface
             if ($this->headerDeadline !== null && hrtime(true) / 1e9 >= $this->headerDeadline) {
                 $this->timedOut = true;
 
-                throw $this->responseException('Timed out while receiving the response headers', $response, timeout: true);
+                throw new ResponseTimeoutException('Timed out while receiving the response headers', $request, $response);
             }
 
             $onHeaders = $this->options['on_headers'] ?? null;
-            unset($this->options['on_headers']);
 
             if ($onHeaders !== null) {
                 try {
-                    $onHeaders($response, $this->request);
+                    $onHeaders($response, $request);
                 } catch (Throwable $exception) {
                     if (FrameworkCoroutine::causedByCancellation($exception)) {
                         throw $exception;
                     }
 
-                    throw $this->responseException('An error was encountered during the on_headers event', $response, $exception);
+                    throw new ResponseException('An error was encountered during the on_headers event', $request, $response, $exception);
                 }
+
+                unset($this->options['on_headers']);
             }
 
             if ($this->pendingTrailers !== null) {
-                $this->dispatchTrailers($response);
+                $this->dispatchTrailers($request, $response);
             }
 
-            $this->reportStats($response);
+            $this->reportStats($request, $response);
 
             return $response;
         } catch (Throwable $exception) {
             try {
-                $this->reportStats($this->exposed ? $response : null, $exception);
+                $this->reportStats($request, $this->exposed ? $response : null, $exception);
+            } catch (Throwable $statsException) {
+                $exception = FailureReporter::preferCancellation($exception, $statsException);
             } finally {
                 $this->close();
             }
 
             throw $exception;
+        } finally {
+            $this->completedStats = null;
+            $this->pendingTrailers = null;
+            $this->options = $this->easy !== null && isset($this->options['on_trailers'])
+                ? ['on_trailers' => $this->options['on_trailers']]
+                : [];
         }
-    }
-
-    /**
-     * Create a transport failure that retains the received response.
-     */
-    protected function responseException(string $message, ResponseInterface $response, ?Throwable $previous = null, bool $timeout = false): ResponseException
-    {
-        return $timeout
-            ? new ResponseTimeoutException($message, $this->request, $response, $previous)
-            : new ResponseException($message, $this->request, $response, $previous);
     }
 
     /**
@@ -212,38 +200,34 @@ class CurlStreamingBody implements StreamInterface
         }
 
         try {
-            if ($this->pending === '' && $this->buffer->eof() && ! $this->completed) {
+            if ($this->pending === '' && $this->easy !== null && $this->buffer->eof()) {
                 $deadline = $this->readTimeout > 0 ? hrtime(true) / 1e9 + $this->readTimeout : null;
-
-                if ($this->paused) {
-                    // Resuming may synchronously fill the buffer and pause the sink again.
-                    $this->paused = false;
-
-                    if (curl_pause($this->easy->handle, CURLPAUSE_CONT) !== CURLE_OK) {
-                        throw new RuntimeException('Unable to resume the streaming response.');
-                    }
-                }
-
+                $ready = $this->buffer->resume();
                 $released = false;
 
-                while ($this->buffer->eof() && ! $this->completed) {
-                    $this->advance();
-
-                    if ($this->buffer->eof() && ! $this->completed) {
-                        if (! $released) {
-                            // Sessions taken since the previous read must not wait on the provider.
-                            ConnectionResolver::releaseIdleConnections();
-                            $released = true;
-                        }
-
-                        $this->wait($deadline);
+                while (! $ready && $this->advance() === null && $this->buffer->eof()) {
+                    if (! $released) {
+                        // Sessions taken since the previous read must not wait on the provider.
+                        ConnectionResolver::releaseIdleConnections();
+                        $released = true;
                     }
+
+                    $this->wait($deadline);
                 }
             }
 
             if ($this->pending === '') {
-                // Drain once so small reads do not copy the entire remaining receive buffer.
-                $this->pending = $this->buffer->getContents();
+                $chunk = $this->buffer->getContents();
+                $chunkLength = strlen($chunk);
+
+                if ($chunkLength <= $length) {
+                    $this->position += $chunkLength;
+
+                    return $chunk;
+                }
+
+                // Keep the remainder by offset so small reads don't copy it each time.
+                $this->pending = $chunk;
             }
 
             $chunk = substr($this->pending, $this->pendingOffset, $length);
@@ -265,11 +249,18 @@ class CurlStreamingBody implements StreamInterface
     }
 
     /**
-     * Drive native I/O and settle a completed transfer once.
+     * Drive native I/O and return the final response when the transfer completes.
      */
-    protected function advance(): void
+    protected function advance(): ?ResponseInterface
     {
-        $result = curl_multi_exec($this->connection->handle, $running);
+        try {
+            $result = curl_multi_exec($this->connection->handle, $running);
+        } catch (Throwable $exception) {
+            // A raw cURL callback threw; release() must discard the handle because PHP skipped its callbacks.
+            $this->easy->interrupted = true;
+
+            throw $exception;
+        }
 
         if ($result !== CURLM_OK) {
             throw new RuntimeException('Unable to read the streaming response: ' . curl_multi_strerror($result));
@@ -278,16 +269,19 @@ class CurlStreamingBody implements StreamInterface
         $message = curl_multi_info_read($this->connection->handle);
 
         if ($message === false) {
-            return;
+            return null;
         }
 
         $easy = $this->easy;
         $easy->errno = $message['result'];
         $this->detachTransfer();
-        $this->completed = true;
+        $handler = $this->handler;
+        $factory = $this->factory;
+        $this->handler = null;
+        $this->factory = null;
         $this->easy = null;
 
-        $retry = function (RequestInterface $request, array $options): PromiseInterface {
+        $retry = function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
             if ($this->exposed) {
                 return Create::rejectionFor(new RuntimeException('Cannot retry a streaming request after exposing its response.'));
             }
@@ -316,7 +310,7 @@ class CurlStreamingBody implements StreamInterface
             // The replacement transfer owns callbacks and header-time statistics.
             unset($this->options['on_headers'], $this->options['on_stats'], $this->options['on_trailers']);
 
-            return ($this->handler)($request, $options);
+            return $handler($request, $options);
         };
 
         $stats = null;
@@ -335,7 +329,7 @@ class CurlStreamingBody implements StreamInterface
         }
 
         try {
-            $this->completedResponse = CurlFactory::finish($retry, $easy, $this->factory)->wait();
+            $response = CurlFactory::finish($retry, $easy, $factory)->wait();
         } catch (TransferException $exception) {
             // Guzzle still wraps a cancellation thrown while rewinding or replaying the request body.
             // @phpstan-ignore hypervel.cancellation.exactType (restores the direct cancellation Guzzle wrapped; a deeper carrier still propagates)
@@ -348,15 +342,18 @@ class CurlStreamingBody implements StreamInterface
             $this->completedStats = $stats;
         }
 
-        if ($this->exposed && $this->pendingTrailers !== null) {
-            $this->dispatchTrailers($this->completedResponse->withBody($this));
+        // A header callback can drain the stream and still reject the response.
+        if ($this->pendingTrailers !== null && $this->exposed && ! isset($this->options['on_headers'])) {
+            $this->dispatchTrailers($easy->request, $response->withBody($this));
         }
+
+        return $response;
     }
 
     /**
      * Deliver the received trailers with the streaming response.
      */
-    protected function dispatchTrailers(ResponseInterface $response): void
+    protected function dispatchTrailers(RequestInterface $request, ResponseInterface $response): void
     {
         $trailers = $this->pendingTrailers;
         $this->pendingTrailers = null;
@@ -364,24 +361,24 @@ class CurlStreamingBody implements StreamInterface
         unset($this->options['on_trailers']);
 
         try {
-            $onTrailers($trailers, $response, $this->request);
+            $onTrailers($trailers, $response, $request);
         } catch (Throwable $exception) {
             if (FrameworkCoroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
 
-            throw $this->responseException('An error was encountered during the on_trailers event', $response, $exception);
+            throw new ResponseException('An error was encountered during the on_trailers event', $request, $response, $exception);
         }
     }
 
     /**
      * Wait for network progress within the current phase's deadline.
      */
-    protected function wait(?float &$idleDeadline, bool $headers = false): void
+    protected function wait(?float &$idleDeadline, ?RequestInterface $headerRequest = null): void
     {
         $deadline = $idleDeadline;
 
-        if ($headers && $this->headerDeadline !== null) {
+        if ($headerRequest !== null && $this->headerDeadline !== null) {
             $deadline = $deadline === null ? $this->headerDeadline : min($deadline, $this->headerDeadline);
         }
 
@@ -390,8 +387,8 @@ class CurlStreamingBody implements StreamInterface
         if ($remaining <= 0) {
             $this->timedOut = true;
 
-            if ($headers) {
-                throw new ConnectException('The streaming request timed out before response headers.', $this->request);
+            if ($headerRequest !== null) {
+                throw new ConnectException('The streaming request timed out before response headers.', $headerRequest);
             }
 
             throw new TimeoutException('The streaming response read timed out.');
@@ -413,7 +410,7 @@ class CurlStreamingBody implements StreamInterface
     /**
      * Report streaming statistics once, at the handler-return boundary.
      */
-    protected function reportStats(?ResponseInterface $response, ?Throwable $error = null): void
+    protected function reportStats(RequestInterface $request, ?ResponseInterface $response, ?Throwable $error = null): void
     {
         $callback = $this->options['on_stats'] ?? null;
         unset($this->options['on_stats']);
@@ -424,14 +421,13 @@ class CurlStreamingBody implements StreamInterface
             $handlerStats = $stats?->getHandlerStats() ?? [];
 
             if ($this->easy !== null) {
-                $handlerStats = curl_getinfo($this->easy->handle);
-                $handlerStats['appconnect_time'] = curl_getinfo($this->easy->handle, CURLINFO_APPCONNECT_TIME);
+                $handlerStats = CurlFactory::handlerStats($this->easy);
             }
 
             $handlerError = $stats?->getHandlerErrorData() ?? 0;
 
             $callback(new TransferStats(
-                $this->request,
+                $request,
                 $response ?? $stats?->getResponse(),
                 hrtime(true) / 1e9 - $this->startedAt,
                 $handlerError === 0 ? ($error ?? 0) : $handlerError,
@@ -446,11 +442,13 @@ class CurlStreamingBody implements StreamInterface
     protected function detachTransfer(): void
     {
         $connection = $this->connection;
-        $this->connection = null;
 
         if ($connection === null) {
             return;
         }
+
+        $this->connection = null;
+        $this->buffer->setHandle(null);
 
         if ($this->attached) {
             $this->attached = false;
@@ -477,19 +475,29 @@ class CurlStreamingBody implements StreamInterface
         try {
             $this->detachTransfer();
         } finally {
-            if ($this->easy !== null) {
-                $easy = $this->easy;
-                $this->easy = null;
-                $this->factory->release($easy);
-            }
-
+            $easy = $this->easy;
+            $factory = $this->factory;
+            $this->easy = null;
+            $this->handler = null;
+            $this->factory = null;
             $this->buffer->close();
             $this->pending = '';
             $this->pendingOffset = 0;
-            $this->completedResponse = null;
-            $this->completedStats = null;
-            $this->pendingTrailers = null;
-            $this->options = [];
+
+            if ($this->pendingTrailers === null) {
+                unset($this->options['on_trailers']);
+            }
+
+            if ($easy !== null) {
+                try {
+                    // A header callback can close an active stream before response() reports statistics.
+                    if (isset($this->options['on_stats'])) {
+                        $this->completedStats = new TransferStats($easy->request, handlerStats: CurlFactory::handlerStats($easy));
+                    }
+                } finally {
+                    $factory->release($easy);
+                }
+            }
         }
     }
 
@@ -524,7 +532,7 @@ class CurlStreamingBody implements StreamInterface
      */
     public function eof(): bool
     {
-        return $this->closed || ($this->completed && $this->pending === '' && $this->buffer->eof());
+        return $this->easy === null && $this->pending === '' && $this->buffer->eof();
     }
 
     /**

@@ -21,6 +21,7 @@ use Hypervel\Reverb\Protocols\Pusher\Exceptions\PusherException;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\RateLimitExceeded;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Support\Str;
+use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JsonException;
 use Throwable;
 
@@ -157,9 +158,7 @@ class Server
             try {
                 $this->error($from, $e);
             } finally {
-                // Attempt the 4301 frame before closing: a push to a disconnected fd fails
-                // Sender::check() and is dropped. The finally keeps termination guaranteed
-                // when a MessageSent listener or the logger throws.
+                // Try the 4301 frame first, then close even if delivery or a listener fails.
                 if ($terminateOnLimit) {
                     $from->terminate();
                 }
@@ -243,21 +242,33 @@ class Server
      */
     public function error(Connection $connection, Throwable $exception): void
     {
-        if ($exception instanceof PusherException) {
-            $connection->send(json_encode($exception->payload()));
-
-            Log::error('Message from ' . $connection->id() . ' resulted in a pusher error');
-            Log::info($exception->getMessage());
+        if ($exception instanceof WebSocketMessageException) {
+            FailureReporter::report($exception);
 
             return;
         }
 
-        $connection->send(json_encode((new InvalidMessageFormat)->payload()));
+        if ($exception instanceof PusherException) {
+            $error = $exception;
+            $description = 'a pusher error';
+        } else {
+            FailureReporter::report($exception);
+            $error = new InvalidMessageFormat;
+            $description = 'an unknown error';
+        }
 
-        Log::error('Message from ' . $connection->id() . ' resulted in an unknown error');
+        try {
+            $connection->send(json_encode($error->payload()));
+        } catch (WebSocketMessageException $failure) {
+            if (Coroutine::causedByCancellation($failure)) {
+                throw $failure;
+            }
+
+            FailureReporter::report($failure);
+        }
+
+        Log::error('Message from ' . $connection->id() . ' resulted in ' . $description);
         Log::info($exception->getMessage());
-
-        FailureReporter::report($exception);
     }
 
     /**

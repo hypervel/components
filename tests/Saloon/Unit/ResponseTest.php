@@ -8,7 +8,6 @@ use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use GuzzleHttp\Psr7\Utils;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Http\Client\Response as HttpResponse;
 use Hypervel\Saloon\Enums\Method;
@@ -21,12 +20,11 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Collection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -295,7 +293,7 @@ class ResponseTest extends TestCase
         $this->assertInstanceOf(SimpleXMLElement::class, $simpleXml);
     }
 
-    // REMOVED: xmlReader(). It only wraps XML Wrangler, which does not fit Hypervel; see the package README.
+    // REMOVED: xmlReader(). It only wraps XML Wrangler, which does not fit Hypervel; see src/saloon/DIFFERENCES.md.
 
     // Upstream returns an ArrayStore. Saloon responses keep the HTTP client's headers() method.
     public function testTheHeadersMethodReturnsAnArray(): void
@@ -721,14 +719,6 @@ class ResponseTest extends TestCase
                 fclose($resource);
             }
         }
-    }
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
     }
 
     /**

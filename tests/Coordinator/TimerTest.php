@@ -22,6 +22,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use ReflectionProperty;
 use RuntimeException;
@@ -459,6 +460,59 @@ class TimerTest extends TestCase
 
         $this->assertSame(1, $calls);
         $this->assertSame(0, $logs);
+        $this->assertSame(['num' => 0, 'round' => 0], Timer::stats());
+    }
+
+    #[TestWith([false], 'logger succeeds')]
+    #[TestWith([true], 'logger throws')]
+    public function testTickReportsThrowingCleanupAndStopsWhenItsCallbackIsCancelled(bool $loggerThrows): void
+    {
+        $cleanup = new RuntimeException('cleanup failed');
+        $loggerFailure = new RuntimeException('logger failed');
+        $logger = Double::for(LoggerInterface::class)->strict();
+        $logged = new Channel(1);
+        $reported = new Channel(1);
+
+        if ($loggerThrows) {
+            $handler = Double::for(ExceptionHandlerContract::class)->strict();
+            $handler->expects('report')
+                ->with(Argument::same($loggerFailure))
+                ->resolves(static function () use ($reported): void {
+                    $reported->push(true);
+                });
+            Container::getInstance()->instance(ExceptionHandlerContract::class, $handler);
+        }
+
+        $logger->expects('error')->resolves(static function (string $message) use ($logged, $loggerThrows, $loggerFailure): void {
+            $logged->push($message);
+
+            if ($loggerThrows) {
+                throw $loggerFailure;
+            }
+        });
+        $calls = 0;
+
+        (new Timer($logger))->tick(0.001, static function () use (&$calls, $cleanup): string {
+            if (++$calls > 1) {
+                return Timer::STOP;
+            }
+
+            try {
+                throw new CanceledException;
+            } finally {
+                throw $cleanup;
+            }
+        }, uniqid());
+
+        $message = $logged->pop(1.0);
+        $this->assertSame((string) $cleanup, $message);
+
+        if ($loggerThrows) {
+            $this->assertTrue($reported->pop(1.0));
+        }
+
+        usleep(10_000);
+        $this->assertSame(1, $calls);
         $this->assertSame(['num' => 0, 'round' => 0], Timer::stats());
     }
 

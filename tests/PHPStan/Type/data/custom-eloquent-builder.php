@@ -144,7 +144,7 @@ function testNewQueryOverride(ModelWithOwnQuery $model, EloquentCollection $mode
         assertType('Hypervel\Database\Eloquent\Builder<CustomEloquentBuilder\ModelWithOwnQuery>', $query);
     });
     ModelWithOwnQuery::query()->orWhere(function ($query): void {
-        assertType('(Hypervel\Database\Eloquent\Builder<CustomEloquentBuilder\ModelWithOwnQuery>|Hypervel\Database\Query\Builder)', $query);
+        assertType('Hypervel\Database\Eloquent\Builder<CustomEloquentBuilder\ModelWithOwnQuery>', $query);
     });
     ModelWithOwnQuery::query()->where(function ($query): void {
         assertType('Hypervel\Database\Query\Builder', $query);

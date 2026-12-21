@@ -13,7 +13,6 @@ use Hypervel\Testing\Assert;
 use Hypervel\Validation\ValidationException;
 use Throwable;
 
-use function get_class;
 use function sprintf;
 
 trait InteractsWithExceptionHandling
@@ -143,7 +142,7 @@ trait InteractsWithExceptionHandling
         } catch (Throwable $exception) {
             $thrown = true;
 
-            $exceptionClass = get_class($exception);
+            $exceptionClass = $exception::class;
             $exceptionMessage = $exception->getMessage();
         }
 

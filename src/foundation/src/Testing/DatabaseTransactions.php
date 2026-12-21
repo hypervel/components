@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
+use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabaseTransactions;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
-use Hypervel\Foundation\Testing\Concerns\RunTestsInCoroutine;
-
-use function in_array;
-use function property_exists;
 
 trait DatabaseTransactions
 {
+    use InteractsWithDatabaseTransactions;
     use InteractsWithParallelDatabase;
 
     /**
@@ -27,17 +25,13 @@ trait DatabaseTransactions
     public function beginDatabaseTransaction(): void
     {
         $this->ensureParallelDatabaseExists();
-        // If using RunTestsInCoroutine, defer to coroutine-aware methods
-        if (in_array(RunTestsInCoroutine::class, class_uses_recursive(static::class), true)) {
+
+        if ($this->runsTestsInCoroutine()) {
             return;
         }
 
-        // Non-coroutine path: start transaction and register rollback callback
-        $this->beginDatabaseTransactionWork();
-
-        $this->beforeApplicationDestroyed(function () {
-            $this->rollbackDatabaseTransactionWork();
-        });
+        $this->startTestTransaction();
+        $this->beforeApplicationDestroyed($this->rollbackActiveDatabaseTransaction(...));
     }
 
     /**
@@ -48,7 +42,7 @@ trait DatabaseTransactions
      */
     protected function setUpDatabaseTransactionsInCoroutine(): void
     {
-        $this->beginDatabaseTransactionWork();
+        $this->startTestTransaction();
     }
 
     /**
@@ -58,24 +52,7 @@ trait DatabaseTransactions
      */
     protected function tearDownDatabaseTransactionsInCoroutine(): void
     {
-        $this->rollbackDatabaseTransactionWork();
-    }
-
-    /**
-     * Start transactions on all connections.
-     */
-    protected function beginDatabaseTransactionWork(): void
-    {
-        $database = $this->app->make('db');
-        $connections = $this->connectionsToTransact();
-
-        // Create a testing-aware transaction manager that properly handles afterCommit callbacks
-        $this->app->instance(
-            'db.transactions',
-            $transactionsManager = new DatabaseTransactionsManager($connections)
-        );
-
-        $transactionsManager->beginTransactions($database);
+        $this->rollbackActiveDatabaseTransaction();
     }
 
     /**
@@ -83,37 +60,6 @@ trait DatabaseTransactions
      */
     protected function rollbackDatabaseTransactionWork(): void
     {
-        $database = $this->app->make('db');
-
-        foreach ($this->connectionsToTransact() as $name) {
-            $connection = $database->connection($name);
-            $dispatcher = $connection->getEventDispatcher();
-
-            $connection->unsetEventDispatcher();
-
-            try {
-                $connection->forgetRecordModificationState();
-
-                // Laravel disconnects after rolling back one level. Hypervel keeps the connection
-                // open, so roll back every level, including transactions the test left open.
-                $connection->rollBack(0);
-            } finally {
-                if ($dispatcher !== null) {
-                    $connection->setEventDispatcher($dispatcher);
-                }
-            }
-        }
-    }
-
-    /**
-     * The database connections that should have transactions.
-     *
-     * @return array<int, null|string>
-     */
-    protected function connectionsToTransact(): array
-    {
-        return property_exists($this, 'connectionsToTransact')
-            ? $this->connectionsToTransact
-            : [null];
+        $this->rollbackTestTransactions(checkForImplicitCommit: false);
     }
 }

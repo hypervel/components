@@ -61,7 +61,7 @@ class RetryCommandTest extends TestCase
                     'flags' => [true, false],
                 ],
             ],
-            'illuminate:log:context' => [
+            'hypervel:log:context' => [
                 'data' => ['request_id' => serialize('request-123')],
                 'hidden' => ['secret' => serialize('secret-value')],
             ],

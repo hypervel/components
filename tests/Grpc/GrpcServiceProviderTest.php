@@ -188,6 +188,10 @@ class GrpcServiceProviderTest extends TestCase
         yield 'owned raw setting' => ['settings', [
             'open_http2_protocol' => false,
         ], 'setting [open_http2_protocol] is owned by first-class configuration'];
+        foreach (['http_compression_types', 'compression_types'] as $key) {
+            yield $key => ['settings', [$key => ['application/grpc+proto']], "setting [{$key}] is owned by first-class configuration"];
+        }
+
         yield 'owned raw tls setting' => ['settings', [
             'ssl_cert_file' => __FILE__,
         ], 'setting [ssl_cert_file] is owned by first-class configuration'];

@@ -19,12 +19,7 @@ class DatabaseSchemaBuilderTest extends SqliteTestCase
 {
     protected function setUpInCoroutine(): void
     {
-        // Clean up all connections before each test
-        Schema::dropAllTables();
-        $this->artisan('migrate:install');
-        Schema::connection('sqlite-with-prefix')->dropAllTables();
         $this->artisan('migrate:install', ['--database' => 'sqlite-with-prefix']);
-        Schema::connection('sqlite-with-indexed-prefix')->dropAllTables();
         $this->artisan('migrate:install', ['--database' => 'sqlite-with-indexed-prefix']);
     }
 
@@ -66,9 +61,6 @@ class DatabaseSchemaBuilderTest extends SqliteTestCase
 
         $this->assertFalse(Schema::hasTable('table1'));
         $this->assertFalse(Schema::hasTable('table2'));
-
-        // Restore migrations table for teardown's migrate:rollback
-        $this->artisan('migrate:install');
     }
 
     public function testCreateMigrationRepositoryTablePreservesTheRelationalSchemaAndPrefix(): void

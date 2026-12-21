@@ -30,17 +30,18 @@
         }
     },
     "require": {
-        "php": "^8.4",
-        "ext-swoole": "^6.3.0-stable",
+        "php": "^8.5",
+        "ext-swoole": "^6.3.2-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/context": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/coordinator": "^0.4",
         "hypervel/coroutine": "^0.4",
+        "hypervel/database": "^0.4",
         "hypervel/http": "^0.4",
         "hypervel/server": "^0.4",
         "hypervel/support": "^0.4",
-        "symfony/http-foundation": "^8.1.11"
+        "symfony/http-foundation": "^8.2.2"
     },
     "config": {
         "sort-packages": true

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing\RoutingUrlGeneratorTest;
 
 use ErrorException;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Database\Eloquent\Model;
@@ -20,10 +21,11 @@ use Hypervel\Tests\Routing\Fixtures\CategoryBackedEnum;
 use Hypervel\Tests\Routing\Fixtures\CategoryEnum;
 use Hypervel\Tests\Routing\Fixtures\RouteDomainEnum;
 use Hypervel\Tests\Routing\Fixtures\RouteNameEnum;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionClassConstant;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
@@ -38,7 +40,7 @@ use function str_replace;
 use function urldecode;
 use function usleep;
 
-class RoutingUrlGeneratorTest extends RoutingTestCase
+class RoutingUrlGeneratorTest extends TestCase
 {
     public function testBasicGeneration(): void
     {
@@ -76,6 +78,43 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $replacement->server->set('HTTPS', 'off');
         $url->setRequest($replacement);
         $this->assertSame('http://third.example/path', $url->to('path'));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testGeneratorsWithoutACurrentRequestKeepTheirOwnOrigins(bool $cloneFirst): void
+    {
+        $first = new UrlGenerator(new RouteCollection, Request::create('http://first.example/'));
+        $second = $first->withKeyResolver(static fn (): string => 'key');
+        $second->setRequest(Request::create('https://second.example/'));
+
+        if ($cloneFirst) {
+            $this->assertSame('https://second.example/path', $second->to('path'));
+        }
+
+        $this->assertSame('http://first.example/path', $first->to('path'));
+        $this->assertSame('https://second.example/path', $second->to('path'));
+        $this->assertSame('http://first.example/path', $first->to('path'));
+
+        $contextKey = (new ReflectionClassConstant(RequestContext::class, 'VALUES_CONTEXT_KEY'))->getValue();
+        $this->assertFalse(CoroutineContext::has($contextKey));
+    }
+
+    public function testCustomRequestDoesNotShareTheCurrentRequestsOrigin(): void
+    {
+        $request = Request::create('https://current.example/');
+        RequestContext::set($request);
+        $url = new UrlGenerator(new RouteCollection, $request);
+        $custom = new class(new RouteCollection, Request::create('http://custom.example/')) extends UrlGenerator {
+            public function getRequest(): Request
+            {
+                return $this->request;
+            }
+        };
+
+        $this->assertSame('https://current.example/path', $url->to('path'));
+        $this->assertSame('http://custom.example/path', $custom->to('path'));
+        $this->assertSame('https://current.example/path', $url->to('path'));
     }
 
     public function testCopiedContextDoesNotReuseAnotherRequestsCachedOrigin(): void
@@ -226,6 +265,31 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $this->assertSame('', $request->getBasePath());
         $this->assertSame('/other.php', $request->getBaseUrl());
         $this->assertSame('/foo/bar/subfolder', $url->route('foobar', [], false));
+    }
+
+    public function testRelativeRouteGenerationTreatsRequestBaseUrlAsLiteral(): void
+    {
+        $request = Request::create('http://www.foo.com/', 'GET', [], [], [], [
+            'REMOTE_ADDR' => '10.0.0.1',
+            'HTTP_X_FORWARDED_PREFIX' => '/c++',
+        ]);
+
+        RequestContext::set($request);
+        Request::setTrustedProxies(['10.0.0.1'], Request::HEADER_X_FORWARDED_PREFIX);
+
+        try {
+            $url = new UrlGenerator(
+                $routes = new RouteCollection,
+                $request
+            );
+
+            $routes->add(new Route(['GET'], 'foo/bar', ['as' => 'foobar']));
+
+            $this->assertSame('/c++', $request->getBaseUrl());
+            $this->assertSame('/foo/bar', $url->route('foobar', [], false));
+        } finally {
+            Request::setTrustedProxies([], -1);
+        }
     }
 
     #[DataProvider('requestBaseUrlWithSpecialCharactersProvider')]
@@ -498,6 +562,9 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $this->assertSame('/foo?routable', $url->route('query-string', $model, false));
         $this->assertSame('/foo?routable', $url->route('query-string', [$model], false));
         $this->assertSame('/foo?foo=routable', $url->route('query-string', ['foo' => $model], false));
+
+        $routes->add(new Route('GET', 'posts/{post:slug}', ['as' => 'posts.show']));
+        $this->assertSame('/posts/test-slug?routable', $url->route('posts.show', [$model, $model], false));
     }
 
     public function testRoutableInterfaceRoutingWithSeparateBindingFieldOnlyForSecondParameter(): void
@@ -1258,6 +1325,7 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
         $routes->add(new Route(['GET'], 'foo', ['as' => 'foo', fn (): string => '']));
 
         $this->assertSame('http://www.foo.com/foo?a=1&expires%3D', $url->route('foo', ['a' => 1, 'expires=']));
+        $this->assertSame('http://www.foo.com/foo?01=once&flag', $url->route('foo', ['01' => 'once', 'flag']));
 
         $request = Request::create($url->temporarySignedRoute('foo', $now->addSecond(), [0 => 'expires=']));
 
@@ -1521,6 +1589,19 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
             'http://www.foo.com/foo?filter%5B0%5D=people&filter%5B1%5D=fruits',
             $url->route('foo', ['filter' => [CategoryBackedEnum::People, CategoryBackedEnum::Fruits]]),
         );
+    }
+
+    public function testGeneratingUrlsLeavesReferencedParametersUntouched(): void
+    {
+        $url = new UrlGenerator($routes = new RouteCollection, Request::create('https://example.test'));
+        $routes->add(new Route('GET', 'items', ['as' => 'items']));
+        $category = CategoryBackedEnum::Fruits;
+        $enabled = true;
+
+        $this->assertSame('/items?filter%5B0%5D=fruits', $url->route('items', ['filter' => [&$category]], false));
+        $this->assertSame(CategoryBackedEnum::Fruits, $category);
+        $this->assertSame('https://example.test/items/1', $url->to('items', [&$enabled]));
+        $this->assertTrue($enabled);
     }
 
     public function testRouteGenerationWithUnitEnums(): void
@@ -3081,6 +3162,28 @@ class RoutingUrlGeneratorTest extends RoutingTestCase
             'https://www.foo.com/tenantPostUser/defaultTenant/concretePost/defaultUser?extra=query',
             $url->route('tenantPostUser', ['concretePost', 'extra' => 'query']),
         );
+    }
+
+    public function testPositionalValuesAreReservedForRequiredParametersAfterDefaults(): void
+    {
+        $url = new UrlGenerator($routes = new RouteCollection, Request::create('https://example.test'));
+        $url->defaults(['locale' => 'en', 'section' => 'news']);
+        $routes->add(new Route('GET', 'posts/{post}/{locale}/{comment}/{tab?}', ['as' => 'comments']));
+        $routes->add(new Route('GET', 'posts/{post}/{locale}/{section}', ['as' => 'posts']));
+
+        $this->assertSame('/posts/10/en/20', $url->route('comments', [10, 20], false));
+        $this->assertSame('/posts/10/fr/news', $url->route('posts', [10, 'fr'], false));
+    }
+
+    public function testExplicitEmptyParameterDoesNotTakeTheNextParametersValue(): void
+    {
+        $url = new UrlGenerator($routes = new RouteCollection, Request::create('https://example.test'));
+        $routes->add(new Route('GET', 'posts/{post}/{tab?}', ['as' => 'posts']));
+
+        $this->expectException(UrlGenerationException::class);
+        $this->expectExceptionMessage('Missing parameter: post');
+
+        $url->route('posts', ['post' => '', 'details']);
     }
 
     public function testUrlGenerationWithOptionalParameters(): void

@@ -23,7 +23,8 @@ readonly class ConnectionConfig
     /**
      * Create a new connection config instance.
      *
-     * @param string $owner the connection its migrations run on, which owns its schema facts
+     * @param string $owner the schema grouping key for this connection's inferred tables
+     * @param string $base the configured base connection name returned by Connection::getName()
      * @param null|string $defaultSchema the schema of unqualified names: the MySQL database or SQLite's main database
      * @param list<string> $searchPath the schemas an unqualified PostgreSQL name resolves through, in order
      * @param bool $nativeJson whether SQLite's schema grammar creates Blueprint json columns as json rather than text
@@ -33,6 +34,7 @@ readonly class ConnectionConfig
      */
     public function __construct(
         public string $owner,
+        public string $base,
         public string $driver,
         public string $prefix,
         public ?string $defaultSchema,

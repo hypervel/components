@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Validation\ValidationCompiledExecutionTest;
 
 use Closure;
 use DateTimeImmutable;
+use Hypervel\Contracts\Validation\CompilableRules;
 use Hypervel\Contracts\Validation\ImplicitRule;
 use Hypervel\Contracts\Validation\ParameterizedRule;
 use Hypervel\Contracts\Validation\Rule as RuleContract;
@@ -52,6 +53,24 @@ class ValidationCompiledExecutionTest extends TestCase
 
         $v = $this->makeValidator(['name' => ''], ['name' => 'required|string']);
         $this->assertFalse($v->passes());
+    }
+
+    public function testSparseCompiledRulesAreReindexedBeforeExecution(): void
+    {
+        $rule = new class implements CompilableRules {
+            /**
+             * Supply a rule list with nonconsecutive keys.
+             */
+            public function compile(string $attribute, mixed $value, mixed $data = null, mixed $context = null): stdClass
+            {
+                return (object) ['rules' => [$attribute => [2 => 'required', 4 => 'integer']], 'implicitAttributes' => []];
+            }
+        };
+
+        $validator = $this->makeValidator(['id' => 'text'], ['id' => $rule]);
+        $this->assertSame(['id' => ['required', 'integer']], $validator->getRules());
+        $this->assertFalse($validator->passes());
+        $this->assertSame(['id' => ['Integer' => []]], $validator->failed());
     }
 
     public function testValidatedOutput(): void
@@ -176,6 +195,9 @@ class ValidationCompiledExecutionTest extends TestCase
         $cases = [
             [['value' => '100'], ['value' => 'max:3'], true],
             [['value' => '100'], ['value' => 'numeric|max:3'], false],
+            [['value' => PHP_INT_MAX], ['value' => 'integer|size:' . PHP_INT_MAX], true],
+            [['value' => PHP_INT_MIN], ['value' => 'integer|between:' . PHP_INT_MIN . ',-1'], true],
+            [['value' => PHP_INT_MAX], ['value' => 'integer|max:' . (PHP_INT_MAX - 1)], false],
             [['value' => '2.00'], ['value' => 'max:3|decimal:2'], true],
             [['value' => '2.00'], ['value' => 'string|numeric|max:3'], true],
             [['value' => [1, 2, 3]], ['value' => 'between:2,3'], true],
@@ -379,6 +401,31 @@ class ValidationCompiledExecutionTest extends TestCase
 
             $this->assertFalse($validator->passes());
             $this->assertArrayHasKey('RequiredIf', $validator->failed()['value']);
+        }
+    }
+
+    public function testInlineChecksReadChangesMadeByValidationCallbacks(): void
+    {
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            $validator = $this->makeValidator(['value' => '1e2'], ['value' => 'numeric|min:1|max:200'], validatorClass: $validatorClass);
+            $validator->ensureExponentWithinAllowedRangeUsing(static function () use ($validator): bool {
+                $validator->setValue('value', 500);
+
+                return true;
+            });
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['Max'], array_keys($validator->failed()['value']));
+
+            $validator = $this->makeValidator(['value' => 'bad'], ['value' => 'integer|numeric'], validatorClass: $validatorClass);
+            $validator->addReplacer('integer', static function (string $message) use ($validator): string {
+                $validator->setValue('value', 5);
+
+                return $message;
+            });
+
+            $this->assertFalse($validator->passes());
+            $this->assertSame(['Integer'], array_keys($validator->failed()['value']));
         }
     }
 
@@ -610,13 +657,43 @@ class ValidationCompiledExecutionTest extends TestCase
         $this->assertFalse($v->errors()->has('b'));
     }
 
-    public function testSometimesRespectsPresence(): void
+    #[DataProvider('requiredCases')]
+    public function testRequiredMatchesInCompiledAndDelegatedExecution(array $data, string $rules, array $failed): void
     {
-        $v = $this->makeValidator([], ['name' => 'sometimes|required|string']);
-        $this->assertTrue($v->passes());
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            $validator = $this->makeValidator($data, ['name' => $rules], validatorClass: $validatorClass);
 
-        $v = $this->makeValidator(['name' => ''], ['name' => 'sometimes|required|string']);
-        $this->assertFalse($v->passes());
+            $this->assertSame($failed === [], $validator->passes(), $validatorClass);
+            $this->assertSame($failed, array_keys($validator->failed()['name'] ?? []), $validatorClass);
+        }
+    }
+
+    public static function requiredCases(): iterable
+    {
+        yield 'missing' => [[], 'required|string', ['Required']];
+        yield 'null' => [['name' => null], 'required|string', ['Required']];
+        yield 'blank string' => [['name' => '  '], 'required|string', ['Required']];
+        yield 'empty array' => [['name' => []], 'required|array', ['Required']];
+        yield 'zero' => [['name' => 0], 'required|integer', []];
+        yield 'present value failing a later rule' => [['name' => 5], 'required|string', ['String']];
+        yield 'required after a failing rule' => [['name' => ''], 'bail|string|required', ['Required']];
+        yield 'null with nullable' => [['name' => null], 'nullable|required|string', ['Required']];
+        yield 'missing with sometimes' => [[], 'sometimes|required|string', []];
+        yield 'blank string with sometimes' => [['name' => ''], 'required|sometimes|string', ['Required']];
+    }
+
+    public function testInlineChecksReadAValueChangedByAnEarlierRule(): void
+    {
+        $validator = null;
+        $validator = $this->makeValidator(['count' => 'five'], ['count' => [
+            'string',
+            function (string $attribute) use (&$validator): void {
+                $validator->setValue($attribute, 5);
+            },
+            'integer',
+        ]]);
+
+        $this->assertTrue($validator->passes());
     }
 
     public function testNullableWithRequired(): void
@@ -626,13 +703,6 @@ class ValidationCompiledExecutionTest extends TestCase
 
         $v = $this->makeValidator(['name' => null], ['name' => 'nullable|string']);
         $this->assertTrue($v->passes());
-    }
-
-    public function testRequiredOnEmptyString(): void
-    {
-        $v = $this->makeValidator(['name' => ''], ['name' => 'required|string']);
-        $this->assertFalse($v->passes());
-        $this->assertTrue($v->errors()->has('name'));
     }
 
     public function testCustomMessages(): void
@@ -767,6 +837,50 @@ class ValidationCompiledExecutionTest extends TestCase
         $this->assertFalse($v->passes());
         $this->assertTrue($v->errors()->has('items.1.end'));
         $this->assertFalse($v->errors()->has('items.0.end'));
+    }
+
+    public function testParameterizedRuleWildcardDateTargetsWorkOnBaseAndDelegatedValidators(): void
+    {
+        foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
+            foreach ([['before', []], ['before_or_equal', ['date_format:Y-m-d']]] as [$name, $prefixRules]) {
+                $rule = new class($name) implements ParameterizedRule {
+                    use FormatsParameters;
+
+                    public int $exports = 0;
+
+                    /**
+                     * Set the date comparison rule name.
+                     */
+                    public function __construct(private string $name)
+                    {
+                    }
+
+                    /**
+                     * Export a wildcard date comparison declaration.
+                     */
+                    public function toArray(): array
+                    {
+                        ++$this->exports;
+
+                        return [$this->name, '*.end'];
+                    }
+                };
+
+                $validator = $this->makeValidator(
+                    [
+                        'customer:42' => ['start' => '2026-01-01', 'end' => '2026-01-02'],
+                        'customer:99' => ['start' => '2026-01-03', 'end' => '2026-01-02'],
+                    ],
+                    ['*.start' => [...$prefixRules, $rule]],
+                    validatorClass: $validatorClass,
+                );
+
+                $this->assertFalse($validator->passes());
+                $this->assertFalse($validator->errors()->has('customer:42.start'));
+                $this->assertTrue($validator->errors()->has('customer:99.start'));
+                $this->assertSame(1, $rule->exports);
+            }
+        }
     }
 
     #[DataProvider('literalConditionalRules')]

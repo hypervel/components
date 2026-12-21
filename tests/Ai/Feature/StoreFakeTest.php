@@ -31,8 +31,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
-use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 
 use function Hypervel\Support\days;
@@ -283,7 +283,7 @@ class StoreFakeTest extends TestCase
             $removed ? Ai::assertFileRemovedFromStore('vs_123', 'file_abc') : Ai::assertFileAddedToStore('vs_123', 'file_abc');
         }
 
-        $this->expectException(AssertionFailedError::class);
+        $this->expectException(ExpectationFailedException::class);
 
         if ($throughStore) {
             $removed ? $store->assertNotRemoved('file_abc') : $store->assertNotAdded('file_abc');
@@ -293,11 +293,15 @@ class StoreFakeTest extends TestCase
     }
 
     /**
-     * Cover additions and removals through store and facade assertions.
+     * Cover additions and removals through facade assertions and store removals.
      */
     public static function literalFileAssertions(): array
     {
-        return [[false, false], [false, true], [true, false], [true, true]];
+        return [
+            'facade add' => [false, false],
+            'facade remove' => [true, false],
+            'store remove' => [true, true],
+        ];
     }
 
     public function testCanAssertFileNotAddedToStore(): void
@@ -340,6 +344,37 @@ class StoreFakeTest extends TestCase
         $store->remove('file_123');
 
         $store->assertNotRemoved(fn (string $fileId): bool => $fileId === 'file_456');
+    }
+
+    public function testCanAssertProviderFileIdsAddedToAndRemovedFromStore(): void
+    {
+        Stores::fake();
+
+        $store = Stores::get('vs_123');
+
+        $store->add('file_123');
+        $store->add(new ProviderDocument('file_456'));
+        $store->remove('file_789');
+
+        $store->assertAdded('file_123');
+        $store->assertAdded('file_456');
+        $store->assertRemoved('file_789');
+
+        $store->assertNotAdded('file_789');
+        $store->assertNotRemoved('file_123');
+    }
+
+    public function testAssertingAProviderFileIdWasNotAddedFailsWhenItWasAdded(): void
+    {
+        Stores::fake();
+
+        $store = Stores::get('vs_123');
+
+        $store->add('file_123');
+
+        $this->expectException(ExpectationFailedException::class);
+
+        $store->assertNotAdded('file_123');
     }
 
     public function testFileOperationsUseTheCapturedProvider(): void

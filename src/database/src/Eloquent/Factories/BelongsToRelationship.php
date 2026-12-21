@@ -12,18 +12,6 @@ use Hypervel\Support\Collection;
 class BelongsToRelationship
 {
     /**
-     * The related factory instance.
-     *
-     * @var Factory<*>|Model
-     */
-    protected Factory|Model $factory;
-
-    /**
-     * The relationship name.
-     */
-    protected string $relationship;
-
-    /**
      * The cached, resolved parent instance ID.
      */
     protected int|string|null $resolved = null;
@@ -33,10 +21,10 @@ class BelongsToRelationship
      *
      * @param Factory<*>|Model $factory
      */
-    public function __construct(Factory|Model $factory, string $relationship)
-    {
-        $this->factory = $factory;
-        $this->relationship = $relationship;
+    public function __construct(
+        protected Factory|Model $factory,
+        protected string $relationship,
+    ) {
     }
 
     /**

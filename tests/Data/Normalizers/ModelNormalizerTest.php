@@ -5,38 +5,26 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\Normalizers\ModelNormalizerTest;
 
 use Exception;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\LoadRelation;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
 use Hypervel\Data\Optional;
 use Hypervel\Database\LazyLoadingViolationException;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\FakeModelData;
 use Hypervel\Tests\Data\Fixtures\FakeNestedModelData;
 use Hypervel\Tests\Data\Fixtures\Models\FakeModel;
 use Hypervel\Tests\Data\Fixtures\Models\FakeNestedModel;
+use Hypervel\Tests\Data\TestCase;
 
 class ModelNormalizerTest extends TestCase
 {
     use RefreshDatabase;
 
     // Spatie's ModelNormalizer class is not included; Hypervel reads models through its fixed source handling.
-
-    protected bool $migrateRefresh = true;
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Get the migration options.

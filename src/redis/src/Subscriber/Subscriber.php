@@ -6,6 +6,7 @@ namespace Hypervel\Redis\Subscriber;
 
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Engine\Channel;
+use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
 use Throwable;
@@ -207,6 +208,10 @@ class Subscriber
                     : [$this->password]
             );
 
-        $this->commandInvoker->invoke(['auth', ...$credentials], 1);
+        try {
+            $this->commandInvoker->invoke(['auth', ...$credentials], 1);
+        } catch (ServerException) {
+            throw new ServerException('Failed to authenticate the Redis subscriber connection.');
+        }
     }
 }

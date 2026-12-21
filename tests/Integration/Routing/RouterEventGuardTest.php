@@ -10,6 +10,7 @@ use Hypervel\Routing\Events\RouteMatched;
 use Hypervel\Routing\Events\Routing;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 
 /**
  * Tests that routing events are only dispatched when listeners are registered.
@@ -18,7 +19,7 @@ use Hypervel\Support\Facades\Route;
  * object construction and dispatch are skipped entirely when nobody is listening.
  * This eliminates ~8us/request of overhead for apps that don't use routing events.
  */
-class RouterEventGuardTest extends RoutingTestCase
+class RouterEventGuardTest extends TestCase
 {
     public function testNoRoutingEventsDispatchedWithoutListeners(): void
     {

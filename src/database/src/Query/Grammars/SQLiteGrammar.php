@@ -7,8 +7,6 @@ namespace Hypervel\Database\Query\Grammars;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\IndexHint;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
@@ -16,12 +14,11 @@ use Override;
 use function array_chunk;
 use function array_key_first;
 use function array_map;
-use function array_merge;
-use function array_values;
+use function array_push;
 use function count;
 use function explode;
 use function implode;
-use function is_numeric;
+use function is_int;
 use function preg_match;
 use function reset;
 use function str_replace;
@@ -335,15 +332,21 @@ class SQLiteGrammar extends Grammar
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
-        return (new Collection($this->groupJsonColumnsForUpdate($values)))
-            ->map(function (array $group, string $column): string {
-                if ($this->isJsonSelector(array_key_first($group))) {
-                    return $this->compileJsonUpdateColumn($column, $group);
-                }
+        $groups = $this->groupJsonColumnsForUpdate($values);
 
-                return $this->wrap($column) . ' = ' . $this->parameter(reset($group));
-            })
-            ->implode(', ');
+        if ($groups === null) {
+            return $this->compileUnqualifiedUpdateColumns($values);
+        }
+
+        $columns = [];
+
+        foreach ($groups as $column => $group) {
+            $columns[] = $this->isJsonSelector((string) array_key_first($group))
+                ? $this->compileJsonUpdateColumn((string) $column, $group)
+                : $this->wrap((string) $column) . ' = ' . $this->parameter(reset($group));
+        }
+
+        return implode(', ', $columns);
     }
 
     /**
@@ -359,13 +362,22 @@ class SQLiteGrammar extends Grammar
 
         $sql .= ' on conflict (' . $this->columnize($uniqueBy) . ') do update set ';
 
-        $columns = (new Collection($update))->map(function ($value, $key) {
-            return is_numeric($key)
-                ? $this->wrap($value) . ' = ' . $this->wrapValue('excluded') . '.' . $this->wrap($value)
-                : $this->wrap($key) . ' = ' . $this->parameter($value);
-        })->implode(', ');
+        $columns = [];
+        $excluded = null;
 
-        return $sql . $columns;
+        foreach ($update as $key => $value) {
+            if (! is_int($key)) {
+                $columns[] = $this->wrap($key) . ' = ' . $this->parameter($value);
+
+                continue;
+            }
+
+            $column = $this->wrap(is_int($value) ? (string) $value : $value);
+
+            $columns[] = $column . ' = ' . ($excluded ??= $this->wrapValue('excluded')) . '.' . $column;
+        }
+
+        return $sql . implode(', ', $columns);
     }
 
     /**
@@ -425,11 +437,13 @@ class SQLiteGrammar extends Grammar
     #[Override]
     public function prepareBindingsForUpdate(array $bindings, array $values): array
     {
-        $cleanBindings = Arr::except($bindings, 'select');
+        unset($bindings['select']);
 
-        return array_values(
-            array_merge($this->prepareValueBindingsForUpdate($values), Arr::flatten($cleanBindings))
-        );
+        $prepared = $this->prepareValueBindingsForUpdate($values);
+
+        array_push($prepared, ...$this->flattenBindings($bindings));
+
+        return $prepared;
     }
 
     /**

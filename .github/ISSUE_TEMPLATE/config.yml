@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Contribution guide — read before submitting
-    url: https://github.com/hypervel/components/blob/0.4/src/docs/contributions.md
+    url: https://hypervel.org/docs/contributions
     about: Please read the full guide and follow its eligibility, evidence, testing, and review requirements.
   - name: Hypervel-specific feature proposal
     url: https://github.com/hypervel/components/discussions/categories/ideas
@@ -10,8 +10,8 @@ contact_links:
     url: https://github.com/hypervel/components/discussions/categories/q-a
     about: Ask for help here, including whether upstream functionality belongs in Hypervel or is awaiting synchronization.
   - name: Documentation correction
-    url: https://github.com/hypervel/components/blob/0.4/src/docs/contributions.md#pull-request-requirements
+    url: https://hypervel.org/docs/contributions#pull-request-requirements
     about: Submit a pull request to this repository for incorrect or missing guidance in src/docs.
   - name: Security vulnerability
-    url: https://github.com/hypervel/components/blob/0.4/src/docs/contributions.md#security-vulnerabilities
+    url: https://hypervel.org/docs/contributions#security-vulnerabilities
     about: Report vulnerabilities privately to albert@hypervel.org. Do not open a public issue.

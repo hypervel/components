@@ -10,9 +10,12 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\PoolChannel;
 use Hypervel\ObjectPool\Exceptions\PoolClosedException;
 use Hypervel\ObjectPool\Exceptions\PoolExhaustedException;
+use Hypervel\Support\CoroutineCleanup;
+use Hypervel\Support\FailureReporter;
 use RuntimeException;
 use Throwable;
 
+use function array_pop;
 use function count;
 use function hrtime;
 use function spl_object_id;
@@ -173,26 +176,42 @@ abstract class ObjectPool implements ObjectPoolContract
 
         $this->closed = true;
         $this->channel->close();
-        $cancellation = null;
+        $failure = null;
+        $deferred = [];
+        $outsideCoroutine = ! Coroutine::inCoroutine();
 
         while (($object = $this->channel->pop()) !== false) {
-            try {
-                $this->destroyObject($object);
-            } catch (Throwable $exception) {
-                if (! Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
+            // Keep destroy callbacks in the caller's context and defer only the final reference.
+            if ($outsideCoroutine && CoroutineCleanup::isRegistered($object)) {
+                $deferred[] = $object;
+            }
 
-                if ($cancellation === null) {
-                    $cancellation = $exception;
-                } else {
-                    PoolErrorReporter::report($exception);
+            try {
+                try {
+                    $this->destroyObject($object);
+                } finally {
+                    unset($object);
                 }
+            } catch (Throwable $exception) {
+                // A destructor can throw too. Finish draining the closed pool before rethrowing.
+                $failure = FailureReporter::preferCancellation($failure, $exception);
             }
         }
 
-        if ($cancellation !== null) {
-            throw $cancellation;
+        if ($deferred !== []) {
+            CoroutineCleanup::run(static function () use (&$deferred, &$failure): void {
+                while ($deferred !== []) {
+                    try {
+                        array_pop($deferred);
+                    } catch (Throwable $exception) {
+                        $failure = FailureReporter::preferCancellation($failure, $exception);
+                    }
+                }
+            });
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 

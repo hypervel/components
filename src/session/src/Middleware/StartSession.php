@@ -23,6 +23,7 @@ use Throwable;
 
 use function is_null;
 use function random_int;
+use function time;
 
 /**
  * @phpstan-type SessionCookieConfig array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
@@ -58,7 +59,7 @@ class StartSession
         $session = $this->getSession($request);
 
         if ($this->manager->shouldBlock()
-            || ($request->route() instanceof Route && $request->route()->locksFor())) {
+            || (($route = $request->route()) instanceof Route && $route->locksFor())) {
             return $this->handleRequestWhileBlocking($request, $session, $next);
         }
 
@@ -70,11 +71,13 @@ class StartSession
      */
     protected function handleRequestWhileBlocking(Request $request, Session $session, Closure $next): Response
     {
-        if (! $request->route() instanceof Route) {
+        $route = $request->route();
+
+        if (! $route instanceof Route) {
             return $this->handleStatefulRequest($request, $session, $next);
         }
 
-        $lockFor = $request->route()->locksFor()
+        $lockFor = $route->locksFor()
             ?: $this->manager->defaultRouteBlockLockSeconds();
 
         $store = $this->cache->store($this->manager->blockDriver());
@@ -83,7 +86,7 @@ class StartSession
             ->betweenBlockedAttemptsSleepFor(50);
 
         return $lock->block(
-            $request->route()->waitsFor()
+            $route->waitsFor()
                 ?? $this->manager->defaultRouteBlockWaitSeconds(),
             fn (): Response => $this->handleStatefulRequest($request, $session, $next),
         );
@@ -140,15 +143,16 @@ class StartSession
      */
     protected function startSession(Request $request, Session $session): Session
     {
-        return tap($session, function (Session $session) use ($request) {
-            $session->setRequestOnHandler($request);
+        $session->setRequestOnHandler($request);
+        $session->start();
 
-            $session->start();
+        $route = $request->route();
 
-            if ($request->route() instanceof Route && $request->route()->hasReadOnlySession()) {
-                $session->markAsReadOnly();
-            }
-        });
+        if ($route instanceof Route && $route->hasReadOnlySession()) {
+            $session->markAsReadOnly();
+        }
+
+        return $session;
     }
 
     /**
@@ -156,9 +160,10 @@ class StartSession
      */
     public function getSession(Request $request): Session
     {
-        return tap($this->manager->driver(), function ($session) use ($request) {
-            $session->setId($request->cookies->get($session->getName()));
-        });
+        $session = $this->manager->driver();
+        $session->setId($request->cookies->get($session->getName()));
+
+        return $session;
     }
 
     /**
@@ -206,13 +211,13 @@ class StartSession
     protected function storeCurrentUrl(Request $request, Session $session): void
     {
         if ($request->isMethod('GET')
-            && $request->route() instanceof Route
+            && ($route = $request->route()) instanceof Route
             && ! $request->ajax()
             && ! $request->prefetch()
             && ! $request->isPrecognitive()
             && ! $session->isReadOnly()) {
             $session->setPreviousUrl($request->fullUrl());
-            $session->setPreviousRoute($request->route()->getName());
+            $session->setPreviousRoute($route->getName());
         }
     }
 
@@ -304,9 +309,13 @@ class StartSession
      */
     protected function getCookieExpirationDate(): DateTimeInterface|int
     {
-        return $this->manager->getSessionConfig()['expire_on_close']
-            ? 0
-            : CarbonImmutable::now()->getTimestamp() + $this->getSessionLifetimeInSeconds();
+        if ($this->manager->getSessionConfig()['expire_on_close']) {
+            return 0;
+        }
+
+        $now = CarbonImmutable::hasTestNow() ? CarbonImmutable::now()->getTimestamp() : time();
+
+        return $now + $this->getSessionLifetimeInSeconds();
     }
 
     /**

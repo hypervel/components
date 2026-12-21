@@ -67,6 +67,13 @@ class TenantRateLimiterTest extends TestCase
         $this->assertTrue($limiter->consume($limit, 'uploads')->allowed());
         $this->assertTrue($limiter->inspect($limit, 'uploads')->denied());
 
+        $tenancy->setTenant($first);
+        $this->assertTrue($limiter->clear($limit, 'uploads'));
+        $this->assertTrue($limiter->inspect($limit, 'uploads')->allowed());
+
+        $tenancy->setTenant($second);
+        $this->assertTrue($limiter->inspect($limit, 'uploads')->denied());
+
         $tenancy->forgetTenant();
 
         $this->assertTrue($limiter->consume($limit, 'uploads')->allowed());

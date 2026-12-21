@@ -6,27 +6,18 @@ namespace Hypervel\Tests\Data\Support\Creation\CreationContextFactoryTest;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Normalizers\Normalizer;
 use Hypervel\Data\Support\Creation\CreationContextFactory;
 use Hypervel\Data\Support\Creation\ValidationStrategy;
 use Hypervel\Support\Stringable;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Casts\StringToUpperCast;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class CreationContextFactoryTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     #[DefineEnvironment('alwaysValidateByDefault')]
     public function testCreatesAContextFromTheConfig(): void
     {
@@ -39,6 +30,16 @@ class CreationContextFactoryTest extends TestCase
         $this->assertTrue($context->useOptionalValues);
         $this->assertSame([], $context->ignoredMagicalMethods);
         $this->assertSame([], $context->casts);
+        $this->assertNull($context->scenario);
+    }
+
+    public function testWithScenarioPreservesValidationStrategyAndPropagatesThroughFactoryCopy(): void
+    {
+        $context = SimpleData::factory()->withScenario('store')->get();
+
+        $this->assertSame('store', $context->scenario);
+        $this->assertSame(ValidationStrategy::OnlyRequests, $context->validationStrategy);
+        $this->assertSame('store', SimpleData::factory($context)->get()->scenario);
     }
 
     #[DataProvider('factoryOptions')]
@@ -94,6 +95,12 @@ class CreationContextFactoryTest extends TestCase
             static fn (CreationContextFactory $factory): CreationContextFactory => $factory->alwaysValidate(),
             'validationStrategy',
             ValidationStrategy::Always,
+        ];
+
+        yield 'is possible to set a validation scenario' => [
+            static fn (CreationContextFactory $factory): CreationContextFactory => $factory->withScenario('store'),
+            'scenario',
+            'store',
         ];
 
         yield 'is possible to disable property name mapping' => [

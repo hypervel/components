@@ -41,7 +41,6 @@ use Throwable;
 use UnexpectedValueException;
 
 use function array_fill_keys;
-use function array_filter;
 use function array_replace;
 use function is_string;
 use function strtolower;
@@ -302,11 +301,16 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     {
         $uri = $request->getUri();
 
-        return array_filter([
+        $attributes = [
             HttpAttributes::HTTP_REQUEST_METHOD => $methodAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
             ServerAttributes::SERVER_ADDRESS => $uri->getHost(),
-            ServerAttributes::SERVER_PORT => $this->effectivePort($uri),
-        ], static fn (mixed $value): bool => $value !== null);
+        ];
+
+        if (($port = $this->effectivePort($uri)) !== null) {
+            $attributes[ServerAttributes::SERVER_PORT] = $port;
+        }
+
+        return $attributes;
     }
 
     /**
@@ -324,18 +328,25 @@ class HttpClientInstrumentation extends AbstractInstrumentation
         $resendCount = ($options[PendingRequest::PRIOR_SENDS_OPTION] ?? 0)
             + ($options[self::REDIRECT_COUNT_OPTION] ?? 0);
 
-        return array_filter(array_replace(
-            $methodAttributes,
-            [
-                UrlAttributes::URL_FULL => $this->httpAttributes->fullUrl($uri),
-                UrlAttributes::URL_SCHEME => $uri->getScheme(),
-                HttpAttributes::HTTP_REQUEST_RESEND_COUNT => $resendCount > 0 ? $resendCount : null,
-                HttpTelemetryAttributes::REQUEST_BODY_SIZE => $this->httpAttributes->contentLength(
-                    $request->getHeaderLine('Content-Length'),
-                ),
-            ],
-            $this->httpAttributes->requestHeaderAttributes($request->getHeaders()),
-        ), static fn (mixed $value): bool => $value !== null);
+        $attributes = $methodAttributes;
+        $attributes[UrlAttributes::URL_FULL] = $this->httpAttributes->fullUrl($uri);
+        $attributes[UrlAttributes::URL_SCHEME] = $uri->getScheme();
+
+        if ($resendCount > 0) {
+            $attributes[HttpAttributes::HTTP_REQUEST_RESEND_COUNT] = $resendCount;
+        }
+
+        $contentLength = $this->httpAttributes->contentLength($request->getHeaderLine('Content-Length'));
+
+        if ($contentLength !== null) {
+            $attributes[HttpTelemetryAttributes::REQUEST_BODY_SIZE] = $contentLength;
+        }
+
+        if ($this->options->get('request_headers') !== []) {
+            $attributes += $this->httpAttributes->requestHeaderAttributes($request->getHeaders());
+        }
+
+        return $attributes;
     }
 
     /**
@@ -395,22 +406,27 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     ): void {
         $statusCode = $response->getStatusCode();
         $errorType = $statusCode >= 400 ? (string) $statusCode : null;
-        $attributes = array_filter(array_replace($requestAttributes, [
-            HttpAttributes::HTTP_RESPONSE_STATUS_CODE => $statusCode,
-            NetworkAttributes::NETWORK_PROTOCOL_VERSION => $response->getProtocolVersion(),
-            ErrorAttributes::ERROR_TYPE => $errorType,
-        ]), static fn (mixed $value): bool => $value !== null);
+        $attributes = $requestAttributes;
+        $attributes[HttpAttributes::HTTP_RESPONSE_STATUS_CODE] = $statusCode;
+        $attributes[NetworkAttributes::NETWORK_PROTOCOL_VERSION] = $response->getProtocolVersion();
+
+        if ($errorType !== null) {
+            $attributes[ErrorAttributes::ERROR_TYPE] = $errorType;
+        }
 
         if ($span?->isRecording()) {
-            $span->setAttributes(array_replace(
-                $attributes,
-                array_filter([
-                    HttpTelemetryAttributes::RESPONSE_BODY_SIZE => $this->httpAttributes->contentLength(
-                        $response->getHeaderLine('Content-Length'),
-                    ),
-                ], static fn (mixed $value): bool => $value !== null),
-                $this->httpAttributes->responseHeaderAttributes($response->getHeaders()),
-            ));
+            $traceAttributes = $attributes;
+            $contentLength = $this->httpAttributes->contentLength($response->getHeaderLine('Content-Length'));
+
+            if ($contentLength !== null) {
+                $traceAttributes[HttpTelemetryAttributes::RESPONSE_BODY_SIZE] = $contentLength;
+            }
+
+            if ($this->options->get('response_headers') !== []) {
+                $traceAttributes += $this->httpAttributes->responseHeaderAttributes($response->getHeaders());
+            }
+
+            $span->setAttributes($traceAttributes);
 
             if ($errorType !== null) {
                 $span->setStatus(StatusCode::STATUS_ERROR);

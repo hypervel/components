@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionRecord;
 use Hypervel\Database\DatabaseTransactionsManager as BaseManager;
 use Hypervel\Support\Collection;
+use Throwable;
 
+use function array_reverse;
 use function in_array;
 
 /**
@@ -49,19 +53,51 @@ class DatabaseTransactionsManager extends BaseManager
      */
     public function beginTransactions(DatabaseManager $database): void
     {
-        foreach ($this->connectionsTransacting as $name) {
-            $connection = $database->connection($name);
-            $connection->setTransactionManager($this);
-            $dispatcher = $connection->getEventDispatcher();
-            $connection->unsetEventDispatcher();
+        $started = [];
 
-            try {
-                $connection->beginTransaction();
-                $this->wrappingTransactions[] = $this->getCurrentTransactionForConnection($connection->getNameWithReadWriteType() ?? '');
-            } finally {
-                if ($dispatcher !== null) {
-                    $connection->setEventDispatcher($dispatcher);
+        try {
+            foreach ($this->connectionsTransacting as $name) {
+                $connection = $database->connection($name);
+                $connection->setTransactionManager($this);
+                $dispatcher = $connection->getEventDispatcher();
+                $connection->unsetEventDispatcher();
+
+                try {
+                    $connection->beginTransaction();
+                    $started[] = $connection;
+                    $this->wrappingTransactions[] = $this->getCurrentTransactionForConnection($connection->getNameWithReadWriteType() ?? '');
+                } finally {
+                    if ($dispatcher !== null) {
+                        $connection->setEventDispatcher($dispatcher);
+                    }
                 }
+            }
+        } catch (Throwable $failure) {
+            foreach (array_reverse($started) as $connection) {
+                try {
+                    $this->rollbackStartedTransaction($connection);
+                } catch (Throwable $cleanup) {
+                    $failure = Coroutine::preferCancellation($failure, $cleanup);
+                }
+            }
+
+            throw $failure;
+        }
+    }
+
+    /**
+     * Undo only the level we opened before another connection failed.
+     */
+    private function rollbackStartedTransaction(Connection $connection): void
+    {
+        $dispatcher = $connection->getEventDispatcher();
+        $connection->unsetEventDispatcher();
+
+        try {
+            $connection->rollBack();
+        } finally {
+            if ($dispatcher !== null) {
+                $connection->setEventDispatcher($dispatcher);
             }
         }
     }

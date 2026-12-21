@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Http;
 
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
+use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Http\JsonResponse;
+use Hypervel\Http\Request;
 use Hypervel\Support\Json;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -132,6 +134,51 @@ class HttpJsonResponseTest extends TestCase
         $response = JsonResponse::fromJsonString($jsonString);
 
         $this->assertSame('bar', $response->getData()->foo);
+    }
+
+    public function testJsonResponseImplementsResponsable(): void
+    {
+        $this->assertInstanceOf(Responsable::class, new JsonResponse(['foo' => 'bar']));
+    }
+
+    public function testToResponseReturnsTheSameResponseWithoutChangingItsState(): void
+    {
+        $data = ['message' => 'Hello / world'];
+        $response = new JsonResponse($data, 202, ['X-Custom-Header' => 'value'], JSON_UNESCAPED_SLASHES);
+        $response->withCallback('handleResponse');
+        $content = $response->getContent();
+        $headers = $response->headers->all();
+
+        $result = $response->toResponse(Request::create('/test', 'HEAD'));
+
+        $this->assertSame($response, $result);
+        $this->assertSame($content, $result->getContent());
+        $this->assertSame(202, $result->getStatusCode());
+        $this->assertSame($headers, $result->headers->all());
+        $this->assertSame(JSON_UNESCAPED_SLASHES, $result->getEncodingOptions());
+        $this->assertSame($data, $result->getOriginalContent());
+    }
+
+    public function testToResponseReturnsTheSameSubclassInstance(): void
+    {
+        $response = new class(['foo' => 'bar']) extends JsonResponse {
+        };
+
+        $this->assertSame($response, $response->toResponse(Request::create('/test')));
+    }
+
+    public function testContentTypeIsJsonUnlessTheCallerOrACallbackSetsAnother(): void
+    {
+        $this->assertSame('application/json', (new JsonResponse(['foo' => 'bar']))->headers->get('Content-Type'));
+        $this->assertSame(
+            'application/vnd.api+json',
+            (new JsonResponse(['foo' => 'bar'], headers: ['content-type' => 'application/vnd.api+json']))->headers->get('Content-Type')
+        );
+
+        $response = (new JsonResponse(['foo' => 'bar']))->withCallback('handle');
+
+        $this->assertSame('text/javascript', $response->headers->get('Content-Type'));
+        $this->assertSame('application/json', $response->withCallback()->headers->get('Content-Type'));
     }
 
     #[DataProvider('rawJsonDataProvider')]

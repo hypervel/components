@@ -4,24 +4,64 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\LaravelCloud;
 
+use Hypervel\Ai\Contracts\Gateway\EmbeddingGateway;
+use Hypervel\Ai\Contracts\Providers\EmbeddingProvider;
 use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Files\ProviderDocument;
 use Hypervel\Ai\Files\ProviderImage;
 use Hypervel\Ai\Files\RemoteDocument;
 use Hypervel\Ai\Files\RemoteImage;
+use Hypervel\Ai\Gateway\Concerns\ParsesIndexedEmbeddings;
 use Hypervel\Ai\Gateway\OpenResponses\OpenResponsesGateway;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Messages\AssistantMessage;
 use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Responses\Data\Meta;
+use Hypervel\Ai\Responses\Data\Usage;
+use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use Override;
 
-class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway
+use function array_merge;
+use function count;
+
+class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway implements EmbeddingGateway
 {
     use Concerns\HandlesLaravelCloudErrors;
     use Concerns\ResolvesLaravelCloudUrl;
+    use ParsesIndexedEmbeddings;
+
+    /**
+     * Generate embedding vectors representing the given inputs.
+     */
+    public function generateEmbeddings(
+        EmbeddingProvider $provider,
+        string $model,
+        array $inputs,
+        int $dimensions,
+        int $timeout = 30,
+        array $providerOptions = [],
+    ): EmbeddingsResponse {
+        /** @var EmbeddingProvider&Provider $provider */
+        $response = $this->withErrorHandling(
+            $provider->name(),
+            fn () => $this->client($provider, $timeout)->post('embeddings', array_merge($providerOptions, [
+                'model' => $model,
+                'input' => $inputs,
+                'dimensions' => $dimensions,
+            ])),
+        );
+
+        $data = $response->json();
+
+        return (new EmbeddingsResponse(
+            $this->parseIndexedEmbeddings($data['data'] ?? [], count($inputs), $provider->name()),
+            new Usage($data['usage']['prompt_tokens'] ?? 0),
+            new Meta($provider->name(), $model),
+        ))->withRawResponse($response);
+    }
 
     /**
      * Get the base URL for the gateway's Open Responses endpoint.

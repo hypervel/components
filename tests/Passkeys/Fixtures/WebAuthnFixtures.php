@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passkeys\Fixtures;
 
 use CBOR\ByteStringObject;
-use CBOR\Encoder;
 use CBOR\MapObject;
+use CBOR\TextStringObject;
 use InvalidArgumentException;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Symfony\Component\Uid\Uuid;
@@ -33,6 +33,8 @@ use function pack;
 use function parse_url;
 use function random_bytes;
 use function str_pad;
+use function str_repeat;
+use function strlen;
 
 trait WebAuthnFixtures
 {
@@ -186,16 +188,18 @@ PEM;
         $clientDataJson = json_encode([
             'type' => 'webauthn.create',
             'challenge' => Base64UrlSafe::encodeUnpadded(random_bytes(32)),
-            'origin' => 'http://localhost',
+            'origin' => 'https://localhost',
         ], JSON_THROW_ON_ERROR);
-        $authenticatorData = hash('sha256', 'localhost', binary: true)
-            . chr(AuthenticatorData::FLAG_UP)
-            . pack('N', 0);
-        $attestationObject = (new Encoder)->encode([
-            'fmt' => 'none',
-            'attStmt' => MapObject::create(),
-            'authData' => ByteStringObject::create($authenticatorData),
-        ]);
+        $rpIdHash = hash('sha256', 'localhost', binary: true);
+        $flags = chr(AuthenticatorData::FLAG_UP | AuthenticatorData::FLAG_AT);
+        $authenticatorData = $rpIdHash . $flags . pack('N', 0)
+            . str_repeat("\0", 16)
+            . pack('n', strlen($rawId)) . $rawId
+            . $this->fixtureEcKeypair()['cose_public_key'];
+        $attestationObject = (string) MapObject::create()
+            ->add(TextStringObject::create('fmt'), TextStringObject::create('none'))
+            ->add(TextStringObject::create('attStmt'), MapObject::create())
+            ->add(TextStringObject::create('authData'), ByteStringObject::create($authenticatorData));
 
         return [
             'id' => Base64UrlSafe::encodeUnpadded($rawId),

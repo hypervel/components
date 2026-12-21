@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Generators;
 
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
+
 class FactoryMakeCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     protected array $files = [
         'database/factories/FooFactory.php',
         'database/factories/PlantFactory.php',
@@ -38,5 +43,23 @@ class FactoryMakeCommandTest extends TestCase
             'use App\Models\Factory;',
         ], 'database/factories/PlantFactory.php');
         $this->assertPhpFileCompiles('database/factories/PlantFactory.php');
+    }
+
+    public function testItCanGenerateFactoryFileForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+        (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+
+        $this->artisan('make:factory', [
+            'name' => 'OrderFactory',
+            '--model' => 'Order',
+            '--module' => $module->name,
+        ])->assertExitCode(0);
+
+        $path = $module->path('database/factories/OrderFactory.php');
+        $this->assertFileExists($path);
+        $contents = file_get_contents($path);
+        $this->assertStringContainsString('namespace Modules\Shop\Database\Factories;', $contents);
+        $this->assertStringContainsString('@extends Factory<\Modules\Shop\Models\Order>', $contents);
     }
 }

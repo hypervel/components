@@ -8,20 +8,11 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
-use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Session\Middleware\StartSession;
-use Hypervel\Testbench\TestCase;
 use Symfony\Component\HttpFoundation\Cookie;
 
 class FrontendCookieHardeningTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            SanctumServiceProvider::class,
-        ];
-    }
-
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set([
@@ -34,10 +25,14 @@ class FrontendCookieHardeningTest extends TestCase
 
     public function testStatefulFrontendRequestForcesSecureSessionCookieAttributes(): void
     {
-        $cookie = $this->sessionCookie($this->handleStatefulFrontendRequest());
+        $response = $this->handleStatefulFrontendRequest();
+        $cookie = $this->responseCookie($response);
+        $xsrf = $this->responseCookie($response, 'XSRF-TOKEN');
 
         $this->assertTrue($cookie->isHttpOnly());
         $this->assertSame('lax', $cookie->getSameSite());
+        $this->assertFalse($xsrf->isHttpOnly());
+        $this->assertSame('lax', $xsrf->getSameSite());
         $this->assertFalse($this->app->make('config')->get('session.http_only'));
         $this->assertSame('strict', $this->app->make('config')->get('session.same_site'));
     }
@@ -50,9 +45,11 @@ class FrontendCookieHardeningTest extends TestCase
             return $cookie;
         });
 
-        $cookie = $this->sessionCookie($this->handleStatefulFrontendRequest());
+        $response = $this->handleStatefulFrontendRequest();
+        $cookie = $this->responseCookie($response);
 
         $this->assertSame('.example.com', $cookie->getDomain());
+        $this->assertSame('.example.com', $this->responseCookie($response, 'XSRF-TOKEN')->getDomain());
         $this->assertTrue($cookie->isHttpOnly());
         $this->assertSame('lax', $cookie->getSameSite());
     }
@@ -64,7 +61,7 @@ class FrontendCookieHardeningTest extends TestCase
         $response = $this->app->make(StartSession::class)
             ->handle($request, fn () => new Response('ok'));
 
-        $cookie = $this->sessionCookie($response);
+        $cookie = $this->responseCookie($response);
 
         $this->assertFalse($cookie->isHttpOnly());
         $this->assertSame('strict', $cookie->getSameSite());
@@ -80,16 +77,16 @@ class FrontendCookieHardeningTest extends TestCase
             ->handle($request, fn () => new Response('ok'));
     }
 
-    protected function sessionCookie(Response $response): Cookie
+    protected function responseCookie(Response $response, ?string $name = null): Cookie
     {
-        $sessionCookieName = $this->app->make('config')->get('session.cookie');
+        $name ??= config('session.cookie');
 
         foreach ($response->headers->getCookies() as $cookie) {
-            if ($cookie->getName() === $sessionCookieName) {
+            if ($cookie->getName() === $name) {
                 return $cookie;
             }
         }
 
-        $this->fail("Session cookie [{$sessionCookieName}] was not set.");
+        $this->fail("Cookie [{$name}] was not set.");
     }
 }

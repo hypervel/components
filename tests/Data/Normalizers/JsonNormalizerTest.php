@@ -4,24 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Normalizers\JsonNormalizerTest;
 
-use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateData;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\MultiData;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class JsonNormalizerTest extends TestCase
 {
     // Spatie's JsonNormalizer class is not included; Hypervel decodes JSON strings through its fixed source handling.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanCreateADataObjectFromJson(): void
     {

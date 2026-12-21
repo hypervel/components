@@ -45,7 +45,7 @@ class MigrationCache
     private const string CACHE_PREFIX = 'hypervel_migrations_';
 
     /** Bump when the serialized entry, SchemaConnection/SchemaTable/SchemaColumn or the aggregation logic changes. */
-    private const string CACHE_FORMAT_VERSION = '12';
+    private const string CACHE_FORMAT_VERSION = '23';
 
     /**
      * Create a new migration cache instance.
@@ -122,6 +122,8 @@ class MigrationCache
             file_put_contents($tempPath, serialize([
                 'configuredNames' => $this->connectionConfigResolver->getConfiguredNames(),
                 'configuredBooleans' => $this->connectionConfigResolver->getConfiguredBooleans(),
+                'configuredEnums' => $this->connectionConfigResolver->getConfiguredEnums(),
+                'pennantTableLayouts' => $this->connectionConfigResolver->getPennantTableLayouts(),
                 'resolvedConnections' => $this->connectionConfigResolver->getResolvedConnections(),
                 'sourceHashes' => $sourceHashes,
                 ...$schema,
@@ -149,7 +151,7 @@ class MigrationCache
             return null;
         }
 
-        /** @var array{configuredNames: array<string, array{bool, null|false|string}>, configuredBooleans: array<string, array{bool, ?bool}>, resolvedConnections: array<string, array{service: class-string, result: array{bool, ?string}}>, sourceHashes: array<string, false|string>, connections: array<string, SchemaConnection>, sources: array<string, true>}|false $data */
+        /** @var array{configuredNames: array<string, array{bool, null|false|string}>, configuredBooleans: array<string, array{bool, ?bool}>, configuredEnums: array<string, array{key: string, enum: class-string, state: array{bool, ?string}}>, pennantTableLayouts: array<string, array{table: string, connection: ?string, result: ?bool}>, resolvedConnections: array<string, array{service: class-string, result: array{bool, ?string}}>, sourceHashes: array<string, false|string>, connections: array<string, SchemaConnection>, sources: array<string, true>}|false $data */
         $data = @unserialize($content);
 
         if (! is_array($data)) {
@@ -164,6 +166,18 @@ class MigrationCache
 
         foreach ($data['configuredBooleans'] as $key => $state) {
             if ($this->connectionConfigResolver->getConfiguredBoolean($key) !== $state) {
+                return null;
+            }
+        }
+
+        foreach ($data['configuredEnums'] as $entry) {
+            if ($this->connectionConfigResolver->getConfiguredEnum($entry['key'], $entry['enum']) !== $entry['state']) {
+                return null;
+            }
+        }
+
+        foreach ($data['pennantTableLayouts'] as $entry) {
+            if ($this->connectionConfigResolver->usesTenantPennantTableLayout($entry['table'], $entry['connection']) !== $entry['result']) {
                 return null;
             }
         }

@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Http\Resources;
 
 use Hypervel\Http\Resources\Attributes\PreserveKeys;
+use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Stringable;
+use Hypervel\Support\Str;
+use Hypervel\Support\StrCache;
 use ReflectionClass;
 
+use function array_all;
+use function array_is_list;
 use function array_key_exists;
 use function array_merge;
 use function array_slice;
@@ -45,15 +49,21 @@ trait ConditionallyLoadsAttributes
             if (is_array($value)) {
                 $data[$key] = $this->filter($value);
 
+                // JSON:API filters object members at the top level. Only nested arrays can be lists.
+                if ($this instanceof JsonApiResource && ! array_is_list($data[$key])
+                    && array_all($data[$key], static fn ($item, $key) => is_numeric($key))) {
+                    $data[$key] = $this->reindexNumericKeys($data[$key]);
+                }
+
                 continue;
             }
 
-            if (is_numeric($key) && $value instanceof MergeValue) {
+            if ($value instanceof MergeValue && is_numeric($key)) {
                 return $this->mergeData(
                     $data,
                     $index,
                     $this->filter($value->data),
-                    array_values($value->data) === $value->data
+                    array_is_list($value->data)
                 );
             }
 
@@ -77,7 +87,7 @@ trait ConditionallyLoadsAttributes
         if ($numericKeys) {
             return $this->removeMissingValues(array_merge(
                 array_merge(array_slice($data, 0, $index, true), $merge),
-                $this->filter(array_values(array_slice($data, $index + 1, null, true)))
+                $this->filter(array_values(array_slice($data, $index + 1)))
             ));
         }
 
@@ -102,24 +112,45 @@ trait ConditionallyLoadsAttributes
                 && $value->resource instanceof PotentiallyMissing
                 && $value->isMissing())) { /* @phpstan-ignore method.notFound (delegated to $this->resource via __call) */
                 unset($data[$key]);
-            } else {
-                $numericKeys = $numericKeys && is_numeric($key);
+            } elseif ($numericKeys && ! is_numeric($key)) {
+                $numericKeys = false;
             }
         }
 
-        if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
-            static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass($this))->getAttributes(PreserveKeys::class) !== [];
-        }
-
-        if (static::$cachedPreserveKeysAttributes[static::class]) {
+        if (! $numericKeys || array_is_list($data) || $this instanceof JsonApiResource) {
             return $data;
         }
 
-        if (property_exists($this, 'preserveKeys') && $this->preserveKeys === true) {
+        return $this->reindexNumericKeys($data);
+    }
+
+    /**
+     * Close gaps in a numeric array unless the resource preserves keys.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private function reindexNumericKeys(array $data): array
+    {
+        if (self::hasPreserveKeysAttribute()) {
             return $data;
         }
 
-        return $numericKeys ? array_values($data) : $data;
+        // Without the declaration check, the resource can forward preserveKeys to a model attribute.
+        if (property_exists($this, 'preserveKeys') && ($this->preserveKeys ?? false) === true) {
+            return $data;
+        }
+
+        return array_values($data);
+    }
+
+    /**
+     * Determine whether the resource class declares the PreserveKeys attribute.
+     */
+    private static function hasPreserveKeysAttribute(): bool
+    {
+        return static::$cachedPreserveKeysAttributes[static::class] ??= (new ReflectionClass(static::class))
+            ->getAttributes(PreserveKeys::class) !== [];
     }
 
     /**
@@ -204,13 +235,13 @@ trait ConditionallyLoadsAttributes
      *
      * @return MissingValue|mixed
      */
-    public function whenHas(string $attribute, mixed $value = null, mixed $default = new MissingValue): mixed
+    public function whenHas(string $attribute, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
         }
 
-        return func_num_args() === 1
+        return $value === ResourceArgument::Omitted
             ? $this->resource->{$attribute}
             : value($value, $this->resource->{$attribute});
     }
@@ -244,13 +275,13 @@ trait ConditionallyLoadsAttributes
      *
      * @return MissingValue|mixed
      */
-    protected function whenAppended(string $attribute, mixed $value = null, mixed $default = new MissingValue): mixed
+    protected function whenAppended(string $attribute, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
         if ($this->resource->hasAppended($attribute)) {
-            return func_num_args() >= 2 ? value($value) : $this->resource->{$attribute};
+            return $value === ResourceArgument::Omitted ? $this->resource->{$attribute} : value($value);
         }
 
-        return func_num_args() === 3 ? value($default) : $default;
+        return value($default);
     }
 
     /**
@@ -274,9 +305,7 @@ trait ConditionallyLoadsAttributes
             return null;
         }
 
-        if ($value === null) {
-            $value = value(...);
-        }
+        $value ??= value(...);
 
         return value($value, $loadedValue);
     }
@@ -288,25 +317,25 @@ trait ConditionallyLoadsAttributes
      */
     public function whenCounted(string $relationship, mixed $value = null, mixed $default = new MissingValue): mixed
     {
-        $attribute = (new Stringable($relationship))->snake()->finish('_count')->value();
+        $attribute = Str::finish(StrCache::snake($relationship), '_count');
 
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
         }
 
+        $count = $this->resource->{$attribute};
+
         if (func_num_args() === 1) {
-            return $this->resource->{$attribute};
+            return $count;
         }
 
-        if ($this->resource->{$attribute} === null) {
+        if ($count === null) {
             return null;
         }
 
-        if ($value === null) {
-            $value = value(...);
-        }
+        $value ??= value(...);
 
-        return value($value, $this->resource->{$attribute});
+        return value($value, $count);
     }
 
     /**
@@ -316,25 +345,25 @@ trait ConditionallyLoadsAttributes
      */
     public function whenAggregated(string $relationship, string $column, string $aggregate, mixed $value = null, mixed $default = new MissingValue): mixed
     {
-        $attribute = (new Stringable($relationship))->snake()->append('_')->append($aggregate)->append('_')->finish($column)->value();
+        $attribute = Str::finish(StrCache::snake($relationship) . '_' . $aggregate . '_', $column);
 
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
         }
 
+        $aggregateValue = $this->resource->{$attribute};
+
         if (func_num_args() === 3) {
-            return $this->resource->{$attribute};
+            return $aggregateValue;
         }
 
-        if ($this->resource->{$attribute} === null) {
+        if ($aggregateValue === null) {
             return null;
         }
 
-        if ($value === null) {
-            $value = value(...);
-        }
+        $value ??= value(...);
 
-        return value($value, $this->resource->{$attribute});
+        return value($value, $aggregateValue);
     }
 
     /**
@@ -342,23 +371,21 @@ trait ConditionallyLoadsAttributes
      *
      * @return MissingValue|mixed
      */
-    public function whenExistsLoaded(string $relationship, mixed $value = null, mixed $default = new MissingValue): mixed
+    public function whenExistsLoaded(string $relationship, mixed $value = ResourceArgument::Omitted, mixed $default = new MissingValue): mixed
     {
-        $attribute = (new Stringable($relationship))->snake()->finish('_exists')->value();
+        $attribute = Str::finish(StrCache::snake($relationship), '_exists');
 
         if (! array_key_exists($attribute, $this->resource->getAttributes())) {
             return value($default);
         }
 
-        if (func_num_args() === 1) {
-            return $this->resource->{$attribute};
+        $exists = $this->resource->{$attribute};
+
+        if ($value === ResourceArgument::Omitted || $exists === null) {
+            return $exists;
         }
 
-        if ($this->resource->{$attribute} === null) {
-            return null;
-        }
-
-        return value($value, $this->resource->{$attribute});
+        return value($value, $exists);
     }
 
     /**

@@ -7,10 +7,13 @@ namespace Hypervel\Tests\OpenTelemetry\Instrumentation;
 use ArrayObject;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\ConsoleInstrumentation;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
@@ -115,6 +118,7 @@ class ConsoleInstrumentationTest extends TestCase
     {
         $this->instrumentation()->register($this->options(traces: false, duration: false));
 
+        $this->assertFalse($this->events->hasListeners(BeforeExecute::class));
         $this->assertFalse($this->events->hasListeners(BeforeHandle::class));
         $this->assertFalse($this->events->hasListeners(AfterExecute::class));
         $this->assertSame(0, $this->clock->calls);
@@ -124,6 +128,7 @@ class ConsoleInstrumentationTest extends TestCase
     {
         $this->instrumentation()->register($this->options(commands: []));
 
+        $this->assertFalse($this->events->hasListeners(BeforeExecute::class));
         $this->assertFalse($this->events->hasListeners(BeforeHandle::class));
         $this->assertFalse($this->events->hasListeners(AfterExecute::class));
         $this->assertSame(0, $this->clock->calls);
@@ -284,6 +289,22 @@ class ConsoleInstrumentationTest extends TestCase
         $this->assertCount(2, $this->spanExporter->getSpans());
     }
 
+    public function testForkCannotFinishItsParentsCommand(): void
+    {
+        $this->instrumentation()->register($this->options(duration: false));
+        $command = new ConsoleInstrumentationCommand('reports:daily');
+        $input = $this->startCommand($command);
+        $parent = Span::getCurrent();
+
+        $child = Coroutine::fork(fn () => $this->finishCommand($command, $input));
+        Coroutine::join([$child]);
+
+        $this->assertSame($parent, Span::getCurrent());
+        $this->assertTrue($parent->isRecording());
+        $this->finishCommand($command, $input);
+        $this->assertFalse($parent->isRecording());
+    }
+
     public function testConcurrentRunsOfTheSameCommandRemainIsolated(): void
     {
         $this->instrumentation()->register($this->options(duration: false));
@@ -349,7 +370,9 @@ class ConsoleInstrumentationTest extends TestCase
         $this->tracerProvider = TracerProvider::builder()
             ->setSampler($sampler)
             ->build();
-        $this->instrumentation()->register($this->options(duration: false));
+        $tenancy = Double::for(TenancyIntegration::class)->strict();
+        $tenancy->expects('attachToConsoleSpan')->never();
+        $this->instrumentation($tenancy)->register($this->options(duration: false));
         $command = new ConsoleInstrumentationCommand('reports:daily');
 
         $input = $this->startCommand($command);
@@ -369,6 +392,7 @@ class ConsoleInstrumentationTest extends TestCase
     private function startCommand(Command $command): ArrayInput
     {
         $input = new ArrayInput([]);
+        $this->events->dispatch(new BeforeExecute($command, $input));
         $this->events->dispatch(new BeforeHandle($command, $input));
 
         return $input;
@@ -389,7 +413,7 @@ class ConsoleInstrumentationTest extends TestCase
     /**
      * Create console instrumentation.
      */
-    private function instrumentation(): ConsoleInstrumentation
+    private function instrumentation(?TenancyIntegration $tenancy = null): ConsoleInstrumentation
     {
         $logContextScopes = Double::for(LogContextScopeFactory::class)->strict();
         $logContextScopes->allows('activate')->returns(null);
@@ -403,6 +427,7 @@ class ConsoleInstrumentationTest extends TestCase
             $this->origins,
             ProcessIdentity::eventWorker(0),
             $logContextScopes,
+            $tenancy,
         );
     }
 

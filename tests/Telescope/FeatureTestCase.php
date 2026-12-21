@@ -26,7 +26,7 @@ use function dirname;
 use function Hypervel\Testbench\load_migration_paths;
 
 #[WithMigration]
-class FeatureTestCase extends TestCase
+abstract class FeatureTestCase extends TestCase
 {
     use RefreshDatabase;
     use VerifiesDoubles;

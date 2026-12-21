@@ -6,6 +6,8 @@ namespace Hypervel\Tests\PHPStan;
 
 use PHPUnit\Framework\Attributes\Large;
 
+use function copy;
+use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
@@ -320,5 +322,187 @@ class ModelPropertyDependencyTest extends ResultCacheTestCase
         file_put_contents($queryPath, $query);
 
         $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+    }
+
+    /**
+     * Toggling whether Tenancy is bound or editing tenancy.schema.global_tables invalidates
+     * both MigrationCache and PHPStan's result cache for conditional migrations.
+     */
+    public function testTenancyBindingAndGlobalTablesChangesReanalyzeConditionalMigrationUsage(): void
+    {
+        $applicationPath = $this->copyApplication();
+        $bootstrapPath = $applicationPath . '/bootstrap/app.php';
+        $tenancyConfigPath = $applicationPath . '/config/tenancy.php';
+        $originalBootstrap = file_get_contents($bootstrapPath);
+
+        file_put_contents($applicationPath . '/database/migrations/2026_01_03_000000_add_conditional_nickname_to_users_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Container\Container;
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+            use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+            use Hypervel\Tenancy\TenancyManager;
+
+            return new class extends Migration {
+                public function getConnection(): ?string
+                {
+                    return config('schema.connection');
+                }
+
+                public function up(): void
+                {
+                    $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+                    $isTenant = $usesTenancy && ! Container::getInstance()
+                        ->make(TenantTablePolicyRegistrar::class)
+                        ->declaresGlobal('users');
+
+                    Schema::table('users', function (Blueprint $table) use ($isTenant): void {
+                        if ($isTenant) {
+                            $table->string('nickname');
+                        }
+                    });
+                }
+            };
+            PHP);
+
+        // 1. Tenancy unbound -> conditional branch skipped -> nickname missing.
+        $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+
+        // 2. Bind TenancyManager + TenantTablePolicyRegistrar with empty global_tables -> nickname added.
+        file_put_contents($tenancyConfigPath, "<?php\n\nreturn ['schema' => ['global_tables' => []]];\n");
+        file_put_contents($bootstrapPath, <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Foundation\Application;
+            use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+            use Hypervel\Tenancy\TenancyManager;
+
+            $app = Application::configure(basePath: dirname(__DIR__))->create();
+            $app->instance(TenancyManager::class, new stdClass);
+            $app->singleton(TenantTablePolicyRegistrar::class);
+
+            return $app;
+            PHP);
+
+        $this->assertSame([], $this->diagnostics($this->analyse($applicationPath), 0));
+
+        // 3. Editing config/tenancy.php alone invalidates both caches -> nickname skipped again.
+        file_put_contents($tenancyConfigPath, "<?php\n\nreturn ['schema' => ['global_tables' => ['users']]];\n");
+        $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+
+        // 4. Removing 'users' from global_tables restores nickname without touching any PHP code.
+        file_put_contents($tenancyConfigPath, "<?php\n\nreturn ['schema' => ['global_tables' => []]];\n");
+        $this->assertSame([], $this->diagnostics($this->analyse($applicationPath), 0));
+
+        // 5. Unbinding Tenancy again skips the conditional branch.
+        file_put_contents($bootstrapPath, $originalBootstrap);
+        $this->assertSame(['Usage.php:14 property.notFound'], $this->diagnostics($this->analyse($applicationPath), 1));
+    }
+
+    public function testHasFactoryAndSearchableStaticPropertyLookupsWorkWithRealColumnsAndUnknownSchema(): void
+    {
+        $applicationPath = $this->copyApplication();
+
+        file_put_contents($applicationPath . '/app/TrackedItem.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App;
+
+            use Hypervel\Database\Eloquent\Factories\HasFactory;
+            use Hypervel\Database\Eloquent\Model;
+            use Hypervel\Scout\Searchable;
+
+            final class TrackedItem extends Model
+            {
+                use HasFactory;
+                use Searchable;
+            }
+            PHP);
+
+        file_put_contents($applicationPath . '/app/TrackedItemUsage.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App;
+
+            /**
+             * @return array{string, string}
+             */
+            function readTrackedItemColumns(TrackedItem $item): array
+            {
+                return [$item->factory, $item->scoutBuilder];
+            }
+            PHP);
+
+        copy(dirname(__DIR__, 2) . '/src/scout/config/scout.php', $applicationPath . '/config/scout.php');
+
+        $traitPaths = [
+            dirname(__DIR__, 2) . '/src/database/src/Eloquent/Factories/HasFactory.php',
+            dirname(__DIR__, 2) . '/src/scout/src/Searchable.php',
+        ];
+
+        // Real database columns named `factory` and `scoutBuilder` keep instance inference intact
+        // without triggering property.staticAccess inside HasFactory or Searchable.
+        file_put_contents($applicationPath . '/database/migrations/2026_01_05_000000_create_tracked_items_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    Schema::create('tracked_items', function (Blueprint $table): void {
+                        $table->id();
+                        $table->string('factory');
+                        $table->string('scoutBuilder');
+                    });
+                }
+            };
+            PHP);
+
+        $this->assertSame(
+            ['Usage.php:14 property.notFound'],
+            $this->diagnostics($this->analyse($applicationPath, paths: $traitPaths), 1),
+        );
+
+        // Unknown schema facts on the connection also pass cleanly without property.staticAccess.
+        file_put_contents($applicationPath . '/database/migrations/2026_01_06_000000_dynamic_unknown_table.php', <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            use Hypervel\Database\Migrations\Migration;
+            use Hypervel\Database\Schema\Blueprint;
+            use Hypervel\Support\Facades\Schema;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    $table = getenv('DYNAMIC_TABLE') ?: 'other';
+
+                    Schema::create($table, function (Blueprint $table): void {
+                        $table->id();
+                    });
+                }
+            };
+            PHP);
+
+        $this->assertSame(
+            [],
+            $this->diagnostics($this->analyse($applicationPath, paths: $traitPaths), 0),
+        );
     }
 }

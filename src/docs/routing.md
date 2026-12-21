@@ -187,7 +187,7 @@ If your route only needs to return a [view](/docs/{{version}}/views), you may us
 ```php
 Route::view('/welcome', 'welcome');
 
-Route::view('/welcome', 'welcome', ['name' => 'Taylor']);
+Route::view('/welcome', 'welcome', ['name' => 'John']);
 ```
 
 > [!WARNING]
@@ -1090,6 +1090,8 @@ Route::middleware(['throttle:60,1'])->group(function () {
 });
 ```
 
+Inline limits group authenticated requests by user identifier and guest requests by route domain and [client IP network](/docs/{{version}}/requests#request-ip-address). For named rate limiters, you may group requests by passing a key to the `by` method.
+
 The throttle middleware automatically uses the selected rate limiter store. To use Redis, select it on the named limiter as shown above or configure it as `rate-limiter.default`.
 
 Successful responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A denied request receives a 429 response with `Retry-After` and `X-RateLimit-Reset` headers in addition to the limit and remaining headers.
@@ -1128,7 +1130,7 @@ $name = Route::currentRouteName(); // string
 $action = Route::currentRouteAction(); // string
 ```
 
-You may refer to the API documentation for both the [underlying class of the Route facade](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/Router.html) and [Route instance](https://api.hypervel.org/docs/{{version}}/Hypervel/Routing/Route.html) to review all of the methods that are available on the router and route classes.
+You may refer to the API documentation for both the [underlying class of the Route facade](https://api.hypervel.org/{{version}}/Hypervel/Routing/Router.html) and [Route instance](https://api.hypervel.org/{{version}}/Hypervel/Routing/Route.html) to review all of the methods that are available on the router and route classes.
 
 <a name="cors"></a>
 ## Cross-Origin Resource Sharing (CORS)

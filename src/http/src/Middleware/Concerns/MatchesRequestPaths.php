@@ -57,16 +57,17 @@ trait MatchesRequestPaths
      */
     protected function mayMatchFullUrl(string $pattern): bool
     {
-        $literal = strstr($pattern, '*', true);
-
-        if ($literal === false) {
-            return str_starts_with($pattern, 'http://') || str_starts_with($pattern, 'https://');
+        if (! str_starts_with($pattern, 'h')) {
+            return str_starts_with($pattern, '*');
         }
 
-        return $literal === ''
-            || str_starts_with($literal, 'http://')
-            || str_starts_with($literal, 'https://')
-            || str_starts_with('http://', $literal)
-            || str_starts_with('https://', $literal);
+        if (str_starts_with($pattern, 'http://') || str_starts_with($pattern, 'https://')) {
+            return true;
+        }
+
+        $literal = strstr($pattern, '*', true);
+
+        return $literal !== false
+            && (str_starts_with('http://', $literal) || str_starts_with('https://', $literal));
     }
 }

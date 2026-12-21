@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Rules;
 
 use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\PHPStan\Collectors\UsedTranslationFacadeCollector;
 use Hypervel\PHPStan\Collectors\UsedTranslationFunctionCollector;
 use Hypervel\PHPStan\Collectors\UsedTranslationTranslatorCollector;
@@ -16,9 +17,13 @@ use Hypervel\PHPStan\Support\BladeScanner;
 use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\PHPStan\Support\ViewFileHelper;
 use Hypervel\PHPStan\Support\ViewParser;
+use Hypervel\Support\Modules\Module;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Translation\FileLoader;
 use Hypervel\Translation\Translator;
+use Hypervel\View\FileViewFinder;
 use LogicException;
 use PhpParser\Node\Expr\CallLike;
 use PHPStan\Analyser\DependencyTracker;
@@ -32,6 +37,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function array_fill_keys;
 use function dirname;
 use function file_put_contents;
+use function json_encode;
 use function lang_path;
 use function mkdir;
 use function view;
@@ -227,11 +233,74 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
         $this->assertContains([RuntimeInputsResultCacheValueExtension::class, $valueExtension->createKey(linkedDirectories: [
             dirname(__DIR__, 3) . '/src/translation/lang' => '*',
             lang_path() => '*',
+            ModuleFixtures::path('blog', 'lang') => '*',
+            ModuleFixtures::path('reports', 'lang') => '*',
         ])], $tracked);
 
         $this->assertContains([RuntimeInputsResultCacheValueExtension::class, $valueExtension->createKey(
-            linkedDirectories: array_fill_keys(view()->getFinder()->getPaths(), '*.blade.php'),
+            linkedDirectories: array_fill_keys([
+                ...view()->getFinder()->getPaths(),
+                ModuleFixtures::path('blog', 'resources/views'),
+                ModuleFixtures::path('reports', 'resources/views'),
+            ], '*.blade.php'),
         )], $tracked);
+    }
+
+    public function testMissingTranslationInModuleViewIsReported(): void
+    {
+        $root = ParallelTesting::tempDir('PHPStanModuleViewTranslations');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $files->ensureDirectoryExists($root . '/vendor/composer');
+        $files->ensureDirectoryExists($root . '/modules/shop/resources/views');
+        $files->ensureDirectoryExists($root . '/modules/shop/lang/en');
+
+        $files->put($root . '/modules/shop/lang/en/messages.php', "<?php return ['present' => 'Present'];\n");
+        $files->put($root . '/modules/shop/resources/views/show.blade.php', "{{ __('shop::messages.present') }}\n{{ __('shop::messages.missing') }}\n");
+
+        $package = [
+            'name' => 'modules/shop',
+            'type' => Module::PACKAGE_TYPE,
+            'version' => '1.0.0',
+            'autoload' => ['psr-4' => ['Modules\Shop\\' => 'src/']],
+        ];
+        $files->put($root . '/modules/shop/composer.json', json_encode($package, JSON_THROW_ON_ERROR));
+
+        $registry = new ModuleRegistry([
+            'modules/shop' => [
+                'version' => '1.0.0',
+                'module' => PackageManifest::moduleMetadata([
+                    ...$package,
+                    'install-path' => '../../modules/shop',
+                    'dist' => ['type' => 'path'],
+                ]),
+            ],
+        ], $root . '/vendor');
+
+        $translator = new Translator(new FileLoader($files, []), 'en');
+        $translator->addNamespace('shop', $root . '/modules/shop/lang');
+
+        $container = Container::getInstance();
+        $originalRegistry = $container->make(ModuleRegistry::class);
+        $viewFactory = view();
+        $originalFinder = $viewFactory->getFinder();
+        $finder = new FileViewFinder($files, []);
+        $finder->addNamespace('shop', $root . '/modules/shop/resources/views');
+
+        $container->instance(ModuleRegistry::class, $registry);
+        $viewFactory->setFinder($finder);
+        $this->translator = $translator;
+
+        try {
+            // PHPStan runs the rule only when a collector collected something, so the analyzed file makes a lookup too.
+            $this->analyse([__DIR__ . '/data/NamespacedTranslationFunction.php'], [
+                ['Translation "shop::messages.missing" has not been found.', 2],
+            ]);
+        } finally {
+            $container->instance(ModuleRegistry::class, $originalRegistry);
+            $viewFactory->setFinder($originalFinder);
+            $files->deleteDirectory($root);
+        }
     }
 
     public function testLookupArguments(): void
@@ -377,16 +446,32 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
 
     public function testLocalesFromTheTranslatorsResolver(): void
     {
-        $translator = new Translator(new FileLoader(new Filesystem, []), 'en');
+        $translator = new Translator(new FileLoader(new Filesystem, []), 'fr_CA');
         $translator->setFallback('en');
         $translator->addNamespace('package', __DIR__ . '/../Fixtures/Rules/lang');
-        $translator->determineLocalesUsing(static fn (array $locales): array => [...$locales, 'es']);
+        $translator->setLoaded(['*' => ['*' => ['en' => ['package::lookups.json_only' => 'One|Many']]]]);
+        $translator->determineLocalesUsing(
+            static fn (array $locales): array => $locales[0] === 'fr_CA' ? [...$locales, 'es'] : ['fr']
+        );
 
         $this->translator = $translator;
 
-        // The Spanish line equals its key, so only the resolver's extra locale shows that it exists.
+        // The Spanish line equals its key, candidate JSON matches choice() only, and choice() must not re-run the resolver on the winning locale.
         $this->analyse([__DIR__ . '/../Fixtures/Rules/ResolvedLocaleTranslations.php'], [
             ['Translation "package::lookups.missing" has not been found.', 15],
+            ['Translation "package::lookups.french" has not been found.', 17],
+            ['Translation "package::lookups.json_only" has not been found.', 19],
+        ]);
+
+        // Excluding the fallback locale must also exclude its PHP and JSON lines from choice().
+        $translator->determineLocalesUsing(static fn (): array => ['fr_CA', 'es']);
+
+        $this->analyse([__DIR__ . '/../Fixtures/Rules/ResolvedLocaleTranslations.php'], [
+            ['Translation "package::lookups.missing" has not been found.', 15],
+            ['Translation "package::lookups.present" has not been found.', 16],
+            ['Translation "package::lookups.french" has not been found.', 17],
+            ['Translation "package::lookups.json_only" has not been found.', 18],
+            ['Translation "package::lookups.json_only" has not been found.', 19],
         ]);
     }
 

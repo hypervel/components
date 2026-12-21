@@ -22,9 +22,11 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting as ParallelTestingService;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
 use stdClass;
+use Swoole\Coroutine\CanceledException;
 
 use function array_flip;
 
@@ -89,6 +91,7 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
             });
 
             $app = Double::for(ApplicationContract::class, override: true)->strict();
+            $app->expects('resolved')->with('db')->returns(false);
             $app->expects('resolved')->with(PoolManager::class)->returns(true);
             $app->expects('make')->with(PoolManager::class)->returns($poolManager);
             $app->expects('resolved')->with(ObjectPoolManager::class)->returns(true);
@@ -183,10 +186,13 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
         }
     }
 
-    public function testFoundationTeardownRunsDestructionCallbacksWithoutAnApplication(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFoundationTeardownRunsDestructionCallbacksWithoutAnApplication(bool $canceled): void
     {
         $steps = [];
         $callbackException = new RuntimeException('callback failed');
+        $cancellation = $canceled ? new RuntimeException('cleanup failed', previous: new CanceledException) : null;
         $testCase = new FoundationLifecycleTestCaseFixture('testPlaceholder');
         $testCase->registerBeforeApplicationDestroyedCallback(
             function () use (&$steps, $callbackException): never {
@@ -195,16 +201,20 @@ class InteractsWithTestCaseLifecycleTest extends TestCase
                 throw $callbackException;
             }
         );
-        $testCase->registerBeforeApplicationDestroyedCallback(function () use (&$steps): void {
+        $testCase->registerBeforeApplicationDestroyedCallback(function () use (&$steps, $cancellation): void {
             $steps[] = 'callback:second';
+
+            if ($cancellation !== null) {
+                throw $cancellation;
+            }
         });
         $testCase->markSetupAsRun();
 
         try {
             $testCase->tearDownEnvironment();
-            $this->fail('Expected teardown to rethrow the first callback failure.');
+            $this->fail('Expected teardown to propagate the callback failure.');
         } catch (RuntimeException $exception) {
-            $this->assertSame($callbackException, $exception);
+            $this->assertSame($cancellation ?? $callbackException, $exception);
         }
 
         $this->assertSame(['callback:first', 'callback:second'], $steps);

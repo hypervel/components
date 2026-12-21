@@ -6,12 +6,16 @@ namespace Hypervel\Cache\Redis\Support;
 
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Redis\ClusterHashTag;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 use LogicException;
 use Redis;
+use RedisException;
 use Throwable;
+
+use function is_array;
 
 /**
  * Mode-aware context for Redis cache operations.
@@ -50,6 +54,91 @@ class StoreContext
     public function prefix(): string
     {
         return $this->prefix;
+    }
+
+    /**
+     * Prefix the keys for a multi-key read in their original order.
+     *
+     * @param list<string> $keys
+     * @return list<string>
+     */
+    public function prefixedKeys(array $keys): array
+    {
+        $prefix = $this->prefix();
+
+        if ($prefix === '') {
+            return $keys;
+        }
+
+        $prefixed = [];
+
+        foreach ($keys as $key) {
+            $prefixed[] = $prefix . $key;
+        }
+
+        return $prefixed;
+    }
+
+    /**
+     * Fetch the raw MGET reply and the serializer mode used for the entire batch.
+     *
+     * @param list<string> $keys
+     * @return array{array<int, mixed>, bool}
+     *
+     * @throws RedisException
+     */
+    public function readMany(array $keys): array
+    {
+        $prefixedKeys = $this->prefixedKeys($keys);
+
+        return $this->withConnection(fn (RedisConnection $connection): array => [
+            $this->mget($connection, $prefixedKeys),
+            $connection->serialized(),
+        ]);
+    }
+
+    /**
+     * Run MGET on the given connection and throw when Redis reports a command error.
+     *
+     * @param list<string> $prefixedKeys
+     * @return array<int, mixed>
+     *
+     * @throws RedisException
+     */
+    public function mget(RedisConnection $connection, array $prefixedKeys): array
+    {
+        $values = $connection->mget($prefixedKeys);
+
+        if (! is_array($values)) {
+            throw new RedisException($connection->getLastError() ?: 'Redis MGET failed.');
+        }
+
+        return $values;
+    }
+
+    /**
+     * Match the native ZADD member encoding when a Lua script updates a sorted set.
+     *
+     * @param array<int, string> $members
+     * @return array<int, string>
+     */
+    public function packTagMembers(RedisConnection $connection, array $members): array
+    {
+        return $connection->serialized() || $connection->compressed()
+            ? $connection->pack($members)
+            : $members;
+    }
+
+    /**
+     * Match native Cluster writes and the raw tag names used by standalone scripts.
+     *
+     * @internal
+     * @param array<int, string> $tags
+     * @return array<int, string>
+     */
+    public function anyTagMembers(RedisConnection $connection, array $tags): array
+    {
+        return $this->isCluster() ? $this->packTagMembers($connection, $tags) : $tags;
     }
 
     /**
@@ -207,6 +296,36 @@ class StoreContext
         return $this->redis
             ->connection($this->connectionName)
             ->isCluster();
+    }
+
+    /**
+     * Determine whether the store can place its keys in different Cluster slots.
+     *
+     * @internal
+     */
+    public function spansSlots(RedisConnection $connection): bool
+    {
+        return $this->isCluster() && ! RedisConnection::hasHashTag($this->optPrefix($connection) . $this->prefix);
+    }
+
+    /**
+     * Group positions whose values and reverse indexes share a Redis hash tag.
+     * The empty group needs separate commands even for a single value and index.
+     *
+     * @internal
+     * @param list<string> $keys
+     * @return array<string, list<int>>
+     */
+    public function hashTagGroups(RedisConnection $connection, array $keys): array
+    {
+        $prefix = $this->optPrefix($connection) . $this->prefix;
+        $groups = [];
+
+        foreach ($keys as $position => $key) {
+            $groups[ClusterHashTag::extract($prefix . $key)][] = $position;
+        }
+
+        return $groups;
     }
 
     /**

@@ -15,6 +15,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
+use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
@@ -42,6 +43,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Enumerable;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
@@ -50,6 +52,7 @@ use Hypervel\Support\Str;
 use LogicException;
 use ReflectionMethod;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
 
@@ -60,12 +63,13 @@ use function array_keys;
 use function array_merge;
 use function array_values;
 use function count;
-use function error_log;
 use function explode;
-use function get_class;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function is_array;
 use function is_null;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function json_encode;
 use function json_last_error;
@@ -117,11 +121,30 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     protected ?Closure $afterCommitDispatcher = null;
 
     /**
+     * The protocol shared by all queue drivers in this worker.
+     */
+    private static ?QueueProtocol $protocol = null;
+
+    /**
      * The create payload callbacks.
      *
      * @var callable[]
      */
     protected static array $createPayloadCallbacks = [];
+
+    /**
+     * The callbacks that establish per-attempt job execution context.
+     *
+     * @var list<Closure(JobContract): ?Closure>
+     */
+    protected static array $jobContextCallbacks = [];
+
+    /**
+     * The callback used to resolve a lock scope for queued jobs.
+     *
+     * @var null|Closure(object, ?string): ?string
+     */
+    protected static ?Closure $jobLockScopeResolver = null;
 
     /**
      * Push a new job onto the queue.
@@ -465,11 +488,11 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      */
     protected function createObjectPayload(object $job, ?string $queue): array
     {
+        $protocol = self::protocol();
         $payload = [
             'uuid' => (string) Str::uuid(),
             'displayName' => $this->getDisplayName($job),
-            // IMPORTANT: Uses Laravel's handler reference for cross-framework queue interoperability.
-            'job' => 'Illuminate\Queue\CallQueuedHandler@call',
+            'job' => $protocol->objectJobHandler,
             'maxTries' => $this->getJobTries($job),
             'maxExceptions' => $this->getAttributeValue($job, MaxExceptions::class, 'maxExceptions'),
             'failOnTimeout' => $this->getAttributeValue($job, FailOnTimeout::class, 'failOnTimeout') ?? false,
@@ -492,17 +515,18 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
         $uniqueJobMetadata = DispatchLockContext::peekPayloadMetadata($job);
 
-        $payload = $uniqueJobMetadata === null && (! ContextRepository::hasInstance() || ! ContextRepository::getInstance()->hasHidden('laravel_unique_job_key'))
-            ? $this->withCreatePayloadHooks($queue, $payload)
-            : Context::scope(
-                function () use ($uniqueJobMetadata, $queue, $payload): array {
+        if ($uniqueJobMetadata !== null
+            || (ContextRepository::hasInstance() && ContextRepository::getInstance()->hasHidden($protocol->uniqueJobKeyContextKey))
+        ) {
+            $payload = Context::scope(
+                function () use ($uniqueJobMetadata, $queue, $payload, $protocol): array {
                     if ($uniqueJobMetadata === null) {
                         // A child without its own lock must not inherit its parent's
                         // ownership and release that lock during missing-model cleanup.
                         Context::forgetHidden([
-                            'laravel_unique_job_cache_store',
-                            'laravel_unique_job_key',
-                            'laravel_unique_job_lock_owner',
+                            $protocol->uniqueJobCacheStoreContextKey,
+                            $protocol->uniqueJobKeyContextKey,
+                            $protocol->uniqueJobLockOwnerContextKey,
                         ]);
                     }
 
@@ -510,6 +534,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
                 },
                 hidden: $uniqueJobMetadata ?? [],
             );
+        } else {
+            $payload = $this->withCreatePayloadHooks($queue, $payload);
+        }
 
         try {
             $command = $this->jobShouldBeEncrypted($job) && $this->container->has(Encrypter::class)
@@ -521,7 +548,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             }
 
             throw new RuntimeException(
-                sprintf('Failed to serialize job of type [%s]: %s', get_class($job), $e->getMessage()),
+                sprintf('Failed to serialize job of type [%s]: %s', $job::class, $e->getMessage()),
                 0,
                 $e
             );
@@ -529,7 +556,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
         return array_merge($payload, [
             'data' => array_merge($payload['data'], [
-                'commandName' => get_class($job),
+                'commandName' => $job::class,
                 'command' => $command,
             ]),
         ]);
@@ -542,7 +569,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     {
         return method_exists($job, 'displayName')
             ? $job->displayName()
-            : get_class($job);
+            : $job::class;
     }
 
     /**
@@ -574,9 +601,27 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             return null;
         }
 
-        return Collection::wrap($backoff)
-            ->map(fn ($backoff) => $backoff instanceof DateTimeInterface ? $this->secondsUntil($backoff) : $backoff)
-            ->implode(',');
+        if (is_scalar($backoff)) {
+            return (string) $backoff;
+        }
+
+        if ($backoff instanceof DateTimeInterface) {
+            return (string) $this->secondsUntil($backoff);
+        }
+
+        $items = match (true) {
+            is_array($backoff) => $backoff,
+            $backoff instanceof Enumerable => $backoff->all(),
+            default => [$backoff],
+        };
+
+        $delays = [];
+
+        foreach ($items as $delay) {
+            $delays[] = $delay instanceof DateTimeInterface ? $this->secondsUntil($delay) : $delay;
+        }
+
+        return implode(',', $delays);
     }
 
     /**
@@ -634,6 +679,29 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     }
 
     /**
+     * Set the protocol shared by all queue drivers in this worker.
+     *
+     * Changing protocols during dispatch can separate lock acquisition from release.
+     *
+     * @internal
+     */
+    #[BootOnly]
+    public static function useProtocol(?QueueProtocol $protocol): void
+    {
+        self::$protocol = $protocol;
+    }
+
+    /**
+     * Get the active queue protocol.
+     *
+     * @internal
+     */
+    public static function protocol(): QueueProtocol
+    {
+        return self::$protocol ??= new QueueProtocol;
+    }
+
+    /**
      * Register a callback to be executed when creating job payloads.
      *
      * The callback persists in a static property for the worker lifetime
@@ -648,6 +716,132 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
         } else {
             static::$createPayloadCallbacks[] = $callback;
         }
+    }
+
+    /**
+     * Register a callback that establishes execution context before a job attempt runs.
+     *
+     * The callback persists in a static property for the worker lifetime and runs
+     * before JobProcessing on every job attempt across all coroutines. Return a
+     * closure to restore the previous execution context after the attempt, or null
+     * when no restoration is needed. Passing null clears the registry.
+     *
+     * @param null|Closure(JobContract): ?Closure $callback
+     */
+    #[BootOnly]
+    public static function establishJobContextUsing(?Closure $callback): void
+    {
+        if ($callback === null) {
+            static::$jobContextCallbacks = [];
+        } else {
+            static::$jobContextCallbacks[] = $callback;
+        }
+    }
+
+    /**
+     * Establish execution context for a job attempt, recording each acquired restorer.
+     *
+     * @internal
+     *
+     * @param list<Closure> $restorers
+     */
+    public static function establishJobContext(JobContract $job, array &$restorers): void
+    {
+        foreach (static::$jobContextCallbacks as $callback) {
+            $restorer = $callback($job);
+
+            if ($restorer !== null) {
+                $restorers[] = $restorer;
+            }
+        }
+    }
+
+    /**
+     * Restore execution context acquired for a job attempt, innermost first.
+     *
+     * @internal
+     *
+     * @param list<Closure> $restorers
+     * @param Closure(Throwable): void $reportFailure reports a displaced failure; may throw only cancellation
+     */
+    public static function restoreJobContext(array $restorers, ?Throwable $primaryFailure, Closure $reportFailure): ?Throwable
+    {
+        $failure = $primaryFailure;
+        $displaced = [];
+
+        for ($index = count($restorers) - 1; $index >= 0; --$index) {
+            try {
+                $restorers[$index]();
+            } catch (Throwable $exception) {
+                $selected = Coroutine::preferCancellation($failure, $exception);
+                $other = $selected === $exception ? $failure : $exception;
+
+                // @phpstan-ignore hypervel.cancellation.exactType (a bare cancellation displaced by another cancellation needs no reporting)
+                if ($other !== null && $other !== $selected && ! $other instanceof CanceledException) {
+                    $displaced[] = $other;
+                }
+
+                $failure = $selected;
+            }
+        }
+
+        foreach ($displaced as $exception) {
+            $reportFailure($exception);
+        }
+
+        return $failure === $primaryFailure ? null : $failure;
+    }
+
+    /**
+     * Register a callback used to scope unique, debounce, and overlap job locks.
+     *
+     * The resolver persists in a static property for the worker lifetime and runs
+     * for every scoped lock key across all coroutines. Passing null clears it.
+     *
+     * @param null|Closure(object, ?string): ?string $resolver
+     */
+    #[BootOnly]
+    public static function resolveJobLockScopeUsing(?Closure $resolver): void
+    {
+        static::$jobLockScopeResolver = $resolver;
+    }
+
+    /**
+     * Resolve the lock scope for a job and its intended connection, if registered.
+     *
+     * @internal
+     */
+    public static function resolveJobLockScope(object $job, ?string $resolvedConnection = null): ?string
+    {
+        if (static::$jobLockScopeResolver === null) {
+            return null;
+        }
+
+        $connection = $resolvedConnection ?? static::resolveJobConnection($job);
+
+        return (static::$jobLockScopeResolver)(
+            $job,
+            $connection === '' ? null : $connection,
+        );
+    }
+
+    /**
+     * Resolve the intended connection for a queued job object from its own config or queue routes.
+     *
+     * @internal
+     */
+    public static function resolveJobConnection(object $job): ?string
+    {
+        if (isset($job->job) && $job->job instanceof JobContract) {
+            return $job->job->getConnectionName();
+        }
+
+        $container = GlobalContainer::getInstance();
+        $routes = $container->bound('queue.routes')
+            ? $container->make('queue.routes')
+            : $container->make(QueueRoutes::class);
+
+        return $routes->resolveConnection($job);
     }
 
     /**
@@ -958,10 +1152,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
         } catch (Throwable $reportingFailure) {
         }
 
-        try {
-            error_log((string) $exception . ($reportingFailure !== null && $reportingFailure !== $exception ? PHP_EOL . (string) $reportingFailure : ''));
-        } catch (Throwable) {
-        }
+        FailureReporter::log($exception, $reportingFailure);
 
         if ($reportingFailure !== null && $reportingFailure !== $exception && Coroutine::causedByCancellation($reportingFailure)) {
             throw $reportingFailure;
@@ -1329,6 +1520,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      */
     public static function flushState(): void
     {
+        self::$protocol = null;
         static::$createPayloadCallbacks = [];
+        static::$jobContextCallbacks = [];
+        static::$jobLockScopeResolver = null;
     }
 }

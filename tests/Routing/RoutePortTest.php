@@ -18,12 +18,13 @@ use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\RouteGroup;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\UrlGenerator;
+use Hypervel\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-class RoutePortTest extends RoutingTestCase
+class RoutePortTest extends TestCase
 {
     public function testPortDefaultsToNull(): void
     {
@@ -140,6 +141,7 @@ class RoutePortTest extends RoutingTestCase
         $this->expectExceptionMessageIsOrContains('Cannot register [GET foo] for multiple ports');
 
         $collection->add((new Route('GET', '/foo', fn () => 'b'))->port(8000));
+        $collection->getRoutes();
     }
 
     public function testSamePathNullVsPortThrowsLogicException(): void
@@ -151,6 +153,7 @@ class RoutePortTest extends RoutingTestCase
         $this->expectExceptionMessageIsOrContains('Cannot register [GET foo] for multiple ports');
 
         $collection->add((new Route('GET', '/foo', fn () => 'b'))->port(8080));
+        $collection->getRoutes();
     }
 
     public function testSamePathPortVsNullThrowsLogicException(): void
@@ -162,6 +165,88 @@ class RoutePortTest extends RoutingTestCase
         $this->expectExceptionMessageIsOrContains('Cannot register [GET foo] for multiple ports');
 
         $collection->add(new Route('GET', '/foo', fn () => 'b'));
+        $collection->getRoutes();
+    }
+
+    public function testConflictOnALaterMethodDoesNotRegisterEarlierMethods(): void
+    {
+        $routes = new RouteCollection;
+        $original = $routes->add((new Route('POST', 'orders', static fn () => 'store'))->port(8000));
+
+        try {
+            $routes->add(new Route(['GET', 'POST'], 'orders', static fn () => 'index'));
+            $routes->getRoutes();
+            $this->fail('Expected a port conflict on POST.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('POST orders', $exception->getMessage());
+        }
+
+        $this->assertSame([], $routes->get('GET'));
+        $this->assertSame([$original], $routes->getRoutes());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFluentPortConflictsLeaveTheOriginalRouteIntact(bool $compiled): void
+    {
+        [$router] = $this->getRouter();
+        $router->domain('https://shop.test')->get('orders', static fn () => 'ok')->name('original');
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $router->get('orders', ['as' => 'rejected', 'uses' => 'OtherController@index'])->domain('shop.test')->port(8000);
+        $routes = $router->getRoutes();
+        $request = Request::create('https://shop.test/orders');
+
+        try {
+            $routes->match($request);
+            $this->fail('Expected a conflict with the existing shop route.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('multiple ports', $exception->getMessage());
+        }
+
+        $this->assertFalse($routes->hasNamedRoute('rejected'));
+        $this->assertNull($routes->getByAction('OtherController@index'));
+        $this->assertSame('original', $routes->match($request)->getName());
+    }
+
+    #[TestWith([false], 'live')]
+    #[TestWith([true], 'compiled')]
+    public function testFluentConfigurationAvoidsPortConflictsBeforeChainingCompletes(bool $compiled): void
+    {
+        [$router] = $this->getRouter();
+        $router->get('items', static fn () => 'admin')->prefix('admin')->port(8000);
+        $router->get('orders', static fn () => 'port')->port(8000);
+        $router->get('same', static fn () => 'first')->port(8000);
+
+        if ($compiled) {
+            $router->compileAndWarm();
+        }
+
+        $router->get('admin/items', static fn () => 'public')->prefix('public');
+        $router->get('orders', static fn () => 'domain')->domain('shop.test');
+        $replacement = $router->get('same', ['as' => 'same-replacement', 'uses' => static fn () => 'second'])->port(8000);
+
+        $this->assertSame('admin', $router->dispatch(Request::create('http://localhost:8000/admin/items'))->getContent());
+        $this->assertSame('public', $router->dispatch(Request::create('http://localhost/public/admin/items'))->getContent());
+        $this->assertSame('port', $router->dispatch(Request::create('http://localhost:8000/orders'))->getContent());
+        $this->assertSame('domain', $router->dispatch(Request::create('https://shop.test/orders'))->getContent());
+        $this->assertSame($compiled ? 'first' : 'second', $router->dispatch(Request::create('http://localhost:8000/same'))->getContent());
+        $this->assertSame($replacement, $router->getRoutes()->getByName('same-replacement'));
+    }
+
+    public function testPortChecksDistinguishDomainsEvenWhenTheirLookupKeysCollide(): void
+    {
+        $routes = new RouteCollection;
+        $action = static fn () => null;
+        $routes->add((new Route('GET', 'member', $action))->domain('example.co')->port(8000));
+        $routes->add((new Route('GET', 'ember', $action))->domain('example.com')->port(8001));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('multiple ports');
+        $routes->add((new Route(['GET', 'POST'], 'ember', $action))->domain('example.com')->port(8000));
+        $routes->getRoutes();
     }
 
     public function testSamePathSamePortAllowed(): void
@@ -387,6 +472,7 @@ class RoutePortTest extends RoutingTestCase
         $this->expectExceptionMessageIsOrContains('Cannot register [GET foo] for multiple ports');
 
         $compiledCollection->add((new Route('GET', 'foo', ['uses' => fn () => 'other', 'as' => 'foo2']))->port(8000));
+        $compiledCollection->getRoutes();
     }
 
     public function testCompiledRouteDynamicAddWithSamePortAllowed(): void

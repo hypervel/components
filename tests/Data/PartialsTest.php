@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\PartialsTest;
 
 use Closure;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\MapName;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Http\RequestQueryStringPartialsResolver;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
@@ -20,7 +18,6 @@ use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Http\Request;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Support\Collection;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\CircData;
 use Hypervel\Tests\Data\Fixtures\DefaultLazyData;
 use Hypervel\Tests\Data\Fixtures\DummyDto;
@@ -35,6 +32,7 @@ use Hypervel\Tests\Data\Fixtures\PartialClassConditionalData;
 use Hypervel\Tests\Data\Fixtures\SimpleChildDataWithMappedOutputName;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\UlarData;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_keys;
@@ -46,14 +44,6 @@ use function array_map;
  */
 class PartialsTest extends TestCase
 {
-    /**
-     * Get package providers for the partials test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanDynamicallyIncludeDataBasedUponTheRequest(): void
     {
         LazyData::setAllowedIncludes([]);
@@ -1564,6 +1554,38 @@ class PartialsTest extends TestCase
             'child' => [
                 'id' => 2,
             ],
+        ], $data);
+    }
+
+    public function testHandlesParsingIncludesOfNestedDataFromRequestWithMappedOutputName(): void
+    {
+        LazyData::setAllowedIncludes(['name']);
+
+        $dataClass = new class(Lazy::create(fn () => LazyData::from('Rick Astley'))) extends Data {
+            /**
+             * Create a data object with a mapped nested lazy property.
+             */
+            public function __construct(
+                #[MapOutputName('main_artist')]
+                public Lazy|LazyData $mainArtist,
+            ) {
+            }
+
+            /**
+             * Get the allowed request includes.
+             */
+            public static function allowedRequestIncludes(): ?array
+            {
+                return ['mainArtist'];
+            }
+        };
+
+        $request = Request::create('/', 'GET', ['include' => 'main_artist.name']);
+
+        $data = $dataClass->toResponse($request)->getData(true);
+
+        $this->assertSame([
+            'main_artist' => ['name' => 'Rick Astley'],
         ], $data);
     }
 

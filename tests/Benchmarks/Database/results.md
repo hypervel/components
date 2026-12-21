@@ -35,3 +35,30 @@ Collector time is the total for the sample's 10,000 requests. Before, the collec
 With nothing held, the time per request is level: the ranges overlap. The gain is the collector run that no longer happens. Its cost grows with what the worker holds, because a run walks everything its garbage can reach, and a dead connection reached the container.
 
 Counted per request through the HTTP kernel, with the collector off for 500 requests and then run once: a plain, session, validation, view and cache request left it nothing before or after. A select, a model query, an eager load and a transaction each left five objects before and none after.
+
+## Reverb subscriber
+
+A Reverb listener that queried the database held its session while waiting for the next message. With one pool slot, a second coroutine timed out. Returning idle sessions when the buffer empties let the second query finish while the subscriber was still waiting. A weak reference also confirmed that both Reverb and the Redis callback API released the last message before waiting.
+
+Time per burst in `subscriber.php`, comparing `d586bf5dc` with the subscriber changes. PHP 8.5.13, CLI OPcache on, file update protection zero, JIT off, pinned to CPU 2. Medians and ranges across ten alternating pairs of fresh processes, one 120 ms target sample per scenario.
+
+| Operation | Before (ns) | After (ns) | Ranges before / after | Peak heap change (bytes) |
+| --- | ---: | ---: | --- | ---: |
+| `plain-1` | 1,296.8 | 1,539.3 | 1,230.2–1,474.7 / 1,508.2–1,641.4 | 0 |
+| `plain-100` | 58,359.7 | 59,594.4 | 56,539.1–61,405.6 / 58,732.8–63,353.9 | 0 |
+| `query-1` | 10,076.0 | 22,048.0 | 9,727.9–10,509.7 / 21,155.0–24,145.8 | +352 |
+| `query-100` | 859,743.0 | 909,225.6 | 828,295.5–932,703.9 / 885,589.1–1,083,424.3 | +352 |
+
+For isolated messages the extra work cost about 0.24 µs without a query and 12 µs with a query. The latter includes returning and borrowing the session. When both versions returned it after each burst, one query took 22.2 and 22.5 µs. The ranges overlap for both 100-message cases. Returning the session after every message, even with more buffered, took 1.92 ms for 100 queries in a separate trial.
+
+## Checking for idle sessions while streaming
+
+Compared `ConnectionResolver::releaseIdleConnections()` at `56462d1c6` with a direct lookup in the current Swoole coroutine. A detached lease has already returned its physical session. These checks run before streamed writes and provider waits. They exclude pool and network I/O.
+
+| Coroutine state | Median ns before → after | Ranges before / after |
+| --- | ---: | --- |
+| No leases | 81 → 57 | 78–89 / 56–71 |
+| One detached lease | 129 → 106 | 126–166 / 102–113 |
+| Four detached leases | 198 → 172 | 194–247 / 166–195 |
+
+Ten alternating process pairs on CPU 2, one 120 ms sample per case, PHP 8.5.13, Swoole 6.3.1, CLI OPcache on, file update protection zero and JIT off. No additional peak heap. See the [combined HTTPS measurements](../HttpTransport/results.md#reading-streamed-chunks).

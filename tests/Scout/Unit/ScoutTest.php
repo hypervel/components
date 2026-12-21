@@ -11,7 +11,7 @@ use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Jobs\MakeSearchable;
 use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Scout\Scout;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use RuntimeException;
@@ -19,7 +19,7 @@ use RuntimeException;
 /**
  * Tests for the Scout utility class.
  */
-class ScoutTest extends ScoutTestCase
+class ScoutTest extends TestCase
 {
     use VerifiesDoubles;
 

@@ -24,21 +24,21 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "guzzlehttp/psr7": "^3.1",
         "hypervel/contracts": "^0.4",
         "hypervel/data": "^0.4",
         "hypervel/filesystem": "^0.4",
-        "hypervel/guzzle": "^8.6.2.2",
+        "hypervel/guzzle": "^8.8.1.2",
         "hypervel/saloon": "^0.4",
         "hypervel/support": "^0.4",
         "hypervel/yaml": "^0.4",
-        "nette/php-generator": "^4.2.2",
+        "nette/php-generator": "^4.2.5",
         "nikic/php-parser": "^5.7",
         "psr/http-message": "^2.0",
         "sebastian/diff": "^9.0",
-        "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "^8.1.11"
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2"
     },
     "require-dev": {
         "hypervel/testbench": "^0.4",

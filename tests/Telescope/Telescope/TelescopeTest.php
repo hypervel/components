@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Telescope\Telescope;
 
 use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
-use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Context\RequestContext;
@@ -19,8 +19,12 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\Log\Events\MessageLogged;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
+use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
+use Hypervel\Telescope\EntryType;
+use Hypervel\Telescope\EntryUpdate;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Storage\EntryModel;
 use Hypervel\Telescope\Telescope;
@@ -29,6 +33,8 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 use JMac\Testing\Double;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -209,6 +215,68 @@ class TelescopeTest extends FeatureTestCase
         $this->assertSame($storedBatches[0][0]['batch_id'], $storedBatches[1][0]['batch_id']);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testForkWithOnlyAnUpdateStoresItAtExit(bool $defer): void
+    {
+        config()->set('telescope.defer', $defer);
+        $stored = [];
+        $store = Double::for(EntriesRepository::class)->strict();
+        $store->expects('store');
+        $store->expects('update')->resolves(static function (Collection $updates) use (&$stored): Collection {
+            $stored = $updates->all();
+
+            return new Collection;
+        });
+        (new ReflectionProperty(Telescope::class, 'store'))->setValue($store);
+        $update = EntryUpdate::make((string) Str::orderedUuid(), EntryType::JOB, ['status' => 'processed']);
+
+        $id = Coroutine::fork(static fn () => Telescope::recordUpdate($update));
+        Coroutine::join([$id]);
+
+        $this->assertSame([$update], $stored);
+        $this->assertNotEmpty($update->changes['updated_batch_id']);
+    }
+
+    public function testBatchFiltersShareOneCollectionAndFlushBothQueuesWhenTheyThrow(): void
+    {
+        $seen = null;
+        Telescope::filterBatch(static function (Collection $entries) use (&$seen): bool {
+            $seen = $entries;
+
+            return true;
+        });
+        Telescope::filterBatch(function (Collection $entries) use (&$seen): void {
+            $this->assertSame($seen, $entries);
+
+            throw new RuntimeException('batch filter failed');
+        });
+        Telescope::recordLog($entry = IncomingEntry::make(['message' => 'test']));
+        Telescope::recordUpdate(EntryUpdate::make($entry->uuid, EntryType::LOG, []));
+
+        $this->assertThrows(fn () => $this->terminateTelescope(), RuntimeException::class, 'batch filter failed');
+        $this->assertSame([], Telescope::getEntriesQueue());
+        $this->assertSame([], Telescope::getUpdatesQueue());
+        $this->assertTrue(Telescope::isRecording());
+    }
+
+    public function testStorePropagatesCancellationThroughThrowingCleanup(): void
+    {
+        $failure = new RuntimeException('cleanup failed', previous: new CanceledException);
+        Telescope::afterStoring(static fn () => throw $failure);
+        Telescope::recordLog(IncomingEntry::make(['message' => 'test']));
+        $caught = null;
+
+        try {
+            $this->terminateTelescope();
+        } catch (RuntimeException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($failure, $caught);
+        $this->assertSame([], Telescope::getEntriesQueue());
+    }
+
     public function testRunAfterStoreCallback(): void
     {
         $storedEntries = null;
@@ -331,7 +399,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('telescope:test-command'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('telescope:test-command'), new ArrayInput([])));
 
         $this->assertTrue(Telescope::isRecording());
     }
@@ -342,7 +410,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand($command), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand($command), new ArrayInput([])));
 
         $this->assertFalse(Telescope::isRecording());
     }
@@ -363,7 +431,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('custom:ignored'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('custom:ignored'), new ArrayInput([])));
 
         $this->assertFalse(Telescope::isRecording());
     }
@@ -383,7 +451,7 @@ class TelescopeTest extends FeatureTestCase
 
         Telescope::stopRecording();
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('custom:command'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('custom:command'), new ArrayInput([])));
 
         $this->assertTrue(Telescope::isRecording());
     }
@@ -393,7 +461,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
 
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new BeforeHandle(new RecordingStateCommand('schedule:run'), new ArrayInput([])));
+            ->dispatch(new BeforeExecute(new RecordingStateCommand('schedule:run'), new ArrayInput([])));
 
         $this->assertFalse(Telescope::isRecording());
 

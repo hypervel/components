@@ -7,13 +7,13 @@ namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http\Controllers;
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Protocols\Pusher\MetricsHandler;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
 use function json_encode;
 
-class ChannelUsersControllerTest extends ReverbTestCase
+class ChannelUsersControllerTest extends TestCase
 {
     public function testReturnsErrorWhenNonPresenceChannelProvided(): void
     {

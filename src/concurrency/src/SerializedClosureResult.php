@@ -6,14 +6,18 @@ namespace Hypervel\Concurrency;
 
 use Hypervel\Support\Json;
 use Hypervel\Support\Str;
+use JsonException;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+use function array_key_exists;
 use function base64_decode;
 use function hash_equals;
 use function hash_hmac;
 use function is_a;
+use function is_array;
+use function is_string;
 use function preg_match;
 use function strlen;
 use function strrpos;
@@ -46,13 +50,30 @@ class SerializedClosureResult
      */
     public static function parseEnvelope(string $output, #[SensitiveParameter] string $key): array
     {
+        if ($key === '') {
+            throw new RuntimeException('The concurrent process did not return a valid result envelope. Output: ' . Str::limit(trim($output), 200));
+        }
+
         $length = strlen($output);
         $position = strrpos($output, self::ENVELOPE_MARKER);
 
         while ($position !== false) {
             if (preg_match('/\G([A-Za-z0-9+\/=]+)@@([0-9a-f]{64})@@/', $output, $matches, 0, $position + strlen(self::ENVELOPE_MARKER)) === 1
                 && hash_equals(hash_hmac('sha256', $matches[1], $key), $matches[2])) {
-                return Json::decode(base64_decode($matches[1]));
+                $payload = base64_decode($matches[1], true);
+
+                if (is_string($payload)) {
+                    try {
+                        $result = Json::decode($payload);
+                    } catch (JsonException) {
+                        $result = null;
+                    }
+
+                    if (is_array($result) && array_key_exists('successful', $result)) {
+                        /** @var ResultEnvelope $result */
+                        return $result;
+                    }
+                }
             }
 
             $position = $position === 0 ? false : strrpos($output, self::ENVELOPE_MARKER, $position - $length - 1);

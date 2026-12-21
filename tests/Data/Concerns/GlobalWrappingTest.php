@@ -6,20 +6,11 @@ namespace Hypervel\Tests\Data\Concerns\GlobalWrappingTest;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class GlobalWrappingTest extends TestCase
 {
-    /**
-     * Get package providers for the global wrapping test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Define the global wrapping key before the provider boots.
      */

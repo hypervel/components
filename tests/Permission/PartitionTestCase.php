@@ -47,13 +47,19 @@ abstract class PartitionTestCase extends TestCase
     /**
      * Create the application-owned partitioned schema.
      */
-    protected function afterRefreshingDatabase(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         $this->dropStockPermissionTables();
         $this->createPartitionOwnerTables();
         $this->createPartitionSubjectTables();
         $this->createPartitionPermissionTables();
+    }
 
+    /**
+     * Select the default partition for each test.
+     */
+    protected function afterRefreshingDatabase(): void
+    {
         PartitionContext::set(self::PARTITION_A);
         $this->flushPermissionState();
     }

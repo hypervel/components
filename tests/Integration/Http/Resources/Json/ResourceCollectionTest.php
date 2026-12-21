@@ -6,9 +6,12 @@ namespace Hypervel\Tests\Integration\Http\Resources\Json;
 
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Http\Request;
+use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\Json\ResourceCollection;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Fluent;
 use Hypervel\Testbench\TestCase;
+use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class ResourceCollectionTest extends TestCase
@@ -65,5 +68,27 @@ class ResourceCollectionTest extends TestCase
                 'total' => 1,
             ],
         ];
+    }
+
+    public function testMappingPreservesKeysAndRespectsCustomCollectionOrder(): void
+    {
+        $rows = [7 => ['id' => 7], 'latest' => ['id' => 8]];
+        $request = Request::create('/');
+        $resources = JsonResource::collection($rows);
+
+        $this->assertSame($rows, $resources->toArray($request));
+
+        $resources->collection = new class($resources->collection->all()) extends Collection {
+            /**
+             * Reverse the mapped results.
+             */
+            #[Override]
+            public function map(callable $callback): Collection
+            {
+                return parent::map($callback)->reverse();
+            }
+        };
+
+        $this->assertSame(['latest' => ['id' => 8], 7 => ['id' => 7]], $resources->toArray($request));
     }
 }

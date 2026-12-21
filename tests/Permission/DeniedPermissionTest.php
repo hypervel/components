@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Permission;
 
+use Hypervel\Database\Eloquent\MissingAttributeException;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
 use Hypervel\Permission\Contracts\Role as RoleContract;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
 use Hypervel\Tests\Permission\Fixtures\Models\Permission;
 use Hypervel\Tests\Permission\Fixtures\Models\Role;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class DeniedPermissionTest extends TestCase
 {
@@ -60,6 +63,7 @@ class DeniedPermissionTest extends TestCase
 
         $this->assertTrue($this->testUser->hasDeniedPermission('edit-articles'));
         $this->assertFalse($this->testUser->hasPermissionTo('edit-articles'));
+        $this->assertFalse($this->testUser->hasPermissionTo($this->testUserPermission, 'api'));
         $this->assertFalse($this->testUser->getAllPermissions()->contains('name', 'edit-articles'));
     }
 
@@ -67,8 +71,12 @@ class DeniedPermissionTest extends TestCase
     {
         $permissionClass = $this->app->make(PermissionContract::class);
         $webPermission = $permissionClass::findByName('edit-articles', 'web');
+        $webNewsPermission = $permissionClass::findByName('edit-news', 'web');
         $apiPermission = $permissionClass::create(['name' => 'edit-articles', 'guard_name' => 'api']);
+        $apiRole = $this->app->make(RoleContract::class)::create(['name' => 'api-editor', 'guard_name' => 'api']);
+        $apiRole->givePermissionTo($apiPermission);
 
+        $this->testUser->assignRole($apiRole);
         $this->testUser->givePermissionTo($webPermission);
         $this->testUser->denyPermissionTo($apiPermission);
 
@@ -76,6 +84,26 @@ class DeniedPermissionTest extends TestCase
         $this->assertFalse($this->testUser->hasPermissionTo('edit-articles', 'api'));
         $this->assertFalse($this->testUser->hasPermissionTo($apiPermission));
         $this->assertTrue($this->testUser->hasPermissionTo($webPermission));
+
+        $this->testUser->revokePermissionTo(['edit-articles']);
+
+        $this->assertFalse($this->testUser->hasPermissionTo('edit-articles'));
+        $this->assertFalse($this->testUser->hasPermissionTo($webPermission));
+        $this->assertFalse($this->testUser->hasPermissionTo('edit-articles', 'api'));
+        $this->assertTrue($this->testUser->hasDeniedPermission($apiPermission));
+
+        $this->testUser->givePermissionTo([$webPermission, $webNewsPermission]);
+        $this->testUser->revokePermissionTo([$webNewsPermission, 'edit-articles']);
+
+        $this->assertFalse($this->testUser->hasPermissionTo($webPermission));
+        $this->assertFalse($this->testUser->hasPermissionTo($webNewsPermission));
+        $this->assertFalse($this->testUser->hasPermissionTo('edit-articles', 'api'));
+        $this->assertTrue($this->testUser->hasDeniedPermission($apiPermission));
+
+        $this->testUser->revokePermissionTo([$apiPermission]);
+
+        $this->assertFalse($this->testUser->hasDeniedPermission($apiPermission));
+        $this->assertTrue($this->testUser->hasPermissionTo('edit-articles', 'api'));
     }
 
     public function testRoleDeniedPermissionOverridesDirectPermission(): void
@@ -88,8 +116,59 @@ class DeniedPermissionTest extends TestCase
 
         $this->assertTrue($this->testUser->hasDeniedPermissionViaRoles('edit-articles'));
         $this->assertFalse($this->testUser->hasPermissionTo('edit-articles'));
+        $this->assertFalse($this->testUser->hasPermissionTo($this->testUserPermission, 'api'));
         $this->assertTrue($this->testUser->hasDirectPermission('edit-articles'));
         $this->assertFalse($this->testUser->getAllPermissions()->contains('name', 'edit-articles'));
+    }
+
+    #[TestWith(['permissions:id,name', false])]
+    #[TestWith(['permissions:id,name', true])]
+    #[TestWith(['permissions:id,guard_name', true])]
+    #[TestWith(['permissions:name,guard_name', false])]
+    #[TestWith(['permissions:name,guard_name', true])]
+    #[TestWith(['roles:name,guard_name', false])]
+    #[TestWith(['roles:name,guard_name', true])]
+    public function testPartialAssignmentsCannotHideADeny(string $relation, bool $wildcard): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        config()->set('permission.enable_wildcard_permission', $wildcard);
+        $this->flushPermissionState();
+        $this->testUser->assignRole($this->testUserRole);
+        if ($relation === 'roles:name,guard_name') {
+            $this->testUserRole->denyPermissionTo('edit-articles');
+            $this->testUser->givePermissionTo('edit-articles');
+        } else {
+            $this->testUserRole->givePermissionTo('edit-articles');
+            $this->testUser->denyPermissionTo('edit-articles');
+        }
+
+        $user = User::with($relation)->findOrFail($this->testUser->getKey());
+        $this->expectException(MissingAttributeException::class);
+        $user->hasPermissionTo('edit-articles');
+    }
+
+    public function testDenyByNameRequiresTheStoredPermissionName(): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $this->testUser->denyPermissionTo('edit-articles')->load('permissions:id,guard_name');
+
+        $this->expectException(MissingAttributeException::class);
+        $this->testUser->hasDeniedPermission('edit-articles');
+    }
+
+    #[TestWith(['hasPermissionTo', ['id', 'name']])]
+    #[TestWith(['hasDeniedPermission', ['id', 'name']])]
+    #[TestWith(['hasDeniedPermissionViaRoles', ['id', 'name']])]
+    #[TestWith(['hasDeniedPermissionViaRoles', ['name', 'guard_name']])]
+    public function testDenyChecksRequireThePermissionIdentity(string $method, array $columns): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $this->testUserRole->denyPermissionTo('edit-articles');
+        $this->testUser->assignRole($this->testUserRole)->givePermissionTo('edit-articles');
+        $permission = $this->testUserPermission->newQuery()->select($columns)->findOrFail($this->testUserPermission->getKey());
+
+        $this->expectException(MissingAttributeException::class);
+        $this->testUser->{$method}($permission, 'web');
     }
 
     public function testRoleDeniedPermissionFlipsExistingAllowedPermission(): void

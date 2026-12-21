@@ -24,7 +24,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/attributes": "^0.4",
         "hypervel/cache": "^0.4",
         "hypervel/collections": "^0.4",
@@ -39,7 +39,7 @@
         "hypervel/redis": "^0.4",
         "hypervel/support": "^0.4",
         "laravel/serializable-closure": "^2.0.11",
-        "nesbot/carbon": "^3.15.3@dev"
+        "nesbot/carbon": "^3.16.0"
     },
     "minimum-stability": "dev",
     "autoload": {

@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Tinker;
 
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\Tests\Tinker\Fixtures\App\Foo\TinkerBar;
 use Hypervel\Tests\Tinker\Fixtures\Vendor\One\Two\TinkerThree;
 use Hypervel\Tinker\ClassAliasAutoloader;
 use Psy\Shell;
+use ReflectionProperty;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 use function class_exists;
 use function dirname;
+use function var_export;
 
 class ClassAliasAutoloaderTest extends TestCase
 {
@@ -132,5 +136,46 @@ class ClassAliasAutoloaderTest extends TestCase
         $this->assertFalse($loader->isAliasable('Vendor\Package\Thing', $vendorPath . '/Package/Thing.php'));
         $this->assertTrue($loader->isAliasable('App\VendorThing', $vendorPath . '-local/VendorThing.php'));
         $this->assertFalse($loader->isAliasable('VendorThing', $vendorPath . '-local/VendorThing.php'));
+    }
+
+    public function testLocalModulesAreAliasedRespectDontAliasAndYieldCollisionsToAppClasses(): void
+    {
+        $root = ParallelTesting::tempDir('TinkerModuleAliases');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $files->ensureDirectoryExists("{$root}/vendor/composer");
+
+        try {
+            $classmapPath = "{$root}/vendor/composer/autoload_classmap.php";
+            $moduleLink = "{$root}/vendor/modules/blog";
+
+            // Acme\ sorts alphabetically before App\, so relying on classmap order would break collisions.
+            $classmap = [
+                'Acme\Blog\Models\Article' => "{$moduleLink}/src/Models/Article.php",
+                'Acme\Blog\Models\Hidden' => "{$moduleLink}/src/Models/Hidden.php",
+                'Acme\Blog\Models\Post' => "{$moduleLink}/src/Models/Post.php",
+                'App\Models\Post' => "{$root}/app/Models/Post.php",
+                'Vendor\Package\Widget' => "{$root}/vendor/vendor/package/src/Widget.php",
+            ];
+
+            $files->put($classmapPath, '<?php return ' . var_export($classmap, true) . ';');
+
+            $loader = new ClassAliasAutoloader(
+                $this->shell,
+                $classmapPath,
+                [],
+                ['Acme\Blog\Models\Hidden'],
+                [$moduleLink],
+            );
+
+            $classes = (new ReflectionProperty($loader, 'classes'))->getValue($loader);
+
+            $this->assertSame('Acme\Blog\Models\Article', $classes['Article'] ?? null);
+            $this->assertSame('App\Models\Post', $classes['Post'] ?? null);
+            $this->assertArrayNotHasKey('Hidden', $classes);
+            $this->assertArrayNotHasKey('Widget', $classes);
+        } finally {
+            $files->deleteDirectory($root);
+        }
     }
 }

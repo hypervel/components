@@ -23,6 +23,7 @@ use UnitEnum;
 use function array_merge;
 use function is_array;
 use function str_contains;
+use function str_ends_with;
 
 class Response implements Responsable
 {
@@ -294,15 +295,14 @@ class Response implements Responsable
      */
     protected function getUrl(Request $request): string
     {
-        $urlResolver = $this->urlResolver ?? function (Request $request) {
-            $url = Str::start(Str::after($request->fullUrl(), $request->getSchemeAndHttpHost()), '/');
+        if ($this->urlResolver !== null) {
+            return App::call($this->urlResolver, ['request' => $request]);
+        }
 
-            $rawUri = Str::before($request->getRequestUri(), '?');
+        $url = Str::start(Str::after($request->fullUrl(), $request->getSchemeAndHttpHost()), '/');
+        $rawUri = Str::before($request->getRequestUri(), '?');
 
-            return Str::endsWith($rawUri, '/') ? $this->finishUrlWithTrailingSlash($url) : $url;
-        };
-
-        return App::call($urlResolver, ['request' => $request]);
+        return str_ends_with($rawUri, '/') ? $this->finishUrlWithTrailingSlash($url) : $url;
     }
 
     /**

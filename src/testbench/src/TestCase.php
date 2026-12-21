@@ -17,14 +17,15 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\TestCase as BaseTestCase;
 use Hypervel\Support\Facades\Facade;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithMigration;
-use ReflectionMethod;
 use RuntimeException;
 use Swoole\Timer;
 use Throwable;
 
 use function array_unshift;
+use function in_array;
 
 /**
  * Base test case for package testing with testbench features.
@@ -154,7 +155,7 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
         }
 
         // Reset before database attributes register paths against retained schema state.
-        $this->prepareDatabaseTruncationForMethod($uses);
+        $this->prepareDatabaseForMethod($uses);
         $this->forgetStaleMigrationState($uses);
 
         $this->setUpDatabaseRequirements(function () use ($uses): void {
@@ -187,25 +188,32 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
     }
 
     /**
-     * Isolate method-specific migration sets from the retained truncation schema.
+     * Isolate method-specific migration sets from the retained class schema.
      *
      * @param array<class-string, class-string> $uses
      */
-    protected function prepareDatabaseTruncationForMethod(array $uses): void
+    protected function prepareDatabaseForMethod(array $uses): void
     {
-        if (! isset($uses[DatabaseTruncation::class])) {
+        if (! isset($uses[DatabaseTruncation::class]) && ! isset($uses[RefreshDatabase::class])) {
             return;
         }
 
-        if ((new ReflectionMethod(static::class, $this->name()))->getAttributes(WithMigration::class) === []) {
-            return;
-        }
+        // Most config and environment changes don't affect tables. Rebuilding for each
+        // would defeat schema reuse. Tests that change the schema declare it explicitly.
+        foreach (self::resolvedMethodTestingFeatures(static::class, $this->name()) as $feature) {
+            if (! in_array($feature['key'], [WithMigration::class, DefineDatabase::class], true)) {
+                continue;
+            }
 
-        ResetRefreshDatabaseState::run();
-
-        $this->beforeApplicationDestroyed(static function (): void {
+            // DefineDatabase's beforeEach hook runs after the database traits.
             ResetRefreshDatabaseState::run();
-        });
+
+            $this->beforeApplicationDestroyed(static function (): void {
+                ResetRefreshDatabaseState::run();
+            });
+
+            return;
+        }
     }
 
     /**
@@ -325,6 +333,12 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
     public static function setUpBeforeClass(): void
     {
         static::setUpBeforeClassUsingPHPUnit();
+
+        // Each package test class can load different migrations or configure them differently.
+        if ((static::usesRefreshDatabaseTestingConcern() || static::usesTestingConcern(DatabaseTruncation::class))
+            && ! static::resolvePhpUnitAttributesForMethod(static::class)->has(ResetRefreshDatabaseState::class)) {
+            static::usesTestingFeature(new ResetRefreshDatabaseState);
+        }
 
         static::setUpBeforeClassUsingTestCase();
     }

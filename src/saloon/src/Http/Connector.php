@@ -60,7 +60,7 @@ abstract class Connector
     }
 
     // sendAsync() is not included: pool() sends concurrently through coroutines instead of promises. Upstream's
-    // deprecated sendAndRetry() is not included either; use retry() or defaultRetryPolicy(). See the package README.
+    // deprecated sendAndRetry() is not included either; use retry() or defaultRetryPolicy(). See DIFFERENCES.md.
 
     /**
      * Prepare a request for sending through this connector.
@@ -114,8 +114,8 @@ abstract class Connector
         return null;
     }
 
-    // sender() and defaultSender() are not included: requests are sent through the HTTP client connection. See the
-    // package README.
+    // sender() and defaultSender() are not included: requests are sent through the HTTP client connection. See
+    // DIFFERENCES.md.
 
     /**
      * Resolve whether requests may replace this connector's base URL.
@@ -283,6 +283,16 @@ abstract class Connector
     }
 
     /**
+     * Determine whether cached responses for this connector are shared across tenants.
+     *
+     * @internal
+     */
+    final public function resolveSharesCacheAcrossTenants(): bool
+    {
+        return $this->sharesCacheAcrossTenants();
+    }
+
+    /**
      * Determine if the connector's rate limits apply to an operation.
      *
      * @internal
@@ -369,6 +379,14 @@ abstract class Connector
     protected function cacheableMethods(): array
     {
         return [Method::GET, Method::HEAD, Method::OPTIONS, Method::QUERY];
+    }
+
+    /**
+     * Determine whether cached responses for this connector may be shared across tenants.
+     */
+    protected function sharesCacheAcrossTenants(): bool
+    {
+        return false;
     }
 
     /**

@@ -27,12 +27,6 @@ class TenancyBlueprintMacros implements BlueprintMacroExtension
     {
         if ($macro === 'tenantUuid') {
             $call->addColumn('uuid', 'tenant_id');
-        } elseif ($macro === 'sameTenantForeign' && $call->creating()) {
-            $localKey = $call->name(1, 'localKey');
-
-            if ($localKey === null || $call->hasColumn($localKey) === false) {
-                $call->addColumn('uuid', $localKey);
-            }
         }
     }
 }

@@ -260,8 +260,8 @@ To supply different attributes for each model, use `makeMany`. The returned coll
 
 ```php
 $users = User::factory()->makeMany([
-    ['name' => 'Taylor Otwell'],
-    ['name' => 'Jeffrey Way'],
+    ['name' => 'John Doe'],
+    ['name' => 'Jane Doe'],
 ]);
 ```
 
@@ -281,7 +281,7 @@ If you would like to override some of the default values of your models, you may
 
 ```php
 $user = User::factory()->make([
-    'name' => 'Abigail Otwell',
+    'name' => 'Jane Doe',
 ]);
 ```
 
@@ -289,7 +289,7 @@ Alternatively, the `state` method may be called directly on the factory instance
 
 ```php
 $user = User::factory()->state([
-    'name' => 'Abigail Otwell',
+    'name' => 'Jane Doe',
 ])->make();
 ```
 
@@ -315,7 +315,7 @@ You may override the factory's default model attributes by passing an array of a
 
 ```php
 $user = User::factory()->create([
-    'name' => 'Abigail',
+    'name' => 'Jane',
 ]);
 ```
 
@@ -323,8 +323,8 @@ To persist multiple models with different attributes, use `createMany`:
 
 ```php
 $users = User::factory()->createMany([
-    ['name' => 'Taylor Otwell'],
-    ['name' => 'Jeffrey Way'],
+    ['name' => 'John Doe'],
+    ['name' => 'Jane Doe'],
 ]);
 ```
 

@@ -523,11 +523,14 @@ class DatabaseSchemaBlueprintTest extends TestCase
         $connection = $this->getConnection('MySql');
         $connection->expects('isMaria')->times(3)->returns(false);
         $connection->allows('getServerVersion')->returns('5.7');
-        $connection->getSchemaBuilder()->allows('getColumns')->returns([
-            ['name' => 'name', 'type' => 'varchar(255)', 'type_name' => 'varchar', 'nullable' => true, 'collation' => 'utf8mb4_unicode_ci', 'default' => 'foo', 'comment' => null, 'auto_increment' => false, 'generation' => null],
-            ['name' => 'id', 'type' => 'bigint unsigned', 'type_name' => 'bigint', 'nullable' => false, 'collation' => null, 'default' => null, 'comment' => 'lorem ipsum', 'auto_increment' => true, 'generation' => null],
-            ['name' => 'generated', 'type' => 'int', 'type_name' => 'int', 'nullable' => false, 'collation' => null, 'default' => null, 'comment' => null, 'auto_increment' => false, 'generation' => ['type' => 'stored', 'expression' => 'expression']],
-        ]);
+        $connection->allows('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
+        $columns = [
+            'name' => ['name' => 'name', 'type' => 'varchar(255)', 'type_name' => 'varchar', 'nullable' => true, 'collation' => 'utf8mb4_unicode_ci', 'default' => 'foo', 'comment' => null, 'auto_increment' => false, 'generation' => null],
+            'id' => ['name' => 'id', 'type' => 'bigint unsigned', 'type_name' => 'bigint', 'nullable' => false, 'collation' => null, 'default' => null, 'comment' => 'lorem ipsum', 'auto_increment' => true, 'generation' => null],
+            'generated' => ['name' => 'generated', 'type' => 'int', 'type_name' => 'int', 'nullable' => false, 'collation' => null, 'default' => null, 'comment' => null, 'auto_increment' => false, 'generation' => ['type' => 'stored', 'expression' => 'expression']],
+        ];
+        $connection->getSchemaBuilder()->allows('getColumn')
+            ->resolves(static fn (string $table, string $column): array => $columns[$column] ?? []);
 
         $blueprint = new Blueprint($connection, 'users', function ($table) {
             $table->renameColumn('name', 'title');
@@ -550,7 +553,7 @@ class DatabaseSchemaBlueprintTest extends TestCase
         $connection = $this->getConnection($driver);
         $connection->allows('isMaria')->returns(true);
         $connection->expects('getServerVersion')->never();
-        $connection->getSchemaBuilder()->expects('getColumns')->never();
+        $connection->getSchemaBuilder()->expects('getColumn')->never();
 
         $blueprint = new Blueprint($connection, 'users', function ($table) {
             $table->renameColumn('name', 'title');
@@ -709,6 +712,38 @@ class DatabaseSchemaBlueprintTest extends TestCase
             'alter table `comments` add `commentable_id` char(26) null',
             'alter table `comments` add index `comments_commentable_type_commentable_id_index`(`commentable_type`, `commentable_id`)',
         ], $getSql('MySql'));
+    }
+
+    public function testMorphKeyUsesConfiguredMorphKeyTypeAndSupportsModifiers(): void
+    {
+        $sql = $this->getBlueprint('MySql', 'tokens', function ($table) {
+            $table->morphKey('user_id')->nullable()->index();
+        })->toSql();
+
+        $this->assertEquals([
+            'alter table `tokens` add `user_id` bigint unsigned null',
+            'alter table `tokens` add index `tokens_user_id_index`(`user_id`)',
+        ], $sql);
+
+        Builder::defaultMorphKeyType('uuid');
+
+        $uuidSql = $this->getBlueprint('MySql', 'tokens', function ($table) {
+            $table->morphKey('user_id');
+        })->toSql();
+
+        $this->assertEquals([
+            'alter table `tokens` add `user_id` char(36) not null',
+        ], $uuidSql);
+
+        Builder::defaultMorphKeyType('ulid');
+
+        $ulidSql = $this->getBlueprint('MySql', 'tokens', function ($table) {
+            $table->morphKey('user_id')->nullable();
+        })->toSql();
+
+        $this->assertEquals([
+            'alter table `tokens` add `user_id` char(26) null',
+        ], $ulidSql);
     }
 
     public function testGenerateRelationshipColumnWithIncrementalModel(): void

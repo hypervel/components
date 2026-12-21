@@ -2,7 +2,7 @@
 
 This developer-only harness uses the real validation factory and a disposable file-backed SQLite database. It is not an application command or part of the PHPUnit suite. SQLite isolates framework and query preparation costs; these numbers do not predict a remote database's throughput.
 
-See [recorded measurements](results.md) for the native-rule comparison.
+See [recorded measurements](results.md) for native rules and wildcard expansion.
 
 Run from the components root on an idle machine:
 
@@ -37,6 +37,23 @@ Database builders are fresh on every validation. Input generation, schema creati
 Warm samples time a loop. Cold samples clear the parser and plan caches before each validation, outside its own timer, then sum those timings. “Cold” refers only to those caches, not the process, connection or database. Median and p95 describe sample-average validation latency, not individual-request tail latency. SQL counts exclude fixture setup and warmup; missed values and callbacks can legitimately require additional queries.
 
 Retention runs last under `all`; run it alone for comparisons. It releases validators and collects cycles between blocks, recording actual heap usage rather than allocated pages. Its second changing-rule pass measures growth after cache saturation. Report storage and runtime bookkeeping contribute small amounts of memory; there are no byte or timing thresholds. Deterministic query/export-count unit tests protect work-count guarantees separately.
+
+## Wildcard values
+
+Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Validation/wildcards.php` to measure gathering `items.*` values and expanding a `Rule::forEach()` declaration. Each row has five nested values matching the same parent. The empty case also covers the parser skipping expansion when there are no matching keys.
+
+## Form requests
+
+Run the form benchmark in both trees using the same PHP settings. Start a fresh process for each run and alternate the order for at least seven pairs.
+
+```shell
+taskset -c 2 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable tests/Benchmarks/Validation/forms.php \
+    --scenarios=request-flat,request-list,request-conditional,request-wildcard,request-missing,request-escaped --samples=3 --sample-ms=40 --json
+```
+
+Each `request-*` case posts JSON through `Server::onRequest()` in a fresh coroutine. The form request authorizes the submission and supplies rules. The route returns `validated()`. Before timing, the benchmark checks the response and verifies that an extra input field was removed.
+
+Use the same suffixes with `setup-`, `expand-`, `compile-`, `execute-`, `validated-` or `complete-` to measure individual operations. For example, `execute-wildcard` runs the prepared checks on 50 rows. The phases overlap. Setup includes expansion and the complete case creates a validator and reads the validated data. Only the HTTP cases include routing and form request resolution.
 
 ## Comparing revisions
 

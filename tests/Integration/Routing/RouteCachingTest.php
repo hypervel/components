@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
 use Hypervel\Routing\Route;
+use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Laravel\SerializableClosure\SerializableClosure;
@@ -17,7 +18,7 @@ use ReflectionProperty;
 use function dirname;
 use function serialize;
 
-class RouteCachingTest extends RoutingTestCase
+class RouteCachingTest extends TestCase
 {
     use VerifiesDoubles;
 

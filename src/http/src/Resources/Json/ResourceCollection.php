@@ -15,6 +15,7 @@ use Hypervel\Support\Collection;
 use IteratorAggregate;
 use Override;
 
+use function array_map;
 use function is_null;
 
 /**
@@ -102,11 +103,15 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
     public function toArray(Request $request): array
     {
         $resolve = function () use ($request): array {
-            if ($this->collection->first() instanceof JsonResource) {
-                return $this->collection->map(fn ($resource) => $resource->resolve($request))->all();
-            }
+            $resolveItem = $this->collection->first() instanceof JsonResource
+                ? static fn ($resource) => $resource->resolve($request)
+                : static fn ($resource) => $resource->toArray($request);
 
-            return $this->collection->map(fn ($resource) => $resource->toArray($request))->all();
+            $collection = $this->collection;
+
+            return $collection::class === Collection::class
+                ? array_map($resolveItem, $collection->all())
+                : $collection->map($resolveItem)->all();
         };
 
         // Unlike Laravel, the resources are resolved within one serialization pass, so the ones that
@@ -140,5 +145,16 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
         }
 
         return (new PaginatedResourceResponse($this))->toResponse($request);
+    }
+
+    /**
+     * Flush all static state.
+     */
+    #[Override]
+    public static function flushState(): void
+    {
+        parent::flushState();
+
+        static::$cachedCollectsAttributes = [];
     }
 }

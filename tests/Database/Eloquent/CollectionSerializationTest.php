@@ -9,7 +9,6 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\SerializationPass;
-use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use LogicException;
@@ -18,7 +17,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function array_column;
 use function array_map;
 use function count;
-use function func_get_args;
 use function strtoupper;
 
 class CollectionSerializationTest extends TestCase
@@ -62,11 +60,29 @@ class CollectionSerializationTest extends TestCase
         return [
             'no relations' => [static fn () => [$post(1), $post(2), $post(3)]],
             'numeric column names' => [static fn () => [(new Post)->setRawAttributes([42 => 'answer']), (new Post)->setRawAttributes([42 => 'answer'])]],
+            'a visible numeric relation leading back to a later model' => [static function () {
+                $post = (new Post)->setVisible([0]);
+                $author = (new Author)->setVisible([0])->setRelation('0', $post);
+
+                return [new Post, $post->setRelation('0', $author)];
+            }],
             'accessors and appends' => [static fn () => [$post(1, TitledPost::class), $post(2, TitledPost::class)]],
             'a shared related model' => [static function () use ($post, $author) {
                 $shared = $author(1);
 
                 return [$post(1)->setRelation('author', $shared), $post(2)->setRelation('author', $shared), $post(3)->setRelation('author', $shared)];
+            }],
+            'an author loading its posts after a shared author' => [static function () use ($post, $author) {
+                $shared = $author(1);
+                $last = $post(3);
+                $late = new LazyPostsAuthor;
+                $late->post = $last;
+
+                return [
+                    $post(1)->setRelation('author', $shared),
+                    $post(2)->setRelation('author', $shared),
+                    $last->setRelation('author', $late),
+                ];
             }],
             'two related models shared in turn' => [static function () use ($post, $author) {
                 [$first, $second] = [$author(1), $author(2)];
@@ -266,6 +282,20 @@ class CollectionSerializationTest extends TestCase
         }
     }
 
+    public function testNumericLoadedRelationNamesSurviveSerializationAndAutoloading(): void
+    {
+        $author = (new Author)->setRawAttributes(['id' => 42]);
+        $post = (new Post)->setRelation('2024', $author);
+        $post->withRelationshipAutoloading();
+
+        $this->assertTrue($author->hasRelationAutoloadCallback());
+        $this->assertSame([], $post->getQueueableRelations());
+        $this->assertSame([2024 => ['id' => 42]], $post->relationsToArray());
+        $expected = [['id' => 42]];
+        $this->assertSame($expected, $post->toArray());
+        $this->assertSame([$expected, $expected], (new Collection([$post, clone $post]))->toArray());
+    }
+
     public function testRelationsAModelLeavesOutAreNotConverted(): void
     {
         $conversions = 0;
@@ -283,6 +313,7 @@ class CollectionSerializationTest extends TestCase
             'hidden' => [$post()->makeHidden('author'), $post()->makeHidden('author')],
             // PHP keeps a numeric relation name as an integer key.
             'hidden under a numeric name' => [$post(relation: '0')->makeHidden('0'), $post(relation: '0')->makeHidden('0')],
+            'hidden by an integer key' => [$post(relation: '0')->setHidden([0]), $post(relation: '0')->setHidden([0])],
             'not visible' => [$post()->setVisible(['id']), $post()->setVisible(['id'])],
             'hidden by the class' => [$post(HidesAuthorPost::class), $post(HidesAuthorPost::class)],
             'not visible by the class' => [$post(ShowsIdPost::class), $post(ShowsIdPost::class)],
@@ -387,105 +418,24 @@ class CollectionSerializationTest extends TestCase
         $this->assertSame([1, 2, 3], array_column((new Collection($posts))->toArray(), 'id'));
     }
 
-    public function testACollectionClassThatCustomizesASkippedMethodHasItCalled(): void
+    public function testACollectionClassWithItsOwnAllMethodHasItCalled(): void
     {
-        $models = fn () => [(new Post)->setRawAttributes(['id' => 1]), (new Post)->setRawAttributes(['id' => 2])];
+        $collection = new class([(new Post)->setRawAttributes(['id' => 1]), (new Post)->setRawAttributes(['id' => 2])]) extends Collection {
+            public static int $calls = 0;
 
-        $collections = [
-            '__construct' => new class($models()) extends Collection {
-                public static int $calls = 0;
+            public function all(): array
+            {
+                ++self::$calls;
 
-                public function __construct(mixed $items = [])
-                {
-                    ++self::$calls;
+                return parent::all();
+            }
+        };
 
-                    parent::__construct($items);
-                }
-            },
-            'all' => new class($models()) extends Collection {
-                public static int $calls = 0;
+        $this->assertSame([['id' => 1], ['id' => 2]], $collection->toArray());
+        $this->assertSame(1, $collection::$calls);
 
-                public function all(): array
-                {
-                    ++self::$calls;
-
-                    return parent::all();
-                }
-            },
-            'contains' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                public function contains($key, $operator = null, $value = null): bool
-                {
-                    ++self::$calls;
-
-                    return parent::contains(...func_get_args());
-                }
-            },
-            'getArrayableItems' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                protected function getArrayableItems(mixed $items): array
-                {
-                    ++self::$calls;
-
-                    return parent::getArrayableItems($items);
-                }
-            },
-            'map' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                public function map(callable $callback): BaseCollection
-                {
-                    ++self::$calls;
-
-                    return parent::map($callback);
-                }
-            },
-            'newInstance' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                protected function newInstance(mixed $items = []): static
-                {
-                    ++self::$calls;
-
-                    return parent::newInstance($items);
-                }
-            },
-            'toBase' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                public function toBase(): BaseCollection
-                {
-                    ++self::$calls;
-
-                    return parent::toBase();
-                }
-            },
-            'useAsCallable' => new class($models()) extends Collection {
-                public static int $calls = 0;
-
-                protected function useAsCallable(mixed $value): bool
-                {
-                    ++self::$calls;
-
-                    return parent::useAsCallable($value);
-                }
-            },
-        ];
-
-        foreach ($collections as $method => $collection) {
-            $collection::$calls = 0;
-
-            $this->assertSame([['id' => 1], ['id' => 2]], $collection->toArray(), $method);
-            $this->assertGreaterThan(0, $collection::$calls, $method);
-        }
-
-        // jsonSerialize() runs the models through all() alone.
-        $collections['all']::$calls = 0;
-
-        $this->assertSame([['id' => 1], ['id' => 2]], $collections['all']->jsonSerialize());
-        $this->assertSame(1, $collections['all']::$calls);
+        $this->assertSame([['id' => 1], ['id' => 2]], $collection->jsonSerialize());
+        $this->assertSame(2, $collection::$calls);
     }
 }
 

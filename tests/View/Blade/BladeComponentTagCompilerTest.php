@@ -1001,6 +1001,22 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $this->assertSame('ok', $attributes->get('other'));
     }
 
+    public function testLateComponentAliasAndNamespaceRegistrationsInvalidateCachedTagCompiler(): void
+    {
+        $this->mockViewFactory(false);
+
+        // Warm up the cached ComponentTagCompiler on the BladeCompiler instance.
+        $this->compiler->compileString('<div>warm</div>');
+
+        $this->compiler->component('late-alert', TestAlertComponent::class);
+        $aliasCompiled = $this->compiler->compileString('<x-late-alert />');
+        $this->assertStringContainsString(TestAlertComponent::class . '::resolve', $aliasCompiled);
+
+        $this->compiler->componentNamespace(__NAMESPACE__, 'late');
+        $namespaceCompiled = $this->compiler->compileString('<x-late::test-profile-component />');
+        $this->assertStringContainsString(TestProfileComponent::class . '::resolve', $namespaceCompiled);
+    }
+
     /**
      * Register a view factory with a default existence result.
      */
@@ -1030,11 +1046,10 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
 
 class TestAlertComponent extends Component
 {
-    public $title;
-
-    public function __construct($title = 'foo', $userId = 1)
-    {
-        $this->title = $title;
+    public function __construct(
+        public $title = 'foo',
+        $userId = 1,
+    ) {
     }
 
     public function render(): View|Htmlable|Closure|string
@@ -1045,11 +1060,8 @@ class TestAlertComponent extends Component
 
 class TestProfileComponent extends Component
 {
-    public $userId;
-
-    public function __construct($userId = 'foo')
+    public function __construct(public $userId = 'foo')
     {
-        $this->userId = $userId;
     }
 
     public function render(): View|Htmlable|Closure|string

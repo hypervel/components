@@ -438,14 +438,7 @@ class DataTransformer
         if ($paginator instanceof AbstractCursorPaginator) {
             return [
                 'links' => [],
-                'meta' => [
-                    'path' => $paginator->path(),
-                    'per_page' => $paginator->perPage(),
-                    'next_cursor' => $paginator->nextCursor()?->encode(),
-                    'next_page_url' => $paginator->nextPageUrl(),
-                    'prev_cursor' => $paginator->previousCursor()?->encode(),
-                    'prev_page_url' => $paginator->previousPageUrl(),
-                ],
+                'meta' => $paginator->cursorMetadata(),
             ];
         }
 
@@ -714,9 +707,7 @@ class DataTransformer
             return WrapExecutionType::TemporarilyDisabled;
         }
 
-        return $context->wrapExecutionType === WrapExecutionType::Enabled
-            ? WrapExecutionType::Enabled
-            : WrapExecutionType::TemporarilyDisabled;
+        return WrapExecutionType::Enabled;
     }
 
     /**

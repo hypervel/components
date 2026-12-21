@@ -18,6 +18,7 @@ use LogicException;
 
 use function array_all;
 use function array_any;
+use function array_column;
 use function array_diff;
 use function array_fill_keys;
 use function array_filter;
@@ -40,6 +41,7 @@ use function ksort;
 use function sort;
 use function str_starts_with;
 use function strlen;
+use function strncasecmp;
 use function strtolower;
 use function substr;
 use function trim;
@@ -62,21 +64,42 @@ class TenantTableGraph
         protected Repository $config,
         protected TenantTablePolicyRegistrar $policies,
         protected Container $container,
+        protected FrameworkGlobalTables $frameworkGlobalTables,
     ) {
     }
 
     /**
-     * Return tenant-owned tables in parent-first order.
+     * Return tenant-owned tables in parent-first order for ownership operations.
      *
      * @return list<TenantTableNode>
      */
     public function tables(): array
     {
+        return $this->build(forArchive: false);
+    }
+
+    /**
+     * Return tenant-owned tables in parent-first order with archive portability validated.
+     *
+     * @return list<TenantTableNode>
+     */
+    public function archiveTables(): array
+    {
+        return $this->build(forArchive: true);
+    }
+
+    /**
+     * Build and validate the tenant table graph in one schema inspection.
+     *
+     * @return list<TenantTableNode>
+     */
+    protected function build(bool $forArchive): array
+    {
         $tenant = $this->tenantModel();
         $connection = $this->database->connection(
             $tenant->getConnectionName(),
         );
-        $inspection = $this->inspect($tenant, $connection);
+        $inspection = $this->inspect($tenant, $connection, $forArchive);
 
         if ($inspection['unclassified'] !== []) {
             throw UnclassifiedTablesException::forTables(
@@ -88,6 +111,8 @@ class TenantTableGraph
             $inspection['nodes'],
             $inspection['schemas'],
             $connection,
+            $inspection['schema'],
+            $forArchive,
         );
         $this->validateReferences(
             $inspection['nodes'],
@@ -95,6 +120,7 @@ class TenantTableGraph
             $inspection['global'],
             $tenant->getTable(),
             $tenant->getKeyName(),
+            $forArchive,
         );
 
         return $this->sortNodes(
@@ -106,6 +132,9 @@ class TenantTableGraph
     /**
      * Return tables with no tenant ownership or global declaration.
      *
+     * Returns an empty list when the configured tenant root table does not
+     * exist in the current schema yet.
+     *
      * @return list<string>
      */
     public function unclassifiedTables(): array
@@ -114,8 +143,187 @@ class TenantTableGraph
         $connection = $this->database->connection(
             $tenant->getConnectionName(),
         );
+        $schema = $connection->getSchemaBuilder();
+        $currentSchema = $schema->getCurrentSchemaName();
 
-        return $this->inspect($tenant, $connection)['unclassified'];
+        if ($currentSchema === null || $currentSchema === '') {
+            throw MisconfigurationException::because(
+                'the current database schema could not be resolved.',
+            );
+        }
+
+        $driver = $connection->getDriverName();
+        $prefix = $connection->getTablePrefix();
+        $root = $tenant->getTable();
+
+        $hasRoot = false;
+        $rawCandidates = [];
+
+        foreach ($schema->getTables($currentSchema) as $physicalTable) {
+            if ($physicalTable['partition_of'] !== null) {
+                continue;
+            }
+
+            $physicalName = $this->normalizePhysicalTablePrefix($physicalTable['name'], $prefix, $driver);
+
+            if ($prefix !== '' && ! str_starts_with($physicalName, $prefix)) {
+                continue;
+            }
+
+            $table = $this->logicalTable($physicalName, $prefix);
+
+            if ($table === $root) {
+                $hasRoot = true;
+
+                continue;
+            }
+
+            $rawCandidates[$physicalName] = $table;
+        }
+
+        if (! $hasRoot || $rawCandidates === []) {
+            return [];
+        }
+
+        $explicitGlobal = $this->globalTables();
+        $weakGlobal = $this->frameworkGlobalTables->tables();
+        $candidates = [];
+
+        foreach ($rawCandidates as $physicalTable => $logicalTable) {
+            if (isset($explicitGlobal[$logicalTable]) || isset($weakGlobal[$logicalTable])) {
+                continue;
+            }
+
+            $candidates[$physicalTable] = $logicalTable;
+        }
+
+        if ($candidates === []) {
+            return [];
+        }
+
+        $ownedCandidates = $this->tablesWithTenantColumn(
+            $connection,
+            $schema,
+            $currentSchema,
+            $candidates,
+        );
+
+        $unclassified = [];
+
+        foreach ($candidates as $physicalTable => $logicalTable) {
+            if (! isset($ownedCandidates[$physicalTable])) {
+                $unclassified[] = $logicalTable;
+            }
+        }
+
+        $unclassified = array_values(array_unique($unclassified));
+        sort($unclassified);
+
+        return $unclassified;
+    }
+
+    /**
+     * Return physical candidate table names that contain a tenant_id column.
+     *
+     * @param array<string, string> $candidates physical table name => logical table name
+     * @return array<string, true>
+     */
+    protected function tablesWithTenantColumn(
+        ConnectionInterface $connection,
+        Builder $schema,
+        string $currentSchema,
+        array $candidates,
+    ): array {
+        $owned = [];
+        $query = match ($connection->getDriverName()) {
+            // Query pg_catalog directly rather than information_schema.columns so
+            // tables owned by a separate RLS owner role remain visible.
+            'pgsql' => [
+                "select c.relname as table_name from pg_catalog.pg_attribute a join pg_catalog.pg_class c on c.oid = a.attrelid join pg_catalog.pg_namespace n on n.oid = c.relnamespace where n.nspname = ? and a.attname = 'tenant_id' and a.attnum > 0 and not a.attisdropped",
+                [$currentSchema],
+            ],
+            'mysql', 'mariadb' => [
+                'select table_name as `table_name` from information_schema.columns where table_schema = ? and column_name = ?',
+                [$currentSchema, 'tenant_id'],
+            ],
+            default => null,
+        };
+
+        if ($query !== null) {
+            foreach ($connection->selectFromWriteConnection($query[0], $query[1]) as $row) {
+                if (isset($candidates[$row->table_name])) {
+                    $owned[$row->table_name] = true;
+                }
+            }
+
+            return $owned;
+        }
+
+        foreach ($candidates as $physicalTable => $logicalTable) {
+            if (in_array('tenant_id', $schema->getColumnListing($logicalTable), true)) {
+                $owned[$physicalTable] = true;
+            }
+        }
+
+        return $owned;
+    }
+
+    /**
+     * Return PostgreSQL GENERATED ALWAYS AS IDENTITY columns keyed by physical table name.
+     *
+     * @return array<string, array<string, true>>
+     */
+    protected function postgresAlwaysIdentityColumns(
+        ConnectionInterface $connection,
+        string $currentSchema,
+    ): array {
+        $columns = [];
+
+        // Query pg_catalog directly rather than information_schema.columns so
+        // tables owned by a separate RLS owner role remain visible.
+        $rows = $connection->selectFromWriteConnection(
+            "select c.relname as table_name, a.attname as column_name from pg_catalog.pg_attribute a join pg_catalog.pg_class c on c.oid = a.attrelid join pg_catalog.pg_namespace n on n.oid = c.relnamespace where n.nspname = ? and a.attidentity = 'a' and a.attnum > 0 and not a.attisdropped",
+            [$currentSchema],
+        );
+
+        foreach ($rows as $row) {
+            $columns[(string) $row->table_name][(string) $row->column_name] = true;
+        }
+
+        return $columns;
+    }
+
+    /**
+     * Return non-local PostgreSQL foreign-key constraint names keyed by physical table name.
+     *
+     * PostgreSQL creates child pg_constraint rows with conislocal = false for foreign
+     * keys that target a partitioned parent table. Filtering them keeps Schema::getForeignKeys()
+     * intact while preventing a valid parent FK from failing on its referenced partition copies.
+     *
+     * @return array<string, array<string, true>>
+     */
+    protected function postgresNonLocalForeignKeys(
+        ConnectionInterface $connection,
+        string $currentSchema,
+    ): array {
+        $constraints = [];
+
+        $rows = $connection->selectFromWriteConnection(
+            <<<'SQL'
+            select tc.relname as table_name, c.conname as constraint_name
+            from pg_catalog.pg_constraint c
+            join pg_catalog.pg_class tc on tc.oid = c.conrelid
+            join pg_catalog.pg_namespace tn on tn.oid = tc.relnamespace
+            where c.contype = 'f' and not c.conislocal and tn.nspname = ?
+            SQL,
+            [$currentSchema],
+        );
+
+        foreach ($rows as $row) {
+            $constraints[(string) $row->table_name][(string) $row->constraint_name] = true;
+        }
+
+        return $constraints;
     }
 
     /**
@@ -137,12 +345,14 @@ class TenantTableGraph
      *         foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      *     }>,
      *     global: array<string, true>,
-     *     unclassified: list<string>
+     *     unclassified: list<string>,
+     *     schema: string
      * }
      */
     protected function inspect(
         Tenant $tenant,
         ConnectionInterface $connection,
+        bool $forArchive = false,
     ): array {
         $schema = $connection->getSchemaBuilder();
         $driver = $connection->getDriverName();
@@ -150,11 +360,16 @@ class TenantTableGraph
         $root = $tenant->getTable();
         $rootKey = $tenant->getKeyName();
         $currentSchema = $schema->getCurrentSchemaName();
-        $global = $this->globalTables();
+        $explicitGlobal = $this->globalTables();
+        $weakGlobal = $this->frameworkGlobalTables->tables();
+        $global = $explicitGlobal;
         $policies = $this->policies->policies();
         $schemas = [];
         $ownedTables = [];
         $unclassified = [];
+        $inPrefixTables = [];
+        $outOfPrefixTables = [];
+        $declaredPhysicalTables = [];
 
         if ($currentSchema === null || $currentSchema === '') {
             throw MisconfigurationException::because(
@@ -163,40 +378,75 @@ class TenantTableGraph
         }
 
         foreach ($schema->getTables($currentSchema) as $physicalTable) {
+            $physicalName = $this->normalizePhysicalTablePrefix($physicalTable['name'], $prefix, $driver);
+
+            if ($driver === 'sqlite') {
+                // Build the ASCII case-folding map before inspecting any FKs so earlier tables
+                // referencing alphabetically later tables resolve to their declared physical names.
+                $declaredPhysicalTables[strtolower($physicalTable['name'])] = $physicalName;
+            }
+
             // A partition's rows are reached, purged and exported through its parent's node.
             if ($physicalTable['partition_of'] !== null) {
                 continue;
             }
 
-            $table = $this->logicalTable($physicalTable['name'], $prefix);
+            if ($prefix !== '' && ! str_starts_with($physicalName, $prefix)) {
+                if ($driver === 'sqlite') {
+                    $outOfPrefixTables[$physicalTable['name']] = true;
+                }
+
+                continue;
+            }
+
+            $inPrefixTables[$physicalName] = $physicalName;
+        }
+
+        $nonLocalForeignKeys = $driver === 'pgsql'
+            ? $this->postgresNonLocalForeignKeys($connection, $currentSchema)
+            : [];
+
+        foreach ($inPrefixTables as $physicalName) {
+            $table = $this->logicalTable($physicalName, $prefix);
             $columns = $this->columns($schema, $table);
+            $hasTenantColumn = isset($columns['tenant_id']);
+            $isOwned = $table === $root || $hasTenantColumn;
+
+            if ($isOwned && isset($explicitGlobal[$table])) {
+                throw MisconfigurationException::because(
+                    "table [{$table}] has tenant ownership but is also declared as a global table. Remove the global declaration.",
+                );
+            }
+
             $foreignKeys = $this->foreignKeys(
                 $schema,
                 $table,
                 $prefix,
+                $currentSchema,
+                $driver,
+                $isOwned,
+                $declaredPhysicalTables,
+                $nonLocalForeignKeys[$physicalName] ?? [],
             );
             $schemas[$table] = [
                 'columns' => $columns,
                 'indexes' => $schema->getIndexes($table),
                 'foreign_keys' => $foreignKeys,
             ];
-            $hasTenantColumn = isset($columns['tenant_id']);
 
-            if (($table === $root || $hasTenantColumn) && isset($global[$table])) {
-                throw MisconfigurationException::because(
-                    "table [{$table}] has tenant ownership but is also declared as a global table. Remove the global declaration.",
-                );
-            }
-
-            if ($table === $root || $hasTenantColumn) {
-                $ownedTables[$table] = true;
+            if ($isOwned) {
+                $ownedTables[$table] = $table;
 
                 continue;
             }
 
-            if (! isset($global[$table])) {
-                $unclassified[] = $table;
+            if (isset($explicitGlobal[$table]) || isset($weakGlobal[$table])) {
+                $global[$table] = true;
+
+                continue;
             }
+
+            $unclassified[] = $table;
         }
 
         if (! isset($schemas[$root])) {
@@ -212,7 +462,9 @@ class TenantTableGraph
             $connection,
         );
 
-        foreach ($policies as $table => $policy) {
+        foreach ($policies as $policy) {
+            $table = $policy->table;
+
             if (! isset($schemas[$table])) {
                 if ($policy->optional) {
                     continue;
@@ -237,28 +489,43 @@ class TenantTableGraph
             $root,
             $rootKey,
         );
+        $this->validateExternalAndPartitionReferences(
+            $connection,
+            $currentSchema,
+            $prefix,
+            $ownedTables,
+            $inPrefixTables,
+            $outOfPrefixTables,
+            $declaredPhysicalTables,
+        );
 
-        $globalReferences = $this->globalReferences(
-            $schemas,
-            $ownedTables,
-            $global,
-            $connection,
-        );
-        $globalMorphs = $this->globalMorphs(
-            $schemas,
-            $ownedTables,
-            $global,
-            $connection,
-        );
+        $globalReferences = $forArchive
+            ? $this->globalReferences(
+                $schemas,
+                $ownedTables,
+                $global,
+                $connection,
+            )
+            : [];
+        $globalMorphs = $forArchive
+            ? $this->globalMorphs(
+                $schemas,
+                $ownedTables,
+                $global,
+                $connection,
+            )
+            : [];
         $nodes = [];
 
-        foreach (array_keys($ownedTables) as $table) {
+        foreach ($ownedTables as $table) {
             $policy = $policies[$table] ?? new TenantTablePolicy($table);
             $deferredReferences = [];
-            $transformerVersion = $this->transformerVersion(
-                $table,
-                $policy->transformer,
-            );
+            $transformerVersion = $forArchive
+                ? $this->transformerVersion(
+                    $table,
+                    $policy->transformer,
+                )
+                : null;
 
             foreach ($schemas[$table]['foreign_keys'] as $foreignKey) {
                 if ($foreignKey['foreign_table'] === $table) {
@@ -270,7 +537,7 @@ class TenantTableGraph
             }
 
             $portableKey = $policy->portableKey;
-            if ($portableKey === null && ! $policy->exportExcluded && ! isset($schemas[$table]['columns']['id'])) {
+            if ($forArchive && $portableKey === null && ! $policy->exportExcluded && ! isset($schemas[$table]['columns']['id'])) {
                 $primary = array_find($schemas[$table]['indexes'], static fn (array $index): bool => $index['primary']);
                 $portableKey = $primary['columns'] ?? throw MisconfigurationException::because(
                     "tenant-owned table [{$table}] has no id column or primary key. Register a portable key for this table.",
@@ -325,6 +592,7 @@ class TenantTableGraph
             'schemas' => $schemas,
             'global' => $global,
             'unclassified' => $unclassified,
+            'schema' => $currentSchema,
         ];
     }
 
@@ -367,7 +635,7 @@ class TenantTableGraph
      * guarantees the tenant exists; a table whose policy exempts it from the
      * tenant foreign key need not be anchored.
      *
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, array{
      *     columns: array<string, array{name: string, type: string, type_name: string, nullable: bool, auto_increment: bool, generated: bool}>,
      *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
@@ -382,7 +650,7 @@ class TenantTableGraph
         string $root,
         string $rootKey,
     ): void {
-        $tables = array_values(array_diff(array_keys($ownedTables), [$root]));
+        $tables = array_values(array_diff($ownedTables, [$root]));
 
         foreach ($tables as $table) {
             $column = $schemas[$table]['columns']['tenant_id'];
@@ -541,10 +809,14 @@ class TenantTableGraph
         array $nodes,
         array $schemas,
         ConnectionInterface $connection,
+        string $currentSchema,
+        bool $forArchive,
     ): void {
         $defaultConnection = $this->config->string('database.default');
         $graphConnection = $connection->getName()
             ?? $defaultConnection;
+        $prefix = $connection->getTablePrefix();
+        $alwaysIdentityColumns = null;
 
         foreach ($nodes as $node) {
             if (
@@ -584,8 +856,39 @@ class TenantTableGraph
                 }
             }
 
-            if ($node->exportExcluded) {
+            if (! $forArchive || $node->exportExcluded) {
                 continue;
+            }
+
+            foreach ($schemas[$node->table]['columns'] as $columnName => $definition) {
+                if (! $definition['auto_increment']) {
+                    continue;
+                }
+
+                // Check key_columns (not columns) so mixed expression+column unique indexes
+                // are caught, and keep partial unique indexes since they still collide on import.
+                if (array_any(
+                    $schemas[$node->table]['indexes'],
+                    static fn (array $index): bool => ($index['primary'] || $index['unique'])
+                        && in_array($columnName, $index['key_columns'], true),
+                )) {
+                    throw MisconfigurationException::because(
+                        "exported tenant-owned table [{$node->table}] has auto-increment column [{$node->table}.{$columnName}] in a primary or unique index. Replace it with a non-incrementing portable identity and update its references, or exclude [{$node->table}] from export and address its dependencies.",
+                    );
+                }
+
+                if ($connection->getDriverName() === 'pgsql') {
+                    $alwaysIdentityColumns ??= $this->postgresAlwaysIdentityColumns(
+                        $connection,
+                        $currentSchema,
+                    );
+
+                    if (isset($alwaysIdentityColumns[$prefix . $node->table][$columnName])) {
+                        throw MisconfigurationException::because(
+                            "exported tenant-owned table [{$node->table}] has generated-always identity column [{$node->table}.{$columnName}], which tenant import cannot insert directly. Use GENERATED BY DEFAULT AS IDENTITY or a non-identity column, or exclude [{$node->table}] from export and address its dependencies.",
+                        );
+                    }
+                }
             }
 
             $portableKey = $node->effectivePortableKey();
@@ -617,7 +920,6 @@ class TenantTableGraph
 
                 if (
                     $definition['nullable']
-                    || $definition['auto_increment']
                     || (
                         $node->portableKey === null
                             ? ! $this->isUuidColumn(
@@ -669,6 +971,7 @@ class TenantTableGraph
         array $global,
         string $root,
         string $rootKey,
+        bool $forArchive,
     ): void {
         foreach ($schemas as $table => $schema) {
             foreach ($schema['foreign_keys'] as $foreignKey) {
@@ -685,6 +988,16 @@ class TenantTableGraph
                 }
 
                 if (! isset($nodes[$target])) {
+                    if (! $forArchive) {
+                        if (isset($global[$target])) {
+                            continue;
+                        }
+
+                        throw MisconfigurationException::because(
+                            "tenant-owned table [{$table}] references unknown table [{$target}]. Declare [{$target}] as a global table or add direct tenant ownership.",
+                        );
+                    }
+
                     if (
                         isset($global[$target])
                         && $this->hasGlobalReference(
@@ -701,7 +1014,8 @@ class TenantTableGraph
                 }
 
                 if (
-                    ! $nodes[$table]->exportExcluded
+                    $forArchive
+                    && ! $nodes[$table]->exportExcluded
                     && $nodes[$target]->exportExcluded
                 ) {
                     throw MisconfigurationException::because(
@@ -745,7 +1059,7 @@ class TenantTableGraph
                 }
 
                 if (
-                    $target === $table
+                    $target === $nodes[$table]->table
                     && $this->nullableReferenceColumns(
                         $foreignKey,
                         $schema['columns'],
@@ -756,6 +1070,139 @@ class TenantTableGraph
                     );
                 }
             }
+        }
+    }
+
+    /**
+     * Reject external inbound foreign keys and PostgreSQL partition-local foreign keys involving tenant-owned tables.
+     *
+     * @param array<int|string, string> $ownedTables
+     * @param array<string, string> $inPrefixTables
+     * @param array<string, true> $outOfPrefixTables
+     * @param array<string, string> $declaredPhysicalTables
+     */
+    protected function validateExternalAndPartitionReferences(
+        ConnectionInterface $connection,
+        string $currentSchema,
+        string $prefix,
+        array $ownedTables,
+        array $inPrefixTables,
+        array $outOfPrefixTables,
+        array $declaredPhysicalTables,
+    ): void {
+        $ownedPhysicalTables = [];
+
+        foreach ($ownedTables as $table) {
+            $ownedPhysicalTables[$prefix . $table] = $table;
+        }
+
+        $driver = $connection->getDriverName();
+        $rows = match ($driver) {
+            'pgsql' => $connection->selectFromWriteConnection(
+                <<<'SQL'
+                with recursive managed_relations (oid, root_table, is_leaf) as (
+                    select c.oid, c.relname, false
+                    from pg_catalog.pg_class c
+                    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+                    where n.nspname = ? and c.relkind in ('r', 'p') and not c.relispartition
+                    union all
+                    select child.oid, mr.root_table, true
+                    from pg_catalog.pg_inherits i
+                    join managed_relations mr on mr.oid = i.inhparent
+                    join pg_catalog.pg_class child on child.oid = i.inhrelid
+                    where child.relispartition
+                )
+                select distinct
+                    tn.nspname as source_schema,
+                    tc.relname as source_table,
+                    sr.root_table as source_root_table,
+                    tr.root_table as foreign_table,
+                    case when tr.is_leaf then 1 else 0 end as targets_partition
+                from pg_catalog.pg_constraint c
+                left join managed_relations sr on sr.oid = c.conrelid and sr.is_leaf
+                left join managed_relations tr on tr.oid = c.confrelid
+                join pg_catalog.pg_class tc on tc.oid = c.conrelid
+                join pg_catalog.pg_namespace tn on tn.oid = tc.relnamespace
+                where c.contype = 'f' and c.conislocal and (sr.oid is not null or tr.oid is not null)
+                SQL,
+                [$currentSchema],
+            ),
+            'mysql', 'mariadb' => $connection->selectFromWriteConnection(
+                <<<'SQL'
+                select distinct
+                    table_schema as `source_schema`,
+                    table_name as `source_table`,
+                    null as `source_root_table`,
+                    referenced_table_name as `foreign_table`,
+                    0 as `targets_partition`
+                from information_schema.key_column_usage
+                where referenced_table_schema = ? and referenced_table_name is not null
+                SQL,
+                [$currentSchema],
+            ),
+            'sqlite' => $outOfPrefixTables === []
+                ? []
+                : $connection->selectFromWriteConnection(
+                    'select \'main\' as source_schema, m.name as source_table, null as source_root_table, f."table" as foreign_table, 0 as targets_partition from main.sqlite_master m join pragma_foreign_key_list(m.name, \'main\') f where m.type = \'table\'',
+                ),
+            default => [],
+        };
+
+        foreach ($rows as $row) {
+            $sourceSchema = (string) $row->source_schema;
+            $sourceTable = (string) $row->source_table;
+            $sourceRoot = $row->source_root_table !== null ? (string) $row->source_root_table : null;
+            $foreignTable = $row->foreign_table !== null ? (string) $row->foreign_table : null;
+            $targetsPartition = (int) $row->targets_partition === 1;
+            $sourceLabel = $sourceSchema === $currentSchema ? $sourceTable : "{$sourceSchema}.{$sourceTable}";
+
+            if ($sourceRoot !== null && isset($ownedPhysicalTables[$sourceRoot])) {
+                $sourceLogical = $ownedPhysicalTables[$sourceRoot];
+
+                throw MisconfigurationException::because(
+                    "partition [{$sourceLabel}] of tenant-owned table [{$sourceLogical}] declares a local foreign key. Declare foreign keys on parent table [{$sourceLogical}] instead.",
+                );
+            }
+
+            if ($foreignTable === null) {
+                continue;
+            }
+
+            if ($driver === 'sqlite') {
+                if (! isset($outOfPrefixTables[$sourceTable])) {
+                    continue;
+                }
+
+                $foreignTable = $this->resolvePhysicalForeignTable($foreignTable, $prefix, 'sqlite', $declaredPhysicalTables);
+            }
+
+            if (! isset($ownedPhysicalTables[$foreignTable])) {
+                continue;
+            }
+
+            $targetLogical = $ownedPhysicalTables[$foreignTable];
+
+            if ($targetsPartition) {
+                if ($sourceSchema === $currentSchema && isset($inPrefixTables[$sourceTable])) {
+                    $logicalSource = $this->logicalTable($sourceTable, $prefix);
+
+                    throw MisconfigurationException::because(
+                        "table [{$logicalSource}] references a partition of tenant-owned table [{$targetLogical}]. Reference [{$targetLogical}] instead of its partition or remove the cross-boundary foreign key.",
+                    );
+                }
+
+                throw MisconfigurationException::because(
+                    "external table [{$sourceLabel}] references a partition of tenant-owned table [{$targetLogical}]. Remove the cross-boundary foreign key or manage [{$sourceLabel}] within the tenancy schema.",
+                );
+            }
+
+            if ($sourceSchema === $currentSchema && isset($inPrefixTables[$sourceTable])) {
+                continue;
+            }
+
+            throw MisconfigurationException::because(
+                "external table [{$sourceLabel}] references tenant-owned table [{$targetLogical}]. Remove the cross-boundary foreign key or manage [{$sourceLabel}] within the tenancy schema.",
+            );
         }
     }
 
@@ -781,9 +1228,11 @@ class TenantTableGraph
             $deferredReferences[$table] = $node->deferredReferences;
         }
 
+        $tableNames = array_column($nodes, 'table');
+
         while (true) {
             $orderedTables = $this->topologicalOrder(
-                array_keys($nodes),
+                $tableNames,
                 $dependencies,
             );
 
@@ -792,7 +1241,7 @@ class TenantTableGraph
             }
 
             $cycle = $this->dependencyCycle(
-                array_keys($nodes),
+                $tableNames,
                 $dependencies,
             );
             $candidates = [];
@@ -876,7 +1325,8 @@ class TenantTableGraph
     {
         $dependencies = [];
 
-        foreach (array_keys($nodes) as $child) {
+        foreach ($nodes as $node) {
+            $child = $node->table;
             $foreignKeys = $schemas[$child]['foreign_keys'];
             usort(
                 $foreignKeys,
@@ -938,11 +1388,10 @@ class TenantTableGraph
             }
         }
 
-        $ready = array_keys(array_filter(
-            $parentsRemaining,
-            static fn (int $count): bool => $count === 0,
+        $ready = array_values(array_filter(
+            $tables,
+            static fn (string $table): bool => $parentsRemaining[$table] === 0,
         ));
-        sort($ready);
         $ordered = [];
 
         while ($ready !== []) {
@@ -950,6 +1399,7 @@ class TenantTableGraph
             $ordered[] = $table;
 
             foreach (array_keys($dependencies[$table] ?? []) as $child) {
+                $child = (string) $child;
                 --$parentsRemaining[$child];
 
                 if ($parentsRemaining[$child] === 0) {
@@ -1024,6 +1474,7 @@ class TenantTableGraph
         sort($children);
 
         foreach ($children as $child) {
+            $child = (string) $child;
             if (($states[$child] ?? 0) === 0) {
                 $cycle = $this->findDependencyCycle(
                     $child,
@@ -1097,26 +1548,89 @@ class TenantTableGraph
     /**
      * Return normalized foreign-key metadata.
      *
+     * @param array<string, string> $declaredPhysicalTables
+     * @param array<string, true> $nonLocalForeignKeys
      * @return list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      */
     protected function foreignKeys(
         Builder $schema,
         string $table,
         string $prefix,
+        string $currentSchema,
+        string $driver,
+        bool $isOwned,
+        array $declaredPhysicalTables,
+        array $nonLocalForeignKeys,
     ): array {
-        return array_map(
-            fn (array $foreignKey): array => [
+        $foreignKeys = [];
+
+        foreach ($schema->getForeignKeys($table) as $foreignKey) {
+            if ($driver === 'pgsql' && $foreignKey['name'] !== null && isset($nonLocalForeignKeys[$foreignKey['name']])) {
+                continue;
+            }
+
+            $foreignSchema = $foreignKey['foreign_schema'];
+            $isExternalSchema = $foreignSchema !== null
+                && $foreignSchema !== ''
+                && $foreignSchema !== $currentSchema;
+            $foreignTable = $isExternalSchema
+                ? $foreignKey['foreign_table']
+                : $this->resolvePhysicalForeignTable(
+                    $foreignKey['foreign_table'],
+                    $prefix,
+                    $driver,
+                    $declaredPhysicalTables,
+                );
+            $isOutOfPrefix = $prefix !== '' && ! str_starts_with($foreignTable, $prefix);
+
+            if ($isExternalSchema || $isOutOfPrefix) {
+                if ($isOwned) {
+                    if ($isExternalSchema) {
+                        throw MisconfigurationException::because(
+                            "tenant-owned table [{$table}] has a foreign key to external-schema table [{$foreignSchema}.{$foreignTable}] outside schema [{$currentSchema}].",
+                        );
+                    }
+
+                    throw MisconfigurationException::because(
+                        "tenant-owned table [{$table}] has a foreign key to out-of-prefix table [{$foreignTable}] outside connection prefix [{$prefix}].",
+                    );
+                }
+
+                continue;
+            }
+
+            $foreignKeys[] = [
                 'columns' => $foreignKey['columns'],
                 'foreign_table' => $this->logicalTable(
-                    $foreignKey['foreign_table'],
+                    $foreignTable,
                     $prefix,
                 ),
                 'foreign_columns' => $foreignKey['foreign_columns'],
                 'on_update' => $foreignKey['on_update'],
                 'on_delete' => $foreignKey['on_delete'],
-            ],
-            $schema->getForeignKeys($table),
-        );
+            ];
+        }
+
+        return $foreignKeys;
+    }
+
+    /**
+     * Resolve a foreign-key target to its declared physical table name on SQLite.
+     *
+     * @param array<string, string> $declaredPhysicalTables
+     */
+    protected function resolvePhysicalForeignTable(
+        string $foreignTable,
+        string $prefix,
+        string $driver,
+        array $declaredPhysicalTables,
+    ): string {
+        if ($driver !== 'sqlite') {
+            return $foreignTable;
+        }
+
+        return $declaredPhysicalTables[strtolower($foreignTable)]
+            ?? $this->normalizePhysicalTablePrefix($foreignTable, $prefix, $driver);
     }
 
     /**
@@ -1379,7 +1893,7 @@ class TenantTableGraph
      *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
      *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      * }> $schemas
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, true> $globalTables
      * @return list<TenantGlobalReference>
      */
@@ -1390,10 +1904,29 @@ class TenantTableGraph
         ConnectionInterface $connection,
     ): array {
         $references = [];
+        $referenceOwners = [];
+        $entries = [];
 
-        foreach (
-            $this->config->array('tenancy.schema.global_references') as $reference
-        ) {
+        foreach ($this->config->array('tenancy.schema.global_references') as $reference) {
+            $entries[] = [
+                'owner' => 'config',
+                'reference' => $reference,
+                'optional' => false,
+            ];
+        }
+
+        foreach ($this->policies->globalReferences() as $registered) {
+            $entries[] = [
+                'owner' => $registered['owner'],
+                'reference' => $registered['reference'],
+                'optional' => $registered['optional'],
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            $owner = $entry['owner'];
+            $reference = $entry['reference'];
+            $optional = $entry['optional'];
             $compatibilityColumns = is_array($reference)
                 ? ($reference['compatibility_columns'] ?? [])
                 : null;
@@ -1404,6 +1937,7 @@ class TenantTableGraph
                 || ! $this->validColumnList(
                     $reference['foreign_columns'] ?? null,
                 )
+                || count($reference['columns']) !== count($reference['foreign_columns'])
                 || ! is_string($reference['table'] ?? null)
                 || $reference['table'] === ''
                 || ! is_string($reference['foreign_table'] ?? null)
@@ -1413,7 +1947,7 @@ class TenantTableGraph
                 )
             ) {
                 throw MisconfigurationException::because(
-                    'each schema.global_references entry must declare table, columns, foreign_table, foreign_columns, and an optional compatibility_columns list.',
+                    'each schema.global_references entry must declare table, columns, foreign_table, foreign_columns of equal length, and an optional compatibility_columns list.',
                 );
             }
 
@@ -1422,6 +1956,10 @@ class TenantTableGraph
             $columns = $reference['columns'];
             $foreignTable = $reference['foreign_table'];
             $foreignColumns = $reference['foreign_columns'];
+
+            if ($optional && ! isset($schemas[$table])) {
+                continue;
+            }
 
             if (! isset($ownedTables[$table])) {
                 throw MisconfigurationException::because(
@@ -1501,24 +2039,23 @@ class TenantTableGraph
                 ),
             );
 
-            if (array_any(
-                $references,
-                static fn (TenantGlobalReference $registered): bool => $registered->table
-                    === $declaration->table
+            foreach ($references as $index => $registered) {
+                if (
+                    $registered->table === $declaration->table
                     && $registered->columns === $declaration->columns
-                    && $registered->foreignTable
-                        === $declaration->foreignTable
-                    && $registered->foreignColumns
-                        === $declaration->foreignColumns,
-            )) {
-                throw MisconfigurationException::because(
-                    "global reference from [{$declaration->table}] columns ["
-                    . implode(', ', $declaration->columns)
-                    . '] is declared more than once.',
-                );
+                    && $registered->foreignTable === $declaration->foreignTable
+                    && $registered->foreignColumns === $declaration->foreignColumns
+                ) {
+                    throw MisconfigurationException::because(
+                        "global reference from [{$declaration->table}] columns ["
+                        . implode(', ', $declaration->columns)
+                        . "] is declared more than once (by [{$referenceOwners[$index]}] and [{$owner}]).",
+                    );
+                }
             }
 
             $references[] = $declaration;
+            $referenceOwners[] = $owner;
         }
 
         return $references;
@@ -1532,7 +2069,7 @@ class TenantTableGraph
      *     indexes: list<array{name: string, columns: list<string>, key_columns: list<null|string>, type: mixed, unique: bool, primary: bool, partial: bool}>,
      *     foreign_keys: list<array{columns: list<string>, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string}>
      * }> $schemas
-     * @param array<string, true> $ownedTables
+     * @param array<int|string, string> $ownedTables
      * @param array<string, true> $globalTables
      * @return list<TenantGlobalMorph>
      */
@@ -1543,13 +2080,34 @@ class TenantTableGraph
         ConnectionInterface $connection,
     ): array {
         $morphs = [];
+        $morphOwners = [];
 
         /** @var array<string, array{target_table: string, target_key: string, compatibility_columns: list<string>}> $aliasTargets */
         $aliasTargets = [];
+        /** @var array<string, string> $aliasOwners */
+        $aliasOwners = [];
+        $entries = [];
 
-        foreach (
-            $this->config->array('tenancy.schema.global_morphs') as $morph
-        ) {
+        foreach ($this->config->array('tenancy.schema.global_morphs') as $morph) {
+            $entries[] = [
+                'owner' => 'config',
+                'morph' => $morph,
+                'optional' => false,
+            ];
+        }
+
+        foreach ($this->policies->globalMorphs() as $registered) {
+            $entries[] = [
+                'owner' => $registered['owner'],
+                'morph' => $registered['morph'],
+                'optional' => $registered['optional'],
+            ];
+        }
+
+        foreach ($entries as $entry) {
+            $owner = $entry['owner'];
+            $morph = $entry['morph'];
+            $optional = $entry['optional'];
             $compatibilityColumns = is_array($morph)
                 ? ($morph['compatibility_columns'] ?? [])
                 : null;
@@ -1583,6 +2141,10 @@ class TenantTableGraph
             $targetKey = $morph['target_key'];
             $typeColumn = "{$morphName}_type";
             $idColumn = "{$morphName}_id";
+
+            if ($optional && ! isset($schemas[$table])) {
+                continue;
+            }
 
             if (! isset($ownedTables[$table])) {
                 throw MisconfigurationException::because(
@@ -1662,16 +2224,16 @@ class TenantTableGraph
                 ),
             );
 
-            if (array_any(
-                $morphs,
-                static fn (TenantGlobalMorph $registered): bool => $registered->table
-                    === $declaration->table
+            foreach ($morphs as $index => $registered) {
+                if (
+                    $registered->table === $declaration->table
                     && $registered->morph === $declaration->morph
-                    && $registered->alias === $declaration->alias,
-            )) {
-                throw MisconfigurationException::because(
-                    "global morph [{$declaration->table}.{$declaration->morph}] alias [{$declaration->alias}] is declared more than once.",
-                );
+                    && $registered->alias === $declaration->alias
+                ) {
+                    throw MisconfigurationException::because(
+                        "global morph [{$declaration->table}.{$declaration->morph}] alias [{$declaration->alias}] is declared more than once (by [{$morphOwners[$index]}] and [{$owner}]).",
+                    );
+                }
             }
 
             $targetIdentity = [
@@ -1685,12 +2247,14 @@ class TenantTableGraph
                 && $aliasTargets[$declaration->alias] !== $targetIdentity
             ) {
                 throw MisconfigurationException::because(
-                    "global morph alias [{$declaration->alias}] maps to conflicting targets. Each alias must have one target table, key, and compatibility column list.",
+                    "global morph alias [{$declaration->alias}] maps to conflicting targets (declared by [{$aliasOwners[$declaration->alias]}] and [{$owner}]). Each alias must have one target table, key, and compatibility column list.",
                 );
             }
 
             $aliasTargets[$declaration->alias] = $targetIdentity;
+            $aliasOwners[$declaration->alias] = $owner;
             $morphs[] = $declaration;
+            $morphOwners[] = $owner;
         }
 
         return $morphs;
@@ -1791,6 +2355,18 @@ class TenantTableGraph
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;
+    }
+
+    /**
+     * Normalize a SQLite physical table name's matching ASCII prefix to the configured spelling.
+     */
+    protected function normalizePhysicalTablePrefix(string $table, string $prefix, string $driver): string
+    {
+        if ($driver === 'sqlite' && $prefix !== '' && strncasecmp($table, $prefix, strlen($prefix)) === 0) {
+            return $prefix . substr($table, strlen($prefix));
+        }
+
+        return $table;
     }
 
     /**

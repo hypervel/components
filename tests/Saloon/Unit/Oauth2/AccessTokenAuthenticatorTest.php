@@ -5,25 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit\Oauth2;
 
 use DateTimeImmutable;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Http\Auth\AccessTokenAuthenticator;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Date;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 // Upstream's global clock is the framework Date clock.
 class AccessTokenAuthenticatorTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testCanReturnIfItHasExpiredOrNot(): void
     {
         $accessToken = 'access';

@@ -30,7 +30,6 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\OAuthAccount;
 use Hypervel\Saloon\OAuthAccounts;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\HasOAuthAccounts;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Support\Facades\Date;
@@ -38,11 +37,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\OAuth2Connector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Mocking\UnseekableBodyMockResponse;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -66,14 +65,6 @@ class OAuthAccountTest extends TestCase
     protected ?string $migration = null;
 
     protected bool $credentialCacheEnabled = true;
-
-    /**
-     * Register Saloon for the account tests.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Configure isolated databases and a shared credential cache.

@@ -7,31 +7,54 @@ namespace Hypervel\Horizon;
 class LuaScripts
 {
     /**
-     * Update the metrics for a job.
+     * Store a job and update its indexes in one Cluster round trip.
      *
-     * KEYS[1] - The name of the key being updated
-     * KEYS[2] - The name of the key of the metrics group
+     * KEYS contains the job hash, then the sets to add to, then the sets to remove from.
+     * ARGV contains the packed job ID, negative score, number of additions, expiration and field/value pairs.
+     */
+    public static function storeJob(): string
+    {
+        return <<<'LUA'
+            local last = tonumber(ARGV[3]) + 1
+            for i = 2, last do
+                redis.call('zadd', KEYS[i], ARGV[2], ARGV[1])
+            end
+            for i = last + 1, #KEYS do
+                redis.call('zrem', KEYS[i], ARGV[1])
+            end
+            redis.call('hmset', KEYS[1], unpack(ARGV, 5))
+            redis.call('expireat', KEYS[1], ARGV[4])
+            return 1
+            LUA;
+    }
+
+    /**
+     * Update each pair of metric hash and measured set keys for a completed job.
+     *
      * ARGV[1] - The runtime in milliseconds of the current job
      */
     public static function updateMetrics(): string
     {
         return <<<'LUA'
-            redis.call('hSetNx', KEYS[1], 'throughput', 0)
+            local sample = tonumber(ARGV[1])
 
-            redis.call('sadd', KEYS[2], KEYS[1])
+            for i = 1, #KEYS, 2 do
+                local key = KEYS[i]
+                redis.call('sadd', KEYS[i + 1], key)
 
-            local hash = redis.call('hmget', KEYS[1], 'throughput', 'runtime')
+                local hash = redis.call('hmget', key, 'throughput', 'runtime')
+                local count = tonumber(hash[1] or 0)
+                local runtime = sample
 
-            local throughput = hash[1] + 1
-            local runtime = 0
+                -- A snapshot clears the count but keeps the previous runtime for scaling.
+                if count > 0 and hash[2] then
+                    runtime = ((count * tonumber(hash[2])) + sample) / (count + 1)
+                end
 
-            if hash[2] then
-                runtime = ((hash[1] * tonumber(hash[2])) + tonumber(ARGV[1])) / throughput
-            else
-                runtime = tonumber(ARGV[1])
+                redis.call('hmset', key, 'throughput', count + 1, 'runtime', runtime)
             end
 
-            redis.call('hmset', KEYS[1], 'throughput', throughput, 'runtime', runtime)
+            return 1
             LUA;
     }
 

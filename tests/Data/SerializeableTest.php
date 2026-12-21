@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCreateData;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Support\Lazy\DefaultLazy;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Http\Request;
 use Hypervel\Tests\Data\Fixtures\LazyData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks;
@@ -25,14 +23,6 @@ class SerializeableTest extends TestCase
 {
     // Spatie's snapshots are inline expected strings, so a change to what an object serializes still fails.
 
-    /**
-     * Get package providers for the serialization test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanSerializeAndUnserializeADataObject(): void
     {
         $object = SimpleData::from('Hello world');
@@ -40,7 +30,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;s:6:"string";s:11:"Hello world";}',
+            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:11:"Hello world";}',
             $this->readable($serialized),
         );
 
@@ -59,7 +49,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:1:{s:3:"int";i:69;}s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;s:6:"string";s:11:"Hello world";}',
+            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:1:{s:3:"int";i:69;}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:11:"Hello world";}',
             $this->readable($serialized),
         );
 
@@ -77,7 +67,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;s:6:"backed";s:7:"default";s:22:"~*~constructorProperty";s:7:"default";}',
+            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":6:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"backed";s:7:"default";s:22:"~*~constructorProperty";s:7:"default";}',
             $this->readable($serialized),
         );
 
@@ -95,7 +85,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;s:6:"backed";s:11:"Hello world";s:22:"~*~constructorProperty";s:7:"default";}',
+            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":6:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"backed";s:11:"Hello world";s:22:"~*~constructorProperty";s:7:"default";}',
             $this->readable($serialized),
         );
 
@@ -112,7 +102,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($collection);
 
         $this->assertSame(
-            'O:28:"Hypervel\Data\DataCollection":4:{s:8:"~*~items";O:27:"Hypervel\Support\Collection":2:{s:8:"~*~items";a:2:{i:0;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;s:6:"string";s:1:"A";}i:1;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;s:6:"string";s:1:"B";}}s:28:"~*~escapeWhenCastingToString";b:0;}s:9:"dataClass";s:39:"Hypervel\Tests\Data\Fixtures\SimpleData";s:21:"~*~partialDefinitions";N;s:7:"~*~wrap";N;}',
+            'O:28:"Hypervel\Data\DataCollection":5:{s:8:"~*~items";O:27:"Hypervel\Support\Collection":2:{s:8:"~*~items";a:2:{i:0;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:1:"A";}i:1;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:1:"B";}}s:28:"~*~escapeWhenCastingToString";b:0;}s:9:"dataClass";s:39:"Hypervel\Tests\Data\Fixtures\SimpleData";s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;}',
             $this->readable($serialized),
         );
 
@@ -124,12 +114,13 @@ class SerializeableTest extends TestCase
 
     public function testWillKeepContextAttachedToDataWhenSerialized(): void
     {
-        $object = LazyData::from('Hello world')->include('name');
+        $object = LazyData::from('Hello world')->include('name')->withResponseStatus(202);
 
         $unserialized = unserialize(serialize($object));
 
         $this->assertInstanceOf(LazyData::class, $unserialized);
         $this->assertSame(['name' => 'Hello world'], $unserialized->toArray());
+        $this->assertSame(202, $unserialized->toResponse(Request::create('/'))->getStatusCode());
     }
 
     public function testIsPossibleToAddPartialsWithClosuresAndSerializeThem(): void

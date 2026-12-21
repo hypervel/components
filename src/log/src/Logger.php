@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Log;
 
 use Closure;
-use Hypervel\Context\CoroutineContext;
+use DateTimeImmutable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
@@ -14,9 +14,12 @@ use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Traits\Conditionable;
 use Monolog\Logger as Monolog;
+use Monolog\LogRecord;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use stdClass;
 use Stringable;
+use WeakMap;
 
 use function array_diff_key;
 use function array_flip;
@@ -30,34 +33,26 @@ class Logger implements LoggerInterface
     use Conditionable;
 
     /**
-     * The CoroutineContext key prefix for per-channel logger context.
+     * Named variants share a key until the last wrapper for this channel is released.
      */
-    protected const string CONTEXT_KEY_PREFIX = '__log.logger_state.';
+    private readonly object $family;
 
     /**
-     * The next worker-unique logger family identifier.
+     * The partial records handlers are asked about, by PSR-3 level name.
      *
-     * This is an identity generator, not resettable state. Resetting it can
-     * alias a new logger to context retained under a destroyed logger's key.
+     * @var array<string, LogRecord>
      */
-    protected static int $nextFamilyId = 0;
-
-    /**
-     * The coroutine-local key for this logger channel's context.
-     *
-     * Named variants share their source channel's slot so context added through
-     * either wrapper remains channel-local without leaking to other channels.
-     */
-    protected readonly string $stateKey;
+    private array $levelRecords = [];
 
     /**
      * Create a new log writer instance.
      */
     public function __construct(
         protected LoggerInterface $logger,
-        protected ?Dispatcher $dispatcher = null
+        protected ?Dispatcher $dispatcher = null,
+        private readonly bool $shareContext = false,
     ) {
-        $this->stateKey = self::CONTEXT_KEY_PREFIX . ++self::$nextFamilyId;
+        $this->family = new stdClass;
 
         if ($this->logger instanceof Monolog) {
             // Monolog's fallback detector is instance-global outside Fibers.
@@ -176,7 +171,10 @@ class Logger implements LoggerInterface
      */
     protected function writeLog(string $level, Arrayable|Jsonable|Stringable|array|string $message, array $context): void
     {
-        if (method_exists($this->logger, 'isHandling') && ! $this->logger->isHandling($level)) {
+        if ($this->logger::class === Monolog::class
+            ? ! $this->hasHandlerFor($this->logger, $level)
+            : method_exists($this->logger, 'isHandling') && ! $this->logger->isHandling($level)
+        ) {
             return;
         }
 
@@ -197,15 +195,46 @@ class Logger implements LoggerInterface
                 return;
             }
 
-            $this->logger->{$level}(
-                $message = $this->formatMessage($message),
-                $context = array_replace($state->context, $context)
-            );
+            $message = $this->formatMessage($message);
+            if ($state->context !== []) {
+                $context = $context === [] ? $state->context : array_replace($state->context, $context);
+            }
+
+            $this->logger->{$level}($message, $context);
 
             $this->fireLogEvent($level, $message, $context);
         } finally {
             --$state->depth;
         }
+    }
+
+    /**
+     * Determine whether a handler of the stock Monolog logger accepts the given level.
+     *
+     * Monolog's own check builds a date and a record on every call. Handlers only read the level.
+     */
+    private function hasHandlerFor(Monolog $logger, string $level): bool
+    {
+        $record = $this->levelRecords[$level] ?? null;
+
+        if ($record === null) {
+            // Other spellings Monolog accepts share the record of the level they name.
+            $monologLevel = Monolog::toMonologLevel($level);
+            $record = $this->levelRecords[$monologLevel->toPsrLogLevel()] ??= new LogRecord(
+                new DateTimeImmutable,
+                $logger->getName(),
+                $monologLevel,
+                '',
+            );
+        }
+
+        foreach ($logger->getHandlers() as $handler) {
+            if ($handler->isHandling($record)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -221,6 +250,7 @@ class Logger implements LoggerInterface
 
         $logger = clone $this;
         $logger->logger = $this->logger->withName($name);
+        $logger->levelRecords = [];
 
         return $logger;
     }
@@ -233,6 +263,10 @@ class Logger implements LoggerInterface
      */
     public function withContext(array $context = []): self
     {
+        if ($context === []) {
+            return $this;
+        }
+
         $state = $this->state();
         $state->context = array_replace($state->context, $context);
 
@@ -247,7 +281,10 @@ class Logger implements LoggerInterface
      */
     public function withoutContext(?array $keys = null): self
     {
-        $state = $this->state();
+        $state = $this->existingState();
+        if ($state === null) {
+            return $this;
+        }
 
         if (is_array($keys)) {
             $state->context = array_diff_key($state->context, array_flip($keys));
@@ -265,9 +302,20 @@ class Logger implements LoggerInterface
      */
     public function getContext(): array
     {
-        $state = CoroutineContext::get($this->stateKey);
+        return $this->existingState()->context ?? [];
+    }
 
-        return $state instanceof LoggerState ? $state->context : [];
+    /**
+     * Seed a cached channel with this request's shared context even if another request created it.
+     */
+    private function existingState(): ?LoggerState
+    {
+        $log = LogState::existing();
+        if ($state = $log->channels[$this->family] ?? null) {
+            return $state;
+        }
+
+        return $this->shareContext && ! empty($log->shared) ? $this->state() : null;
     }
 
     /**
@@ -275,10 +323,10 @@ class Logger implements LoggerInterface
      */
     protected function state(): LoggerState
     {
-        return CoroutineContext::getOrSet(
-            $this->stateKey,
-            static fn () => new LoggerState
-        );
+        $state = LogState::current();
+        $state->channels ??= new WeakMap;
+
+        return $state->channels[$this->family] ??= new LoggerState($this->shareContext ? $state->shared : []);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Log;
 
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Log\Context\ResolvedContextLogProcessor;
@@ -43,9 +44,11 @@ use Throwable;
 
 use function array_keys;
 use function array_map;
+use function count;
 use function date;
 use function file_put_contents;
 use function get_class;
+use function Hypervel\Coroutine\parallel;
 use function rtrim;
 use function strlen;
 
@@ -207,7 +210,7 @@ class LogManagerTest extends TestCase
         $this->assertEquals(Level::Notice, $handlers[0]->getLevel());
         $this->assertFalse($handlers[0]->getBubble());
 
-        $url = new ReflectionProperty(get_class($handlers[0]), 'url');
+        $url = new ReflectionProperty($handlers[0]::class, 'url');
         $this->assertSame('php://stderr', $url->getValue($handlers[0]));
 
         config(['logging.channels.logentries' => [
@@ -222,7 +225,7 @@ class LogManagerTest extends TestCase
         $logger = $manager->channel('logentries');
         $handlers = $logger->getLogger()->getHandlers();
 
-        $logToken = new ReflectionProperty(get_class($handlers[0]), 'logToken');
+        $logToken = new ReflectionProperty($handlers[0]::class, 'logToken');
 
         $this->assertInstanceOf(LogEntriesHandler::class, $handlers[0]);
         $this->assertSame('123456789', $logToken->getValue($handlers[0]));
@@ -262,7 +265,7 @@ class LogManagerTest extends TestCase
         $this->assertInstanceOf(NewRelicHandler::class, $handler);
         $this->assertInstanceOf(HtmlFormatter::class, $formatter);
 
-        $dateFormat = new ReflectionProperty(get_class($formatter), 'dateFormat');
+        $dateFormat = new ReflectionProperty($formatter::class, 'dateFormat');
 
         $this->assertSame('Y/m/d--test', $dateFormat->getValue($formatter));
     }
@@ -319,7 +322,7 @@ class LogManagerTest extends TestCase
         $this->assertInstanceOf(MemoryUsageProcessor::class, $processors[1]);
         $this->assertInstanceOf(PsrLogMessageProcessor::class, $processors[2]);
 
-        $removeUsedContextFields = new ReflectionProperty(get_class($processors[2]), 'removeUsedContextFields');
+        $removeUsedContextFields = new ReflectionProperty($processors[2]::class, 'removeUsedContextFields');
 
         $this->assertTrue($removeUsedContextFields->getValue($processors[2]));
     }
@@ -362,7 +365,7 @@ class LogManagerTest extends TestCase
 
         $handler = $manager->channel('daily-safe')->getLogger()->getHandlers()[0];
 
-        $this->assertSame(HypervelRotatingFileHandler::class, get_class($handler));
+        $this->assertSame(HypervelRotatingFileHandler::class, $handler::class);
     }
 
     public function testItUtilizesTheNullDriverDuringTestsWhenNullDriverUsed(): void
@@ -465,7 +468,7 @@ class LogManagerTest extends TestCase
         $this->assertCount(1, $logger->getLogger()->getProcessors());
         $this->assertInstanceOf(ResolvedContextLogProcessor::class, $logger->getLogger()->getProcessors()[0]);
 
-        $dateFormat = new ReflectionProperty(get_class($formatter), 'dateFormat');
+        $dateFormat = new ReflectionProperty($formatter::class, 'dateFormat');
 
         $this->assertSame('Y/m/d--test', $dateFormat->getValue($formatter));
     }
@@ -510,7 +513,7 @@ class LogManagerTest extends TestCase
         $this->assertCount(1, $logger->getLogger()->getProcessors());
         $this->assertInstanceOf(ResolvedContextLogProcessor::class, $logger->getLogger()->getProcessors()[0]);
 
-        $dateFormat = new ReflectionProperty(get_class($formatter), 'dateFormat');
+        $dateFormat = new ReflectionProperty($formatter::class, 'dateFormat');
 
         $this->assertSame('Y/m/d--test', $dateFormat->getValue($formatter));
     }
@@ -602,7 +605,7 @@ class LogManagerTest extends TestCase
         $this->assertCount(1, $logger->getLogger()->getProcessors());
         $this->assertInstanceOf(ResolvedContextLogProcessor::class, $logger->getLogger()->getProcessors()[0]);
 
-        $dateFormat = new ReflectionProperty(get_class($formatter), 'dateFormat');
+        $dateFormat = new ReflectionProperty($formatter::class, 'dateFormat');
 
         $this->assertSame('Y/m/d--test', $dateFormat->getValue($formatter));
     }
@@ -634,9 +637,25 @@ class LogManagerTest extends TestCase
 
         $this->assertInstanceOf(StreamHandler::class, $handler);
 
-        $url = new ReflectionProperty(get_class($handler), 'url');
+        $url = new ReflectionProperty($handler::class, 'url');
 
         $this->assertSame($path, $url->getValue($handler));
+    }
+
+    public function testDiscardedLoggersAndProcessorsDoNotAccumulateCoroutineContextEntries(): void
+    {
+        $manager = new LogManager($this->app);
+        $write = static function () use ($manager): void {
+            $handler = new HypervelFingersCrossedHandler(new NullHandler);
+            $handler->pushProcessor(new HypervelUidProcessor);
+            $manager->stack([new Monolog('temporary', [$handler])])->info('buffered');
+        };
+
+        $write();
+        $entries = count(CoroutineContext::getContainer());
+        $write();
+
+        $this->assertCount($entries, CoroutineContext::getContainer());
     }
 
     public function testOnDemandChannelsAreUncachedAndUseTheirRuntimeTaps(): void
@@ -690,7 +709,7 @@ class LogManagerTest extends TestCase
         };
         $channel = $manager->build([
             'driver' => 'custom',
-            'via' => get_class($factory),
+            'via' => $factory::class,
         ]);
         $logger = $manager->stack(['test', $channel]);
 
@@ -701,7 +720,7 @@ class LogManagerTest extends TestCase
         $this->assertInstanceOf(ResolvedContextLogProcessor::class, $processors[0]);
         $this->assertInstanceOf(UidProcessor::class, $processors[1]);
 
-        $url = new ReflectionProperty(get_class($handler), 'url');
+        $url = new ReflectionProperty($handler::class, 'url');
 
         $this->assertSame($path, $url->getValue($handler));
     }
@@ -756,12 +775,12 @@ class LogManagerTest extends TestCase
 
         $expectedFingersCrossedHandler = $handlers[0];
         $this->assertInstanceOf(FingersCrossedHandler::class, $expectedFingersCrossedHandler);
-        $this->assertSame(HypervelFingersCrossedHandler::class, get_class($expectedFingersCrossedHandler));
+        $this->assertSame(HypervelFingersCrossedHandler::class, $expectedFingersCrossedHandler::class);
 
-        $activationStrategyProp = new ReflectionProperty(get_class($expectedFingersCrossedHandler), 'activationStrategy');
+        $activationStrategyProp = new ReflectionProperty($expectedFingersCrossedHandler::class, 'activationStrategy');
         $activationStrategyValue = $activationStrategyProp->getValue($expectedFingersCrossedHandler);
 
-        $actionLevelProp = new ReflectionProperty(get_class($activationStrategyValue), 'actionLevel');
+        $actionLevelProp = new ReflectionProperty($activationStrategyValue::class, 'actionLevel');
         $actionLevelValue = $actionLevelProp->getValue($activationStrategyValue);
 
         $this->assertEquals(Level::Critical, $actionLevelValue);
@@ -791,7 +810,7 @@ class LogManagerTest extends TestCase
 
         $expectedFingersCrossedHandler = $handlers[0];
 
-        $stopBufferingProp = new ReflectionProperty(get_class($expectedFingersCrossedHandler), 'stopBuffering');
+        $stopBufferingProp = new ReflectionProperty($expectedFingersCrossedHandler::class, 'stopBuffering');
         $stopBufferingValue = $stopBufferingProp->getValue($expectedFingersCrossedHandler);
 
         $this->assertTrue($stopBufferingValue);
@@ -818,7 +837,7 @@ class LogManagerTest extends TestCase
 
         $expectedFingersCrossedHandler = $handlers[0];
 
-        $stopBufferingProp = new ReflectionProperty(get_class($expectedFingersCrossedHandler), 'stopBuffering');
+        $stopBufferingProp = new ReflectionProperty($expectedFingersCrossedHandler::class, 'stopBuffering');
         $stopBufferingValue = $stopBufferingProp->getValue($expectedFingersCrossedHandler);
 
         $this->assertFalse($stopBufferingValue);
@@ -866,6 +885,23 @@ class LogManagerTest extends TestCase
         $manager->channel('null')->info('xxxx');
 
         $this->assertSame(['invocation-id' => 'expected-id'], $context);
+    }
+
+    public function testChannelCreatedByAnotherCoroutineUsesTheCurrentRequestsSharedContext(): void
+    {
+        $manager = new LogManager($this->app);
+        $manager->shareContext(['request' => 'parent', 'trace' => 42]);
+
+        [$channel] = parallel([
+            static fn () => $manager->shareContext(['request' => 'other'])->channel('single'),
+        ], copyContext: false);
+
+        $named = $channel->withName('named');
+        $this->assertSame(['request' => 'parent', 'trace' => 42], $named->getContext());
+
+        $channel->withoutContext(['trace']);
+        $manager->flushSharedContext();
+        $this->assertSame(['request' => 'parent'], $named->getContext());
     }
 
     public function testContextCanBePubliclyAccessedByOtherLoggingSystems(): void
@@ -984,7 +1020,7 @@ class LogManagerTest extends TestCase
 
         $this->assertInstanceOf(LineFormatter::class, $formatter);
 
-        $format = new ReflectionProperty(get_class($formatter), 'format');
+        $format = new ReflectionProperty($formatter::class, 'format');
 
         $this->assertSame(
             '[%datetime%] %channel%.%level_name%: %message% %context% %extra%',

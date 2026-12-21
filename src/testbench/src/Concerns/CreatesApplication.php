@@ -21,6 +21,7 @@ use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Hypervel\Foundation\Bootstrap\RegisterFacades;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Configuration\Middleware;
+use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
@@ -32,6 +33,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\RateLimiter;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\UndefinedValue;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\RequiresEnv;
@@ -49,7 +51,6 @@ use Hypervel\Testbench\Foundation\Bootstrap\SyncDatabaseEnvironmentVariables;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\Foundation\PackageManifest;
 use Hypervel\Testing\ParallelTesting;
-use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Throwable;
 
 use function array_key_exists;
@@ -229,7 +230,7 @@ trait CreatesApplication
             }
         };
 
-        if ($this instanceof PHPUnitTestCase && method_exists($this, 'beforeApplicationDestroyed')) {
+        if ($this->isRunningTestCase() && method_exists($this, 'beforeApplicationDestroyed')) {
             $this->beforeApplicationDestroyed($restoreTimezone);
         }
 
@@ -276,12 +277,21 @@ trait CreatesApplication
      */
     protected function resolveDefaultApplication(): Application
     {
-        return (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
+        $app = (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
             ->withProviders()
             ->withMiddleware(static function (Middleware $middleware): void {
             })
             ->withCommands()
             ->create();
+
+        // Modules have their listeners discovered by the application's event provider.
+        $app->booting(static function () use ($app): void {
+            if ($app->make(ModuleRegistry::class)->enabled() !== []) {
+                $app->register(EventServiceProvider::class);
+            }
+        });
+
+        return $app;
     }
 
     /**
@@ -372,7 +382,7 @@ trait CreatesApplication
     protected function resolveApplicationEnvironmentVariables(ApplicationContract $app): void
     {
         if (property_exists($this, 'loadEnvironmentVariables') && $this->loadEnvironmentVariables !== true) { /* @phpstan-ignore function.alreadyNarrowedType (not every class using this trait declares the property) */
-            if ($this instanceof PHPUnitTestCase && method_exists($this, 'beforeApplicationDestroyed')) {
+            if ($this->isRunningTestCase() && method_exists($this, 'beforeApplicationDestroyed')) {
                 $this->beforeApplicationDestroyed($this->maskInheritedApplicationEnvironment());
             }
         }
@@ -394,7 +404,7 @@ trait CreatesApplication
             },
         );
 
-        if ($this instanceof PHPUnitTestCase && method_exists($this, 'beforeApplicationDestroyed')) {
+        if ($this->isRunningTestCase() && method_exists($this, 'beforeApplicationDestroyed')) {
             $this->beforeApplicationDestroyed(static function () use ($attributeCallbacks) {
                 $attributeCallbacks->reverse()->handle();
             });

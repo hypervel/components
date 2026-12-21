@@ -887,7 +887,7 @@ By default, the intermediate table must contain both timestamp columns. To use d
 return $this->belongsToMany(Role::class)->withTimestamps(updatedAt: false);
 ```
 
-For custom pivot models, also override `getCreatedAtColumn` or `getUpdatedAtColumn` to return the renamed column or `null` for a disabled timestamp.
+The default pivot model uses these settings when reading, serializing, and saving timestamps. If you use a custom pivot model or override `newPivot` on the related model, make sure the pivot's `getCreatedAtColumn` and `getUpdatedAtColumn` methods return the configured column names or `null` for a disabled timestamp.
 
 <a name="customizing-the-pivot-attribute-name"></a>
 #### Customizing the `pivot` Attribute Name
@@ -963,6 +963,8 @@ The `wherePivot` adds a where clause constraint to the query, but does not add t
 return $this->belongsToMany(Role::class)
     ->withPivotValue('approved', 1);
 ```
+
+Only named pivot columns provide default values for new records. An expression such as `DB::raw('upper(role_user.status)')` filters existing rows, so supply the actual `status` value when attaching a role.
 
 <a name="ordering-queries-via-intermediate-table-columns"></a>
 ### Ordering Queries via Intermediate Table Columns
@@ -2164,6 +2166,30 @@ $books = Book::with('author:id,name,book_id')->get();
 
 > [!WARNING]
 > When using this feature, you should always include the `id` column and any relevant foreign key columns in the list of columns you wish to retrieve.
+
+<a name="joined-eager-loading"></a>
+#### Joined Eager Loading
+
+When you only need a few columns from a `belongsTo` relationship, you may use `withJoined` to retrieve them with the parent models in a single query. For example, you can load books and their authors in one round trip to the database. Books without a matching author are still returned.
+
+```php
+$books = Book::withJoined('author:id,name')->latest()->take(50)->get();
+```
+
+You may pass a closure as the second argument to filter the related models, or specify several relationships in an array. Eloquent builds the join before retrieving the books, so the closure may run even when no books match.
+
+```php
+$books = Book::withJoined([
+    'author:id,name',
+    'editor:id,name' => fn ($query) => $query->where('active', true),
+])->get();
+```
+
+Specify each top-level relationship's columns, including its primary key. Both models must use the same connection, and the foreign key must reference the related model's primary key. Eloquent joins on the stored values, so use `with` if an accessor or event changes either key. The `__hypervel_join_` prefix is reserved for table and column aliases.
+
+Use `with` for relationships that need their own joins, ordering, grouping, limits or custom selections, or when a constraint or global scope on the related model adds a `beforeQuery` callback or changes the fetch mode. A join repeats the related columns for each parent, so a separate query may be faster for wide rows shared by many parents.
+
+Eloquent uses ordinary eager loading when the parent query skips rows with an offset, already has joins, or requires custom row handling. For example, `paginate` can join the first page and load the relationship separately on later pages. The count query is unchanged.
 
 <a name="eager-loading-by-default"></a>
 #### Eager Loading by Default

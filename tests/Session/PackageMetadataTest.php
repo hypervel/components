@@ -47,7 +47,6 @@ class PackageMetadataTest extends TestCase
             'hypervel/routing',
             'hypervel/support',
             'symfony/console',
-            'symfony/finder',
             'symfony/http-foundation',
         ] as $dependency) {
             $this->assertArrayHasKey($dependency, $composer['require']);

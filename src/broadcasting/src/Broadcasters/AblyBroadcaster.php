@@ -91,6 +91,7 @@ class AblyBroadcaster extends Broadcaster
         Request $request,
         mixed $result,
         string $channel,
+        mixed $user = null,
     ): mixed {
         $channelName = $request->input('channel_name');
         $socketId = $request->input('socket_id');
@@ -101,7 +102,7 @@ class AblyBroadcaster extends Broadcaster
             return ['auth' => $this->getPublicToken() . ':' . $signature];
         }
 
-        $user = $this->retrieveUser(
+        $user ??= $this->retrieveUser(
             $request,
             $channel,
         );

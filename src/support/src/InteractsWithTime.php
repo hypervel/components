@@ -9,11 +9,13 @@ use DateInterval;
 use DateTimeInterface;
 use Hypervel\Support\Facades\Date;
 
+use function ceil;
 use function is_int;
 use function is_null;
 use function max;
 use function microtime;
 use function number_format;
+use function time;
 
 trait InteractsWithTime
 {
@@ -36,15 +38,11 @@ trait InteractsWithTime
     {
         $delay = $this->parseDateInterval($delay);
 
-        $now = Date::now();
-
         if (is_int($delay)) {
-            // A whole-second delay keeps the clock's fraction, so rounding the deadline up needs no date arithmetic.
-            $timestamp = $now->getTimestamp() + $delay;
-
-            return $delay > 0 && $now->format('u') !== '000000' ? $timestamp + 1 : $timestamp;
+            return $this->timestampForDelay($delay);
         }
 
+        $now = Date::now();
         $target = Date::instance($delay);
 
         return $target > $now
@@ -73,7 +71,25 @@ trait InteractsWithTime
      */
     protected function currentTime(): int
     {
-        return Date::now()->getTimestamp();
+        return $this->timestampForDelay(0);
+    }
+
+    /**
+     * Round only future deadlines up to the next whole second.
+     */
+    private function timestampForDelay(int $delay): int
+    {
+        $factory = Date::getFacadeRoot();
+
+        // Only the live clock can skip the date factory. Rounding down would shorten a positive delay.
+        if ($factory::class === DateFactory::class && DateFactory::usesDefault() && ! CarbonImmutable::hasTestNow()) {
+            return ($delay > 0 ? (int) ceil(microtime(true)) : time()) + $delay;
+        }
+
+        $now = $factory->now();
+        $timestamp = $now->getTimestamp() + $delay;
+
+        return $delay > 0 && $now->format('u') !== '000000' ? $timestamp + 1 : $timestamp;
     }
 
     /**

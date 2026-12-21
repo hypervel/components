@@ -310,7 +310,7 @@ If you are redirecting to a URL that may be influenced by user input, you may us
 return redirect()->away($url)->enforceSameOrigin('/dashboard');
 ```
 
-Targets that cannot be parsed or contain raw backslashes, spaces, or control characters also redirect to the fallback URL.
+Targets that cannot be parsed or contain raw backslashes, spaces, or control characters redirect to the fallback URL, and accepted targets are rebuilt without user information using the current request's host.
 
 By default, `enforceSameOrigin` checks the host, scheme, and port. You may disable the scheme or port checks individually:
 
@@ -388,16 +388,18 @@ The `json` method will automatically set the `Content-Type` header to `applicati
 
 ```php
 return response()->json([
-    'name' => 'Abigail',
+    'name' => 'Jane',
     'state' => 'CA',
 ]);
 ```
+
+JSON responses implement `Hypervel\Contracts\Support\Responsable`, so you may return them from routes or controller methods that declare this return type.
 
 If you would like to create a JSONP response, you may use the `json` method in combination with the `withCallback` method:
 
 ```php
 return response()
-    ->json(['name' => 'Abigail', 'state' => 'CA'])
+    ->json(['name' => 'Jane', 'state' => 'CA'])
     ->withCallback($request->input('callback'));
 ```
 
@@ -407,7 +409,7 @@ You may also create a JSONP response directly using the `jsonp` method:
 $callback = (string) $request->input('callback');
 
 return response()->jsonp($callback, [
-    'name' => 'Abigail',
+    'name' => 'Jane',
     'state' => 'CA',
 ]);
 ```
@@ -884,7 +886,7 @@ function App() {
 
     const loadUsers = () => {
         send({
-            query: "taylor",
+            query: "john",
         });
     };
 
@@ -917,7 +919,7 @@ const { data, send } = useJsonStream<{ users: User[] }>("users");
 
 const loadUsers = () => {
     send({
-        query: "taylor",
+        query: "john",
     });
 };
 </script>
@@ -942,7 +944,7 @@ const stream = useJsonStream("users");
 
 const loadUsers = () => {
     stream.send({
-        query: "taylor",
+        query: "john",
     });
 };
 </script>

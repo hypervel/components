@@ -21,7 +21,8 @@ class SchemaBuilderSchemaNameTest extends DatabaseTestCase
         parent::setUp();
 
         if ($this->usesSqliteInMemoryDatabaseConnection()) {
-            $this->markTestSkipped('Test cannot be run using :memory: database connection, SQLite test file is here: \Hypervel\Tests\Integration\Database\Sqlite\SchemaBuilderSchemaNameTest');
+            // Our shared suite already runs on file-backed SQLite, so Laravel's SQLite subclass would run these tests twice.
+            $this->markTestSkipped('SQLite schema names require a file-backed database.');
         }
     }
 

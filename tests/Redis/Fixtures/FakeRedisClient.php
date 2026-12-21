@@ -402,6 +402,7 @@ class FakeRedisClient extends Redis
     {
         return match ($option) {
             Redis::OPT_COMPRESSION => Redis::COMPRESSION_NONE,
+            Redis::OPT_SERIALIZER => Redis::SERIALIZER_NONE,
             Redis::OPT_PREFIX => $this->optPrefix,
             default => null,
         };

@@ -111,12 +111,10 @@ class MetadataCodec
         $size = 0;
 
         foreach ($headers as $key => $wireValues) {
-            if (! is_string($key)) {
-                throw new InvalidArgumentException('A wire header name must be a string.');
-            }
+            $nameLength = strlen((string) $key);
 
             foreach (self::normalizeWireValues($wireValues, protocolException: false) as $wireValue) {
-                $size += strlen($key) + strlen($wireValue) + 32;
+                $size += $nameLength + strlen($wireValue) + 32;
             }
         }
 

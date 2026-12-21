@@ -50,7 +50,11 @@ class Flush
                         $connection->zrem($tagKey, ...$members);
                         $connection->del(...$keys);
                     } else {
-                        $connection->evalWithShaCache($this->flushChunkScript(), [$tagKey, ...$keys], $members);
+                        $connection->evalWithShaCache(
+                            $this->flushChunkScript(),
+                            [$tagKey, ...$keys],
+                            $this->context->packTagMembers($connection, $members),
+                        );
                     }
                 });
             }

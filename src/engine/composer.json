@@ -24,9 +24,9 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-sockets": "*",
-        "ext-swoole": "^6.3.0-stable",
+        "ext-swoole": "^6.3.2-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/support": "^0.4",

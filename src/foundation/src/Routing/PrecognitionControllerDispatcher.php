@@ -6,9 +6,9 @@ namespace Hypervel\Foundation\Routing;
 
 use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Route;
+use Hypervel\Routing\RouteSignatureParameters;
+use ReflectionClass;
 use RuntimeException;
-
-use function method_exists;
 
 class PrecognitionControllerDispatcher extends ControllerDispatcher
 {
@@ -33,7 +33,7 @@ class PrecognitionControllerDispatcher extends ControllerDispatcher
      */
     protected function ensureMethodExists(object $controller, string $method): static
     {
-        if (method_exists($controller, $method)) {
+        if (RouteSignatureParameters::resolveActionMethod(new ReflectionClass($controller), $method) !== null) {
             return $this;
         }
 

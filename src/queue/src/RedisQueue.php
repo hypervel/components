@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue;
 
+use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Contracts\Queue\ClearableQueue;
@@ -27,6 +28,7 @@ use UnitEnum;
 
 use function array_keys;
 use function array_merge;
+use function array_splice;
 use function array_values;
 use function count;
 use function intdiv;
@@ -647,12 +649,9 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     public function pop(UnitEnum|string|null $queue = null, int $index = 0): ?JobContract
     {
         $queue = $this->normalizeQueue($queue);
+        $prefixed = $this->getQueueRedisKey($queue);
 
-        $this->migrate($prefixed = $this->getQueueRedisKey($queue));
-
-        $block = ! $this->secondaryQueueHadJob && $index === 0;
-
-        [$job, $reserved, $attempts] = $this->retrieveNextJob($prefixed, $block);
+        [$job, $reserved, $attempts] = $this->reserveNextJob($prefixed, ! $this->secondaryQueueHadJob && $index === 0);
 
         if ($index === 0) {
             $this->secondaryQueueHadJob = false;
@@ -678,6 +677,51 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     }
 
     /**
+     * Migrate due jobs and reserve the next job.
+     *
+     * @return array{false|string, false|string, false|int}
+     */
+    protected function reserveNextJob(string $queue, bool $block): array
+    {
+        if (static::class === self::class) {
+            return $this->migrateAndPop($queue, $block);
+        }
+
+        // A subclass may override the migration and retrieval hooks.
+        $this->migrate($queue);
+
+        return $this->retrieveNextJob($queue, $block);
+    }
+
+    /**
+     * Migrate due jobs and reserve the next job in a single Redis script.
+     *
+     * @param null|Closure(list<string>, list<string>): void $afterMigration receives the delayed and expired jobs the script moved, before any blocking wait
+     * @return array{false|string, false|string, false|int}
+     */
+    protected function migrateAndPop(string $queue, bool $block, ?Closure $afterMigration = null): array
+    {
+        $now = $this->currentTime();
+        $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
+            LuaScripts::migrateAndPop(),
+            [$queue, $queue . ':reserved', $queue . ':notify', $queue . ':delayed'],
+            [
+                $this->availableAt($this->retryAfter),
+                $now,
+                $this->migrationBatchSize,
+                (int) ($this->retryAfter !== null),
+                (int) ($afterMigration !== null),
+            ],
+        );
+
+        if ($afterMigration !== null && ! empty($nextJob)) {
+            $afterMigration(...array_splice($nextJob, 3));
+        }
+
+        return $this->resolvePopResult($queue, $nextJob, $block);
+    }
+
+    /**
      * Migrate any delayed or expired jobs onto the primary queue.
      */
     protected function migrate(string $queue): void
@@ -696,14 +740,10 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function migrateExpiredJobs(string $from, string $to): array
     {
-        return $this->getConnection()->ensureNotQueueing()->eval(
+        return $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::migrateExpiredJobs(),
-            3,
-            $from,
-            $to,
-            $to . ':notify',
-            $this->currentTime(),
-            $this->migrationBatchSize,
+            [$from, $to, $to . ':notify'],
+            [$this->currentTime(), $this->migrationBatchSize],
         );
     }
 
@@ -714,28 +754,34 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     protected function retrieveNextJob(string $queue, bool $block = true): array
     {
-        $nextJob = $this->getConnection()->ensureNotQueueing()->eval(
+        $nextJob = $this->getConnection()->ensureNotQueueing()->evalWithShaCache(
             LuaScripts::pop(),
-            3,
-            $queue,
-            $queue . ':reserved',
-            $queue . ':notify',
-            $this->availableAt($this->retryAfter),
+            [$queue, $queue . ':reserved', $queue . ':notify'],
+            [$this->availableAt($this->retryAfter)],
         );
 
+        return $this->resolvePopResult($queue, $nextJob, $block);
+    }
+
+    /**
+     * Wait for a notification after an empty poll and retry without migrating again.
+     *
+     * @param array{false|string, false|string, false|int}|array{}|false $nextJob
+     * @return array{false|string, false|string, false|int}
+     */
+    private function resolvePopResult(string $queue, array|false $nextJob, bool $block): array
+    {
         if (empty($nextJob)) {
             return [false, false, false];
         }
 
-        [$job, $reserved, $attempts] = $nextJob;
-
-        if ($job === false && ! is_null($this->blockFor) && $block
+        if ($nextJob[0] === false && ! is_null($this->blockFor) && $block
             && $this->getConnection()->blpop([$queue . ':notify'], $this->blockFor)
         ) {
             return $this->retrieveNextJob($queue, false);
         }
 
-        return [$job, $reserved, $attempts];
+        return $nextJob;
     }
 
     /**
@@ -753,13 +799,10 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     {
         $queue = $this->getQueueRedisKey($queue);
 
-        $this->getConnection()->eval(
+        $this->getConnection()->evalWithShaCache(
             LuaScripts::release(),
-            2,
-            $queue . ':delayed',
-            $queue . ':reserved',
-            $job->getReservedJob(),
-            $this->availableAt($delay),
+            [$queue . ':delayed', $queue . ':reserved'],
+            [$job->getReservedJob(), $this->availableAt($delay)],
         );
     }
 

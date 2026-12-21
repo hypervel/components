@@ -7,7 +7,7 @@ namespace Hypervel\Tests\FacadeDocumenter;
 use function file_put_contents;
 use function preg_replace;
 
-class LintExitCodeTest extends FacadeDocumenterTestCase
+class LintExitCodeTest extends TestCase
 {
     public function testLintOnUpToDateDocblockExitsZero(): void
     {

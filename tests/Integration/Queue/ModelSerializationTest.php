@@ -32,9 +32,13 @@ use function sprintf;
 use function strlen;
 use function unserialize;
 
+// Serialized payloads include the connection name. Keep it fixed while the class reuses its tables.
+#[WithConfig('database.default', 'testing')]
 class ModelSerializationTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected array $connectionsToTransact = [null, 'custom'];
 
     /**
      * Define the additional database connection.
@@ -49,14 +53,20 @@ class ModelSerializationTest extends TestCase
     }
 
     /**
-     * Set up the model serialization tables.
+     * Allow the serialized models to reload their relations.
      */
     protected function setUp(): void
     {
         parent::setUp();
 
         Model::preventLazyLoading(false);
+    }
 
+    /**
+     * Create the serialization tables once, before the transaction on each connection.
+     */
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
+    {
         Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email');
@@ -424,6 +434,21 @@ class ModelSerializationTest extends TestCase
         $this->assertInstanceOf(ModelSerializationTestCustomUserCollection::class, $unserialized->users);
     }
 
+    public function testItRestoresAnExplicitCollectionWithItsOriginalKeysAndDuplicates(): void
+    {
+        $user = ModelSerializationTestUser::create(['email' => 'taylor@laravel.com']);
+        $deleted = ModelSerializationTestUser::create(['email' => 'mohamed@laravel.com']);
+        $collection = new ModelSerializationTestCustomUserCollection([2 => $user, 4 => $deleted, 6 => $user]);
+        $serialized = serialize(new ModelSerializationTypedCustomCollectionTestClass($collection));
+
+        $deleted->delete();
+
+        $restored = unserialize($serialized)->collection;
+
+        $this->assertInstanceOf(ModelSerializationTestCustomUserCollection::class, $restored);
+        $this->assertSame([2 => $user->getKey(), 6 => $user->getKey()], $restored->modelKeys());
+    }
+
     public function testItSerializesTypedProperties(): void
     {
         $defaultConnection = config('database.default');
@@ -455,7 +480,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('taylor@laravel.com', $unSerialized->users[1]->email);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testModelSerializationStructure(): void
     {
         $user = ModelSerializationTestUser::create([
@@ -467,7 +491,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame($this->expectedParentAccessibleSerialization(), $serialized);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testParentPrivatePropertiesAreSerializedAndRestored(): void
     {
         $user = ModelSerializationTestUser::create([
@@ -487,7 +510,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('child', $unserialized->childMarker());
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRespectsWithoutRelationsAttribute(): void
     {
         $user = User::create([
@@ -499,7 +521,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame($this->expectedWithoutRelationsSerialization(), $serialized);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRespectsWithoutRelationsAttributeAppliedToClass(): void
     {
         $user = User::create([
@@ -517,7 +538,6 @@ class ModelSerializationTest extends TestCase
         $this->assertSame('hello', $unserialized->value->value);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRespectsWithoutRelationsAttributeAppliedToParentClass(): void
     {
         $user = User::create([
@@ -536,7 +556,7 @@ class ModelSerializationTest extends TestCase
     public function testSerializationTypesEmptyCustomEloquentCollection(): void
     {
         $class = new ModelSerializationTypedCustomCollectionTestClass(
-            new ModelSerializationTestCustomUserCollection
+            new ModelSerializationTestCustomUserCollection([])
         );
 
         $serialized = serialize($class);
@@ -547,7 +567,6 @@ class ModelSerializationTest extends TestCase
         $this->assertCount(0, $restored->collection);
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItUsesMorphMapForSerialization(): void
     {
         Relation::morphMap([
@@ -572,7 +591,6 @@ class ModelSerializationTest extends TestCase
         $this->assertTrue($unserialized->user->is($user));
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItUsesMorphMapForSerializationOfCollection(): void
     {
         Relation::morphMap([
@@ -607,7 +625,6 @@ class ModelSerializationTest extends TestCase
         $this->assertTrue($unserialized->users->sole()->is($user));
     }
 
-    #[WithConfig('database.default', 'testing')]
     public function testItRestoresMorphMappedCollectionsInOrder(): void
     {
         Relation::morphMap([
@@ -815,20 +832,24 @@ class ModelSerializationTestQueueableUser extends ModelSerializationTestUser
 
 class ModelSerializationTestCustomUserCollection extends Collection
 {
+    /**
+     * Create the collection from an array of models.
+     */
+    public function __construct(array $items)
+    {
+        parent::__construct($items);
+    }
 }
 
 class ModelSerializationTypedCustomCollectionTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestCustomUserCollection $collection;
-
     /**
      * Create a fixture containing a custom collection.
      */
-    public function __construct(ModelSerializationTestCustomUserCollection $collection)
+    public function __construct(public ModelSerializationTestCustomUserCollection $collection)
     {
-        $this->collection = $collection;
     }
 }
 
@@ -996,14 +1017,11 @@ class ModelSerializationTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestUser|User $user;
-
     /**
      * Create a fixture containing a user.
      */
-    public function __construct(ModelSerializationTestUser|User $user)
+    public function __construct(public ModelSerializationTestUser|User $user)
     {
-        $this->user = $user;
     }
 }
 
@@ -1011,22 +1029,16 @@ class TypedPropertyTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestUser $user;
-
     public ModelSerializationTestUser $uninitializedUser;
-
-    protected int $id;
-
-    private array $names;
 
     /**
      * Create a fixture with typed properties of different visibilities.
      */
-    public function __construct(ModelSerializationTestUser $user, int $id, array $names)
-    {
-        $this->user = $user;
-        $this->id = $id;
-        $this->names = $names;
+    public function __construct(
+        public ModelSerializationTestUser $user,
+        protected int $id,
+        private array $names,
+    ) {
     }
 
     /**
@@ -1050,14 +1062,11 @@ class TypedPropertyCollectionTestClass
 {
     use SerializesModels;
 
-    public Collection $users;
-
     /**
      * Create a fixture containing a typed model collection.
      */
-    public function __construct(Collection $users)
+    public function __construct(public Collection $users)
     {
-        $this->users = $users;
     }
 }
 
@@ -1065,20 +1074,14 @@ class ModelSerializationAccessibleTestClass
 {
     use SerializesModels;
 
-    public ModelSerializationTestUser $user;
-
-    protected ModelSerializationTestUser $user2;
-
-    private ModelSerializationTestUser $user3;
-
     /**
      * Create a fixture with public, protected and private model properties.
      */
-    public function __construct(ModelSerializationTestUser $user, ModelSerializationTestUser $user2, ModelSerializationTestUser $user3)
-    {
-        $this->user = $user;
-        $this->user2 = $user2;
-        $this->user3 = $user3;
+    public function __construct(
+        public ModelSerializationTestUser $user,
+        protected ModelSerializationTestUser $user2,
+        private ModelSerializationTestUser $user3,
+    ) {
     }
 }
 
@@ -1172,14 +1175,11 @@ class ModelRelationSerializationTestClass
 {
     use SerializesModels;
 
-    public Order|ModelSerializationTestCustomOrder $order;
-
     /**
      * Create a fixture containing an order.
      */
-    public function __construct(Order|ModelSerializationTestCustomOrder $order)
+    public function __construct(public Order|ModelSerializationTestCustomOrder $order)
     {
-        $this->order = $order;
     }
 }
 
@@ -1187,14 +1187,11 @@ class CollectionSerializationTestClass
 {
     use SerializesModels;
 
-    public Collection $users;
-
     /**
      * Create a fixture containing users.
      */
-    public function __construct(Collection $users)
+    public function __construct(public Collection $users)
     {
-        $this->users = $users;
     }
 }
 
@@ -1202,14 +1199,11 @@ class CollectionRelationSerializationTestClass
 {
     use SerializesModels;
 
-    public Collection $orders;
-
     /**
      * Create a fixture containing orders.
      */
-    public function __construct(Collection $orders)
+    public function __construct(public Collection $orders)
     {
-        $this->orders = $orders;
     }
 }
 

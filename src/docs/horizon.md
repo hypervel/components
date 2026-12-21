@@ -723,6 +723,8 @@ $video = Video::find(1);
 RenderVideo::dispatch($video);
 ```
 
+Horizon skips static properties and properties with a PHP `get` hook when looking for models. To tag a job using one of these properties, define the tag in the job's `tags` method.
+
 <a name="manually-tagging-jobs"></a>
 #### Manually Tagging Jobs
 
@@ -762,6 +764,8 @@ class SendRenderNotifications implements ShouldQueue
     }
 }
 ```
+
+When `hypervel/tenancy` is enabled, Horizon appends a `tenant:{uuid}` tag to tenant-scoped job payloads and preserves stored tags across retries and outbox relays; see [Tenancy Horizon](/docs/{{version}}/tenancy#horizon).
 
 <a name="notifications"></a>
 ## Notifications

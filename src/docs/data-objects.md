@@ -30,6 +30,7 @@
 - [Validation](#validation)
     - [Inferred Rules](#inferred-rules)
     - [Validation Attributes](#validation-attributes)
+    - [Validation Scenarios](#validation-scenarios)
     - [Manual Rules and Hooks](#manual-rules-and-hooks)
     - [Authorizing Requests](#authorizing-requests)
     - [Customizing the Validator](#customizing-the-validator)
@@ -60,7 +61,7 @@
 
 Hypervel Data provides an expressive way to turn arrays, requests, Eloquent models, and other input into typed PHP objects. These objects may validate incoming data, transform values for output, be collected, returned from routes and controllers, and stored with Eloquent.
 
-If you have used Spatie Laravel Data, the package's classes and methods should feel familiar. Hypervel Data provides this familiar API while remaining suitable for Hypervel's long-running workers.
+Hypervel Data is ported from [Spatie Laravel Data](https://github.com/spatie/laravel-data) and adapted for Hypervel's coroutine runtime, so its classes and methods will feel familiar if you have used it before.
 
 <a name="getting-started"></a>
 ## Getting Started
@@ -88,9 +89,9 @@ You may create the object directly, or use `from` to convert input values to the
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'age' => '39',
-    'email' => 'taylor@example.com',
+    'email' => 'john@example.com',
 ]);
 
 $user->age; // 39
@@ -141,7 +142,7 @@ For trusted internal values that only need typed construction and array or JSON 
 Data objects are ordinary PHP objects, so you may construct one directly when you already have values of the correct types:
 
 ```php
-$user = new UserData('Taylor Otwell', 39, 'taylor@example.com');
+$user = new UserData('John Doe', 39, 'john@example.com');
 ```
 
 <a name="creating-instances"></a>
@@ -151,9 +152,9 @@ Create an object with `from`:
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'age' => '39',
-    'email' => 'taylor@example.com',
+    'email' => 'john@example.com',
 ]);
 ```
 
@@ -326,7 +327,7 @@ class PublishedData extends Data
 }
 ```
 
-Supplied input, including `null`, replaces that value. Validation infers rules from the declaration alone, so when requests may omit such a property, give it a nullable or `Optional` type or add `#[Sometimes]`.
+For mutable properties, supplied input, including `null`, replaces that value; a `readonly` property already initialized by the constructor keeps its value. Validation infers rules from the declaration alone, so when requests may omit such a property, give it a nullable or `Optional` type or add `#[Sometimes]`.
 
 <a name="empty-representations"></a>
 ### Empty Representations
@@ -377,7 +378,7 @@ class UserCommand extends Dto
 }
 ```
 
-Public properties declared outside the constructor are assigned after construction. They cannot be `readonly`, unless the class sets the value itself as a `#[Computed]` property.
+Public properties declared outside the constructor are assigned after construction, including uninitialized `readonly` properties. If the constructor already initialized a `readonly` property (including to `null`), that value is kept.
 
 A plain constructor parameter without a matching public property receives input with the same name, unchanged. Name mapping, casts, and inferred rules do not apply to it, but explicit `rules()` and creation hooks do. Eloquent models do not supply these values:
 
@@ -538,6 +539,8 @@ Set application-wide defaults in `config/data.php`:
     'output' => SnakeCaseMapper::class,
 ],
 ```
+
+A mapping attribute on a property takes precedence over a mapping attribute on the class, and both take precedence over these defaults.
 
 To read a nested input value, use a dot-separated path, such as `#[MapInputName('artist.name')]` or `#[MapInputName('artists.0.name')]`.
 
@@ -749,7 +752,7 @@ class UserData extends Data
 
 ```php
 $user = UserData::from([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'address' => [
         'street' => '123 Main Street',
         'city' => 'Chicago',
@@ -1087,9 +1090,9 @@ use Hypervel\Data\Support\Creation\ValidationStrategy;
 <a name="inferred-rules"></a>
 ### Inferred Rules
 
-Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules.
+Hypervel infers presence, nullable, scalar, enum, date, nested data, and typed collection rules from your PHP declarations. These rules cover the entire nested object, including items within typed collections. A required collection of data objects must be present but may be empty. Uniform collections use wildcard rules, while collections with different item shapes or rules use exact indexed rules. When inferring item rules or applying explicit rules targeting fields beneath an item, collection keys containing dots or asterisks are supported, while keys ending with a backslash fail validation because `\.` escapes literal dots in validation rule paths.
 
-For example, `public int $age` requires an integer, while `public ?string $phone` accepts a string or `null`. Defaults and `Optional` allow input to be omitted. Use `getValidationRules($payload)` to inspect the rules for a particular input; nested rules depend on which values are present.
+For example, `public int $age` requires an integer, while `public ?string $phone` accepts a string or `null`. Defaults and `Optional` allow input to be omitted unless a declared presence rule applies. Use `getValidationRules($payload)` to inspect the rules for a particular input; nested rules depend on which values are present.
 
 The validator receives the complete input, so rules may refer to fields that are not data properties, such as the `password_confirmation` field read by `Confirmed` or a field used by `required_if`.
 
@@ -1174,6 +1177,49 @@ class Slug extends CustomValidationAttribute
 }
 ```
 
+<a name="validation-scenarios"></a>
+### Validation Scenarios
+
+When one data class needs different validation rules depending on the action—such as requiring a password when creating a user, while keeping it optional on updates—wrap scenario-specific rules in `#[RulesWhenScenario]`. A scenario may be a string or an enum:
+
+```php
+use Hypervel\Data\Attributes\Validation\Min;
+use Hypervel\Data\Attributes\Validation\Required;
+use Hypervel\Data\Attributes\Validation\RulesWhenScenario;
+use Hypervel\Data\Data;
+use Hypervel\Data\Optional;
+
+class UserData extends Data
+{
+    public function __construct(
+        public string $name,
+        #[RulesWhenScenario('store', new Required, new Min(8))]
+        public Optional|string $password,
+    ) {
+    }
+}
+```
+
+`#[RulesWhenScenario]` accepts one scenario or an array of scenarios, plus any rule accepted by `#[Rule]` (attributes, rule strings, rule arrays, or rule objects). Rules outside `#[RulesWhenScenario]` always apply.
+
+Select a scenario on the creation factory with `withScenario()`, or attach `#[DataScenario]` to an injected route or controller parameter:
+
+```php
+use Hypervel\Data\Attributes\DataScenario;
+
+$user = UserData::factory()->withScenario('store')->from($request);
+
+class UsersController
+{
+    public function store(#[DataScenario('store')] UserData $data)
+    {
+        // ...
+    }
+}
+```
+
+The active scenario propagates to nested data objects, data collections, `rules(ValidationContext $context)`, and custom rule inferrers (`$context->scenario` keeps the original string or enum passed to `withScenario()`). Because Hypervel compiles declared attributes on omitted properties with default values, a presence rule inside an active `#[RulesWhenScenario]` applies to defaulted properties as well as `Optional` properties; non-presence rules still skip missing fields.
+
 <a name="manual-rules-and-hooks"></a>
 ### Manual Rules and Hooks
 
@@ -1190,7 +1236,7 @@ public static function rules(ValidationContext $context): array
 }
 ```
 
-The `ValidationContext` provides the current object's input as `payload`, the complete input as `fullPayload`, and the object's input `path`. A class rule replaces inferred rules for that property. Add `#[MergeValidationRules]` to the class to merge them instead. Property keys use PHP property names; Hypervel translates them to the mapped input paths.
+The `ValidationContext` provides the current object's input as `payload`, the complete input as `fullPayload`, the object's input `path`, and the active validation `scenario` (or `null` when none is set). A class rule replaces inferred rules for that property; a rule ending in `.*` (such as `'items.*'`, `'nested.items.*'`, or `'collection.*.items.*'`) replaces the targeted collection's inferred item rules. Add `#[MergeValidationRules]` to the class to merge them instead. Property keys use PHP property names; Hypervel translates them to the mapped input paths.
 
 Validation attributes can refer to another property by its PHP name. Hypervel maps that name to the input path, including in rule strings and builders passed to `#[Rule]`. Date rules treat a plain string as written, so use `new FieldReference('lastName')` to reference a property.
 
@@ -1285,7 +1331,7 @@ class MaxStringLengthRuleInferrer implements RuleInferrer
 }
 ```
 
-Rules written in a `Rule` attribute count as their matching attribute types, so inferrers can inspect them by type. Inferrers are resolved from the container for each validation and may depend on scoped services.
+`PropertyRules::add()` and `prepend()` append or prepend rules without removing existing rules of the same class; call `removeType()` or `remove()` first to replace one. Rules written in a `Rule` attribute count as their matching attribute types, so inferrers can inspect them by type. Inferrers are resolved from the container for each validation and may depend on scoped services.
 
 <a name="transformation"></a>
 ## Transformation
@@ -1338,7 +1384,7 @@ class UserData extends Data
 }
 
 $user = new UserData(
-    'Taylor Otwell',
+    'John Doe',
     Lazy::create(fn () => ProfileData::from($profile)),
 );
 
@@ -1506,12 +1552,12 @@ Responses use Hypervel's JSON resources. To wrap the output in a `data` key, cal
 ```php
 return UserData::from($user)->wrap('data');
 
-// {"data": {"name": "Taylor", ...}}
+// {"data": {"name": "John", ...}}
 ```
 
 Call `withoutWrapping()` to disable wrapping for an object or collection. Define `defaultWrap(): string` on a class, or set `data.wrap` in configuration, to choose a default.
 
-Wrapping applies to responses; `toArray()` and `toJson()` don't wrap, apart from paginated output, described below. Within a wrapped response, a nested data object is never wrapped. A data collection keeps its own wrapper when it is a property of the returned data object, but not when it sits inside a nested data object or a collection item. A nested array or collection of data objects uses the `data.wrap` key.
+Wrapping applies to responses; `toArray()` and `toJson()` don't wrap, apart from paginated output, described below. In responses, nested data objects remain unwrapped. A nested `DataCollection` uses its own wrapping settings, even inside another collection. A nested array or collection of data objects uses the `data.wrap` key.
 
 <a name="paginated-responses"></a>
 ### Paginated Responses
@@ -1531,7 +1577,7 @@ A paginated data collection, or a paginator property on a data object, is always
 
 ```json
 {
-    "data": [{"name": "Taylor"}],
+    "data": [{"name": "John"}],
     "links": [
         {"url": null, "label": "&laquo; Previous", "page": null, "active": false},
         {"url": "https://example.com/users?page=1", "label": "1", "page": 1, "active": true},
@@ -1570,10 +1616,12 @@ public function withResponse(Request $request, JsonResponse $response): void
 }
 ```
 
-Responses default to `200` for every request method. Set `201` when an action actually creates something:
+Responses default to `200` for every request method. Use `withResponseStatus()` on a data object or collection to set a different status code, such as `201` when an action creates a resource:
 
 ```php
-return UserData::from($user)->toResponse($request)->setStatusCode(201);
+return UserData::from($user)->withResponseStatus(201);
+
+return UserData::collect($users, DataCollection::class)->withResponseStatus(202);
 ```
 
 <a name="selecting-properties-from-requests"></a>
@@ -1830,7 +1878,7 @@ class MessageEnvelope extends DataObject
 $message = MessageEnvelope::from([
     'id' => 'msg_01',
     'type' => 'created',
-    'payload' => ['name' => 'Taylor'],
+    'payload' => ['name' => 'John'],
     'receivedAt' => '2026-09-05 12:34:56',
 ]);
 ```
@@ -1890,11 +1938,11 @@ class Contact extends DataObject
     }
 }
 
-$contact = Contact::from(['display_name' => 'Taylor', 'user_id' => 1]);
+$contact = Contact::from(['display_name' => 'John', 'user_id' => 1]);
 
 $contact->toArray();
 
-// ['display_name' => 'Taylor', 'user_id' => 1, 'meta' => []]
+// ['display_name' => 'John', 'user_id' => 1, 'meta' => []]
 ```
 
 `KeyCase` provides `Camel`, `Kebab`, `Lower`, `Snake`, `Studly`, and `Upper`. Use the `input` and `output` arguments to map only one direction, such as `#[MapKeys(input: KeyCase::Snake)]`. A property name is still accepted as input when its mapped key is missing.

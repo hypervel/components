@@ -27,6 +27,7 @@ use Hypervel\Queue\Attributes\CountCrashesAsExceptions;
 use Hypervel\Queue\Attributes\DebounceFor;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\CallQueuedHandler;
+use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\QueueManager;
@@ -65,6 +66,32 @@ class QueuedEventsTest extends TestCase
 
         $fakeQueue->assertPushedOnce(CallQueuedListener::class);
         $fakeQueue->assertPushedOn(null, CallQueuedListener::class);
+    }
+
+    public function testConstructorlessListenerLeavesPromotedCommitOptionUnset(): void
+    {
+        $dispatcher = new Dispatcher;
+        $queue = new QueueFake(new Container);
+        $dispatcher->setQueueResolver(fn () => $queue);
+        $dispatcher->listen('changed', ListenerWithPromotedCommitOption::class);
+
+        $dispatcher->dispatch('changed');
+
+        $queue->assertPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->afterCommit === null);
+    }
+
+    public function testQueuedListenerHooksDistinguishAnEmptyPayloadFromAnExplicitNull(): void
+    {
+        $dispatcher = new Dispatcher;
+        $queue = new QueueFake(new Container);
+        $dispatcher->setQueueResolver(fn () => $queue);
+        $dispatcher->listen('changed', QueueOnNullListener::class);
+
+        $dispatcher->dispatch('changed');
+        $queue->assertNothingPushed();
+
+        $dispatcher->dispatch('changed', [null]);
+        $queue->assertPushedOn('cleared', CallQueuedListener::class);
     }
 
     public function testQueuedEnumEventsRemainSerializable(): void
@@ -582,6 +609,34 @@ class QueuedEventsTest extends TestCase
         $fakeQueue->assertNothingPushed();
     }
 
+    public function testUniqueJobSkippedEventIsDispatchedWhenUniqueListenerIsSkipped(): void
+    {
+        $container = new Container;
+        $container->instance(Cache::class, new Repository(new ArrayStore));
+
+        $queue = new QueueFake($container);
+        $dispatcher = new Dispatcher($container);
+        $dispatcher->setQueueResolver(static fn (): QueueFake => $queue);
+
+        $skipped = [];
+
+        $dispatcher->listen(UniqueJobSkipped::class, function (UniqueJobSkipped $event) use (&$skipped): void {
+            $this->assertInstanceOf(CallQueuedListener::class, $event->job);
+            $this->assertSame(TestDispatcherShouldBeUnique::class, $event->job->class);
+            $skipped[] = $event->job;
+        });
+        $dispatcher->listen(UniqueJobSkipped::class, TestDispatcherUniqueJobSkippedListener::class . '@handle');
+        $dispatcher->listen('Hypervel\Queue\Events\*', TestDispatcherUniqueJobSkippedListener::class . '@handle');
+        $dispatcher->listen('some.event', TestDispatcherShouldBeUnique::class . '@handle');
+
+        $dispatcher->dispatch('some.event');
+        $dispatcher->dispatch('some.event');
+        $dispatcher->dispatch('some.event');
+
+        $this->assertCount(2, $skipped);
+        $queue->assertPushed(CallQueuedListener::class, 2);
+    }
+
     public function testQueuePropagatesShouldBeUniqueUntilProcessing(): void
     {
         $container = new Container;
@@ -649,7 +704,7 @@ class QueuedEventsTest extends TestCase
 
         $this->assertSame(TestDispatcherShouldBeUnique::class, $listener->displayName());
         $this->assertSame(
-            'laravel_unique_job:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':test-id',
+            'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':test-id',
             UniqueLock::getKey($listener)
         );
     }
@@ -665,7 +720,7 @@ class QueuedEventsTest extends TestCase
 
         $container->instance(Cache::class, $cache);
 
-        $expectedKey = 'laravel_unique_job:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
+        $expectedKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
 
         $cache->expects('lock')
             ->with($expectedKey, 60)
@@ -701,7 +756,7 @@ class QueuedEventsTest extends TestCase
 
         TestDispatcherShouldBeUniqueWithCustomCache::$cache = $uniqueCache;
 
-        $expectedKey = 'laravel_unique_job:' . hash('xxh128', TestDispatcherShouldBeUniqueWithCustomCache::class) . ':unique-listener-id';
+        $expectedKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUniqueWithCustomCache::class) . ':unique-listener-id';
 
         $uniqueCache->expects('lock')
             ->with($expectedKey, 60)
@@ -735,7 +790,7 @@ class QueuedEventsTest extends TestCase
         $listener->uniqueId = 'unique-listener-id';
         $listener->uniqueFor = 60;
 
-        $expectedKey = 'laravel_unique_job:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
+        $expectedKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
 
         $cache->expects('lock')
             ->with($expectedKey)
@@ -754,7 +809,7 @@ class QueuedEventsTest extends TestCase
     {
         $container = new Container;
         $cache = new Repository(new ArrayStore);
-        $expectedKey = 'laravel_unique_job:' . hash('xxh128', TestDispatcherShouldBeUniqueUntilProcessing::class) . ':until-processing-id';
+        $expectedKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUniqueUntilProcessing::class) . ':until-processing-id';
 
         $container->instance(Cache::class, $cache);
         $container->instance(BusDispatcher::class, new BusDispatcher($container));
@@ -795,7 +850,7 @@ class QueuedEventsTest extends TestCase
         $dispatcher->listen('some.event', TestDispatcherDebouncedHandler::class . '@handle');
         $dispatcher->dispatch('some.event', [['id' => 'event-123'], 'bar']);
 
-        $expectedKey = 'laravel_debounced_job:' . hash('xxh128', TestDispatcherDebouncedHandler::class) . ':event-123';
+        $expectedKey = 'hypervel:queue:debounce:' . hash('xxh128', TestDispatcherDebouncedHandler::class) . ':event-123';
 
         $queue->assertPushed(CallQueuedListener::class, function (CallQueuedListener $job) use ($cache, $expectedKey): bool {
             return $job->debounceId() === 'event-123'
@@ -818,7 +873,7 @@ class QueuedEventsTest extends TestCase
 
         $factory->expects('connection')->with(null)->returns($queue);
         $queue->expects('laterOn')->with(null, 20, Argument::satisfies(function (CallQueuedListener $job) use ($cache): bool {
-            $expectedKey = 'laravel_debounced_job:' . hash('xxh128', TestDispatcherDebouncedHandlerWithDelay::class) . ':event-123';
+            $expectedKey = 'hypervel:queue:debounce:' . hash('xxh128', TestDispatcherDebouncedHandlerWithDelay::class) . ':event-123';
 
             return $job->debounceOwner !== ''
                 && $cache->get($expectedKey) === $job->debounceOwner;
@@ -857,7 +912,7 @@ class QueuedEventsTest extends TestCase
         $dispatcher->listen('some.event', TestDispatcherDebouncedHandlerWithMaxWait::class . '@handle');
         $dispatcher->dispatch('some.event', [['id' => 'event-123'], 'bar']);
 
-        $expectedKey = 'laravel_debounced_job:' . hash('xxh128', TestDispatcherDebouncedHandlerWithMaxWait::class) . ':event-123';
+        $expectedKey = 'hypervel:queue:debounce:' . hash('xxh128', TestDispatcherDebouncedHandlerWithMaxWait::class) . ':event-123';
         $this->assertSame(CarbonImmutable::now()->getTimestamp(), $cache->get($expectedKey . ':first_dispatched_at'));
 
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(60));
@@ -915,7 +970,7 @@ class QueuedEventsTest extends TestCase
         $factory = Double::for(QueueFactory::class)->strict();
         $cache = new Repository(new ArrayStore);
         $failure = new Exception('Queue unavailable.');
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestDispatcherShouldBeUnique::class) . ':unique-listener-id';
 
         $container->instance(Cache::class, $cache);
         $factory->expects('connection')->throws($failure);
@@ -943,7 +998,7 @@ class QueuedEventsTest extends TestCase
         $queue = Double::for(Queue::class)->strict();
         $cache = new Repository(new ArrayStore);
         $failure = new Exception('Queue unavailable.');
-        $lockKey = 'laravel_debounced_job:' . hash('xxh128', TestDispatcherDebouncedHandlerWithMaxWait::class) . ':event-123';
+        $lockKey = 'hypervel:queue:debounce:' . hash('xxh128', TestDispatcherDebouncedHandlerWithMaxWait::class) . ':event-123';
 
         $container->instance(Cache::class, $cache);
         $factory->expects('connection')->with(null)->returns($queue);
@@ -968,6 +1023,48 @@ class TestDispatcherQueuedHandler implements ShouldQueue
 {
     public function handle()
     {
+    }
+}
+
+class ListenerWithPromotedCommitOption extends TestDispatcherQueuedHandler
+{
+    public function __construct(public ?bool $afterCommit = null)
+    {
+    }
+}
+
+class QueueOnNullListener extends TestDispatcherQueuedHandler
+{
+    /**
+     * Queue only an explicitly cleared value.
+     */
+    public function shouldQueue(?string $value = 'unchanged'): bool
+    {
+        return $value === null;
+    }
+
+    /**
+     * Choose the connection for the supplied value.
+     */
+    public function viaConnection(?string $value): string
+    {
+        return $value ?? 'redis';
+    }
+
+    /**
+     * Choose the queue for the supplied value.
+     */
+    public function viaQueue(?string $value): string
+    {
+        return $value ?? 'cleared';
+    }
+
+    /**
+     * Delay processing when a value is present.
+     */
+    public function withDelay(?string $value): int
+    {
+        return $value === null ? 0 : 10;
     }
 }
 
@@ -1321,6 +1418,10 @@ class TestDispatcherShouldBeUnique implements ShouldQueue, ShouldBeUnique
     public function handle()
     {
     }
+}
+
+class TestDispatcherUniqueJobSkippedListener extends TestDispatcherShouldBeUnique
+{
 }
 
 class TestDispatcherShouldBeUniqueUntilProcessing implements ShouldQueue, ShouldBeUniqueUntilProcessing

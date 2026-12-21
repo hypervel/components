@@ -4,28 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\WithDataTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotFindDataClass;
 use Hypervel\Data\WithData;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Http\FormRequest;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 
 class WithDataTest extends TestCase
 {
-    /**
-     * Get package providers for the WithData test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanAddTheWithDataTraitToAModel(): void
     {
         $model = new WithDataModelSource;

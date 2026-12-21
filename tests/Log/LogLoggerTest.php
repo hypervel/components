@@ -23,8 +23,12 @@ use Monolog\Logger as Monolog;
 use Monolog\LogRecord;
 use Monolog\Processor\PsrLogMessageProcessor;
 use Psr\Log\LoggerInterface;
+use ReflectionProperty;
 use RuntimeException;
+use stdClass;
+use WeakReference;
 
+use function array_keys;
 use function array_map;
 use function Hypervel\Coroutine\parallel;
 use function sort;
@@ -222,6 +226,52 @@ class LogLoggerTest extends TestCase
         $this->assertTrue($handler->hasDebugRecords());
     }
 
+    public function testLevelCheckFollowsAHandlerLevelChange(): void
+    {
+        $handler = new TestHandler(Level::Error);
+        $writer = new Logger(new Monolog('test', [$handler]));
+
+        $writer->debug('before');
+        $handler->setLevel(Level::Debug);
+        $writer->debug('after');
+        $handler->setLevel(Level::Error);
+        $writer->debug('again');
+
+        $this->assertSame(['after'], array_map(static fn (LogRecord $record): string => $record->message, $handler->getRecords()));
+    }
+
+    public function testLevelSpellingsShareOneKeptRecord(): void
+    {
+        $handler = new TestHandler(Level::Debug);
+        $writer = new Logger(new Monolog('test', [$handler]));
+
+        foreach (['debug', 'DEBUG', 'Debug'] as $level) {
+            $writer->write($level, $level);
+        }
+
+        $this->assertSame(['debug', 'DEBUG', 'Debug'], array_map(static fn (LogRecord $record): string => $record->message, $handler->getRecords()));
+        $this->assertSame(['debug'], array_keys((new ReflectionProperty(Logger::class, 'levelRecords'))->getValue($writer)));
+    }
+
+    public function testNamedLoggerAsksHandlersAboutItsOwnChannel(): void
+    {
+        $handler = new class extends TestHandler {
+            /**
+             * Accept only the tenant channel.
+             */
+            public function isHandling(LogRecord $record): bool
+            {
+                return $record->channel === 'tenant';
+            }
+        };
+        $writer = new Logger(new Monolog('base', [$handler]));
+
+        $writer->info('base message');
+        $writer->withName('tenant')->info('tenant message');
+
+        $this->assertSame(['tenant message'], array_map(static fn (LogRecord $record): string => $record->message, $handler->getRecords()));
+    }
+
     public function testNamedLoggerPreservesWrapperBehaviorAndSharesChannelContext(): void
     {
         $monolog = new Monolog('base');
@@ -264,14 +314,30 @@ class LogLoggerTest extends TestCase
         $monolog = new Monolog('shared');
         $first = new Logger($monolog);
         $firstObjectId = spl_object_id($first);
-        $first->withContext(['request_id' => 'first']);
+        $payload = new stdClass;
+        $reference = WeakReference::create($payload);
+        $first->withContext(['request_id' => 'first', 'payload' => $payload]);
 
-        unset($first);
+        unset($payload, $first);
 
         $second = new Logger($monolog);
 
         $this->assertSame($firstObjectId, spl_object_id($second));
+        $this->assertNull($reference->get());
         $this->assertSame([], $second->getContext());
+    }
+
+    public function testCopiedContextKeepsChannelDataButIsolatesChanges(): void
+    {
+        $logger = new Logger(new Monolog('shared'));
+        $logger->withContext(['request' => 42]);
+
+        [$child] = parallel([
+            static fn () => $logger->withContext(['child' => true])->getContext(),
+        ], copyContext: true);
+
+        $this->assertSame(['request' => 42, 'child' => true], $child);
+        $this->assertSame(['request' => 42], $logger->getContext());
     }
 
     public function testConcurrentLogsDoNotTriggerMonologsSharedLoopDetector(): void

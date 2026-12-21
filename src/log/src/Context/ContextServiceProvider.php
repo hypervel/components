@@ -39,15 +39,13 @@ class ContextServiceProvider extends ServiceProvider
 
             $context = Context::dehydrate();
 
-            // IMPORTANT: Uses Laravel's payload key for cross-framework queue interoperability.
             return $context === null ? [] : [
-                'illuminate:log:context' => $context,
+                Queue::protocol()->logContextKey => $context,
             ];
         });
 
-        // IMPORTANT: Uses Laravel's payload key for cross-framework queue interoperability.
         $events->listen(JobProcessing::class, function (JobProcessing $event) use ($events): void {
-            $context = $event->job->payload()['illuminate:log:context'] ?? null;
+            $context = $event->job->payload()[Queue::protocol()->logContextKey] ?? null;
 
             if ($context !== null || Repository::hasInstance() || $events->hasListeners(ContextHydrated::class)) {
                 Context::hydrate($context);

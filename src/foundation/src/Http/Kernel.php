@@ -101,14 +101,14 @@ class Kernel implements KernelContract
     protected array $requestLifecycleDurationHandlers = [];
 
     /**
-     * Whether each middleware name resolves to a terminable instance.
+     * The class name each terminable middleware resolves from, or false for one that is not terminable.
      *
      * Keyed by the middleware string as it appears in the stack, parameters
      * included. Populated on first termination and reused for the worker
-     * lifetime, so repeat requests skip parsing and resolving middleware that
-     * turned out to have no terminate() method.
+     * lifetime, so repeat requests skip parsing every name, and resolving
+     * middleware that turned out to have no terminate() method.
      *
-     * @var array<string, bool>
+     * @var array<string, false|string>
      */
     protected array $terminableMiddleware = [];
 
@@ -380,17 +380,20 @@ class Kernel implements KernelContract
             // Whether a name resolves to something terminable is fixed once
             // bindings are registered — those are boot-only — so the answer is
             // memoized and non-terminable middleware skip both the name parse
-            // and the resolution on later requests.
-            if (($this->terminableMiddleware[$middleware] ?? null) === false) {
+            // and the resolution on later requests. A terminable one keeps its
+            // parsed name and is still resolved, so a rebound instance is used.
+            $name = $this->terminableMiddleware[$middleware] ?? null;
+
+            if ($name === false) {
                 continue;
             }
 
             try {
-                [$name] = $this->parseMiddleware($middleware);
+                $name ??= $this->parseMiddleware($middleware)[0];
 
                 $instance = $this->app->make($name);
                 $terminable = method_exists($instance, 'terminate');
-                $this->terminableMiddleware[$middleware] = $terminable;
+                $this->terminableMiddleware[$middleware] = $terminable ? $name : false;
 
                 if ($terminable) {
                     $instance->terminate($request, $response);

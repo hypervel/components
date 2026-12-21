@@ -18,11 +18,36 @@ use Hypervel\Tests\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
 use function count;
 use function range;
 
 class DatabaseEloquentRelationTest extends TestCase
 {
+    public function testGetKeysSortsUniqueIntegerKeysAndPreservesTheirFirstPositions(): void
+    {
+        $model = new ResetModelStub;
+        $builder = (new Builder($this->newConnection()->query()))->setModel($model);
+        $relation = new RelationStub($builder, $model);
+
+        $models = array_map(fn ($id) => $model->newFromBuilder(['id' => $id]), [
+            10 => PHP_INT_MAX, 20 => 0, 30 => PHP_INT_MAX, 40 => -1, 50 => PHP_INT_MAX - 1,
+        ]);
+
+        $this->assertSame([3 => -1, 1 => 0, 4 => PHP_INT_MAX - 1, 0 => PHP_INT_MAX], $relation->getKeys($models));
+    }
+
+    public function testGetKeysDistinguishesMixedLocalKeyTypes(): void
+    {
+        $model = new ResetModelStub;
+        $builder = (new Builder($this->newConnection()->query()))->setModel($model);
+        $relation = new RelationStub($builder, $model);
+
+        $models = array_map(fn ($code) => $model->newFromBuilder(['code' => $code]), [2, '2', '02', 1, null, 2, '2']);
+
+        $this->assertSame([4 => null, 3 => 1, 0 => 2, 1 => '2', 2 => '02'], $relation->getKeys($models, 'code'));
+    }
+
     public function testSetRelationFail(): void
     {
         $parent = new ResetModelStub;
@@ -49,6 +74,44 @@ class DatabaseEloquentRelationTest extends TestCase
         $relation->touch();
 
         $this->assertSame('2023-01-01 00:00:00', $this->updatedAt($connection, 'table'));
+    }
+
+    public function testTouchSkipsADisabledUpdateColumn(): void
+    {
+        $connection = $this->newConnection();
+        $model = new class extends NoTouchingModelStub {
+            public const ?string CREATED_AT = null;
+
+            /**
+             * Disable the update timestamp on this instance.
+             */
+            public function getUpdatedAtColumn(): ?string
+            {
+                return null;
+            }
+        };
+        $relation = $this->newHasOne($connection, $model, $model);
+        $this->assertNull($relation->createdAt());
+        $this->assertNull($relation->updatedAt());
+        $this->assertNull($relation->relatedUpdatedAt());
+
+        $connection->enableQueryLog();
+        $relation->touch();
+
+        $this->assertSame([], $connection->getQueryLog());
+    }
+
+    public function testTouchAcceptsZeroAsAColumnName(): void
+    {
+        $connection = $this->newConnection();
+        $connection->statement('alter table "table" add "0" text');
+        $related = new class extends NoTouchingModelStub {
+            public const ?string UPDATED_AT = '0';
+        };
+
+        $this->newHasOne($connection, $related, new NoTouchingModelStub)->touch();
+
+        $this->assertSame('2023-01-01 00:00:00', $connection->table('table')->value('0'));
     }
 
     #[DataProvider('relatedKeyUpdateCases')]
@@ -384,6 +447,11 @@ class ResetModelStub extends Model
 
 class RelationStub extends Relation
 {
+    public function getKeys(array $models, ?string $key = null): array
+    {
+        return parent::getKeys($models, $key);
+    }
+
     public function addConstraints(): void
     {
     }

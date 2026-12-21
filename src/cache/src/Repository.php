@@ -44,7 +44,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Macroable;
@@ -186,19 +185,19 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function many(array $keys): array
     {
-        $resolvedKeys = (new Collection($keys))
-            ->map(fn ($value, $key) => is_string($key) ? $key : (string) enum_value($value))
-            ->values()
-            ->all();
+        $resolvedKeys = [];
 
-        // manyRaw() fires RetrievingManyKeys + per-key CacheHit/CacheMissed events and
-        // routes through the RawReadable raw-read path for wrapper stores — so a cached
-        // sentinel is correctly classified as CacheHit rather than CacheMissed.
-        $values = $this->manyRaw($resolvedKeys);
+        foreach ($keys as $key => $value) {
+            $resolvedKeys[] = is_string($key) ? $key : (string) ($value instanceof UnitEnum ? enum_value($value) : $value);
+        }
 
-        return (new Collection($values))
-            ->map(fn ($value, $key) => $this->handleManyResult($keys, (string) $key, $value))
-            ->all();
+        $results = [];
+
+        foreach ($this->manyRaw($resolvedKeys) as $key => $value) {
+            $results[$key] = $this->handleManyResult($keys, (string) $key, $value);
+        }
+
+        return $results;
     }
 
     /**
@@ -217,10 +216,19 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
                 : (string) $key;
         }
 
-        return array_map(
-            fn ($value) => $value ?? value($default),
-            $this->many($resolvedKeys)
-        );
+        $values = $this->many($resolvedKeys);
+
+        if ($default === null) {
+            return $values;
+        }
+
+        $results = [];
+
+        foreach ($values as $key => $value) {
+            $results[$key] = $value ?? value($default);
+        }
+
+        return $results;
     }
 
     /**
@@ -433,6 +441,48 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             return $this->deleteMultiple(array_map(static fn ($key) => (string) $key, array_keys($values)));
         }
 
+        return $this->writeMany($values, $seconds);
+    }
+
+    /**
+     * Store multiple items across every backing store when a failover store is present.
+     *
+     * Ordinary stores and custom repository overrides remain on put().
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $values
+     */
+    public function putManyAcrossBackends(array $values, DateInterval|DateTimeInterface|int $ttl): bool
+    {
+        $store = $this->store;
+
+        if (! ($store instanceof FailoverStore || $store instanceof StackStore || $store instanceof MemoizedStore)
+            || ! $this->usesOwnMethod('put')
+            || ! $this->usesOwnMethod('putMany')
+            || ! $this->storeContainsFailoverStore()) {
+            return $this->put($values, $ttl);
+        }
+
+        $seconds = $this->getSeconds($ttl);
+
+        if ($seconds <= 0) {
+            return $this->deleteMultiple(array_map(static fn ($key) => (string) $key, array_keys($values)));
+        }
+
+        return $this->writeMany($values, $seconds, $store);
+    }
+
+    /**
+     * Dispatch batch write events around a multi-key store write.
+     *
+     * @param array<string, mixed> $values
+     */
+    private function writeMany(
+        array $values,
+        int $seconds,
+        FailoverStore|MemoizedStore|StackStore|null $acrossBackendsStore = null,
+    ): bool {
         if ($this->events?->hasListeners(WritingManyKeys::class)) {
             $this->event(new WritingManyKeys(
                 $this->getName(),
@@ -443,7 +493,9 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         }
 
         try {
-            $result = $this->store->putMany($values, $seconds);
+            $result = $acrossBackendsStore !== null
+                ? $acrossBackendsStore->putManyAcrossBackends($values, $seconds)
+                : $this->store->putMany($values, $seconds);
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
                 foreach ($values as $key => $value) {
@@ -473,6 +525,21 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         }
 
         return $result;
+    }
+
+    /**
+     * Determine whether this repository's store graph contains a failover store.
+     */
+    private function storeContainsFailoverStore(): bool
+    {
+        $store = $this->store;
+
+        while ($store instanceof MemoizedStore) {
+            $store = $store->getInnerStore();
+        }
+
+        return $store instanceof FailoverStore
+            || ($store instanceof StackStore && $store->containsFailoverStore());
     }
 
     /**
@@ -949,7 +1016,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     protected function usesOwnMethod(string $method): bool
     {
-        return (new ReflectionMethod($this, $method))->class === self::class;
+        return static::class === self::class || (new ReflectionMethod($this, $method))->class === self::class;
     }
 
     /**
@@ -1520,7 +1587,15 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             $this->event(new RetrievingManyKeys($this->getName(), $keys));
         }
 
-        $itemKeys = array_map(fn (string $key): string => $this->itemKey($key), $keys);
+        $itemKeys = $keys;
+
+        if (static::class !== self::class) {
+            $itemKeys = [];
+
+            foreach ($keys as $index => $key) {
+                $itemKeys[$index] = $this->itemKey($key);
+            }
+        }
 
         $rawReadable = $this->store instanceof RawReadable;
 

@@ -9,6 +9,8 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_diff;
+use function array_map;
+use function is_array;
 
 /**
  * Store an item in the cache indefinitely with tags support.
@@ -56,12 +58,18 @@ class Forever
      */
     private function executeCluster(string $key, mixed $value, array $tags): bool
     {
+        $tags = array_map(strval(...), $tags);
+
         return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $tags): bool {
             $prefix = $this->context->prefix();
 
             // Get old tags to handle replacement correctly (remove from old, add to new)
             $tagsKey = $this->context->reverseIndexKey($key);
             $oldTags = $connection->smembers($tagsKey);
+
+            if (! is_array($oldTags)) {
+                return false;
+            }
 
             // Store the actual cache value without expiration
             $connection->set(
@@ -94,7 +102,6 @@ class Forever
 
             // 1. Add to each tag's hash without expiration (cross-slot, sequential)
             foreach ($tags as $tag) {
-                $tag = (string) $tag;
                 $connection->hSet($this->context->tagHashKey($tag), $key, StoreContext::TAG_FIELD_VALUE);
                 // No HEXPIRE for forever items
             }
@@ -105,7 +112,7 @@ class Forever
 
                 foreach ($tags as $tag) {
                     $zaddArguments[] = $expiry;
-                    $zaddArguments[] = (string) $tag;
+                    $zaddArguments[] = $tag;
                 }
 
                 // Update registry: ZADD with GT (greater than) to only extend expiry
@@ -194,7 +201,9 @@ class Forever
             -- 4. Update Reverse Index
             redis.call('DEL', tagsKey)
             if #newTagsList > 0 then
-                redis.call('SADD', tagsKey, unpack(newTagsList))
+                for first = 1, #newTagsList, 1000 do
+                    redis.call('SADD', tagsKey, unpack(newTagsList, first, math.min(first + 999, #newTagsList)))
+                end
             end
 
             -- 5. Add to New Tags

@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Ai\Contracts\Files\TranscribableAudio;
 use Hypervel\Ai\Files\Base64Audio;
 use Hypervel\Ai\Files\LocalAudio;
+use Hypervel\Ai\Files\RemoteAudio;
 use Hypervel\Ai\Files\StoredAudio;
 use Hypervel\Ai\Gateway\FakeTranscriptionGateway;
 use Hypervel\Ai\PendingResponses\PendingTranscriptionGeneration;
@@ -51,6 +52,14 @@ class Transcription
     public static function fromPath(string $path, ?string $mimeType = null): PendingTranscriptionGeneration
     {
         return static::of(new LocalAudio($path, $mimeType));
+    }
+
+    /**
+     * Generate a transcription of the audio at the given URL.
+     */
+    public static function fromUrl(string $url, ?string $mimeType = null): PendingTranscriptionGeneration
+    {
+        return static::of(new RemoteAudio($url, $mimeType));
     }
 
     /**

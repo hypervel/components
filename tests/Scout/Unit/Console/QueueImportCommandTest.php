@@ -11,11 +11,11 @@ use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\UuidSearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 use function is_string;
 
-class QueueImportCommandTest extends ScoutTestCase
+class QueueImportCommandTest extends TestCase
 {
     public function testItProcessesModelsWithRecords(): void
     {

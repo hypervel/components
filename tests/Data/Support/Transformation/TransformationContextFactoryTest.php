@@ -4,30 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support\Transformation;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Partials\PartialDefinition;
 use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Data\Support\Wrapping\WrapExecutionType;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\Transformers\StringToUpperTransformer;
+use Hypervel\Tests\Data\TestCase;
 use stdClass;
 
 use function array_map;
 
 class TransformationContextFactoryTest extends TestCase
 {
-    /**
-     * Get package providers for the transformation test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanCreateATransformationContext(): void
     {
         $context = TransformationContextFactory::create()->get(

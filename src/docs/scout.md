@@ -128,6 +128,21 @@ Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
 
 These jobs use [unique job locks](/docs/{{version}}/queues#unique-jobs) while a matching indexing operation is waiting to be processed.
 
+<a name="job-attempts-and-backoff"></a>
+#### Job Attempts and Backoff
+
+Some search engines may occasionally be unavailable or slow to respond, causing Scout's indexing jobs to fail. To give your search engine time to recover, you may configure the [maximum attempts](/docs/{{version}}/queues#max-attempts), [backoff](/docs/{{version}}/queues#dealing-with-failed-jobs), and [maximum exceptions](/docs/{{version}}/queues#max-exceptions) of the `MakeSearchable` and `RemoveFromSearch` jobs by adding a `jobs` option to your `config/scout.php` configuration file:
+
+```php
+'jobs' => [
+    'tries' => 3,
+    'backoff' => [1, 5, 10],
+    'max_exceptions' => 2,
+],
+```
+
+If you have registered custom job classes using the `Scout::makeSearchableUsing` or `Scout::removeFromSearchUsing` methods, any `tries`, `backoff`, or `maxExceptions` values defined by those classes will take precedence over these options.
+
 #### When to Use Each Mode
 
 The default coroutine-backed mode is the right choice for most applications. Stick with it when:
@@ -260,6 +275,47 @@ class Post extends Model
 }
 ```
 
+Alternatively, you may list the model's searchable fields using the `SearchUsing` attribute. Scout will build the model's searchable array from these fields, so you do not need to define a `toSearchableArray` method. You may include the attributes of related models using "dot" notation, and values within JSON columns using the `->` operator:
+
+```php
+<?php
+
+namespace App\Models;
+
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Scout\Attributes\SearchUsing;
+use Hypervel\Scout\Searchable;
+
+#[SearchUsing(['title', 'body', 'meta->subtitle', 'author.name', 'tags.name'])]
+class Post extends Model
+{
+    use Searchable;
+}
+```
+
+The searchable array for this model will contain the post's `title` and `body`, the `subtitle` within its `meta` JSON column, the name of its author, and a list of its tags' names. Scout will eager load the `author` and `tags` relationships before the models are indexed. When using the [database engine](#database-engine), related fields are searched using a "where exists" query against the related model's table.
+
+The `SearchUsing` attribute is inherited, so models extending `Post` will be searched using the same fields.
+
+Related and JSON fields are indexed as nested objects, so the searchable array above contains an `author` object with a `name` key. If you would like to index a field under a flat name instead, give it an alias using a string key:
+
+```php
+#[SearchUsing(['title', 'body', 'subtitle' => 'meta->subtitle', 'author' => 'author.name', 'tags' => 'tags.name'])]
+class Post extends Model
+{
+    use Searchable;
+}
+```
+
+An aliased field is indexed under its alias, so the searchable array for this model contains `subtitle`, `author`, and `tags` keys. You may use the alias in [where clauses](#where-clauses) on every engine and in search strategy attributes such as `SearchUsingPrefix` and `SearchUsingFullText`. When ordering with the database or collection engines, pass a sortable database column (such as `meta->subtitle`) rather than an alias or relation path. When using the database or collection engines, Scout translates a where clause on an alias into a query against the related model or JSON column:
+
+```php
+$posts = Post::search('Hypervel')->where('author', 'John Doe')->get();
+```
+
+> [!NOTE]
+> Third-party engines can only filter on the fields in a model's searchable array, so any field you filter by must be listed in the `SearchUsing` attribute.
+
 <a name="configuring-search-engines-per-model"></a>
 #### Configuring Model Engines
 
@@ -336,7 +392,7 @@ Scout::guardModelFlushUsing(function (Model $model, Engine $engine, bool $force)
 });
 ```
 
-Registering a callback replaces the previously registered callback for that lifecycle. Builder preparation runs once before each terminal Scout search and before filtered deletion through `DeletesByFilter`. Document preparation receives the final document, including Scout metadata, its engine key, and any embedding Scout adds. Settings preparation runs for `scout:index`, `scout:sync-index-settings`, lazy Typesense collection creation, and the `schema` and `distance_metric` settings Scout sends with each Turbopuffer write.
+Registering a callback replaces the previously registered callback for that lifecycle. Builder preparation runs once before each terminal Scout search and before filtered deletion through `DeletesByFilter`, except during tenant purges, which skip the application builder callback while still enforcing framework tenant verification. Document preparation receives the final document, including Scout metadata, its engine key, and any embedding Scout adds. Settings preparation runs for `scout:index`, `scout:sync-index-settings`, lazy Typesense collection creation, and the `schema` and `distance_metric` settings Scout sends with each Turbopuffer write. When [Tenancy](/docs/{{version}}/tenancy#scout) is enabled, Scout runs your callbacks first and enforces tenant isolation on the final operation.
 
 > [!WARNING]
 > Lifecycle callbacks persist for the worker lifetime. Register them only during application boot and do not capture request-scoped state. Arbitrary direct engine and search SDK calls remain low-level operations and do not invoke these callbacks automatically; `DeletesByFilter::deleteByFilter` is an explicit prepared Builder terminal.
@@ -428,6 +484,24 @@ public function toSearchableArray(): array
     ];
 }
 ```
+
+These attributes may also be assigned to the model class, alongside the [SearchUsing](#configuring-searchable-data) attribute. When the `toSearchableArray` method is assigned the same attribute, the attribute on the method takes precedence:
+
+```php
+use Hypervel\Scout\Attributes\SearchUsing;
+use Hypervel\Scout\Attributes\SearchUsingFullText;
+use Hypervel\Scout\Attributes\SearchUsingPrefix;
+
+#[SearchUsing(['id', 'name', 'email', 'bio', 'company.name'])]
+#[SearchUsingPrefix(['email', 'company.name'])]
+#[SearchUsingFullText(['bio'])]
+class User extends Model
+{
+    use Searchable;
+}
+```
+
+When searching a related field, such as `company.name`, Scout uses the search strategies of the related model. For example, if the `Company` model assigns the `SearchUsingFullText` attribute to its `name` column, the `company.name` field will be searched using the full-text index. On MySQL and MariaDB, if the related model defines a composite full-text index across multiple columns, all of those columns must be included on the relationship for full-text search to apply; otherwise, Scout falls back to `LIKE` matching for that subset. You may also assign the `SearchUsingPrefix` attribute to a related field directly.
 
 Integer primary keys and integer Scout keys are searched using exact equality and should not be listed in `SearchUsingPrefix` or `SearchUsingFullText`. String, UUID, and ULID keys may still use partial matching.
 
@@ -1417,18 +1491,6 @@ public function boot(): void
 
 Custom job classes should extend the corresponding default job and override only the methods you need to change. These overrides only affect queue-mode indexing. In the default mode, Scout defers indexing during HTTP requests and performs it immediately in other contexts without passing through a job class.
 
-You may configure the attempts, retry delay, and maximum unhandled exceptions for the default jobs in `config/scout.php`:
-
-```php
-'jobs' => [
-    'tries' => 3,
-    'backoff' => [1, 5, 10],
-    'max_exceptions' => 2,
-],
-```
-
-Values defined by a custom job class take precedence over these settings.
-
 <a name="searching"></a>
 ## Searching
 
@@ -1716,6 +1778,20 @@ abstract public function deleteIndex(string $name): mixed;
 ```
 
 You may find it helpful to review the implementations of these methods on the `Hypervel\Scout\Engines\AlgoliaEngine` class. This class will provide you with a good starting point for learning how to implement each of these methods in your own engine.
+
+<a name="engine-capabilities"></a>
+#### Engine Capabilities
+
+Custom external engines may opt into additional Scout features by implementing the matching capability contracts in `Hypervel\Scout\Contracts`:
+
+- `PreparesPartitionedSearch` — declares that the engine honors the `Builder` Scout prepares before calling it on reads, passes every indexed document through `Scout::prepareSearchableDocument()`, and passes any engine-owned index or schema settings through `Scout::prepareIndexSettings()`, allowing tenant-scoped models to run on the engine when [Tenancy](/docs/{{version}}/tenancy#scout) is enabled.
+- `DeletesByFilter` — deletes matching documents by filter expression (used by tenant purge). Implementations must call `Scout::prepareBuilder()` explicitly before compiling filters and omit model default filters when `$builder->explicitFiltersOnly` is true.
+- `ConfiguresFilterAttributes` — configures an attribute as filter-only in the engine's index settings or schema.
+- `UpdatesIndexSettings` — supports `scout:sync-index-settings` and settings updates from `scout:index`.
+- `IssuesScopedSearchKeys` — issues short-lived `Hypervel\Scout\ScopedSearchKey` browser credentials restricted to one filter value and index set.
+- `SupportsSemanticSearch` — declares support for `semantic()` and `hybrid()` queries.
+
+Built-in external engines advertise only the capabilities they support. Algolia, Meilisearch, Typesense, and Turbopuffer all implement `PreparesPartitionedSearch`, `DeletesByFilter`, and `ConfiguresFilterAttributes`. Algolia, Meilisearch, and Typesense also implement `IssuesScopedSearchKeys` using their driver-owned `search_key` settings in `config/scout.php`; Turbopuffer does not issue browser search credentials.
 
 <a name="registering-the-engine"></a>
 #### Registering the Engine

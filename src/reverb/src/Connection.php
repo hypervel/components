@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb;
 
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Reverb\Concerns\GeneratesIdentifiers;
 use Hypervel\Reverb\Contracts\Connection as ConnectionContract;
 use Hypervel\Reverb\Events\MessageSent;
@@ -44,9 +45,23 @@ class Connection extends ConnectionContract
     {
         $this->connection->send($message);
 
-        if (app('events')->hasListeners(MessageSent::class)) {
-            MessageSent::dispatch($this, $message);
+        $events = app('events');
+
+        if ($events->hasListeners(MessageSent::class)) {
+            $events->dispatch(new MessageSent($this, $message));
         }
+    }
+
+    /**
+     * Send a message for a broadcast that already knows whether MessageSent has listeners.
+     *
+     * @internal
+     */
+    public function sendWithDispatcher(string $message, ?Dispatcher $events): void
+    {
+        $this->connection->send($message);
+
+        $events?->dispatch(new MessageSent($this, $message));
     }
 
     /**

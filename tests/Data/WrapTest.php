@@ -4,34 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\WrapTest;
 
-use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Data\Fixtures\MultiNestedData;
 use Hypervel\Tests\Data\Fixtures\NestedData;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithWrap;
+use Hypervel\Tests\Data\TestCase;
 
 use function strtoupper;
 
 class WrapTest extends TestCase
 {
-    /**
-     * Get package providers for the wrap test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanWrapDataObjectsByMethodCall(): void
     {
         $this->assertSame(
@@ -209,7 +200,7 @@ class WrapTest extends TestCase
             return SimpleData::from(request()->input('string'))->wrap('data');
         });
 
-        // Responses use 200 for every method; Spatie returns 201 for every POST (README).
+        // Responses use 200 for every method; Spatie returns 201 for every POST (DIFFERENCES.md).
         $this->performRequest('Hello World')
             ->assertOk()
             ->assertJson(['data' => ['string' => 'Hello World']]);
@@ -232,6 +223,36 @@ class WrapTest extends TestCase
                     ['string' => 'HELLO WORLD'],
                 ],
             ]);
+    }
+
+    #[WithConfig('data.wrap', 'wrap')]
+    public function testWillWrapNestedDataCollectionsWithinRootDataCollection(): void
+    {
+        $collection = RootCollectionWrappingItemData::collect([
+            ['name' => 'global', 'items' => [['string' => 'hello']]],
+            new RootCollectionWrappingItemData(
+                'custom',
+                SimpleData::collect(['hello'], DataCollection::class)->wrap('custom-wrap'),
+            ),
+            new RootCollectionWrappingItemData(
+                'none',
+                SimpleData::collect(['hello'], DataCollection::class)->withoutWrapping(),
+            ),
+        ], DataCollection::class);
+
+        $this->assertSame([
+            'wrap' => [
+                ['name' => 'global', 'items' => ['wrap' => [['string' => 'hello']]]],
+                ['name' => 'custom', 'items' => ['custom-wrap' => [['string' => 'hello']]]],
+                ['name' => 'none', 'items' => [['string' => 'hello']]],
+            ],
+        ], $collection->toResponse(Request::create('/'))->getData(true));
+
+        $this->assertSame([
+            ['name' => 'global', 'items' => [['string' => 'hello']]],
+            ['name' => 'custom', 'items' => [['string' => 'hello']]],
+            ['name' => 'none', 'items' => [['string' => 'hello']]],
+        ], $collection->toArray());
     }
 
     public function testCheckHypervelFunctionality(): void
@@ -330,4 +351,17 @@ class TestResource extends JsonResource
 class TestResourceCollection extends ResourceCollection
 {
     public ?string $collects = TestResource::class;
+}
+
+class RootCollectionWrappingItemData extends Data
+{
+    /**
+     * Create the root collection wrapping item data object.
+     */
+    public function __construct(
+        public string $name,
+        #[DataCollectionOf(SimpleData::class)]
+        public DataCollection $items,
+    ) {
+    }
 }

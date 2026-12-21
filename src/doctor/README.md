@@ -1,16 +1,9 @@
-Doctor for Hypervel
-===
+# Hypervel Doctor
 
-Documentation: https://hypervel.org/docs/doctor
+First-party diagnostics for Hypervel applications.
 
-## Differences From Laravel
+- Documentation: https://hypervel.org/docs/doctor
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/doctor
 
-`ApplicationTimezoneIsValid` is not provided. Hypervel validates the application timezone during startup and stops before commands run when it is invalid.
-
-Use `EnvironmentMode::fromHypervelEnvironment()` in place of `fromLaravelEnvironment()`.
-
-`ComposerAutoloadIsAuthoritative` fails in production unless Composer uses an [authoritative class map](https://hypervel.org/docs/deployment#autoloader-optimization).
-
-`OpcacheIsEnabledForCli` fails in production unless [OPcache is enabled for the PHP CLI](https://hypervel.org/docs/deployment#php-configuration).
-
-Ported from: https://github.com/laravel/doctor
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

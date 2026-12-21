@@ -465,6 +465,33 @@ class DatabaseConversationStoreTest extends TestCase
         $this->assertSame(['carrier' => 'UPS'], $steps[0]['tool_calls'][1]['result']);
     }
 
+    public function testItStoresNonAsciiTextUnescapedInTheJsonColumns(): void
+    {
+        $store = new DatabaseConversationStore;
+        $conversationId = $store->storeConversation('user', 1, 'Переписка');
+
+        $prompt = new AgentPrompt(
+            new ToolUsingAgent,
+            'Покажи справочник.',
+            [],
+            Double::for(TextProvider::class)->strict(),
+            'test-model',
+        );
+
+        $response = new AgentResponse('invocation-id', 'Готово.', new TextUsage, new Meta);
+        $response->toolCalls = collect([new ToolCall('call-1', 'lookup', [])]);
+        $response->toolResults = collect([new ToolResult('call-1', 'lookup', [], 'Справочник')]);
+
+        $store->storeAssistantMessage($conversationId, 'user', 1, $prompt, $response);
+
+        $row = DB::table('agent_conversation_messages')->where('role', 'assistant')->first();
+
+        // Escaping non-ascii characters triples the size of Cyrillic steps and makes stored transcripts unreadable, while every reader decodes either form...
+        $this->assertStringContainsString('Справочник', (string) $row->steps);
+        $this->assertStringNotContainsString('\u0421', (string) $row->steps);
+        $this->assertSame('Готово.', $row->content);
+    }
+
     public function testItScopesTheLatestConversationLookupToConversationsTheAgentHasParticipatedIn(): void
     {
         $store = new DatabaseConversationStore;

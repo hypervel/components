@@ -217,11 +217,9 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
             try {
                 ResponseBridge::send($httpResponse, $response, protocol: 'HTTP/1.1', request: $httpRequest);
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
+                if (($cancellation = FailureReporter::capture($terminalException, $throwable)) !== null) {
+                    throw $cancellation;
                 }
-
-                $terminalException = FailureReporter::preferCancellation($terminalException, $throwable);
             }
 
             $responseSent = true;
@@ -237,11 +235,9 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                         ));
                     }
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        throw $throwable;
+                    if (($cancellation = FailureReporter::capture($terminalException, $throwable)) !== null) {
+                        throw $cancellation;
                     }
-
-                    $terminalException = FailureReporter::preferCancellation($terminalException, $throwable);
                 }
             }
 
@@ -263,11 +259,9 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 try {
                     $this->terminateRouteMiddleware($httpRequest, $httpResponse);
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        throw $throwable;
+                    if (($cancellation = FailureReporter::capture($terminalException, $throwable)) !== null) {
+                        throw $cancellation;
                     }
-
-                    $terminalException = FailureReporter::preferCancellation($terminalException, $throwable);
                 }
             }
 

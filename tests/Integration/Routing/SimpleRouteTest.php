@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Routing\Fixtures\RouteNameEnum;
 
 use function route;
 
-class SimpleRouteTest extends RoutingTestCase
+class SimpleRouteTest extends TestCase
 {
     public function testSimpleRouteThroughTheFramework(): void
     {

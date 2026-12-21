@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class IgnoredMethodsTest extends FacadeDocumenterTestCase
+class IgnoredMethodsTest extends TestCase
 {
     public function testFacadeMayExcludeProxyMethodsFromGeneratedDocblock(): void
     {

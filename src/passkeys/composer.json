@@ -25,7 +25,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/attributes": "^0.4",
         "hypervel/auth": "^0.4",
         "hypervel/collections": "^0.4",
@@ -43,13 +43,13 @@
         "hypervel/session": "^0.4",
         "hypervel/support": "^0.4",
         "hypervel/validation": "^0.4",
-        "nesbot/carbon": "^3.15.3@dev",
+        "nesbot/carbon": "^3.16.0",
         "paragonie/constant_time_encoding": "^3.1",
-        "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "^8.1.11",
-        "symfony/serializer": "^8.1.11",
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2",
+        "symfony/serializer": "^8.2.2",
         "web-auth/cose-lib": "^4.8.1",
-        "web-auth/webauthn-lib": "^5.3"
+        "web-auth/webauthn-lib": "^5.3.18"
     },
     "autoload": {
         "psr-4": {

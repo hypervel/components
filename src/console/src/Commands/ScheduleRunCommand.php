@@ -517,6 +517,7 @@ class ScheduleRunCommand extends Command
         // an outcome: cancellation publishes ScheduledTaskCanceled in place of the one it prevented.
         try {
             if ($this->dispatcher->hasListeners(ScheduledTaskStarting::class)) {
+                $event->resetRunState();
                 $this->dispatcher->dispatch(new ScheduledTaskStarting($event));
             }
 

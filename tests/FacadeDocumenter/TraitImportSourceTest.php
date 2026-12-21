@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class TraitImportSourceTest extends FacadeDocumenterTestCase
+class TraitImportSourceTest extends TestCase
 {
     /**
      * When a proxy method lives in a trait whose file imports types the proxy's

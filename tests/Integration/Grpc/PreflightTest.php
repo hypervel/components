@@ -7,7 +7,10 @@ namespace Hypervel\Tests\Integration\Grpc;
 use Hypervel\Contracts\Engine\Http\V2\ResponseInterface;
 use Hypervel\Engine\Http\V2\ClientFactory;
 use Hypervel\Engine\Http\V2\Request;
+use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\StatusCode;
+use Hypervel\Tests\Grpc\Fixtures\TestReply;
+use Hypervel\Tests\Grpc\Fixtures\TestRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
@@ -15,7 +18,6 @@ use function array_replace;
 use function fwrite;
 use function implode;
 use function is_string;
-use function ltrim;
 use function pack;
 use function str_repeat;
 use function str_starts_with;
@@ -27,6 +29,24 @@ use function strtolower;
 
 class PreflightTest extends GrpcIntegrationTestCase
 {
+    public function testHttpCompressionDoesNotEncodeGrpcFrames(): void
+    {
+        $encoder = new FrameEncoder(1024);
+        $value = str_repeat('hello', 20);
+        $response = $this->sendRawHttpTwoRequest(
+            'POST',
+            '/hypervel.grpc.testing.TestService/Unary',
+            ['content-type' => 'application/grpc+proto', 'te' => 'trailers', 'accept-encoding' => 'gzip'],
+            $encoder->encode((new TestRequest)->setValue($value)->serializeToString()),
+        );
+
+        $expected = $encoder->encode((new TestReply)->setValue('unary:' . $value)->serializeToString());
+        $this->assertSame($expected, $response['body']);
+        $this->assertSame((string) strlen($expected), $response['headers']['content-length']);
+        $this->assertArrayNotHasKey('content-encoding', $response['headers']);
+        $this->assertArrayNotHasKey('vary', $response['headers']);
+    }
+
     public function testRejectsHttpOneBeforeGrpcMediaTypeHandling(): void
     {
         $body = pack('CN', 0, 0);
@@ -184,14 +204,7 @@ class PreflightTest extends GrpcIntegrationTestCase
             200,
             StatusCode::Unimplemented,
         ];
-        yield 'missing leading slash' => [
-            'POST',
-            ltrim($path, '/'),
-            $headers,
-            $frame,
-            200,
-            StatusCode::Unimplemented,
-        ];
+        // Newer Swoole builds reject an HTTP/2 path without a leading slash before PHP sees it, so ServerTest covers that case.
         yield 'doubled leading slash' => [
             'POST',
             '/' . $path,

@@ -33,7 +33,6 @@ use Hypervel\Passport\ServerFactory;
 use Hypervel\Passport\Token;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Passport\Fixtures\User as AuthenticatableUser;
 use League\OAuth2\Server\Exception\OAuthServerException;
@@ -58,7 +57,6 @@ use function str_starts_with;
 use function time;
 use function usleep;
 
-#[ResetRefreshDatabaseState]
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
 class GrantConcurrencyTest extends TestCase
 {

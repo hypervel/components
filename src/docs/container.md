@@ -391,7 +391,7 @@ interface EventPusher
 <a name="bind-when-attribute"></a>
 #### Conditional Bind Attribute
 
-On PHP 8.5 and later, the `BindWhen` attribute may select an implementation using a closure. Conditional and environment-specific bindings are checked in declaration order. The first unconditional `Bind` remains the fallback when none of them match:
+The `BindWhen` attribute may select an implementation using a closure. Conditional and environment-specific bindings are checked in declaration order. The first unconditional `Bind` remains the fallback when none of them match:
 
 ```php
 <?php

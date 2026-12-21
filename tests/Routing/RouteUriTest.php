@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing;
 
 use Hypervel\Routing\RouteUri;
+use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-class RouteUriTest extends RoutingTestCase
+class RouteUriTest extends TestCase
 {
     #[DataProvider('uriProvider')]
     public function testRouteUrisAreProperlyParsed($uri, $expectedParsedUri, $expectedBindingFields): void

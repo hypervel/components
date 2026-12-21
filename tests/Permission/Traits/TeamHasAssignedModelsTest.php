@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Permission\Traits;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Exceptions\TeamNotSelected;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
@@ -25,65 +26,54 @@ class TeamHasAssignedModelsTest extends HasAssignedModelsTest
         $this->setUpTeams();
     }
 
-    public function testItAssignsModelsInCurrentTeamWhenModelAlreadyHasRoleInAnotherTeam(): void
+    public function testItAssignsModelsInTheCurrentTeamEvenWhenTheyHaveTheRoleInAnotherTeam(): void
     {
-        $user = User::create(['email' => 'user1@test.com']);
-
-        setPermissionsTeamId(2);
-        $user->assignRole($this->testUserRole);
+        $user = User::create(['email' => 'team-user@test.com']);
 
         setPermissionsTeamId(1);
         $this->testUserRole->assignToModels($user);
 
-        $this->assertSame(2, $this->roleAssignmentsFor($user));
-
-        setPermissionsTeamId(1);
-        $this->assertTrue($user->fresh()->hasRole($this->testUserRole));
-
         setPermissionsTeamId(2);
-        $this->assertTrue($user->fresh()->hasRole($this->testUserRole));
+        $this->testUserRole->assignToModels($user);
+
+        $this->assertSame(2, $this->roleAssignmentsFor($user));
+        $this->assertTrue($this->hasRoleInTeam($user, $this->testUserRole, 1));
+        $this->assertTrue($this->hasRoleInTeam($user, $this->testUserRole, 2));
     }
 
-    public function testItRemovesModelsOnlyFromCurrentTeam(): void
+    public function testItOnlyRemovesModelsFromTheCurrentTeam(): void
     {
-        $user = User::create(['email' => 'user1@test.com']);
+        $user = User::create(['email' => 'team-user@test.com']);
 
         setPermissionsTeamId(1);
         $user->assignRole($this->testUserRole);
-
         setPermissionsTeamId(2);
         $user->assignRole($this->testUserRole);
 
-        setPermissionsTeamId(1);
         $this->testUserRole->removeFromModels($user);
 
         $this->assertSame(1, $this->roleAssignmentsFor($user));
-        $this->assertFalse($user->fresh()->hasRole($this->testUserRole));
-
-        setPermissionsTeamId(2);
-        $this->assertTrue($user->fresh()->hasRole($this->testUserRole));
+        $this->assertTrue($this->hasRoleInTeam($user, $this->testUserRole, 1));
+        $this->assertFalse($this->hasRoleInTeam($user, $this->testUserRole, 2));
     }
 
-    public function testItSyncsModelsOnlyInCurrentTeam(): void
+    public function testItOnlySyncsModelsInTheCurrentTeam(): void
     {
-        $user1 = User::create(['email' => 'user1@test.com']);
-        $user2 = User::create(['email' => 'user2@test.com']);
-        $user3 = User::create(['email' => 'user3@test.com']);
+        $teamOneUser = User::create(['email' => 'team-one@test.com']);
+        $teamTwoUser = User::create(['email' => 'team-two@test.com']);
+        $newUser = User::create(['email' => 'new@test.com']);
 
         setPermissionsTeamId(1);
-        $user1->assignRole($this->testUserRole);
-
+        $teamOneUser->assignRole($this->testUserRole);
         setPermissionsTeamId(2);
-        $user3->assignRole($this->testUserRole);
+        $teamTwoUser->assignRole($this->testUserRole);
 
-        setPermissionsTeamId(1);
-        $this->testUserRole->syncModels([$user2]);
+        $this->testUserRole->syncModels([$newUser]);
 
-        $this->assertFalse($user1->fresh()->hasRole($this->testUserRole));
-        $this->assertTrue($user2->fresh()->hasRole($this->testUserRole));
-
-        setPermissionsTeamId(2);
-        $this->assertTrue($user3->fresh()->hasRole($this->testUserRole));
+        $this->assertTrue($this->hasRoleInTeam($teamOneUser, $this->testUserRole, 1));
+        $this->assertFalse($this->hasRoleInTeam($teamTwoUser, $this->testUserRole, 2));
+        $this->assertTrue($this->hasRoleInTeam($newUser, $this->testUserRole, 2));
+        $this->assertFalse($this->hasRoleInTeam($newUser, $this->testUserRole, 1));
     }
 
     public function testItClearsModelsOnlyInCurrentTeamWhenSyncingEmptyList(): void
@@ -136,6 +126,16 @@ class TeamHasAssignedModelsTest extends HasAssignedModelsTest
                 $this->assertStringContainsString('current team', $exception->getMessage());
             }
         }
+    }
+
+    /**
+     * Check whether a user has a role in the given team.
+     */
+    private function hasRoleInTeam(User $user, Role $role, int $teamId): bool
+    {
+        setPermissionsTeamId($teamId);
+
+        return $user->fresh()->hasRole($role);
     }
 
     /**

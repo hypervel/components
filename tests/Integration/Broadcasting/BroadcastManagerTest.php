@@ -246,7 +246,7 @@ class BroadcastManagerTest extends TestCase
         Bus::fake();
         Queue::fake();
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUnique::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUnique::class) . ':';
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -267,7 +267,7 @@ class BroadcastManagerTest extends TestCase
         Bus::fake();
         Queue::fake();
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUniqueEnum::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueEnum::class) . ':';
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -291,7 +291,7 @@ class BroadcastManagerTest extends TestCase
         Queue::fake();
         CloneCountingUniqueBroadcastEvent::$clones = 0;
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', CloneCountingUniqueBroadcastEvent::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', CloneCountingUniqueBroadcastEvent::class) . ':';
         $lock = Double::for(Lock::class)->strict();
         $lock->expects('get')->returns(true);
         $lock->expects('owner')->returns('unique-lock-owner');
@@ -317,7 +317,7 @@ class BroadcastManagerTest extends TestCase
         Bus::assertNotDispatched(UniqueBroadcastEvent::class);
         Queue::assertPushed(UniqueBroadcastEvent::class);
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUniqueWithIdProperty::class) . ':unique-id-property';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueWithIdProperty::class) . ':unique-id-property';
         $this->assertFalse($this->app->get(Cache::class)->lock($lockKey, 10)->get());
     }
 
@@ -331,7 +331,7 @@ class BroadcastManagerTest extends TestCase
         Bus::assertNotDispatched(UniqueBroadcastEvent::class);
         Queue::assertPushed(UniqueBroadcastEvent::class);
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUniqueWithIdMethod::class) . ':unique-id-method';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueWithIdMethod::class) . ':unique-id-method';
         $this->assertFalse($this->app->get(Cache::class)->lock($lockKey, 10)->get());
     }
 
@@ -430,7 +430,7 @@ class BroadcastManagerTest extends TestCase
         $cache = new CacheRepository(new ArrayStore);
         $queue = Double::for(QueueFactory::class)->strict();
         $failure = new Exception('Queue unavailable.');
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUnique::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUnique::class) . ':';
 
         $this->app->instance(Cache::class, $cache);
         $this->app->instance(QueueFactory::class, $queue);
@@ -453,7 +453,7 @@ class BroadcastManagerTest extends TestCase
     {
         $cache = new CacheRepository(new ArrayStore);
         $queue = Double::for(QueueFactory::class)->strict();
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUniqueRescue::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueRescue::class) . ':';
 
         $this->app->instance(Cache::class, $cache);
         $this->app->instance(QueueFactory::class, $queue);
@@ -509,7 +509,7 @@ class BroadcastManagerTest extends TestCase
         $factory = Double::for(QueueFactory::class)->strict();
         $factory->allows('connection')->returns($queue);
         $this->app->instance(QueueFactory::class, $factory);
-        $lock = $this->app->make(Cache::class)->lock('laravel_unique_job:' . hash('xxh128', TestDeferredRescuedBroadcast::class) . ':');
+        $lock = $this->app->make(Cache::class)->lock('hypervel:queue:unique:' . hash('xxh128', TestDeferredRescuedBroadcast::class) . ':');
 
         $transactions->begin('first', 1);
         $transactions->begin('second', 1);
@@ -540,7 +540,7 @@ class BroadcastManagerTest extends TestCase
 
         Queue::assertPushed(UniqueBroadcastEvent::class);
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', TestEventUniqueWithNullableCache::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', TestEventUniqueWithNullableCache::class) . ':';
         $this->assertFalse($this->app->get(Cache::class)->lock($lockKey, 10)->get());
     }
 
@@ -1275,7 +1275,7 @@ class BroadcastManagerTest extends TestCase
 
         DB::beginTransaction();
         $manager->queue(new TestRescuedMercureEvent(true));
-        $lock = $this->app->make(Cache::class)->lock('laravel_unique_job:' . hash('xxh128', TestRescuedMercureEvent::class) . ':');
+        $lock = $this->app->make(Cache::class)->lock('hypervel:queue:unique:' . hash('xxh128', TestRescuedMercureEvent::class) . ':');
         $this->assertTrue($lock->isLocked());
         $phase === 'rollback cleanup' ? DB::rollBack() : DB::commit();
         $this->assertSame($phase === 'rollback cleanup' ? 0 : 1, $published);
@@ -1738,6 +1738,26 @@ class BroadcastManagerTest extends TestCase
 
         $this->assertSame($driver, $manager->connection('mercure'));
         $this->assertArrayNotHasKey('pool', $received);
+    }
+
+    public function testFlushStateClearsDefaultRouteMiddlewareAndBroadcasterState(): void
+    {
+        Broadcast::appendDefaultRouteMiddleware('tenancy.example');
+        Broadcast::channel('orders.{order}', static fn (): bool => true);
+        Broadcast::channel('status', static fn (): bool => true, ['global' => true]);
+        BaseBroadcaster::formatChannelsUsing(static fn (array $channels): array => $channels);
+        BaseBroadcaster::authorizeChannelsUsing(static fn (Request $request, string $channel): string => $channel);
+
+        Broadcast::flushState();
+
+        $this->assertSame([], Broadcast::getChannels()->all());
+        $this->assertSame([], BaseBroadcaster::scopedChannels());
+        $this->assertSame([], BaseBroadcaster::globalChannels());
+        $this->assertNull(BaseBroadcaster::channelFormatter());
+
+        Broadcast::routes();
+        $route = $this->app->make(Router::class)->getRoutes()->match(Request::create('/broadcasting/auth', 'POST'));
+        $this->assertSame(['web'], $route->middleware());
     }
 
     /**

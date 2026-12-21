@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Concerns;
 
+use Closure;
+use Countable;
 use Generator;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
@@ -27,6 +29,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use SortDirection;
 
+use function array_column;
 use function array_key_exists;
 use function is_null;
 use function is_string;
@@ -53,6 +56,19 @@ trait BuildsQueries
      */
     public function chunk(int $count, callable $callback): bool
     {
+        return $this->chunkUsing($count, $callback, static fn (self $query) => $query->get());
+    }
+
+    /**
+     * Page through the query using the given reader.
+     *
+     * @template TChunk of Countable
+     *
+     * @param callable(TChunk, int): mixed $callback
+     * @param Closure(static): TChunk $read
+     */
+    private function chunkUsing(int $count, callable $callback, Closure $read): bool
+    {
         if ($count < 1) {
             throw new InvalidArgumentException('The chunk size should be at least 1');
         }
@@ -75,7 +91,7 @@ trait BuildsQueries
                 break;
             }
 
-            $results = $clone->offset($offset)->limit($limit)->get();
+            $results = $read($clone->offset($offset)->limit($limit));
 
             $countResults = $results->count();
 
@@ -566,8 +582,39 @@ trait BuildsQueries
         return $this->cursorPaginator($builder->get($columns), $perPage, $cursor, [
             'path' => Paginator::resolveCurrentPath(),
             'cursorName' => $cursorName,
-            'parameters' => $orders->pluck('column')->toArray(),
+            'parameters' => array_column($orders->all(), 'column'),
         ]);
+    }
+
+    /**
+     * Prepare the query's ordering and return the columns used for cursor comparisons.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function cursorOrders(QueryBuilder $query, bool $shouldReverse): Collection
+    {
+        $query->prepareCursorOrdering();
+
+        if ($shouldReverse) {
+            // Reversing the page must not change a bounded first SELECT's rows.
+            $property = ! empty($query->unionOrders) ? 'unionOrders' : 'orders';
+
+            foreach ($query->{$property} ?? [] as $index => $order) {
+                if (isset($order['direction'])) {
+                    $query->{$property}[$index]['direction'] = $order['direction'] === 'asc' ? 'desc' : 'asc';
+                }
+            }
+        }
+
+        $directed = [];
+
+        foreach (($query->unions ? $query->unionOrders : $query->orders) ?? [] as $order) {
+            if (array_key_exists('direction', $order)) {
+                $directed[] = $order;
+            }
+        }
+
+        return new Collection($directed);
     }
 
     /**

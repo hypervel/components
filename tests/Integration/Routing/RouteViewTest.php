@@ -6,11 +6,12 @@ namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\View;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
 
 use function dirname;
 
-class RouteViewTest extends RoutingTestCase
+class RouteViewTest extends TestCase
 {
     public function testRouteView(): void
     {

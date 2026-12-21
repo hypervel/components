@@ -16,7 +16,6 @@ use function array_key_exists;
 use function array_key_last;
 use function array_merge;
 use function debug_backtrace;
-use function explode;
 use function in_array;
 use function is_null;
 use function is_string;
@@ -183,9 +182,9 @@ trait CanBeOneOfMany
     {
         // Schema qualification is not part of an alias, but the table name still
         // needs a distinct join alias when the relation is named after that table.
-        $table = last(explode('.', $this->query->getModel()->getTable()));
+        $table = $this->unqualifyColumn($this->query->getModel()->getTable());
 
-        return last(explode('.', $relation)) === $table
+        return $this->unqualifyColumn($relation) === $table
             ? $table . '_of_many'
             : $relation;
     }
@@ -289,7 +288,7 @@ trait CanBeOneOfMany
      */
     public function qualifySubSelectColumn(string $column): string
     {
-        return $this->getRelationName() . '.' . last(explode('.', $column));
+        return $this->getRelationName() . '.' . $this->unqualifyColumn($column);
     }
 
     /**

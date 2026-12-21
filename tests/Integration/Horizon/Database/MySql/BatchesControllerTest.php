@@ -58,11 +58,6 @@ class BatchesControllerTest extends MySqlTestCase
         $this->insertBatch('wildcard-decoy', 'ImportXUsers');
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('job_batches');
-    }
-
     public function testBatchSearchUsesPortableLiteralWildcardEscaping(): void
     {
         $controller = new BatchesController($this->app->make(BatchRepository::class));

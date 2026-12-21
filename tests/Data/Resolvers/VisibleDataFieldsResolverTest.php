@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\Resolvers\VisibleDataFieldsResolverTest;
 
 use Closure;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\Hidden;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotPerformPartialOnDataField;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Optional;
@@ -22,11 +20,11 @@ use Hypervel\Inertia\DeferProp;
 use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\OptionalProp;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\FakeModelData;
 use Hypervel\Tests\Data\Fixtures\FakeNestedModelData;
 use Hypervel\Tests\Data\Fixtures\Models\FakeNestedModel;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class VisibleDataFieldsResolverTest extends TestCase
@@ -36,16 +34,6 @@ class VisibleDataFieldsResolverTest extends TestCase
     // Spatie's VisibleDataFieldsResolver class is not included; the transformer selects visible fields while
     // transforming, so each case asserts the transformed output, which upstream also checks, instead of the
     // resolver's field contexts. Upstream's default-instance resolver checks become default-instance transformations.
-
-    protected bool $migrateRefresh = true;
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     /**
      * Get the migration options.

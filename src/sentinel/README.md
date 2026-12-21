@@ -1,9 +1,8 @@
-Sentinel for Hypervel
-===
+# Hypervel Sentinel
 
-## Differences From Laravel
+Request origin and local-environment access checks for Hypervel development tools.
 
-- The default driver is named `hypervel` and implemented by `Hypervel\Sentinel\Drivers\Hypervel`, instead of Laravel's `laravel` driver.
-- The `isRunningOnDockerLocally()` driver helper is not available, and the default driver gives Docker no exception from its public-client check. Running in Docker doesn't show that a request forwarded by a loopback proxy, such as a tunnel agent in the container, came from the local machine. Otherwise, requests from local and private network addresses are handled as in Laravel.
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/sentinel
 
-Ported from: https://github.com/laravel/sentinel
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

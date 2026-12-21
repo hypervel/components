@@ -12,6 +12,7 @@ use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Coroutine\WaitConcurrent;
 use Hypervel\Coroutine\Waiter;
 use Hypervel\Queue\MemoryLimit;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\Sleep;
 use InvalidArgumentException;
@@ -121,20 +122,10 @@ class OutboxWorker
                     if ($options->once) {
                         $this->relay->deliver($source, $messages);
                     } else {
-                        $concurrent->create(function () use ($source, $messages, $options, &$taskFailure): void {
-                            try {
-                                if (! $this->relay->deliver($source, $messages)) {
-                                    Sleep::usleep((int) ($options->sleep * 1_000_000));
-                                }
-                            } catch (Throwable $exception) {
-                                if (Coroutine::causedByCancellation($exception)) {
-                                    throw $exception;
-                                }
-
-                                $taskFailure ??= $exception;
-                            }
-                        });
+                        $this->dispatchBatch($concurrent, $source, $messages, $options, $taskFailure);
                     }
+
+                    unset($messages);
                 } elseif (++$emptyVisits >= $sourceCount) {
                     if ($options->stopWhenEmpty) {
                         break;
@@ -168,6 +159,35 @@ class OutboxWorker
         }
 
         return $status;
+    }
+
+    /**
+     * Dispatch a claimed batch in its own publication slot.
+     *
+     * @param list<OutboxMessage> $messages
+     */
+    private function dispatchBatch(
+        WaitConcurrent $concurrent,
+        string $source,
+        array $messages,
+        OutboxWorkerOptions $options,
+        ?Throwable &$taskFailure,
+    ): void {
+        // Capture this batch's local variable by reference so backoff holds the slot without the payloads.
+        $concurrent->create(function () use ($source, &$messages, $options, &$taskFailure): void {
+            try {
+                if (! $this->relay->deliver($source, $messages)) {
+                    $messages = [];
+                    Sleep::usleep((int) ($options->sleep * 1_000_000));
+                }
+            } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
+                $taskFailure ??= $exception;
+            }
+        });
     }
 
     /**
@@ -206,7 +226,7 @@ class OutboxWorker
         }
 
         return (new Waiter(-1))->wait(function (): ?int {
-            $timestamp = $this->cache->store()->get(Worker::RESTART_SIGNAL_CACHE_KEY);
+            $timestamp = $this->cache->store()->get(Queue::protocol()->restartSignalKey);
 
             return $timestamp === null ? null : (int) $timestamp;
         }, waitForChildTermination: true);

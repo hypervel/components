@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Closure;
 use Hypervel\Database\Capsule\Manager;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Expression;
@@ -1140,12 +1141,13 @@ class DatabaseSQLiteSchemaGrammarTest extends TestCase
 
         $blueprint = new Blueprint($connection, 'users');
         $blueprint->create();
-        $blueprint->string('my_json_column')->virtualAsJson('my_json_column->foo[0][1]');
+        $blueprint->string('my_json_column');
+        $blueprint->string('my_other_column')->virtualAsJson('my_json_column->foo[0][1]');
 
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
-        $this->assertSame("create table \"users\" (\"my_json_column\" varchar as (json_extract(\"my_json_column\", '$.\"foo\"[0][1]')))", $statements[0]);
+        $this->assertSame("create table \"users\" (\"my_json_column\" varchar not null, \"my_other_column\" varchar as (json_extract(\"my_json_column\", '$.\"foo\"[0][1]')))", $statements[0]);
     }
 
     public function testCreateTableWithStoredAsColumn(): void
@@ -1265,6 +1267,7 @@ class DatabaseSQLiteSchemaGrammarTest extends TestCase
         $connection->allows('getSchemaGrammar')->returns($grammar);
         $connection->allows('getSchemaBuilder')->returns($builder);
         $connection->allows('getServerVersion')->returns('3.35');
+        $connection->allows('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
 
         return $connection;
     }

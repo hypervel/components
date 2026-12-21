@@ -61,7 +61,7 @@ class RateLimiterBenchmark
                 'p99 us',
             );
 
-            foreach (['fixed-window', 'sliding-window', 'leaky-bucket'] as $policyName) {
+            foreach (['fixed-window', 'sliding-window', 'leaky-bucket', 'two-key-group'] as $policyName) {
                 foreach (['allowed', 'denied'] as $path) {
                     foreach (array_values(array_unique([1, $this->concurrency])) as $clients) {
                         $this->benchmarkScenario($limiter, $storeName, $policyName, $path, $clients);
@@ -83,21 +83,28 @@ class RateLimiterBenchmark
     ): void {
         $expectedAllowed = $path === 'allowed';
         $key = implode(':', [$this->runId, $storeName, $policyName, $path, (string) $clients]);
-        $policy = $this->makePolicy($policyName, $expectedAllowed, $key);
+        $policies = $policyName === 'two-key-group'
+            ? [
+                $this->makePolicy('fixed-window', $expectedAllowed, $key . ':first'),
+                $this->makePolicy('fixed-window', $expectedAllowed, $key . ':second'),
+            ]
+            : [$this->makePolicy($policyName, $expectedAllowed, $key)];
 
-        $limiter->clear($policy);
+        foreach ($policies as $policy) {
+            $limiter->clear($policy);
+        }
 
         try {
             if (! $expectedAllowed) {
-                $this->consume($limiter, $policy, true);
+                $this->consume($limiter, $policies, true);
             }
 
             for ($operation = 0; $operation < $this->warmup; ++$operation) {
-                $this->consume($limiter, $policy, $expectedAllowed);
+                $this->consume($limiter, $policies, $expectedAllowed);
             }
 
             $startedAt = hrtime(true);
-            $samples = $this->runOperations($limiter, $policy, $expectedAllowed, $clients);
+            $samples = $this->runOperations($limiter, $policies, $expectedAllowed, $clients);
             $elapsedNanoseconds = hrtime(true) - $startedAt;
 
             sort($samples, SORT_NUMERIC);
@@ -113,7 +120,9 @@ class RateLimiterBenchmark
                 $this->percentile($samples, 0.99) / 1000,
             );
         } finally {
-            $limiter->clear($policy);
+            foreach ($policies as $policy) {
+                $limiter->clear($policy);
+            }
         }
     }
 
@@ -146,16 +155,17 @@ class RateLimiterBenchmark
     /**
      * Run the requested operations across the requested number of clients.
      *
+     * @param list<AdmissionPolicy> $policies
      * @return list<int> per-operation latency samples in nanoseconds
      */
     private function runOperations(
         Limiter $limiter,
-        AdmissionPolicy $policy,
+        array $policies,
         bool $expectedAllowed,
         int $clients,
     ): array {
         if ($clients === 1) {
-            return $this->runClient($limiter, $policy, $expectedAllowed, $this->operations);
+            return $this->runClient($limiter, $policies, $expectedAllowed, $this->operations);
         }
 
         $callbacks = [];
@@ -166,7 +176,7 @@ class RateLimiterBenchmark
             $clientOperations = $baseOperations + ($client < $remainder ? 1 : 0);
             $callbacks[] = fn (): array => $this->runClient(
                 $limiter,
-                $policy,
+                $policies,
                 $expectedAllowed,
                 $clientOperations,
             );
@@ -184,11 +194,12 @@ class RateLimiterBenchmark
     /**
      * Run one client's share of the workload.
      *
+     * @param list<AdmissionPolicy> $policies
      * @return list<int> per-operation latency samples in nanoseconds
      */
     private function runClient(
         Limiter $limiter,
-        AdmissionPolicy $policy,
+        array $policies,
         bool $expectedAllowed,
         int $operations,
     ): array {
@@ -196,7 +207,7 @@ class RateLimiterBenchmark
 
         for ($operation = 0; $operation < $operations; ++$operation) {
             $startedAt = hrtime(true);
-            $this->consume($limiter, $policy, $expectedAllowed);
+            $this->consume($limiter, $policies, $expectedAllowed);
             $samples[] = hrtime(true) - $startedAt;
         }
 
@@ -204,11 +215,18 @@ class RateLimiterBenchmark
     }
 
     /**
-     * Consume one policy and exercise the middleware-relevant result fields.
+     * Consume one policy or one group and exercise the middleware-relevant result fields.
+     *
+     * @param list<AdmissionPolicy> $policies
      */
-    private function consume(Limiter $limiter, AdmissionPolicy $policy, bool $expectedAllowed): void
+    private function consume(Limiter $limiter, array $policies, bool $expectedAllowed): void
     {
-        $result = $limiter->consume($policy);
+        if (count($policies) === 1) {
+            $result = $limiter->consume($policies[0]);
+        } else {
+            $results = $limiter->consumeMany($policies);
+            $result = end($results);
+        }
 
         if ($result->allowed() !== $expectedAllowed) {
             throw new LogicException(sprintf(
@@ -379,6 +397,13 @@ function main(): int
 
                 $config->set('rate-limiter.stores.database.connection', $databaseConnection);
             }
+
+            // Each client holds its database connection for its whole loop.
+            $pool = sprintf(
+                'database.connections.%s.pool.max_connections',
+                $config->get('rate-limiter.stores.database.connection') ?? $config->string('database.default'),
+            );
+            $config->set($pool, max($concurrency, (int) $config->get($pool, 0)));
 
             $runId = sprintf('%d-%s', getmypid(), bin2hex(random_bytes(6)));
             $config->set('rate-limiter.prefix', 'benchmark_rate_limiter_' . $runId);

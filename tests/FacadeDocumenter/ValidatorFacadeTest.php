@@ -7,7 +7,7 @@ namespace Hypervel\Tests\FacadeDocumenter;
 use Hypervel\Support\Facades\Validator;
 use ReflectionClass;
 
-class ValidatorFacadeTest extends FacadeDocumenterTestCase
+class ValidatorFacadeTest extends TestCase
 {
     /**
      * Generate only the validation factory's public surface.

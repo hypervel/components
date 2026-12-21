@@ -15,28 +15,33 @@ use Hypervel\Reverb\Contracts\WebSocketConnection;
 use Hypervel\Reverb\Events\ConnectionClosed;
 use Hypervel\Reverb\Events\ConnectionEstablished;
 use Hypervel\Reverb\Events\MessageReceived;
+use Hypervel\Reverb\Events\MessageSent;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\EventHandler;
+use Hypervel\Reverb\Protocols\Pusher\Exceptions\InvalidMessageFormat;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\RateLimitExceeded;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ScopedChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Server;
+use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
+use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\WebSocket\Server as WebSocketServer;
 
 use function hash_hmac;
 use function json_decode;
 use function json_encode;
 use function str_repeat;
 
-class ServerTest extends ReverbTestCase
+class ServerTest extends TestCase
 {
     protected Server $server;
 
@@ -64,6 +69,24 @@ class ServerTest extends ReverbTestCase
                 'activity_timeout' => 30,
             ]),
         ]);
+    }
+
+    public function testRejectedHandshakeDoesNotEstablishTheConnectionOrSendAnotherFrame(): void
+    {
+        Event::fake([MessageSent::class, ConnectionEstablished::class]);
+        $server = Double::for(WebSocketServer::class)->strict();
+        $server->expects('isEstablished')->with(42)->returns(true);
+        $server->expects('push')->with(42, Argument::type('string'), WEBSOCKET_OPCODE_TEXT)->returns(false);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::type(WebSocketMessageException::class));
+        $this->app->instance(ExceptionHandler::class, $handler);
+        $connection = new Connection(new Socket($server, 42), (new FakeConnection)->app(), null);
+
+        $this->server->open($connection);
+
+        $this->assertFalse($connection->isEstablished());
+        Event::assertNotDispatched(MessageSent::class);
+        Event::assertNotDispatched(ConnectionEstablished::class);
     }
 
     public function testCanceledOpenReleasesItsSlotWithoutSendingAProtocolError(): void
@@ -287,6 +310,23 @@ class ServerTest extends ReverbTestCase
                 'message' => 'Invalid message format',
             ]),
         ]);
+    }
+
+    public function testRejectedErrorFramesAreReportedWithoutLosingTheOriginalFailure(): void
+    {
+        $failure = new RuntimeException('Internal handler failure');
+        $rejection = new WebSocketMessageException('Socket closed');
+        $socket = Double::for(WebSocketConnection::class)->strict();
+        $socket->allows('id')->returns(42);
+        $socket->expects('send')->times(2)->throws($rejection);
+        $connection = new Connection($socket, (new FakeConnection)->app(), null);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($failure));
+        $handler->expects('report')->with(Argument::same($rejection))->times(2);
+        $this->app->instance(ExceptionHandler::class, $handler);
+
+        $this->server->error($connection, $failure);
+        $this->server->error($connection, new InvalidMessageFormat);
     }
 
     public function testCanSubscribeAUserToAChannel(): void

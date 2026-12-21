@@ -3,7 +3,7 @@
     "description": "Maintainer demo for the Hypervel AI SDK.",
     "type": "project",
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/components": "0.4.x-dev"
     },
     "license": "MIT",
@@ -40,7 +40,7 @@
         }
     },
     "require-dev": {
-        "phpunit/phpunit": "~13.4.3",
+        "phpunit/phpunit": "~13.5.4",
         "mockery/mockery": "^1.6.15",
         "fakerphp/faker": "^1.24"
     },

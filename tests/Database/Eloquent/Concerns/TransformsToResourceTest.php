@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\Eloquent\Concerns;
 
+use Hypervel\Context\RequestContext;
 use Hypervel\Database\Eloquent\Attributes\UseResource;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Exceptions\ResourceClassNotFoundException;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Testbench\TestCase;
@@ -39,6 +41,24 @@ class TransformsToResourceTest extends TestCase
 
         $this->assertInstanceOf(TransformsToResourceTestResource::class, $resource);
         $this->assertSame($model, $resource->resource);
+    }
+
+    public function testCustomResourceGuessesFollowTheCurrentRequestAfterMissesAndHits(): void
+    {
+        $model = new TransformsToResourceTestVersionedModel;
+        RequestContext::set(Request::create('/'));
+
+        try {
+            $model->toResource();
+            $this->fail('Expected the resource guess to fail.');
+        } catch (ResourceClassNotFoundException $exception) {
+            $this->assertSame($model, $exception->getModel());
+        }
+
+        RequestContext::set(Request::create('/v1'));
+        $this->assertInstanceOf(TransformsToResourceTestResource::class, $model->toResource());
+        RequestContext::set(Request::create('/v2'));
+        $this->assertInstanceOf(TransformsToResourceTestAlternativeResource::class, $model->toResource());
     }
 
     public function testGuessResourceNameReturnsEmptyArrayForNonModelsNamespace(): void
@@ -92,6 +112,18 @@ class TransformsToResourceTestModel extends Model
 class TransformsToResourceTestModelWithAttribute extends Model
 {
     protected ?string $table = 'test_models';
+}
+
+class TransformsToResourceTestVersionedModel extends Model
+{
+    public static function guessResourceName(): array
+    {
+        return match (RequestContext::get()->path()) {
+            'v1' => [TransformsToResourceTestResource::class],
+            'v2' => [TransformsToResourceTestAlternativeResource::class],
+            default => [],
+        };
+    }
 }
 
 class TransformsToResourceTestResource extends JsonResource

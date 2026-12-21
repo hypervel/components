@@ -14,13 +14,12 @@ use Hypervel\Saloon\Http\Auth\AccessTokenAuthenticator;
 use Hypervel\Saloon\Http\Auth\CachedTokenAuthenticator;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\Request;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\ClientCredentialsConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use RuntimeException;
 use Throwable;
 use UnexpectedValueException;
@@ -31,14 +30,6 @@ use function usleep;
 
 class CachedTokenAuthenticatorTest extends TestCase
 {
-    /**
-     * Register Saloon for the acquisition tests.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     /**
      * Configure serialized token caching and a single-slot database pool.
      */

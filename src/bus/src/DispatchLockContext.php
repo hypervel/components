@@ -7,6 +7,7 @@ namespace Hypervel\Bus;
 use Closure;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Attributes\BootOnly;
 use Throwable;
 use WeakMap;
@@ -16,11 +17,7 @@ use function compact;
 /**
  * Track dispatch lock ownership until a queue accepts the job.
  *
- * @phpstan-type UniqueMetadata array{
- *     laravel_unique_job_cache_store: null|string,
- *     laravel_unique_job_key: string,
- *     laravel_unique_job_lock_owner: string
- * }
+ * @phpstan-type UniqueMetadata non-empty-array<string, null|string>
  * @phpstan-type LockProvenance array{cache: Cache, key: string, owner: string}
  * @phpstan-type LockRecord array{
  *     metadata: null|UniqueMetadata,
@@ -125,11 +122,11 @@ class DispatchLockContext
         $records = static::$records ??= new WeakMap;
         $record = $records[$job] ?? static::newRecord();
 
-        // Uses Laravel's keys for cross-framework queue interoperability.
+        $protocol = Queue::protocol();
         $record['metadata'] = [
-            'laravel_unique_job_cache_store' => $cacheStore,
-            'laravel_unique_job_key' => $key,
-            'laravel_unique_job_lock_owner' => $owner,
+            $protocol->uniqueJobCacheStoreContextKey => $cacheStore,
+            $protocol->uniqueJobKeyContextKey => $key,
+            $protocol->uniqueJobLockOwnerContextKey => $owner,
         ];
         $record['unique'] = compact('cache', 'key', 'owner');
         $record['releaseContext'] = $releaseContext;

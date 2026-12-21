@@ -31,8 +31,12 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use Hypervel\Tests\Database\Fixtures\Models\Money\Price;
+use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Database\Factories\PostFactory as BlogPostFactory;
+use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Models\Post as BlogPost;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -594,6 +598,15 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertCount(1, Post::all());
     }
 
+    public function testStoreClearsAnEmptyRelationWithANumericName(): void
+    {
+        $user = UserFactory::new()
+            ->afterMaking(static fn (User $user) => $user->setRelation('2024', new Collection))
+            ->createOne();
+
+        $this->assertFalse($user->relationLoaded('2024'));
+    }
+
     public function testBelongsToManyRelationshipWithExistingModelInstances(): void
     {
         $roles = RoleFactory::times(3)
@@ -831,6 +844,13 @@ class DatabaseEloquentFactoryTest extends TestCase
         $assert($usersByMethod);
     }
 
+    public function testCrossJoinSequencePreservesNumericAttributeNames(): void
+    {
+        $sequence = new CrossJoinSequence([['2024' => 1]], [['2024' => 2, '0' => 3]]);
+
+        $this->assertSame(['2024' => 2, '0' => 3], $sequence());
+    }
+
     public function testResolveNestedModelFactories(): void
     {
         Factory::useNamespace('Factories\\');
@@ -878,6 +898,44 @@ class DatabaseEloquentFactoryTest extends TestCase
         foreach ($resolves as $model => $factory) {
             $this->assertEquals($factory, Factory::resolveFactoryName($model));
         }
+    }
+
+    public function testResolveModuleModelFactories(): void
+    {
+        Container::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
+
+        $namespace = 'Hypervel\Tests\Foundation\Fixtures\Modules\Blog\\';
+
+        $resolves = [
+            $namespace . 'Post' => $namespace . 'Database\Factories\PostFactory',
+            $namespace . 'Models\Post' => $namespace . 'Database\Factories\PostFactory',
+            $namespace . 'Models\Nested\Post' => $namespace . 'Database\Factories\Nested\PostFactory',
+        ];
+
+        foreach ($resolves as $model => $factory) {
+            $this->assertEquals($factory, Factory::resolveFactoryName($model));
+        }
+    }
+
+    public function testResolveModuleModelNameFromFactory(): void
+    {
+        Container::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
+
+        $factory = BlogPost::factory();
+
+        $this->assertInstanceOf(BlogPostFactory::class, $factory);
+        $this->assertSame(BlogPost::class, $factory->modelName());
+    }
+
+    public function testNameGuessingCallbacksTakePrecedenceInsideModules(): void
+    {
+        Container::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
+
+        Factory::guessFactoryNamesUsing(fn (): string => UserFactory::class);
+        Factory::guessModelNamesUsing(fn (): string => User::class);
+
+        $this->assertSame(UserFactory::class, Factory::resolveFactoryName(BlogPost::class));
+        $this->assertSame(User::class, BlogPostFactory::new()->modelName());
     }
 
     public function testModelHasFactory(): void

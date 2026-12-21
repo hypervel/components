@@ -35,7 +35,7 @@
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "ext-filter": "*",
         "hypervel/attributes": "^0.4",
         "hypervel/collections": "^0.4",
@@ -48,7 +48,7 @@
         "hypervel/coroutine": "^0.4",
         "hypervel/database": "^0.4",
         "hypervel/foundation": "^0.4",
-        "hypervel/guzzle": "^8.6.2.2",
+        "hypervel/guzzle": "^8.8.1.2",
         "hypervel/http": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/pagination": "^0.4",
@@ -57,7 +57,7 @@
         "hypervel/support": "^0.4",
         "psr/http-client": "^1.0",
         "psr/http-message": "^2.0",
-        "symfony/console": "^8.1.10"
+        "symfony/console": "^8.2.2"
     },
     "suggest": {
         "algolia/algoliasearch-client-php": "Required for Algolia driver (^4.49.0)",

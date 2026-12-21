@@ -16,12 +16,12 @@ use Hypervel\Routing\ImplicitRouteBinding;
 use Hypervel\Routing\Route;
 use Hypervel\Tests\Routing\Fixtures\CategoryBackedEnum;
 use Hypervel\Tests\Routing\Fixtures\CategoryEnum;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use LogicException;
 use ReflectionProperty;
 use WeakMap;
 
-class ImplicitRouteBindingTest extends RoutingTestCase
+class ImplicitRouteBindingTest extends TestCase
 {
     public function testItDoesNotInspectTheActionWhenTheRouteHasNoParameters(): void
     {
@@ -122,6 +122,17 @@ class ImplicitRouteBindingTest extends RoutingTestCase
         $this->expectExceptionObject(new BackedEnumCaseNotFoundException(CategoryBackedEnum::class, 'cars'));
 
         ImplicitRouteBinding::resolveForRoute($container, $route);
+    }
+
+    public function testInvalidEnumDefaultReportsTheAttemptedValue(): void
+    {
+        $route = (new Route('GET', 'test/{category?}', static fn (CategoryBackedEnum $category) => $category))
+            ->defaults('category', 7)
+            ->bind(Request::create('/test'));
+
+        $this->expectExceptionObject(new BackedEnumCaseNotFoundException(CategoryBackedEnum::class, '7'));
+
+        ImplicitRouteBinding::resolveForRoute(Container::getInstance(), $route);
     }
 
     public function testItCanResolveTheImplicitModelRouteBindingsForTheGivenRoute(): void
@@ -251,8 +262,7 @@ class ImplicitRouteBindingTest extends RoutingTestCase
         $this->assertInstanceOf(WeakMap::class, $cache);
         $this->assertCount(2, $cache);
         $this->assertSame([[], []], $cache[$closureWithNoParameters]);
-        $this->assertNotEmpty($cache[$closureWithEnumParameter][1]);
-        $this->assertSame('category', $cache[$closureWithEnumParameter][1][0]->getName());
+        $this->assertSame(['category' => CategoryBackedEnum::class], $cache[$closureWithEnumParameter][1]);
     }
 
     protected function seedImplicitBindingSignatureCache(

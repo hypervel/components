@@ -6,34 +6,53 @@ namespace Hypervel\Tests\Integration\Tenancy\Database\Postgres;
 
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Console\Kernel;
+use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\QueryException;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Validator;
+use Hypervel\Support\Str;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
+use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\PruneCredentialsCommand;
+use Hypervel\Tenancy\Contracts\HasTenantAccess;
+use Hypervel\Tenancy\Database\DataOperationPreflight;
+use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
+use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Database\Rls\RlsManager;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Tenant;
-use Hypervel\Tenancy\Rules\ExistsForTenant;
-use Hypervel\Tenancy\Rules\UniqueForTenant;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
+use Hypervel\Tenancy\Models\TenantPurgeRecord;
+use Hypervel\Tenancy\Resolution\SurfaceMatcher;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
+use Hypervel\Validation\Rule;
+use Hypervel\Validation\Validator as BaseValidator;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use stdClass;
 
@@ -41,6 +60,7 @@ use function array_column;
 use function array_map;
 use function bin2hex;
 use function implode;
+use function ksort;
 use function random_bytes;
 
 #[RequiresDatabase('pgsql')]
@@ -56,6 +76,8 @@ class RlsManagerTest extends TestCase
     protected string $managementRole;
 
     protected string $ownerRole;
+
+    protected string $adminConnection;
 
     protected string $runtimeConnection;
 
@@ -95,18 +117,17 @@ class RlsManagerTest extends TestCase
         $this->managementConnection = "tenancy-management-{$suffix}";
 
         $config = $app->make('config');
-        $base = $config->array(
-            'database.connections.' . $config->string('database.default'),
+        $this->adminConnection = $config->string('database.default');
+        $base = (new ConfigurationUrlParser)->parseConfiguration(
+            $config->array("database.connections.{$this->adminConnection}"),
         );
         $runtime = $base;
-        $runtime['url'] = null;
         $runtime['username'] = $this->runtimeRole;
         $runtime['password'] = 'tenancy-test';
         $runtime['search_path'] = ['$user', $this->schema];
         $runtime['read'] = [];
         $runtime['write'] = [];
         $management = $base;
-        $management['url'] = null;
         $management['username'] = $this->managementRole;
         $management['password'] = 'tenancy-test';
         $management['search_path'] = ['$user', $this->schema];
@@ -115,7 +136,6 @@ class RlsManagerTest extends TestCase
             "database.connections.{$this->runtimeConnection}" => $runtime,
             "database.connections.{$this->managementConnection}" => $management,
             'tenancy.rls.enabled' => true,
-            'tenancy.rls.connection' => $this->runtimeConnection,
             'tenancy.rls.additional_connections' => [],
             'tenancy.rls.management_connection' => $this->managementConnection,
             'tenancy.rls.owner_role' => $this->ownerRole,
@@ -130,7 +150,7 @@ class RlsManagerTest extends TestCase
     protected function setUpInCoroutine(): void
     {
         $this->database = $this->app->make(DatabaseManager::class);
-        $this->admin = $this->database->connection();
+        $this->admin = $this->database->connection($this->adminConnection);
         $this->assertTenancyDatabaseEngine($this->admin, 'pgsql');
         $this->admin->statement(
             "create role {$this->runtimeRole} login password 'tenancy-test'",
@@ -158,14 +178,18 @@ class RlsManagerTest extends TestCase
             "grant {$this->ownerRole} to {$this->managementRole} with inherit false, set true",
         );
 
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('database.default', $this->runtimeConnection);
+
         $this->tenancy = new TenancyManager(
             Double::for(TenantRepository::class)->strict(),
-            $this->app->make(ConfigRepository::class),
+            $config,
+            $this->app,
         );
         PdoConnection::configureSessionUsing(
             new RlsSessionConfigurator(
                 $this->tenancy,
-                $this->app->make(ConfigRepository::class),
+                $config,
             ),
         );
     }
@@ -175,6 +199,11 @@ class RlsManagerTest extends TestCase
      */
     protected function tearDownInCoroutine(): void
     {
+        $this->app->make(ConfigRepository::class)->set(
+            'database.default',
+            $this->adminConnection,
+        );
+
         if (! $this->rolesCreated) {
             return;
         }
@@ -296,13 +325,14 @@ class RlsManagerTest extends TestCase
         );
         $this->assertSame(['A'], $values);
 
+        $this->enableTenantPresenceValidation();
         $table = "{$this->runtimeConnection}.protected_records";
         $errors = $this->tenancy->forTenant($tenant, fn () => Validator::make(
             ['existing' => 'A', 'duplicate' => 'A', 'available' => 'B'],
             [
-                'existing' => [new ExistsForTenant($this->tenancy, $table, 'value')],
-                'duplicate' => [new UniqueForTenant($this->tenancy, $table, 'value')],
-                'available' => [new UniqueForTenant($this->tenancy, $table, 'value')],
+                'existing' => [Rule::exists($table, 'value')],
+                'duplicate' => [Rule::unique($table, 'value')],
+                'available' => [Rule::unique($table, 'value')],
             ],
         )->errors());
         $this->assertSame(['duplicate'], $errors->keys());
@@ -324,6 +354,68 @@ class RlsManagerTest extends TestCase
         );
     }
 
+    #[Group('tenancy-security-invariant-write-ownership')]
+    public function testEnforcesCrossTenantWriteUpdateAndDeleteIsolationUnderRls(): void
+    {
+        $this->createTable('protected_records', identity: true);
+        $this->assertSame([], $this->manager([$this->node('protected_records')])->reconcile());
+
+        $tenantA = '0198f848-eac7-7ca4-88f8-a4ec57724d11';
+        $tenantB = '0198f848-eac7-7ca4-88f8-a4ec57724d12';
+        $this->admin->insert(
+            "insert into {$this->schema}.protected_records (tenant_id, value) values (?, ?), (?, ?)",
+            [$tenantA, 'A', $tenantB, 'B'],
+        );
+
+        $runtime = $this->database->connection($this->runtimeConnection);
+
+        $this->tenancy->forTenant($this->tenant($tenantA), function () use ($runtime, $tenantA, $tenantB): void {
+            // A foreign-tenant insert fails the policy, whose USING expression also checks new rows.
+            try {
+                $runtime->insert(
+                    "insert into {$this->schema}.protected_records (tenant_id, value) values (?, ?)",
+                    [$tenantB, 'forged'],
+                );
+                $this->fail('Expected cross-tenant INSERT to violate PostgreSQL RLS.');
+            } catch (QueryException $exception) {
+                $this->assertSame('42501', $exception->getCode(), $exception->getMessage());
+            }
+
+            // Updating a foreign-tenant row is filtered out by USING.
+            $this->assertSame(0, $runtime->update(
+                "update {$this->schema}.protected_records set value = ? where tenant_id = ?",
+                ['tampered', $tenantB],
+            ));
+
+            // Reassigning an owned row to another tenant fails the policy, whose USING expression also checks new rows.
+            try {
+                $runtime->update(
+                    "update {$this->schema}.protected_records set tenant_id = ? where tenant_id = ?",
+                    [$tenantB, $tenantA],
+                );
+                $this->fail('Expected cross-tenant ownership reassignment UPDATE to violate PostgreSQL RLS.');
+            } catch (QueryException $exception) {
+                $this->assertSame('42501', $exception->getCode(), $exception->getMessage());
+            }
+
+            // Deleting a foreign-tenant row is filtered out by USING.
+            $this->assertSame(0, $runtime->delete(
+                "delete from {$this->schema}.protected_records where tenant_id = ?",
+                [$tenantB],
+            ));
+        });
+
+        $rows = array_map(
+            static fn (object $row): array => ['tenant_id' => $row->tenant_id, 'value' => $row->value],
+            $this->admin->select("select tenant_id, value from {$this->schema}.protected_records order by value"),
+        );
+
+        $this->assertSame([
+            ['tenant_id' => $tenantA, 'value' => 'A'],
+            ['tenant_id' => $tenantB, 'value' => 'B'],
+        ], $rows);
+    }
+
     /**
      * Assert table partitions are owned with their parent and reachable only through its policy.
      */
@@ -343,22 +435,23 @@ class RlsManagerTest extends TestCase
             "grant select on {$this->schema}.partitioned_records_high_leaf to {$this->runtimeRole}",
         );
         $this->app->make(ConfigRepository::class)->set([
-            'database.default' => $this->managementConnection,
             'tenancy.tenant_model' => Tenant::class,
             'tenancy.schema.global_tables' => [],
             'tenancy.schema.global_references' => [],
             'tenancy.schema.global_morphs' => [],
         ]);
-        $policies = new TenantTablePolicyRegistrar;
+        $config = $this->app->make(ConfigRepository::class);
+        $policies = new TenantTablePolicyRegistrar($config);
         $policies->register('test', new TenantTablePolicy(
             table: 'tenants',
             rlsExempt: true,
         ));
         $graph = new TenantTableGraph(
             $this->database,
-            $this->app->make(ConfigRepository::class),
+            $config,
             $policies,
             $this->app,
+            new FrameworkGlobalTables($config),
         );
 
         $this->assertSame(
@@ -428,6 +521,298 @@ class RlsManagerTest extends TestCase
             ),
         );
         $this->assertSame([], $manager->reconcile());
+    }
+
+    /**
+     * Assert PostgreSQL RLS and purge operate end-to-end on incrementing integer primary keys.
+     */
+    public function testReconcilesAndPurgesIntegerPrimaryKeyTableUnderRls(): void
+    {
+        $this->createTenantsTable();
+        $this->admin->statement(<<<SQL
+            create table {$this->schema}.tenant_purge_records (
+                id uuid primary key,
+                target_tenant_id uuid not null,
+                table_stats jsonb not null default '{}',
+                cleaner_progress jsonb not null default '{}',
+                completed_at timestamp null,
+                created_at timestamp null,
+                updated_at timestamp null
+            )
+            SQL);
+        $this->admin->statement("grant select, insert, update, delete on {$this->schema}.tenant_purge_records to {$this->runtimeRole}");
+        $this->admin->statement(<<<SQL
+            create table {$this->schema}.integer_records (
+                id bigserial primary key,
+                tenant_id uuid not null references {$this->schema}.tenants (id) on delete restrict,
+                value text not null
+            )
+            SQL);
+        $this->admin->statement("create index integer_records_tenant_id_index on {$this->schema}.integer_records (tenant_id, id)");
+        $this->admin->statement("alter table {$this->schema}.integer_records owner to {$this->managementRole}");
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set([
+            'tenancy.tenant_model' => Tenant::class,
+            'tenancy.roles' => [],
+            'tenancy.resolvers.path.allowed_binding_fields' => [],
+            'tenancy.schema.global_tables' => ['tenant_purge_records'],
+            'tenancy.schema.global_references' => [],
+            'tenancy.schema.global_morphs' => [],
+            'tenancy.data_operations.connection' => 'tenancy-rls-purge',
+            'tenancy.data_operations.queue' => 'tenancy-data',
+            'tenancy.data_operations.chunk_size' => 50,
+            'tenancy.data_operations.chunks_per_delivery' => 50,
+            'tenancy.data_operations.timeout' => 3600,
+            'tenancy.data_operations.overlap_expire_after' => 7200,
+            'tenancy.data_operations.tries' => 15,
+            'tenancy.data_operations.backoff' => [60, 300],
+            'queue.connections.tenancy-rls-purge' => [
+                'driver' => 'redis',
+                'retry_after' => 3900,
+            ],
+        ]);
+
+        $policies = new TenantTablePolicyRegistrar($config);
+        $policies->register('test', new TenantTablePolicy(table: 'tenants', rlsExempt: true));
+        $graph = new TenantTableGraph($this->database, $config, $policies, $this->app, new FrameworkGlobalTables($config));
+        $rls = new RlsManager($this->database, $config, $graph);
+
+        $this->assertSame([], $rls->reconcile());
+        $this->assertRuntimeSequencePrivileges((int) $this->relation('integer_records')->oid);
+
+        // Verify pg_catalog unclassifiedTables() still sees tenant_id on owner-role tables under the non-owner runtime role.
+        $this->assertSame([], $graph->unclassifiedTables());
+        $this->admin->statement("create table {$this->schema}.rls_unclassified_probe (id uuid primary key)");
+        $this->assertSame(['rls_unclassified_probe'], $graph->unclassifiedTables());
+        $this->admin->statement("drop table {$this->schema}.rls_unclassified_probe");
+
+        $firstId = (string) Str::uuid7();
+        $secondId = (string) Str::uuid7();
+        $runtime = $this->database->connection($this->runtimeConnection);
+        $past = CarbonImmutable::now()->subDay()->toDateTimeString();
+
+        $runtime->table('tenants')->insert([
+            [
+                'id' => $firstId,
+                'name' => 'First',
+                'slug' => 'first',
+                'status' => 'archived',
+                'settings' => '{}',
+                'archived_at' => $past,
+                'purge_eligible_at' => $past,
+            ],
+            [
+                'id' => $secondId,
+                'name' => 'Second',
+                'slug' => 'second',
+                'status' => 'active',
+                'settings' => '{}',
+                'archived_at' => null,
+                'purge_eligible_at' => null,
+            ],
+        ]);
+
+        $firstTenant = $this->tenant($firstId);
+        $secondTenant = $this->tenant($secondId);
+
+        $this->tenancy->forTenant($firstTenant, static function () use ($runtime, $firstId): void {
+            $runtime->table('integer_records')->insert([
+                ['tenant_id' => $firstId, 'value' => 'first-one'],
+                ['tenant_id' => $firstId, 'value' => 'first-two'],
+            ]);
+        });
+        $this->tenancy->forTenant($secondTenant, static function () use ($runtime, $secondId): void {
+            $runtime->table('integer_records')->insert([
+                ['tenant_id' => $secondId, 'value' => 'second-one'],
+            ]);
+        });
+
+        $this->assertSame(
+            ['first-one', 'first-two'],
+            $this->tenancy->forTenant(
+                $firstTenant,
+                static fn (): array => $runtime->table('integer_records')->orderBy('id')->pluck('value')->all(),
+            ),
+        );
+        $this->assertSame(
+            ['second-one'],
+            $this->tenancy->forTenant(
+                $secondTenant,
+                static fn (): array => $runtime->table('integer_records')->orderBy('id')->pluck('value')->all(),
+            ),
+        );
+
+        $repository = Double::for(TenantRepository::class)->strict();
+        $repository->allows('cacheKeysFor')->returns([]);
+        $repository->allows('forgetMany');
+        $this->app->instance(TenantRepository::class, $repository);
+        $this->app->instance(TenancyManager::class, $this->tenancy);
+        $externalState = Double::for(TenantExternalStatePurger::class)->strict();
+        $externalState->expects('deleteFiles');
+        $externalState->expects('deleteExternalState');
+
+        $preflight = new DataOperationPreflight(
+            $config,
+            $this->app,
+            $this->database,
+            $this->app->make(FilesystemFactory::class),
+            $graph,
+            Double::for(SurfaceMatcher::class)->strict(),
+        );
+        $purger = new TenantPurger(
+            $config,
+            $preflight,
+            $externalState,
+            $repository,
+            $this->app->make(TenantAccessCache::class),
+            $this->tenancy,
+            $this->app->make(Dispatcher::class),
+            $this->app->make(ExceptionHandler::class),
+        );
+
+        $operationUuid = (string) Str::uuid7();
+        $result = $purger->purge($firstId, $operationUuid, initial: true);
+
+        $this->assertTrue($result->completed);
+        $this->assertFalse($runtime->table('tenants')->where('id', $firstId)->exists());
+        $this->assertTrue($runtime->table('tenants')->where('id', $secondId)->exists());
+        $this->assertSame(
+            ['second-one'],
+            $this->tenancy->forTenant(
+                $secondTenant,
+                static fn (): array => $runtime->table('integer_records')->orderBy('id')->pluck('value')->all(),
+            ),
+        );
+        $this->assertSame(
+            1,
+            $this->tenancy->withoutTenantScope(
+                static fn (): int => $runtime->table('integer_records')->count(),
+            ),
+        );
+
+        $record = TenantPurgeRecord::findOrFail($operationUuid);
+        $stats = $record->table_stats;
+        ksort($stats);
+        $this->assertSame(['integer_records' => 2, 'tenants' => 1], $stats);
+    }
+
+    public function testAccessGrantsHelperAndAccessibleTenantsWorkUnderRls(): void
+    {
+        $this->createTenantsTable();
+        $this->admin->statement(<<<SQL
+            create table {$this->schema}.rls_grant_users (
+                id bigserial primary key,
+                name text not null
+            )
+            SQL);
+        $this->admin->statement("grant select, insert, update, delete on {$this->schema}.rls_grant_users to {$this->runtimeRole}");
+        $this->admin->statement("grant usage, select on sequence {$this->schema}.rls_grant_users_id_seq to {$this->runtimeRole}");
+
+        $this->admin->statement(<<<SQL
+            create table {$this->schema}.tenant_access_grants (
+                id uuid primary key,
+                tenant_id uuid not null references {$this->schema}.tenants (id) on delete restrict,
+                subject_type varchar(255) not null,
+                subject_id bigint not null,
+                grant_type varchar(255) null,
+                is_active boolean not null default true,
+                created_at timestamp null,
+                updated_at timestamp null
+            )
+            SQL);
+        $this->admin->statement("create index tenant_access_grants_tenant_id_index on {$this->schema}.tenant_access_grants (tenant_id)");
+        $this->admin->statement("create unique index tenant_access_grants_unique on {$this->schema}.tenant_access_grants (tenant_id, subject_type, subject_id)");
+        $this->admin->statement("alter table {$this->schema}.tenant_access_grants owner to {$this->managementRole}");
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set([
+            'tenancy.tenant_model' => Tenant::class,
+            'tenancy.access_grants.model' => TenantAccessGrant::class,
+            'tenancy.cache.store' => 'array',
+            'tenancy.cache.ttl' => 300,
+            'tenancy.cache.negative_ttl' => 60,
+            'tenancy.models.hydrate_tenant_relation' => false,
+            'tenancy.roles' => [],
+            'tenancy.schema.global_tables' => ['rls_grant_users'],
+            'tenancy.schema.global_references' => [],
+            'tenancy.schema.global_morphs' => [],
+        ]);
+        $this->app->instance(TenancyManager::class, $this->tenancy);
+
+        $policies = new TenantTablePolicyRegistrar($config);
+        $policies->register('test', new TenantTablePolicy(table: 'tenants', rlsExempt: true));
+        $graph = new TenantTableGraph($this->database, $config, $policies, $this->app, new FrameworkGlobalTables($config));
+        $rls = new RlsManager($this->database, $config, $graph);
+
+        $this->assertSame([], $rls->reconcile());
+
+        $runtime = $this->database->connection($this->runtimeConnection);
+        $betaId = (string) Str::uuid7();
+        $alphaId = (string) Str::uuid7();
+        $suspendedId = (string) Str::uuid7();
+
+        $runtime->table('tenants')->insert([
+            [
+                'id' => Tenant::LANDLORD_KEY,
+                'name' => 'Landlord',
+                'slug' => 'landlord',
+                'status' => 'active',
+                'settings' => '{}',
+            ],
+            [
+                'id' => $betaId,
+                'name' => 'Beta',
+                'slug' => 'beta',
+                'status' => 'active',
+                'settings' => '{}',
+            ],
+            [
+                'id' => $alphaId,
+                'name' => 'Alpha',
+                'slug' => 'alpha',
+                'status' => 'active',
+                'settings' => '{}',
+            ],
+            [
+                'id' => $suspendedId,
+                'name' => 'Gamma',
+                'slug' => 'gamma',
+                'status' => 'suspended',
+                'settings' => '{}',
+            ],
+        ]);
+
+        $landlord = Tenant::findOrFail(Tenant::LANDLORD_KEY);
+        $beta = Tenant::findOrFail($betaId);
+        $alpha = Tenant::findOrFail($alphaId);
+        $suspended = Tenant::findOrFail($suspendedId);
+        $user = RlsGrantUser::create(['name' => 'Shared User']);
+
+        $user->grantTenantAccess($beta, 'member');
+        $user->grantTenantAccess($alpha, 'owner');
+        $user->grantTenantAccess($suspended, 'member');
+        $user->grantTenantAccess($landlord, 'operator');
+
+        $this->assertTrue($user->belongsToTenant($alpha));
+        $this->assertTrue($user->belongsToTenant($beta));
+
+        $firstPage = $user->accessibleTenants(perPage: 1);
+        $this->assertSame([$alphaId], array_map(static fn (Tenant $tenant): string => $tenant->id, $firstPage->items()));
+        $this->assertNotNull($firstPage->nextCursor());
+
+        $secondPage = $user->accessibleTenants(perPage: 1, cursor: $firstPage->nextCursor());
+        $this->assertSame([$betaId], array_map(static fn (Tenant $tenant): string => $tenant->id, $secondPage->items()));
+        $this->assertNull($secondPage->nextCursor());
+
+        $user->revokeTenantAccess($alpha);
+
+        $this->assertFalse($user->belongsToTenant($alpha));
+        $this->assertTrue($user->belongsToTenant($beta));
+        $this->assertSame(
+            [$betaId],
+            array_map(static fn (Tenant $tenant): string => $tenant->id, $user->accessibleTenants()->items()),
+        );
     }
 
     public function testRuntimeEndpointOptionsAllowSeparatePoolCapacity(): void
@@ -1433,6 +1818,200 @@ class RlsManagerTest extends TestCase
         }
     }
 
+    #[Group('tenancy-security-invariant-validation-tenant-scoping')]
+    public function testPresenceValidationHonorsPostgresRlsBypassAliasesAndCrossSchemaTables(): void
+    {
+        $this->enableTenantPresenceValidation();
+        $this->createTable('protected_records', identity: true);
+        $this->admin->statement(
+            "create table {$this->schema}.tenant_domains (id uuid primary key, tenant_id uuid not null, domain text not null unique)",
+        );
+        $this->admin->statement(
+            "alter table {$this->schema}.tenant_domains owner to {$this->managementRole}",
+        );
+        $manager = $this->manager([
+            $this->node('protected_records'),
+            $this->node('tenant_domains', exempt: true),
+        ]);
+        $this->assertSame([], $manager->reconcile());
+
+        $tenantAId = '0198f848-eac7-7ca4-88f8-a4ec57724d21';
+        $tenantBId = '0198f848-eac7-7ca4-88f8-a4ec57724d22';
+        $this->admin->insert(
+            "insert into {$this->schema}.protected_records (tenant_id, value) values (?, ?), (?, ?), (?, ?)",
+            [$tenantAId, 'alpha', $tenantAId, 'gamma', $tenantBId, 'beta'],
+        );
+        $this->admin->insert(
+            "insert into {$this->schema}.tenant_domains (id, tenant_id, domain) values (?, ?, ?), (?, ?, ?)",
+            [
+                (string) Str::uuid7(),
+                $tenantAId,
+                'a.example.com',
+                (string) Str::uuid7(),
+                $tenantBId,
+                'b.example.com',
+            ],
+        );
+
+        $tenantA = (new Tenant)->newInstance([], true)->setRawAttributes(['id' => $tenantAId], true);
+        $runtime = $this->database->connection($this->runtimeConnection);
+
+        // Configure a second connection alias pointing at the same PostgreSQL database and schema.
+        $config = $this->app->make(ConfigRepository::class);
+        $aliasConnection = "{$this->runtimeConnection}-alias";
+        $config->set(
+            "database.connections.{$aliasConnection}",
+            $config->array("database.connections.{$this->runtimeConnection}"),
+        );
+        $config->set('tenancy.rls.additional_connections', [$aliasConnection]);
+        PdoConnection::configureSessionUsing(new RlsSessionConfigurator($this->tenancy, $config));
+
+        try {
+            // Active tenant A: ordinary exists/unique and batched wildcard checks scope to tenant A.
+            $this->tenancy->forTenant($tenantA, function () use ($runtime, $aliasConnection, $tenantAId): void {
+                $this->assertTrue(Validator::make(['value' => 'alpha'], ['value' => 'exists:protected_records,value'])->passes());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'exists:protected_records,value'])->fails());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'unique:protected_records,value'])->passes());
+
+                // Second validation with a batch makes zero metadata or connection-identity queries.
+                $runtime->flushQueryLog();
+                $runtime->enableQueryLog();
+                $this->assertTrue(
+                    Validator::make(
+                        ['items' => [['value' => 'alpha'], ['value' => 'gamma']]],
+                        ['items.*.value' => 'exists:protected_records,value'],
+                    )->passes(),
+                );
+                $this->assertCount(1, $runtime->getQueryLog());
+                $this->assertStringContainsString('tenant_id', $runtime->getQueryLog()[0]['query']);
+
+                // Warm connection alias once, then prove the second validation makes 0 metadata or identity queries.
+                $this->assertTrue(Validator::make(['value' => 'alpha'], ['value' => "exists:{$aliasConnection}.protected_records,value"])->passes());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => "exists:{$aliasConnection}.protected_records,value"])->fails());
+                $alias = $this->database->connection($aliasConnection);
+                $alias->flushQueryLog();
+                $alias->enableQueryLog();
+                $this->assertTrue(
+                    Validator::make(
+                        ['items' => [['value' => 'alpha'], ['value' => 'gamma']]],
+                        ['items.*.value' => "exists:{$aliasConnection}.protected_records,value"],
+                    )->passes(),
+                );
+                $this->assertCount(1, $alias->getQueryLog());
+                $this->assertStringContainsString('tenant_id', $alias->getQueryLog()[0]['query']);
+                $this->assertContains($tenantAId, $alias->getQueryLog()[0]['bindings']);
+
+                // RLS-exempt tenant_domains is still scoped under tenant A.
+                $this->assertTrue(Validator::make(['domain' => 'b.example.com'], ['domain' => 'unique:tenant_domains,domain'])->passes());
+            });
+
+            // Missing tenant context throws TenantContextMissingException before hitting RLS.
+            $this->assertThrows(
+                static fn (): bool => Validator::make(
+                    ['value' => 'alpha'],
+                    ['value' => 'unique:protected_records,value'],
+                )->passes(),
+                TenantContextMissingException::class,
+            );
+
+            // withoutTenantScope() aligns app predicate bypass with PostgreSQL RLS bypass.
+            $this->tenancy->withoutTenantScope(function (): void {
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'exists:protected_records,value'])->passes());
+                $this->assertTrue(Validator::make(['value' => 'beta'], ['value' => 'unique:protected_records,value'])->fails());
+                $this->assertTrue(Validator::make(['domain' => 'b.example.com'], ['domain' => 'unique:tenant_domains,domain'])->fails());
+            });
+
+            // Bypassing the app predicate alone cannot grant wider DB access under PostgreSQL RLS.
+            $rawForTenantA = new BaseValidator(
+                $this->app->make('translator'),
+                ['value' => 'beta'],
+                ['value' => 'exists:protected_records,value'],
+            );
+            $rawForTenantA->setPresenceVerifier($this->app->make('validation.presence'));
+            $this->assertFalse(
+                $this->tenancy->forTenant($tenantA, static fn (): bool => $rawForTenantA->passes()),
+            );
+
+            $rawWithoutTenant = new BaseValidator(
+                $this->app->make('translator'),
+                ['value' => 'alpha'],
+                ['value' => 'exists:protected_records,value'],
+            );
+            $rawWithoutTenant->setPresenceVerifier($this->app->make('validation.presence'));
+            $this->assertThrows(
+                static fn (): bool => $rawWithoutTenant->passes(),
+                function (QueryException $exception): bool {
+                    $this->assertSame('22P02', $exception->getCode(), $exception->getMessage());
+
+                    return true;
+                },
+            );
+
+            // Same-schema qualified table scopes normally; separate PostgreSQL schema stays unscoped.
+            $otherSchema = "{$this->schema}_other";
+            $this->additionalSchemas[] = $otherSchema;
+            $this->admin->statement("create schema {$otherSchema}");
+            $this->admin->statement("grant usage on schema {$otherSchema} to {$this->runtimeRole}");
+            $this->admin->statement(
+                "create table {$otherSchema}.protected_records (id serial primary key, tenant_id uuid not null, value text not null)",
+            );
+            $this->admin->statement("grant select on {$otherSchema}.protected_records to {$this->runtimeRole}");
+            $this->admin->insert(
+                "insert into {$otherSchema}.protected_records (tenant_id, value) values (?, ?)",
+                [$tenantBId, 'beta'],
+            );
+            try {
+                $this->tenancy->forTenant($tenantA, function () use ($runtime, $otherSchema, $tenantAId): void {
+                    RlsOtherSchemaRecord::$dynamicTable = "{$this->schema}.protected_records";
+                    $this->assertTrue(
+                        Validator::make(['value' => 'alpha'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->passes(),
+                    );
+                    $runtime->flushQueryLog();
+                    $runtime->enableQueryLog();
+                    $this->assertTrue(
+                        Validator::make(['value' => 'beta'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->fails(),
+                    );
+                    $this->assertCount(1, $runtime->getQueryLog());
+                    $this->assertStringContainsString('tenant_id', $runtime->getQueryLog()[0]['query']);
+                    $this->assertContains($tenantAId, $runtime->getQueryLog()[0]['bindings']);
+
+                    RlsOtherSchemaRecord::$dynamicTable = "{$otherSchema}.protected_records";
+                    $this->assertTrue(
+                        Validator::make(['value' => 'beta'], ['value' => [Rule::exists(RlsOtherSchemaRecord::class, 'value')]])->passes(),
+                    );
+                });
+            } finally {
+                RlsOtherSchemaRecord::$dynamicTable = '';
+            }
+        } finally {
+            $this->database->purge($aliasConnection);
+        }
+    }
+
+    /**
+     * Create the tenant root table under the management role.
+     */
+    protected function createTenantsTable(): void
+    {
+        $this->admin->statement(<<<SQL
+            create table {$this->schema}.tenants (
+                id uuid primary key,
+                name text not null,
+                slug text not null unique,
+                status text not null,
+                settings jsonb not null default '{}',
+                activated_at timestamp null,
+                archived_at timestamp null,
+                purge_eligible_at timestamp null,
+                purge_started_at timestamp null,
+                imported_manifest_hash text null,
+                created_at timestamp null,
+                updated_at timestamp null
+            )
+            SQL);
+        $this->admin->statement("alter table {$this->schema}.tenants owner to {$this->managementRole}");
+    }
+
     /**
      * Create one graph-owned table under the management role.
      */
@@ -1773,6 +2352,28 @@ class RlsManagerTest extends TestCase
         $this->assertSame(1, (int) $privileges->can_select);
         $this->assertSame(0, (int) $privileges->can_update);
     }
+
+    /**
+     * Wire Tenancy's validation presence resolver onto the test validator factory.
+     */
+    protected function enableTenantPresenceValidation(): void
+    {
+        $this->app->make(ConfigRepository::class)->set('tenancy.tenant_model', Tenant::class);
+        $this->app->instance(TenancyManager::class, $this->tenancy);
+        Validator::resolvePresenceConditionsUsing(
+            $this->app->make(TenantPresenceConditions::class)->resolve(...),
+        );
+    }
+}
+
+class RlsOtherSchemaRecord extends Model
+{
+    public static string $dynamicTable = '';
+
+    public function getTable(): string
+    {
+        return self::$dynamicTable;
+    }
 }
 
 class RlsIndexedRecord extends Model
@@ -1780,4 +2381,16 @@ class RlsIndexedRecord extends Model
     use TenantScoped;
 
     public bool $timestamps = false;
+}
+
+class RlsGrantUser extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+
+    public bool $timestamps = false;
+
+    protected ?string $table = 'rls_grant_users';
+
+    /** @var list<string> */
+    protected array $fillable = ['name'];
 }

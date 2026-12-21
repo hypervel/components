@@ -8,6 +8,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Passkeys\Actions\GenerateRegistrationOptions;
 use Hypervel\Passkeys\Passkeys;
+use Hypervel\Passkeys\Support\WebAuthn;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
 use ParagonIE\ConstantTime\Base64UrlSafe;
@@ -15,6 +16,8 @@ use Webauthn\AuthenticatorSelectionCriteria;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
 use function random_bytes;
+use function restore_error_handler;
+use function set_error_handler;
 
 class GenerateRegistrationOptionsTest extends TestCase
 {
@@ -95,5 +98,33 @@ class GenerateRegistrationOptionsTest extends TestCase
             AuthenticatorSelectionCriteria::AUTHENTICATOR_ATTACHMENT_PLATFORM,
             $options->authenticatorSelection?->authenticatorAttachment,
         );
+    }
+
+    public function testItGeneratesTheRelyingPartyWithoutTriggeringADeprecation(): void
+    {
+        $user = User::create([
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
+        ]);
+
+        $deprecations = [];
+
+        set_error_handler(static function (int $errno, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, E_USER_DEPRECATED);
+
+        try {
+            $options = app(GenerateRegistrationOptions::class)($user);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $deprecations);
+        $this->assertSame([
+            'id' => 'localhost',
+            'name' => 'localhost',
+        ], WebAuthn::toBrowserArray($options)['rp']);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Jwt;
 
+use DateTimeImmutable;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Jwt\Contracts\BlacklistContract;
 use Hypervel\Jwt\Contracts\ManagerContract;
@@ -164,7 +165,7 @@ class JwtManager extends Manager implements ManagerContract
         $newToken = $this->encode($claims);
 
         if ($this->blacklistEnabled) {
-            $this->invalidate($token, $forceForever);
+            $this->invalidatePayload($payload, $forceForever);
         }
 
         return $newToken;
@@ -197,7 +198,16 @@ class JwtManager extends Manager implements ManagerContract
             throw new JwtException('You must have the blacklist enabled to invalidate a token.');
         }
 
-        $payload = $this->decode($token, false, false);
+        return $this->invalidatePayload($this->decode($token, false, false), $forceForever);
+    }
+
+    /**
+     * Add an already-decoded payload to the blacklist.
+     *
+     * @param array<string, mixed> $payload
+     */
+    protected function invalidatePayload(array $payload, bool $forceForever = false): bool
+    {
         $persisted = $forceForever
             ? $this->blacklist()->addForever($payload)
             : $this->blacklist()->add($payload);
@@ -232,9 +242,9 @@ class JwtManager extends Manager implements ManagerContract
 
         // Blacklist retention adds the same leeway to this deadline, so revocations
         // outlive every refresh attempt they must block.
-        $refreshableUntil = Date::createFromTimestamp($issuedAt)
-            ->addMinutes($refreshTtl)
-            ->addSeconds($this->config->integer('jwt.leeway'));
+        $refreshableUntil = DateTimeImmutable::createFromTimestamp(
+            $issuedAt + ($refreshTtl * 60) + $this->config->integer('jwt.leeway')
+        );
 
         if (Date::now() > $refreshableUntil) {
             throw new TokenExpiredException('Token has expired and can no longer be refreshed');

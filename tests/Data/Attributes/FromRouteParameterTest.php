@@ -5,25 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\Attributes\FromRouteParameterTest;
 
 use Hypervel\Container\Attributes\RouteParameter;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
+use Hypervel\Tests\Data\TestCase;
 
 class FromRouteParameterTest extends TestCase
 {
     use BindsRouteParameters;
 
     // Spatie's FromRouteParameter is not included; Hypervel's RouteParameter contextual attribute reads the current route.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testItCanGetARouteParameter(): void
     {

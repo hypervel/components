@@ -34,6 +34,7 @@ use Hypervel\Database\Eloquent\Casts\Json;
 use Hypervel\Database\Eloquent\InvalidCastException;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\MissingAttributeException;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SerializationPass;
 use Hypervel\Database\Eloquent\SerializationPlan;
@@ -59,6 +60,7 @@ use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionProperty;
 use RuntimeException;
 use SensitiveParameter;
 use Stringable;
@@ -68,6 +70,7 @@ use ValueError;
 use function abs;
 use function array_combine;
 use function array_diff_key;
+use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
@@ -82,19 +85,22 @@ use function checkdate;
 use function class_exists;
 use function constant;
 use function count;
+use function ctype_lower;
 use function date_default_timezone_get;
 use function enum_exists;
 use function explode;
 use function filter_var;
 use function func_get_args;
-use function get_class;
+use function func_num_args;
 use function get_class_methods;
+use function gmdate;
 use function Hypervel\Support\enum_from;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
+use function is_bool;
 use function is_callable;
 use function is_float;
 use function is_int;
@@ -117,6 +123,7 @@ use function str_starts_with;
 use function strcmp;
 use function strlen;
 use function strtolower;
+use function strtotime;
 use function substr;
 use function trim;
 use function var_export;
@@ -286,16 +293,70 @@ trait HasAttributes
     protected static array $setAttributeMutatorCache = [];
 
     /**
-     * The maximum number of attribute names whose lookups are retained for each class.
+     * The limit for each class's attribute lookups and the shared relation name table.
      */
     protected const int MAX_ATTRIBUTE_LOOKUPS = 1024;
 
     /**
-     * The methods a class must inherit unchanged for its scalar and date casts to be converted in place.
+     * The methods a class must inherit unchanged for direct conversion of primitive casts.
      */
     protected const array CAST_SERIALIZATION_METHODS = [
-        'castAttribute', 'getCastType', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
-        'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast',
+        'castAttribute', 'getCastType', 'hasCast', 'isEncryptedCastable', 'isEnumCastable', 'isClassCastable', 'isClassSerializable',
+    ];
+
+    /**
+     * The getters that decide the key's cast when the model's own casts give it none.
+     *
+     * A class with its own version of either is asked for its key's cast. Every other attribute does without them.
+     */
+    protected const array KEY_CAST_METHODS = ['getKeyType', 'getIncrementing'];
+
+    /**
+     * The mark of a directly read attribute whose class has a key getter of its own.
+     *
+     * A read is too frequent to look that up per class, so the remembered answer for the name carries it.
+     */
+    protected const int DIRECT_WITH_KEY_GETTERS = 2;
+
+    /**
+     * The mark of a timestamp column that has no accessor, which is read as a date while the model uses timestamps.
+     *
+     * It is falsy, so every other direct read passes it over without a check of its own.
+     */
+    protected const int DIRECT_TIMESTAMP = 0;
+
+    /**
+     * The cast and date checks that a direct write and a direct comparison both do without.
+     */
+    protected const array ATTRIBUTE_CAST_METHODS = [
+        'isDateAttribute', 'isDateCastable', 'hasCast', 'getCasts', 'getCastType', 'isEnumCastable', 'isClassCastable',
+        'isEncryptedCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
+    ];
+
+    /**
+     * The methods a class must inherit unchanged for its attributes to be written without the mutator, date and cast checks.
+     */
+    protected const array ATTRIBUTE_WRITE_METHODS = [
+        ...self::ATTRIBUTE_CAST_METHODS, 'hasSetMutator', 'hasAttributeSetMutator', 'isJsonCastable', 'parseCasterClass',
+    ];
+
+    /**
+     * The methods a class must inherit unchanged for its changed attributes to be compared without the date and cast checks.
+     */
+    protected const array ATTRIBUTE_COMPARISON_METHODS = [
+        ...self::ATTRIBUTE_CAST_METHODS, 'isDateCastableWithCustomFormat', 'castAttribute', 'isClassComparable',
+    ];
+
+    /**
+     * The kind of each cast that is written or compared without the cast checks.
+     *
+     * Only these exact spellings qualify. Any other cast takes the checks.
+     */
+    protected const array DIRECT_CASTS = [
+        'int' => 'int', 'integer' => 'int', 'float' => 'float', 'double' => 'float', 'real' => 'float',
+        'string' => 'string', 'bool' => 'bool', 'boolean' => 'bool',
+        'date' => 'date', 'datetime' => 'date', 'immutable_date' => 'date', 'immutable_datetime' => 'date',
+        'array' => 'json', 'json' => 'json', 'json:unicode' => 'json', 'object' => 'json', 'collection' => 'json',
     ];
 
     /**
@@ -312,6 +373,20 @@ trait HasAttributes
      * @var array<class-string, array<string, array{studly: string, camel: string}>>
      */
     protected static array $attributeMethodNames = [];
+
+    /**
+     * The snake-case spellings of relation names, shared across model classes.
+     *
+     * @var array<string, string>
+     */
+    private static array $snakeRelationNames = [];
+
+    /**
+     * The normalized casts declared by each model class.
+     *
+     * @var array<class-string, array<string, string>>
+     */
+    protected static array $declaredCasts = [];
 
     /**
      * The cache of the resolved custom caster class instances.
@@ -337,9 +412,53 @@ trait HasAttributes
     /**
      * The attribute names of each class that are read without an accessor.
      *
-     * @var array<class-string, array<string, bool>>
+     * A name of a class with a key getter of its own holds the mark in place of true, and a timestamp column its own.
+     *
+     * @var array<class-string, array<string, bool|int>>
      */
     protected static array $directAttributes = [];
+
+    /**
+     * Whether each class finds a loaded relation with the framework's own attribute and relation methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRelationReads = [];
+
+    /**
+     * The names of each class that are read as a loaded relation without an accessor.
+     *
+     * @var array<class-string, array<string, bool>>
+     */
+    protected static array $directRelations = [];
+
+    /**
+     * Whether each class gets its key's cast from the framework's own key type and incrementing getters.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultKeyCasts = [];
+
+    /**
+     * Whether each class writes attributes with the framework's own mutator, date and cast checks.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultAttributeWrites = [];
+
+    /**
+     * The attribute names of each class that are written without a mutator.
+     *
+     * @var array<class-string, array<string, bool>>
+     */
+    protected static array $directWrites = [];
+
+    /**
+     * Whether each class compares changed attributes with the framework's own date and cast checks.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultAttributeComparisons = [];
 
     /**
      * Whether each class serializes cast attributes with the framework's own cast methods.
@@ -363,6 +482,27 @@ trait HasAttributes
     protected static array $defaultDateFormats = [];
 
     /**
+     * Whether each class converts dates for storage with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultDateStorage = [];
+
+    /**
+     * Whether each class works out its changed attributes with the framework's own methods.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultDirtyChecks = [];
+
+    /**
+     * Whether each class stores its saved changes with the framework's own method.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultChangeSync = [];
+
+    /**
      * The serialization plan of each class, or false for a class that converts through the general methods.
      *
      * @var array<class-string, false|SerializationPlan>
@@ -384,9 +524,13 @@ trait HasAttributes
             return;
         }
 
-        $this->casts = $this->ensureCastsAreStringValues(
-            array_merge($this->casts, $this->casts()),
-        );
+        $propertyCasts = $this->casts;
+        $methodCasts = $this->casts();
+        $casts = self::mergeAttributeMaps($propertyCasts, $methodCasts);
+        $normalized = $this->ensureCastsAreStringValues($casts);
+        $this->casts = $normalized;
+
+        static::$declaredCasts[static::class] ??= self::declaredCastTypes($casts, $methodCasts, $normalized);
 
         /** @var null|string $dateFormat */
         $dateFormat = static::resolveClassAttribute(DateFormat::class, 'format');
@@ -399,6 +543,55 @@ trait HasAttributes
         $this->mergeAppends(static::resolveClassAttribute(Appends::class, 'columns') ?? []);
 
         $this->flushCastCaches();
+    }
+
+    /**
+     * Preserve numeric column names without copying a shared array when only one side has values.
+     *
+     * @template TValue
+     *
+     * @param array<string, TValue> $defaults
+     * @param array<string, TValue> $overrides
+     * @return array<string, TValue>
+     */
+    private static function mergeAttributeMaps(array $defaults, array $overrides): array
+    {
+        if ($defaults === []) {
+            return $overrides;
+        }
+
+        return $overrides === [] ? $defaults : array_replace($defaults, $overrides);
+    }
+
+    /**
+     * Identify the casts that can be shared without retaining runtime arguments.
+     *
+     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<string, non-empty-list<int|string>|string|Stringable> $methodCasts
+     * @param array<string, string> $normalized
+     * @return array<string, string>
+     */
+    private static function declaredCastTypes(array $casts, array $methodCasts, array $normalized): array
+    {
+        if ($casts === [] || ! static::inheritsModelMethods(['ensureCastsAreStringValues'])) {
+            return [];
+        }
+
+        // A constructor or trait initializer may have already changed the casts property.
+        // Compare before normalization so a Stringable declaration is converted only once.
+        $defaults = (new ReflectionProperty(static::class, 'casts'))->getDefaultValue() ?? [];
+        $declared = self::mergeAttributeMaps($defaults, $methodCasts);
+
+        // A reference in a declaration must not let later changes admit runtime casts to worker caches.
+        $types = [];
+
+        foreach ($casts as $key => $cast) {
+            if (($declared[$key] ?? null) === $cast) {
+                $types[$key] = $normalized[$key];
+            }
+        }
+
+        return $types;
     }
 
     /**
@@ -452,7 +645,7 @@ trait HasAttributes
     /**
      * Compile the serialization plan for the class, or return false when it converts through the general methods.
      */
-    protected function compileSerializationPlan(): SerializationPlan|false
+    private function compileSerializationPlan(): SerializationPlan|false
     {
         // A model can be converted from its class's boot hooks, where another instance cannot be built yet.
         if (isset(static::$booting[static::class])) {
@@ -462,9 +655,9 @@ trait HasAttributes
         // The plan does without every method named here.
         if (! static::inheritsModelMethods([
             'getArrayableAttributes', 'getArrayableItems', 'getAttributes', 'mergeAttributesFromCachedCasts', 'mergeAttributesFromClassCasts',
-            'mergeAttributesFromAttributeCasts', 'getHidden', 'getVisible', 'getDates', 'usesTimestamps', 'getCreatedAtColumn', 'getUpdatedAtColumn',
+            'mergeAttributesFromAttributeCasts', 'getHidden', 'getVisible',
             'getMutatedAttributes', 'addDateAttributesToArray', 'addMutatedAttributesToArray', 'addCastAttributesToArray', 'getArrayableAppends',
-        ]) || ! (static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods(self::CAST_SERIALIZATION_METHODS))) {
+        ])) {
             return static::$serializationPlans[static::class] = false;
         }
 
@@ -481,21 +674,37 @@ trait HasAttributes
 
         $model = new static;
         $defaultDateSerialization = static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS);
-        $timestamps = [];
+        $timestamps = null;
 
-        foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
-            if ($column !== null) {
-                $timestamps[$column] = true;
+        // Pivots and other models with dynamic date columns resolve them on each instance.
+        if (static::inheritsModelMethods(['getDates', 'usesTimestamps', 'getCreatedAtColumn', 'getUpdatedAtColumn'])) {
+            $timestamps = [];
+
+            foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
+                if ($column !== null) {
+                    $timestamps[$column] = null;
+                }
             }
         }
 
+        $comparesCastProperties = static::inheritsModelMethods(
+            ['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType', 'uniqueIds', 'usesUniqueIds'],
+            [HasUniqueStringIds::class],
+        );
+
+        // Custom getters may need the loaded row or a pivot's parent. Use the property defaults
+        // as a candidate only. The live model's casts must match before it can reuse this plan.
+        if ($comparesCastProperties) {
+            $casts = $model->getCasts();
+        } else {
+            $casts = $model->primaryKey !== null && $this->getIncrementing()
+                ? array_replace([$model->primaryKey => $model->keyType], $model->casts)
+                : $model->casts;
+        }
+
         return static::$serializationPlans[static::class] = new SerializationPlan(
-            casts: $model->getCasts(),
-            // A class with its own way of merging casts has its merged casts compared, which calls that way.
-            comparesCastProperties: static::inheritsModelMethods(
-                ['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType', 'uniqueIds', 'usesUniqueIds'],
-                [HasUniqueStringIds::class],
-            ),
+            casts: $casts,
+            comparesCastProperties: $comparesCastProperties,
             declaredCasts: $model->casts,
             incrementing: $model->incrementing,
             primaryKey: $model->primaryKey,
@@ -507,6 +716,7 @@ trait HasAttributes
             // The accessors are found on the model being converted, as the general methods find them: finding
             // them calls each method that builds one, and such a method can read its model.
             mutated: $this->getMutatedAttributes(),
+            defaultCastSerialization: static::$defaultCastSerialization[static::class] ??= static::inheritsModelMethods(self::CAST_SERIALIZATION_METHODS),
             defaultDateSerialization: $defaultDateSerialization,
             sharesDateFormats: $defaultDateSerialization
                 && static::inheritsModelMethods(['serializesStoredDatesDirectly'])
@@ -517,12 +727,93 @@ trait HasAttributes
     }
 
     /**
+     * Serialize rows that share one plan, visibility list and set of timestamp columns.
+     *
+     * @internal
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<array-key, array<int, ?Model>> $relations
+     * @return array<int, array<string, mixed>>
+     */
+    public function serializeAttributeRows(array $rows, SerializationPlan $plan, array $relations, ?SerializationPass $pass): array
+    {
+        $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
+        $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
+        $dates = $plan->dates;
+
+        if ($dates !== [] && (! $this->timestamps || static::isIgnoringTimestamps(static::class))) {
+            $dates = array_filter($dates, static fn (?string $cast): bool => $cast !== null);
+        }
+
+        $direct = null;
+        $converted = [];
+
+        foreach ($rows as $index => $row) {
+            if ($visible !== []) {
+                $row = array_intersect_key($row, $visible);
+            }
+
+            if ($hidden !== []) {
+                $row = array_diff_key($row, $hidden);
+            }
+
+            foreach ($dates as $key => $cast) {
+                if (! isset($row[$key])) {
+                    continue;
+                }
+
+                $value = $row[$key];
+
+                // Resolve the connection's format only when the batch contains a stored date.
+                if ($direct !== false && is_string($value)
+                    && ($serialized = static::serializeStoredDate($value)) !== null
+                    && ($direct ??= $this->serializesStoredDatesDirectly())) {
+                    $row[$key] = $serialized;
+
+                    continue;
+                }
+
+                $row[$key] = $this->serializeFallbackDate($value, $cast, $pass);
+            }
+
+            foreach ($plan->scalars as $key => $cast) {
+                if (! isset($row[$key])) {
+                    continue;
+                }
+
+                $value = $row[$key];
+
+                if ($cast === SerializationPlan::INTEGER) {
+                    if (! is_int($value)) {
+                        $row[$key] = (int) $value;
+                    }
+                } elseif ($cast === SerializationPlan::BOOLEAN) {
+                    if (! is_bool($value)) {
+                        $row[$key] = (bool) $value;
+                    }
+                } elseif (! is_string($value)) {
+                    $row[$key] = (string) $value;
+                }
+            }
+
+            foreach ($relations as $name => $owners) {
+                $this->relations[$name] = $owners[$index];
+            }
+
+            // Model::toArray() renumbers numeric attributes even when there are no relations.
+            $converted[$index] = array_merge($row, $relations === [] ? [] : $this->relationsToArrayWithin($pass));
+        }
+
+        return $converted;
+    }
+
+    /**
      * Convert the model's attributes to an array with its class's serialization plan.
      *
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
      * @return array<string, mixed>
      */
-    protected function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
+    private function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
     {
         // The plan's keys follow from the casts, so a model whose casts were changed gets the plan for those.
         // Every other setting a model can change is read from the model below.
@@ -541,17 +832,23 @@ trait HasAttributes
         // The model's own hidden and visible names apply, as in getArrayableItems().
         // Known difference: these and the casts above are read once, before any attribute code runs. An accessor
         // that changes them on its own model while it is converted is not followed, here or for the appends below.
-        $visible = $this->visible === $plan->visible ? $plan->visibleKeys : array_flip($this->visible);
-        $hidden = $this->hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($this->hidden);
+        $visible = $this->visible;
+        $hidden = $this->hidden;
 
         $attributes = $this->attributes;
 
         if ($visible !== []) {
+            $visible = $visible === $plan->visible ? $plan->visibleKeys : array_flip($visible);
             $attributes = array_intersect_key($attributes, $visible);
         }
 
         if ($hidden !== []) {
+            $hidden = $hidden === $plan->hidden ? $plan->hiddenKeys : array_flip($hidden);
             $attributes = array_diff_key($attributes, $hidden);
+        }
+
+        if ($plan->timestamps === null) {
+            $attributes = $this->addDateAttributesToArray($attributes);
         }
 
         if ($plan->dates !== []) {
@@ -593,12 +890,11 @@ trait HasAttributes
                     continue;
                 }
 
-                // Any other date takes the date parser, as the general date and cast steps send it.
-                $date = $this->asDateTime($value);
-                $attributes[$key] = $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
+                $attributes[$key] = $this->serializeFallbackDate($value, $cast, $pass);
             }
         }
 
+        // Writing even an unchanged value can make PHP copy the entire row.
         foreach ($plan->scalars as $key => $cast) {
             if (! isset($attributes[$key])) {
                 continue;
@@ -607,39 +903,28 @@ trait HasAttributes
             $value = $attributes[$key];
 
             if ($cast === SerializationPlan::INTEGER) {
-                $attributes[$key] = (int) $value;
+                if (! is_int($value)) {
+                    $attributes[$key] = (int) $value;
+                }
             } elseif ($cast === SerializationPlan::BOOLEAN) {
-                $attributes[$key] = (bool) $value;
-            } else {
+                if (! is_bool($value)) {
+                    $attributes[$key] = (bool) $value;
+                }
+            } elseif (! is_string($value)) {
                 $attributes[$key] = (string) $value;
             }
         }
 
-        $general = [];
-        $generalSteps = 0;
-
-        foreach ($plan->general as $key => $steps) {
+        foreach ($plan->mutated as $key) {
             if (array_key_exists($key, $attributes)) {
-                $general[$key] = $attributes[$key];
-                $generalSteps |= $steps;
+                $attributes[$key] = $this->mutateAttributeForArray($key, $attributes[$key]);
             }
         }
 
-        if ($general !== []) {
-            // The general methods treat each key on its own, so these keys get the values they would get within the whole array.
-            if ($generalSteps & SerializationPlan::DATES) {
-                $general = $this->addDateAttributesToArray($general);
+        foreach ($plan->remainingCasts as $key => $cast) {
+            if (array_key_exists($key, $attributes)) {
+                $attributes[$key] = $this->castAttributeForArray((string) $key, $cast, $attributes[$key], $plan->defaultCastSerialization);
             }
-
-            if ($generalSteps & SerializationPlan::MUTATORS) {
-                $general = $this->addMutatedAttributesToArray($general, $plan->mutated);
-            }
-
-            if ($generalSteps & SerializationPlan::CASTS) {
-                $general = $this->addCastAttributesToArray($general, $plan->mutated);
-            }
-
-            $attributes = array_replace($attributes, $general);
         }
 
         // The appended accessors that are not left out, as getArrayableAppends() gives them.
@@ -673,7 +958,8 @@ trait HasAttributes
             // Unlike Laravel, a stored UTC timestamp becomes its JSON form without a date instance,
             // since parsing and formatting one per date dominated the cost of serializing a model.
             // The value's shape is checked first: other date forms never need the connection's format.
-            if (is_string($value)
+            if ($direct !== false
+                && is_string($value)
                 && ($serialized = static::serializeStoredDate($value)) !== null
                 && ($direct ??= $this->serializesStoredDatesDirectly())) {
                 $attributes[$key] = $serialized;
@@ -681,9 +967,7 @@ trait HasAttributes
                 continue;
             }
 
-            $attributes[$key] = $this->serializeDate(
-                $this->asDateTime($value)
-            );
+            $attributes[$key] = $this->serializeFallbackDate($value);
         }
 
         return $attributes;
@@ -739,11 +1023,7 @@ trait HasAttributes
         $createsDefaultDates = $pass?->createsDefaultDates;
 
         if ($createsDefaultDates === null) {
-            $createsDefaultDates = Date::getFacadeRoot()::class === DateFactory::class
-                && DateFactory::usesDefault()
-                && date_default_timezone_get() === 'UTC'
-                // Carbon consults a test clock on every parse, and a clock given as a closure can count on that.
-                && ! CarbonImmutable::hasTestNow();
+            $createsDefaultDates = self::createsDefaultDates();
 
             if ($pass !== null) {
                 $pass->createsDefaultDates = $createsDefaultDates;
@@ -756,7 +1036,8 @@ trait HasAttributes
 
         // A connection's format is shared by name. A model without a connection name follows the default
         // connection, which can change within a pass, and a model with its own format does not use the connection's.
-        // plannedAttributesToArray() reads the two answers a pass holds by the same rule, so keep them in step.
+        // plannedAttributesToArray() reads the two answers a pass holds by the same rule, and
+        // serializeFallbackDate() repeats it to spare this method a call per model, so keep them in step.
         if ($pass === null
             || $this->dateFormat
             || ($connection = $this->getConnectionName()) === null
@@ -766,6 +1047,33 @@ trait HasAttributes
         }
 
         return $pass->standardDateFormats[$connection] ??= $this->getConnectionDateFormat() === 'Y-m-d H:i:s';
+    }
+
+    /**
+     * Determine whether dates are created by the default date factory, in UTC and without a test clock.
+     */
+    private static function createsDefaultDates(): bool
+    {
+        return self::usesDefaultDateFactory()
+            && date_default_timezone_get() === 'UTC'
+            // Carbon consults a test clock on every parse, and a clock given as a closure can count on that.
+            && ! CarbonImmutable::hasTestNow();
+    }
+
+    /**
+     * Determine whether dates are created by the default date factory, with its default class and no handler.
+     */
+    private static function usesDefaultDateFactory(): bool
+    {
+        return Date::getFacadeRoot()::class === DateFactory::class && DateFactory::usesDefault();
+    }
+
+    /**
+     * Determine whether the model stores a "Y-m-d H:i:s" UTC timestamp as it is given.
+     */
+    private function storesUtcTimestampsAsGiven(): bool
+    {
+        return self::createsDefaultDates() && $this->getDateFormat() === 'Y-m-d H:i:s';
     }
 
     /**
@@ -796,6 +1104,53 @@ trait HasAttributes
         $value[10] = 'T';
 
         return $value . '.000000Z';
+    }
+
+    /**
+     * Serialize a date that is not a stored UTC timestamp.
+     */
+    private function serializeFallbackDate(mixed $value, ?string $cast = null, ?SerializationPass $pass = null): string
+    {
+        // A stored timestamp in another zone converts to the same JSON without a date instance.
+        if (is_string($value)
+            && (static::$defaultDateSerialization[static::class] ??= static::inheritsModelMethods(self::DATE_SERIALIZATION_METHODS))) {
+            $pass ??= SerializationPass::current();
+
+            // In UTC a stored timestamp never reaches this method.
+            if (! $pass?->createsDefaultDates) {
+                $createsDefaultZoneDates = $pass?->createsDefaultZoneDates;
+
+                if ($createsDefaultZoneDates === null) {
+                    $createsDefaultZoneDates = date_default_timezone_get() !== 'UTC'
+                        && self::usesDefaultDateFactory()
+                        && ! CarbonImmutable::hasTestNow();
+
+                    if ($pass !== null) {
+                        $pass->createsDefaultZoneDates = $createsDefaultZoneDates;
+                    }
+                }
+
+                // The value's shape is checked before the format: a date in another form must not need a connection.
+                if ($createsDefaultZoneDates && static::serializeStoredDate($value) !== null) {
+                    // The format rule of serializesStoredDatesDirectly().
+                    $standardFormat = $pass === null
+                        || $this->dateFormat
+                        || ($connection = $this->getConnectionName()) === null
+                        || $connection === ''
+                        || ! (static::$defaultDateFormats[static::class] ?? $this->usesDefaultDateFormatResolution())
+                        ? $this->getDateFormat() === 'Y-m-d H:i:s'
+                        : ($pass->standardDateFormats[$connection] ??= $this->getConnectionDateFormat() === 'Y-m-d H:i:s');
+
+                    if ($standardFormat && ($timestamp = strtotime($value)) !== false) {
+                        return gmdate('Y-m-d\TH:i:s', $timestamp) . '.000000Z';
+                    }
+                }
+            }
+        }
+
+        $date = $this->asDateTime($value);
+
+        return $this->serializeDate($cast === 'immutable_datetime' ? $date->toImmutable() : $date);
     }
 
     /**
@@ -840,8 +1195,10 @@ trait HasAttributes
         $direct = null;
 
         foreach ($this->getCasts() as $key => $value) {
+            $key = (string) $key;
+
             if (! array_key_exists($key, $attributes)
-                || in_array($key, $mutatedAttributes)) {
+                || in_array($key, $mutatedAttributes, true)) {
                 continue;
             }
 
@@ -868,55 +1225,84 @@ trait HasAttributes
                         continue 2;
                     case 'datetime':
                     case 'immutable_datetime':
-                        if (is_string($attribute)
+                        if ($direct !== false
+                            && is_string($attribute)
                             && ($serialized = static::serializeStoredDate($attribute)) !== null
                             && ($direct ??= $this->serializesStoredDatesDirectly())) {
                             $attributes[$key] = $serialized;
 
                             continue 2;
                         }
+
+                        $attributes[$key] = $attribute === null ? null : $this->serializeFallbackDate($attribute, $value);
+
+                        continue 2;
                 }
             }
 
-            // Here we will cast the attribute. Then, if the cast is a date or datetime cast
-            // then we will serialize the date for the array. This will convert the dates
-            // to strings based on the date format specified for these Eloquent models.
-            $attributes[$key] = $this->castAttribute(
-                $key,
-                $attributes[$key]
-            );
-
-            // If the attribute cast was a date or a datetime, we will serialize the date as
-            // a string. This allows the developers to customize how dates are serialized
-            // into an array without affecting how they are persisted into the storage.
-            if (isset($attributes[$key]) && in_array($value, ['date', 'datetime', 'immutable_date', 'immutable_datetime'])) {
-                $attributes[$key] = $this->serializeDate($attributes[$key]);
-            }
-
-            if (isset($attributes[$key]) && ($this->isCustomDateTimeCast($value)
-                || $this->isImmutableCustomDateTimeCast($value))) {
-                $attributes[$key] = $attributes[$key]->format(explode(':', $value, 2)[1]);
-            }
-
-            if ($attributes[$key] instanceof DateTimeInterface
-                && $this->isClassCastable($key)) {
-                $attributes[$key] = $this->serializeDate($attributes[$key]);
-            }
-
-            if (isset($attributes[$key]) && $this->isClassSerializable($key)) {
-                $attributes[$key] = $this->serializeClassCastableAttribute($key, $attributes[$key]);
-            }
-
-            if ($this->isEnumCastable($key) && (! ($attributes[$key] ?? null) instanceof Arrayable)) {
-                $attributes[$key] = isset($attributes[$key]) ? $this->getStorableEnumValue($this->getCasts()[$key], $attributes[$key]) : null;
-            }
-
-            if ($attributes[$key] instanceof Arrayable) {
-                $attributes[$key] = $attributes[$key]->toArray();
-            }
+            $attributes[$key] = $this->castAttributeForArray($key, $value, $attributes[$key], $shortcuts);
         }
 
         return $attributes;
+    }
+
+    /**
+     * Cast and serialize an attribute after the date and accessor steps.
+     */
+    private function castAttributeForArray(string $key, string $cast, mixed $value, bool $shortcuts): mixed
+    {
+        if ($shortcuts) {
+            switch ($cast) {
+                case 'float':
+                case 'real':
+                case 'double':
+                    return $value === null ? null : $this->fromFloat($value);
+                case 'collection':
+                    return $value === null ? null : (new BaseCollection($this->fromJson($value)))->toArray();
+                case 'array':
+                case 'json':
+                case 'json:unicode':
+                case 'object':
+                    if ($value === null) {
+                        return null;
+                    }
+
+                    $decoded = $cast === 'object' ? $this->fromJson($value, true) : $this->fromJson($value);
+
+                    return $decoded instanceof Arrayable ? $decoded->toArray() : $decoded;
+            }
+        }
+
+        $value = $this->castAttribute($key, $value);
+
+        // If the attribute cast was a date or a datetime, we will serialize the date as
+        // a string. This allows the developers to customize how dates are serialized
+        // into an array without affecting how they are persisted into the storage.
+        if ($value !== null && in_array($cast, ['date', 'datetime', 'immutable_date', 'immutable_datetime'])) {
+            $value = $this->serializeDate($value);
+        }
+
+        if ($value !== null && ($this->isCustomDateTimeCast($cast) || $this->isImmutableCustomDateTimeCast($cast))) {
+            $value = $value->format(explode(':', $cast, 2)[1]);
+        }
+
+        if (in_array($this->getCastType($key), static::$primitiveCastTypes, true)) {
+            return $value instanceof Arrayable ? $value->toArray() : $value;
+        }
+
+        if ($value instanceof DateTimeInterface && $this->isClassCastable($key)) {
+            $value = $this->serializeDate($value);
+        }
+
+        if ($value !== null && $this->isClassSerializable($key)) {
+            $value = $this->serializeClassCastableAttribute($key, $value);
+        }
+
+        if ($this->isEnumCastable($key) && ! $value instanceof Arrayable) {
+            $value = $value !== null ? $this->getStorableEnumValue($cast, $value) : null;
+        }
+
+        return $value instanceof Arrayable ? $value->toArray() : $value;
     }
 
     /**
@@ -948,7 +1334,7 @@ trait HasAttributes
     /**
      * Get the model's relationships in array form.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function relationsToArray(): array
     {
@@ -961,13 +1347,18 @@ trait HasAttributes
      * Get the model's relationships in array form within the given serialization pass.
      *
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function relationsToArrayWithin(?SerializationPass $pass): array
     {
         $attributes = [];
 
-        foreach ($this->getArrayableRelations() as $key => $value) {
+        // Batch serializers supply a pass after checking for custom relation and visibility methods.
+        $relations = $pass !== null && $this->visible === [] && $this->hidden === []
+            ? $this->relations
+            : $this->getArrayableRelations();
+
+        foreach ($relations as $key => $value) {
             // Unlike Laravel, a related model that the parents of a collection share is converted once per
             // pass, so its accessors, casts and toArray() run once and not once per parent. That is intended:
             // code that gives another array for an unchanged model, or changes a shared model during the
@@ -998,8 +1389,8 @@ trait HasAttributes
             // If the relationships snake-casing is enabled, we will snake case this
             // key so that the relation attribute is snake cased in this returned
             // array to the developers, making this consistent with attributes.
-            if (static::$snakeAttributes) {
-                $key = StrCache::snake($key);
+            if (static::$snakeAttributes && is_string($key) && ! ctype_lower($key)) {
+                $key = self::$snakeRelationNames[$key] ?? self::snakeRelationName($key);
             }
 
             $attributes[$key] = $relation;
@@ -1009,9 +1400,25 @@ trait HasAttributes
     }
 
     /**
+     * Remember the snake-case name without retaining every alias passed to setRelation().
+     */
+    private static function snakeRelationName(string $key): string
+    {
+        if (count(self::$snakeRelationNames) >= self::MAX_ATTRIBUTE_LOOKUPS) {
+            self::$snakeRelationNames = array_slice(
+                self::$snakeRelationNames,
+                intdiv(self::MAX_ATTRIBUTE_LOOKUPS, 2),
+                preserve_keys: true
+            );
+        }
+
+        return self::$snakeRelationNames[$key] = Str::snake($key);
+    }
+
+    /**
      * Get an attribute array of all arrayable relations.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getArrayableRelations(): array
     {
@@ -1021,10 +1428,11 @@ trait HasAttributes
     /**
      * Get an attribute array of all arrayable values.
      *
+     * @template TKey of array-key
      * @template TValue
      *
-     * @param array<string, TValue> $values
-     * @return array<string, TValue>
+     * @param array<TKey, TValue> $values
+     * @return array<TKey, TValue>
      */
     protected function getArrayableItems(array $values): array
     {
@@ -1060,35 +1468,88 @@ trait HasAttributes
      */
     public function getAttribute(string $key): mixed
     {
-        if ($key === '') {
-            return null;
+        if (array_key_exists($key, $this->attributes)) {
+            // Most reads are of a stored value that has no accessor, so those go to the conversion
+            // their cast names without walking the accessor, cast and date checks below.
+            if (($direct = static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key))
+                && ! isset($this->classCastCache[$key])) {
+                // A class with a key type or incrementing getter of its own is asked for its key's cast.
+                $cast = $this->casts[$key] ?? ($key !== $this->primaryKey ? null : ($direct === true
+                    ? ($this->incrementing ? $this->keyType : null)
+                    : ($this->getIncrementing() ? $this->getKeyType() : null)));
+
+                if ($cast === null) {
+                    return $this->attributes[$key];
+                }
+
+                $value = $this->attributes[$key];
+
+                switch ($cast) {
+                    case 'int':
+                    case 'integer':
+                        return $value === null ? null : (int) $value;
+                    case 'bool':
+                    case 'boolean':
+                        return $value === null ? null : (bool) $value;
+                    case 'string':
+                        return $value === null ? null : (string) $value;
+                    case 'real':
+                    case 'float':
+                    case 'double':
+                        return $value === null ? null : $this->fromFloat($value);
+                    case 'array':
+                    case 'json':
+                    case 'json:unicode':
+                        return $value === null ? null : $this->fromJson($value);
+                    case 'datetime':
+                        return $value === null ? null : $this->asDateTime($value);
+                    case 'date':
+                        return $value === null ? null : $this->asDate($value);
+                    case 'immutable_datetime':
+                        return $value === null ? null : $this->asDateTime($value)->toImmutable();
+                    case 'immutable_date':
+                        return $value === null ? null : $this->asDate($value)->toImmutable();
+                    case 'object':
+                        return $value === null ? null : $this->fromJson($value, true);
+                    case 'collection':
+                        return $value === null ? null : new BaseCollection($this->fromJson($value));
+                    case 'timestamp':
+                        return $value === null ? null : $this->asTimestamp($value);
+                    case 'hashed':
+                    case 'encrypted':
+                        return $this->castAttribute($key, $value);
+                    default:
+                        // Let castAttribute load an unfamiliar enum once. An enum implementing
+                        // Castable supplies its own caster instead of using the built-in conversion.
+                        if (enum_exists($cast, false) && ! is_subclass_of($cast, Castable::class)) {
+                            return $this->getEnumCastableAttributeValue($key, $value);
+                        }
+
+                        return $this->castAttribute($key, $value);
+                }
+            }
+
+            // A timestamp column with no cast is a date while the model uses timestamps, as getDates() lists it.
+            if ($direct === self::DIRECT_TIMESTAMP
+                && ! array_key_exists($key, $this->casts)
+                && $key !== $this->primaryKey
+                && ! isset($this->classCastCache[$key])) {
+                $value = $this->attributes[$key];
+
+                return $value === null || ! $this->usesTimestamps() ? $value : $this->asDateTime($value);
+            }
+        } elseif (array_key_exists($key, $this->relations)
+            && (static::$directRelations[static::class][$key] ?? $this->readsRelationDirectly($key))
+            && ! array_key_exists($key, $this->casts)
+            && $key !== $this->primaryKey) {
+            // Unlike Laravel, a loaded relation is returned here when its name is not an attribute, a cast,
+            // an accessor or one of the model's own methods, which is where the checks below arrive for it.
+            return $this->relations[$key];
         }
 
-        // Most reads are of a stored value that has no accessor, and at most a scalar cast,
-        // so those return without walking the accessor, cast and date checks below.
-        if (array_key_exists($key, $this->attributes)
-            && (static::$directAttributes[static::class][$key] ?? $this->readsAttributeDirectly($key))
-            && $key !== static::CREATED_AT
-            && $key !== static::UPDATED_AT
-            && ! isset($this->classCastCache[$key])) {
-            $cast = $this->casts[$key] ?? ($key === $this->primaryKey && $this->incrementing ? $this->keyType : null);
-
-            if ($cast === null) {
-                return $this->attributes[$key];
-            }
-
-            $value = $this->attributes[$key];
-
-            switch ($cast) {
-                case 'int':
-                case 'integer':
-                    return $value === null ? null : (int) $value;
-                case 'bool':
-                case 'boolean':
-                    return $value === null ? null : (bool) $value;
-                case 'string':
-                    return $value === null ? null : (string) $value;
-            }
+        // Both direct read checks exclude the empty name, even when it was loaded.
+        if ($key === '') {
+            return null;
         }
 
         // If the attribute exists in the attribute array or has a "get" mutator we will
@@ -1112,17 +1573,51 @@ trait HasAttributes
 
     /**
      * Determine whether a stored attribute is read without an accessor or a customized conversion method.
+     *
+     * The timestamp columns are dates and get a mark of their own. A class with a key getter of its own gets one in place of true.
      */
-    protected function readsAttributeDirectly(string $key): bool
+    protected function readsAttributeDirectly(string $key): bool|int
     {
+        if ($key === '') {
+            return false;
+        }
+
         $direct = (static::$defaultAttributeReads[static::class] ??= static::inheritsModelMethods([
             'getAttributeValue', 'getAttributeFromArray', 'transformModelValue', 'hasAttribute', 'hasGetMutator',
             'hasAttributeMutator', 'hasAttributeGetMutator', 'hasCast', 'getCasts', 'getCastType', 'castAttribute',
-            'isEncryptedCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName', 'getKeyType',
-            'getIncrementing', 'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
+            'isEncryptedCastable', 'isEnumCastable', 'getDates', 'getCreatedAtColumn', 'getUpdatedAtColumn', 'getKeyName',
+            'mergeAttributeFromCachedCasts', 'mergeAttributeFromClassCasts', 'mergeAttributeFromAttributeCasts',
         ])) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
 
-        return $this->rememberAttributeMutator(static::$directAttributes, $key, $direct);
+        if ($direct && ($key === static::CREATED_AT || $key === static::UPDATED_AT)) {
+            $direct = self::DIRECT_TIMESTAMP;
+        } elseif ($direct && ! (static::$defaultKeyCasts[static::class] ??= static::inheritsModelMethods(self::KEY_CAST_METHODS))) {
+            // The mark is on every name of the class, so nothing remembered depends on one instance's key name.
+            $direct = self::DIRECT_WITH_KEY_GETTERS;
+        }
+
+        if (isset(static::$attributeMethodNames[static::class][$key])) {
+            static::$directAttributes[static::class][$key] = $direct;
+        }
+
+        return $direct;
+    }
+
+    /**
+     * Determine whether a loaded relation of this name is read without an accessor or a customized lookup method.
+     */
+    protected function readsRelationDirectly(string $key): bool
+    {
+        if ($key === '') {
+            return false;
+        }
+
+        $direct = (static::$defaultRelationReads[static::class] ??= static::inheritsModelMethods([
+            'hasAttribute', 'hasGetMutator', 'hasAttributeMutator', 'isClassCastable', 'getCasts',
+            'isRelation', 'relationLoaded', 'getRelationValue',
+        ])) && ! method_exists(self::class, $key) && ! $this->hasGetMutator($key) && ! $this->hasAttributeMutator($key);
+
+        return $this->rememberAttributeMutator(static::$directRelations, $key, $direct);
     }
 
     /**
@@ -1269,9 +1764,10 @@ trait HasAttributes
      */
     public function hasGetMutator(string $key): bool
     {
-        $names = static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key);
+        $studly = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['studly'];
 
-        return method_exists($this, 'get' . $names['studly'] . 'Attribute');
+        // Separator-only names would otherwise match getAttribute() itself.
+        return $studly !== '' && method_exists($this, 'get' . $studly . 'Attribute');
     }
 
     /**
@@ -1279,8 +1775,8 @@ trait HasAttributes
      */
     public function hasAttributeMutator(string $key): bool
     {
-        if (isset(static::$attributeMutatorCache[get_class($this)][$key])) {
-            return static::$attributeMutatorCache[get_class($this)][$key];
+        if (isset(static::$attributeMutatorCache[$this::class][$key])) {
+            return static::$attributeMutatorCache[$this::class][$key];
         }
 
         $method = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['camel'];
@@ -1303,8 +1799,8 @@ trait HasAttributes
      */
     public function hasAttributeGetMutator(string $key): bool
     {
-        if (isset(static::$getAttributeMutatorCache[get_class($this)][$key])) {
-            return static::$getAttributeMutatorCache[get_class($this)][$key];
+        if (isset(static::$getAttributeMutatorCache[$this::class][$key])) {
+            return static::$getAttributeMutatorCache[$this::class][$key];
         }
 
         $method = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['camel'];
@@ -1397,17 +1893,21 @@ trait HasAttributes
     {
         $casts = $this->ensureCastsAreStringValues($casts);
 
-        // Unlike Laravel, a value object already read through a cast that is being replaced is
-        // written back through that cast now. The replacement could not store it later.
-        foreach ($this->classCastCache as $key => $value) {
-            if (isset($casts[$key]) && $casts[$key] !== ($this->casts[$key] ?? null)) {
-                $this->mergeAttributeFromClassCasts($key);
+        // Unlike Laravel, casts the model already has are not merged again. The merge would give the model
+        // its own copy of an array it shares with the other models of its class.
+        if ($casts !== [] && $casts !== $this->casts) {
+            // Unlike Laravel, a value object already read through a cast that is being replaced is
+            // written back through that cast now. The replacement could not store it later.
+            foreach ($this->classCastCache as $key => $value) {
+                if (isset($casts[$key]) && $casts[$key] !== ($this->casts[$key] ?? null)) {
+                    $this->mergeAttributeFromClassCasts((string) $key);
 
-                unset($this->classCastCache[$key], $this->classCastStoredValues[$key]);
+                    unset($this->classCastCache[$key], $this->classCastStoredValues[$key]);
+                }
             }
-        }
 
-        $this->casts = array_merge($this->casts, $casts);
+            $this->casts = $this->casts === [] ? $casts : array_replace($this->casts, $casts);
+        }
 
         $this->flushCastCaches();
 
@@ -1593,17 +2093,29 @@ trait HasAttributes
             $convertedCastType = 'immutable_custom_datetime';
         } elseif ($this->isDecimalCast($castType)) {
             $convertedCastType = 'decimal';
-        } elseif (class_exists($castType)) {
-            $convertedCastType = $castType;
         } else {
-            $convertedCastType = trim(strtolower($castType));
+            $normalized = trim(strtolower($castType));
+            $convertedCastType = $normalized !== $castType && class_exists($castType) ? $castType : $normalized;
         }
 
         if ($convertedCastType === 'decimal') {
             $this->ensureValidDecimalScale($castType, $key);
         }
 
-        return $this->castMetadataCache['castType'][$key] = static::$castTypeCache[$castType] = $convertedCastType;
+        if (self::canShareCast($key, $castType) || in_array($castType, static::$primitiveCastTypes, true)) {
+            static::$castTypeCache[$castType] = $convertedCastType;
+        }
+
+        return $this->castMetadataCache['castType'][$key] = $convertedCastType;
+    }
+
+    /**
+     * Limit worker caches to declarations and one spelling per loaded class.
+     */
+    private static function canShareCast(string $key, string $castType): bool
+    {
+        return (static::$declaredCasts[static::class][$key] ?? null) === $castType
+            || (class_exists($castType, false) && (new ReflectionClass($castType))->name === $castType);
     }
 
     /**
@@ -1647,8 +2159,10 @@ trait HasAttributes
 
     /**
      * Determine if the cast type is a custom date time cast.
+     *
+     * Final because all model classes share the same cached type for a cast string.
      */
-    protected function isCustomDateTimeCast(string $cast): bool
+    final protected function isCustomDateTimeCast(string $cast): bool
     {
         return str_starts_with($cast, 'date:')
                 || str_starts_with($cast, 'datetime:');
@@ -1656,8 +2170,10 @@ trait HasAttributes
 
     /**
      * Determine if the cast type is an immutable custom date time cast.
+     *
+     * Final because all model classes share the same cached type for a cast string.
      */
-    protected function isImmutableCustomDateTimeCast(string $cast): bool
+    final protected function isImmutableCustomDateTimeCast(string $cast): bool
     {
         return str_starts_with($cast, 'immutable_date:')
                 || str_starts_with($cast, 'immutable_datetime:');
@@ -1665,16 +2181,20 @@ trait HasAttributes
 
     /**
      * Determine if the cast type is a decimal cast.
+     *
+     * Final because all model classes share the same cached type for a cast string.
      */
-    protected function isDecimalCast(string $cast): bool
+    final protected function isDecimalCast(string $cast): bool
     {
         return str_starts_with($cast, 'decimal:');
     }
 
     /**
      * Ensure the decimal cast has a valid scale.
+     *
+     * Final because a scale validated for one model can be reused by any other model.
      */
-    protected function ensureValidDecimalScale(string $cast, string $attribute): void
+    final protected function ensureValidDecimalScale(string $cast, string $attribute): void
     {
         $scale = explode(':', $cast, 2)[1] ?? null;
 
@@ -1690,11 +2210,38 @@ trait HasAttributes
      */
     public function setAttribute(string|int $key, mixed $value): mixed
     {
-        // Numeric keys cannot have mutators or casts, so store directly.
-        if (is_int($key)) {
-            $this->attributes[$key] = $value;
+        $key = (string) $key;
 
-            return $this;
+        // Most writes are of a name that has no mutator, and no cast or a common one, so those
+        // are stored without walking the mutator, date and cast checks below.
+        if (static::$directWrites[static::class][$key] ?? $this->writesAttributeDirectly($key)) {
+            $cast = $this->casts[$key] ?? ($key === $this->primaryKey ? $this->keyCast() : null);
+            $kind = $cast === null ? 'none' : (self::DIRECT_CASTS[$cast] ?? null);
+
+            if ($kind !== null) {
+                // While the model uses timestamps its timestamp columns are dates, whatever their cast.
+                if ($value !== null
+                    && ($kind === 'date' || (($key === static::UPDATED_AT || $key === static::CREATED_AT) && $this->usesTimestamps()))) {
+                    $value = $this->fromDateTime($value);
+                }
+
+                if ($value !== null) {
+                    if ($kind === 'bool') {
+                        $value = (bool) $value;
+                    } elseif ($kind === 'json') {
+                        $value = $this->castAttributeAsJson($key, $value);
+                    }
+                }
+
+                $this->attributes[$key] = $value;
+
+                // Avoid allocating two empty tables just to unset a key, as in offsetUnset().
+                if ($this->attributeCastCache !== []) {
+                    unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+                }
+
+                return $this;
+            }
         }
 
         // First we will check for the presence of a mutator for the set operation
@@ -1751,9 +2298,23 @@ trait HasAttributes
 
         $this->attributes[$key] = $value;
 
-        unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+        if ($this->attributeCastCache !== []) {
+            unset($this->attributeCastCache[$key], $this->attributeCastStoredValues[$key]);
+        }
 
         return $this;
+    }
+
+    /**
+     * Determine whether an attribute is written without a mutator or a customized check.
+     */
+    protected function writesAttributeDirectly(string $key): bool
+    {
+        $direct = (static::$defaultAttributeWrites[static::class] ??= static::inheritsModelMethods(self::ATTRIBUTE_WRITE_METHODS))
+            // A JSON path is written into its column's value.
+            && ! str_contains($key, '->') && ! $this->hasSetMutator($key) && ! $this->hasAttributeSetMutator($key);
+
+        return $this->rememberAttributeMutator(static::$directWrites, $key, $direct);
     }
 
     /**
@@ -1761,9 +2322,9 @@ trait HasAttributes
      */
     public function hasSetMutator(string $key): bool
     {
-        $names = static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key);
+        $studly = (static::$attributeMethodNames[static::class][$key] ?? $this->resolveAttributeMethodNames($key))['studly'];
 
-        return method_exists($this, 'set' . $names['studly'] . 'Attribute');
+        return $studly !== '' && method_exists($this, 'set' . $studly . 'Attribute');
     }
 
     /**
@@ -1771,7 +2332,7 @@ trait HasAttributes
      */
     public function hasAttributeSetMutator(string $key): bool
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (isset(static::$setAttributeMutatorCache[$class][$key])) {
             return static::$setAttributeMutatorCache[$class][$key];
@@ -1828,7 +2389,7 @@ trait HasAttributes
         // Read attributes after the callback so its other writes and cast
         // synchronizations are not replaced by an earlier argument snapshot.
         $attributes = $this->normalizeCastClassResponse($key, $callback($value, $this->attributes));
-        $this->attributes = array_merge($this->attributes, $attributes);
+        $this->attributes = array_replace($this->attributes, $attributes);
 
         // Setter-only inputs must not overwrite later changes to objects returned by class casts.
         if ($attribute->get && ($attribute->withCaching || (is_object($value) && $attribute->withObjectCaching))) {
@@ -2015,13 +2576,13 @@ trait HasAttributes
      */
     protected function getJsonCastFlags(string $key): int
     {
-        $flags = 0;
-
-        if ($this->hasCast($key, ['json:unicode'])) {
-            $flags |= JSON_UNESCAPED_UNICODE;
+        if ((static::$defaultAttributeWrites[static::class] ?? false)
+            && ($cast = $this->casts[$key] ?? null) !== null
+            && (self::DIRECT_CASTS[$cast] ?? null) === 'json') {
+            return $cast === 'json:unicode' ? JSON_UNESCAPED_UNICODE : 0;
         }
 
-        return $flags;
+        return $this->hasCast($key, ['json:unicode']) ? JSON_UNESCAPED_UNICODE : 0;
     }
 
     /**
@@ -2191,7 +2752,9 @@ trait HasAttributes
         // the database connection and use that format to create the Carbon object
         // that is returned back out to the developers after we convert it here.
         try {
-            $date = Date::createFromFormat($format, $value);
+            $date = self::usesDefaultDateFactory()
+                ? CarbonImmutable::createFromFormat($format, $value)
+                : Date::createFromFormat($format, $value);
         } catch (InvalidFormatException) {
             $date = null;
         }
@@ -2204,7 +2767,8 @@ trait HasAttributes
      */
     protected function isStandardDateFormat(string $value): bool
     {
-        return (bool) preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value);
+        // The pattern matches ten characters at most, and a line break after them. A stored timestamp is longer.
+        return strlen($value) <= 11 && preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value);
     }
 
     /**
@@ -2212,7 +2776,23 @@ trait HasAttributes
      */
     public function fromDateTime(mixed $value): ?string
     {
-        return ($value === null || $value === '') ? $value : $this->asDateTime($value)->format(
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        if (static::$defaultDateStorage[static::class] ??= static::inheritsModelMethods(['asDateTime', 'isStandardDateFormat', 'fromDateTime'])) {
+            if (is_string($value)) {
+                // A stored UTC timestamp converts to itself.
+                if (static::serializeStoredDate($value) !== null && $this->storesUtcTimestampsAsGiven()) {
+                    return $value;
+                }
+            } elseif ($value instanceof CarbonImmutable && self::usesDefaultDateFactory()) {
+                // The default factory copies a date of its own class with a clone, which formats as the date does.
+                return $value->format($this->getDateFormat());
+            }
+        }
+
+        return $this->asDateTime($value)->format(
             $this->getDateFormat()
         );
     }
@@ -2296,13 +2876,23 @@ trait HasAttributes
     public function getCasts(): array
     {
         if ($this->getIncrementing()) {
-            return $this->mergedCastsCache ??= array_merge(
+            return $this->mergedCastsCache ??= array_replace(
                 [$this->getKeyName() => $this->getKeyType()],
                 $this->casts,
             );
         }
 
         return $this->casts;
+    }
+
+    /**
+     * Get the cast getCasts() gives the key when the model's own casts give it none.
+     */
+    private function keyCast(): ?string
+    {
+        return (static::$defaultKeyCasts[static::class] ??= static::inheritsModelMethods(self::KEY_CAST_METHODS))
+            ? ($this->incrementing ? $this->keyType : null)
+            : ($this->getIncrementing() ? $this->getKeyType() : null);
     }
 
     /**
@@ -2330,7 +2920,7 @@ trait HasAttributes
      */
     protected function mergeDefaultAttributes(): void
     {
-        $this->attributes = array_merge($this->attributes, $this->defaults());
+        $this->attributes = self::mergeAttributeMaps($this->attributes, $this->defaults());
     }
 
     /**
@@ -2502,11 +3092,13 @@ trait HasAttributes
             $castClass = $castClass::castUsing($arguments);
         }
 
-        if (is_object($castClass)) {
-            return static::$casterCache[static::class][$castType] = $castClass;
+        $caster = is_object($castClass) ? $castClass : new $castClass(...$arguments);
+
+        if (self::canShareCast($key, $castType)) {
+            static::$casterCache[static::class][$castType] = $caster;
         }
 
-        return static::$casterCache[static::class][$castType] = new $castClass(...$arguments);
+        return $caster;
     }
 
     /**
@@ -2554,7 +3146,7 @@ trait HasAttributes
     protected function mergeAttributesFromClassCasts(): void
     {
         foreach ($this->classCastCache as $key => $value) {
-            $this->mergeAttributeFromClassCasts($key);
+            $this->mergeAttributeFromClassCasts((string) $key);
         }
     }
 
@@ -2585,7 +3177,7 @@ trait HasAttributes
     protected function mergeAttributesFromAttributeCasts(): void
     {
         foreach ($this->attributeCastCache as $key => $value) {
-            $this->mergeAttributeFromAttributeCasts($key);
+            $this->mergeAttributeFromAttributeCasts((string) $key);
         }
     }
 
@@ -2644,7 +3236,7 @@ trait HasAttributes
             }
         }
 
-        $this->attributes = array_merge($this->attributes, $attributes);
+        $this->attributes = array_replace($this->attributes, $attributes);
 
         if (! $replaced) {
             // Partial responses retain omitted columns. Skip unchanged values so
@@ -2799,7 +3391,7 @@ trait HasAttributes
      */
     protected function getOriginalWithoutRewindingModel(?string $key = null, mixed $default = null): mixed
     {
-        if ($key) {
+        if ($key !== null && $key !== '') {
             return $this->transformModelValue(
                 $key,
                 Arr::get($this->original, $key, $default)
@@ -2807,7 +3399,7 @@ trait HasAttributes
         }
 
         return (new Collection($this->original))
-            ->mapWithKeys(fn ($value, $key) => [$key => $this->transformModelValue($key, $value)])
+            ->mapWithKeys(fn ($value, $key) => [$key => $this->transformModelValue((string) $key, $value)])
             ->all();
     }
 
@@ -2832,7 +3424,7 @@ trait HasAttributes
         $results = [];
 
         foreach (is_array($attributes) ? $attributes : func_get_args() as $attribute) {
-            $results[$attribute] = $this->getAttribute($attribute);
+            $results[$attribute] = $this->getAttribute(is_int($attribute) ? (string) $attribute : $attribute);
         }
 
         return $results;
@@ -2846,13 +3438,13 @@ trait HasAttributes
      */
     public function except(mixed $attributes): array
     {
-        $attributes = is_array($attributes) ? $attributes : func_get_args();
+        $excluded = array_flip(is_array($attributes) ? $attributes : func_get_args());
 
         $results = [];
 
         foreach ($this->getAttributes() as $key => $value) {
-            if (! in_array($key, $attributes)) {
-                $results[$key] = $this->getAttribute($key);
+            if (! isset($excluded[$key])) {
+                $results[$key] = $this->getAttribute((string) $key);
             }
         }
 
@@ -2909,10 +3501,8 @@ trait HasAttributes
     {
         /** @var null|array{model: static, changes: array<string, mixed>} $pending */
         $pending = CoroutineContext::get(self::SYNC_CHANGES_CONTEXT_KEY);
-        $this->changes = ($pending['model'] ?? null) === $this ? $pending['changes'] : $this->getDirty();
-        $this->previous = array_intersect_key($this->getRawOriginal(), $this->changes);
 
-        return $this;
+        return $this->storeChanges(($pending['model'] ?? null) === $this ? $pending['changes'] : $this->getDirty());
     }
 
     /**
@@ -2923,6 +3513,10 @@ trait HasAttributes
      */
     private function syncChangesFrom(array $changes): static
     {
+        if (static::$defaultChangeSync[static::class] ??= static::inheritsModelMethods(['syncChanges'])) {
+            return $this->storeChanges($changes);
+        }
+
         // Pass stored values through the zero-argument hook so overrides run without repeating cached setters.
         $previous = CoroutineContext::get(self::SYNC_CHANGES_CONTEXT_KEY);
         CoroutineContext::set(self::SYNC_CHANGES_CONTEXT_KEY, ['model' => $this, 'changes' => $changes]);
@@ -2935,15 +3529,48 @@ trait HasAttributes
     }
 
     /**
+     * Store the changed attributes and the values they replaced.
+     *
+     * @param array<string, mixed> $changes
+     * @return $this
+     */
+    private function storeChanges(array $changes): static
+    {
+        $this->changes = $changes;
+        $this->previous = array_intersect_key($this->getRawOriginal(), $changes);
+
+        return $this;
+    }
+
+    /**
      * Determine if the model or any of the given attribute(s) have been modified.
      *
      * @param null|array<string>|string $attributes
      */
     public function isDirty(array|string|null $attributes = null): bool
     {
+        // One name, or none, is answered without the list of every changed attribute.
+        if (! is_array($attributes) && func_num_args() <= 1
+            && (static::$defaultDirtyChecks[static::class] ??= static::inheritsModelMethods(['getDirty', 'hasChanges']))) {
+            if ($attributes !== null) {
+                return array_key_exists($attributes, $this->getAttributes()) && ! $this->originalIsEquivalent($attributes);
+            }
+
+            // Known difference: the first changed attribute ends the search, so a comparison
+            // that would throw for a later attribute is not reached.
+            foreach ($this->getAttributes() as $key => $value) {
+                if (! $this->originalIsEquivalent((string) $key)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Unlike Laravel, an explicit null names no attribute, as leaving the argument out does.
         return $this->hasChanges(
             $this->getDirty(),
-            is_array($attributes) ? $attributes : func_get_args()
+            is_array($attributes) || ($attributes === null && func_num_args() <= 1) ? (array) $attributes : func_get_args()
         );
     }
 
@@ -2981,9 +3608,10 @@ trait HasAttributes
      */
     public function wasChanged(array|string|null $attributes = null): bool
     {
+        // Unlike Laravel, an explicit null names no attribute, as leaving the argument out does.
         return $this->hasChanges(
             $this->getChanges(),
-            is_array($attributes) ? $attributes : func_get_args()
+            is_array($attributes) || ($attributes === null && func_num_args() <= 1) ? (array) $attributes : func_get_args()
         );
     }
 
@@ -2998,7 +3626,7 @@ trait HasAttributes
         // If no specific attributes were provided, we will just see if the dirty array
         // already contains any attributes. If it does we will just return that this
         // count is greater than zero. Else, we need to check specific attributes.
-        if (empty($attributes)) {
+        if ($attributes === null || $attributes === [] || $attributes === '') {
             return count($changes) > 0;
         }
 
@@ -3038,7 +3666,7 @@ trait HasAttributes
         $dirty = [];
 
         foreach ($attributes as $key => $value) {
-            if (! $this->originalIsEquivalent($key)) {
+            if (! $this->originalIsEquivalent((string) $key)) {
                 $dirty[$key] = $value;
             }
         }
@@ -3085,8 +3713,8 @@ trait HasAttributes
             return false;
         }
 
-        $attribute = Arr::get($this->attributes, $key);
-        $original = Arr::get($this->original, $key);
+        $attribute = array_key_exists($key, $this->attributes) ? $this->attributes[$key] : Arr::get($this->attributes, $key);
+        $original = $this->original[$key];
 
         if ($attribute === $original) {
             return true;
@@ -3094,10 +3722,48 @@ trait HasAttributes
         if (is_null($attribute)) {
             return false;
         }
-        if ($this->isDateAttribute($key) || $this->isDateCastableWithCustomFormat($key)) {
+
+        // Most changed attributes have no cast or a common one, so their kind is read
+        // from the cast itself and they are compared without walking the checks below.
+        $kind = null;
+
+        if (static::$defaultAttributeComparisons[static::class] ??= static::inheritsModelMethods(self::ATTRIBUTE_COMPARISON_METHODS)) {
+            $cast = $this->casts[$key] ?? ($key === $this->primaryKey ? $this->keyCast() : null);
+            $kind = $cast === null ? 'none' : (self::DIRECT_CASTS[$cast] ?? null);
+        }
+
+        // While the model uses timestamps its timestamp columns are dates, whatever their cast.
+        if ($kind === null
+            ? $this->isDateAttribute($key) || $this->isDateCastableWithCustomFormat($key)
+            : $kind === 'date' || (($key === static::UPDATED_AT || $key === static::CREATED_AT) && $this->usesTimestamps())) {
+            // A stored UTC timestamp, null and '' each convert to themselves, and the two values already differ.
+            // serializeStoredDate() accepts only such timestamps.
+            if (is_string($attribute)
+                && ($original === null || is_string($original))
+                && (static::$defaultDateStorage[static::class] ??= static::inheritsModelMethods(['asDateTime', 'isStandardDateFormat', 'fromDateTime']))
+                && ($attribute === '' || static::serializeStoredDate($attribute) !== null)
+                && ($original === null || $original === '' || static::serializeStoredDate($original) !== null)
+                && $this->storesUtcTimestampsAsGiven()) {
+                return false;
+            }
+
             return $this->fromDateTime($attribute)
                 === $this->fromDateTime($original);
         }
+
+        // The float and JSON kinds have comparisons of their own below.
+        switch ($kind) {
+            case 'none':
+                return is_numeric($attribute) && is_numeric($original)
+                    && strcmp((string) $attribute, (string) $original) === 0;
+            case 'int':
+                return $original !== null && (int) $attribute === (int) $original;
+            case 'string':
+                return $original !== null && (string) $attribute === (string) $original;
+            case 'bool':
+                return $original !== null && (bool) $attribute === (bool) $original;
+        }
+
         if ($this->hasCast($key, ['object', 'collection'])) {
             return $this->jsonIsEquivalent($attribute, $original, $this->hasCast($key, ['object']));
         }
@@ -3217,7 +3883,7 @@ trait HasAttributes
         // instance on retrieval, which makes it quite convenient to work with
         // date fields without having to create a mutator for each property.
         if ($value !== null
-            && in_array($key, $this->getDates(), false)) {
+            && in_array($key, $this->getDates(), true)) {
             return $this->asDateTime($value);
         }
 
@@ -3284,7 +3950,7 @@ trait HasAttributes
      */
     public function hasAppended(string $attribute): bool
     {
-        return in_array($attribute, $this->appends);
+        return in_array($attribute, $this->appends, true);
     }
 
     /**
@@ -3404,6 +4070,8 @@ trait HasAttributes
             static::$getAttributeMutatorCache[$class] = array_intersect_key(static::$getAttributeMutatorCache[$class] ?? [], $remaining);
             static::$setAttributeMutatorCache[$class] = array_intersect_key(static::$setAttributeMutatorCache[$class] ?? [], $remaining);
             static::$directAttributes[$class] = array_intersect_key(static::$directAttributes[$class] ?? [], $remaining);
+            static::$directRelations[$class] = array_intersect_key(static::$directRelations[$class] ?? [], $remaining);
+            static::$directWrites[$class] = array_intersect_key(static::$directWrites[$class] ?? [], $remaining);
         }
 
         return static::$attributeMethodNames[$class][$key] = $names;

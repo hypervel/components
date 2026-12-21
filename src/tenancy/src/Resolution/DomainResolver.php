@@ -6,9 +6,10 @@ namespace Hypervel\Tenancy\Resolution;
 
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\Contracts\TenantResolver;
-use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
+
+use function rtrim;
 
 class DomainResolver implements TenantResolver
 {
@@ -16,7 +17,6 @@ class DomainResolver implements TenantResolver
      * Create the domain tenant resolver.
      */
     public function __construct(
-        protected DomainNormalizer $normalizer,
         protected SurfaceMatcher $surfaces,
         protected TenantRepository $repository,
     ) {
@@ -27,25 +27,24 @@ class DomainResolver implements TenantResolver
      */
     public function resolve(Request $request): ResolverResult
     {
-        try {
-            $domain = $this->normalizer->normalize(
-                $request->getHost(),
-            );
-        } catch (InvalidDomainException) {
+        // The request host is lowercase and holds only hostname characters, and stored
+        // domains are canonical, so no other spelling of a hostname can match one.
+        $hostname = rtrim($request->getHost(), '.');
+
+        if ($this->surfaces->isWithinLandlordBoundary($hostname)) {
             return ResolverResult::invalid();
         }
 
-        if ($this->surfaces->isLandlordRegistrableDomain(
-            $domain->registrableDomain,
-        )) {
-            return ResolverResult::invalid();
+        $record = $this->repository->findByHostname($hostname, $request);
+
+        if ($record === null) {
+            return ResolverResult::notApplicable();
         }
 
-        $record = $this->repository->findByHostname($domain->hostname);
-
-        if ($record === null
-            || $record->tenantKey === Tenant::LANDLORD_KEY
-            || $record->role === DomainRole::LANDLORD_NAME) {
+        if (
+            $record->tenantKey === Tenant::LANDLORD_KEY
+            || $record->role === DomainRole::LANDLORD_NAME
+        ) {
             return ResolverResult::invalid();
         }
 

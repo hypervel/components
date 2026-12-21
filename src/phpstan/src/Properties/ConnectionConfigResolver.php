@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Properties;
 
+use BackedEnum;
 use Hypervel\Database\Concerns\ParsesSearchPath;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
@@ -16,8 +17,10 @@ use InvalidArgumentException;
 use PDO;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use UnitEnum;
 
 use function array_combine;
+use function array_filter;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
@@ -25,12 +28,17 @@ use function array_map;
 use function array_replace;
 use function array_unique;
 use function array_values;
+use function class_exists;
 use function count;
+use function Hypervel\Support\enum_try_from;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_int;
 use function is_string;
+use function is_subclass_of;
 use function serialize;
+use function sort;
 
 /**
  * Resolves the configuration facts of the booted application's database connections.
@@ -46,6 +54,12 @@ class ConnectionConfigResolver
     use HasContainer;
     use ParsesSearchPath;
 
+    public const string TENANCY_MANAGER = 'Hypervel\Tenancy\TenancyManager';
+
+    public const string TENANCY_TABLE_POLICY_REGISTRAR = 'Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar';
+
+    public const string PENNANT_TENANCY_INTEGRATION = 'Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration';
+
     /** The PDO options that change the values a query fetches. */
     private const array FETCH_OPTIONS = [
         PDO::ATTR_CASE => true,
@@ -59,14 +73,20 @@ class ConnectionConfigResolver
     /** @var array<string, true> the config keys read, whose sources the schema facts depend on */
     private array $consumedKeys = [];
 
-    /** @var array<string, array{bool, null|false|string}> each config key read as a connection name, with its state */
+    /** @var array<string, array{bool, null|false|string}> each config key read as a string or null, or false for any other value, with its state */
     private array $configuredNames = [];
 
     /** @var array<string, array{bool, ?bool}> each guard config key, with its presence and boolean value */
     private array $configuredBooleans = [];
 
+    /** @var array<string, array{key: string, enum: class-string, state: array{bool, ?string}}> each guard config enum read, with its key, enum class, presence and case name */
+    private array $configuredEnums = [];
+
     /** @var array<string, array{service: class-string, result: array{bool, ?string}}> each mapped migration class used, with the service and result of its callback */
     private array $resolvedConnections = [];
+
+    /** @var array<string, array{table: string, connection: ?string, result: ?bool}> each static Pennant table layout decision read during aggregation */
+    private array $pennantTableLayouts = [];
 
     /**
      * Create a connection configuration resolver.
@@ -114,7 +134,7 @@ class ConnectionConfigResolver
     }
 
     /**
-     * Get whether a config key holding a connection name is present, and its value when it
+     * Get whether a config key is present, and its value when it
      * is a string or null, or false for any other value.
      *
      * @return array{bool, null|false|string}
@@ -130,7 +150,7 @@ class ConnectionConfigResolver
     }
 
     /**
-     * Get each config key read as a connection name, with its state.
+     * Get each config key read as a string or null, or false for any other value, with its state.
      *
      * @return array<string, array{bool, null|false|string}>
      */
@@ -162,6 +182,48 @@ class ConnectionConfigResolver
     public function getConfiguredBooleans(): array
     {
         return $this->configuredBooleans;
+    }
+
+    /**
+     * Read a migration guard's enum config key, preserving the distinction between missing and invalid values.
+     *
+     * @param class-string $enumClass
+     * @return array{bool, ?string}
+     */
+    public function getConfiguredEnum(string $key, string $enumClass): array
+    {
+        $value = $this->config($key);
+        $present = $this->getContainer()->make('config')->has($key);
+        $caseName = null;
+
+        if ($value instanceof $enumClass && $value instanceof UnitEnum) {
+            $caseName = $value->name;
+        } elseif ((is_string($value) || is_int($value)) && is_subclass_of($enumClass, BackedEnum::class)) {
+            $case = enum_try_from($enumClass, $value);
+
+            if ($case !== null && $case->value === $value) {
+                $caseName = $case->name;
+            }
+        }
+
+        $state = [$present, $caseName];
+        $this->configuredEnums["{$key}\0{$enumClass}"] = [
+            'key' => $key,
+            'enum' => $enumClass,
+            'state' => $state,
+        ];
+
+        return $state;
+    }
+
+    /**
+     * Get the config enum values read by migration guards.
+     *
+     * @return array<string, array{key: string, enum: class-string, state: array{bool, ?string}}>
+     */
+    public function getConfiguredEnums(): array
+    {
+        return $this->configuredEnums;
     }
 
     /**
@@ -204,6 +266,77 @@ class ConnectionConfigResolver
     }
 
     /**
+     * Determine whether the tenancy manager is bound in the booted application container.
+     */
+    public function isTenancyBound(): bool
+    {
+        return $this->getContainer()->bound(self::TENANCY_MANAGER);
+    }
+
+    /**
+     * Determine whether a table is explicitly declared as global by tenancy configuration or policy registration.
+     *
+     * Returns null when tenancy is not installed in the booted application container.
+     */
+    public function declaresGlobalTable(string $table): ?bool
+    {
+        if (! $this->isTenancyBound()) {
+            return null;
+        }
+
+        $this->config('tenancy.schema.global_tables');
+
+        return (bool) $this->getContainer()
+            ->make(self::TENANCY_TABLE_POLICY_REGISTRAR)
+            ->declaresGlobal($table);
+    }
+
+    /**
+     * Statically determine whether a Pennant migration targeting the given table and connection uses the tenant layout.
+     *
+     * Returns null when tenancy or Pennant's tenancy integration cannot be resolved, or when the configured
+     * connection or table layout is invalid or ambiguous.
+     */
+    public function usesTenantPennantTableLayout(string $table, ?string $targetConnection): ?bool
+    {
+        if (! $this->isTenancyBound()) {
+            return false;
+        }
+
+        $this->config('pennant.stores');
+        $this->config('tenancy.schema.global_tables');
+        $this->config('database.default');
+        $this->config('database.connections');
+
+        $container = $this->getContainer();
+
+        if (! $container->bound(self::PENNANT_TENANCY_INTEGRATION) && ! class_exists(self::PENNANT_TENANCY_INTEGRATION)) {
+            $result = null;
+        } else {
+            $result = $container->make(self::PENNANT_TENANCY_INTEGRATION)
+                ->resolveStaticTableLayout($table, $targetConnection);
+        }
+
+        $this->pennantTableLayouts["{$table}\0" . ($targetConnection ?? '')] = [
+            'table' => $table,
+            'connection' => $targetConnection,
+            'result' => $result,
+        ];
+
+        return $result;
+    }
+
+    /**
+     * Get the static Pennant table layout decisions read during aggregation.
+     *
+     * @return array<string, array{table: string, connection: ?string, result: ?bool}>
+     */
+    public function getPennantTableLayouts(): array
+    {
+        return $this->pennantTableLayouts;
+    }
+
+    /**
      * Get the config keys read so far.
      *
      * @return list<string>
@@ -223,24 +356,60 @@ class ConnectionConfigResolver
     public function getSchemaConfiguration(): array
     {
         $names = $this->getConnectionNames();
+        $tenancyBound = $this->isTenancyBound();
 
-        return [
+        $configuration = [
             'default' => $this->getDefaultConnectionName(),
             'connections' => array_combine($names, array_map(function (string $name): ?array {
                 $connection = $this->connection($name);
 
-                return $connection === null ? null : [
-                    $connection->owner,
-                    $connection->driver,
-                    $connection->prefix,
-                    $connection->defaultSchema,
-                    $connection->searchPath,
-                    $connection->nativeJson,
-                    $connection->nativeJsonb,
-                ];
+                if ($connection !== null) {
+                    return $this->schemaConnectionFingerprint($connection);
+                }
+
+                $roles = array_filter([
+                    'read' => $this->schemaConnectionFingerprint($this->connection("{$name}::read")),
+                    'write' => $this->schemaConnectionFingerprint($this->connection("{$name}::write")),
+                ], static fn (?array $fingerprint): bool => $fingerprint !== null);
+
+                return $roles === [] ? null : $roles;
             }, $names)),
             'morphKeyType' => Builder::$defaultMorphKeyType,
             'migrationConnections' => $this->migrationConnections,
+            'tenancyBound' => $tenancyBound,
+        ];
+
+        if ($tenancyBound) {
+            $configured = $this->config('tenancy.schema.global_tables');
+            $registered = $this->getContainer()
+                ->make(self::TENANCY_TABLE_POLICY_REGISTRAR)
+                ->globalTables();
+            $declared = array_values(array_unique(array_filter(
+                [...(is_array($configured) ? $configured : []), ...(is_array($registered) ? $registered : [])],
+                is_string(...),
+            )));
+            sort($declared);
+            $configuration['declaredGlobalTables'] = $declared;
+        }
+
+        return $configuration;
+    }
+
+    /**
+     * Get the schema-relevant configuration fields for one resolved connection.
+     *
+     * @return null|array{string, string, string, ?string, list<string>, bool, bool}
+     */
+    private function schemaConnectionFingerprint(?ConnectionConfig $connection): ?array
+    {
+        return $connection === null ? null : [
+            $connection->owner,
+            $connection->driver,
+            $connection->prefix,
+            $connection->defaultSchema,
+            $connection->searchPath,
+            $connection->nativeJson,
+            $connection->nativeJsonb,
         ];
     }
 
@@ -305,6 +474,7 @@ class ConnectionConfigResolver
 
         return new ConnectionConfig(
             owner: $owner,
+            base: $connectionName->base,
             driver: $driver,
             prefix: (string) $record['prefix'],
             defaultSchema: match ($driver) {

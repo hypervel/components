@@ -202,7 +202,7 @@ class NativeFunctionsSync
         return [array_map(static function (array $files): array {
             sort($files);
 
-            return array_values($files);
+            return $files;
         }, $excluded), $bypasses];
     }
 
@@ -462,7 +462,7 @@ $functions = false;
 $runtime = false;
 
 try {
-    foreach (array_slice($argv, 1) as $argument) {
+    foreach (array_slice($GLOBALS['argv'], 1) as $argument) {
         if ($argument === '--check') {
             $check = true;
         } elseif ($argument === '--functions') {

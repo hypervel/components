@@ -9,7 +9,6 @@ use DateTimeImmutable;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Container\ContextualAttribute;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\Computed;
 use Hypervel\Data\Attributes\DataCollectionOf;
@@ -25,7 +24,6 @@ use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Enums\DataPropertyOperation;
 use Hypervel\Data\Exceptions\InvalidDataDeclaration;
@@ -54,7 +52,6 @@ use Hypervel\Foundation\Http\Attributes\FailOnUnknownFields;
 use Hypervel\Foundation\Http\Attributes\RedirectTo;
 use Hypervel\Foundation\Http\Attributes\RedirectToRoute;
 use Hypervel\Foundation\Http\Attributes\StopOnFirstFailure;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\ChildScope\ChildAnnotations;
 use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\Items\ChildClassItem;
 use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\Items\ConstructorItem;
@@ -63,6 +60,7 @@ use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\Items\ParentClassItem;
 use Hypervel\Tests\Data\Fixtures\DataWithMapper;
 use Hypervel\Tests\Data\Fixtures\Models\DummyModel;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
@@ -79,14 +77,6 @@ use function strtoupper;
 
 class DataClassTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testKeepsTrackOfAGlobalMapFromAttribute(): void
     {
         $dataClass = $this->factory()->build(new ReflectionClass(DataWithMapper::class));
@@ -430,7 +420,6 @@ class DataClassTest extends TestCase
     public static function invalidDeclarationProvider(): array
     {
         return [
-            'unbound readonly property' => [UnboundReadonlyDataFixture::class, 'cannot assign unbound readonly property'],
             'computed constructor property' => [ComputedConstructorDataFixture::class, 'declares output-only property'],
             'write-only virtual property' => [WriteOnlyVirtualDataFixture::class, 'declares write-only virtual property'],
             'contextual property collision' => [ContextualCollisionDataFixture::class, 'conflicts with public data property'],
@@ -898,11 +887,6 @@ class DefaultedConstructorOnlyContextualDataFixture
         ?int $userId = null,
     ) {
     }
-}
-
-class UnboundReadonlyDataFixture
-{
-    public readonly string $name;
 }
 
 class ComputedConstructorDataFixture

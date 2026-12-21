@@ -10,13 +10,23 @@ use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 use function hash;
 use function hexdec;
 use function is_array;
+use function serialize;
 use function sprintf;
-use function strlen;
 use function substr;
 
 class KeyResolver
 {
-    protected int $hashSeed;
+    /**
+     * The options every key is hashed with.
+     *
+     * @var array{seed: int}
+     */
+    protected array $hashOptions;
+
+    /**
+     * The serialized identity every key of this resolver starts with.
+     */
+    protected string $identityPrefix;
 
     /**
      * Create a new physical key resolver.
@@ -31,11 +41,12 @@ class KeyResolver
             throw new InvalidRateLimitException('The rate limiter prefix may not be empty.');
         }
 
-        $this->hashSeed = (int) hexdec(substr(
+        $this->hashOptions = ['seed' => (int) hexdec(substr(
             hash('xxh128', 'rate-limiter|' . $prefix),
             0,
             15,
-        ));
+        ))];
+        $this->identityPrefix = serialize(['hypervel-rate-limiter-v1', $prefix]);
     }
 
     /**
@@ -43,75 +54,38 @@ class KeyResolver
      */
     public function resolve(AdmissionPolicy|Backoff|Cooldown $policy, ?string $limiterName = null): string
     {
-        $identity = $this->segment('domain', 'hypervel-rate-limiter-v1')
-            . $this->segment('prefix', $this->prefix);
+        $scopes = [];
 
-        if ($limiterName !== null) {
-            $identity .= $this->segment('limiter', $limiterName);
+        if ($limiterName !== null && ! ($policy instanceof AdmissionPolicy && $policy->global)) {
+            $scopes = $this->scopeResolver?->__invoke($limiterName) ?? [];
 
-            if (! ($policy instanceof AdmissionPolicy && $policy->global)) {
-                $scopes = $this->scopeResolver?->__invoke($limiterName);
-
-                if ($scopes !== null) {
-                    foreach (is_array($scopes) ? $scopes : [$scopes] as $scope) {
-                        $identity .= $this->segment('scope', $scope);
-                    }
-                }
+            if (! is_array($scopes)) {
+                $scopes = [$scopes];
             }
         }
 
-        $identity .= $this->segment('key', $policy->key)
-            . $this->policyIdentity($policy);
-
-        return hash('xxh128', $identity, false, ['seed' => $this->hashSeed]);
-    }
-
-    /**
-     * Build the stable policy portion of an identity.
-     */
-    protected function policyIdentity(AdmissionPolicy|Backoff|Cooldown $policy): string
-    {
         // Laravel's fallbackKey() changes only colliding named keys. Hypervel
         // always includes stable policy parameters so configuration changes
         // start independent state on every store.
-        return match (true) {
-            $policy instanceof Limit => $this->segment('policy', 'fixed-window')
-                . $this->segment('max-attempts', (string) $policy->maxAttempts)
-                . $this->segment('decay-seconds', (string) $policy->decaySeconds)
-                . $this->segment('global', $policy->global ? '1' : '0'),
-            $policy instanceof CalendarWindow => $this->segment('policy', 'calendar-window')
-                . $this->segment('max-attempts', (string) $policy->maxAttempts)
-                . $this->segment('period', $policy->period)
-                . $this->segment('at', $policy->at)
-                . $this->segment('timezone', $policy->timezone)
-                . $this->segment('global', $policy->global ? '1' : '0'),
-            $policy instanceof SlidingWindow => $this->segment('policy', 'sliding-window')
-                . $this->segment('max-attempts', (string) $policy->maxAttempts)
-                . $this->segment('window-seconds', (string) $policy->windowSeconds)
-                . $this->segment('global', $policy->global ? '1' : '0'),
-            $policy instanceof LeakyBucket => $this->segment('policy', 'leaky-bucket')
-                . $this->segment('rate', (string) $policy->rate)
-                . $this->segment('period-microseconds', (string) $policy->periodMicroseconds)
-                . $this->segment('burst', (string) $policy->burst)
-                . $this->segment('global', $policy->global ? '1' : '0'),
-            $policy instanceof Backoff => $this->segment('policy', 'exponential-backoff')
-                . $this->segment('after', (string) $policy->after)
-                . $this->segment('initial-delay', (string) $policy->initialDelay)
-                . $this->segment('max-delay', (string) $policy->maxDelay)
-                . $this->segment('reset-after', (string) $policy->resetAfter),
-            $policy instanceof Cooldown => $this->segment('policy', 'cooldown'),
+        $identity = match (true) {
+            $policy instanceof Limit => ['fixed-window', $policy->maxAttempts, $policy->decaySeconds, $policy->global],
+            $policy instanceof CalendarWindow => ['calendar-window', $policy->maxAttempts, $policy->period, $policy->at, $policy->timezone, $policy->global],
+            $policy instanceof SlidingWindow => ['sliding-window', $policy->maxAttempts, $policy->windowSeconds, $policy->global],
+            $policy instanceof LeakyBucket => ['leaky-bucket', $policy->rate, $policy->periodMicroseconds, $policy->burst, $policy->global],
+            $policy instanceof Backoff => ['exponential-backoff', $policy->after, $policy->initialDelay, $policy->maxDelay, $policy->resetAfter],
+            $policy instanceof Cooldown => ['cooldown'],
             default => throw new InvalidRateLimitException(sprintf(
                 'Policy [%s] is not supported.',
                 $policy::class,
             )),
         };
-    }
 
-    /**
-     * Encode a domain-tagged length-prefixed identity segment.
-     */
-    protected function segment(string $domain, string $value): string
-    {
-        return strlen($domain) . ':' . $domain . strlen($value) . ':' . $value;
+        // serialize() prefixes every value with its type and length, so no value can imitate another part of the identity.
+        return hash(
+            'xxh128',
+            $this->identityPrefix . serialize([$limiterName, $scopes, $policy->key, $identity]),
+            false,
+            $this->hashOptions,
+        );
     }
 }

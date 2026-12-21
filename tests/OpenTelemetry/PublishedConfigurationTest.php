@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\OpenTelemetry;
 
 use Closure;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\OpenTelemetry\OpenTelemetryServiceProvider;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Symfony\Component\Process\Process;
 
 use function array_key_exists;
@@ -22,11 +19,6 @@ use function putenv;
 
 class PublishedConfigurationTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [OpenTelemetryServiceProvider::class];
-    }
-
     public function testPublishedDefaultsExposeTheCompleteMetricSurface(): void
     {
         $configuration = $this->publishedConfiguration();

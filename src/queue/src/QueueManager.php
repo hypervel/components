@@ -12,6 +12,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\Queue\Factory as FactoryContract;
+use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\Monitor as MonitorContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
@@ -37,8 +38,6 @@ use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use InvalidArgumentException;
 use UnitEnum;
 
-use function array_filter;
-use function array_map;
 use function array_search;
 use function array_slice;
 use function array_values;
@@ -258,13 +257,11 @@ class QueueManager implements FactoryContract, MonitorContract
     public function pause(UnitEnum|string $queue, UnitEnum|string|null $connection = null): void
     {
         $queue = $queue instanceof UnitEnum ? (string) enum_value($queue) : $queue;
-        $connection = $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
-        $connection = $connection === null || $connection === '' ? $this->getDefaultDriver() : $connection;
+        $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
 
-        // IMPORTANT: Uses Laravel's key for cross-framework queue interoperability.
         $this->app->make('cache')
             ->store()
-            ->forever("illuminate:queue:paused:{$connection}:{$queue}", true);
+            ->forever(Queue::protocol()->pausePrefixFor($connection) . $queue, true);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -280,13 +277,11 @@ class QueueManager implements FactoryContract, MonitorContract
     public function pauseFor(UnitEnum|string $queue, DateInterval|DateTimeInterface|int $ttl, UnitEnum|string|null $connection = null): void
     {
         $queue = $queue instanceof UnitEnum ? (string) enum_value($queue) : $queue;
-        $connection = $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
-        $connection = $connection === null || $connection === '' ? $this->getDefaultDriver() : $connection;
+        $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
 
-        // IMPORTANT: Uses Laravel's key for cross-framework queue interoperability.
         $this->app->make('cache')
             ->store()
-            ->put("illuminate:queue:paused:{$connection}:{$queue}", true, $ttl);
+            ->put(Queue::protocol()->pausePrefixFor($connection) . $queue, true, $ttl);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -301,10 +296,9 @@ class QueueManager implements FactoryContract, MonitorContract
      */
     public function pauseAll(): void
     {
-        // Use Laravel's key for cross-framework queue interoperability.
         $this->app->make('cache')
             ->store()
-            ->forever('illuminate:queues:paused', true);
+            ->forever(Queue::protocol()->allQueuesPausedKey, true);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -320,13 +314,11 @@ class QueueManager implements FactoryContract, MonitorContract
     public function resume(UnitEnum|string $queue, UnitEnum|string|null $connection = null): void
     {
         $queue = $queue instanceof UnitEnum ? (string) enum_value($queue) : $queue;
-        $connection = $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
-        $connection = $connection === null || $connection === '' ? $this->getDefaultDriver() : $connection;
+        $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
 
-        // IMPORTANT: Uses Laravel's key for cross-framework queue interoperability.
         $this->app->make('cache')
             ->store()
-            ->forget("illuminate:queue:paused:{$connection}:{$queue}");
+            ->forget(Queue::protocol()->pausePrefixFor($connection) . $queue);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -343,10 +335,9 @@ class QueueManager implements FactoryContract, MonitorContract
      */
     public function resumeAll(): void
     {
-        // Use Laravel's key for cross-framework queue interoperability.
         $this->app->make('cache')
             ->store()
-            ->forget('illuminate:queues:paused');
+            ->forget(Queue::protocol()->allQueuesPausedKey);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -362,14 +353,12 @@ class QueueManager implements FactoryContract, MonitorContract
     public function isPaused(UnitEnum|string $queue, UnitEnum|string|null $connection = null): bool
     {
         $queue = $queue instanceof UnitEnum ? (string) enum_value($queue) : $queue;
-        $connection = $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
-        $connection = $connection === null || $connection === '' ? $this->getDefaultDriver() : $connection;
-
-        // IMPORTANT: Uses Laravel's key for cross-framework queue interoperability.
+        $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
+        $protocol = Queue::protocol();
         $cache = $this->app->make('cache')->store();
 
-        return (bool) ($cache->get('illuminate:queues:paused', false)
-            ?: $cache->get("illuminate:queue:paused:{$connection}:{$queue}", false));
+        return $cache->get($protocol->allQueuesPausedKey, false)
+            || $cache->get($protocol->pausePrefixFor($connection) . $queue, false);
     }
 
     /**
@@ -377,28 +366,34 @@ class QueueManager implements FactoryContract, MonitorContract
      */
     public function getPausedQueues(array $queues, UnitEnum|string|null $connection = null): array
     {
-        $connection = $connection instanceof UnitEnum ? (string) enum_value($connection) : $connection;
-        $connection = $connection === null || $connection === '' ? $this->getDefaultDriver() : $connection;
-
+        $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
+        $protocol = Queue::protocol();
         $cache = $this->app->make('cache')->store();
 
         // Keep the global key separate: cluster proxies may reject cross-slot batches.
-        if ($cache->get('illuminate:queues:paused', false)) {
+        if ($cache->get($protocol->allQueuesPausedKey, false)) {
             return array_values($queues);
         }
 
         // A list keeps keyed input from being read as key/default pairs.
-        $keys = array_map(
-            static fn (string $queue): string => "illuminate:queue:paused:{$connection}:{$queue}",
-            array_values($queues),
-        );
+        $prefix = $protocol->pausePrefixFor($connection);
+        $keys = [];
+        foreach ($queues as $queue) {
+            $keys[] = $prefix . $queue;
+        }
 
         $states = $cache->get($keys);
+        $paused = [];
+        $position = 0;
+        foreach ($queues as $queue) {
+            $key = $keys[$position++];
 
-        return array_values(array_filter(
-            $queues,
-            static fn (string $queue): bool => (bool) ($states["illuminate:queue:paused:{$connection}:{$queue}"] ?? false),
-        ));
+            if ($states[$key] ?? false) {
+                $paused[] = $queue;
+            }
+        }
+
+        return $paused;
     }
 
     /**
@@ -710,6 +705,35 @@ class QueueManager implements FactoryContract, MonitorContract
     public function createPayloadUsing(?callable $callback): void
     {
         Queue::createPayloadUsing($callback);
+    }
+
+    /**
+     * Register a callback that establishes execution context before a job attempt runs.
+     *
+     * The callback persists in a static property for the worker lifetime and runs
+     * before JobProcessing on every job attempt across all coroutines. Passing
+     * null clears the registry.
+     *
+     * @param null|Closure(JobContract): ?Closure $callback
+     */
+    #[BootOnly]
+    public function establishJobContextUsing(?Closure $callback): void
+    {
+        Queue::establishJobContextUsing($callback);
+    }
+
+    /**
+     * Register a callback used to scope unique, debounce, and overlap job locks.
+     *
+     * The resolver persists in a static property for the worker lifetime and runs
+     * for every scoped lock key across all coroutines. Passing null clears it.
+     *
+     * @param null|Closure(object, ?string): ?string $resolver
+     */
+    #[BootOnly]
+    public function resolveJobLockScopeUsing(?Closure $resolver): void
+    {
+        Queue::resolveJobLockScopeUsing($resolver);
     }
 
     /**

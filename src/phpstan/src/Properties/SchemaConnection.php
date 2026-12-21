@@ -113,11 +113,12 @@ class SchemaConnection
      *
      * @param bool $complete whether the input it comes from is free of schema-level issues
      */
-    public function addTable(Table $definition, ConnectionConfig $connection, bool $complete): void
+    public function addTable(Table $definition, ConnectionConfig $connection, bool $complete, ?string $createdInFile = null): void
     {
         $table = new SchemaTable($definition->name, $definition->schema ?? $connection->definitionSchema());
         $table->searchPath = $table->schema === null ? $connection->searchPath : null;
         $table->complete = $complete && $definition->isComplete();
+        $table->createdInFile = $createdInFile;
 
         foreach ($definition->columns as $column) {
             $table->setColumn(new SchemaColumn($column->name, $column->type, $column->nullable));

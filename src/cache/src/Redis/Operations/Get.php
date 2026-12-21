@@ -30,10 +30,12 @@ class Get
      */
     public function execute(string $key): mixed
     {
-        return $this->context->withConnection(function (RedisConnection $connection) use ($key) {
+        [$value, $nativeSerializer] = $this->context->withConnection(function (RedisConnection $connection) use ($key) {
             $value = $connection->get($this->context->prefix() . $key);
 
-            return $this->serialization->unserialize($connection, $value);
+            return [$value, $value !== false && $value !== null && $connection->serialized()];
         });
+
+        return $this->serialization->unserialize($value, $nativeSerializer);
     }
 }

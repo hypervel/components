@@ -7,8 +7,10 @@ namespace Hypervel\Testbench\Concerns;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
+use Hypervel\Foundation\Testing\DatabaseTransactions;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Arr;
@@ -18,13 +20,11 @@ use InvalidArgumentException;
 use Throwable;
 
 use function array_unshift;
-use function count;
 use function Hypervel\Testbench\default_migration_path;
 use function Hypervel\Testbench\load_migration_paths;
 use function is_array;
 use function is_bool;
 use function is_string;
-use function property_exists;
 
 /**
  * @internal
@@ -38,43 +38,23 @@ trait InteractsWithMigrations
      */
     protected array $cachedTestMigratorProcessors = [];
 
-    /**
-     * Setup the test environment.
-     */
-    protected function setUpInteractsWithMigrations(): void
-    {
-        if ($this->usesInMemoryDatabaseForMigrationState()
-            && ! static::resolvePhpUnitAttributesForMethod(static::class)->has(ResetRefreshDatabaseState::class)) {
-            // A later setup hook may skip or fail before after-application callbacks run.
-            static::usesTestingFeature(new ResetRefreshDatabaseState);
-        }
-    }
+    protected bool $registeringMigrationPaths = false;
 
     /**
      * Teardown the test environment.
      */
     protected function tearDownInteractsWithMigrations(): void
     {
-        $hasInMemoryConnections = ! empty(RefreshDatabaseState::$inMemoryConnections);
-        $preservesInMemoryDatabase = static::usesTestingConcern(DatabaseTruncation::class)
-            && ! static::usesTestingConcern(DatabaseMigrations::class);
         $processors = $this->cachedTestMigratorProcessors;
         $this->cachedTestMigratorProcessors = [];
         $failure = null;
 
-        try {
-            if (
-                (count($processors) > 0 && static::usesRefreshDatabaseTestingConcern())
-                || (
-                    ! $preservesInMemoryDatabase
-                    && $hasInMemoryConnections
-                    && $this->usesInMemoryDatabaseForMigrationState()
-                )
-            ) {
+        if ($processors !== []) {
+            if (static::usesRefreshDatabaseTestingConcern()) {
                 ResetRefreshDatabaseState::run();
             }
-        } catch (Throwable $throwable) {
-            $failure = $throwable;
+
+            $this->forgetTablesToTruncate();
         }
 
         foreach ($processors as $migrator) {
@@ -120,28 +100,7 @@ trait InteractsWithMigrations
      */
     protected function shouldRegisterMigrationPaths(): bool
     {
-        $migrateRefresh = property_exists($this, 'migrateRefresh')
-            && (bool) $this->migrateRefresh;
-
-        // List and string paths target the default connection; named options use a processor.
-        return static::usesTestingConcern(DatabaseMigrations::class)
-            || (
-                static::usesTestingConcern(DatabaseTruncation::class)
-                && (
-                    RefreshDatabaseState::$migrated === false
-                    || $this->usesSqliteInMemoryDatabaseConnection()
-                )
-            )
-            || (
-                static::usesRefreshDatabaseTestingConcern()
-                && (
-                    $migrateRefresh
-                    || (
-                        RefreshDatabaseState::$migrated === false
-                        && RefreshDatabaseState::$lazilyRefreshed === false
-                    )
-                )
-            );
+        return $this->registeringMigrationPaths && ! RefreshDatabaseState::$lazilyRefreshed;
     }
 
     /**
@@ -221,19 +180,35 @@ trait InteractsWithMigrations
      */
     protected function runMigrationProcessor(ApplicationContract $app, array $options): void
     {
+        /** @var null|string $requestedConnection */
+        $requestedConnection = $options['--database'] ?? $app->make('db')->getDefaultConnection();
+        $migrationConnection = Migrator::resolveMigrationConnectionName($requestedConnection);
+
+        if ($migrationConnection !== null) {
+            $options['--database'] ??= $requestedConnection ?? $migrationConnection;
+
+            if (! $this->isTraitManagedDefaultConnection($app, $migrationConnection)) {
+                $this->usesParallelTestingDatabase($app, $migrationConnection);
+            }
+
+            $this->alignParallelTestingConnection($app, $requestedConnection, $migrationConnection);
+        }
+
         $migrator = new MigrateProcessor(
             $this,
             $app->make(Migrator::class),
             $options,
         );
 
+        $this->forgetTablesToTruncate();
+
         try {
             $migrator->up();
         } catch (Throwable $throwable) {
             try {
                 $migrator->rollback();
-            } catch (Throwable) {
-                // Preserve the migration failure when compensating rollback also fails.
+            } catch (Throwable $rollbackException) {
+                $throwable = Coroutine::preferCancellation($throwable, $rollbackException);
             }
 
             throw $throwable;
@@ -245,23 +220,34 @@ trait InteractsWithMigrations
     }
 
     /**
-     * Determine whether the active database concerns retain in-memory state.
+     * Forget the table list when immediate migrations change a retained schema.
      */
-    protected function usesInMemoryDatabaseForMigrationState(): bool
+    private function forgetTablesToTruncate(): void
     {
-        if (
-            static::usesRefreshDatabaseTestingConcern()
-            && $this->usingInMemoryDatabases() /* @phpstan-ignore method.notFound (provided by RefreshDatabase, checked first) */
-        ) {
-            return true;
-        }
-
         if (static::usesTestingConcern(DatabaseTruncation::class)) {
-            // Every cached truncation PDO needs the same class-boundary state owner.
-            return $this->usingInMemoryDatabasesForTruncation(); /* @phpstan-ignore method.notFound (provided by DatabaseTruncation, checked above) */
+            static::$allTables = []; // @phpstan-ignore staticProperty.notFound (provided by DatabaseTruncation, checked above)
+        }
+    }
+
+    /**
+     * Determine whether a database testing concern already owns the default connection.
+     */
+    protected function isTraitManagedDefaultConnection(ApplicationContract $app, string $connection): bool
+    {
+        $default = $app->make('config')->nullableString('database.default', null);
+
+        if ($default === null || $default === '') {
+            return false;
         }
 
-        return $this->usesSqliteInMemoryDatabaseConnection();
+        if (ConnectionName::parse($connection)->base !== ConnectionName::parse($default)->base) {
+            return false;
+        }
+
+        return static::usesRefreshDatabaseTestingConcern()
+            || static::usesTestingConcern(DatabaseMigrations::class)
+            || static::usesTestingConcern(DatabaseTransactions::class)
+            || static::usesTestingConcern(DatabaseTruncation::class);
     }
 
     /**

@@ -17,8 +17,11 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use SplFileObject;
 
+use function array_column;
 use function array_filter;
+use function array_flip;
 use function array_map;
+use function array_replace;
 use function class_exists;
 use function count;
 use function get_class;
@@ -26,6 +29,7 @@ use function get_class_methods;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_dir;
+use function is_numeric;
 use function is_string;
 use function is_subclass_of;
 use function ltrim;
@@ -84,7 +88,7 @@ class ModelInspector
         }
 
         return new ModelInfo(
-            class: get_class($model),
+            class: $model::class,
             database: $model->getConnection()->getName(),
             table: $model->getConnection()->getTablePrefix() . $model->getTable(),
             policy: $this->getPolicy($model),
@@ -152,19 +156,23 @@ class ModelInspector
                 }
                 return [];
             })
-            ->reject(fn ($cast, $name) => (new BaseCollection($columns))->contains('name', $name))
-            ->map(fn ($cast, $name) => [
-                'name' => $name,
-                'type' => null,
-                'increments' => false,
-                'nullable' => null,
-                'default' => null,
-                'unique' => null,
-                'fillable' => $model->isFillable($name),
-                'hidden' => $this->attributeIsHidden($name, $model),
-                'appended' => $model->hasAppended($name),
-                'cast' => $cast,
-            ])
+            ->diffKeys(array_column($columns, 'name', 'name'))
+            ->map(function (string $cast, int|string $name) use ($model): array {
+                $name = (string) $name;
+
+                return [
+                    'name' => $name,
+                    'type' => null,
+                    'increments' => false,
+                    'nullable' => null,
+                    'default' => null,
+                    'unique' => null,
+                    'fillable' => $model->isFillable($name),
+                    'hidden' => $this->attributeIsHidden($name, $model),
+                    'appended' => $model->hasAppended($name),
+                    'cast' => $cast,
+                ];
+            })
             ->values();
     }
 
@@ -209,7 +217,7 @@ class ModelInspector
 
                 return [
                     'name' => $method->getName(),
-                    'type' => Str::afterLast(get_class($relation), '\\'),
+                    'type' => Str::afterLast($relation::class, '\\'),
                     'related' => get_class($relation->getRelated()),
                 ];
             })
@@ -355,15 +363,19 @@ class ModelInspector
     /**
      * Get the model casts, including any date casts.
      *
-     * @return BaseCollection<string, string>
+     * @return BaseCollection<array-key, string>
      */
     protected function getCastsWithDates(Model $model): BaseCollection
     {
-        return (new BaseCollection($model->getDates()))
-            ->filter()
-            ->flip()
-            ->map(fn () => 'datetime')
-            ->merge($model->getCasts());
+        $dates = [];
+
+        foreach ($model->getDates() as $column) {
+            if ($column !== null && $column !== '') {
+                $dates[$column] = 'datetime';
+            }
+        }
+
+        return new BaseCollection(array_replace($dates, $model->getCasts()));
     }
 
     /**
@@ -371,15 +383,16 @@ class ModelInspector
      */
     protected function attributeIsHidden(string $attribute, Model $model): bool
     {
-        if (count($model->getHidden()) > 0) {
-            return in_array($attribute, $model->getHidden());
+        $visible = $model->getVisible();
+
+        // Match the array keys used by getArrayableItems() for numeric column names.
+        if (is_numeric($attribute)) {
+            return isset(array_flip($model->getHidden())[$attribute])
+                || ($visible !== [] && ! isset(array_flip($visible)[$attribute]));
         }
 
-        if (count($model->getVisible()) > 0) {
-            return ! in_array($attribute, $model->getVisible());
-        }
-
-        return false;
+        return in_array($attribute, $model->getHidden(), true)
+            || ($visible !== [] && ! in_array($attribute, $visible, true));
     }
 
     /**

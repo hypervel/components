@@ -87,9 +87,6 @@ class TablePartitioningTest extends PostgresTestCase
 
     protected function destroyDatabaseMigrations(): void
     {
-        Schema::dropIfExists('attempts');
-        Schema::dropIfExists('tenants');
-
         DB::statement('drop schema if exists archive cascade');
         DB::statement('drop schema if exists cold cascade');
     }

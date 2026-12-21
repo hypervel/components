@@ -34,7 +34,7 @@ class FlushTest extends RedisCacheTestCase
             ->with(
                 Argument::type('string'),
                 ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'],
-                [2, 'key1', 'key2'],
+                ['users', 'key1', 'key2'],
             )->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
@@ -64,13 +64,13 @@ class FlushTest extends RedisCacheTestCase
             ->with(
                 Argument::type('string'),
                 ['prefix:_any:tag:users:entries', 'prefix:shared_key:_any:tags', 'prefix:user_only:_any:tags', 'prefix:shared_key', 'prefix:user_only'],
-                [2, 'shared_key', 'user_only'],
+                ['users', 'shared_key', 'user_only'],
             )->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(
                 Argument::type('string'),
                 ['prefix:_any:tag:posts:entries', 'prefix:shared_key:_any:tags', 'prefix:post_only:_any:tags', 'prefix:shared_key', 'prefix:post_only'],
-                [2, 'shared_key', 'post_only'],
+                ['posts', 'shared_key', 'post_only'],
             )->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries', 'prefix:_any:tag:posts:entries'], ['users', 'posts'])
@@ -129,7 +129,7 @@ class FlushTest extends RedisCacheTestCase
             ->returns($this->arrayToGenerator(['mykey']));
 
         $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['custom_prefix:_any:tag:users:entries', 'custom_prefix:mykey:_any:tags', 'custom_prefix:mykey'], [1, 'mykey'])
+            ->with(Argument::type('string'), ['custom_prefix:_any:tag:users:entries', 'custom_prefix:mykey:_any:tags', 'custom_prefix:mykey'], ['users', 'mykey'])
             ->returns(1)->ordered();
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['custom_prefix:_any:tag:registry', 'custom_prefix:_any:tag:users:entries'], ['users'])
@@ -143,9 +143,9 @@ class FlushTest extends RedisCacheTestCase
         $this->assertTrue($result);
     }
 
-    public function testFlushClusterModeUsesSequentialCommands(): void
+    public function testClusterFlushOnlyUnlinksValuesWhoseIndexMatched(): void
     {
-        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        [$store, $client, $connection] = $this->createClusterStore(tagMode: 'any');
 
         $getTaggedKeys = Double::for(GetTaggedKeys::class)->strict();
         $getTaggedKeys->expects('execute')
@@ -161,22 +161,26 @@ class FlushTest extends RedisCacheTestCase
                 return 2;
             });
 
-        // Sequential del for reverse indexes
-        $client->expects('del')
-            ->with('prefix:key1:_any:tags', 'prefix:key2:_any:tags')
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key1:_any:tags'], ['users'])
             ->resolves(function () use (&$cleanup): int {
-                $cleanup[] = 'del';
+                $cleanup[] = 'matched';
 
-                return 2;
+                return 1;
             });
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:key2:_any:tags'], ['users'])
+            ->resolves(function () use (&$cleanup): int {
+                $cleanup[] = 'stale';
 
-        // Sequential unlink for cache keys
+                return 0;
+            });
         $client->expects('unlink')
-            ->with('prefix:key1', 'prefix:key2')
+            ->with('prefix:key1')
             ->resolves(function () use (&$cleanup): int {
                 $cleanup[] = 'unlink';
 
-                return 2;
+                return 1;
             });
 
         $client->expects('hlen')->times(2)
@@ -187,7 +191,6 @@ class FlushTest extends RedisCacheTestCase
                 return 0;
             });
 
-        // Sequential zrem for registry
         $client->expects('zrem')
             ->with('prefix:_any:tag:registry', 'users')
             ->resolves(function () use (&$cleanup): int {
@@ -199,30 +202,34 @@ class FlushTest extends RedisCacheTestCase
         $operation = new Flush($store->getContext(), $getTaggedKeys, new RemoveEmptyTags($store->getContext()));
         $result = $operation->execute(['users']);
         $this->assertTrue($result);
-        $this->assertSame(['hdel', 'del', 'unlink', 'hlen', 'zrem', 'hlen'], $cleanup);
+        $this->assertSame(['hdel', 'matched', 'unlink', 'stale', 'hlen', 'zrem', 'hlen'], $cleanup);
     }
 
     public function testFlushClusterModeWithMultipleTags(): void
     {
-        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        [$store, $client, $connection] = $this->createClusterStore(tagMode: 'any');
 
         $getTaggedKeys = Double::for(GetTaggedKeys::class)->strict();
         $getTaggedKeys->expects('execute')
             ->with('users')
-            ->returns($this->arrayToGenerator(['user_key', 'shared_key']));
+            ->returns($this->arrayToGenerator(['{a}:user', '{a}:shared']));
         $getTaggedKeys->expects('execute')
             ->with('posts')
-            ->returns($this->arrayToGenerator(['shared_key', 'post_key']));
+            ->returns($this->arrayToGenerator(['{a}:shared', '{b}:post']));
 
         // Each tag's chunk only removes fields from that tag's hash.
-        $client->expects('hdel')->with('prefix:_any:tag:users:entries', 'user_key', 'shared_key')->returns(2);
-        $client->expects('hdel')->with('prefix:_any:tag:posts:entries', 'shared_key', 'post_key')->returns(2);
+        $client->expects('hdel')->with('prefix:_any:tag:users:entries', '{a}:user', '{a}:shared')->returns(2);
+        $client->expects('hdel')->with('prefix:_any:tag:posts:entries', '{a}:shared', '{b}:post')->returns(2);
         $client->expects('hlen')->with('prefix:_any:tag:users:entries')->times(2)->returns(0);
         $client->expects('hlen')->with('prefix:_any:tag:posts:entries')->times(2)->returns(0);
-        $client->expects('del')->with('prefix:user_key:_any:tags', 'prefix:shared_key:_any:tags')->returns(2);
-        $client->expects('del')->with('prefix:shared_key:_any:tags', 'prefix:post_key:_any:tags')->returns(1);
-        $client->expects('unlink')->with('prefix:user_key', 'prefix:shared_key')->returns(2);
-        $client->expects('unlink')->with('prefix:shared_key', 'prefix:post_key')->returns(1);
+        $connection->expects('evalWithShaCache')->with(Argument::type('string'), [
+            'prefix:{a}:user:_any:tags', 'prefix:{a}:user',
+            'prefix:{a}:shared:_any:tags', 'prefix:{a}:shared',
+        ], ['users'])->returns(0);
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:{a}:shared:_any:tags', 'prefix:{a}:shared'], ['posts'])->returns(0);
+        $connection->expects('evalWithShaCache')
+            ->with(Argument::type('string'), ['prefix:{b}:post:_any:tags', 'prefix:{b}:post'], ['posts'])->returns(0);
         $client->expects('zrem')->with('prefix:_any:tag:registry', 'users')->returns(1);
         $client->expects('zrem')->with('prefix:_any:tag:registry', 'posts')->returns(1);
 
@@ -244,7 +251,7 @@ class FlushTest extends RedisCacheTestCase
             ->returns(['mykey']);
 
         $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:mykey:_any:tags', 'prefix:mykey'], [1, 'mykey'])
+            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:mykey:_any:tags', 'prefix:mykey'], ['users', 'mykey'])
             ->returns(1);
         $connection->expects('evalWithShaCache')
             ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])

@@ -14,6 +14,7 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function func_get_args;
+use function func_num_args;
 use function is_array;
 
 trait HidesAttributes
@@ -134,7 +135,8 @@ trait HidesAttributes
      */
     public function makeVisible(array|string|null $attributes): static
     {
-        $attributes = is_array($attributes) ? $attributes : func_get_args();
+        // Unlike Laravel, a null names no attribute: as a name of its own it breaks the next serialization.
+        $attributes = is_array($attributes) || ($attributes === null && func_num_args() === 1) ? (array) $attributes : func_get_args();
 
         $this->hidden = array_diff($this->hidden, $attributes);
 
@@ -164,9 +166,10 @@ trait HidesAttributes
      */
     public function makeHidden(array|string|null $attributes): static
     {
+        // Unlike Laravel, a null names no attribute: as a name of its own it breaks the next serialization.
         $this->hidden = array_values(array_unique(array_merge(
             $this->hidden,
-            is_array($attributes) ? $attributes : func_get_args()
+            is_array($attributes) || ($attributes === null && func_num_args() === 1) ? (array) $attributes : func_get_args()
         )));
 
         return $this;

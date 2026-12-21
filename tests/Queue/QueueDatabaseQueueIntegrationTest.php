@@ -48,8 +48,6 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
 
     protected ?DatabaseQueue $queue = null;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Set up the test environment.
      */
@@ -414,6 +412,19 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         $payload = json_decode($this->rows()->sole()->payload, true);
 
         $this->assertSame('test-batch-id', $payload['data']['batchId']);
+    }
+
+    public function testPushConvertsBackoffDatesToSecondsForSingleDelaysAndSchedules(): void
+    {
+        CarbonImmutable::setTestNow('2026-01-01 00:00:00');
+        $deadline = CarbonImmutable::now()->addSeconds(30);
+
+        $this->queue->push((object) ['backoff' => $deadline]);
+        $this->queue->push((object) ['backoff' => [5, $deadline, 60]]);
+
+        $this->assertSame(['30', '5,30,60'], $this->rows()
+            ->map(static fn ($row) => json_decode($row->payload, true)['backoff'])
+            ->all());
     }
 
     public function testPushUsesPropertiesDeclaredOnChildClassOverInheritedAttributes(): void

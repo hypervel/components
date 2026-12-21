@@ -14,6 +14,7 @@ use Hypervel\Auth\Events\Logout;
 use Hypervel\Auth\Events\OtherDeviceLogout;
 use Hypervel\Auth\Events\Validated;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Auth\SupportsBasicAuth;
@@ -22,6 +23,9 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Session\EncryptedStore;
+use Hypervel\Session\SessionCookie;
+use Hypervel\Session\Store;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -58,7 +62,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     protected int $rememberDuration = 576000;
 
     /**
-     * The Illuminate cookie creator service.
+     * The Hypervel cookie creator service.
      */
     protected ?CookieJar $cookie = null;
 
@@ -93,6 +97,16 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     private readonly string $missingUserContextKey;
 
     /**
+     * The coroutine context key for the logged-out flag.
+     */
+    private readonly string $loggedOutContextKey;
+
+    /**
+     * The coroutine context key for the remember-cookie flag.
+     */
+    private readonly string $viaRememberContextKey;
+
+    /**
      * Create a new authentication guard.
      *
      * @param string $name The name of the guard. Typically "web".
@@ -121,6 +135,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         $this->hashedRecallerName = 'remember_' . $this->name . '_' . $classHash;
         $this->userContextKey = $this->contextKey('user');
         $this->missingUserContextKey = $this->contextKey('missing_user');
+        $this->loggedOutContextKey = $this->contextKey('loggedOut');
+        $this->viaRememberContextKey = $this->contextKey('viaRemember');
     }
 
     /**
@@ -131,20 +147,30 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function user(): ?AuthenticatableContract
     {
-        if ($this->getContextState('loggedOut', false)) {
+        $context = CoroutineContext::getContainer();
+
+        if ($context[$this->loggedOutContextKey] ?? false) {
             return null;
         }
 
-        $cached = CoroutineContext::get($this->userContextKey);
+        $cached = $context[$this->userContextKey] ?? null;
 
         if ($cached !== null) {
             return $cached;
         }
 
-        $sessionId = $this->session->getId();
-        $sessionStarted = $this->session->isStarted();
         /** @var null|SessionGuardUserMiss $missingUser */
-        $missingUser = CoroutineContext::get($this->missingUserContextKey);
+        $missingUser = $context[$this->missingUserContextKey] ?? null;
+
+        // Outside a coroutine, holding this array would copy it on the next context write.
+        unset($context);
+
+        if ($this->session::class === Store::class || $this->session::class === EncryptedStore::class) {
+            [$sessionId, $sessionStarted] = $this->session->getIdAndStartedState();
+        } else {
+            $sessionId = $this->session->getId();
+            $sessionStarted = $this->session->isStarted();
+        }
 
         if ($missingUser !== null
             && $missingUser->sessionId === $sessionId
@@ -219,7 +245,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
             $user = null;
         }
 
-        $this->setContextState('viaRemember', $user !== null);
+        CoroutineContext::set($this->viaRememberContextKey, $user !== null);
 
         return $user;
     }
@@ -241,12 +267,12 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function id(): int|string|null
     {
-        if ($this->getContextState('loggedOut', false)) {
+        if (CoroutineContext::get($this->loggedOutContextKey, false)) {
             return null;
         }
 
-        return $this->user()
-            ? $this->user()->getAuthIdentifier()
+        return ($user = $this->user())
+            ? $user->getAuthIdentifier()
             : $this->session->get($this->getName());
     }
 
@@ -532,9 +558,9 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         // Login listeners may read the new user; setUser() still fires Authenticated after Login.
         CoroutineContext::set($this->userContextKey, $user);
-        $this->setContextState('loggedOut', false);
+        CoroutineContext::set($this->loggedOutContextKey, false);
         // An explicit login in a recalled session is fresh authentication for Login listeners.
-        $this->setContextState('viaRemember', false);
+        CoroutineContext::set($this->viaRememberContextKey, false);
 
         // If we have an event dispatcher instance set we will fire an event so that
         // any listeners will hook into the authentication events and run actions
@@ -588,7 +614,23 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     protected function createRecaller(string $value): Cookie
     {
-        return $this->getCookieJar()->make($this->getRecallerName(), $value, $this->getRememberDuration());
+        return $this->scopeRecallerCookie(
+            $this->getCookieJar()->make($this->getRecallerName(), $value, $this->getRememberDuration())
+        );
+    }
+
+    /**
+     * Apply the current request's session settings to the remember cookie.
+     */
+    private function scopeRecallerCookie(Cookie $cookie): Cookie
+    {
+        $request = RequestContext::getOrNull();
+
+        return SessionCookie::scope(
+            $cookie,
+            $request,
+            $request !== null && $this->app->bound('config') ? $this->app->make('config') : null,
+        );
     }
 
     /**
@@ -626,7 +668,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         // being signed into this application and should not be available here.
         $this->forgetUser();
 
-        $this->setContextState('loggedOut', true);
+        CoroutineContext::set($this->loggedOutContextKey, true);
     }
 
     /**
@@ -650,7 +692,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         // being signed into this application and should not be available here.
         $this->forgetUser();
 
-        $this->setContextState('loggedOut', true);
+        CoroutineContext::set($this->loggedOutContextKey, true);
     }
 
     /**
@@ -665,7 +707,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         if (! is_null($this->recaller())) {
             $this->getCookieJar()->queue(
-                $this->getCookieJar()->forget($this->getRecallerName())
+                $this->scopeRecallerCookie($this->getCookieJar()->forget($this->getRecallerName()))
             );
         }
     }
@@ -830,7 +872,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function viaRemember(): bool
     {
-        return $this->getContextState('viaRemember', false);
+        return CoroutineContext::get($this->viaRememberContextKey, false);
     }
 
     /**
@@ -936,7 +978,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     {
         CoroutineContext::set($this->userContextKey, $user);
 
-        $this->setContextState('loggedOut', false);
+        CoroutineContext::set($this->loggedOutContextKey, false);
 
         $this->fireAuthenticatedEvent($user);
 
@@ -968,7 +1010,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     {
         return [
             $this->userContextKey,
-            $this->contextKey('loggedOut'),
+            $this->loggedOutContextKey,
         ];
     }
 
@@ -994,7 +1036,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Get a per-request state value from Context.
      */
-    protected function getContextState(string $key, mixed $default = null): mixed
+    final protected function getContextState(string $key, mixed $default = null): mixed
     {
         return CoroutineContext::get($this->contextKey($key), $default);
     }
@@ -1002,7 +1044,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Set a per-request state value in Context.
      */
-    protected function setContextState(string $key, mixed $value): void
+    final protected function setContextState(string $key, mixed $value): void
     {
         CoroutineContext::set($this->contextKey($key), $value);
     }

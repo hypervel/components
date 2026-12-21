@@ -16,9 +16,14 @@ trait FindsAvailableModels
      *
      * @return array<int, string>
      */
-    protected function findAvailableModels(): array
+    protected function findAvailableModels(?string $sourcePath = null): array
     {
-        $modelPath = is_dir(app_path('Models')) ? app_path('Models') : app_path();
+        $sourcePath ??= app_path();
+        $modelPath = is_dir($sourcePath . '/Models') ? $sourcePath . '/Models' : $sourcePath;
+
+        if (! is_dir($modelPath)) {
+            return [];
+        }
 
         return (new Collection(Finder::create()->files()->depth(0)->in($modelPath)))
             ->map(fn ($file) => $file->getBasename('.php'))

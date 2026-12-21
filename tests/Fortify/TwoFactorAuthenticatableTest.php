@@ -23,12 +23,10 @@ class TwoFactorAuthenticatableTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Create fixture tables after refreshing the database.
      */
-    protected function afterRefreshingDatabase(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('users', function (Blueprint $table): void {
             $table->id();

@@ -120,4 +120,40 @@ class ParsesTextResponsesTest extends TestCase
             'only extension items' => [[['type' => 'acme:trace']], FinishReason::Unknown],
         ];
     }
+
+    #[DataProvider('trailingReasoningFinishReasonCases')]
+    public function testTheFinishReasonIgnoresTrailingReasoningItems(array $output, FinishReason $expected): void
+    {
+        $this->assertSame($expected, $this->parser->extractFinishReason(['status' => 'completed', 'output' => $output]));
+    }
+
+    /**
+     * Provide output sequences with trailing reasoning items and their finish reasons.
+     */
+    public static function trailingReasoningFinishReasonCases(): array
+    {
+        return [
+            'function call then reasoning' => [[
+                ['type' => 'function_call', 'status' => 'completed', 'name' => 'x', 'arguments' => '{}'],
+                ['type' => 'reasoning', 'status' => 'completed', 'summary' => []],
+            ], FinishReason::ToolCalls],
+            'function call, extension, then reasoning' => [[
+                ['type' => 'reasoning', 'status' => 'completed', 'summary' => []],
+                ['type' => 'function_call', 'status' => 'completed', 'name' => 'x', 'arguments' => '{}'],
+                ['type' => 'acme:shell', 'status' => 'completed'],
+                ['type' => 'reasoning', 'status' => 'completed', 'summary' => []],
+            ], FinishReason::ToolCalls],
+            'message then reasoning' => [[responsesMessage('Hi'), ['type' => 'reasoning', 'status' => 'completed', 'summary' => []]], FinishReason::Stop],
+        ];
+    }
+
+    public function testTheFinishReasonReportsToolCallsWhenAMessageFollowsAFunctionCall(): void
+    {
+        $output = [
+            ['type' => 'function_call', 'status' => 'completed', 'name' => 'x', 'arguments' => '{}'],
+            responsesMessage('Let me check.'),
+        ];
+
+        $this->assertSame(FinishReason::ToolCalls, $this->parser->extractFinishReason(['status' => 'completed', 'output' => $output]));
+    }
 }

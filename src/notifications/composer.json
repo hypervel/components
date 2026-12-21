@@ -24,7 +24,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "guzzlehttp/psr7": "^3.1",
         "hypervel/broadcasting": "^0.4",
         "hypervel/bus": "^0.4",
@@ -36,17 +36,17 @@
         "hypervel/context": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/database": "^0.4",
-        "hypervel/guzzle": "^8.6.2.2",
+        "hypervel/guzzle": "^8.8.1.2",
         "hypervel/http": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/mail": "^0.4",
         "hypervel/queue": "^0.4",
         "hypervel/support": "^0.4",
         "laravel/serializable-closure": "^2.0.11",
-        "nesbot/carbon": "^3.15.3@dev",
+        "nesbot/carbon": "^3.16.0",
         "psr/http-message": "^2.0",
-        "symfony/console": "^8.1.10",
-        "symfony/mailer": "^8.1"
+        "symfony/console": "^8.2.2",
+        "symfony/mailer": "^8.2.2"
     },
     "autoload": {
         "psr-4": {

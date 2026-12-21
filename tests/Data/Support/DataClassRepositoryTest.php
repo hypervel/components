@@ -52,10 +52,23 @@ class DataClassRepositoryTest extends TestCase
 
         $this->assertCount(1, $types);
         $this->assertSame(RecursiveRepositoryDataFixture::class, $types[0]->dataClass);
-        $this->assertFalse($repository->hasDynamicRuleGraph(RecursiveRepositoryDataFixture::class));
-        $this->assertFalse($repository->hasDynamicRuleGraph(RecursiveRepositoryDataFixture::class));
+        $this->assertTrue($repository->hasDynamicRuleGraph(RecursiveRepositoryDataFixture::class));
+        $this->assertTrue($repository->hasDynamicRuleGraph(RecursiveRepositoryDataFixture::class));
+        $this->assertFalse($repository->hasDynamicRuleGraph(StaticRecursiveRepositoryDataFixture::class));
+        $this->assertFalse($repository->hasDynamicRuleGraph(StaticRecursiveRepositoryDataFixture::class));
         $this->assertTrue($repository->hasDynamicRuleGraph(RecursiveDynamicRepositoryDataFixture::class));
         $this->assertTrue($repository->hasDynamicRuleGraph(RecursiveDynamicChildRepositoryDataFixture::class));
+    }
+
+    /**
+     * Test static shapes stay off the dynamic rule-graph path.
+     */
+    public function testStaticRuleGraphsRemainStatic(): void
+    {
+        $repository = $this->repository();
+
+        $this->assertFalse($repository->hasDynamicRuleGraph(NullableScalarDefaultRepositoryDataFixture::class));
+        $this->assertFalse($repository->hasDynamicRuleGraph(RequiredNestedStaticRepositoryDataFixture::class));
     }
 
     /**
@@ -151,6 +164,39 @@ abstract class RecursiveRepositoryDataFixture implements BaseData
      */
     public function __construct(
         public ?self $child = null,
+    ) {
+    }
+}
+
+abstract class StaticRecursiveRepositoryDataFixture implements BaseData
+{
+    /**
+     * Create a non-nullable recursive repository fixture.
+     */
+    public function __construct(
+        public self $child,
+    ) {
+    }
+}
+
+abstract class NullableScalarDefaultRepositoryDataFixture implements BaseData
+{
+    /**
+     * Create a nullable defaulted scalar repository fixture.
+     */
+    public function __construct(
+        public ?string $name = null,
+    ) {
+    }
+}
+
+abstract class RequiredNestedStaticRepositoryDataFixture implements BaseData
+{
+    /**
+     * Create a required static nested-object repository fixture.
+     */
+    public function __construct(
+        public RepositoryDataFixture $child,
     ) {
     }
 }

@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Context;
 
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Coroutine\Coroutine;
 use OpenTelemetry\Context\ContextInterface;
 use OpenTelemetry\Context\ContextStorageInterface;
 use OpenTelemetry\Context\ContextStorageScopeInterface;
 use OpenTelemetry\Context\ExecutionContextAwareInterface;
 use Override;
+use Swoole\Coroutine;
 
 /**
  * Store OpenTelemetry context in Hypervel's coroutine-local context.
@@ -113,18 +112,13 @@ class CoroutineContextStorage implements ContextStorageInterface, ExecutionConte
      */
     protected function state(): ContextState
     {
-        if (! Coroutine::inCoroutine()) {
+        $context = Coroutine::getContext();
+
+        if ($context === null) {
             return $this->fallbackState;
         }
 
-        $state = CoroutineContext::get(self::CONTEXT_KEY);
-
-        if ($state === null) {
-            $state = new ContextState($this->baseContext);
-            CoroutineContext::set(self::CONTEXT_KEY, $state);
-        }
-
-        return $state;
+        return $context[self::CONTEXT_KEY] ??= new ContextState($this->baseContext);
     }
 
     /**
@@ -132,10 +126,8 @@ class CoroutineContextStorage implements ContextStorageInterface, ExecutionConte
      */
     protected function existingState(): ?ContextState
     {
-        if (! Coroutine::inCoroutine()) {
-            return $this->fallbackState;
-        }
+        $context = Coroutine::getContext();
 
-        return CoroutineContext::get(self::CONTEXT_KEY);
+        return $context === null ? $this->fallbackState : ($context[self::CONTEXT_KEY] ?? null);
     }
 }

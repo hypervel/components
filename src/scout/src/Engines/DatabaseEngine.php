@@ -19,19 +19,22 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\PaginatesEloquentModelsUsingDatabase;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
+use Hypervel\Scout\Engines\Concerns\ConstrainsSearchableFields;
 use Hypervel\Scout\Engines\Concerns\PaginatesDatabaseVectorSearch;
 use Hypervel\Scout\Engines\Concerns\PerformsDatabaseVectorSearch;
 use Hypervel\Scout\SearchableSchema;
 use Hypervel\Support\Arr;
+use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
+use Hypervel\Support\Str;
 use InvalidArgumentException;
-use ReflectionMethod;
 use RuntimeException;
 
 use function array_diff;
 use function array_fill;
 use function array_filter;
+use function array_intersect;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -50,6 +53,7 @@ use function ltrim;
 use function method_exists;
 use function min;
 use function preg_match;
+use function str_contains;
 use function str_starts_with;
 use function substr;
 
@@ -60,6 +64,7 @@ use function substr;
  */
 class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatabase, SupportsSemanticSearch
 {
+    use ConstrainsSearchableFields;
     use PaginatesDatabaseVectorSearch;
     use PerformsDatabaseVectorSearch;
 
@@ -141,7 +146,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
         return $this->searchWithTrigramFallback(
             $builder,
-            fn (Builder $builder) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
+            fn (Builder $builder, array $columns, ?Closure $onTrigramFallback) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder, $columns, $onTrigramFallback))
                 ->paginate($perPage, ['*'], $pageName, $page),
             fn (LengthAwarePaginatorContract $paginator): bool => $paginator->total() === 0,
         );
@@ -178,13 +183,13 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
         return $this->searchWithTrigramFallback(
             $builder,
-            fn (Builder $builder) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
+            fn (Builder $builder, array $columns, ?Closure $onTrigramFallback) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder, $columns, $onTrigramFallback))
                 ->simplePaginate($perPage, ['*'], $pageName, $page),
             // Unlike upstream, an empty later page falls back only when the search matched nothing at all, so every page
             // belongs to the same result set; otherwise a page past the last full-text match would return trigram matches.
             // The probe reads the first page, since pagination replaces any offset and limit on the query.
-            fn (PaginatorContract $paginator): bool => $paginator->isEmpty()
-                && ($paginator->currentPage() === 1 || ! $this->buildSearchQuery($builder)->forPage(1, 1)->exists()),
+            fn (PaginatorContract $paginator, array $columns): bool => $paginator->isEmpty()
+                && ($paginator->currentPage() === 1 || ! $this->buildSearchQuery($builder, $columns)->forPage(1, 1)->exists()),
         );
     }
 
@@ -207,7 +212,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         /** @var EloquentCollection<int, Model&SearchableInterface> */
         return $this->searchWithTrigramFallback(
             $builder,
-            fn (Builder $builder): EloquentCollection => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder))
+            fn (Builder $builder, array $columns, ?Closure $onTrigramFallback): EloquentCollection => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder, $columns, $onTrigramFallback))
                 ->when($page !== null && $perPage !== null, function (EloquentBuilder $query) use ($page, $perPage): void {
                     $query->forPage($page, $perPage);
                 })
@@ -221,15 +226,18 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      *
      * @template TModel of Model
      * @param Builder<TModel> $builder
+     * @param null|array<int, string> $columns
+     * @param null|Closure(): void $onTrigramFallback
      * @return EloquentBuilder<TModel>
      */
-    protected function buildSearchQuery(Builder $builder): EloquentBuilder
+    protected function buildSearchQuery(Builder $builder, ?array $columns = null, ?Closure $onTrigramFallback = null): EloquentBuilder
     {
         $query = $this->initializeSearchQuery(
             $builder,
-            array_keys($builder->model->toSearchableArray()),
+            $columns ?? $this->getSearchableColumns($builder),
             $this->getPrefixColumns($builder),
-            $this->getFullTextColumns($builder)
+            $this->getFullTextColumns($builder),
+            $onTrigramFallback,
         );
 
         return $this->constrainForSoftDeletes(
@@ -246,20 +254,23 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      * @param array<string> $columns
      * @param array<string> $prefixColumns
      * @param array<string> $fullTextColumns
+     * @param null|Closure(): void $onTrigramFallback
      * @return EloquentBuilder<TModel>
      */
     protected function initializeSearchQuery(
         Builder $builder,
         array $columns,
         array $prefixColumns = [],
-        array $fullTextColumns = []
+        array $fullTextColumns = [],
+        ?Closure $onTrigramFallback = null,
     ): EloquentBuilder {
         return $this->addTextSearchConstraints(
             $this->newSearchQuery($builder),
             $builder,
             $columns,
             $prefixColumns,
-            $fullTextColumns
+            $fullTextColumns,
+            onTrigramFallback: $onTrigramFallback,
         );
     }
 
@@ -286,6 +297,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      * @param array<string> $columns
      * @param array<string> $prefixColumns
      * @param array<string> $fullTextColumns
+     * @param null|list<string> $trigramColumns
+     * @param null|Closure(): void $onTrigramFallback
      * @return EloquentBuilder<TModel>
      */
     protected function addTextSearchConstraints(
@@ -293,7 +306,9 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         Builder $builder,
         array $columns,
         array $prefixColumns = [],
-        array $fullTextColumns = []
+        array $fullTextColumns = [],
+        ?array $trigramColumns = null,
+        ?Closure $onTrigramFallback = null,
     ): EloquentBuilder {
         if (method_exists($builder->model, 'toSearchableEmbedding')) {
             $embeddingColumn = $this->embeddingColumn($builder->model);
@@ -307,12 +322,16 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             return $query;
         }
 
+        $columns = array_values(array_unique($columns));
         $connectionType = $builder->modelConnectionType();
 
-        return $query->where(function (EloquentBuilder $query) use ($connectionType, $builder, $columns, $prefixColumns, $fullTextColumns): void {
+        return $query->where(function (EloquentBuilder $query) use ($connectionType, $builder, $columns, $prefixColumns, $fullTextColumns, $trigramColumns, $onTrigramFallback): void {
             $integerKeyColumns = $this->integerKeyColumns($builder);
             $searchableIntegerKeyColumns = array_values(array_unique(array_filter(
-                array_map($builder->model->qualifyColumn(...), $columns),
+                array_map(
+                    $builder->model->qualifyColumn(...),
+                    array_filter($columns, fn (string $column): bool => ! $this->isRelationColumn($builder, $column)),
+                ),
                 fn (string $column): bool => in_array($column, $integerKeyColumns, true)
             )));
             $integerKeyValue = $builder->query;
@@ -340,8 +359,21 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             }
 
             $likeOperator = $connectionType === 'pgsql' ? 'ilike' : 'like';
+            $groupedRelations = [];
 
             foreach ($columns as $column) {
+                if ($this->isRelationColumn($builder, $column)) {
+                    $relation = Str::beforeLast(Str::before($column, '->'), '.');
+                    $relatedColumn = Str::after($column, $relation . '.');
+                    $groupedRelations[$relation]['columns'][] = $relatedColumn;
+
+                    if (in_array($column, $prefixColumns, true)) {
+                        $groupedRelations[$relation]['prefixColumns'][] = $relatedColumn;
+                    }
+
+                    continue;
+                }
+
                 if (in_array($column, $fullTextColumns, true)) {
                     continue;
                 }
@@ -362,6 +394,12 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                     $likeOperator,
                     $pattern
                 );
+            }
+
+            foreach ($groupedRelations as $relation => $group) {
+                $query->orWhereHas($relation, function (EloquentBuilder $query) use ($builder, $group, $onTrigramFallback): void {
+                    $this->addRelatedTextSearchConstraints($query, $builder, $group['columns'], $group['prefixColumns'] ?? [], $onTrigramFallback);
+                });
             }
 
             if ($this->searchesStoredVectors($builder)) {
@@ -389,8 +427,20 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                 );
             }
 
-            foreach ($this->getTrigramColumns($builder) as $column) {
-                $query->orWhereRaw("{$this->wrapColumn($builder, $column)} % ?", [$builder->query]);
+            $resolvedTrigrams = $trigramColumns ?? $this->configuredTrigramColumns($builder);
+
+            if ($resolvedTrigrams !== [] && $connectionType === 'pgsql') {
+                $options = $this->getFullTextOptions($builder);
+                $this->ensureValidFullTextOptions($options);
+                $this->ensureTrigramExtensionIsInstalled($builder);
+
+                if (($options['trigram_mode'] ?? 'fallback') === 'blend') {
+                    foreach ($resolvedTrigrams as $column) {
+                        $query->orWhereRaw("{$this->wrapColumn($builder, $column)} % ?", [$builder->query]);
+                    }
+                } elseif ($onTrigramFallback !== null) {
+                    $onTrigramFallback();
+                }
             }
 
             // A non-blank search that generates no predicates must not leave an empty group that matches every row.
@@ -407,8 +457,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      * @template TResult
      *
      * @param Builder<TModel> $builder
-     * @param Closure(Builder<TModel>): TResult $search
-     * @param Closure(TResult): bool $isEmpty
+     * @param Closure(Builder<TModel>, array<int, string>, null|Closure(): void): TResult $search
+     * @param Closure(TResult, array<int, string>): bool $isEmpty
      * @return TResult
      */
     protected function searchWithTrigramFallback(Builder $builder, Closure $search, Closure $isEmpty): mixed
@@ -417,56 +467,61 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             $this->ensureValidFullTextOptions($this->getFullTextOptions($builder));
         }
 
-        $fallback = $this->shouldFallbackToTrigram($builder);
+        $columns = $this->getSearchableColumns($builder);
+        $needsTrigramFallback = false;
 
-        $results = $search($builder);
+        $results = $search($builder, $columns, static function () use (&$needsTrigramFallback): void {
+            $needsTrigramFallback = true;
+        });
 
-        if (! $fallback || ! $isEmpty($results)) {
+        if (! $needsTrigramFallback || ! $isEmpty($results, $columns)) {
             return $results;
         }
 
-        return $search((clone $builder)->options(array_merge($builder->options, ['trigram_mode' => 'blend'])));
+        return $search((clone $builder)->options(array_merge($builder->options, ['trigram_mode' => 'blend'])), $columns, null);
     }
 
     /**
-     * Determine if an empty search should be retried using trigram matching.
+     * Get the non-relation trigram columns configured for the given search.
+     *
+     * @return list<string>
      */
-    protected function shouldFallbackToTrigram(Builder $builder): bool
+    protected function configuredTrigramColumns(Builder $builder): array
     {
-        $options = $this->getFullTextOptions($builder);
+        if (blank($builder->query) || $builder->modelConnectionType() !== 'pgsql') {
+            return [];
+        }
 
-        return ($options['trigram_mode'] ?? 'fallback') === 'fallback'
-            && $this->usesTrigram($builder);
+        $trigram = $this->getFullTextOptions($builder)['trigram'] ?? [];
+
+        if (empty($trigram)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            Arr::wrap($trigram),
+            fn (string $column): bool => ! $this->isRelationColumn($builder, $column),
+        )));
     }
 
     /**
      * Get the columns that should be matched using trigram similarity for the current search.
      *
-     * @return array<int, string>
+     * @return list<string>
      */
     protected function getTrigramColumns(Builder $builder): array
     {
-        $options = $this->getFullTextOptions($builder);
-
-        if (($options['trigram_mode'] ?? 'fallback') !== 'blend') {
+        if (($this->getFullTextOptions($builder)['trigram_mode'] ?? 'fallback') !== 'blend') {
             return [];
         }
 
-        return $this->usesTrigram($builder) ? Arr::wrap($options['trigram']) : [];
-    }
+        $columns = $this->configuredTrigramColumns($builder);
 
-    /**
-     * Determine if the given search should use trigram matching.
-     */
-    protected function usesTrigram(Builder $builder): bool
-    {
-        if (blank($builder->query) || empty($this->getFullTextOptions($builder)['trigram']) || $builder->modelConnectionType() !== 'pgsql') {
-            return false;
+        if ($columns !== []) {
+            $this->ensureTrigramExtensionIsInstalled($builder);
         }
 
-        $this->ensureTrigramExtensionIsInstalled($builder);
-
-        return true;
+        return $columns;
     }
 
     /**
@@ -638,22 +693,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             ->when($builder->callback !== null, function (EloquentBuilder $query) use ($builder): void {
                 call_user_func($builder->callback, $query, $builder, $builder->query);
             })
-            ->when($builder->callback === null && count($builder->wheres) > 0, function (EloquentBuilder $query) use ($builder): void {
-                foreach ($builder->wheres as $where) {
-                    if ($where['field'] !== '__soft_deleted') {
-                        $query->where($where['field'], $where['operator'], $where['value']);
-                    }
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereIns) > 0, function (EloquentBuilder $query) use ($builder): void {
-                foreach ($builder->whereIns as $key => $values) {
-                    $query->whereIn($key, $values);
-                }
-            })
-            ->when($builder->callback === null && count($builder->whereNotIns) > 0, function (EloquentBuilder $query) use ($builder): void {
-                foreach ($builder->whereNotIns as $key => $values) {
-                    $query->whereNotIn($key, $values);
-                }
+            ->when($builder->callback === null, function (EloquentBuilder $query) use ($builder): void {
+                $this->applySearchableFieldConstraints($query, $builder);
             })
             ->when($builder->queryCallback !== null, function (EloquentBuilder $query) use ($builder): void {
                 call_user_func($builder->queryCallback, $query);
@@ -697,13 +738,89 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     }
 
     /**
+     * Add the search constraints for fields on a related model, such as "author.name", using the related model's search strategies.
+     *
+     * @template TModel of Model
+     * @param EloquentBuilder<TModel> $query
+     * @param Builder<*> $builder
+     * @param list<string> $columns
+     * @param list<string> $prefixColumns
+     * @param null|Closure(): void $onTrigramFallback
+     * @return EloquentBuilder<TModel>
+     */
+    protected function addRelatedTextSearchConstraints(
+        EloquentBuilder $query,
+        Builder $builder,
+        array $columns,
+        array $prefixColumns,
+        ?Closure $onTrigramFallback = null,
+    ): EloquentBuilder {
+        $related = new Builder($query->getModel(), $builder->query);
+
+        $related->options(Arr::only($builder->options, ['trigram_mode']));
+
+        $relatedTrigramColumns = array_values(array_intersect($this->configuredTrigramColumns($related), $columns));
+
+        $relatedPrefixColumns = array_values(array_unique(array_merge(
+            $prefixColumns,
+            array_values(array_intersect($this->getPrefixColumns($related), $columns)),
+        )));
+
+        $relatedFullTextColumns = $this->getFullTextColumns($related);
+        $matchedFullTextColumns = array_values(array_intersect($relatedFullTextColumns, $columns));
+
+        // MySQL and MariaDB natural-language MATCH() requires the complete FULLTEXT index column list.
+        if ($matchedFullTextColumns !== []
+            && in_array($related->modelConnectionType(), ['mysql', 'mariadb'], true)
+            && count($matchedFullTextColumns) !== count($relatedFullTextColumns)
+        ) {
+            $matchedFullTextColumns = [];
+        }
+
+        return $this->addTextSearchConstraints(
+            $query,
+            $related,
+            $columns,
+            $relatedPrefixColumns,
+            $matchedFullTextColumns,
+            $relatedTrigramColumns,
+            $onTrigramFallback,
+        );
+    }
+
+    /**
+     * Get the columns to search: the model's searchable fields, or the keys of its searchable array.
+     *
+     * @return array<int, string>
+     */
+    protected function getSearchableColumns(Builder $builder): array
+    {
+        $fields = method_exists($builder->model, 'searchableFields') ? $builder->model->searchableFields() : null;
+
+        return $fields ?? array_keys($builder->model->toSearchableArray());
+    }
+
+    /**
+     * Determine if the column is on a related model, such as "author.name", rather than a qualified column.
+     */
+    protected function isRelationColumn(Builder $builder, string $column): bool
+    {
+        $path = Str::before($column, '->');
+
+        return str_contains($path, '.') && $builder->model->isRelation(Str::before($path, '.'));
+    }
+
+    /**
      * Get the full-text columns for the query.
      *
      * @return array<string>
      */
     protected function getFullTextColumns(Builder $builder): array
     {
-        return $this->getAttributeColumns($builder, SearchUsingFullText::class);
+        return array_values(array_filter(
+            $this->getAttributeColumns($builder, SearchUsingFullText::class),
+            fn (string $column): bool => ! $this->isRelationColumn($builder, $column),
+        ));
     }
 
     /**
@@ -719,7 +836,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the columns marked with a given attribute.
      *
-     * @param class-string $attributeClass
+     * @param class-string<SearchUsingFullText|SearchUsingPrefix> $attributeClass
      * @return array<string>
      */
     protected function getAttributeColumns(Builder $builder, string $attributeClass): array
@@ -732,17 +849,13 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
         $columns = [];
 
-        $reflection = new ReflectionMethod($builder->model, 'toSearchableArray');
-
-        foreach ($reflection->getAttributes() as $attribute) {
-            if ($attribute->getName() !== $attributeClass) {
-                continue;
-            }
-
-            /** @var SearchUsingFullText|SearchUsingPrefix $attributeInstance */
-            $attributeInstance = $attribute->newInstance();
-            $columns = array_merge($columns, $attributeInstance->columns);
+        foreach ($this->getSearchAttributes($builder, $attributeClass) as $attribute) {
+            $columns = array_merge($columns, $attribute->columns);
         }
+
+        $aliases = method_exists($builder->model, 'searchableFieldAliases') ? $builder->model->searchableFieldAliases() : [];
+
+        $columns = array_map(fn (string $column): string => $aliases[$column] ?? $column, $columns);
 
         $integerKeyColumns = $this->integerKeyColumns($builder);
 
@@ -750,11 +863,41 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             // Unlike upstream, integer keys are excluded from prefix/full-text attributes (see addTextSearchConstraints).
             $columns = array_values(array_filter(
                 $columns,
-                fn (string $column): bool => ! in_array($builder->model->qualifyColumn($column), $integerKeyColumns, true)
+                fn (string $column): bool => $this->isRelationColumn($builder, $column)
+                    || ! in_array($builder->model->qualifyColumn($column), $integerKeyColumns, true)
             ));
         }
 
-        return $this->attributeColumns[$modelClass][$attributeClass] = $columns;
+        return $this->attributeColumns[$modelClass][$attributeClass] = array_values(array_unique($columns));
+    }
+
+    /**
+     * Get the given attribute from the model's "toSearchableArray" method, falling back to the model class or its nearest parent.
+     *
+     * @template TAttribute of object
+     *
+     * @param class-string<TAttribute> $attributeClass
+     * @return array<int, TAttribute>
+     */
+    protected function getSearchAttributes(Builder $builder, string $attributeClass): array
+    {
+        /** @var Model $model */
+        $model = $builder->model;
+
+        $attributes = method_exists($model, 'toSearchableArray')
+            ? ClassMetadataCache::reflectMethod($model, 'toSearchableArray')->getAttributes($attributeClass)
+            : [];
+
+        if ($attributes !== []) {
+            return array_map(fn ($attribute): object => $attribute->newInstance(), $attributes);
+        }
+
+        /** @var null|TAttribute $attribute */
+        $attribute = method_exists($model, 'resolveSearchAttribute')
+            ? $model->resolveSearchAttribute($attributeClass)
+            : ClassMetadataCache::getAttribute($model::class, $attributeClass)?->instance;
+
+        return $attribute !== null ? [$attribute] : [];
     }
 
     /**
@@ -764,15 +907,22 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      */
     protected function integerKeyColumns(Builder $builder): array
     {
-        $columns = [];
-        $primaryKey = $builder->model->getKeyName();
+        /** @var Model $model */
+        $model = $builder->model;
 
-        if ($primaryKey !== null && in_array($builder->model->getKeyType(), ['int', 'integer'], true)) {
-            $columns[] = $builder->model->qualifyColumn($primaryKey);
+        $columns = [];
+        $primaryKey = $model->getKeyName();
+
+        if ($primaryKey !== null && in_array($model->getKeyType(), ['int', 'integer'], true)) {
+            $columns[] = $model->qualifyColumn($primaryKey);
         }
 
-        if (in_array($builder->model->getScoutKeyType(), ['int', 'integer'], true)) {
-            $scoutKey = $builder->model->qualifyColumn($builder->model->getScoutKeyName());
+        // Related models queried through SearchUsing do not have to use the Searchable trait.
+        if (method_exists($model, 'getScoutKeyType')
+            && method_exists($model, 'getScoutKeyName')
+            && in_array($model->getScoutKeyType(), ['int', 'integer'], true)
+        ) {
+            $scoutKey = $model->qualifyColumn($model->getScoutKeyName());
 
             if (! in_array($scoutKey, $columns, true)) {
                 $columns[] = $scoutKey;
@@ -794,12 +944,12 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         if (! array_key_exists($modelClass, $this->fullTextOptions)) {
             $options = [];
 
-            $reflection = new ReflectionMethod($builder->model, 'toSearchableArray');
+            foreach ($this->getSearchAttributes($builder, SearchUsingFullText::class) as $attribute) {
+                $options = array_merge($options, $attribute->options);
+            }
 
-            foreach ($reflection->getAttributes(SearchUsingFullText::class) as $attribute) {
-                /** @var SearchUsingFullText $attributeInstance */
-                $attributeInstance = $attribute->newInstance();
-                $options = array_merge($options, $attributeInstance->options);
+            if (! empty($options['trigram'])) {
+                $options['trigram'] = $this->resolveTrigramAliases($builder, $options['trigram']);
             }
 
             $this->fullTextOptions[$modelClass] = $options;
@@ -809,7 +959,36 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             return $this->fullTextOptions[$modelClass];
         }
 
-        return array_merge($this->fullTextOptions[$modelClass], Arr::only($builder->options, ['mode', 'language', 'trigram', 'trigram_mode', 'rank', 'expanded']));
+        $overrides = Arr::only($builder->options, ['mode', 'language', 'trigram', 'trigram_mode', 'rank', 'expanded']);
+
+        if (! empty($overrides['trigram'])) {
+            $overrides['trigram'] = $this->resolveTrigramAliases($builder, $overrides['trigram']);
+        }
+
+        return array_merge($this->fullTextOptions[$modelClass], $overrides);
+    }
+
+    /**
+     * Translate any aliased field names in a trigram option list to their underlying columns.
+     *
+     * @param Builder<*> $builder
+     * @return array<int, string>
+     */
+    protected function resolveTrigramAliases(Builder $builder, mixed $trigram): array
+    {
+        $columns = Arr::wrap($trigram);
+        $aliases = method_exists($builder->model, 'searchableFieldAliases')
+            ? $builder->model->searchableFieldAliases()
+            : [];
+
+        if ($aliases === []) {
+            return $columns;
+        }
+
+        return array_values(array_unique(array_map(
+            fn (string $column): string => $aliases[$column] ?? $column,
+            $columns,
+        )));
     }
 
     /**

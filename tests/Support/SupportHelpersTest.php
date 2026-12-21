@@ -35,10 +35,12 @@ use Throwable;
 use Traversable;
 
 use function array_key_exists;
+use function class_alias;
 use function implode;
 use function is_object;
 use function mb_convert_encoding;
 use function next;
+use function strtolower;
 
 class SupportHelpersTest extends TestCase
 {
@@ -120,6 +122,49 @@ class SupportHelpersTest extends TestCase
         } finally {
             EncodedHtmlString::flushState();
         }
+    }
+
+    public function testIntegerEncodingPreservesCustomEncoders(): void
+    {
+        $this->assertSame((string) PHP_INT_MIN, e(PHP_INT_MIN));
+        $this->assertSame('0', e(0, false));
+
+        EncodedHtmlString::encodeUsing(function (mixed $value, bool $doubleEncode): string {
+            $this->assertSame(42, $value);
+            $this->assertFalse($doubleEncode);
+
+            return 'custom';
+        });
+
+        try {
+            $this->assertSame('custom', e(42, false));
+        } finally {
+            EncodedHtmlString::flushState();
+        }
+
+        $scoped = EncodedHtmlString::withEncoding(
+            function (mixed $value, bool $doubleEncode): string {
+                $this->assertSame(42, $value);
+                $this->assertFalse($doubleEncode);
+
+                return 'scoped';
+            },
+            fn (): string => e(42, false),
+        );
+
+        $this->assertSame('scoped', $scoped);
+    }
+
+    public function testIntegerEncodingRespectsOverriddenConversion(): void
+    {
+        $html = new class(-42) extends EncodedHtmlString {
+            public static function convert(?string $value, bool $withQuote = true, bool $doubleEncode = true): string
+            {
+                return 'custom:' . $value;
+            }
+        };
+
+        $this->assertSame('custom:-42', $html->toHtml());
     }
 
     public function testBlank(): void
@@ -318,6 +363,7 @@ class SupportHelpersTest extends TestCase
         $arrayAccess = new SupportTestArrayAccess(['price' => 56, 'user' => new SupportTestArrayAccess(['name' => 'John']), 'email' => null]);
 
         $this->assertSame('Taylor', data_get($object, 'users.name.0'));
+        $this->assertNull(data_get(['email' => null], 'email', 'missing'));
         $this->assertSame('Taylor', data_get($array, '0.users.0.name'));
         $this->assertNull(data_get($array, '0.users.3'));
         $this->assertSame('Not found', data_get($array, '0.users.3', 'Not found'));
@@ -350,6 +396,7 @@ class SupportHelpersTest extends TestCase
         ]);
 
         $this->assertEquals(['taylor', 'abigail', 'dayle'], data_get($array, '*.name'));
+        $this->assertSame(['taylor', 'abigail', 'dayle'], data_get($array, [2 => '*', 5 => 'name']));
         $this->assertEquals(['taylorotwell@gmail.com', null, null], data_get($array, '*.email', 'irrelevant'));
 
         $this->assertEquals(['taylor', 'abigail', 'dayle'], data_get($arrayIterable, '*.name'));
@@ -951,6 +998,32 @@ class SupportHelpersTest extends TestCase
             ],
             class_uses_recursive(SupportTestClassThree::class)
         );
+    }
+
+    public function testClassUsesRecursiveGivesTheSameAnswerOnLaterCallsAndForOtherNamesOfTheClass(): void
+    {
+        $expected = [
+            SupportTestTraitTwo::class => SupportTestTraitTwo::class,
+            SupportTestTraitOne::class => SupportTestTraitOne::class,
+            SupportTestTraitThree::class => SupportTestTraitThree::class,
+        ];
+
+        $this->assertSame($expected, class_uses_recursive(new SupportTestClassThree));
+        $this->assertSame($expected, class_uses_recursive(SupportTestClassThree::class));
+        $this->assertSame($expected, class_uses_recursive(strtolower(SupportTestClassThree::class)));
+        $this->assertSame($expected, class_uses_recursive(strtolower(SupportTestClassThree::class)));
+        $this->assertSame($expected, class_uses_recursive(SupportTestClassThreeAlias::class));
+        $this->assertSame($expected, class_uses_recursive(SupportTestClassThreeAlias::class));
+        $this->assertSame(
+            [SupportTestTraitOne::class => SupportTestTraitOne::class],
+            class_uses_recursive(SupportTestTraitTwo::class)
+        );
+        $this->assertSame(
+            [SupportTestTraitOne::class => SupportTestTraitOne::class],
+            class_uses_recursive(SupportTestTraitTwo::class)
+        );
+        $this->assertSame([], class_uses_recursive(SupportTestTraitOne::class));
+        $this->assertSame([], class_uses_recursive(SupportTestTraitOne::class));
     }
 
     public function testTraitUsesRecursive(): void
@@ -2388,6 +2461,8 @@ class SupportTestClassThree extends SupportTestClassTwo
 {
     use SupportTestTraitThree;
 }
+
+class_alias(SupportTestClassThree::class, SupportTestClassThreeAlias::class);
 
 trait SupportTestTraitArrayAccess
 {

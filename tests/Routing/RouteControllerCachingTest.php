@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing\RouteControllerCachingTest;
 
 use Attribute;
+use Closure;
+use Hypervel\Container\Attributes\Bind;
 use Hypervel\Container\Attributes\Scoped;
 use Hypervel\Container\Attributes\Singleton;
 use Hypervel\Container\Container;
@@ -19,12 +21,18 @@ use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
 use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
+use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
+use RuntimeException;
 
-class RouteControllerCachingTest extends RoutingTestCase
+use function Hypervel\Coroutine\parallel;
+use function usleep;
+
+class RouteControllerCachingTest extends TestCase
 {
     public function testUnboundControllerIsCachedOnRouteProperty(): void
     {
@@ -57,6 +65,155 @@ class RouteControllerCachingTest extends RoutingTestCase
         $route->uses(ScopedController::class . '@index');
 
         $this->assertSame(ScopedController::class, $route->getControllerClass());
+        $this->assertSame('scoped', $router->dispatch(Request::create('foo', 'GET'))->getContent());
+
+        $route->uses(UnboundController::class . '@index');
+        $this->assertSame('unbound', $router->dispatch(Request::create('foo', 'GET'))->getContent());
+    }
+
+    #[TestWith([BoundControllerContract::class])]
+    #[TestWith([ScopedControllerContract::class])]
+    public function testControllerBindingAttributesTakeEffectOnTheFirstRequest(string $contract): void
+    {
+        $container = new Container;
+        $container->resolveEnvironmentUsing(static fn (): bool => true);
+        $route = $this->getRouter($container)->get('foo', $contract . '@index');
+
+        $resolve = function () use ($route): BoundController {
+            $controller = $route->getController();
+            $this->assertSame($controller, $route->getController());
+
+            return $controller;
+        };
+
+        [$first, $second] = parallel([$resolve, $resolve]);
+
+        $this->assertNotSame($first, $second);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testContextualControllersStayLocalRegardlessOfRequestOrder(bool $contextualFirst): void
+    {
+        $container = new Container;
+        $route = $this->getRouter($container)->get('foo', UnboundController::class . '@index');
+        $ordinary = $container->make(UnboundController::class);
+        $replacement = new UnboundController;
+        $container->when(Route::class)->needs(UnboundController::class)->give(static fn () => $replacement);
+
+        $direct = $route->getController(...);
+        $contextual = static fn () => $container->call([$route, 'getController']);
+
+        $this->assertSame(
+            $contextualFirst ? [$replacement, $ordinary] : [$ordinary, $replacement],
+            parallel($contextualFirst ? [$contextual, $direct] : [$direct, $contextual]),
+        );
+    }
+
+    public function testReplacingASharedControllerBindingInvalidatesTheRouteInstance(): void
+    {
+        $container = new Container;
+        $route = $this->getRouter($container)->get('foo', UnboundController::class . '@index');
+        $first = $route->getController();
+
+        $container->bind(UnboundController::class);
+        [$second, $third] = parallel([$route->getController(...), $route->getController(...)]);
+
+        $this->assertNotSame($first, $second);
+        $this->assertNotSame($second, $third);
+    }
+
+    #[TestWith([false], 'shared')]
+    #[TestWith([true], 'bound')]
+    public function testReplacementControllerSuppliesMiddlewareOnItsFirstDispatch(bool $bound): void
+    {
+        $container = new Container;
+
+        if ($bound) {
+            $container->bind(UnboundController::class);
+        }
+
+        $router = $this->getRouter($container);
+        $route = $router->get('foo', UnboundController::class . '@index');
+        $this->assertSame('unbound', $router->dispatch(Request::create('foo'))->getContent());
+
+        $replacement = new UnboundController;
+        $replacement->middleware(static fn (): string => 'replacement');
+        $container->instance(UnboundController::class, $replacement);
+
+        $this->assertSame('replacement', $router->dispatch(Request::create('foo'))->getContent());
+        $this->assertSame($replacement, $route->getController());
+    }
+
+    public function testLocalControllerMiddlewareBelongsToOneDispatch(): void
+    {
+        $container = new Container;
+        $router = $this->getRouter($container);
+        $route = $router->get('foo', MiddlewareOwner::class . '@index');
+        $container->bind(MiddlewareOwner::class, static function (): MiddlewareOwner {
+            usleep(5000);
+
+            return new MiddlewareOwner;
+        });
+
+        $dispatch = static fn (): string => $router->dispatch(Request::create('foo'))->getContent();
+        $this->assertSame(['ran', 'ran'], parallel([$dispatch, $dispatch]));
+        $this->assertNull($route->middlewarePipeline);
+
+        $this->assertSame('ran', $dispatch());
+        $first = $route->getController();
+        $this->assertSame('ran', $dispatch());
+        $this->assertNotSame($first, $route->getController());
+    }
+
+    public function testControllerMiddlewareCanAlternateBetweenNamesAndClosures(): void
+    {
+        $container = new Container;
+        $router = $this->getRouter($container);
+        $router->aliasMiddleware('first', static fn (): string => 'first');
+        $router->aliasMiddleware('second', static fn (): string => 'second');
+        $route = $router->get('foo', UnboundController::class . '@index');
+        $middleware = 'first';
+        $container->bind(UnboundController::class, static function () use (&$middleware): UnboundController {
+            $controller = new UnboundController;
+            $controller->middleware($middleware);
+
+            return $controller;
+        });
+
+        $dispatch = static fn (): string => $router->dispatch(Request::create('foo'))->getContent();
+        $this->assertSame('first', $dispatch());
+        $pipeline = $route->middlewarePipeline;
+        $middleware = static fn (): string => 'local';
+        $this->assertSame('local', $dispatch());
+        $middleware = 'first';
+        $this->assertSame('first', $dispatch());
+        $this->assertSame($pipeline, $route->middlewarePipeline);
+        $middleware = 'second';
+        $this->assertSame('second', $dispatch());
+
+        $container->instance(UnboundController::class, new UnboundController);
+        $this->assertSame('unbound', $dispatch());
+        $this->assertSame([], $router->gatherRouteMiddleware($route));
+    }
+
+    public function testFailedControllerResolutionDoesNotCacheEmptyMiddleware(): void
+    {
+        $container = new Container;
+        $router = $this->getRouter($container);
+        $route = $router->get('foo', MiddlewareOwner::class . '@index');
+        $failure = new RuntimeException;
+        $container->bind(MiddlewareOwner::class, static fn () => throw $failure);
+
+        try {
+            $router->gatherRouteMiddleware($route);
+            $this->fail('Expected controller resolution to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $container->bind(MiddlewareOwner::class);
+        $this->assertSame('ran', $router->dispatch(Request::create('foo'))->getContent());
     }
 
     public function testScopedControllerUsesContextNotRouteProperty(): void
@@ -230,7 +387,7 @@ class RouteControllerCachingTest extends RoutingTestCase
         $route->getController();
 
         $controllerProperty = new ReflectionProperty($route, 'controller');
-        $cacheDecisionProperty = new ReflectionProperty($route, 'shouldCacheControllerOnRoute');
+        $cacheDecisionProperty = new ReflectionProperty($route, 'controllerRevision');
 
         $this->assertNotNull($controllerProperty->getValue($route));
         $this->assertNotNull($cacheDecisionProperty->getValue($route));
@@ -275,7 +432,7 @@ class RouteControllerCachingTest extends RoutingTestCase
         $route->getController();
 
         $controllerProperty = new ReflectionProperty($route, 'controller');
-        $cacheDecisionProperty = new ReflectionProperty($route, 'shouldCacheControllerOnRoute');
+        $cacheDecisionProperty = new ReflectionProperty($route, 'controllerRevision');
 
         $this->assertNotNull($controllerProperty->getValue($route));
         $this->assertNotNull($cacheDecisionProperty->getValue($route));
@@ -298,6 +455,25 @@ class RouteControllerCachingTest extends RoutingTestCase
         $container->bind(CallableDispatcherContract::class, fn ($app) => new CallableDispatcher($app));
 
         return $router;
+    }
+}
+
+class MiddlewareOwner extends Controller
+{
+    private bool $ran = false;
+
+    public function __construct()
+    {
+        $this->middleware(function (Request $request, Closure $next): mixed {
+            $this->ran = true;
+
+            return $next($request);
+        });
+    }
+
+    public function index(): string
+    {
+        return $this->ran ? 'ran' : 'skipped';
     }
 }
 
@@ -346,7 +522,19 @@ class ExecutionScopedController extends Controller
     }
 }
 
-class BoundController extends Controller
+#[Bind(BoundController::class)]
+interface BoundControllerContract
+{
+    public function index(): string;
+}
+
+#[Bind(BoundController::class)]
+#[Scoped]
+interface ScopedControllerContract extends BoundControllerContract
+{
+}
+
+class BoundController extends Controller implements ScopedControllerContract
 {
     public function index(): string
     {

@@ -121,6 +121,7 @@ class ValidationPlanExecutorTest extends TestCase
     public function testPreflightSafetyPartitionCoversEveryInlineCheckType(): void
     {
         $safe = [
+            CheckType::Required,
             CheckType::TypeString, CheckType::TypeNumeric, CheckType::TypeInteger,
             CheckType::TypeIntegerStrict, CheckType::TypeBoolean, CheckType::TypeArray,
             CheckType::Email, CheckType::Url, CheckType::Ip, CheckType::Ipv4,

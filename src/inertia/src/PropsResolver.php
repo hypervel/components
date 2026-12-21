@@ -24,11 +24,11 @@ use function array_merge;
 use function array_pop;
 use function array_unique;
 use function array_values;
-use function count;
 use function explode;
 use function in_array;
 use function is_array;
 use function is_numeric;
+use function is_object;
 use function is_string;
 use function method_exists;
 use function str_contains;
@@ -210,8 +210,17 @@ class PropsResolver
     {
         $props = $this->resolvePropertyProviders($props);
         $result = [];
+        $canCopy = static::class === self::class;
 
         foreach ($props as $key => $value) {
+            if ($canCopy && ! is_object($value) && $this->rescuedProps === []) {
+                $result[$key] = is_array($value)
+                    ? $this->resolveBroadcastProps($value, $prefix === '' ? (string) $key : "{$prefix}.{$key}")
+                    : $value;
+
+                continue;
+            }
+
             $path = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
 
             // Resolution mutates a scroll prop, so a reused one resolves through its own copy,
@@ -277,7 +286,7 @@ class PropsResolver
         $result = [];
 
         foreach ($props as $key => $value) {
-            if (is_numeric($key) && $value instanceof ProvidesInertiaProperties) {
+            if ($value instanceof ProvidesInertiaProperties && is_numeric($key)) {
                 $context ??= new RenderContext($this->component, $this->request);
 
                 /** @var array<string, mixed> $provided */
@@ -309,7 +318,7 @@ class PropsResolver
             'scrollProps' => $this->scrollProps,
             'onceProps' => $this->onceProps,
             'liveProps' => $this->liveProps,
-        ], fn ($value) => count($value) > 0);
+        ]);
     }
 
     /**
@@ -322,8 +331,34 @@ class PropsResolver
     {
         $props = $this->resolvePropertyProviders($props);
         $result = [];
+        $canCopy = static::class === self::class && $this->recorder === null;
+        $filter = $this->isPartial && ! $parentWasResolved;
+
+        // With no exclusions, selecting a whole branch admits all its descendants.
+        if ($canCopy && $filter && $this->except === null
+            && ($this->only === null || ($prefix !== '' && $this->matchesOnly($prefix)))) {
+            $filter = false;
+            $parentWasResolved = true;
+        }
 
         foreach ($props as $key => $value) {
+            // Copy plain values as we go. Looking ahead for nested callbacks would scan the same branches twice.
+            if ($canCopy && ! is_object($value) && $this->rescuedProps === []) {
+                if (! $filter && ! is_array($value)) {
+                    $result[$key] = $value;
+
+                    continue;
+                }
+
+                $path = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
+
+                if (! $filter || $this->shouldIncludeInPartialResponse($value, $path, false)) {
+                    $result[$key] = is_array($value) ? $this->resolveProps($value, $path, $parentWasResolved) : $value;
+                }
+
+                continue;
+            }
+
             $path = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
 
             // Shared scroll props may outlive a request, and resolution mutates them.
@@ -862,8 +897,14 @@ class PropsResolver
      */
     protected function parseHeader(string $key): ?array
     {
+        $header = $this->request->header($key);
+
+        if ($header === null || $header === '') {
+            return null;
+        }
+
         $values = array_filter(
-            explode(',', $this->request->header($key, '')),
+            explode(',', $header),
             fn (string $value): bool => $value !== '',
         );
 

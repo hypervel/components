@@ -30,7 +30,6 @@ use WeakReference;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
-use function get_class;
 use function is_string;
 use function json_encode;
 use function serialize;
@@ -582,10 +581,31 @@ class MailMailableTest extends TestCase
             'first_name' => 'Taylor',
             'lastName' => 'Otwell',
             'framework' => 'Hypervel',
-            '__hypervel_mailable' => get_class($mailable),
+            '__hypervel_mailable' => $mailable::class,
         ];
 
         $this->assertSame($expected, $mailable->buildViewData());
+    }
+
+    public function testViewDataReadsInitializedPropertiesFromEachMessage(): void
+    {
+        $first = new class extends Mailable {
+            public string $recipient;
+
+            public string $greeting {
+                get => 'Hello ' . ($this->recipient ?? 'guest');
+            }
+        };
+        $second = clone $first;
+        Mailable::buildViewDataUsing(static fn () => ['recipient' => 'fallback']);
+
+        $this->assertSame('Hello guest', $first->buildViewData()['greeting']);
+
+        $second->recipient = 'Dana';
+        $data = $second->buildViewData();
+        $this->assertSame('Dana', $data['recipient']);
+        $this->assertSame('Hello Dana', $data['greeting']);
+        $this->assertSame('fallback', $first->buildViewData()['recipient']);
     }
 
     public function testMailableAssertionsRenderHtmlableText(): void

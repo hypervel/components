@@ -80,6 +80,43 @@ class ContainerCallTest extends TestCase
         $this->assertSame('taylor', $result[1]);
     }
 
+    public function testCallWithStaticMethodNameStringOnAnAnonymousClass(): void
+    {
+        $class = (new class {
+            public static function inject(ContainerCallConcreteStub $stub, $default = 'taylor')
+            {
+                return func_get_args();
+            }
+        })::class;
+
+        $result = (new Container)->call($class . '::inject');
+
+        $this->assertInstanceOf(ContainerCallConcreteStub::class, $result[0]);
+        $this->assertSame('taylor', $result[1]);
+    }
+
+    public function testCallWithAtSignBindingContainingDoubleColon(): void
+    {
+        $container = new Container;
+        $container->bind('service::v1', ContainerTestCallStub::class);
+
+        $result = $container->call('service::v1@work');
+
+        $this->assertSame([], $result);
+    }
+
+    public function testMagicCallsOnlyReceiveSuppliedArgumentsAndDoNotCacheDynamicNames(): void
+    {
+        $container = new Container;
+        $target = new ContainerMagicCallStub;
+
+        $this->assertSame(['first', 1], $container->call([$target, 'first'], ['id' => 1]));
+        $this->assertSame(['second', 2], $container->call(ContainerMagicCallStub::class . '::second', ['id' => 2]));
+        $this->assertSame([], (new ReflectionProperty(BoundMethod::class, 'methodRecipes'))->getValue());
+
+        $this->assertSame(['hidden', 3], $container->call(ContainerMagicCallStub::class . '@hidden', ['id' => 3]));
+    }
+
     public function testCallWithGlobalMethodName(): void
     {
         $container = new Container;
@@ -113,6 +150,21 @@ class ContainerCallTest extends TestCase
         $result = $container->call([new ContainerTestCallStub, 'inject'], ['_stub' => 'foo']);
         $this->assertInstanceOf(ContainerCallConcreteStub::class, $result[0]);
         $this->assertSame('taylor', $result[1]);
+    }
+
+    public function testBoundMethodSubclassCanWrapTheDefaultInvocation(): void
+    {
+        $method = new class extends BoundMethod {
+            /**
+             * Wrap the resolved result.
+             */
+            protected static function callBoundMethod(Container $container, callable|string $callback, mixed $default): mixed
+            {
+                return [parent::callBoundMethod($container, $callback, $default)];
+            }
+        };
+
+        $this->assertSame([['foo', 'bar']], $method::call(new Container, ContainerTestCallStub::class . '@work', ['foo', 'bar']));
     }
 
     public function testBindMethodAcceptsAnArray(): void
@@ -209,6 +261,28 @@ class ContainerCallTest extends TestCase
         $this->assertSame($stub2, $result[2]);
     }
 
+    public function testKeyedVariadicServicesArePassedPositionallyBeforeExtraArguments(): void
+    {
+        $container = new Container;
+        $first = new ContainerCallConcreteStub;
+        $second = new ContainerCallConcreteStub;
+        $extra = new ContainerCallConcreteStub;
+        $container->bind(ContainerCallConcreteStub::class, static fn () => ['first' => $first, 'second' => $second]);
+
+        $resolved = [];
+        $container->afterResolvingAttribute(ContainerCallTestLabel::class, static function (ContainerCallTestLabel $label, ContainerCallConcreteStub $service) use (&$resolved): void {
+            $resolved[] = $service;
+        });
+
+        $target = new ContainerTestCallStub;
+
+        foreach ([[$target, 'services'], $target->services(...)] as $callback) {
+            $resolved = [];
+            $this->assertSame([$first, $second, $extra], $container->call($callback, ['extra' => $extra]));
+            $this->assertSame([$first, $second], $resolved);
+        }
+    }
+
     public function testCallWithCallableObject(): void
     {
         $container = new Container;
@@ -241,6 +315,14 @@ class ContainerCallTest extends TestCase
 
         $container = new Container;
         $container->call([new ContainerTestCallStub, 'unresolvable'], ['foo', 'bar']);
+    }
+
+    public function testMissingArgumentNamesTheDeclaringFunction(): void
+    {
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessageIs('Unable to resolve dependency [Parameter #0 [ <required> string $string ]] in function strlen');
+
+        (new Container)->call('\strlen');
     }
 
     public function testCallWithoutRequiredParamsOnClosureThrowsException(): void
@@ -319,6 +401,26 @@ class ContainerCallTest extends TestCase
         $this->assertInstanceOf(ContainerCallConcreteStub::class, $result);
     }
 
+    public function testOptionalClassParametersHonorContextualBindingsOnBothCallPaths(): void
+    {
+        $container = new Container;
+        $target = new class {
+            /**
+             * Return the injected dependency.
+             */
+            public function handle(?ContainerCallConcreteStub $service = null): ?ContainerCallConcreteStub
+            {
+                return $service;
+            }
+        };
+        $container->when($target::class)->needs(ContainerCallConcreteStub::class)->give(ContainerCallContextualConcreteStub::class);
+
+        foreach ([[$target, 'handle'], $target->handle(...)] as $callback) {
+            $this->assertInstanceOf(ContainerCallContextualConcreteStub::class, $container->call($callback));
+            $this->assertNull($container->call($callback, ['service' => null]));
+        }
+    }
+
     public function testMethodRecipeCacheIsPopulatedForArrayCallables(): void
     {
         $container = new Container;
@@ -330,7 +432,7 @@ class ContainerCallTest extends TestCase
         $this->assertArrayHasKey($key, $cache);
         $this->assertCount(2, $cache[$key]);
         $this->assertInstanceOf(ParameterRecipe::class, $cache[$key][0]);
-        $this->assertNotSame('', $cache[$key][0]->reflectionString);
+        $this->assertNull($cache[$key][0]->unresolvableMessage);
     }
 
     public function testMethodRecipeObjectDefaultsAreFreshAcrossCalls(): void
@@ -406,7 +508,7 @@ class ContainerCallTest extends TestCase
         $this->assertArrayHasKey($functionName, $functionCache);
         $this->assertCount(2, $functionCache[$functionName]);
         $this->assertInstanceOf(ParameterRecipe::class, $functionCache[$functionName][0]);
-        $this->assertNotSame('', $functionCache[$functionName][0]->reflectionString);
+        $this->assertNull($functionCache[$functionName][0]->unresolvableMessage);
     }
 
     public function testFunctionRecipeObjectDefaultsAreFreshAcrossCalls(): void
@@ -542,11 +644,15 @@ class ContainerCallTest extends TestCase
             ->give(ContainerCallContextualConcreteStub::class);
 
         $stub = new ContainerCallInheritedChildStub;
+        $container->instance(ContainerCallInheritedParentStub::class, $stub);
 
         foreach ([
             [$stub, '__invoke'],
             $stub,
+            ContainerCallInheritedChildStub::class,
+            ContainerCallInheritedParentStub::class . '@handle',
             $stub->__invoke(...),
+            [$stub->__invoke(...), '__INVOKE'],
             Closure::fromCallable([$stub, '__invoke']),
             [ContainerCallInheritedChildStub::class, 'handle'],
             ContainerCallInheritedChildStub::class . '::handle',
@@ -554,6 +660,11 @@ class ContainerCallTest extends TestCase
         ] as $callback) {
             $this->assertInstanceOf(ContainerCallContextualConcreteStub::class, $container->call($callback));
         }
+
+        $this->assertInstanceOf(
+            ContainerCallContextualConcreteStub::class,
+            $container->call(ContainerCallInheritedParentStub::class, defaultMethod: 'handle'),
+        );
     }
 
     public function testNestedCallablesRestoreTheReturningClassContext(): void
@@ -640,11 +751,10 @@ class ContainerCallTest extends TestCase
 
         $this->assertFalse($container->hasResolutionState());
 
-        $result = $container->call(static fn (string $value): string => $value, ['value' => 'hello']);
+        $closure = static fn (string $value): string => $value;
 
-        // Anonymous closures have no contextual build-stack role, so state access
-        // here would add coroutine-context overhead without affecting resolution.
-        $this->assertSame('hello', $result);
+        $this->assertSame('hello', $container->call($closure, ['value' => 'hello']));
+        $this->assertSame('hello', $container->call([$closure, '__invoke'], ['value' => 'hello']));
         $this->assertFalse($container->hasResolutionState());
     }
 
@@ -680,6 +790,16 @@ class ContainerCallTest extends TestCase
 
 class ContainerTestCallStub
 {
+    /**
+     * Return the services with the argument keys PHP received.
+     *
+     * @return array<array-key, ContainerCallConcreteStub>
+     */
+    public function services(#[ContainerCallTestLabel('service')] ContainerCallConcreteStub ...$services): array
+    {
+        return $services;
+    }
+
     public function work()
     {
         return func_get_args();
@@ -741,6 +861,32 @@ class ContainerCallObjectDefaultStub
     public function handle(stdClass $default = new stdClass): stdClass
     {
         return $default;
+    }
+}
+
+class ContainerMagicCallStub
+{
+    /**
+     * Declare a dependency invisible to external callers.
+     */
+    private function hidden(ContainerCallConcreteStub $service): void
+    {
+    }
+
+    /**
+     * Return the arguments received by the magic method.
+     */
+    public function __call(string $method, array $arguments): array
+    {
+        return [$method, ...$arguments];
+    }
+
+    /**
+     * Return the arguments received by the magic static method.
+     */
+    public static function __callStatic(string $method, array $arguments): array
+    {
+        return [$method, ...$arguments];
     }
 }
 

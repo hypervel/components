@@ -41,7 +41,6 @@ use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\QueueFake;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
@@ -58,7 +57,6 @@ use function base64_decode;
 use function base64_encode;
 use function count;
 use function func_num_args;
-use function get_class;
 use function get_object_vars;
 use function is_string;
 use function json_encode;
@@ -67,13 +65,13 @@ use function str_contains;
 use function str_starts_with;
 use function unserialize;
 
-#[ResetRefreshDatabaseState]
+// The outbox test needs the base connection and its ::write alias to share one in-memory database.
+#[WithConfig('database.default', 'testing')]
+#[WithConfig('queue.batching.database', 'testing')]
 class BusBatchTest extends TestCase
 {
     use RefreshDatabase;
     use VerifiesDoubles;
-
-    protected bool $migrateRefresh = true;
 
     /**
      * Get the migration options for the batch repository.
@@ -220,8 +218,6 @@ class BusBatchTest extends TestCase
         $this->assertCount(2, $batch->jobs);
     }
 
-    #[WithConfig('database.default', 'testing')]
-    #[WithConfig('queue.batching.database', 'testing')]
     public function testStoredOutboxDefaultsApplyToNewJobsWithoutReplacingExplicitChoices(): void
     {
         Queue::fake();
@@ -870,8 +866,8 @@ class BusBatchTest extends TestCase
                     $_SERVER['__failure3.batch'] = $batch;
                     $_SERVER['__failure3.exception'] = $e;
                     $_SERVER['__failure3.batch_id'] = $batch->id;
-                    $_SERVER['__failure3.batch_class'] = get_class($batch);
-                    $_SERVER['__failure3.exception_class'] = get_class($e);
+                    $_SERVER['__failure3.batch_class'] = $batch::class;
+                    $_SERVER['__failure3.exception_class'] = $e::class;
                     $_SERVER['__failure3.exception_message'] = $e->getMessage();
                     $_SERVER['__failure3.param_count'] = func_num_args();
                 },

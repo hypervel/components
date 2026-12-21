@@ -18,6 +18,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function array_key_exists;
 use function array_replace;
@@ -412,7 +414,9 @@ class InteractsWithParallelDatabaseTest extends TestCase
         $this->withParallelEnvironment('7', true, fn () => $this->ensureParallelDatabaseExists());
     }
 
-    public function testEnsureParallelDatabaseExistsRecoversFromTheCurrentSuffixedDatabase(): void
+    #[TestWith([false], 'succeeds')]
+    #[TestWith([true], 'create fails')]
+    public function testEnsureParallelDatabaseExistsRecoversFromTheCurrentSuffixedDatabase(bool $createThrows): void
     {
         $config = $this->app->make('config');
         $connection = $config->get('database.default');
@@ -428,13 +432,22 @@ class InteractsWithParallelDatabaseTest extends TestCase
             [],
             new PDOException('Database does not exist.')
         );
+        $createFailure = new RuntimeException('Access denied for CREATE DATABASE.');
         $schemaBuilder = Double::for(SchemaBuilder::class)->strict();
         $schemaBuilder->expects('hasTable')
             ->with('__parallel_check')
             ->throws($queryException);
-        $schemaBuilder->expects('createDatabase')
-            ->with('analytics_test_data_test_7')
-            ->returns(true);
+
+        if ($createThrows) {
+            $schemaBuilder->expects('createDatabase')
+                ->with('analytics_test_data_test_7')
+                ->throws($createFailure);
+        } else {
+            $schemaBuilder->expects('createDatabase')
+                ->with('analytics_test_data_test_7')
+                ->returns(true);
+        }
+
         $databaseConnection = Double::for(Connection::class)->strict();
         $databaseConnection->expects('getSchemaBuilder')
             ->times(2)
@@ -465,8 +478,15 @@ class InteractsWithParallelDatabaseTest extends TestCase
         $this->app->instance('db', $databaseManager);
         DB::clearResolvedInstance();
 
-        $this->withParallelEnvironment('7', false, fn () => $this->ensureParallelDatabaseExists());
+        $caught = null;
 
+        try {
+            $this->withParallelEnvironment('7', false, fn () => $this->ensureParallelDatabaseExists());
+        } catch (RuntimeException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($createThrows ? $createFailure : null, $caught);
         $this->assertSame(
             'analytics_test_data_test_7',
             $config->get("{$configurationPath}.database")

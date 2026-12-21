@@ -6,12 +6,12 @@ namespace Hypervel\Tests\Reverb\Protocols\Pusher\Http\Controllers;
 
 use Hypervel\Reverb\ServerProviderManager;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 
 use function json_encode;
 
-class EventsBatchControllerTest extends ReverbTestCase
+class EventsBatchControllerTest extends TestCase
 {
     public function testCanReceiveAnEventBatchTrigger(): void
     {
@@ -175,6 +175,17 @@ class EventsBatchControllerTest extends ReverbTestCase
         ]]);
 
         $response->assertStatus(422);
+    }
+
+    public function testEachBatchItemRequiresItsOwnChannel(): void
+    {
+        $response = $this->signedPostRequest('batch_events', [
+            'channels' => ['test-channel'],
+            'batch' => [['name' => 'NewEvent', 'data' => '{}']],
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertArrayHasKey('batch.0.channel', $response->json());
     }
 
     public function testValidatesMissingDataInBatchItem(): void

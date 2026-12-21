@@ -6,15 +6,26 @@ namespace Hypervel\Tests\Http\Resources\JsonApi;
 
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Http\Resources\JsonApi\RelationResolver;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use WeakReference;
 
 use function sprintf;
 
 class RelationResolverTest extends TestCase
 {
+    public function testDefaultResolverIsReleasedWithoutCycleCollection(): void
+    {
+        $resolver = new RelationResolver('author');
+        $reference = WeakReference::create($resolver);
+        unset($resolver);
+
+        $this->assertNull($reference->get());
+    }
+
     public function testResolvesClosureReturningResourceCollection(): void
     {
         $first = new RelationResolverTestModel(['id' => 1]);
@@ -61,6 +72,18 @@ class RelationResolverTest extends TestCase
 
         $this->assertNull($resolver->handle(new RelationResolverTestModel));
         $this->assertNull($resolver->resourceClass());
+    }
+
+    public function testMissingResourceClassIsRejectedEvenWithoutAnInclude(): void
+    {
+        $resource = new class(new RelationResolverTestModel) extends JsonApiResource {
+            protected array $relationships = ['author' => MissingRelationResolverTestResource::class];
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(MissingRelationResolverTestResource::class);
+
+        $resource->resolveResourceData(new JsonApiRequest);
     }
 
     public function testRejectsMissingStringResourceClass(): void

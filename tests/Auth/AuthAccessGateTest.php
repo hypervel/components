@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Auth;
 
+use Closure;
 use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\Access\Events\GateEvaluated;
 use Hypervel\Auth\Access\Gate;
@@ -26,8 +27,12 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionClassConstant;
+use ReflectionParameter;
+use ReflectionProperty;
 use stdClass;
 
+use function class_alias;
 use function count;
 use function gc_collect_cycles;
 
@@ -72,12 +77,17 @@ class AuthAccessGateTest extends TestCase
 
     public function testBeforeCanTakeAnArrayCallbackWithStaticMethod(): void
     {
-        $gate = new Gate(new Container, function () {
-        });
+        foreach ([
+            [AccessGateTestBeforeCallback::class, 'allowEverythingStatically'],
+            AccessGateTestBeforeCallback::allowEverythingStatically(...),
+        ] as $callback) {
+            $gate = new Gate(new Container, function () {
+            });
 
-        $gate->before([AccessGateTestBeforeCallback::class, 'allowEverythingStatically']);
+            $gate->before($callback);
 
-        $this->assertTrue($gate->check('anything'));
+            $this->assertTrue($gate->check('anything'));
+        }
     }
 
     public function testBeforeCanAllowGuests(): void
@@ -146,6 +156,112 @@ class AuthAccessGateTest extends TestCase
         $gate->define('guest', AccessGateTestStaticGuestCallback::class . '::allow');
 
         $this->assertTrue($gate->check('guest'));
+    }
+
+    public function testRedefiningAnAbilityReplacesItsGuestEligibility(): void
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $gate->define('view', AccessGateTestGuestCallback::class . '@__invoke');
+        $gate->define('view', fn (stdClass $user) => true);
+
+        $this->assertFalse($gate->forUser(null)->allows('view'));
+        $this->assertTrue($gate->forUser(new stdClass)->allows('view'));
+    }
+
+    public function testDeniedClassMethodsAreNotRecheckedAsClosures(): void
+    {
+        $gate = new class(new Container, fn () => null) extends Gate {
+            /**
+             * Allow guests to run callbacks regardless of their signature.
+             */
+            protected function callbackAllowsGuests(callable $callback): bool
+            {
+                return true;
+            }
+        };
+        $gate->define('edit', AccessGateTestResource::class . '@create');
+
+        $this->assertFalse($gate->allows('edit'));
+    }
+
+    public function testCustomGuestChecksAreIsolatedForMethodsAndObjectCallbacks(): void
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $custom = new class(new Container, fn () => null) extends Gate {
+            public bool $allowGuests = false;
+
+            /**
+             * Use the current gate's guest setting.
+             */
+            protected function parameterAllowsGuests(ReflectionParameter $parameter): bool
+            {
+                return $this->allowGuests;
+            }
+        };
+
+        foreach ([AccessGateTestGuestCallback::class . '@__invoke', new AccessGateTestGuestCallback] as $callback) {
+            $gate->define('view', $callback);
+            $custom->define('view', $callback);
+
+            $custom->allowGuests = false;
+            $this->assertFalse($custom->allows('view'));
+            $this->assertTrue($gate->allows('view'));
+            $this->assertFalse($custom->allows('view'));
+            $custom->allowGuests = true;
+            $this->assertTrue($custom->allows('view'));
+        }
+    }
+
+    public function testGuestChecksCanResolveAnAliasDefinedAfterTheFirstCheck(): void
+    {
+        $alias = __NAMESPACE__ . '\LateGuestCallback';
+        $gate = new Gate(new Container, fn () => null);
+        $gate->define('view', $alias . '@__invoke');
+
+        $this->assertFalse($gate->allows('view'));
+        class_alias(AccessGateTestGuestCallback::class, $alias);
+        $this->assertTrue($gate->allows('view'));
+        $this->assertSame([], (new ReflectionProperty(Gate::class, 'guestMethodCache'))->getValue());
+    }
+
+    public function testDynamicPolicyChecksRetainOnlyDeclaredGuestMethodsAndBoundedDashedNames(): void
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $policy = new class {
+            /**
+             * Allow guests to view history.
+             */
+            public function viewHistory(?stdClass $user): bool
+            {
+                return true;
+            }
+
+            /**
+             * Handle dynamic abilities for signed-in users.
+             */
+            public function __call(string $method, array $arguments): bool
+            {
+                return true;
+            }
+        };
+        $document = new stdClass;
+        $gate->policy(stdClass::class, $policy::class);
+        $limit = (new ReflectionClassConstant(Gate::class, 'MAX_ABILITY_METHODS'))->getValue();
+        $names = new ReflectionProperty(Gate::class, 'abilityMethodCache');
+        $methods = new ReflectionProperty(Gate::class, 'guestMethodCache');
+
+        $this->assertTrue($gate->allows('view-history', $document));
+        $this->assertTrue($gate->allows('viewHISTORY', $document));
+        $this->assertSame(['view-history' => 'viewHistory'], $names->getValue());
+
+        for ($i = 0; $i < $limit; ++$i) {
+            $gate->allows("report-{$i}", $document);
+        }
+
+        $this->assertLessThanOrEqual($limit, count($names->getValue()));
+        $this->assertArrayNotHasKey('view-history', $names->getValue());
+        $this->assertTrue($gate->allows('view-history', $document));
+        $this->assertSame([$policy::class . '::viewHistory' => true], $methods->getValue());
     }
 
     public function testObjectCallableGuestResultIsWeaklyCachedByIdentity(): void
@@ -569,11 +685,16 @@ class AuthAccessGateTest extends TestCase
 
     public function testGatesCanBeDefinedUsingAnArrayCallbackWithStaticMethod(): void
     {
-        $gate = $this->getBasicGate();
+        foreach ([
+            [AccessGateTestStaticClass::class, 'foo'],
+            AccessGateTestStaticClass::foo(...),
+        ] as $callback) {
+            $gate = $this->getBasicGate();
 
-        $gate->define('foo', [AccessGateTestStaticClass::class, 'foo']);
+            $gate->define('foo', $callback);
 
-        $this->assertTrue($gate->check('foo'));
+            $this->assertTrue($gate->check('foo'));
+        }
     }
 
     public function testPolicyClassesCanBeDefinedToHandleChecksForGivenType(): void
@@ -1458,6 +1579,7 @@ class AuthAccessGateTest extends TestCase
         $gate->define('foo', AccessGateTestClassForGuest::class . '@foo');
         $gate->define('obj_foo', [new AccessGateTestClassForGuest, 'foo']);
         $gate->define('static_foo', [AccessGateTestClassForGuest::class, 'staticFoo']);
+        $gate->define('static_callable_foo', AccessGateTestClassForGuest::staticFoo(...));
         $gate->define('static_@foo', AccessGateTestClassForGuest::class . '@staticFoo');
         $gate->define('bar', AccessGateTestClassForGuest::class . '@bar');
         $gate->define('invokable', AccessGateTestGuestInvokableClass::class);
@@ -1470,6 +1592,11 @@ class AuthAccessGateTest extends TestCase
         $this->assertSame('foo was called', AccessGateTestClassForGuest::$calledMethod);
 
         $this->assertTrue($gate->check('static_foo'));
+        $this->assertSame('static foo was invoked', AccessGateTestClassForGuest::$calledMethod);
+
+        AccessGateTestClassForGuest::$calledMethod = '';
+
+        $this->assertTrue($gate->check('static_callable_foo'));
         $this->assertSame('static foo was invoked', AccessGateTestClassForGuest::$calledMethod);
 
         $this->assertTrue($gate->check('bar'));
@@ -1620,6 +1747,65 @@ class AuthAccessGateTest extends TestCase
 
         $this->assertTrue($gate->check('allowed'));
         $events->assertDispatched(GateEvaluated::class);
+    }
+
+    #[DataProvider('authCallbackChecksProvider')]
+    public function testASubclassedGateGivesTheSameResultAsTheBaseGate(Closure $define, ?stdClass $user, string $ability, mixed $arguments, mixed $expected): void
+    {
+        $results = [];
+
+        foreach ([Gate::class, AccessGateTestInspectableGate::class] as $class) {
+            $gate = new $class(new Container, fn () => $user);
+            $define($gate);
+
+            $result = $gate->raw($ability, $arguments);
+
+            $results[] = $result instanceof Response ? $result->toArray() : $result;
+        }
+
+        $this->assertSame([$expected, $expected], $results);
+    }
+
+    public static function authCallbackChecksProvider(): array
+    {
+        $user = (object) ['id' => 1, 'isAdmin' => false];
+        $policy = fn (string $policy): Closure => fn (Gate $gate) => $gate->policy(AccessGateTestDummy::class, $policy);
+
+        return [
+            'a policy method' => [$policy(AccessGateTestPolicy::class), $user, 'update', new AccessGateTestDummy, true],
+            'a policy method for a dashed ability' => [$policy(AccessGateTestPolicy::class), $user, 'update-dash', new AccessGateTestDummy, true],
+            'a policy before method' => [$policy(AccessGateTestPolicyWithBefore::class), $user, 'update', new AccessGateTestDummy, true],
+            'a policy response for a class name' => [
+                $policy(AccessGateTestPolicy::class),
+                $user,
+                'create',
+                AccessGateTestDummy::class,
+                ['allowed' => false, 'message' => 'You are not an admin.', 'code' => null],
+            ],
+            'an ability the policy has no method for' => [
+                fn (Gate $gate) => $gate->policy(AccessGateTestDummy::class, AccessGateTestPolicy::class)->define('view', fn ($user, $dummy) => true),
+                $user,
+                'view',
+                new AccessGateTestDummy,
+                true,
+            ],
+            'no policy method and no ability' => [$policy(AccessGateTestPolicy::class), $user, 'view', new AccessGateTestDummy, null],
+            'a guest and a policy method that accepts guests' => [$policy(AccessGateTestPolicyThatAllowsGuests::class), null, 'edit', new AccessGateTestDummy, true],
+            'a guest and a policy method that does not' => [$policy(AccessGateTestPolicyThatAllowsGuests::class), null, 'update', new AccessGateTestDummy, null],
+            'a closure given plain data' => [fn (Gate $gate) => $gate->define('foo', fn ($user, int $value) => $value === 5), $user, 'foo', 5, true],
+            'a class callback' => [fn (Gate $gate) => $gate->define('foo', AccessGateTestClass::class . '@foo'), $user, 'foo', [], true],
+            'a guest and a class callback that accepts guests' => [fn (Gate $gate) => $gate->define('foo', AccessGateTestClassForGuest::class . '@foo'), null, 'foo', [], true],
+            'a guest and a closure that does not accept guests' => [fn (Gate $gate) => $gate->define('foo', fn ($user) => true), null, 'foo', [], null],
+            'an undefined ability' => [fn (Gate $gate) => $gate, $user, 'foo', [], null],
+        ];
+    }
+
+    public function testASubclassedGateCallsItsOwnPolicyCallback(): void
+    {
+        $gate = new AccessGateTestGateWithOwnPolicyCallback(new Container, fn () => (object) ['id' => 1, 'isAdmin' => true]);
+        $gate->policy(AccessGateTestDummy::class, AccessGateTestPolicy::class);
+
+        $this->assertTrue($gate->check('update', new AccessGateTestDummy));
     }
 
     public function testPolicyCacheReturnsSameResultOnSecondCall(): void
@@ -1783,6 +1969,17 @@ class AccessGateTestInspectableGate extends Gate
         return static::$guestCallbackCache === null
             ? null
             : count(static::$guestCallbackCache);
+    }
+}
+
+class AccessGateTestGateWithOwnPolicyCallback extends Gate
+{
+    /**
+     * Allow every policy check, whatever the policy says.
+     */
+    protected function resolvePolicyCallback(mixed $user, string $ability, array $arguments, mixed $policy): bool|callable
+    {
+        return fn (): bool => true;
     }
 }
 

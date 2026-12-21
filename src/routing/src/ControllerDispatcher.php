@@ -9,12 +9,9 @@ use Hypervel\Container\NativeInvoker;
 use Hypervel\Context\RequestContext;
 use Hypervel\Foundation\Routing\PrecognitionControllerDispatcher;
 use Hypervel\Routing\Contracts\ControllerDispatcher as ControllerDispatcherContract;
-use Hypervel\Support\Collection;
-use ReflectionMethod;
-use ReflectionParameter;
+use ReflectionClass;
 
 use function array_values;
-use function get_class;
 use function method_exists;
 
 class ControllerDispatcher implements ControllerDispatcherContract
@@ -23,12 +20,12 @@ class ControllerDispatcher implements ControllerDispatcherContract
     use ResolvesRouteDependencies;
 
     /**
-     * Cached ReflectionParameter arrays keyed by "class::method".
+     * Action parameters keyed by "class::method".
      *
      * Persists for the worker lifetime — controller method signatures never
      * change at runtime. Bounded by the number of unique controller actions.
      *
-     * @var array<string, array<int, ReflectionParameter>>
+     * @var array<string, RouteActionParameters>
      */
     protected static array $reflectionCache = [];
 
@@ -101,11 +98,18 @@ class ControllerDispatcher implements ControllerDispatcherContract
             return $parameters;
         }
 
-        $key = get_class($instance) . '::' . $method;
-        $reflectedParameters = static::$reflectionCache[$key]
-            ??= (new ReflectionMethod($instance, $method))->getParameters();
+        $key = $instance::class . '::' . $method;
+        $action = static::$reflectionCache[$key] ?? self::cacheActionParameters($instance::class, $method);
 
-        return $this->resolveMethodDependencies($parameters, $reflectedParameters);
+        if ($action === null) {
+            return $parameters;
+        }
+
+        if (static::class !== self::class) {
+            return $this->resolveMethodDependencies($parameters, $action->parameters);
+        }
+
+        return $action->dependencies === [] ? $parameters : $this->resolveDependencies($parameters, $action->dependencies);
     }
 
     /**
@@ -116,8 +120,23 @@ class ControllerDispatcher implements ControllerDispatcherContract
      */
     public static function warmReflection(string $class, string $method): void
     {
-        $key = $class . '::' . $method;
-        static::$reflectionCache[$key] ??= (new ReflectionMethod($class, $method))->getParameters();
+        if (! isset(static::$reflectionCache[$class . '::' . $method])) {
+            self::cacheActionParameters($class, $method);
+        }
+    }
+
+    /**
+     * Cache declared actions without retaining dynamic method names.
+     */
+    private static function cacheActionParameters(string $class, string $method): ?RouteActionParameters
+    {
+        $action = RouteSignatureParameters::resolveActionMethod(new ReflectionClass($class), $method);
+
+        if ($action === null) {
+            return null;
+        }
+
+        return static::$reflectionCache[$class . '::' . $method] = new RouteActionParameters($action->getParameters());
     }
 
     /**
@@ -140,10 +159,15 @@ class ControllerDispatcher implements ControllerDispatcherContract
             return [];
         }
 
-        return (new Collection($controller->getMiddleware()))
-            ->reject(fn (array $data): bool => static::methodExcludedByOptions($method, $data['options']))
-            ->pluck('middleware')
-            ->all();
+        $middleware = [];
+
+        foreach ($controller->getMiddleware() as $data) {
+            if (! static::methodExcludedByOptions($method, $data['options'])) {
+                $middleware[] = $data['middleware'];
+            }
+        }
+
+        return $middleware;
     }
 
     /**

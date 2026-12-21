@@ -4,31 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Concerns\WrappableDataTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Http\Request;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
-abstract class WrappingTestCase extends TestCase
+class WrappableDataTest extends TestCase
 {
     /**
-     * Get package providers for the wrapping test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-}
-
-class WrappableDataTest extends WrappingTestCase
-{
-    /**
-     * Test a wrapped data collection on the returned object keeps its own wrapper, unlike one inside a collection
-     * item or toArray() output.
+     * Test a wrapped data collection keeps its own wrapper in responses, including inside another collection,
+     * while toArray() stays unwrapped.
      */
     public function testWrapsNestedDataCollectionsInResponses(): void
     {
@@ -42,7 +29,7 @@ class WrappableDataTest extends WrappingTestCase
             ],
         ], $album->toResponse(Request::create('/'))->getData(true));
         $this->assertSame([
-            ['title' => 'Album', 'songs' => [['value' => 'song']]],
+            ['title' => 'Album', 'songs' => ['data' => [['value' => 'song']]]],
         ], (new DataCollection(WrappingAlbumData::class, [$album]))->toResponse(Request::create('/'))->getData(true));
         $this->assertSame([
             'title' => 'Album',

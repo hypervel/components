@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\ActivityLog;
 
 use Hypervel\ActivityLog\Commands\CleanActivityLogCommand;
+use Hypervel\ActivityLog\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\ActivityLog\Support\ActivityBuffer;
+use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\ActivityLog\Support\ActivityLogger;
 use Hypervel\ActivityLog\Support\ActivityLogStatus;
 use Hypervel\ActivityLog\Support\CauserResolver;
@@ -15,6 +17,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Tenancy\TenancyManager;
 
 use function dirname;
 
@@ -49,6 +52,14 @@ class ActivityLogServiceProvider extends ServiceProvider
         });
 
         $this->registerActivityBufferFlushing($events);
+
+        if ($this->app->bound(TenancyManager::class)) {
+            $this->app->booted(function (): void {
+                $this->app->make(TenancyIntegration::class)->initialize(
+                    $this->app->make(ActivityLogConfiguration::class),
+                );
+            });
+        }
 
         if ($this->app->runningInConsole()) {
             $this->commands([

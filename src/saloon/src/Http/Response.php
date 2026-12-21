@@ -126,7 +126,7 @@ class Response extends HttpResponse
     }
 
     // withBufferedBody() is not included: body() buffers a stream that can't be rewound. getSenderException() is not
-    // included either, since an error status never throws in the transport. See the package README.
+    // included either, since an error status never throws in the transport. See DIFFERENCES.md.
 
     /**
      * Get the pending request.
@@ -310,7 +310,7 @@ class Response extends HttpResponse
         return simplexml_load_string($this->body(), ...$arguments);
     }
 
-    // xmlReader() is not included; see the package README.
+    // xmlReader() is not included; see DIFFERENCES.md.
 
     /**
      * Parse the HTML or XML response into a DOM crawler.

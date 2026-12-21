@@ -886,7 +886,7 @@ class Blueprint
      */
     public function char(string $column, ?int $length = null): ColumnDefinition
     {
-        $length = ! is_null($length) ? $length : Builder::$defaultStringLength;
+        $length ??= Builder::$defaultStringLength;
 
         return $this->addColumn('char', $column, ['length' => $length]);
     }
@@ -1521,6 +1521,20 @@ class Blueprint
     public function tsvector(string $column): ColumnDefinition
     {
         return $this->addColumn('tsvector', $column);
+    }
+
+    /**
+     * Add the key column for the configured morph key type.
+     *
+     * @return TColumnDefinition
+     */
+    public function morphKey(string $column): ColumnDefinition
+    {
+        return match (Builder::$defaultMorphKeyType) {
+            'uuid' => $this->uuid($column),
+            'ulid' => $this->ulid($column),
+            default => $this->unsignedBigInteger($column),
+        };
     }
 
     /**

@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Horizon\Console;
 
 use Hypervel\Contracts\Console\Kernel;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Horizon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -21,13 +19,6 @@ use function array_values;
 class WorkCommandTest extends TestCase
 {
     use VerifiesDoubles;
-
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [
-            HorizonServiceProvider::class,
-        ];
-    }
 
     public function testOncePassesEveryWorkerOptionAndAcceptsTheWorkersNullResult(): void
     {

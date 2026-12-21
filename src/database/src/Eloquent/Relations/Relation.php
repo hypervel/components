@@ -9,6 +9,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\Eloquent\ArrayReader;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -31,13 +32,13 @@ use function array_map;
 use function array_search;
 use function asort;
 use function count;
-use function explode;
-use function get_class;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_null;
 use function is_string;
+use function strrpos;
+use function substr;
 
 /**
  * @template TRelatedModel of Model
@@ -77,6 +78,25 @@ abstract class Relation implements BuilderContract
      * Indicates whether the eagerly loaded relation should implicitly return an empty collection.
      */
     protected bool $eagerKeysWereEmpty = false;
+
+    /**
+     * The parent models whose keys were read for the eager constraints, held until they are matched.
+     *
+     * @var null|array<array-key, TDeclaringModel>
+     */
+    protected ?array $eagerModels = null;
+
+    /**
+     * The name of the key that was read from the eager models.
+     */
+    protected ?string $eagerKeyName = null;
+
+    /**
+     * The key read from each eager model, under the model's own array key.
+     *
+     * @var array<array-key, mixed>
+     */
+    protected array $eagerKeys = [];
 
     /**
      * The context key for storing whether constraints are enabled.
@@ -282,7 +302,7 @@ abstract class Relation implements BuilderContract
         $count = $result->count();
 
         if ($count === 0) {
-            throw (new ModelNotFoundException)->setModel(get_class($this->related));
+            throw (new ModelNotFoundException)->setModel($this->related::class);
         }
 
         if ($count > 1) {
@@ -290,6 +310,14 @@ abstract class Relation implements BuilderContract
         }
 
         return $result->first();
+    }
+
+    /**
+     * Read arrays through this relationship, including its pivot or through keys.
+     */
+    public function asArray(): ArrayReader
+    {
+        return new ArrayReader(clone $this);
     }
 
     /**
@@ -308,13 +336,27 @@ abstract class Relation implements BuilderContract
      */
     public function touch(): void
     {
-        $model = $this->getRelated();
+        $columns = $this->getTouchAttributes($this->getRelated());
 
-        if (! $model::isIgnoringTouch()) {
-            $this->rawUpdate([
-                $model->getUpdatedAtColumn() => $model->freshTimestampString(),
-            ]);
+        if ($columns !== []) {
+            $this->rawUpdate($columns);
         }
+    }
+
+    /**
+     * Get the timestamp to write when touching the related model.
+     *
+     * @return array<array-key, string>
+     */
+    protected function getTouchAttributes(Model $model): array
+    {
+        if ($model::isIgnoringTouch()) {
+            return [];
+        }
+
+        $column = $model->getUpdatedAtColumn();
+
+        return $column === null || $column === '' ? [] : [$column => $model->freshTimestampString()];
     }
 
     /**
@@ -405,13 +447,13 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, ?string $key = null): array
     {
-        $keys = $integers = $strings = $others = [];
+        $keys = $integers = $strings = $others = $values = [];
         $position = 0;
 
         // Unlike Laravel, integer and string keys are deduplicated through array lookups, so the cost
         // does not grow with the square of the model count. Each key keeps the position of its first model.
-        foreach ($models as $model) {
-            $value = $key ? $model->getAttribute($key) : $model->getKey();
+        foreach ($models as $index => $model) {
+            $value = $values[$index] = $key !== null ? $model->getAttribute($key) : $model->getKey();
 
             if (is_int($value)) {
                 if (! isset($integers[$value])) {
@@ -432,6 +474,39 @@ abstract class Relation implements BuilderContract
         }
 
         asort($keys, SORT_REGULAR);
+
+        $this->rememberEagerKeys($models, $key, $values);
+
+        return $keys;
+    }
+
+    /**
+     * Remember the key read from each of the given models for the eager constraints.
+     *
+     * @param array<array-key, TDeclaringModel> $models
+     * @param array<array-key, mixed> $keys
+     */
+    protected function rememberEagerKeys(array $models, ?string $name, array $keys): void
+    {
+        $this->eagerModels = $models;
+        $this->eagerKeyName = $name;
+        $this->eagerKeys = $keys;
+    }
+
+    /**
+     * Take the keys remembered for the given models, so matching does not read each one again.
+     *
+     * Unlike Laravel, a key changed between the eager constraints and the match is not read a second time.
+     *
+     * @param array<array-key, TDeclaringModel> $models
+     * @return null|array<array-key, mixed> null unless these models' keys were read under the given name
+     */
+    protected function takeEagerKeys(array $models, ?string $name): ?array
+    {
+        $keys = $name === $this->eagerKeyName && $models === $this->eagerModels ? $this->eagerKeys : null;
+
+        $this->eagerModels = $this->eagerKeyName = null;
+        $this->eagerKeys = [];
 
         return $keys;
     }
@@ -532,7 +607,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the "created at" column.
      */
-    public function createdAt(): string
+    public function createdAt(): ?string
     {
         return $this->parent->getCreatedAtColumn();
     }
@@ -540,7 +615,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the "updated at" column.
      */
-    public function updatedAt(): string
+    public function updatedAt(): ?string
     {
         return $this->parent->getUpdatedAtColumn();
     }
@@ -548,7 +623,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the related model's "updated at" column.
      */
-    public function relatedUpdatedAt(): string
+    public function relatedUpdatedAt(): ?string
     {
         return $this->related->getUpdatedAtColumn();
     }
@@ -573,10 +648,20 @@ abstract class Relation implements BuilderContract
      */
     protected function whereInMethod(Model $model, string $key): string
     {
-        return $model->getKeyName() === last(explode('.', $key))
-            && in_array($model->getKeyType(), ['int', 'integer'])
+        return $model->getKeyName() === $this->unqualifyColumn($key)
+            && in_array($model->getKeyType(), ['int', 'integer'], true)
                 ? 'whereIntegerInRaw'
                 : 'whereIn';
+    }
+
+    /**
+     * Get the column name without its table or schema.
+     */
+    protected function unqualifyColumn(string $column): string
+    {
+        $dot = strrpos($column, '.');
+
+        return $dot === false ? $column : substr($column, $dot + 1);
     }
 
     /**

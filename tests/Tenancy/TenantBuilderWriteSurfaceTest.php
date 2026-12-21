@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\NestedSet\Eloquent\QueryBuilder as NestedSetQueryBuilder;
-use Hypervel\Tenancy\Integrations\NestedSet\TenantNestedSetBuilder;
+use Hypervel\NestedSet\Integrations\Tenancy\TenantNestedSetBuilder;
 use Hypervel\Tenancy\Models\Builders\TenantEloquentBuilder;
 use Hypervel\Tenancy\Models\Builders\TenantRootBuilder;
 use Hypervel\Tests\TestCase;
@@ -37,7 +37,7 @@ decrementEach delete distinct doesntExist doesntExistOr dump dumpRawSql dynamicW
 each eachById ensureLimitedIterationOrdersById exists existsOr explain fetchUsing find findOr
 first firstOrFail flushMacros flushState forNestedWhere forPage forPageAfterId forPageBeforeId
 forceIndex from fromRaw fromSub get getBindings getColumns getConnection
-getCountForPagination getDefaultSelectColumn getFromAlias getGrammar getKeysetOutputColumn getLimit getOffset getProcessor getRawBindings groupBy groupByRaw
+getCountForPagination getDefaultSelectColumn getForModels getFromAlias getGrammar getKeysetOutputColumn getLimit getOffset getProcessor getRawBindings groupBy groupByRaw
 groupLimit hasMacro having havingBetween havingNested havingNotBetween havingNotNull havingNull
 havingRaw identifiedBy ignoreIndex implode inOrderOf inRandomOrder increment incrementEach insert
 insertGetId insertOrIgnore insertOrIgnoreReturning insertOrIgnoreUsing insertUsing join joinLateral joinSub
@@ -54,7 +54,7 @@ orWhereTodayOrBefore orWhereValueBetween orWhereValueNotBetween orWhereVectorDis
 orderByVectorDistance orderedChunkById paginate pipe pluck pluckWithColumn prepareCursorOrdering prepareValueAndOperator prioritizeKeysetOrders raw rawValue
 reorder reorderDesc restoreKeysetOrdersFrom rightJoin rightJoinSub rightJoinWhere select selectExpression selectRaw
 selectSub selectVectorDistance setBindings sharedLock simplePaginate skip skipLocked sole soleValue
-straightJoin straightJoinSub straightJoinWhere sum take tap timeout toRawSql
+straightJoin straightJoinSub straightJoinWhere sum supportsAttributeRows take tap timeout toRawSql
 toSql truncate union unionAll unless update updateFrom updateOrInsert
 upsert useIndex useWritePdo value when where whereAfterToday whereAll
 whereAny whereBeforeToday whereBetween whereBetweenColumns whereBinary whereColumn whereDate whereDay whereExists
@@ -66,13 +66,13 @@ whereTodayOrAfter whereTodayOrBefore whereValueBetween whereValueNotBetween wher
 METHODS;
 
     private const string ELOQUENT_BUILDER_PUBLIC_METHODS = <<<'METHODS'
-__call __callStatic __clone __construct __get afterQuery applyAfterQueryCallbacks applyScopeCallback applyScopes
-baseSole chunk chunkById chunkByIdDesc chunkMap clone cloneWithout cloneWithoutBindings create createOrFirst
+__call __callStatic __clone __construct __get afterQuery applyAfterQueryCallbacks applyForceDeleteScopes applyScopeCallback applyScopes
+asArray baseSole chunk chunkById chunkByIdDesc chunkForArrayReader chunkMap clone cloneWithout cloneWithoutBindings create createOrFirst
 createQuietly cursor cursorPaginate decrement decrementEach delete doesntHave doesntHaveMorph
-each eachById eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert
+each eachById eagerLoadArguments eagerLoadRelations ensureCanCreateOrFirst except fillAndInsert fillAndInsertGetId fillAndInsertOrIgnore fillForInsert
 find findMany findOr findOrFail findOrNew findSole first firstOr
 firstOrCreate firstOrFail firstOrNew firstWhere flushState forceCreate forceCreateQuietly forceDelete
-fromQuery get getEagerLoads getGlobalMacro getLimit getMacro getModel getModels
+fromQuery get getEagerLoads getForArrayReader getGlobalMacro getLimit getMacro getModel getModels
 getOffset getQuery getRelation has hasGlobalMacro hasMacro hasMorph hasNamedScope
 hydrate increment incrementEach incrementOrCreate latest lazy lazyById lazyByIdDesc
 make mergeConstraintsFrom modelKeys newModelInstance newQuery oldest onClone onDelete orDoesntHave orDoesntHaveMorph
@@ -83,7 +83,7 @@ setEagerLoads setModel setQuery simplePaginate sole soleValue tap toBase
 touch unless update updateFrom updateOrCreate upsert value valueOrFail when
 where whereAttachedTo whereBelongsTo whereDoesntHave whereDoesntHaveMorph whereDoesntHaveRelation whereHas whereHasMorph
 whereKey whereKeyNot whereMorphDoesntHaveRelation whereMorphRelation whereMorphedTo whereNot whereNotMorphedTo whereRelation
-with withAggregate withAttributes withAvg withCasts withCount withExists withGlobalScope
+with withAggregate withAttributes withAvg withCasts withCount withExists withGlobalScope withJoined
 withMax withMin withOnly withSavepointIfNeeded withSum withWhereHas withWhereRelation without
 withoutEagerLoad withoutEagerLoads withoutGlobalScope withoutGlobalScopes withoutGlobalScopesExcept
 METHODS;

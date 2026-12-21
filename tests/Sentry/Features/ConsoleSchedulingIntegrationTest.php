@@ -8,16 +8,18 @@ use DateTimeZone;
 use Hypervel\Bus\Queueable;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Events\ScheduledTaskCanceled;
+use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Sentry\Features\ConsoleSchedulingIntegration;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use Hypervel\Tests\Sentry\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -320,6 +322,22 @@ class ConsoleSchedulingIntegrationTest extends TestCase
         );
     }
 
+    public function testOverlapSkippedTaskDoesNotInheritPreviousFailureStatus(): void
+    {
+        $task = (new Event(new FakeEventMutex, 'reports:daily'))->withoutOverlapping();
+        $task->finish($this->app, 1);
+
+        $this->dispatchHypervelEvent(new ScheduledTaskStarting($task));
+        $task->run($this->app);
+        $this->dispatchHypervelEvent(new ScheduledTaskFinished($task, 0.05));
+
+        $this->assertSentryTransactionCount(1);
+
+        $transaction = $this->getCapturedTransactions()[0];
+
+        $this->assertArrayNotHasKey('status', $transaction->getContexts()['trace']);
+    }
+
     public function testScheduledClosureThatThrowsBeforeFinishedCreatesOneFailedTransaction(): void
     {
         $this->getScheduler()->call(static function (): never {
@@ -444,24 +462,28 @@ class ConsoleSchedulingIntegrationTest extends TestCase
         );
     }
 
-    public function testCheckInIsKeptOutOfTheApplicationContextAndRemovedOnCompletion(): void
+    public function testCheckInStaysWithItsTaskWhenAChildFails(): void
     {
         $hiddenContext = null;
 
         /** @var Event $scheduledEvent */
         $scheduledEvent = $this->getScheduler()
-            ->call(static function () use (&$hiddenContext): void {
+            ->call(function () use (&$hiddenContext): void {
                 $hiddenContext = Context::allHidden();
+                $child = Coroutine::fork($this->app->make(ConsoleSchedulingIntegration::class)->handleScheduledTaskFailed(...));
+                Coroutine::join([$child], 1.0);
             })
             ->sentryMonitor('test-context-monitor');
 
         $scheduledEvent->run($this->app);
+        $this->app->make(ConsoleSchedulingIntegration::class)->handleScheduledTaskFailed();
 
         [$startCheckIn, $finishCheckIn] = $this->getCheckIns();
 
         $this->assertSame([], $hiddenContext);
         $this->assertSame($startCheckIn->getId(), $finishCheckIn->getId());
-        $this->assertSame([], CoroutineContext::get(ConsoleSchedulingIntegration::CHECK_INS_CONTEXT_KEY, []));
+        $this->assertSame(CheckInStatus::ok(), $finishCheckIn->getStatus());
+        $this->assertCount(2, $this->getCheckIns());
     }
 
     /**

@@ -65,7 +65,7 @@ class EventWatcher extends Watcher
             'broadcast' => class_exists($event)
                 ? in_array(ShouldBroadcast::class, (array) class_implements($event), true)
                 : false,
-        ])->tags(class_exists($event) && isset($payload[0]) ? ExtractTags::from($payload[0]) : []));
+        ])->tags(class_exists($event) && is_object($payload[0] ?? null) ? ExtractTags::from($payload[0]) : []));
     }
 
     /**
@@ -139,9 +139,12 @@ class EventWatcher extends Watcher
      */
     protected function eventIsFiredByTheFramework(string $eventName): bool
     {
-        return Str::startsWith($eventName, [
-            'Hypervel\\', 'eloquent', 'bootstrapped', 'bootstrapping', 'creating', 'composing',
-        ]);
+        return str_starts_with($eventName, 'Hypervel\\')
+            || str_starts_with($eventName, 'eloquent')
+            || str_starts_with($eventName, 'bootstrapped')
+            || str_starts_with($eventName, 'bootstrapping')
+            || str_starts_with($eventName, 'creating')
+            || str_starts_with($eventName, 'composing');
     }
 
     /**
@@ -149,6 +152,8 @@ class EventWatcher extends Watcher
      */
     protected function eventIsIgnored(string $eventName): bool
     {
-        return Str::is($this->options['ignore'] ?? [], $eventName);
+        $ignored = $this->options['ignore'] ?? [];
+
+        return $ignored !== [] && Str::is($ignored, $eventName);
     }
 }

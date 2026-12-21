@@ -1523,6 +1523,17 @@ class ResourceTest extends TestCase
         new PostModelCollectionResource($posts);
     }
 
+    public function testUninitializedPreserveKeysDefaultsToReindexing(): void
+    {
+        $resource = new class([7 => 'value']) extends JsonResource {
+            protected bool $preserveKeys;
+        };
+        $request = Request::create('/');
+
+        $this->assertSame(['value'], $resource->resolve($request));
+        $this->assertSame([['id' => 5]], $resource::collection([5 => ['id' => 5]])->resolve($request));
+    }
+
     public function testKeysArePreservedIfTheResourceIsFlaggedToPreserveKeys(): void
     {
         $data = [
@@ -1697,6 +1708,18 @@ class ResourceTest extends TestCase
         $this->assertEquals([
             'First', 'Second', 'Taylor', 'Mohamed', 'Adam', 'Matt', 'Jeffrey', 'Abigail', 'Lydia',
         ], $results);
+    }
+
+    public function testListMergeReindexesNamedFieldsBeforeFilteringTheRemainingValues(): void
+    {
+        $resource = new JsonResource([
+            'first' => 'A',
+            new MergeValue(['B', 'C']),
+            'next' => 'D',
+            'last' => new MergeValue(['E']),
+        ]);
+
+        $this->assertSame(['first' => 'A', 'B', 'C', 'D', 'E'], $resource->resolve(Request::create('/')));
     }
 
     public function testMergeValuesMayBeMissing(): void

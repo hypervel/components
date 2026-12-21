@@ -19,16 +19,18 @@ use Monolog\Formatter\LineFormatter;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
+use Symfony\Component\Process\Process;
 use Throwable;
 use UnexpectedValueException;
 
-use function clearstatcache;
 use function closedir;
 use function Hypervel\Coroutine\parallel;
 use function is_resource;
 use function opendir;
 use function readdir;
+use function realpath;
 use function restore_error_handler;
 use function rewinddir;
 use function rtrim;
@@ -252,18 +254,78 @@ class StreamHandlerTest extends TestCase
         $logger->info('first');
 
         LogStreamWrapper::$inode = 2;
-        clearstatcache(true, $url);
         $logger->info('second');
 
         LogStreamWrapper::$inode = 3;
         LogStreamWrapper::$zeroWritesRemaining = 1;
-        clearstatcache(true, $url);
         $logger->info('third');
 
         $this->assertSame(4, LogStreamWrapper::$openCount);
         $this->assertSame(1, substr_count(LogStreamWrapper::$written, 'first'));
         $this->assertSame(1, substr_count(LogStreamWrapper::$written, 'second'));
         $this->assertSame(1, substr_count(LogStreamWrapper::$written, 'third'));
+    }
+
+    public function testFirstRecordFollowsAnExternallyReplacedDirectorySymlink(): void
+    {
+        foreach (['old', 'new'] as $name) {
+            mkdir($this->directory . '/' . $name);
+            touch($this->directory . '/' . $name . '/app.log');
+        }
+
+        $current = $this->directory . '/current';
+        symlink('old', $current);
+        $path = $current . '/app.log';
+        realpath($path);
+        (new Process(['ln', '-sfn', 'new', $current]))->mustRun();
+
+        (new Logger('test', [new StreamHandler($path)]))->info('first record');
+
+        $this->assertStringContainsString('first record', file_get_contents($this->directory . '/new/app.log'));
+        $this->assertSame('', file_get_contents($this->directory . '/old/app.log'));
+    }
+
+    #[TestWith(['stream_stat'])]
+    #[TestWith(['url_stat'])]
+    #[TestWith(['stream_lock'])]
+    #[TestWith(['stream_write'])]
+    public function testConcurrentCloseAndReopenPreservesBothRecordsAndTheNewStream(string $operation): void
+    {
+        $handler = new StreamHandler(self::STREAM_SCHEME . '://overlap', useLocking: true);
+        $handler->setFormatter(new LineFormatter('%message%'));
+        $logger = new Logger('test', [$handler]);
+
+        if ($operation !== 'stream_stat') {
+            $logger->info('first');
+        }
+
+        $original = $handler->getStream();
+        $replacement = null;
+        LogStreamWrapper::$onOperation = static function (string $method) use ($operation, $handler, $logger, &$replacement): void {
+            if ($method !== $operation) {
+                return;
+            }
+
+            LogStreamWrapper::$onOperation = null;
+            [$replacement] = parallel([static function () use ($handler, $logger) {
+                $handler->close();
+                ++LogStreamWrapper::$inode;
+                $logger->info('sibling');
+
+                return $handler->getStream();
+            }]);
+
+            if ($operation === 'stream_write') {
+                LogStreamWrapper::$zeroWritesRemaining = 1;
+            }
+        };
+
+        $logger->info('resumed');
+
+        $this->assertSame($operation === 'stream_stat' ? 'siblingresumed' : 'firstsiblingresumed', LogStreamWrapper::$written);
+        $this->assertFalse(is_resource($original));
+        $this->assertSame($replacement, $handler->getStream());
+        $this->assertSame(2, LogStreamWrapper::$openCount);
     }
 
     public function testCallerOwnedNonblockingResourceFailsWithoutClosingOrReplaying(): void
@@ -434,6 +496,9 @@ class StreamHandlerTest extends TestCase
 
 class LogStreamWrapper
 {
+    /** @var null|Closure(string):void */
+    public static ?Closure $onOperation = null;
+
     /** @var null|Closure():bool */
     public static ?Closure $opening = null;
 
@@ -470,6 +535,7 @@ class LogStreamWrapper
 
     public static function reset(): void
     {
+        self::$onOperation = null;
         self::$opening = null;
         self::$openDirectory = null;
         self::$failOpen = false;
@@ -527,6 +593,7 @@ class LogStreamWrapper
 
     public function stream_write(string $data): int|false
     {
+        self::$onOperation?->__invoke(__FUNCTION__);
         ++self::$writeCount;
 
         if (self::$failFirstWrite && self::$writeCount === 1) {
@@ -560,6 +627,7 @@ class LogStreamWrapper
 
     public function stream_lock(int $operation): bool
     {
+        self::$onOperation?->__invoke(__FUNCTION__);
         self::$lockOperations[] = $operation;
 
         return true;
@@ -586,12 +654,17 @@ class LogStreamWrapper
 
     public function stream_stat(): array
     {
+        self::$onOperation?->__invoke(__FUNCTION__);
+
         return $this->stat();
     }
 
     public function url_stat(string $path, int $flags): array
     {
-        return $this->stat();
+        $stat = $this->stat();
+        self::$onOperation?->__invoke(__FUNCTION__);
+
+        return $stat;
     }
 
     private function stat(): array

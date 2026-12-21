@@ -6,16 +6,19 @@ namespace Hypervel\Tests\Permission\Commands;
 
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Permission\Commands\UpgradeForTeamsCommand;
 use Hypervel\Permission\Models\Permission;
 use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\Artisan;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Support\Facades\Schema;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function array_diff;
 use function array_values;
@@ -120,6 +123,8 @@ class CommandTest extends TestCase
 
     public function testItCanShowPermissionTables(): void
     {
+        Permission::create(['name' => 'first', 'guard_name' => '01']);
+        Permission::create(['name' => 'second', 'guard_name' => '1']);
         Role::where('name', 'testRole2')->delete();
         Role::create(['name' => 'testRole_2']);
 
@@ -129,6 +134,8 @@ class CommandTest extends TestCase
 
         $this->assertStringContainsString('Guard: web', $output);
         $this->assertStringContainsString('Guard: admin', $output);
+        $this->assertStringContainsString('Guard: 01', $output);
+        $this->assertStringContainsString('Guard: 1', $output);
 
         $this->assertMatchesRegularExpression('/\|\s+\|\s+testRole\s+\|\s+testRole_2\s+\|/', $output);
         $this->assertMatchesRegularExpression('/\|\s+edit-articles\s+\|\s+·\s+\|\s+·\s+\|/', $output);
@@ -177,6 +184,7 @@ class CommandTest extends TestCase
         config()->set('permission.teams', true);
 
         $this->artisan('permission:setup-teams')
+            ->expectsOutputToContain('The teams feature setup is going to add a migration.')
             ->expectsQuestion('Proceed with the migration creation?', 'yes')
             ->expectsOutputToContain('Migration created successfully.')
             ->assertExitCode(0);
@@ -196,6 +204,16 @@ class CommandTest extends TestCase
         $role = Role::where('name', 'new-role')->first();
         $this->assertNotNull($role);
         $this->assertSame(1, (int) $role->team_test_id);
+
+        // Dropping the upgraded unique index leaves a partial state that a retry must reject.
+        Schema::table('roles', static function (Blueprint $table): void {
+            $table->dropUnique(['team_test_id', 'name', 'guard_name']);
+        });
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Permission teams upgrade is incomplete on the roles table.');
+
+        $addTeamsFields->up();
     }
 
     public function testItFailsToSetupTeamsWhenTheTeamsFeatureIsDisabled(): void
@@ -268,7 +286,20 @@ class CommandTest extends TestCase
         $this->assertSame($this->existingTeamsMigrations, $this->teamsMigrations());
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
+    public function testItLabelsTeamColumnsWithTheTeamIds(): void
+    {
+        Role::query()->delete();
+        Role::create(['name' => 'testRole_Team', 'team_test_id' => 9]);
+        Role::create(['name' => 'testRole_Team', 'team_test_id' => 5]);
+        Artisan::call('permission:show', ['guard' => 'web']);
+
+        $output = Artisan::output();
+
+        $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|/', $output);
+    }
+
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItCanShowRolesByTeams(): void
     {
         Role::where('name', 'testRole2')->delete();
@@ -282,6 +313,23 @@ class CommandTest extends TestCase
 
         $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: NULL\s+\|\s+Team ID: 7\s+\|\s+Team ID: 42\s+\|/', $output);
         $this->assertMatchesRegularExpression('/\|\s+\|\s+testRole\s+\|\s+testRole_2\s+\|\s+testRole_Team\s+\|\s+testRole_Team\s+\|/', $output);
+    }
+
+    #[DefineDatabase('usesTeams', defer: false)]
+    public function testItShowsTeamIdsAndAlignsPermissionsWithRolesWhenShowingRolesByTeams(): void
+    {
+        $this->setUpTeams();
+
+        Role::create(['name' => 'team-5-role', 'team_test_id' => 5])->givePermissionTo('edit-articles');
+        Role::create(['name' => 'team-9-role', 'team_test_id' => 9]);
+
+        Artisan::call('permission:show', ['guard' => 'web']);
+
+        $output = Artisan::output();
+
+        $this->assertMatchesRegularExpression('/^\|\s+\|\s+Team ID: NULL\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|$/m', $output);
+        $this->assertMatchesRegularExpression('/^\|\s+\|\s+testRole\s+\|\s+testRole2\s+\|\s+team-5-role\s+\|\s+team-9-role\s+\|$/m', $output);
+        $this->assertMatchesRegularExpression('/^\|\s+edit-articles\s+\|\s+·\s+\|\s+·\s+\|\s+✔\s+\|\s+·\s+\|$/m', $output);
     }
 
     public function testItCanRespondToAboutCommandWithDefault(): void
@@ -417,7 +465,7 @@ class CommandTest extends TestCase
         $this->assertSame($currentTeamId, getPermissionsTeamId());
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItWarnsWhenCreatingARoleWithTeamIdAndTheRoleAlreadyExistsOnTheGlobalTeam(): void
     {
         Artisan::call('permission:create-role', ['name' => 'new-role']);

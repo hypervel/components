@@ -8,9 +8,8 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 
-use function array_merge;
+use function array_replace;
 
 /**
  * @template TRelatedModel of Model
@@ -136,11 +135,11 @@ class MorphToMany extends BelongsToMany
     {
         $using = $this->using;
 
-        $attributes = array_merge([$this->morphType => $this->morphClass], $attributes);
+        $attributes = array_replace([$this->morphType => $this->morphClass] + $this->pivotValues, $attributes);
 
         $pivot = $using
             ? $using::fromRawAttributes($this->parent, $attributes, $this->table, $exists)
-            : MorphPivot::fromAttributes($this->parent, $attributes, $this->table, $exists);
+            : MorphPivot::createPivot($this->parent, $attributes, $this->table, $exists, $this->pivotTimestamps, raw: $exists);
 
         $pivot->setConnection($this->getPivotConnection()->getWritableName())
             ->setPivotKeys($this->foreignPivotKey, $this->relatedPivotKey)
@@ -148,8 +147,8 @@ class MorphToMany extends BelongsToMany
             ->setMorphType($this->morphType)
             ->setMorphClass($this->morphClass);
 
-        if ($this->hasPivotConstraints()) {
-            $pivot->setPivotConstraints($this->pivotConstraints);
+        if (($groups = $this->pivotConstraintGroups()) !== []) {
+            $pivot->setPivotConstraints($groups);
         }
 
         return $pivot;
@@ -160,19 +159,16 @@ class MorphToMany extends BelongsToMany
      *
      * "pivot_" is prefixed at each column for easy removal later.
      *
-     * @return array<int, string>
+     * @return array<array-key, string>
      */
     protected function aliasedPivotColumns(): array
     {
-        return (new Collection([
+        return $this->aliasPivotColumns([
             $this->foreignPivotKey,
             $this->relatedPivotKey,
             $this->morphType,
             ...$this->pivotColumns,
-        ]))
-            ->map(fn ($column) => $this->qualifyPivotColumn($column) . ' as pivot_' . $column)
-            ->unique()
-            ->all();
+        ]);
     }
 
     /**

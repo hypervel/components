@@ -1062,6 +1062,29 @@ class AuthGuardTest extends TestCase
         ];
     }
 
+    public function testGuestLookupDoesNotCreateAnIdOrHideALaterSession(): void
+    {
+        [$guard, $provider, $session] = $this->getRealGuard();
+        $user = new GenericUser(['id' => 42]);
+        $provider->expects('retrieveById')->with(42)->returns($user);
+
+        $session->start();
+        $session->put($guard->getName(), 42);
+        $session->save();
+        $id = $session->getId();
+
+        (new Waiter)->wait(function () use ($guard, $session, $id, $user): void {
+            $this->assertNull($guard->user());
+            $this->assertSame([null, false], $session->getIdAndStartedState());
+
+            $session->setId($id);
+            $session->start();
+            $session->save();
+
+            $this->assertSame($user, $guard->user());
+        });
+    }
+
     public function testMissingUserIsNotInheritedByAChildRequest(): void
     {
         [$session, $provider, $request, $cookie, $timebox, $app] = $this->getMocks();

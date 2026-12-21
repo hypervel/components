@@ -66,8 +66,9 @@ class OutputStyleTest extends TestCase
 
         $style->setVerbosity(OutputStyle::VERBOSITY_NORMAL);
 
+        $style->write('Foo');
         $style->writeln('Foo', OutputStyle::VERBOSITY_VERBOSE);
-        $this->assertSame(1, $style->newLinesWritten());
+        $this->assertSame(0, $style->newLinesWritten());
 
         $style->setVerbosity(OutputStyle::VERBOSITY_VERBOSE);
 

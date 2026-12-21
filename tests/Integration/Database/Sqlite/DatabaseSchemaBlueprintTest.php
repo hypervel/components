@@ -20,7 +20,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_any;
+use function array_column;
+use function array_find;
 use function str_contains;
+use function str_starts_with;
 use function strtolower;
 
 class DatabaseSchemaBlueprintTest extends SqliteTestCase
@@ -28,14 +32,6 @@ class DatabaseSchemaBlueprintTest extends SqliteTestCase
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set('database.connections.sqlite.foreign_key_constraints', false);
-    }
-
-    protected function setUpInCoroutine(): void
-    {
-        // Purge and reconnect to apply the foreign_key_constraints config
-        DB::purge();
-        Schema::dropAllTables();
-        $this->artisan('migrate:install');
     }
 
     public function testRenamingAndChangingColumnsWork(): void
@@ -1544,6 +1540,205 @@ SQL);
         });
     }
 
+    public function testPretendRebuildPreviewsExistingTableWithoutMutatingSchemaOrForeignKeyState(): void
+    {
+        $connection = DB::connection();
+        Schema::enableForeignKeyConstraints();
+
+        try {
+            Schema::create('tenants', function (Blueprint $table): void {
+                $table->string('id')->primary();
+            });
+            Schema::create('assignments', function (Blueprint $table): void {
+                $table->string('tenant_id');
+                $table->unsignedBigInteger('role_id');
+                $table->unsignedBigInteger('model_id');
+                $table->primary(['tenant_id', 'role_id', 'model_id']);
+                $table->index('role_id', 'assignments_existing_role_idx');
+                $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
+            });
+
+            $connection->table('tenants')->insert(['id' => 'tenant-a']);
+            $connection->table('assignments')->insert([
+                'tenant_id' => 'tenant-a',
+                'role_id' => 1,
+                'model_id' => 10,
+            ]);
+
+            $queries = $connection->pretend(static function (): void {
+                Schema::table('assignments', static function (Blueprint $table): void {
+                    $table->unsignedBigInteger('team_id')->default(0);
+                    $table->index(['tenant_id', 'model_id'], 'assignments_tenant_model_idx');
+                    $table->dropPrimary();
+                    $table->primary(['tenant_id', 'team_id', 'role_id', 'model_id']);
+                });
+            });
+
+            $sql = array_column($queries, 'query');
+
+            $this->assertContains('pragma foreign_keys = 0', $sql);
+            $this->assertContains('pragma foreign_keys = 1', $sql);
+            $this->assertContains('drop table "assignments"', $sql);
+            $this->assertContains('alter table "__temp__assignments" rename to "assignments"', $sql);
+            $this->assertContains('create index "assignments_existing_role_idx" on "assignments" ("role_id")', $sql);
+            $this->assertContains('create index "assignments_tenant_model_idx" on "assignments" ("tenant_id", "model_id")', $sql);
+
+            $createTemp = array_find(
+                $sql,
+                static fn (string $statement): bool => str_starts_with($statement, 'create table "__temp__assignments"'),
+            );
+            $this->assertNotNull($createTemp);
+            $this->assertStringContainsString('"tenant_id" varchar not null', $createTemp);
+            $this->assertStringContainsString('"role_id" integer not null', $createTemp);
+            $this->assertStringContainsString('"model_id" integer not null', $createTemp);
+            $this->assertStringContainsString('"team_id" integer not null default \'0\'', $createTemp);
+            $this->assertStringContainsString('foreign key("tenant_id") references "tenants"("id") on delete cascade', $createTemp);
+            $this->assertStringContainsString('primary key ("tenant_id", "team_id", "role_id", "model_id")', $createTemp);
+
+            $this->assertFalse(Schema::hasColumn('assignments', 'team_id'));
+            $this->assertTrue(Schema::hasIndex('assignments', 'assignments_existing_role_idx'));
+            $this->assertFalse(Schema::hasIndex('assignments', 'assignments_tenant_model_idx'));
+            $this->assertSame(1, $connection->table('assignments')->count());
+            $this->assertSame(1, (int) $connection->scalar('pragma foreign_keys', [], false));
+        } finally {
+            Schema::disableForeignKeyConstraints();
+        }
+    }
+
+    public function testPretendRebuildOnMissingTableEmitsDiagnosticAndKeepsPreviewUsable(): void
+    {
+        $connection = DB::connection();
+
+        $queries = $connection->pretend(static function (): void {
+            Schema::create('pending_items', static function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('parent_id');
+            });
+
+            Schema::table('pending_items', static function (Blueprint $table): void {
+                $table->foreign('parent_id')->references('id')->on('parents');
+            });
+
+            Schema::create('later_items', static function (Blueprint $table): void {
+                $table->id();
+            });
+        });
+
+        $sql = array_column($queries, 'query');
+
+        $this->assertTrue(array_any(
+            $sql,
+            static fn (string $statement): bool => str_starts_with($statement, 'create table "pending_items"'),
+        ));
+        $this->assertContains(
+            '-- SQLite cannot preview table rebuild for [pending_items] because the table does not exist yet.',
+            $sql,
+        );
+        $this->assertTrue(array_any(
+            $sql,
+            static fn (string $statement): bool => str_starts_with($statement, 'create table "later_items"'),
+        ));
+        $this->assertFalse(Schema::hasTable('pending_items'));
+        $this->assertFalse(Schema::hasTable('later_items'));
+
+        $this->expectException(QueryException::class);
+
+        Schema::table('pending_items', static function (Blueprint $table): void {
+            $table->foreign('parent_id')->references('id')->on('parents');
+        });
+    }
+
+    public function testPretendRenameIndexPreviewsExistingAndMissingIndexes(): void
+    {
+        $connection = DB::connection();
+
+        Schema::create('articles', static function (Blueprint $table): void {
+            $table->string('slug');
+            $table->index('slug', 'articles_slug_idx');
+        });
+
+        $queries = $connection->pretend(static function (): void {
+            Schema::table('articles', static function (Blueprint $table): void {
+                $table->renameIndex('articles_slug_idx', 'articles_slug_new_idx');
+                $table->renameIndex('articles_missing_idx', 'articles_other_idx');
+            });
+        });
+
+        $sql = array_column($queries, 'query');
+
+        $this->assertContains('drop index "articles_slug_idx"', $sql);
+        $this->assertContains('create index "articles_slug_new_idx" on "articles" ("slug")', $sql);
+        $this->assertContains(
+            '-- SQLite cannot preview renaming index [articles_missing_idx] on [articles] because the index does not exist yet.',
+            $sql,
+        );
+        $this->assertTrue(Schema::hasIndex('articles', 'articles_slug_idx'));
+        $this->assertFalse(Schema::hasIndex('articles', 'articles_slug_new_idx'));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Index [articles_missing_idx] does not exist.');
+
+        Schema::table('articles', static function (Blueprint $table): void {
+            $table->renameIndex('articles_missing_idx', 'articles_other_idx');
+        });
+    }
+
+    public function testNestedPretendPreservesOuterPreviewAndBlocksLiveWrites(): void
+    {
+        $connection = DB::connection();
+
+        Schema::create('articles', static function (Blueprint $table): void {
+            $table->string('slug');
+        });
+        $connection->table('articles')->insert(['slug' => 'original']);
+
+        $innerQueries = [];
+        $failure = new RuntimeException('inner preview failed');
+        $caught = null;
+
+        $outerQueries = $connection->pretend(function () use ($connection, &$innerQueries, $failure, &$caught): void {
+            Schema::table('articles', static function (Blueprint $table): void {
+                $table->string('before_col')->nullable();
+            });
+
+            $innerQueries = $connection->pretend(static function () use ($connection): void {
+                $connection->table('articles')->insert(['slug' => 'inner']);
+            });
+
+            $this->assertTrue($connection->pretending());
+
+            try {
+                $connection->pretend(static function () use ($connection, $failure): never {
+                    $connection->table('articles')->insert(['slug' => 'failed']);
+
+                    throw $failure;
+                });
+                $this->fail('Expected nested pretend callback to throw.');
+            } catch (RuntimeException $exception) {
+                $caught = $exception;
+            }
+
+            $this->assertTrue($connection->pretending());
+
+            Schema::table('articles', static function (Blueprint $table): void {
+                $table->string('after_col')->nullable();
+            });
+            $connection->table('articles')->insert(['slug' => 'after']);
+        });
+
+        $this->assertFalse($connection->pretending());
+        $this->assertSame($failure, $caught);
+        $this->assertSame(['insert into "articles" ("slug") values (\'inner\')'], array_column($innerQueries, 'query'));
+        $this->assertSame([
+            'alter table "articles" add column "before_col" varchar',
+            'alter table "articles" add column "after_col" varchar',
+            'insert into "articles" ("slug") values (\'after\')',
+        ], array_column($outerQueries, 'query'));
+        $this->assertFalse(Schema::hasColumn('articles', 'before_col'));
+        $this->assertFalse(Schema::hasColumn('articles', 'after_col'));
+        $this->assertSame(['original'], $connection->table('articles')->pluck('slug')->all());
+    }
+
     protected function getBlueprint(
         string $grammar,
         string $table,
@@ -1554,7 +1749,11 @@ SQL);
         $connection = DB::connection();
         $connection->setSchemaGrammar(new $grammarClass($connection));
 
-        return new Blueprint($connection, $table, $callback);
+        try {
+            return new Blueprint($connection, $table, $callback);
+        } finally {
+            $connection->useDefaultSchemaGrammar();
+        }
     }
 
     /**

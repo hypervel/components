@@ -32,11 +32,6 @@ class PostgresPrepareModeTest extends PostgresTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('prepare_mode_values');
-    }
-
     public function testDefaultModeCreatesNoServerSidePreparedStatements(): void
     {
         $this->assertFalse((bool) DB::connection()->getPdo()->getAttribute(PDO::ATTR_EMULATE_PREPARES));

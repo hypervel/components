@@ -42,6 +42,7 @@ class SecurityInvariantCoverageTest extends TestCase
         'grpc-metadata-tenancy',
         'handoff-token-discipline',
         'nested-set-tree-partition',
+        'validation-tenant-scoping',
     ];
 
     /**
@@ -53,7 +54,25 @@ class SecurityInvariantCoverageTest extends TestCase
 
         foreach ([
             __DIR__,
+            __DIR__ . '/../Grpc',
+            __DIR__ . '/../Head',
+            __DIR__ . '/../Horizon',
+            __DIR__ . '/../Integration/Grpc',
+            __DIR__ . '/../Integration/Passport',
+            __DIR__ . '/../Integration/Scout',
             __DIR__ . '/../Integration/Tenancy',
+            __DIR__ . '/../Jwt',
+            __DIR__ . '/../NestedSet',
+            __DIR__ . '/../Oidc',
+            __DIR__ . '/../OpenTelemetry',
+            __DIR__ . '/../Passport',
+            __DIR__ . '/../Pennant',
+            __DIR__ . '/../Permission',
+            __DIR__ . '/../Saloon',
+            __DIR__ . '/../Sanctum',
+            __DIR__ . '/../Scout',
+            __DIR__ . '/../Sentry',
+            __DIR__ . '/../Telescope',
         ] as $directory) {
             $files = new RecursiveIteratorIterator(
                 new RecursiveDirectoryIterator(

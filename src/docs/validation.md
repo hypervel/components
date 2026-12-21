@@ -152,8 +152,8 @@ Fluent rule builders quote parameter values for you. When writing a rule string 
 use Hypervel\Validation\Rule;
 
 $request->validate([
-    'name' => [Rule::in(['Taylor, "Otwell"'])],
-    'alias' => ['in:"Taylor, ""Otwell"""'],
+    'name' => [Rule::in(['John, "Doe"'])],
+    'alias' => ['in:"John, ""Doe"""'],
 ]);
 ```
 
@@ -706,7 +706,7 @@ Likewise, if you need to normalize any request data after validation is complete
  */
 protected function passedValidation(): void
 {
-    $this->replace(['name' => 'Taylor']);
+    $this->replace(['name' => 'John']);
 }
 ```
 
@@ -1222,7 +1222,7 @@ $email = $validated['email'];
 If you would like to add additional fields to the validated data, you may call the `merge` method:
 
 ```php
-$validated = $request->safe()->merge(['name' => 'Taylor Otwell']);
+$validated = $request->safe()->merge(['name' => 'John Doe']);
 ```
 
 If you would like to retrieve the validated data as a [collection](/docs/{{version}}/collections) instance, you may call the `collect` method:
@@ -1737,8 +1737,8 @@ use Hypervel\Support\Facades\Validator;
 
 $input = [
     'user' => [
-        'name' => 'Taylor Otwell',
-        'username' => 'taylorotwell',
+        'name' => 'John Doe',
+        'username' => 'johndoe',
         'admin' => true,
     ],
 ];
@@ -3201,7 +3201,7 @@ $input = [
     'channels' => [
         [
             'type' => 'email',
-            'address' => 'abigail@example.com',
+            'address' => 'jane@example.com',
         ],
         [
             'type' => 'url',
@@ -3231,8 +3231,8 @@ use Hypervel\Support\Facades\Validator;
 
 $input = [
     'user' => [
-        'name' => 'Taylor Otwell',
-        'username' => 'taylorotwell',
+        'name' => 'John Doe',
+        'username' => 'johndoe',
         'admin' => true,
     ],
 ];
@@ -3786,6 +3786,8 @@ public function getMultiCount(PresenceQuery $query, array $values): int;
 The query provides `connection`, `collection`, `column`, `conditions`, `excludeId` and `idColumn`. Read the ordered predicates and callbacks through `$query->conditions->all()`. Apply each predicate's column, operator and value, and invoke callbacks with your query builder. `getMultiCount` counts distinct matching values. Connection selection belongs to this query; there is no `setConnection` method or separate `DatabasePresenceVerifierInterface`, and `Validator::getPresenceVerifier()` takes no connection argument.
 
 If you extend `DatabasePresenceVerifier`, its condition hook is `addWhere(Builder $query, DatabaseCondition $condition): void`; `addConditions` accepts `DatabaseConditions`, and `table` accepts `PresenceQuery`. The base verifier applies all six operators and explicit closures through the query builder.
+
+To add extra conditions to database presence queries during application boot, register a callback with `Validator::resolvePresenceConditionsUsing()`. Each callback receives the resolved `PresenceQuery` and returns a `DatabaseConditions` instance to prepend to the rule's conditions, or `null` to leave the query unchanged. Callbacks run in registration order for `DatabasePresenceVerifier` and its subclasses, while independent `PresenceVerifierInterface` implementations receive only the rule's own conditions.
 
 Override `prepareValue(string $column, mixed $value): mixed` to customize the values being validated. The column comes first so overrides can distinguish JSON selectors from ordinary columns. Condition operands are normalized separately when their `DatabaseCondition` is created.
 

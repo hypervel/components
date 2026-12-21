@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Bus;
 
+use Closure;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
 use Hypervel\Config\Repository as Config;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Attributes\Connection;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
@@ -21,6 +23,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
+use WeakReference;
 
 use function count;
 
@@ -93,7 +96,7 @@ class BusDispatcherTest extends TestCase
     {
         $container = new Container;
         $queueRoutes = Double::for(QueueRoutes::class)->strict();
-        $queueRoutes->expects('getConnection')->returns(null);
+        $queueRoutes->expects('resolveConnection')->returns(null);
         $container->instance('queue.routes', $queueRoutes);
         Container::setInstance($container);
         $dispatcher = new Dispatcher($container, function (): Queue {
@@ -110,7 +113,7 @@ class BusDispatcherTest extends TestCase
     {
         $container = new Container;
         $queueRoutes = Double::for(QueueRoutes::class)->strict();
-        $queueRoutes->expects('getConnection')->returns(null);
+        $queueRoutes->expects('resolveConnection')->returns(null);
         $container->instance('queue.routes', $queueRoutes);
         Container::setInstance($container);
         $dispatcher = new Dispatcher($container, function (): Queue {
@@ -194,6 +197,82 @@ class BusDispatcherTest extends TestCase
         $dispatcher->dispatch(new BusDispatcherBasicCommand);
 
         $queue->assertNothingPushed();
+    }
+
+    public function testDispatcherReleasesCommandsAndReplacedPipes(): void
+    {
+        $dispatcher = new Dispatcher(new Container);
+        $command = new BusDispatcherImmediateCommand;
+        $reference = WeakReference::create($command);
+        $dispatcher->dispatchNow($command);
+        unset($command);
+        $this->assertNull($reference->get());
+
+        $pipe = static fn () => 'stopped';
+        $pipeReference = WeakReference::create($pipe);
+        $dispatcher->pipeThrough([$pipe]);
+        $command = new ShouldNotBeDispatched;
+        $reference = WeakReference::create($command);
+        $this->assertSame('stopped', $dispatcher->dispatchNow($command));
+        unset($command, $pipe);
+        $this->assertNull($reference->get());
+
+        $dispatcher->pipeThrough([]);
+        $this->assertNull($pipeReference->get());
+    }
+
+    public function testThrowingCommandIsReleasedAfterPassingThroughPipes(): void
+    {
+        $dispatcher = new Dispatcher(new Container);
+        $dispatcher->pipeThrough([static fn ($command, $next) => $next($command)]);
+        $command = new ShouldNotBeDispatched;
+        $reference = WeakReference::create($command);
+
+        try {
+            $dispatcher->dispatchNow($command);
+            $this->fail('Expected the command to throw.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('This should not be run', $exception->getMessage());
+        }
+
+        unset($command, $exception);
+        $this->assertNull($reference->get());
+    }
+
+    public function testPreparedPipesResolveLiveBindingsAndHandlers(): void
+    {
+        $dispatcher = new Dispatcher($container = new Container);
+        $container->instance('forward', static fn ($command, $next) => $next($command));
+        $dispatcher->pipeThrough(['forward']);
+        $command = new BusDispatcherImmediateCommand;
+        $dispatcher->dispatchNow($command);
+        $this->assertTrue($command->handled);
+
+        $container->instance('forward', static fn () => 'changed');
+        $this->assertSame('changed', $dispatcher->dispatchNow($command));
+
+        $container->instance('forward', static fn ($command, $next) => $next(new StandAloneCommand));
+        $dispatcher->map([BusDispatcherImmediateCommand::class => StandAloneHandler::class]);
+        $this->assertInstanceOf(StandAloneCommand::class, $dispatcher->dispatchNow($command));
+    }
+
+    public function testDispatcherPreservesCustomPipelineDispatch(): void
+    {
+        $dispatcher = new class(new Container) extends Dispatcher {
+            public Pipeline $pipeline;
+        };
+        $dispatcher->pipeline = new class extends Pipeline {
+            /**
+             * Return the command without invoking its handler.
+             */
+            public function then(Closure $destination): mixed
+            {
+                return $this->passable;
+            }
+        };
+
+        $command = new ShouldNotBeDispatched;
+        $this->assertSame($command, $dispatcher->dispatchNow($command));
     }
 
     public function testDispatcherCanDispatchStandAloneHandler(): void
@@ -312,14 +391,11 @@ class BusInjectionStub
 
 class BusDispatcherBasicCommand
 {
-    public mixed $name;
-
     /**
      * Create a command with the given name.
      */
-    public function __construct(mixed $name = null)
+    public function __construct(public mixed $name = null)
     {
-        $this->name = $name;
     }
 
     /**

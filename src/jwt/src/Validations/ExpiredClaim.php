@@ -21,7 +21,7 @@ class ExpiredClaim extends AbstractValidation implements TemporalValidation
             return;
         }
 
-        if (Date::now() > $this->timestamp($exp)->addSeconds($this->config['leeway'] ?? 0)) {
+        if (Date::now() > $this->timestamp($exp + ($this->config['leeway'] ?? 0))) {
             throw new TokenExpiredException('Token has expired');
         }
     }

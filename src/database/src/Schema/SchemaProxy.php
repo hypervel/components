@@ -58,6 +58,87 @@ class SchemaProxy
     }
 
     /**
+     * Set the default string length for migrations.
+     *
+     * @param non-negative-int $length
+     */
+    #[BootOnly]
+    public function defaultStringLength(int $length): void
+    {
+        Builder::defaultStringLength($length);
+    }
+
+    /**
+     * Set the default time precision for migrations.
+     */
+    #[BootOnly]
+    public function defaultTimePrecision(?int $precision): void
+    {
+        Builder::defaultTimePrecision($precision);
+    }
+
+    /**
+     * Set the default morph key type for migrations.
+     */
+    #[BootOnly]
+    public function defaultMorphKeyType(string $type): void
+    {
+        Builder::defaultMorphKeyType($type);
+    }
+
+    /**
+     * Set the default morph key type for migrations to UUIDs.
+     */
+    #[BootOnly]
+    public function morphUsingUuids(): void
+    {
+        Builder::morphUsingUuids();
+    }
+
+    /**
+     * Set the default morph key type for migrations to ULIDs.
+     */
+    #[BootOnly]
+    public function morphUsingUlids(): void
+    {
+        Builder::morphUsingUlids();
+    }
+
+    /**
+     * Register a custom macro on the schema builder.
+     */
+    #[BootOnly]
+    public function macro(string $name, object|callable $macro): void
+    {
+        Builder::macro($name, $macro);
+    }
+
+    /**
+     * Mix another object into the schema builder.
+     */
+    #[BootOnly]
+    public function mixin(object $mixin, bool $replace = true): void
+    {
+        Builder::mixin($mixin, $replace);
+    }
+
+    /**
+     * Check whether a macro is registered on the schema builder.
+     */
+    public function hasMacro(string $name): bool
+    {
+        return Builder::hasMacro($name);
+    }
+
+    /**
+     * Flush the registered schema builder macros.
+     */
+    public function flushMacros(): void
+    {
+        Builder::flushMacros();
+    }
+
+    /**
      * Set the default Schema Blueprint resolver callback.
      *
      * The callback persists on the shared proxy for the worker lifetime
@@ -69,5 +150,13 @@ class SchemaProxy
     public function blueprintResolver(Closure $resolver): void
     {
         $this->resolver = $resolver;
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public function flushState(): void
+    {
+        Builder::flushState();
     }
 }

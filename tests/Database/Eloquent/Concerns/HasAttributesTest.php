@@ -10,7 +10,11 @@ use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Testbench\TestCase;
+use ReflectionProperty;
+use Stringable;
+use WeakReference;
 
+use function strtolower;
 use function strtoupper;
 
 class HasAttributesTest extends TestCase
@@ -88,9 +92,103 @@ class HasAttributesTest extends TestCase
         $this->assertInstanceOf(ParameterizedCaster::class, $first);
         $this->assertSame($first, $second);
         $this->assertSame(['2'], $first->arguments);
+
+        $this->assertSame($first, (new ClassInvoker(new CasterCacheWithArgumentsModel))->resolveCasterClass('amount'));
+        Model::flushCasterCache();
+
+        $fresh = (new ClassInvoker(new CasterCacheWithArgumentsModel))->resolveCasterClass('amount');
+        $this->assertNotSame($first, $fresh);
+        $this->assertSame($fresh, $invoker->resolveCasterClass('amount'));
     }
 
-    public function testResolveCasterClassCachesDifferentCastTypesSeperately(): void
+    public function testRuntimeCastArgumentsDoNotAccumulateInTheWorker(): void
+    {
+        $types = new ReflectionProperty(Model::class, 'castTypeCache');
+        $before = $types->getValue();
+
+        foreach ([3, 4] as $scale) {
+            $model = (new CasterCacheWithArgumentsModel)->mergeCasts([
+                'amount' => [ParameterizedCaster::class, $scale],
+                'price' => "decimal:{$scale}",
+                'starts_at' => "datetime:Y-m-d H:i:s.{$scale}",
+            ])->setRawAttributes(['amount' => '1.25']);
+
+            $this->assertSame('1.25', $model->amount);
+            $this->assertTrue($model->hasCast('price', 'decimal'));
+            $this->assertTrue($model->hasCast('starts_at', 'custom_datetime'));
+            $caster = WeakReference::create((new ClassInvoker($model))->resolveCasterClass('amount'));
+            unset($model);
+            $this->assertNull($caster->get());
+        }
+
+        $this->assertSame($before, $types->getValue());
+    }
+
+    public function testChangingAReferenceCannotMakeARuntimeCastLookDeclared(): void
+    {
+        $first = new class extends Model {
+            public string $type = 'int';
+
+            /**
+             * Declare the same cast on every new model.
+             */
+            protected function casts(): array
+            {
+                return ['price' => &$this->type];
+            }
+        };
+
+        $first->type = 'decimal:3';
+        $second = (new $first)->mergeCasts(['price' => 'decimal:3']);
+
+        $this->assertTrue($second->hasCast('price', 'decimal'));
+        $this->assertArrayNotHasKey('decimal:3', (new ReflectionProperty(Model::class, 'castTypeCache'))->getValue());
+    }
+
+    public function testOnlyDeclaredCastsAreSharedWhenTheConstructorChangesACast(): void
+    {
+        $cast = new class implements Stringable {
+            public int $calls = 0;
+
+            public function __toString(): string
+            {
+                ++$this->calls;
+
+                return ParameterizedCaster::class . ':5';
+            }
+        };
+        $model = new class($cast) extends CasterCacheWithArgumentsModel {
+            public function __construct(private Stringable $cast)
+            {
+                $this->casts['amount'] = ParameterizedCaster::class . ':3';
+                parent::__construct();
+            }
+
+            protected function casts(): array
+            {
+                return ['price' => $this->cast];
+            }
+        };
+
+        $invoker = new ClassInvoker($model);
+        $this->assertSame(1, $cast->calls);
+        $this->assertSame(['3'], $invoker->resolveCasterClass('amount')->arguments);
+        $this->assertNotSame($invoker->resolveCasterClass('amount'), $invoker->resolveCasterClass('amount'));
+        $this->assertSame($invoker->resolveCasterClass('price'), $invoker->resolveCasterClass('price'));
+    }
+
+    public function testRuntimeClassCastsReuseOnlyCanonicalNames(): void
+    {
+        $model = (new CasterCacheWithArgumentsModel)->mergeCasts(['data' => UppercaseCaster::class]);
+        $invoker = new ClassInvoker($model);
+        $this->assertSame($invoker->resolveCasterClass('data'), $invoker->resolveCasterClass('data'));
+
+        $model->mergeCasts(['data' => strtolower(UppercaseCaster::class)]);
+        $this->assertSame('HELLO', $model->setRawAttributes(['data' => 'hello'])->data);
+        $this->assertNotSame($invoker->resolveCasterClass('data'), $invoker->resolveCasterClass('data'));
+    }
+
+    public function testResolveCasterClassCachesDifferentCastTypesSeparately(): void
     {
         $model = new CasterCacheMultipleCastsModel;
         $invoker = new ClassInvoker($model);

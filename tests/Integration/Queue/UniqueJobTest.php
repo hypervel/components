@@ -42,7 +42,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
 
-use function get_class;
 use function hash;
 use function is_string;
 use function serialize;
@@ -493,7 +492,7 @@ class UniqueJobTest extends QueueTestCase
 
         $size = Queue::size();
         $lock = $this->app->get(Cache::class)->lock(
-            'laravel_unique_job:' . hash('xxh128', UniqueTestAfterCommitListener::class) . ':'
+            'hypervel:queue:unique:' . hash('xxh128', UniqueTestAfterCommitListener::class) . ':'
         );
         $failure = new Exception('Rollback.');
         $caught = null;
@@ -584,7 +583,7 @@ class UniqueJobTest extends QueueTestCase
             $this->assertSame('Queue unavailable.', $exception->getMessage());
         }
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', UniqueTestFailingPushListener::class) . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', UniqueTestFailingPushListener::class) . ':';
 
         $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->get());
     }
@@ -594,14 +593,14 @@ class UniqueJobTest extends QueueTestCase
      */
     protected function getLockKey(object|string $job): string
     {
-        return 'laravel_unique_job:' . (is_string($job) ? $job : get_class($job)) . ':';
+        return 'hypervel:queue:unique:' . (is_string($job) ? $job : $job::class) . ':';
     }
 
     public function testLockUsesDisplayNameWhenAvailable(): void
     {
         Bus::fake();
 
-        $lockKey = 'laravel_unique_job:' . hash('xxh128', 'App\Actions\UniqueTestAction') . ':';
+        $lockKey = 'hypervel:queue:unique:' . hash('xxh128', 'App\Actions\UniqueTestAction') . ':';
 
         dispatch(new UniqueTestJobWithDisplayName);
         $this->runQueueWorkerCommand(['--once' => true]);
@@ -624,7 +623,7 @@ class UniqueJobTest extends QueueTestCase
     public function testUniqueLockCreatesKeyWithClassName(): void
     {
         $this->assertSame(
-            'laravel_unique_job:' . UniqueTestJob::class . ':',
+            'hypervel:queue:unique:' . UniqueTestJob::class . ':',
             UniqueLock::getKey(new UniqueTestJob)
         );
     }
@@ -632,7 +631,7 @@ class UniqueJobTest extends QueueTestCase
     public function testUniqueLockCreatesKeyWithIdAndClassName(): void
     {
         $this->assertSame(
-            'laravel_unique_job:' . UniqueIdTestJob::class . ':unique-id-1',
+            'hypervel:queue:unique:' . UniqueIdTestJob::class . ':unique-id-1',
             UniqueLock::getKey(new UniqueIdTestJob)
         );
     }
@@ -640,7 +639,7 @@ class UniqueJobTest extends QueueTestCase
     public function testUniqueLockCreatesKeyWithDisplayNameWhenAvailable(): void
     {
         $this->assertSame(
-            'laravel_unique_job:' . hash('xxh128', 'App\Actions\UniqueTestAction') . ':',
+            'hypervel:queue:unique:' . hash('xxh128', 'App\Actions\UniqueTestAction') . ':',
             UniqueLock::getKey(new UniqueTestJobWithDisplayName)
         );
     }
@@ -648,7 +647,7 @@ class UniqueJobTest extends QueueTestCase
     public function testUniqueLockCreatesKeyWithIdAndDisplayNameWhenAvailable(): void
     {
         $this->assertSame(
-            'laravel_unique_job:' . hash('xxh128', 'App\Actions\UniqueTestAction') . ':unique-id-2',
+            'hypervel:queue:unique:' . hash('xxh128', 'App\Actions\UniqueTestAction') . ':unique-id-2',
             UniqueLock::getKey(new UniqueIdTestJobWithDisplayName)
         );
     }

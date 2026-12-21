@@ -54,6 +54,6 @@ class ScopeMakeCommand extends GeneratorCommand
      */
     protected function getDefaultNamespace(string $rootNamespace): string
     {
-        return is_dir(app_path('Models')) ? $rootNamespace . '\Models\Scopes' : $rootNamespace . '\Scopes';
+        return is_dir($this->sourcePath('Models')) ? $rootNamespace . '\Models\Scopes' : $rootNamespace . '\Scopes';
     }
 }

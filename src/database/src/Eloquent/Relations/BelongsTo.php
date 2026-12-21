@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations;
 
+use Hypervel\Database\Eloquent\ArrayBatch;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
+use Hypervel\Database\Eloquent\SerializationPlan;
+use UnitEnum;
 
+use function array_key_exists;
 use function array_unique;
 use function array_values;
 use function Hypervel\Support\enum_value;
@@ -110,6 +114,83 @@ class BelongsTo extends Relation
     }
 
     /**
+     * Constrain an eager load from stored rows and keep their keys for matching.
+     *
+     * @internal
+     *
+     * @return null|array<int, null|int|string>
+     */
+    public function constrainArrayBatch(ArrayBatch $batch): ?array
+    {
+        $key = $this->foreignKey;
+        $cast = $batch->plan->scalars[$key] ?? null;
+
+        if ($this->withDefault || $cast === SerializationPlan::BOOLEAN || array_key_exists($key, $batch->plan->dates)
+            || ! $batch->prototype->canReadArrayKey($key)) {
+            return null;
+        }
+
+        $keys = $values = [];
+        $integers = null;
+
+        foreach ($batch->rows as $index => $row) {
+            $value = $row[$key] ?? null;
+
+            if ($value === null) {
+                if (! array_key_exists($key, $row)) {
+                    return null;
+                }
+            } else {
+                if ($cast === SerializationPlan::INTEGER) {
+                    $value = (int) $value;
+                } elseif ($cast === SerializationPlan::STRING) {
+                    $value = (string) $value;
+                }
+
+                // Mixed keys need the full comparison rules in getEagerModelKeys().
+                $integers ??= is_int($value);
+
+                if ($integers ? ! is_int($value) : ! is_string($value)) {
+                    return null;
+                }
+
+                $keys[$value] = $value;
+            }
+
+            $values[$index] = $value;
+        }
+
+        sort($keys);
+        $this->whereInEager($this->whereInMethod($this->related, $this->ownerKey), $this->getQualifiedOwnerKeyName(), $keys);
+
+        return $values;
+    }
+
+    /**
+     * Match owners unless the eager load constraint requested a default model for each parent.
+     *
+     * @internal
+     *
+     * @param array<int, null|int|string> $keys
+     * @return null|array<int, ?TRelatedModel>
+     */
+    public function matchArrayKeys(array $keys): ?array
+    {
+        if ($this->withDefault) {
+            return null;
+        }
+
+        $dictionary = $this->ownerDictionary($this->getEager());
+        $matches = [];
+
+        foreach ($keys as $index => $key) {
+            $matches[$index] = $key === null ? null : ($dictionary[$key] ?? null);
+        }
+
+        return $matches;
+    }
+
+    /**
      * Gather the keys from an array of related models.
      *
      * @param array<int, TDeclaringModel> $models
@@ -117,14 +198,29 @@ class BelongsTo extends Relation
      */
     protected function getEagerModelKeys(array $models): array
     {
-        $keys = [];
+        $keys = $values = [];
         $integers = $strings = true;
+
+        // Inline getForeignKeyFrom() for the base relation, preserving public properties and magic reads.
+        $foreignKey = static::class === self::class ? $this->foreignKey : null;
 
         // First we need to gather all of the keys from the parent models so we know what
         // to query for via the eager loading query. We will add them to an array then
         // execute a "where in" statement to gather up all of those related records.
-        foreach ($models as $model) {
-            if (is_null($value = $this->getForeignKeyFrom($model))) {
+        foreach ($models as $index => $model) {
+            if ($foreignKey === null) {
+                $value = $this->getForeignKeyFrom($model);
+            } else {
+                $value = $model->{$foreignKey};
+
+                if ($value instanceof UnitEnum) {
+                    $value = enum_value($value);
+                }
+            }
+
+            $values[$index] = $value;
+
+            if ($value === null) {
                 continue;
             }
 
@@ -148,6 +244,8 @@ class BelongsTo extends Relation
             }
         }
 
+        $this->rememberEagerKeys($models, $this->foreignKey, $values);
+
         sort($keys);
 
         return $integers || $strings ? $keys : array_values(array_unique($keys));
@@ -155,18 +253,36 @@ class BelongsTo extends Relation
 
     public function initRelation(array $models, string $relation): array
     {
-        foreach ($models as $model) {
-            $model->setRelation($relation, $this->getDefaultFor($model));
+        return $this->initializeDefaultRelation($models, $relation);
+    }
+
+    public function match(array $models, EloquentCollection $results, string $relation): array
+    {
+        $dictionary = $this->ownerDictionary($results);
+        $foreignKeys = $this->takeEagerKeys($models, $this->foreignKey);
+
+        // Once we have the dictionary constructed, we can loop through all the parents
+        // and match back onto their children using these keys of the dictionary and
+        // the primary key of the children to map them onto the correct instances.
+        foreach ($models as $index => $model) {
+            $attribute = $this->getDictionaryKey($foreignKeys !== null ? $foreignKeys[$index] : $this->getForeignKeyFrom($model));
+
+            if ($attribute !== null && isset($dictionary[$attribute])) {
+                $model->setRelation($relation, $dictionary[$attribute]);
+            }
         }
 
         return $models;
     }
 
-    public function match(array $models, EloquentCollection $results, string $relation): array
+    /**
+     * Index related models by their owner keys.
+     *
+     * @param EloquentCollection<int, TRelatedModel> $results
+     * @return array<array-key, TRelatedModel>
+     */
+    private function ownerDictionary(EloquentCollection $results): array
     {
-        // First we will get to build a dictionary of the child models by their primary
-        // key of the relationship, then we can easily match the children back onto
-        // the parents using that dictionary and the primary key of the children.
         $dictionary = [];
 
         foreach ($results as $result) {
@@ -177,18 +293,7 @@ class BelongsTo extends Relation
             }
         }
 
-        // Once we have the dictionary constructed, we can loop through all the parents
-        // and match back onto their children using these keys of the dictionary and
-        // the primary key of the children to map them onto the correct instances.
-        foreach ($models as $model) {
-            $attribute = $this->getDictionaryKey($this->getForeignKeyFrom($model));
-
-            if ($attribute !== null && isset($dictionary[$attribute])) {
-                $model->setRelation($relation, $dictionary[$attribute]);
-            }
-        }
-
-        return $models;
+        return $dictionary;
     }
 
     /**
@@ -359,7 +464,7 @@ class BelongsTo extends Relation
     {
         $foreignKey = $model->{$this->foreignKey};
 
-        return enum_value($foreignKey);
+        return $foreignKey instanceof UnitEnum ? enum_value($foreignKey) : $foreignKey;
     }
 
     /**

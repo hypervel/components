@@ -395,7 +395,7 @@ When using MariaDB or MySQL, you may use the `useIndex`, `forceIndex`, and `igno
 ```php
 $users = DB::table('users')
     ->useIndex('users_email_index')
-    ->where('email', 'taylor@example.com')
+    ->where('email', 'john@example.com')
     ->get();
 ```
 
@@ -404,7 +404,7 @@ When using MariaDB or MySQL, you may specify multiple indexes by separating thei
 ```php
 $users = DB::table('users')
     ->useIndex('users_email_index, users_name_index')
-    ->where('email', 'taylor@example.com')
+    ->where('email', 'john@example.com')
     ->get();
 ```
 
@@ -413,7 +413,7 @@ SQLite supports the `forceIndex` method, which compiles to SQLite's `indexed by`
 ```php
 $users = DB::table('users')
     ->forceIndex('users_email_index')
-    ->where('email', 'taylor@example.com')
+    ->where('email', 'john@example.com')
     ->get();
 ```
 
@@ -787,7 +787,7 @@ use Hypervel\Database\Query\Builder;
 $users = DB::table('users')
     ->where('votes', '>', 100)
     ->orWhere(function (Builder $query) {
-        $query->where('name', 'Abigail')
+        $query->where('name', 'Jane')
             ->where('votes', '>', 50);
     })
     ->get();
@@ -796,7 +796,7 @@ $users = DB::table('users')
 The example above will produce the following SQL:
 
 ```sql
-select * from users where votes > 100 or (name = 'Abigail' and votes > 50)
+select * from users where votes > 100 or (name = 'Jane' and votes > 50)
 ```
 
 > [!WARNING]
@@ -813,6 +813,14 @@ $products = DB::table('products')
         $query->where('clearance', true)
             ->orWhere('price', '<', 10);
     })
+    ->get();
+```
+
+The `whereNot` and `orWhereNot` methods also accept a column, operator, and value:
+
+```php
+$users = DB::table('users')
+    ->whereNot('email', '=', $email)
     ->get();
 ```
 
@@ -852,7 +860,7 @@ $posts = DB::table('posts')
     ->whereAll([
         'title',
         'content',
-    ], 'like', '%Laravel%')
+    ], 'like', '%Hypervel%')
     ->get();
 ```
 
@@ -862,8 +870,8 @@ The query above will result in the following SQL:
 SELECT *
 FROM posts
 WHERE published = true AND (
-    title LIKE '%Laravel%' AND
-    content LIKE '%Laravel%'
+    title LIKE '%Hypervel%' AND
+    content LIKE '%Hypervel%'
 )
 ```
 
@@ -1713,7 +1721,7 @@ DB::table('users')->insertOrIgnore([
 ]);
 ```
 
-When using PostgreSQL or SQLite, the `insertOrIgnoreReturning` method inserts non-conflicting records and returns the inserted rows. You may select the returned columns and specify the column or columns that identify a conflict:
+When using PostgreSQL, SQLite, or MariaDB, the `insertOrIgnoreReturning` method inserts non-conflicting records and returns the inserted rows:
 
 ```php
 $users = DB::table('users')->insertOrIgnoreReturning(
@@ -1722,11 +1730,10 @@ $users = DB::table('users')->insertOrIgnoreReturning(
         ['email' => 'archer@example.com'],
     ],
     ['id', 'email'],
-    'email',
 );
 ```
 
-Unlike `insertOrIgnore`, this method returns a collection containing only the rows that were inserted.
+On PostgreSQL and SQLite, you may also pass a third argument specifying the column or columns that identify a conflict (for example, `uniqueBy: 'email'`). Unlike `insertOrIgnore`, this method returns a collection containing only the rows that were inserted.
 
 The `insertUsing` method will insert new records into the table while using a subquery to determine the data that should be inserted:
 

@@ -10,7 +10,6 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Foundation\Testing\Attributes\WithoutMigrationEvents;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Testing\Fixtures\ConsoleKernelSpy;
@@ -20,7 +19,6 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.connections.testing2', ['driver' => 'sqlite', 'database' => ':memory:'])]
 class LazilyRefreshDatabaseTest extends TestCase
 {
@@ -30,6 +28,9 @@ class LazilyRefreshDatabaseTest extends TestCase
     use VerifiesDoubles;
 
     protected array $connectionsToTransact = ['testing', 'testing2'];
+
+    // Each test observes the first migration through its own kernel spy.
+    protected bool $migrateRefresh = true;
 
     protected int $refreshCount = 0;
 
@@ -112,6 +113,7 @@ class LazilyRefreshDatabaseTest extends TestCase
 
         $this->refreshDatabase();
         $this->app->make('db')->connection('optout')->select('select 1');
+        $this->app->make('db')->connection('testing')->select('select 1');
 
         $this->assertSame([
             ['migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => false]],
@@ -137,6 +139,11 @@ class LazilyRefreshDatabaseTest extends TestCase
             $this->assertSame(0, $this->transactionCount);
             $this->assertSame(0, $this->rollbackCount);
         }
+
+        $this->refreshFailure = null;
+        $this->app->instance(KernelContract::class, new ConsoleKernelSpy);
+        $this->app->make('db')->connection('testing2')->select('select 1');
+        $this->assertSame(1, $this->transactionCount);
     }
 
     public function testLazyTeardownRunsOnlyAfterSuccessfulRefresh(): void

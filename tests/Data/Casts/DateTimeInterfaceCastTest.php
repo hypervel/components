@@ -13,13 +13,11 @@ use DateTimeInterface;
 use DateTimeZone;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\WithCast;
 use Hypervel\Data\Casts\DateTimeInterfaceCast;
 use Hypervel\Data\Casts\Uncastable;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotCastDate;
 use Hypervel\Data\Support\Annotations\DataIterableAnnotationReader;
 use Hypervel\Data\Support\Creation\CreationContext;
@@ -31,20 +29,12 @@ use Hypervel\Data\Support\NameMapperResolver;
 use Hypervel\Data\Support\Types\PhpDocTypeNameResolver;
 use Hypervel\Support\Carbon as HypervelCarbon;
 use Hypervel\Support\CarbonImmutable as HypervelCarbonImmutable;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 
 class DateTimeInterfaceCastTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanCastDateTimes(): void
     {
         [$properties, $context] = $this->operation([DATE_ATOM]);

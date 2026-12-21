@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\RuleInferrers\RequiredRuleInferrerTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\DataCollectionOf;
 use Hypervel\Data\Attributes\Validation\BooleanType;
 use Hypervel\Data\Attributes\Validation\Enum;
@@ -13,11 +12,10 @@ use Hypervel\Data\Attributes\Validation\Required;
 use Hypervel\Data\Attributes\Validation\RequiredIf;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Optional;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\Rules\Enum as BaseEnum;
 
 class RequiredRuleInferrerTest extends TestCase
@@ -25,14 +23,6 @@ class RequiredRuleInferrerTest extends TestCase
     // Spatie's RequiredRuleInferrer class is not included; Hypervel infers presence through its fixed rule
     // compilation, before declared attributes and configured inferrers, so each case declares its rules as
     // attributes and reads the compiled rules, which include the inferred type rule.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     // Upstream's title says "won't add", but the case asserts that the required rule is added.
     public function testWillAddARequiredRuleWhenAPropertyIsNonNullable(): void

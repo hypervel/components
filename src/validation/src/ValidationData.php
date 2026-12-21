@@ -10,16 +10,18 @@ use Hypervel\Support\UndefinedValue;
 
 use function array_key_exists;
 use function array_replace;
-use function array_unique;
 use function count;
 use function explode;
 use function is_array;
+use function is_int;
+use function is_string;
 use function preg_match;
 use function preg_quote;
-use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
+use function strpos;
+use function strrpos;
 use function substr;
 
 class ValidationData
@@ -34,13 +36,11 @@ class ValidationData
      */
     public static function encodeAttribute(string $attribute): string
     {
-        $placeholderHash = static::placeholderHash();
+        if (! str_contains($attribute, '\\')) {
+            return $attribute;
+        }
 
-        return str_replace(
-            ['\.', '\*'],
-            ['__dot__' . $placeholderHash, '__asterisk__' . $placeholderHash],
-            $attribute,
-        );
+        return str_replace(['\.', '\*'], self::placeholders(), $attribute);
     }
 
     /**
@@ -48,13 +48,11 @@ class ValidationData
      */
     public static function decodeAttribute(string $attribute): string
     {
-        $placeholderHash = static::placeholderHash();
+        if (! str_contains($attribute, '__')) {
+            return $attribute;
+        }
 
-        return str_replace(
-            ['__dot__' . $placeholderHash, '__asterisk__' . $placeholderHash],
-            ['\.', '\*'],
-            $attribute,
-        );
+        return str_replace(self::placeholders(), ['\.', '\*'], $attribute);
     }
 
     /**
@@ -62,13 +60,11 @@ class ValidationData
      */
     public static function encodeKey(int|string $key): string
     {
-        $placeholderHash = static::placeholderHash();
+        if (is_int($key) || (! str_contains($key, '.') && ! str_contains($key, '*'))) {
+            return (string) $key;
+        }
 
-        return str_replace(
-            ['.', '*'],
-            ['__dot__' . $placeholderHash, '__asterisk__' . $placeholderHash],
-            (string) $key,
-        );
+        return str_replace(['.', '*'], self::placeholders(), $key);
     }
 
     /**
@@ -80,19 +76,16 @@ class ValidationData
     public static function encodeKeys(array $data): array
     {
         $encodedData = [];
-        $placeholderHash = static::placeholderHash();
 
         foreach ($data as $key => $value) {
             if (is_array($value)) {
                 $value = static::encodeKeys($value);
             }
 
-            // Keep encoding inline to avoid a method and hash lookup for every input key.
-            $key = str_replace(
-                ['.', '*'],
-                ['__dot__' . $placeholderHash, '__asterisk__' . $placeholderHash],
-                (string) $key,
-            );
+            // Keep this inline so ordinary form keys need neither a method call nor a placeholder lookup.
+            if (is_string($key) && (str_contains($key, '.') || str_contains($key, '*'))) {
+                $key = str_replace(['.', '*'], $placeholders ??= self::placeholders(), $key);
+            }
 
             $encodedData[$key] = $value;
         }
@@ -111,7 +104,11 @@ class ValidationData
         $decodedData = [];
 
         foreach ($data as $key => $value) {
-            $decodedData[static::replacePlaceholderInString((string) $key)] = is_array($value)
+            if (static::class !== self::class || (is_string($key) && str_contains($key, '__'))) {
+                $key = static::replacePlaceholderInString((string) $key);
+            }
+
+            $decodedData[$key] = is_array($value)
                 ? static::decodeKeys($value)
                 : $value;
         }
@@ -124,13 +121,11 @@ class ValidationData
      */
     public static function replacePlaceholderInString(string $value): string
     {
-        $placeholderHash = static::placeholderHash();
+        if (! str_contains($value, '__')) {
+            return $value;
+        }
 
-        return str_replace(
-            ['__dot__' . $placeholderHash, '__asterisk__' . $placeholderHash],
-            ['.', '*'],
-            $value,
-        );
+        return str_replace(self::placeholders(), ['.', '*'], $value);
     }
 
     /**
@@ -199,25 +194,20 @@ class ValidationData
      */
     protected static function extractValuesForWildcards(array $masterData, array $data, string $attribute): array
     {
-        $keys = [];
+        if ($data === []) {
+            return [];
+        }
 
-        $pattern = str_replace('\*', '[^\.]*', preg_quote($attribute, '/'));
+        $values = [];
+        $pattern = '/^' . str_replace('\*', '[^\.]*', preg_quote($attribute, '/')) . '/';
 
         foreach ($data as $key => $value) {
-            if ((bool) preg_match('/^' . $pattern . '/', (string) $key, $matches)) {
-                $keys[] = $matches[0];
+            if (preg_match($pattern, (string) $key, $matches) === 1 && ! array_key_exists($matches[0], $values)) {
+                $values[$matches[0]] = Arr::get($masterData, $matches[0]);
             }
         }
 
-        $keys = array_unique($keys);
-
-        $data = [];
-
-        foreach ($keys as $key) {
-            $data[$key] = Arr::get($masterData, $key);
-        }
-
-        return $data;
+        return $values;
     }
 
     /**
@@ -250,7 +240,26 @@ class ValidationData
      */
     public static function getLeadingExplicitAttributePath(string $attribute): ?string
     {
-        return rtrim(explode('*', $attribute)[0], '.') ?: null;
+        $wildcard = strpos($attribute, '*');
+        if ($wildcard === false) {
+            return $attribute;
+        }
+
+        $separator = strrpos(substr($attribute, 0, $wildcard), '.');
+
+        return $separator === false ? null : substr($attribute, 0, $separator);
+    }
+
+    /**
+     * Get the placeholders for literal dots and asterisks.
+     *
+     * @return array{string, string}
+     */
+    private static function placeholders(): array
+    {
+        $hash = static::placeholderHash();
+
+        return ['__dot__' . $hash, '__asterisk__' . $hash];
     }
 
     /**

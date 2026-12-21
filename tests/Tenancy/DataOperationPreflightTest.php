@@ -160,9 +160,41 @@ class DataOperationPreflightTest extends TestCase
     }
 
     /**
-     * Assert live domain rows always name a tenant owner.
+     * Assert preflight reports a missing tenant root table before path-binding or domain checks.
      */
-    public function testRejectsTenantDomainWithoutAnOwner(): void
+    #[TestWith(['validate'])]
+    #[TestWith(['validateSchema'])]
+    #[TestWith(['validateForImport'])]
+    #[TestWith(['validateSchemaAndQueue'])]
+    public function testReportsMissingTenantRootTableBeforePathBindingOrDomainChecks(string $method): void
+    {
+        $defaultConnection = config('database.default');
+        $database = $this->app->make('db');
+        $database->purge('preflight_unmigrated');
+
+        try {
+            config()->set([
+                'database.default' => 'preflight_unmigrated',
+                'database.connections.preflight_unmigrated' => [
+                    'driver' => 'sqlite',
+                    'database' => ':memory:',
+                ],
+            ]);
+
+            $this->expectException(MisconfigurationException::class);
+            $this->expectExceptionMessage('tenant root table [tenants] does not exist.');
+
+            $this->preflight()->{$method}();
+        } finally {
+            config()->set('database.default', $defaultConnection);
+            $database->purge('preflight_unmigrated');
+        }
+    }
+
+    /**
+     * Assert tenant_domains must keep a non-null tenant_id column.
+     */
+    public function testRejectsNullableTenantDomainOwnerColumn(): void
     {
         Schema::drop('tenant_domains');
         Schema::create('tenant_domains', function (Blueprint $table): void {
@@ -174,15 +206,9 @@ class DataOperationPreflightTest extends TestCase
             $table->string('registrable_domain');
             $table->string('type');
         });
-        DB::table('tenant_domains')->insert([
-            'id' => (string) Str::uuid7(),
-            'tenant_id' => null,
-            'registrable_domain' => 'example.com',
-            'type' => 'app',
-        ]);
 
         $this->expectException(MisconfigurationException::class);
-        $this->expectExceptionMessage('has no owner');
+        $this->expectExceptionMessage('tenant ownership column [tenant_domains.tenant_id] must be non-null.');
 
         $this->preflight()->validate();
     }
@@ -322,6 +348,33 @@ class DataOperationPreflightTest extends TestCase
         $this->assertNotEmpty(
             $this->preflight()->validateSchemaAndQueue(),
         );
+    }
+
+    /**
+     * Assert archive preflight enforces portability while ownership preflight accepts incrementing keys.
+     */
+    public function testArchivePreflightEnforcesPortabilitySeparatelyFromOwnershipPreflight(): void
+    {
+        Schema::create('preflight_incrementing_orders', static function (Blueprint $table): void {
+            $table->id();
+            $table->tenantUuid();
+        });
+
+        $this->assertContains('preflight_incrementing_orders', array_column($this->preflight()->validate(), 'table'));
+        $this->assertContains('preflight_incrementing_orders', array_column($this->preflight()->validateSchemaAndQueue(), 'table'));
+        $this->assertContains('preflight_incrementing_orders', array_column($this->preflight()->validateForPurge(), 'table'));
+
+        foreach (['validateForExport', 'validateForImport'] as $method) {
+            try {
+                $this->preflight()->{$method}();
+                $this->fail("Expected DataOperationPreflight::{$method}() to reject the auto-increment column.");
+            } catch (MisconfigurationException $exception) {
+                $this->assertStringContainsString(
+                    'auto-increment column [preflight_incrementing_orders.id]',
+                    $exception->getMessage(),
+                );
+            }
+        }
     }
 
     /**

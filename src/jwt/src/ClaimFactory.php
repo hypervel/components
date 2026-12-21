@@ -9,6 +9,7 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Jwt\Contracts\JwtSubject;
 use Hypervel\Jwt\Exceptions\JwtException;
+use Hypervel\Jwt\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Facades\Date;
 
 use function array_diff_key;
@@ -49,8 +50,10 @@ class ClaimFactory
     /**
      * Create a new claim factory.
      */
-    public function __construct(Repository $config)
-    {
+    public function __construct(
+        Repository $config,
+        protected ?TenancyIntegration $tenancy = null,
+    ) {
         $issuer = $config->nullableString('jwt.issuer');
 
         $this->issuer = ($issuer === null || $issuer === '') ? null : $issuer;
@@ -75,6 +78,14 @@ class ClaimFactory
 
         if ($this->lockSubject && method_exists($provider, 'getModel')) {
             $claims['prv'] = $this->subjectModelHash($provider->getModel());
+        }
+
+        if ($this->tenancy !== null) {
+            $tenantKey = $this->tenancy->claimForUser($user);
+
+            if ($tenantKey !== null) {
+                $claims[TenancyIntegration::TENANT_CLAIM] = $tenantKey;
+            }
         }
 
         if ($user instanceof JwtSubject) {
@@ -122,6 +133,10 @@ class ClaimFactory
             $claims['prv'] = $payload['prv'];
         }
 
+        if ($this->tenancy !== null) {
+            $claims = $this->tenancy->carryTenantClaim($payload, $claims);
+        }
+
         return $this->withDefaults($claims, $ttl);
     }
 
@@ -159,7 +174,11 @@ class ClaimFactory
      */
     protected function rejectReservedCustomClaims(array $claims): void
     {
-        $reserved = array_intersect(array_keys($claims), self::RESERVED_CUSTOM_CLAIMS);
+        $reservedClaims = $this->tenancy !== null
+            ? [...self::RESERVED_CUSTOM_CLAIMS, ...$this->tenancy->reservedClaims()]
+            : self::RESERVED_CUSTOM_CLAIMS;
+
+        $reserved = array_intersect(array_keys($claims), $reservedClaims);
 
         if ($reserved !== []) {
             sort($reserved);

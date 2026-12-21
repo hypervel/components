@@ -22,6 +22,7 @@
     - [Coroutine-Aware Dependencies](#coroutine-aware-dependencies)
 - [Configuration](#configuration)
 - [Other API Differences](#other-api-differences)
+    - [Modules](#modules)
     - [Development Processes](#development-processes)
     - [Doctor](#doctor)
     - [Static Analysis](#static-analysis)
@@ -45,6 +46,7 @@
     - [Scout](#scout)
     - [Sentry](#sentry)
     - [Socialite](#socialite)
+    - [Tenancy](#tenancy)
     - [JSON Schema](#json-schema)
     - [Validation](#validation)
     - [Request and Input Data](#request-and-input-data)
@@ -178,7 +180,7 @@ use Hypervel\Contracts\Support\Arrayable;
 
 Some packages also define package-local contracts, such as `Hypervel\Permission\Contracts\Role` or `Hypervel\Scout\Contracts\SearchableInterface`. When porting a package, prefer the contract namespace used by the Hypervel package you are integrating with.
 
-Hypervel contracts require some methods and parent interfaces that Laravel's contracts omit, so code type-hinted against a contract can use its full public API without casting to concrete classes. Custom implementations must provide them; extending the framework's standard implementation supplies them. See the `Differences From Laravel` section of [hypervel/contracts](https://github.com/hypervel/contracts/blob/{{version}}/README.md#differences-from-laravel) and the owning package's `README.md` for contract-specific additions.
+Hypervel contracts require some methods and parent interfaces that Laravel's contracts omit, so code type-hinted against a contract can use its full public API without casting to concrete classes. Custom implementations must provide them; extending the framework's standard implementation supplies them. See [hypervel/contracts](https://github.com/hypervel/contracts/blob/{{version}}/DIFFERENCES.md) and the owning package's `DIFFERENCES.md` for contract-specific additions.
 
 <a name="missing-equivalents"></a>
 ### Missing Equivalents
@@ -445,7 +447,7 @@ Hypervel treats a contextual attribute's resolved value as authoritative, includ
 
 For inherited methods invoked through `call()`, register contextual bindings against the concrete called class, rather than the parent that declares the method. See [Contextual Binding](/docs/{{version}}/container#contextual-binding).
 
-On PHP 8.5 and later, `#[BindWhen]` conditions must depend only on boot-stable state. A matching condition becomes a normal worker-lifetime binding in Hypervel, while an unmatched condition may be evaluated again on a later resolution. Do not read the current request, user, or tenant from the condition.
+`#[BindWhen]` conditions must depend only on boot-stable state. A matching condition becomes a normal worker-lifetime binding in Hypervel, while an unmatched condition may be evaluated again on a later resolution. Do not read the current request, user, or tenant from the condition.
 
 <a name="coroutine-aware-dependencies"></a>
 ### Coroutine-Aware Dependencies
@@ -514,6 +516,11 @@ Application code should keep request-specific values in the request, session, co
 ## Other API Differences
 
 Many Laravel APIs have direct Hypervel equivalents under the `Hypervel` namespace. The following differences commonly require more than a namespace replacement.
+
+<a name="modules"></a>
+### Modules
+
+Replace `nwidart/laravel-modules` or `internachi/modular` with Hypervel's built-in module support rather than porting those packages. Move local modules into `modules/<name>` with `"type": "hypervel-module"` in each `composer.json` (removing `module.json`, `modules_statuses.json`, `wikimedia/composer-merge-plugin`, and boilerplate route/view/migration wiring), switch disabled modules to `MODULES_DISABLED`, and run `php artisan module:sync`. See [Modules](/docs/{{version}}/modules).
 
 <a name="development-processes"></a>
 ### Development Processes
@@ -628,7 +635,7 @@ Custom OAuth authenticators must implement `getScopes(): ?array`. Overrides of e
 
 For Pusher and Reverb, replace Guzzle's `max_host_connections` and `max_total_connections` client options with bounded coroutine concurrency or rate limiting. The default client rejects these options because their shared transport cannot be driven safely by concurrent coroutines. See [Pusher broadcasting](/docs/{{version}}/broadcasting#pusher-manual-installation).
 
-Mercure applications must configure a standalone HTTP hub. Hypervel runs on Swoole and does not use FrankenPHP's in-process `mercure_publish()` integration. See [Mercure broadcasting](/docs/{{version}}/broadcasting#mercure).
+Mercure applications must configure a standalone HTTP hub. Hypervel runs on Swoole and does not use FrankenPHP's in-process `mercure_publish()` integration. Hypervel's topic prefix defaults to `https://hypervel.alt/echo/`. Set `topic_prefix` explicitly if other publishers or hub permissions depend on a particular prefix. See [Mercure broadcasting](/docs/{{version}}/broadcasting#mercure).
 
 <a name="notifications"></a>
 ### Notifications
@@ -688,12 +695,12 @@ Import Laravel data into Hypervel's schema using its migrations, rather than add
 
 Restart the server and other long-running processes after changing file or environment signing keys. See [signing-key rotation](/docs/{{version}}/passport#rotating-signing-keys).
 
-Custom guards, controllers, middleware and cookie-factory subclasses must match Hypervel's constructor and protected method signatures. In particular, guards read `RequestContext` instead of accepting `setRequest()`, `CreateFreshApiToken` passes its guard explicitly, and server-building methods live on `ServerFactory`. Consult the package's [API differences](https://github.com/hypervel/passport#differences-from-laravel) and [Passport documentation](/docs/{{version}}/passport) when porting extensions.
+Custom guards, controllers, middleware and cookie-factory subclasses must match Hypervel's constructor and protected method signatures. In particular, guards read `RequestContext` instead of accepting `setRequest()`, `CreateFreshApiToken` passes its guard explicitly, and server-building methods live on `ServerFactory`. Consult the package's [API differences](https://github.com/hypervel/passport/blob/{{version}}/DIFFERENCES.md) and [Passport documentation](/docs/{{version}}/passport) when porting extensions.
 
 <a name="pennant"></a>
 ### Pennant
 
-Replace `laravel/pennant` with `hypervel/pennant` and the `Laravel\Pennant` namespace with `Hypervel\Pennant`. Use Hypervel's Pennant migration, or convert an existing table's `name` and `scope` columns to match it: on MySQL and MariaDB, it uses binary columns so names and scopes that differ only by case, accents, or trailing spaces are stored separately. Checking a feature for an Eloquent model without a key throws an exception, so pass a saved model or an explicit scope. Changing `pennant.stores` configuration at runtime has no effect on stores that have already been resolved; see [configuration](/docs/{{version}}/pennant#configuration). Subclasses of Pennant's drivers, decorator, or manager must match Hypervel's constructors and protected methods; see the package's [API differences](https://github.com/hypervel/pennant#differences-from-laravel).
+Replace `laravel/pennant` with `hypervel/pennant` and the `Laravel\Pennant` namespace with `Hypervel\Pennant`. Use Hypervel's Pennant migration, or convert an existing table's `name` and `scope` columns to match it: on MySQL and MariaDB, it uses binary columns so names and scopes that differ only by case, accents, or trailing spaces are stored separately. Checking a feature for an Eloquent model without a key throws an exception, so pass a saved model or an explicit scope. Changing `pennant.stores` configuration at runtime has no effect on stores that have already been resolved; see [configuration](/docs/{{version}}/pennant#configuration). Subclasses of Pennant's drivers, decorator, or manager must match Hypervel's constructors and protected methods; see the package's [API differences](https://github.com/hypervel/pennant/blob/{{version}}/DIFFERENCES.md).
 
 <a name="permission"></a>
 ### Permission
@@ -725,6 +732,13 @@ Applications using `sentry/sentry-laravel` can switch to `hypervel/sentry` and r
 Custom Socialite providers should read request-specific state through getters such as `getRequest()`, `getParameters()`, `getScopes()`, and `getClientId()`. Properties such as `$parameters`, `$scopes`, and `$clientId` only hold the defaults shared by every request, so reading them directly ignores `with()`, `scopes()`, and `setConfig()` calls. Build custom OAuth 2.0 drivers with `buildOAuth2Provider()` instead of `buildProvider()`. See [custom providers](/docs/{{version}}/socialite#custom-providers).
 
 Google users' raw data does not include Laravel's deprecated `id`, `verified_email`, and `link` keys. Read `sub`, `email_verified`, and `profile` instead.
+
+<a name="tenancy"></a>
+### Tenancy
+
+When adopting `hypervel/tenancy` in a ported Laravel application, map your existing tenant identifier to a UUID because `tenants.id` and `tenant_id` foreign keys always use UUIDs. Keep your existing user and application record primary keys as they are: stock integer keys need no ID setup, and UUID or ULID layouts use `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` before migrating. Auto-incrementing keys work for ordinary queries, purges, and PostgreSQL RLS, while tenant export and import require non-incrementing portable row identities on exported tables. See the [Tenancy documentation](/docs/{{version}}/tenancy#installation).
+
+With `hypervel/tenancy` enabled, standard database `unique` and `exists` validation rules scope automatically to the current tenant on tables with a `tenant_id` column on the tenant database connection and throw `TenantContextMissingException` when no tenant context is active. Manual `where('tenant_id', ...)` constraints on those rules are no longer needed, and deliberate cross-tenant checks must run inside `Tenancy::withoutTenantScope()`. See [Tenancy validation](/docs/{{version}}/tenancy#validation).
 
 <a name="json-schema"></a>
 ### JSON Schema
@@ -766,9 +780,10 @@ Review these behavior differences in ported code:
 
 - `Resource` authorizes and validates request input, like `Data` and `Dto`.
 - In rule arrays, write `['required', 'string']` for two rules. The validator reads `['required|string']` as one rule named `required|string`. Wrap a bare regex containing `|` in an array. See [validation attributes](/docs/{{version}}/data-objects#validation-attributes).
+- Omitted properties with default values still apply declared presence rules, including active `#[RulesWhenScenario]` presence rules, whereas Spatie skips omitted defaulted properties. See [validation scenarios](/docs/{{version}}/data-objects#validation-scenarios).
 - A named factory that receives a request and returns the finished object must validate the request itself.
 - When `from()` receives several payloads, the combined input is validated once, and a later explicit `null` replaces an earlier value.
-- Responses use the `200` status code for `POST` requests. Set `201` in `withResponse()` instead of overriding `calculateResponseStatus()`.
+- Responses use the `200` status code for `POST` requests. Set `201` with `withResponseStatus()` or in `withResponse()` instead of overriding `calculateResponseStatus()`.
 - Data classes whose properties share an input path or output key are rejected when first used.
 - Custom `pipeline()` overrides and `DataPipe` classes are not supported. Rebuild them with named factories, `prepareForPipeline()`, or factory hooks.
 - A value that a union property already accepts is kept, such as a string for `string|SongData` or an array for `array|Collection`, and validation applies the rules of the declared type that holds it. Declare `Collection` alone when the property should always hold a collection. See [type conversion](/docs/{{version}}/data-objects#type-conversion).
@@ -869,6 +884,8 @@ SQLite JSON-path updates replace assigned objects and retain JSON null. Review a
 
 PostgreSQL multi-column full text indexes and `whereFullText` queries coalesce each column, so a null column no longer hides a row. Indexes created by Laravel's grammar no longer match these queries; recreate existing multi-column full text indexes so searches can use them. See [full text where clauses](/docs/{{version}}/queries#full-text-where-clauses).
 
+MariaDB `virtualAsJson` and `storedAsJson` columns compile to `coalesce(json_value(...), json_query(...))` to match query-builder JSON selectors. Recreate existing MariaDB `json_value(...)` generated columns if you rely on MariaDB 11.8+ index matching, and use explicit `json_value(...)` with `virtualAs` or `storedAs` where strict-mode numeric columns relied on objects or arrays becoming `NULL`. See [column modifiers](/docs/{{version}}/migrations#column-modifiers).
+
 Review pagination on update and delete queries. SQLite and PostgreSQL honor offsets, including without a limit. MySQL and MariaDB reject write offsets and limits on joined updates, and PostgreSQL rejects limits or offsets on `updateFrom`, instead of silently ignoring them. For these unsupported forms, select the intended primary keys first and write those rows explicitly.
 
 For cursor or ID-based pagination across unions, select plain columns in corresponding positions, or use `fromSub` to paginate the combined output. Hypervel rejects projections whose correspondence cannot be established, including computed paging columns. For query-builder `chunk`, `lazy`, and `cursorPaginate` calls, add `orderBy` after the union; an order on the first query alone throws. Union members use positional mapping instead of the protected `getOriginalColumnNameForCursorPagination` override; root queries retain that override. See [paginating unions](/docs/{{version}}/queries#paginating-unions).
@@ -931,7 +948,7 @@ Hypervel provides Redis, database, file, filesystem storage, Swoole table, sessi
 
 For local in-memory caching, use the [Swoole table cache](/docs/{{version}}/cache#swoole-table-cache). A Swoole table is shared by the workers on one application node. For applications running across several nodes, the [stack cache](/docs/{{version}}/cache#building-cache-stacks) may combine a short-lived Swoole L1 cache with a shared Redis L2 cache. `Cache::memo()` may also wrap a store with per-coroutine memoization at runtime.
 
-If your application uses Redis cache tags, review [Redis Tag Modes](/docs/{{version}}/cache#redis-tag-modes) before porting. Hypervel's tagged-cache storage is not interchangeable with Laravel's.
+If your application uses Redis cache tags, review [Redis Tag Modes](/docs/{{version}}/cache#redis-tag-modes) before porting. Hypervel's tagged-cache storage is not interchangeable with Laravel's. When sharing non-tagged Redis cache keys with Laravel, configure `Redis::SERIALIZER_NONE` if either application caches `false` values; see the [cache introduction](/docs/{{version}}/cache#introduction).
 
 Hypervel's named Redis connections share `REDIS_DB` by default, and its Redis cache store uses the `cache` connection for locks. Before using Redis `Cache::flushLocks()` or `cache:clear --locks`, configure a lock connection to a database used only for locks. See [Flushing Locks](/docs/{{version}}/cache#flushing-locks).
 
@@ -957,7 +974,11 @@ Remove assignments to `Worker::$flushStickyConnections`: daemon jobs already hav
 
 Hypervel stores job batches in a relational database. Laravel's DynamoDB batch repository and DynamoDB failed-job provider are not available. Supported failed-job drivers are `database`, `database-uuids`, `file`, and `null`. See the [queue documentation](/docs/{{version}}/queues) for connection and worker configuration.
 
-Use Hypervel's batching migrations and copy the shipped `queue.batching` settings into custom queue configurations. Compatible jobs can share a queue backend, restart signals and lock keys with Laravel, but one framework must maintain a batch's SQL records. Code that reads the `failed_job_ids` column directly must use `$batch->failedJobIds` instead. Adapt custom repositories to the [Bus contract differences](https://github.com/hypervel/bus#differences-from-laravel).
+To process compatible jobs dispatched by Laravel, enable the [Laravel bridge](/docs/{{version}}/laravel-bridge). Keep each batch and its jobs in one framework.
+
+Use Hypervel's batching migrations and copy the shipped `queue.batching` settings into custom queue configurations. Laravel's `job_batches` table lacks the driver and accounting columns Hypervel needs. Code that reads the `failed_job_ids` column directly must use `$batch->failedJobIds` instead. Adapt custom repositories to the [Bus contract differences](https://github.com/hypervel/bus/blob/{{version}}/DIFFERENCES.md).
+
+Hypervel's queue migration generators look for a separate `create_{table}_table` migration for each configured table. If you port a bundled Laravel jobs migration, check which tables it creates before generating additional migrations.
 
 When dispatching batched jobs to a queue such as Redis or SQS inside a transaction on the batch's database connection, omit `beforeCommit()`. Delivery waits for that transaction to commit, and the commit itself can report a delivery error. See [dispatching batches and database transactions](/docs/{{version}}/queues#dispatching-batches-and-database-transactions).
 
@@ -980,6 +1001,8 @@ Laravel tests often rely on loose PHPDoc types or mocks that return values too b
 
 Unlike Laravel, `Sleep::fake()` evaluates `while()` predicates; ensure they can terminate, using `syncWithCarbon: true` when they depend on Carbon time.
 
+During teardown, Laravel's `DatabaseMigrations` trait runs `migrate:rollback`. Hypervel's [`DatabaseMigrations` trait](/docs/{{version}}/database-testing) drops all tables on each database it refreshed. If your tests rely on a migration's `down` method to clean up resources outside the database, move that cleanup into the test.
+
 <a name="application-tests"></a>
 ### Application Tests
 
@@ -993,6 +1016,8 @@ For more information, see the [testing documentation](/docs/{{version}}/testing#
 ### Package Tests
 
 Package unit tests that do not boot an application should use `Hypervel\Testing\UnitTestCase`. Package feature tests should use `Hypervel\Testbench\TestCase`. Testbench boots a disposable Hypervel application around your package, registers your service providers, and provides an isolated runtime skeleton for tests that publish files, cache routes, run migrations, or generate application files.
+
+When you use `RefreshDatabase`, `LazilyRefreshDatabase`, or `DatabaseTruncation`, Testbench [reuses migrated schemas within a class](/docs/{{version}}/testbench#loading-migrations), even with SQLite in memory. Move fixture table creation from `setUp` to `defineDatabaseMigrationsAfterDatabaseRefreshed`. If data sets require different schemas, use separate test classes or force a fresh migration for each test.
 
 ```php
 <?php

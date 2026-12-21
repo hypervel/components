@@ -19,9 +19,9 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Tests\Scout\Fixtures\Models\PrefixSearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\UuidSearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
-class DatabaseEngineTest extends ScoutTestCase
+class DatabaseEngineTest extends TestCase
 {
     protected function defineEnvironment(ApplicationContract $app): void
     {

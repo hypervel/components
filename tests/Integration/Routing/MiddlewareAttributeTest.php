@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Routing\MiddlewareAttributeTest;
 
+use Hypervel\Foundation\Http\Middleware\HandlePrecognitiveRequests;
+use Hypervel\Http\Request;
 use Hypervel\Routing\Attributes\Controllers\Middleware;
+use Hypervel\Routing\Attributes\Controllers\WithoutMiddleware;
+use Hypervel\Routing\Controller;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
+use RuntimeException;
 
-class MiddlewareAttributeTest extends RoutingTestCase
+class MiddlewareAttributeTest extends TestCase
 {
     public function testAttributeMiddlewareIsRespected(): void
     {
@@ -26,6 +31,36 @@ class MiddlewareAttributeTest extends RoutingTestCase
         ], $route->controllerMiddleware());
     }
 
+    public function testMagicActionsKeepClassMiddlewareAndIgnoreHiddenHelpers(): void
+    {
+        $missing = Route::get('missing/{id}', [MagicController::class, 'missing']);
+        $hidden = Route::get('hidden/{id}', [MagicController::class, 'hidden']);
+        Route::warmUp();
+
+        foreach ([$missing, $hidden] as $route) {
+            $this->assertSame([HandlePrecognitiveRequests::class], $route->gatherMiddleware());
+            $this->assertSame([], $route->excludedMiddleware());
+            $this->assertSame([], $route->signatureParameters());
+        }
+
+        $this->get('hidden/42')->assertExactJson(['42']);
+
+        $this->withoutExceptionHandling();
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('::hidden()');
+        $this->get('hidden/42', ['Precognition' => 'true']);
+    }
+
+    public function testActionsVisibleToCallActionKeepTheirMiddlewareAndDependencies(): void
+    {
+        foreach ([ProtectedActionController::class, PrivateActionController::class] as $index => $class) {
+            $route = Route::get("actions/{$index}", [$class, 'show']);
+
+            $this->assertSame([HandlePrecognitiveRequests::class], $route->controllerMiddleware());
+            $this->get("actions/{$index}")->assertContent("actions/{$index}");
+        }
+    }
+
     public function testAttributeSupportsNamedMiddlewareArgument(): void
     {
         $route = Route::get('/', [NamedMiddlewareAttributeController::class, 'index']);
@@ -40,6 +75,58 @@ class MiddlewareAttributeTest extends RoutingTestCase
         $route = Route::get('/', [FalsyMiddlewareAttributeController::class, 'index']);
 
         $this->assertSame(['0', ''], $route->controllerMiddleware());
+    }
+}
+
+#[Middleware(HandlePrecognitiveRequests::class)]
+class MagicController extends Controller
+{
+    /**
+     * Shadow a magic action with a private helper.
+     */
+    #[WithoutMiddleware(HandlePrecognitiveRequests::class)]
+    private function hidden(Request $request): void
+    {
+    }
+
+    /**
+     * Return the arguments received by the action.
+     */
+    public function __call(string $method, array $parameters): array
+    {
+        return $parameters;
+    }
+}
+
+class ProtectedActionController extends Controller
+{
+    /**
+     * Return the path from the injected request.
+     */
+    #[Middleware(HandlePrecognitiveRequests::class)]
+    protected function show(Request $request): string
+    {
+        return $request->path();
+    }
+}
+
+class PrivateActionController
+{
+    /**
+     * Dispatch from the scope that owns the private action.
+     */
+    public function callAction(string $method, array $parameters): mixed
+    {
+        return $this->{$method}(...$parameters);
+    }
+
+    /**
+     * Return the path from the injected request.
+     */
+    #[Middleware(HandlePrecognitiveRequests::class)]
+    private function show(Request $request): string
+    {
+        return $request->path();
     }
 }
 

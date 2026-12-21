@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Saloon;
 
 use __PHP_Incomplete_Class;
 use GuzzleHttp\TransportSharing;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\OAuthAccount;
@@ -14,17 +13,11 @@ use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Saloon\SaloonManager;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Testbench\TestCase;
 
 use function dirname;
 
 class SaloonServiceProviderTest extends TestCase
 {
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testProviderRegistersTheManagerAndFacadeAlias(): void
     {
         $manager = $this->app->make('saloon');

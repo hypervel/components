@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Mcp\Feature\Console;
 
+use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -13,6 +14,8 @@ use function str_repeat;
 
 class MakeSkillCommandTest extends TestCase
 {
+    use CreatesTemporaryModules;
+
     #[TestWith(['ReleaseChecklist', 'Mcp/Skills/ReleaseChecklist.php', 'skills/release-checklist'])]
     #[TestWith(['Billing/Refunds', 'Mcp/Skills/Billing/Refunds.php', 'skills/refunds'])]
     #[TestWith(['Release_Checklist', 'Mcp/Skills/Release_Checklist.php', 'skills/release-checklist'])]
@@ -76,5 +79,25 @@ class MakeSkillCommandTest extends TestCase
 
         $this->assertFileDoesNotExist(app_path('Mcp/Skills/___.php'));
         $this->assertFileDoesNotExist(resource_path('skills/SKILL.md'));
+    }
+
+    public function testCreatesASkillClassAndSkillMdFileForAModule(): void
+    {
+        $module = $this->createTemporaryModule();
+
+        $this->artisan('make:mcp-skill', [
+            'name' => 'OrderFulfillment',
+            '--module' => $module->name,
+        ])->assertExitCode(0)->run();
+
+        $classPath = $module->sourcePath('Mcp/Skills/OrderFulfillment.php');
+        $this->assertFileExists($classPath);
+        $contents = (string) file_get_contents($classPath);
+        $this->assertStringContainsString('namespace Modules\Shop\Mcp\Skills;', $contents);
+        $this->assertStringContainsString("return 'skills/order-fulfillment';", $contents);
+
+        $skillPath = $module->path('resources/skills/order-fulfillment/SKILL.md');
+        $this->assertFileExists($skillPath);
+        $this->assertStringStartsWith("---\nname: order-fulfillment\n", (string) file_get_contents($skillPath));
     }
 }

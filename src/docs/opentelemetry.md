@@ -240,7 +240,9 @@ A traced request sends its trace context to the server it calls. To keep the cli
 Http::withoutTracePropagation()->post($webhookUrl, $payload);
 ```
 
-These controls affect tracing and propagation only. An enabled duration metric still observes each outgoing request. They are ordinary HTTP client methods, so they are safe to call when tracing is disabled or OpenTelemetry is not installed.
+If the request already has a `baggage` header, OpenTelemetry replaces entries with matching keys and keeps the others, including entries added by Sentry.
+
+The `withTrace` and `withoutTrace` methods control only OpenTelemetry tracing. The `withoutTracePropagation` method also prevents [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers. An enabled duration metric still observes each outgoing request. You may call these methods even when OpenTelemetry is disabled or not installed.
 
 Outgoing HTTP clients do not know an application's route template. You may provide one during application boot:
 
@@ -372,6 +374,8 @@ View spans include only the view name. View data, rendered output, and filesyste
 When `hypervel/grpc` is installed, one span covers a complete logical RPC across retries, backoff, and streaming. Message bodies and metadata values are excluded. Every non-OK client status is classified as an error. Server spans follow the narrower RPC server convention, so application-result statuses such as `INVALID_ARGUMENT` do not become errors merely because they are non-OK. Exception records reported within an RPC retain the bounded `rpc` origin. Explicit `Call::cancel()` completes a client span as `CANCELLED`. When coroutine cancellation stops an RPC, its span ends without an RPC status. A client call released before it finishes ends with the final status it already received, if any. Client endpoint attributes use the known configured address and port. Server metric address attributes remain off unless `server_metric_address` is enabled.
 
 WebSocket instrumentation covers each application message and active connection counts without creating connection-lifetime spans. It also covers Reverb's WebSocket handler through the shared Hypervel message boundary.
+
+When `hypervel/tenancy` is enabled, recorded single-tenant HTTP, gRPC, queue, and console spans receive the `hypervel.tenant.id` attribute without emitting tenant resource attributes or per-tenant metrics; see [Tenancy OpenTelemetry](/docs/{{version}}/tenancy#opentelemetry).
 
 <a name="runtime-pool-metrics"></a>
 ### Runtime and Pool Metrics

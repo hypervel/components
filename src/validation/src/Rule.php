@@ -839,7 +839,7 @@ class Rule
             $rules = [$attribute => $rules];
         }
 
-        return $parser->explode(ValidationRuleParser::filterConditionalRules($rules, $data));
+        return $parser->explode(ValidationRuleParser::filterConditionalRules($rules, $wrappedData));
     }
 
     /**

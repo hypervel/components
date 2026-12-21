@@ -59,22 +59,25 @@ class AuthenticateSessionTest extends TestCase
         $config->set('auth.guards.sanctum', [
             'driver' => 'sanctum',
             'provider' => 'users',
-            'session_guards' => ['web'],
+            'session_guards' => ['primary' => 'web'],
             'passwords' => null,
             'password_timeout' => null,
         ]);
         $config->set('auth.guards.admin-api', [
             'driver' => 'sanctum',
             'provider' => 'users',
-            'session_guards' => ['admin'],
+            'session_guards' => ['primary' => 'admin'],
             'passwords' => null,
             'password_timeout' => null,
         ]);
 
-        $this->app->make('auth')->forgetGuards();
-        $this->app->make('auth')->guard('admin')->setUser($this->user('new-password'));
+        $auth = $this->app->make('auth');
+        $auth->forgetGuards();
+        $auth->guard('web')->setUser($this->user('new-password'));
+        $auth->guard('admin')->setUser($this->user('new-password'));
 
         $request = $this->requestWithSession();
+        $request->session()->put('password_hash_web', $this->passwordHash('web', 'old-password'));
         $request->session()->put('password_hash_admin', $this->passwordHash('admin', 'old-password'));
 
         try {
@@ -82,8 +85,33 @@ class AuthenticateSessionTest extends TestCase
             $this->fail('Expected authentication exception was not thrown.');
         } catch (AuthenticationException $exception) {
             $this->assertSame('Unauthenticated.', $exception->getMessage());
-            $this->assertSame(['admin', 'sanctum'], $exception->guards());
+            $this->assertSame(['web', 'admin', 'sanctum'], $exception->guards());
+            $this->assertFalse($request->session()->has('password_hash_web'));
             $this->assertFalse($request->session()->has('password_hash_admin'));
+        }
+    }
+
+    public function testNumericGuardNameIsPreservedWhenStoringAndCheckingTheHash(): void
+    {
+        $config = $this->app->make('config');
+        $config->set('auth.guards.0', $config->array('auth.guards.web'));
+        $config->set('auth.guards.sanctum.session_guards', ['0']);
+
+        $guard = $this->app->make('auth')->guard('0');
+        $guard->setUser($this->user('original'));
+        $request = $this->requestWithSession();
+        $next = fn () => new Response('next');
+
+        $this->middleware()->handle($request, $next);
+        $this->assertSame($this->passwordHash('0', 'original'), $request->session()->get('password_hash_0'));
+
+        $guard->setUser($this->user('changed'));
+
+        try {
+            $this->middleware()->handle($request, $next);
+            $this->fail('Expected authentication exception was not thrown.');
+        } catch (AuthenticationException $exception) {
+            $this->assertSame(['0', 'sanctum'], $exception->guards());
         }
     }
 

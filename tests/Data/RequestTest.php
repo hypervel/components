@@ -4,28 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\RequestTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
+use Hypervel\Data\DataCollection;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithExplicitValidationRuleAttributeData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 
 class RequestTest extends TestCase
 {
-    /**
-     * Get package providers for the request test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Register the route shared by the request tests.
      */
@@ -57,7 +48,7 @@ class RequestTest extends TestCase
             return new SimpleData(request()->input('string'));
         });
 
-        // Responses use 200 for every method; Spatie returns 201 for every POST (README).
+        // Responses use 200 for every method; Spatie returns 201 for every POST (DIFFERENCES.md).
         $this->postJson('/example-route', [
             'string' => 'Hello',
         ])
@@ -68,7 +59,7 @@ class RequestTest extends TestCase
     public function testIsPossibleToOverwriteTheStatusResponseCode(): void
     {
         Route::post('/example-route', function (): SimpleData {
-            // withResponse() replaces Spatie's calculateResponseStatus() override (README).
+            // withResponse() replaces Spatie's calculateResponseStatus() override (DIFFERENCES.md).
             return new class(request()->input('string')) extends SimpleData {
                 /**
                  * Customize the outgoing response status.
@@ -85,6 +76,31 @@ class RequestTest extends TestCase
         ])
             ->assertStatus(301)
             ->assertJson(['string' => 'Hello']);
+    }
+
+    public function testCanSetTheResponseStatusCode(): void
+    {
+        Route::post('/example-route', function (): SimpleData {
+            return SimpleData::from('Hello')->withResponseStatus(202);
+        });
+
+        $this->postJson('/example-route')
+            ->assertStatus(202)
+            ->assertJson(['string' => 'Hello']);
+    }
+
+    public function testCanSetTheResponseStatusCodeOfADataCollection(): void
+    {
+        Route::post('/example-route', function (): DataCollection {
+            return SimpleData::collect(['Hello', 'World'], DataCollection::class)->withResponseStatus(202);
+        });
+
+        $this->postJson('/example-route')
+            ->assertStatus(202)
+            ->assertJson([
+                ['string' => 'Hello'],
+                ['string' => 'World'],
+            ]);
     }
 
     public function testCanFailValidation(): void

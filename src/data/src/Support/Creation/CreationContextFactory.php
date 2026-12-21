@@ -27,6 +27,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Traversable;
+use UnitEnum;
 
 use function array_push;
 use function array_replace;
@@ -37,6 +38,8 @@ use function array_replace;
 class CreationContextFactory
 {
     protected ValidationStrategy $validationStrategy;
+
+    protected string|UnitEnum|null $scenario = null;
 
     protected bool $mapPropertyNames = true;
 
@@ -99,6 +102,19 @@ class CreationContextFactory
     public function validationStrategy(ValidationStrategy $validationStrategy): static
     {
         $this->validationStrategy = $validationStrategy;
+        $this->invalidateCreateContext();
+
+        return $this;
+    }
+
+    /**
+     * Set the validation scenario.
+     *
+     * @return $this
+     */
+    public function withScenario(string|UnitEnum|null $scenario): static
+    {
+        $this->scenario = $scenario;
         $this->invalidateCreateContext();
 
         return $this;
@@ -372,6 +388,7 @@ class CreationContextFactory
             afterCreationHooks: $this->afterCreationHooks,
             dateFormats: $this->config->dateFormats,
             dateTimezone: $this->config->dateTimezone,
+            scenario: $this->scenario,
         );
 
         return $mode === CreationMode::Create

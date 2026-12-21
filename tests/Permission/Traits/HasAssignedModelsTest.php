@@ -9,7 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Tests\Permission\Fixtures\Models\SoftDeletingUser;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
@@ -318,7 +318,7 @@ class HasAssignedModelsTest extends TestCase
             ->count());
     }
 
-    #[DefineEnvironment('usesTeams')]
+    #[DefineDatabase('usesTeams', defer: false)]
     public function testItAppliesTheCurrentTeamIdWhenAssigningModelsWithTeamsEnabled(): void
     {
         $this->setUpTeams();
@@ -354,6 +354,25 @@ class HasAssignedModelsTest extends TestCase
         $this->testUserRole->syncModels([$user->getKey()]);
 
         $this->assertTrue($user->fresh()->hasRole($this->testUserRole));
+    }
+
+    public function testOnlyUntypedIdsRequireTheRoleGuard(): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        $role = $this->testAdminRole->newQuery()->select('id', 'name')->findOrFail($this->testAdminRole->getKey());
+
+        $role->assignToModels($this->testAdmin);
+        $this->assertTrue($this->testAdmin->fresh()->hasRole($this->testAdminRole));
+
+        try {
+            $role->syncModels([$this->testAdmin->getKey()]);
+            $this->fail('Expected a missing guard exception.');
+        } catch (MissingAttributeException $exception) {
+            $this->assertStringContainsString('guard_name', $exception->getMessage());
+        }
+
+        $this->assertTrue($this->testAdmin->fresh()->hasRole($this->testAdminRole));
+        $this->assertFalse($this->testUser->fresh()->hasRole($this->testAdminRole));
     }
 
     #[DataProvider('reverseAssignmentOwnerProvider')]

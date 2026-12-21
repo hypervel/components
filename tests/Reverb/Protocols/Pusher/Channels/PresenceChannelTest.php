@@ -13,14 +13,14 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
 use function array_replace;
 use function json_encode;
 
-class PresenceChannelTest extends ReverbTestCase
+class PresenceChannelTest extends TestCase
 {
     protected FakeConnection $connection;
 

@@ -7,10 +7,14 @@ namespace Hypervel\Tests\Reverb\Protocols\Pusher\Managers;
 use Hypervel\Reverb\Events\ChannelRemoved;
 use Hypervel\Reverb\Protocols\Pusher\Channels\Channel;
 use Hypervel\Reverb\Protocols\Pusher\Channels\ChannelConnection;
+use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ScopedChannelManager;
+use Hypervel\Reverb\Protocols\Pusher\Managers\ArrayChannelConnectionManager;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -19,7 +23,7 @@ use Throwable;
 use function array_keys;
 use function json_encode;
 
-class ChannelManagerTest extends ReverbTestCase
+class ChannelManagerTest extends TestCase
 {
     protected FakeConnection $connection;
 
@@ -97,6 +101,34 @@ class ChannelManagerTest extends ReverbTestCase
         $this->channelManager->unsubscribeFromAll($this->connection);
 
         collect($this->channelManager->all())->each(fn ($channel) => $this->assertCount(0, $channel->connections()));
+    }
+
+    public function testOnlyUnsubscribesAConnectionFromTheChannelsItIsSubscribedTo(): void
+    {
+        $subscribed = Double::for(new ArrayChannelConnectionManager)->passthru();
+        $unrelated = Double::for(new ArrayChannelConnectionManager)->passthru();
+
+        $channelConnectionManager = Double::for(ChannelConnectionManager::class)->strict();
+        $channelConnectionManager->allows('for')->with('test-channel-1')->returns($subscribed);
+        $channelConnectionManager->allows('for')->with('test-channel-2')->returns($unrelated);
+        $this->app->instance(ChannelConnectionManager::class, $channelConnectionManager);
+
+        $this->channelManager->findOrCreate('test-channel-1')->subscribe($this->connection);
+        $this->channelManager->findOrCreate('test-channel-2')->subscribe(new FakeConnection);
+
+        $subscribed->expects('remove')->with(Argument::same($this->connection));
+        $unrelated->expects('find')->never();
+        $unrelated->expects('remove')->never();
+
+        $this->channelManager->unsubscribeFromAll($this->connection);
+    }
+
+    public function testListsTheNamesOfTheChannelsAConnectionIsSubscribedTo(): void
+    {
+        $this->channelManager->findOrCreate('5')->subscribe($this->connection);
+        $this->channelManager->findOrCreate('test-channel-1')->subscribe($this->connection);
+
+        $this->assertSame(['5', 'test-channel-1'], $this->connection->channels());
     }
 
     #[DataProvider('unsubscribeFailures')]

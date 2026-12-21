@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Broadcasting;
 
 use ArrayObject;
+use Hypervel\Broadcasting\Broadcasters\AuthorizedChannel;
 use Hypervel\Broadcasting\Broadcasters\Broadcaster;
 use Hypervel\Broadcasting\Broadcasters\MercureBroadcaster;
 use Hypervel\Broadcasting\BroadcastException;
@@ -146,8 +147,8 @@ class MercureBroadcasterTest extends TestCase
 
         $claims = $this->decodeJwtClaims($this->cookieValue($response));
 
-        $this->assertSame([['match' => 'https://laravel.alt/echo/channel/private-room.1']], $claims['authorization_details'][0]['topics']);
-        $this->assertSame([['match' => 'https://laravel.alt/echo/whisper/private-room.1']], $claims['authorization_details'][1]['topics']);
+        $this->assertSame([['match' => 'https://hypervel.alt/echo/channel/private-room.1']], $claims['authorization_details'][0]['topics']);
+        $this->assertSame([['match' => 'https://hypervel.alt/echo/whisper/private-room.1']], $claims['authorization_details'][1]['topics']);
     }
 
     public function testAuthStillMintsATokenWithNoGrantsWhenEveryChannelIsPublic(): void
@@ -156,7 +157,7 @@ class MercureBroadcasterTest extends TestCase
 
         $this->assertSame([['name' => 'news']], $response->getData(true)['channel_names']);
         $this->assertSame(300, $response->getData(true)['expires_in']);
-        $this->assertSame('https://laravel.alt/echo/', $response->getData(true)['topic_prefix']);
+        $this->assertSame('https://hypervel.alt/echo/', $response->getData(true)['topic_prefix']);
         $this->assertTrue($response->getData(true)['client_events']);
 
         $claims = $this->decodeJwtClaims($this->cookieValue($response));
@@ -189,8 +190,8 @@ class MercureBroadcasterTest extends TestCase
 
         $details = $this->decodeJwtClaims($this->cookieValue($response))['authorization_details'];
 
-        $this->assertSame([['match' => 'https://laravel.alt/echo/channel/private-room.1']], $details[0]['topics']);
-        $this->assertSame([['match' => 'https://laravel.alt/echo/whisper/private-room.1']], $details[1]['topics']);
+        $this->assertSame([['match' => 'https://hypervel.alt/echo/channel/private-room.1']], $details[0]['topics']);
+        $this->assertSame([['match' => 'https://hypervel.alt/echo/whisper/private-room.1']], $details[1]['topics']);
     }
 
     public function testAuthExcludesPublicChannelsAndGrantsOnlyGuardedOnes(): void
@@ -207,12 +208,12 @@ class MercureBroadcasterTest extends TestCase
             [
                 'type' => 'https://mercure.rocks/authorization-detail',
                 'actions' => ['subscribe'],
-                'topics' => [['match' => 'https://laravel.alt/echo/channel/private-room.1']],
+                'topics' => [['match' => 'https://hypervel.alt/echo/channel/private-room.1']],
             ],
             [
                 'type' => 'https://mercure.rocks/authorization-detail',
                 'actions' => ['subscribe', 'publish'],
-                'topics' => [['match' => 'https://laravel.alt/echo/whisper/private-room.1']],
+                'topics' => [['match' => 'https://hypervel.alt/echo/whisper/private-room.1']],
             ],
         ], $claims['authorization_details']);
         $this->assertSame('42', $claims['sub']);
@@ -230,9 +231,9 @@ class MercureBroadcasterTest extends TestCase
 
         $this->assertSame(['user_id' => '42', 'user_info' => ['id' => 42, 'name' => 'alice']], $detail['payload']);
         $this->assertSame([
-            ['match' => 'https://laravel.alt/echo/channel/presence-room.1'],
+            ['match' => 'https://hypervel.alt/echo/channel/presence-room.1'],
             [
-                'match' => '/.well-known/mercure/subscriptions/:match_type/https%3A%2F%2Flaravel.alt%2Fecho%2Fchannel%2Fpresence-room.1{/:subscriber}?',
+                'match' => '/.well-known/mercure/subscriptions/:match_type/https%3A%2F%2Fhypervel.alt%2Fecho%2Fchannel%2Fpresence-room.1{/:subscriber}?',
                 'match_type' => 'urlpattern',
             ],
         ], $detail['topics']);
@@ -280,7 +281,7 @@ class MercureBroadcasterTest extends TestCase
         $this->hub->expects('publish')->with(Argument::satisfies(function (Update $update): bool {
             $data = json_decode($update->getData(), true);
 
-            return $update->getTopics() === ['https://laravel.alt/echo/channel/news', 'https://laravel.alt/echo/channel/weather']
+            return $update->getTopics() === ['https://hypervel.alt/echo/channel/news', 'https://hypervel.alt/echo/channel/weather']
                 && ! $update->isPrivate()
                 && $data['channels'] === ['news', 'weather'];
         }));
@@ -299,7 +300,7 @@ class MercureBroadcasterTest extends TestCase
         foreach (['private-room.1', 'presence-room.2'] as $index => $channel) {
             $data = json_decode($updates[$index]->getData(), true);
 
-            $this->assertSame(['https://laravel.alt/echo/channel/' . $channel], $updates[$index]->getTopics());
+            $this->assertSame(['https://hypervel.alt/echo/channel/' . $channel], $updates[$index]->getTopics());
             $this->assertTrue($updates[$index]->isPrivate());
             $this->assertSame([$channel], $data['channels']);
         }
@@ -332,16 +333,16 @@ class MercureBroadcasterTest extends TestCase
         $this->broadcaster->broadcast(['news', 'private-room.1'], 'MessageSent', ['text' => 'hi']);
 
         $this->assertCount(2, $updates);
-        $this->assertSame(['https://laravel.alt/echo/channel/news'], $updates[0]->getTopics());
+        $this->assertSame(['https://hypervel.alt/echo/channel/news'], $updates[0]->getTopics());
         $this->assertFalse($updates[0]->isPrivate());
-        $this->assertSame(['https://laravel.alt/echo/channel/private-room.1'], $updates[1]->getTopics());
+        $this->assertSame(['https://hypervel.alt/echo/channel/private-room.1'], $updates[1]->getTopics());
         $this->assertTrue($updates[1]->isPrivate());
     }
 
     public function testTopicsEncodeChannelNamesIntoASinglePathSegment(): void
     {
         $this->hub->expects('publish')->with(Argument::satisfies(function (Update $update): bool {
-            return $update->getTopics() === ['https://laravel.alt/echo/channel/order%2F1%20%2A%27%28%29%21'];
+            return $update->getTopics() === ['https://hypervel.alt/echo/channel/order%2F1%20%2A%27%28%29%21'];
         }));
 
         $this->broadcaster->broadcast(['order/1 *\'()!'], 'Tick');
@@ -416,26 +417,26 @@ class MercureBroadcasterTest extends TestCase
 
         $this->assertCount(4, $details);
 
-        $this->assertSame([['match' => 'https://laravel.alt/echo/channel/private-inbox.42']], $details[0]['topics']);
+        $this->assertSame([['match' => 'https://hypervel.alt/echo/channel/private-inbox.42']], $details[0]['topics']);
         $this->assertArrayNotHasKey('payload', $details[0]);
 
         $this->assertSame([
-            ['match' => 'https://laravel.alt/echo/channel/presence-room.1'],
-            ['match' => '/.well-known/mercure/subscriptions/:match_type/https%3A%2F%2Flaravel.alt%2Fecho%2Fchannel%2Fpresence-room.1{/:subscriber}?', 'match_type' => 'urlpattern'],
+            ['match' => 'https://hypervel.alt/echo/channel/presence-room.1'],
+            ['match' => '/.well-known/mercure/subscriptions/:match_type/https%3A%2F%2Fhypervel.alt%2Fecho%2Fchannel%2Fpresence-room.1{/:subscriber}?', 'match_type' => 'urlpattern'],
         ], $details[1]['topics']);
         $this->assertSame(['user_id' => '42', 'user_info' => ['id' => 42, 'room' => '1']], $details[1]['payload']);
 
         $this->assertSame([
-            ['match' => 'https://laravel.alt/echo/channel/presence-room.2'],
-            ['match' => '/.well-known/mercure/subscriptions/:match_type/https%3A%2F%2Flaravel.alt%2Fecho%2Fchannel%2Fpresence-room.2{/:subscriber}?', 'match_type' => 'urlpattern'],
+            ['match' => 'https://hypervel.alt/echo/channel/presence-room.2'],
+            ['match' => '/.well-known/mercure/subscriptions/:match_type/https%3A%2F%2Fhypervel.alt%2Fecho%2Fchannel%2Fpresence-room.2{/:subscriber}?', 'match_type' => 'urlpattern'],
         ], $details[2]['topics']);
         $this->assertSame(['user_id' => '42', 'user_info' => ['id' => 42, 'room' => '2']], $details[2]['payload']);
 
         $this->assertSame(['subscribe', 'publish'], $details[3]['actions']);
         $this->assertSame([
-            ['match' => 'https://laravel.alt/echo/whisper/presence-room.1'],
-            ['match' => 'https://laravel.alt/echo/whisper/presence-room.2'],
-            ['match' => 'https://laravel.alt/echo/whisper/private-inbox.42'],
+            ['match' => 'https://hypervel.alt/echo/whisper/presence-room.1'],
+            ['match' => 'https://hypervel.alt/echo/whisper/presence-room.2'],
+            ['match' => 'https://hypervel.alt/echo/whisper/private-inbox.42'],
         ], $details[3]['topics']);
         $this->assertArrayNotHasKey('payload', $details[3]);
     }
@@ -488,7 +489,32 @@ class MercureBroadcasterTest extends TestCase
             'user_id' => '7',
             'user_info' => ['name' => 'alice', 'role' => 'viewer'],
         ], $claims['authorization_details'][0]['payload']);
-        $this->assertSame('https://laravel.alt/echo/channel/presence-tenant.room.1', $claims['authorization_details'][0]['topics'][0]['match']);
+        $this->assertSame('https://hypervel.alt/echo/channel/presence-tenant.room.1', $claims['authorization_details'][0]['topics'][0]['match']);
+    }
+
+    public function testPresenceIdentityUsesMatchedScopeGuardWhenTenantAndGlobalPatternsCollide(): void
+    {
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'tenant'], ['guards' => ['tenant-web']]);
+        $this->broadcaster->channel('room.{id}', static fn (): array => ['scope' => 'global'], ['global' => true, 'guards' => ['admin']]);
+        Broadcaster::authorizeChannelsUsing(
+            static fn (Request $request, string $channel): AuthorizedChannel => new AuthorizedChannel($channel, global: true),
+        );
+
+        $request = $this->requestFor(['presence-room.1'], null);
+        $request->setUserResolver(static fn (?string $guard = null): ?GenericBroadcastingTestUser => match ($guard) {
+            'tenant-web' => new GenericBroadcastingTestUser(11),
+            'admin' => new GenericBroadcastingTestUser(99),
+            default => null,
+        });
+
+        $response = $this->broadcaster->auth($request);
+        $claims = $this->decodeJwtClaims($this->cookieValue($response));
+
+        $this->assertSame('99', $claims['sub']);
+        $this->assertSame([
+            'user_id' => '99',
+            'user_info' => ['scope' => 'global'],
+        ], $claims['authorization_details'][0]['payload']);
     }
 
     public function testAuthRejectsEncryptedChannelsWithoutAnEncryptionKey(): void
@@ -550,16 +576,16 @@ class MercureBroadcasterTest extends TestCase
                 'type' => 'https://mercure.rocks/authorization-detail',
                 'actions' => ['subscribe'],
                 'topics' => [
-                    ['match' => 'https://laravel.alt/echo/channel/private-room.1'],
-                    ['match' => 'https://laravel.alt/echo/channel/private-encrypted-orders.1'],
+                    ['match' => 'https://hypervel.alt/echo/channel/private-room.1'],
+                    ['match' => 'https://hypervel.alt/echo/channel/private-encrypted-orders.1'],
                 ],
             ],
             [
                 'type' => 'https://mercure.rocks/authorization-detail',
                 'actions' => ['subscribe', 'publish'],
                 'topics' => [
-                    ['match' => 'https://laravel.alt/echo/whisper/private-room.1'],
-                    ['match' => 'https://laravel.alt/echo/whisper/private-encrypted-orders.1'],
+                    ['match' => 'https://hypervel.alt/echo/whisper/private-room.1'],
+                    ['match' => 'https://hypervel.alt/echo/whisper/private-encrypted-orders.1'],
                 ],
             ],
         ], $claims['authorization_details']);
@@ -585,16 +611,16 @@ class MercureBroadcasterTest extends TestCase
         $broadcaster->broadcast(['news', 'private-room.1', 'private-encrypted-a', 'private-encrypted-b'], 'MessageSent', ['text' => 'hi']);
 
         $this->assertCount(4, $updates);
-        $this->assertSame(['https://laravel.alt/echo/channel/news'], $updates[0]->getTopics());
+        $this->assertSame(['https://hypervel.alt/echo/channel/news'], $updates[0]->getTopics());
         $this->assertFalse($updates[0]->isPrivate());
-        $this->assertSame(['https://laravel.alt/echo/channel/private-room.1'], $updates[1]->getTopics());
+        $this->assertSame(['https://hypervel.alt/echo/channel/private-room.1'], $updates[1]->getTopics());
         $this->assertTrue($updates[1]->isPrivate());
 
         foreach (['private-encrypted-a', 'private-encrypted-b'] as $index => $channel) {
             $update = $updates[$index + 2];
             $data = json_decode($update->getData(), true);
 
-            $this->assertSame(['https://laravel.alt/echo/channel/' . $channel], $update->getTopics());
+            $this->assertSame(['https://hypervel.alt/echo/channel/' . $channel], $update->getTopics());
             $this->assertTrue($update->isPrivate());
             $this->assertSame(['channels', 'data'], array_keys($data));
             $this->assertSame([$channel], $data['channels']);

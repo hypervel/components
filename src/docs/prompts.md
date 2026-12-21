@@ -75,7 +75,7 @@ You may also include placeholder text, a default value, and an informational hin
 ```php
 $name = text(
     label: 'What is your name?',
-    placeholder: 'E.g. Taylor Otwell',
+    placeholder: 'E.g. John Doe',
     default: $user?->name,
     hint: 'This will be displayed on your profile.'
 );
@@ -631,7 +631,7 @@ The `suggest` function can be used to provide auto-completion for possible choic
 ```php
 use function Hypervel\Prompts\suggest;
 
-$name = suggest('What is your name?', ['Taylor', 'Dayle']);
+$name = suggest('What is your name?', ['John', 'Jane']);
 ```
 
 The `options` argument may be an array or a `Hypervel\Support\Collection` instance. A dynamic options closure may also return either type.
@@ -641,7 +641,7 @@ Alternatively, you may pass a closure as the second argument to the `suggest` fu
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: fn ($value) => collect(['Taylor', 'Dayle'])
+    options: fn ($value) => collect(['John', 'Jane'])
         ->filter(fn ($name) => Str::contains($name, $value, ignoreCase: true))
 );
 ```
@@ -651,8 +651,8 @@ You may also include placeholder text, a default value, and an informational hin
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle'],
-    placeholder: 'E.g. Taylor',
+    options: ['John', 'Jane'],
+    placeholder: 'E.g. John',
     default: $user?->name,
     hint: 'This will be displayed on your profile.'
 );
@@ -666,10 +666,10 @@ The `info` argument may be used to display additional information about the curr
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle'],
+    options: ['John', 'Jane'],
     info: fn (?string $value) => match ($value) {
-        'Taylor' => 'Administrator',
-        'Dayle' => 'Contributor',
+        'John' => 'Administrator',
+        'Jane' => 'Contributor',
         default => null,
     }
 );
@@ -683,7 +683,7 @@ If you require a value to be entered, you may pass the `required` argument:
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle'],
+    options: ['John', 'Jane'],
     required: true
 );
 ```
@@ -693,7 +693,7 @@ If you would like to customize the validation message, you may also pass a strin
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle'],
+    options: ['John', 'Jane'],
     required: 'Your name is required.'
 );
 ```
@@ -706,7 +706,7 @@ Finally, if you would like to perform additional validation logic, you may pass 
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle'],
+    options: ['John', 'Jane'],
     validate: fn (string $value) => match (true) {
         strlen($value) < 3 => 'The name must be at least 3 characters.',
         strlen($value) > 255 => 'The name must not exceed 255 characters.',
@@ -722,7 +722,7 @@ Alternatively, you may leverage the power of Hypervel's [validator](/docs/{{vers
 ```php
 $name = suggest(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle'],
+    options: ['John', 'Jane'],
     validate: ['name' => ['required', 'min:3', 'max:255']]
 );
 ```
@@ -748,7 +748,7 @@ The closure will receive the text that has been typed by the user so far and mus
 When filtering an array where you intend to return the value, you should use the `array_values` function or the `values` Collection method to ensure the array doesn't become associative:
 
 ```php
-$names = collect(['Taylor', 'Abigail']);
+$names = collect(['John', 'Jane']);
 
 $selected = search(
     label: 'Search for the user that should receive the mail',
@@ -764,7 +764,7 @@ You may also include placeholder text and an informational hint:
 ```php
 $id = search(
     label: 'Search for the user that should receive the mail',
-    placeholder: 'E.g. Taylor Otwell',
+    placeholder: 'E.g. John Doe',
     options: fn (string $value) => strlen($value) > 0
         ? User::whereLike('name', "%{$value}%")->pluck('name', 'id')->all()
         : [],
@@ -843,7 +843,7 @@ The closure will receive the text that has been typed by the user so far and mus
 When filtering an array where you intend to return the value, you should use the `array_values` function or the `values` Collection method to ensure the array doesn't become associative:
 
 ```php
-$names = collect(['Taylor', 'Abigail']);
+$names = collect(['John', 'Jane']);
 
 $selected = multisearch(
     label: 'Search for users who should receive the mail',
@@ -859,7 +859,7 @@ You may also include placeholder text and an informational hint:
 ```php
 $ids = multisearch(
     label: 'Search for users who should receive the mail',
-    placeholder: 'E.g. Taylor Otwell',
+    placeholder: 'E.g. John Doe',
     options: fn (string $value) => strlen($value) > 0
         ? User::whereLike('name', "%{$value}%")->pluck('name', 'id')->all()
         : [],
@@ -965,7 +965,7 @@ use function Hypervel\Prompts\autocomplete;
 
 $name = autocomplete(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle', 'Jess', 'Nuno', 'Tim']
+    options: ['John', 'Jane', 'Alice', 'Bob', 'Charlie']
 );
 ```
 
@@ -976,8 +976,8 @@ You may also include placeholder text, a default value, and an informational hin
 ```php
 $name = autocomplete(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle', 'Jess', 'Nuno', 'Tim'],
-    placeholder: 'E.g. Taylor',
+    options: ['John', 'Jane', 'Alice', 'Bob', 'Charlie'],
+    placeholder: 'E.g. John',
     default: $user?->name,
     hint: 'Use tab to accept, up/down to cycle.'
 );
@@ -1006,7 +1006,7 @@ If you require a value to be entered, you may pass the `required` argument:
 ```php
 $name = autocomplete(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle', 'Jess', 'Nuno', 'Tim'],
+    options: ['John', 'Jane', 'Alice', 'Bob', 'Charlie'],
     required: true
 );
 ```
@@ -1016,7 +1016,7 @@ If you would like to customize the validation message, you may also pass a strin
 ```php
 $name = autocomplete(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle', 'Jess', 'Nuno', 'Tim'],
+    options: ['John', 'Jane', 'Alice', 'Bob', 'Charlie'],
     required: 'Your name is required.'
 );
 ```
@@ -1029,7 +1029,7 @@ Finally, if you would like to perform additional validation logic, you may pass 
 ```php
 $name = autocomplete(
     label: 'What is your name?',
-    options: ['Taylor', 'Dayle', 'Jess', 'Nuno', 'Tim'],
+    options: ['John', 'Jane', 'Alice', 'Bob', 'Charlie'],
     validate: fn (string $value) => match (true) {
         strlen($value) < 3 => 'The name must be at least 3 characters.',
         strlen($value) > 255 => 'The name must not exceed 255 characters.',
@@ -1806,8 +1806,8 @@ public function test_report_generation(): void
         ->expectsPromptsTable(
             headers: ['Name', 'Email'],
             rows: [
-                ['Taylor Otwell', 'taylor@example.com'],
-                ['Jason Beggs', 'jason@example.com'],
+                ['John Doe', 'john@example.com'],
+                ['Jane Doe', 'jane@example.com'],
             ]
         )
         ->assertExitCode(0);

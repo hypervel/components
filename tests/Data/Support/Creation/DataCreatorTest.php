@@ -35,7 +35,6 @@ use Hypervel\Data\Casts\Uncastable;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Enums\DataPropertyOperation;
 use Hypervel\Data\Exceptions\CannotCreateAbstractClass;
@@ -64,11 +63,11 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Casts\StringToUpperCast;
 use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionFunction;
@@ -93,11 +92,6 @@ class DataCreatorTest extends TestCase
 
     // REMOVED: Configurable pipeline tests; use the fixed engine and factory hooks.
     // REMOVED: Data-specific From* injection tests; Hypervel contextual attributes cover the same outcomes directly.
-
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCreatesMappedDataWithCastsAndFixedAbsenceSemantics(): void
     {
@@ -1062,6 +1056,23 @@ class DataCreatorTest extends TestCase
             'payload:dependency:' . InjectedFactoryCreationData::class,
             $data->value,
         );
+    }
+
+    public function testAnonymousDataClassInjectsNamedFactoryDependencies(): void
+    {
+        $class = (new class('') extends Data {
+            public function __construct(
+                public string $value,
+            ) {
+            }
+
+            public static function fromInjected(string $value, NamedFactoryCreationDependency $dependency): self
+            {
+                return new self($value . ':' . $dependency->value);
+            }
+        })::class;
+
+        $this->assertSame('payload:dependency', $class::from('payload')->value);
     }
 
     public function testContextualValuesAreConvertedLikeUnvalidatedInput(): void

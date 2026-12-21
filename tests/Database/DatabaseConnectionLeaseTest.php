@@ -22,10 +22,12 @@ use Hypervel\Database\Events\ConnectionEstablished;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PooledConnection;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\PostgresConnection;
+use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SessionConfigurator;
 use Hypervel\Database\SQLiteConnection;
@@ -37,6 +39,7 @@ use Hypervel\Grpc\Health\V1\HealthCheckRequest;
 use Hypervel\Grpc\StatusCode;
 use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Client\Factory;
+use Hypervel\Http\Client\HttpTransport;
 use Hypervel\Http\Request;
 use Hypervel\Notifications\Channels\SlackWebhookChannel;
 use Hypervel\Notifications\Messages\SlackMessage;
@@ -61,6 +64,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -172,11 +176,15 @@ class DatabaseConnectionLeaseTest extends TestCase
         $firstFailure = new RuntimeException('First release failed.');
         $secondFailure = $cancel ? new CanceledException('Second release canceled.') : new RuntimeException('Second release failed.');
 
+        $leaseState = new ConnectionLeaseState;
+
         foreach (['first' => $firstFailure, 'second' => $secondFailure] as $name => $failure) {
             $lease = Double::for(ConnectionLease::class)->strict();
             $lease->expects('releaseIfIdle')->throws($failure);
-            CoroutineContext::set($name, $lease);
+            $leaseState->leases[$name] = $lease;
         }
+
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
 
         try {
             DB::releaseIdleConnections();
@@ -222,16 +230,18 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $this->pool()->getIdleCount());
     }
 
-    public function testConcurrentHttpRequestsReleaseSessionsBeforeWaitingForHeaders(): void
+    #[TestWith([HttpTransport::Curl])]
+    #[TestWith([HttpTransport::Swoole])]
+    public function testConcurrentHttpRequestsReleaseSessionsBeforeWaitingForHeaders(HttpTransport $transport): void
     {
         $server = new Socket(AF_INET, SOCK_STREAM, 0);
         $this->assertTrue($server->bind('127.0.0.1', 0));
         $this->assertTrue($server->listen());
         $url = 'http://127.0.0.1:' . $server->getsockname()['port'];
-        $request = function () use ($url): int {
+        $request = function () use ($url, $transport): int {
             $connection = DB::connection('leases');
             $value = $connection->selectOne('select 1 as value')->value;
-            $response = (new Factory)->timeout(3)->beforeSending(function () use ($connection): void {
+            $response = (new Factory)->transport($transport)->timeout(3)->beforeSending(function () use ($connection): void {
                 $connection->selectOne('select 1');
                 $this->assertSame(0, $this->pool()->getIdleCount());
             })->get($url);
@@ -654,6 +664,36 @@ class DatabaseConnectionLeaseTest extends TestCase
             ['SQL transaction', 'leases'],
             ['read transaction', 'physical_leases'],
         ];
+    }
+
+    public function testLostStrictPinnedSessionInvalidatesItsPooledConnection(): void
+    {
+        $failure = new PDOException('server has gone away');
+        $deadPdo = Double::for(PDO::class)->strict();
+        $deadPdo->expects('prepare')->throws($failure);
+        $connector = Double::for(ConnectorInterface::class)->strict();
+        $connector->expects('connect')->times(2)->returns($deadPdo, new PDO('sqlite::memory:'));
+        $this->app->instance('db.connector.mysql', $connector);
+
+        $connection = DB::connection('insert_id_leases');
+
+        try {
+            $connection->withPinnedSession(fn () => $connection->scalar('select 1'), reconnect: false);
+            $this->fail('Expected the lost strict-pinned query to fail.');
+        } catch (QueryException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+        }
+
+        DB::releaseIdleConnections();
+
+        [$result] = parallel([
+            static fn (): mixed => DB::connection('insert_id_leases')->withPinnedSession(
+                static fn (): mixed => DB::connection('insert_id_leases')->scalar('select 42'),
+                reconnect: false,
+            ),
+        ]);
+
+        $this->assertSame(42, $result);
     }
 
     public function testAnAbandonedCursorReleasesItsPin(): void

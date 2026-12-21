@@ -17,6 +17,7 @@ use Hypervel\Tests\SlackNotificationChannel\Slack\Fixtures\SlackChannelTestNotif
 use Hypervel\Tests\SlackNotificationChannel\Slack\TestCase;
 use JsonException;
 use LogicException;
+use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 
 use function rawurlencode;
@@ -565,5 +566,63 @@ class SlackMessageTest extends TestCase
         $this->expectExceptionMessageIsOrContains('Malformed UTF-8 characters');
 
         $message->toBlockKitBuilderUrl();
+    }
+
+    public function testItCanAssertAgainstTheMessage(): void
+    {
+        (new SlackMessage)
+            ->to('#ghost-talk')
+            ->text('Fallback')
+            ->headerBlock('Header')
+            ->sectionBlock(function (SectionBlock $block): void {
+                $block->text('Section')->markdown();
+                $block->field('Field');
+            })
+            ->actionsBlock(function (ActionsBlock $block): void {
+                $block->button('Button');
+            })
+            ->assertTo('#ghost-talk')
+            ->assertHasText('Fallback')
+            ->assertSeeInBlocks('Header')
+            ->assertSeeInBlocks('Section')
+            ->assertSeeInBlocks('Field')
+            ->assertSeeInBlocks('Button')
+            ->assertDontSeeInBlocks('Fallback')
+            ->assertDontSeeInBlocks('mrkdwn');
+    }
+
+    public function testItFailsWhenTheMessageIsNotSentToTheChannel(): void
+    {
+        $this->expectException(ExpectationFailedException::class);
+
+        (new SlackMessage)->to('#ghost-talk')->assertTo('#random');
+    }
+
+    public function testItFailsWhenTheMessageDoesNotHaveTheText(): void
+    {
+        $this->expectException(ExpectationFailedException::class);
+
+        (new SlackMessage)->text('Fallback')->assertHasText('Other');
+    }
+
+    public function testItFailsWhenTheTextIsNotInTheBlocks(): void
+    {
+        $this->expectException(ExpectationFailedException::class);
+
+        (new SlackMessage)->headerBlock('Header')->assertSeeInBlocks('Other');
+    }
+
+    public function testItFailsWhenTheTextIsInTheBlocks(): void
+    {
+        $this->expectException(ExpectationFailedException::class);
+
+        (new SlackMessage)->headerBlock('Header')->assertDontSeeInBlocks('Header');
+    }
+
+    public function testItIsMacroable(): void
+    {
+        SlackMessage::macro('channel', fn (): ?string => $this->channel);
+
+        $this->assertSame('#ghost-talk', (new SlackMessage)->to('#ghost-talk')->channel());
     }
 }

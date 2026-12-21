@@ -8,12 +8,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Tests\Scout\Fixtures\Models\CustomScoutKeyModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 
 /**
  * Tests for RemoveableScoutCollection.
  */
-class RemoveableScoutCollectionTest extends ScoutTestCase
+class RemoveableScoutCollectionTest extends TestCase
 {
     public function testGetQueueableIdsReturnsScoutKeys(): void
     {

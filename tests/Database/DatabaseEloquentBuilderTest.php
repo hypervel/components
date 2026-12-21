@@ -37,6 +37,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use Override;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -56,7 +57,6 @@ use function gc_collect_cycles;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
-use function get_class;
 use function hex2bin;
 use function preg_replace;
 use function str_replace;
@@ -109,7 +109,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder->getQuery()->expects('where')->with('foo_table.foo', '=', 1, 'and');
         $builder->expects('first')->with(['column'])->returns(null);
 
-        $this->expectExceptionObject((new ModelNotFoundException)->setModel(get_class($model), 1));
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel($model::class, 1));
 
         $builder->findOrFail((new Stub)->forceFill(['id' => 1, 'other_id' => 2]), ['column']);
     }
@@ -952,6 +952,21 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEmpty($builder->getEagerLoads());
     }
 
+    public function testWithoutEagerLoadExcludesRequestedRelationsAndPreservesConstraints(): void
+    {
+        $model = (new Stub)->setTable('foo_table')->setRelations([
+            'author' => null, 'comments' => new Collection, 'editor' => null, '2024' => null,
+        ]);
+        $builder = (new Builder($this->getMockQueryBuilder()))->setModel($model);
+        $comments = static fn (Relation $relation) => $relation->where('published', true);
+        $builder->setEagerLoads(['author' => static fn () => null, 'comments' => $comments]);
+
+        $loads = $builder->withoutEagerLoad(['author'])->getEagerLoads();
+
+        $this->assertSame(['comments', 'editor'], array_keys($loads));
+        $this->assertSame($comments, $loads['comments']);
+    }
+
     public function testRelationshipEagerLoadProcess(): void
     {
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();
@@ -1078,6 +1093,32 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertSame($related, $query->getEagerLoads()['parentFoo']($related));
         $this->assertSame(['id'], $related->getQuery()->columns);
         $this->assertSame('active', $related->getQuery()->wheres[0]['column']);
+    }
+
+    public function testNestedEagerLoadsPreserveParentConstraintsAndBuilderHooks(): void
+    {
+        $custom = new class($this->getMockQueryBuilder()) extends Builder {
+            public array $names = [];
+
+            /**
+             * Record the names passed to the builder hook.
+             */
+            #[Override]
+            protected function addNestedWiths(string $name, array $results): array
+            {
+                $this->names[] = $name;
+
+                return parent::addNestedWiths($name, $results);
+            }
+        };
+
+        foreach ([$this->getBuilder(), $custom] as $builder) {
+            $loads = $builder->with(['orders' => static fn () => 'kept', 'orders.lines.item'])->getEagerLoads();
+            $this->assertSame(['orders', 'orders.lines', 'orders.lines.item'], array_keys($loads));
+            $this->assertSame('kept', $loads['orders']($builder));
+        }
+
+        $this->assertSame(['orders', 'orders.lines.item'], $custom->names);
     }
 
     public function testEagerLoadParsingSetsProperRelationships(): void
@@ -3314,6 +3355,23 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
+    public function testUpdateDoesNotReadTheTimestampFromAnArrayValueNamedAfterTheTable(): void
+    {
+        CarbonImmutable::setTestNow($now = '2017-10-10 10:10:10');
+
+        $connection = Double::for(Connection::class)->strict();
+        $connection->allows('getTablePrefix')->returns('');
+        $query = new BaseBuilder($connection, new Grammar($connection), new Processor);
+        $builder = new Builder($query);
+        $model = new Stub;
+        $this->mockConnectionForModel($model, '');
+        $builder->setModel($model);
+        $builder->getConnection()->expects('update')
+            ->with('update "table" set "table" = ?, "table"."updated_at" = ?', ['nested', $now])->returns(1);
+
+        $this->assertSame(1, $builder->update(['table' => ['updated_at' => 'nested']]));
+    }
+
     public function testUpdateWithoutTimestamp(): void
     {
         $connection = Double::for(Connection::class)->strict();
@@ -3510,11 +3568,16 @@ class DatabaseEloquentBuilderTest extends TestCase
             ->with([
                 ['updated_at' => $now, 'created_at' => $now, 'email' => 'foo', 'name' => 'bar'],
                 ['updated_at' => $now, 'created_at' => $now, 'name' => 'bar2', 'email' => 'foo2'],
-            ], ['email'], ['email', 'name', 'updated_at'])->returns(2);
+                ['updated_at' => null, 'created_at' => '2016-01-01 00:00:00', 'email' => 'foo3', 'name' => 'bar3'],
+            ], ['email'], ['email', 'name', 'updated_at'])->returns(3);
 
-        $result = $builder->upsert([['email' => 'foo', 'name' => 'bar'], ['name' => 'bar2', 'email' => 'foo2']], ['email']);
+        $result = $builder->upsert([
+            ['email' => 'foo', 'name' => 'bar'],
+            ['name' => 'bar2', 'email' => 'foo2'],
+            ['email' => 'foo3', 'name' => 'bar3', 'created_at' => '2016-01-01 00:00:00', 'updated_at' => null],
+        ], ['email']);
 
-        $this->assertEquals(2, $result);
+        $this->assertEquals(3, $result);
     }
 
     #[DataProvider('upsertUpdateColumnsProvider')]
@@ -3544,7 +3607,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         return [
             'boolean value' => [['active' => true], ['active' => true, 'updated_at']],
             'column name as a value' => [['last_changed_column' => 'updated_at'], ['last_changed_column' => 'updated_at', 'updated_at']],
+            'loosely matching keyed values' => [['active' => true, 'name' => 'updated_at'], ['active' => true, 'name' => 'updated_at', 'updated_at']],
             'explicit timestamp value' => [['updated_at' => '2020-01-01 00:00:00'], ['updated_at' => '2020-01-01 00:00:00']],
+            'mixed list and explicit timestamp value' => [['name', 'updated_at' => '2020-01-01 00:00:00'], ['name', 'updated_at' => '2020-01-01 00:00:00']],
             'listed timestamp column' => [['email', 'updated_at'], ['email', 'updated_at']],
         ];
     }
@@ -3908,7 +3973,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $connection->allows('getDatabaseName')->returns('database');
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $class = get_class($model);
+        $class = $model::class;
         $class::setConnectionResolver($resolver);
 
         return $connection;

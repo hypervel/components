@@ -9,12 +9,15 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
+use Hypervel\Testbench\TestCase;
 
 use function Hypervel\Coroutine\parallel;
+use function serialize;
 use function spl_object_id;
+use function unserialize;
 use function usleep;
 
-class RouteCoroutineIsolationTest extends RoutingTestCase
+class RouteCoroutineIsolationTest extends TestCase
 {
     public function testParametersAreIsolatedBetweenCoroutines(): void
     {
@@ -219,6 +222,48 @@ class RouteCoroutineIsolationTest extends RoutingTestCase
         // Each coroutine should resolve its own matched route from the container.
         $this->assertContains('users/{id}', $results);
         $this->assertContains('posts/{id}', $results);
+    }
+
+    public function testClonedAndRestoredRoutesUseTheirOwnParameterKeys(): void
+    {
+        $route = new Route('GET', '/users/{id}', ['uses' => 'UserController@show']);
+        $route->bind(Request::create('/users/1'));
+        $clone = clone $route;
+        $route->prepareForSerialization();
+        $restored = unserialize(serialize($route));
+
+        $this->assertFalse($clone->hasParameters());
+        $this->assertFalse($restored->hasParameters());
+
+        $clone->bind(Request::create('/users/2'));
+        $restored->bind(Request::create('/users/3'));
+
+        foreach ([$route, $clone, $restored] as $index => $instance) {
+            $this->assertSame((string) ($index + 1), $instance->parameter('id'));
+            $this->assertSame((string) ($index + 1), $instance->originalParameter('id'));
+        }
+    }
+
+    public function testParameterUpdatesPreserveValuesHiddenByARouteSubclass(): void
+    {
+        $route = new class('GET', '/users/{id}', fn () => null) extends Route {
+            public bool $hideId = true;
+
+            /**
+             * Hide the identifier from callers until explicitly exposed.
+             */
+            public function parameters(): array
+            {
+                return $this->hideId ? [] : parent::parameters();
+            }
+        };
+
+        $route->bind(Request::create('/users/42'));
+        $route->setParameter('slug', 'article');
+        $route->forgetParameter('unused');
+        $route->hideId = false;
+
+        $this->assertSame(['id' => '42', 'slug' => 'article'], $route->parameters());
     }
 
     public function testSiblingRoutesDoNotShareParametersOrOriginalParameters(): void

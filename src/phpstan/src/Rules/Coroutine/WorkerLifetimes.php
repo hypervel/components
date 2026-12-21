@@ -173,9 +173,6 @@ class WorkerLifetimes
     /** @var array<string, array<string, mixed>> */
     private array $contextual;
 
-    /** @var array<string, list<string>> */
-    private array $abstractAliases;
-
     /** @var array<string, true> lowercase command classes the Bus maps to handlers */
     private array $mappedCommands = [];
 
@@ -248,11 +245,10 @@ class WorkerLifetimes
         array $formRequests,
     ) {
         $this->bindings = $container->getBindings();
-        [$this->instances, $this->scopedInstances, $this->contextual, $this->abstractAliases] = (fn (): array => [
+        [$this->instances, $this->scopedInstances, $this->contextual] = (fn (): array => [
             $this->instances,
             $this->scopedInstances,
             $this->contextual,
-            $this->abstractAliases,
         ])->call($container);
 
         $this->discoverBusHandlers();
@@ -1031,10 +1027,7 @@ class WorkerLifetimes
 
             $dependency = $this->getParameterClass($parameter);
 
-            // BoundMethod uses a default whenever the class is unbound, without checking contextual bindings.
-            if ($dependency === null
-                || $this->getContextualAttribute($parameter) !== null
-                || (! $parameter->isVariadic() && $parameter->isDefaultValueAvailable() && ! $this->container->bound($dependency))) {
+            if ($dependency === null || $this->getContextualAttribute($parameter) !== null) {
                 $this->recordInjection($declaringClass, $method, $parameter->getName(), null);
 
                 continue;
@@ -1042,6 +1035,12 @@ class WorkerLifetimes
 
             // Container::call uses the concrete consumer, including for inherited first-class callables.
             $concrete = $this->getContextualConcrete($reflection->getName(), $this->container->getAlias($dependency));
+
+            if ($concrete === null && $parameter->isDefaultValueAvailable() && ! $this->container->bound($dependency)) {
+                $this->recordInjection($declaringClass, $method, $parameter->getName(), null);
+
+                continue;
+            }
 
             $this->recordInjection($declaringClass, $method, $parameter->getName(), $concrete === null ? $dependency : (is_string($concrete) ? $concrete : null));
             $this->make($dependency, $reflection->getName());
@@ -1268,13 +1267,11 @@ class WorkerLifetimes
             ];
         }
 
-        if ($parameter->isDefaultValueAvailable()
-            && ! $this->container->bound($class)
-            && ! isset($this->contextual[$consumer][$class])) {
+        $concrete = $this->getContextualConcrete($consumer, $this->container->getAlias($class));
+
+        if ($concrete === null && $parameter->isDefaultValueAvailable() && ! $this->container->bound($class)) {
             return [self::DEFAULT, null];
         }
-
-        $concrete = $this->getContextualConcrete($consumer, $this->container->getAlias($class));
 
         if ($parameter->isVariadic() && is_array($concrete)) {
             foreach ($concrete as $abstract) {
@@ -1295,11 +1292,21 @@ class WorkerLifetimes
      */
     private function getContextualConcrete(string $consumer, string $abstract): mixed
     {
-        $bindings = $this->contextual[$consumer] ?? [];
+        if (! isset($this->contextual[$consumer])) {
+            return null;
+        }
 
-        foreach ([$abstract, ...$this->abstractAliases[$abstract] ?? []] as $name) {
-            if (isset($bindings[$name])) {
-                return $bindings[$name];
+        $bindings = $this->contextual[$consumer];
+
+        if (isset($bindings[$abstract])) {
+            return $bindings[$abstract];
+        }
+
+        $aliases = (fn (): array => $this->getAbstractAliases($abstract))->call($this->container);
+
+        foreach ($aliases as $alias) {
+            if (isset($bindings[$alias])) {
+                return $bindings[$alias];
             }
         }
 

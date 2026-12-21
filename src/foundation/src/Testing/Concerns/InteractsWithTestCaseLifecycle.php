@@ -6,6 +6,8 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
@@ -25,11 +27,18 @@ use Hypervel\Support\Facades\ParallelTesting;
 use ReflectionClass;
 use Throwable;
 
-use function Hypervel\Coroutine\run;
+use function array_keys;
 use function method_exists;
 
 trait InteractsWithTestCaseLifecycle
 {
+    /**
+     * Attributed lifecycle methods in declaration order for each loaded test trait.
+     *
+     * @var array<class-string, list<array{string, bool, bool}>>
+     */
+    private static array $traitLifecycleMethods = [];
+
     /**
      * The application instance.
      */
@@ -90,6 +99,11 @@ trait InteractsWithTestCaseLifecycle
         // and rebinding hooks are registered on the current container.
         DatabaseConnectionResolver::resetCachedConnections();
 
+        // A provider's boot query may still hold the only session the setup coroutine can borrow.
+        if (! Coroutine::inCoroutine() && $this->app->resolved('db.resolver')) {
+            ConnectionResolver::releaseIdleConnections();
+        }
+
         $this->runInCoroutine(function () {
             $this->afterApplicationRefreshedCallbacksStarted = true;
 
@@ -125,12 +139,24 @@ trait InteractsWithTestCaseLifecycle
         $exception = null;
         $app = $this->app;
 
+        // The teardown coroutine may need the only session in the test's pool.
+        try {
+            if ($app !== null && ! Coroutine::inCoroutine() && $app->resolved('db.resolver')) {
+                $resolver = $app->make('db.resolver');
+                if ($resolver instanceof ConnectionResolver) {
+                    $resolver->releaseConnections();
+                }
+            }
+        } catch (Throwable $throwable) {
+            $exception = $throwable;
+        }
+
         try {
             $this->runInCoroutine(
                 fn () => $this->callBeforeApplicationDestroyedCallbacks()
             );
         } catch (Throwable $throwable) {
-            $exception = $throwable;
+            $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
         if ($this->callbackException !== null) {
@@ -210,6 +236,25 @@ trait InteractsWithTestCaseLifecycle
             $exception = $throwable;
         }
 
+        // An application reload keeps the test coroutine and its connection keys alive.
+        try {
+            if (Coroutine::inCoroutine() && $this->app->resolved('db') && $this->app->resolved(PoolManager::class)) {
+                $database = $this->app->make('db');
+
+                if ($database instanceof DatabaseManager) {
+                    foreach (array_keys($this->app->make(PoolManager::class)->getPools()) as $name) {
+                        try {
+                            $database->purge($name);
+                        } catch (Throwable $throwable) {
+                            $exception = Coroutine::preferCancellation($exception, $throwable);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $throwable) {
+            $exception = Coroutine::preferCancellation($exception, $throwable);
+        }
+
         try {
             // Use a separate coroutine so destroyed callbacks release their
             // borrowed connections through defer before the pools are closed.
@@ -240,6 +285,14 @@ trait InteractsWithTestCaseLifecycle
             $this->setUpFaker();
         }
 
+        if (! $this->runsTestsInCoroutine() && (isset($uses[RefreshDatabase::class]) || isset($uses[DatabaseTransactions::class]))) {
+            $resolver = $this->app->make('db.resolver');
+            if ($resolver instanceof DatabaseConnectionResolver) {
+                // @phpstan-ignore method.notFound (provided by both transaction traits, checked above)
+                $resolver->ensureSharedConnections($this->connectionsToTransact());
+            }
+        }
+
         $this->setUpDatabaseTraits($uses);
 
         if (isset($uses[WithoutMiddleware::class])) {
@@ -251,26 +304,50 @@ trait InteractsWithTestCaseLifecycle
                 continue;
             }
 
-            if (method_exists($this, $method = 'setUp' . class_basename($trait))) {
+            $name = class_basename($trait);
+
+            if (method_exists($this, $method = 'setUp' . $name)) {
                 $this->{$method}();
             }
 
-            if (method_exists($this, $method = 'tearDown' . class_basename($trait))) {
+            if (method_exists($this, $method = 'tearDown' . $name)) {
                 $this->beforeApplicationDestroyed(fn () => $this->{$method}());
             }
 
-            foreach ((new ReflectionClass($trait))->getMethods() as $method) {
-                if ($method->getAttributes(SetUp::class) !== []) {
-                    $this->{$method->getName()}();
+            foreach (self::$traitLifecycleMethods[$trait] ??= self::traitLifecycleMethods($trait) as [$method, $setUp, $tearDown]) {
+                if ($setUp) {
+                    $this->{$method}();
                 }
 
-                if ($method->getAttributes(TearDown::class) !== []) {
-                    $this->beforeApplicationDestroyed(fn () => $this->{$method->getName()}());
+                if ($tearDown) {
+                    $this->beforeApplicationDestroyed(fn () => $this->{$method}());
                 }
             }
         }
 
         return $uses;
+    }
+
+    /**
+     * Find setup and teardown hooks without retaining the test instance.
+     *
+     * @param class-string $trait
+     * @return list<array{string, bool, bool}>
+     */
+    private static function traitLifecycleMethods(string $trait): array
+    {
+        $hooks = [];
+
+        foreach ((new ReflectionClass($trait))->getMethods() as $method) {
+            $setUp = $method->getAttributes(SetUp::class) !== [];
+            $tearDown = $method->getAttributes(TearDown::class) !== [];
+
+            if ($setUp || $tearDown) {
+                $hooks[] = [$method->getName(), $setUp, $tearDown];
+            }
+        }
+
+        return $hooks;
     }
 
     /**
@@ -313,12 +390,28 @@ trait InteractsWithTestCaseLifecycle
     }
 
     /**
-     * Forget retained migration state when a selected in-memory database is missing.
+     * Forget retained migration state when an in-memory database is missing or its settings changed.
      *
      * @param array<class-string, class-string> $uses
      */
     protected function forgetStaleMigrationState(array $uses): void
     {
+        if (! isset($uses[RefreshDatabase::class]) && ! isset($uses[DatabaseTruncation::class])) {
+            return;
+        }
+
+        // SQLite applies settings such as foreign key enforcement when opening the PDO.
+        // Rebuild all fixture tables together so none survive on a second connection.
+        foreach (RefreshDatabaseState::$inMemoryConnectionConfigurations as $name => $configuration) {
+            if (isset(RefreshDatabaseState::$inMemoryConnections[$name])
+                && $this->app->make('config')->nullableArray("database.connections.{$name}", null) !== $configuration) {
+                RefreshDatabaseState::$inMemoryConnections = [];
+                RefreshDatabaseState::$inMemoryConnectionConfigurations = [];
+                RefreshDatabaseState::$migrated = false;
+                return;
+            }
+        }
+
         if (! RefreshDatabaseState::$migrated) {
             return;
         }
@@ -387,6 +480,15 @@ trait InteractsWithTestCaseLifecycle
                 $this->callbackException = Coroutine::preferCancellation($this->callbackException, $e);
             }
         }
+
+        // Fixture callbacks can still need their tables, regardless of registration order.
+        if (method_exists($this, 'wipeRefreshedDatabases')) {
+            try {
+                $this->wipeRefreshedDatabases();
+            } catch (Throwable $exception) {
+                $this->callbackException = Coroutine::preferCancellation($this->callbackException, $exception);
+            }
+        }
     }
 
     /**
@@ -401,33 +503,5 @@ trait InteractsWithTestCaseLifecycle
     protected function preserveTransactionContext(): void
     {
         DatabaseTransactionsManager::copyToNonCoroutineState();
-    }
-
-    /**
-     * Ensure callback is executed in coroutine.
-     *
-     * Exceptions are captured and re-thrown outside the coroutine context
-     * so they propagate correctly to PHPUnit (e.g., for markTestSkipped).
-     */
-    protected function runInCoroutine(callable $callback): void
-    {
-        if (Coroutine::inCoroutine()) {
-            $callback();
-            return;
-        }
-
-        $exception = null;
-
-        run(function () use ($callback, &$exception) {
-            try {
-                $callback();
-            } catch (Throwable $e) {
-                $exception = $e;
-            }
-        });
-
-        if ($exception !== null) {
-            throw $exception;
-        }
     }
 }

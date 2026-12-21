@@ -14,17 +14,18 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
-use function array_merge;
 use function array_pad;
 use function array_push;
 use function array_reduce;
 use function array_reverse;
 use function explode;
 use function func_get_args;
+use function function_exists;
 use function is_array;
 use function is_callable;
 use function is_null;
 use function is_object;
+use function is_string;
 use function method_exists;
 use function str_contains;
 
@@ -145,6 +146,10 @@ class Pipeline implements PipelineContract, Transient
             $this->prepareDestination($destination)
         );
 
+        if ($this->withinTransaction === false && $this->finally === null) {
+            return $pipeline;
+        }
+
         return function (mixed $passable) use ($pipeline): mixed {
             try {
                 return $this->withinTransaction !== false
@@ -199,61 +204,52 @@ class Pipeline implements PipelineContract, Transient
      */
     protected function carry(): Closure
     {
-        return function ($stack, $pipe) {
-            return function ($passable) use ($stack, $pipe) {
-                try {
-                    $method = $this->method;
+        $carryHandler = $this->carryHandler();
 
-                    if ($pipe instanceof PipeDescriptor) {
-                        $method = $pipe->method ?? $method;
-                        $instance = $this->getContainer()->make($pipe->name);
+        return function ($stack, $pipe) use ($carryHandler) {
+            $method = $this->method;
+            $parameters = [];
 
-                        // Most middleware take no parameters, so the usual pipe is called without building and unpacking an argument list.
-                        if ($pipe->parameters === []) {
-                            // A pipe that takes its value by reference must not replace the passable handed to handleException().
-                            $value = $passable;
-
-                            return $this->handleCarry(
-                                method_exists($instance, $method)
-                                    ? $instance->{$method}($value, $stack)
-                                    : $instance($value, $stack)
-                            );
-                        }
-
-                        $parameters = array_merge([$passable, $stack], $pipe->parameters);
-                        $pipe = $instance;
-                    } elseif (is_callable($pipe)) {
-                        // If the pipe is a callable, then we will call it directly, but otherwise we
-                        // will resolve the pipes out of the dependency container and call it with
-                        // the appropriate method and arguments, returning the results back out.
+            if ($pipe instanceof PipeDescriptor) {
+                $method = $pipe->method ?? $method;
+                $parameters = $pipe->parameters;
+                $pipe = $pipe->name;
+                $isService = true;
+            } elseif (is_object($pipe) && is_callable($pipe)) {
+                return function ($passable) use ($pipe, $stack) {
+                    try {
                         return $pipe($passable, $stack);
+                    } catch (Throwable $e) {
+                        return $this->handleException($passable, $e);
+                    }
+                };
+            } else {
+                // Checking a static callable can autoload its class before an earlier pipe stops the request.
+                $isService = is_string($pipe) && ! str_contains($pipe, ':') && ! function_exists($pipe);
+            }
+
+            return function ($passable) use ($stack, $pipe, $isService, $method, $parameters, $carryHandler) {
+                try {
+                    if ($isService) {
+                        $pipe = $this->getContainer()->make($pipe);
                     } elseif (! is_object($pipe)) {
-                        // Only pipes written as 'name:arg,arg' carry parameters, so the
-                        // parse is skipped for the common parameterless case.
-                        if (str_contains($pipe, ':')) {
-                            [$name, $parameters] = $this->parsePipeString($pipe);
-                            $parameters = array_merge([$passable, $stack], $parameters);
-                        } else {
-                            $name = $pipe;
-                            $parameters = [$passable, $stack];
+                        if (is_callable($pipe)) {
+                            return $pipe($passable, $stack);
                         }
 
-                        // If the pipe is a string we will parse the string and resolve the class out
-                        // of the dependency injection container. We can then build a callable and
-                        // execute the pipe function giving in the parameters that are required.
+                        [$name, $parameters] = $this->parsePipeString($pipe);
                         $pipe = $this->getContainer()->make($name);
-                    } else {
-                        // If the pipe is already an object we'll just make a callable and pass it to
-                        // the pipe as-is. There is no need to do any extra parsing and formatting
-                        // since the object we're given was already a fully instantiated object.
-                        $parameters = [$passable, $stack];
                     }
 
+                    // A pipe that takes its value by reference must not replace the passable handed to handleException().
+                    $value = $passable;
                     $carry = method_exists($pipe, $method)
-                        ? $pipe->{$method}(...$parameters)
-                        : $pipe(...$parameters);
+                        ? $pipe->{$method}($value, $stack, ...$parameters)
+                        : $pipe($value, $stack, ...$parameters);
 
-                    return $this->handleCarry($carry);
+                    return $carryHandler !== null
+                        ? $carryHandler($carry, $passable)
+                        : $this->handleCarry($carry);
                 } catch (Throwable $e) {
                     return $this->handleException($passable, $e);
                 }
@@ -323,6 +319,16 @@ class Pipeline implements PipelineContract, Transient
         $this->container = $container;
 
         return $this;
+    }
+
+    /**
+     * Get the passable-aware carry handler, or null to call handleCarry().
+     *
+     * @return null|Closure(mixed, mixed): mixed
+     */
+    protected function carryHandler(): ?Closure
+    {
+        return null;
     }
 
     /**

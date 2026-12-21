@@ -9,6 +9,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest as FoundationPackageManifest;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Modules\Module;
 use Hypervel\Testbench\Bootstrapper;
 use Override;
 use UnexpectedValueException;
@@ -20,11 +21,13 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function class_exists;
+use function dirname;
 use function Hypervel\Testbench\is_testbench_cli;
 use function Hypervel\Testbench\package_path;
 use function in_array;
 use function is_array;
 use function is_file;
+use function is_string;
 use function method_exists;
 
 /**
@@ -211,15 +214,33 @@ class PackageManifest extends FoundationPackageManifest
         $composerFile = package_path('composer.json');
         $location = "root package in [{$composerFile}]";
         $extra = static::hypervelExtra($package, $location);
+        $isModule = ($package['type'] ?? null) === Module::PACKAGE_TYPE;
 
         // Composer only requires names for published packages. An unnamed root has no
         // manifest entry to replace, so it needs a name only when its metadata is discovered.
-        if (! array_key_exists('name', $package) && ($extra === [] || ! $this->discoversRootPackage())) {
+        if (! array_key_exists('name', $package) && (($extra === [] && ! $isModule) || ! $this->discoversRootPackage())) {
             return $this->rootManifest = [];
         }
 
+        $name = static::packageName($package, $location, $this->vendorPath);
+
+        if ($isModule) {
+            if (is_string($package['version'] ?? null)) {
+                $extra['version'] = $package['version'];
+            }
+
+            $extra['module'] = static::moduleMetadata([
+                ...$package,
+                'name' => $name,
+                'install-path' => dirname($composerFile),
+                'dist' => ['type' => 'path'],
+            ]);
+        } else {
+            unset($extra['module']);
+        }
+
         return $this->rootManifest = [
-            static::packageName($package, $location, $this->vendorPath) => $extra,
+            $name => $extra,
         ];
     }
 
@@ -255,8 +276,14 @@ class PackageManifest extends FoundationPackageManifest
         // decision rather than whichever process last wrote the file.
         $manifest = array_diff_key($manifest, $root);
 
-        return $this->discoversRootPackage()
-            ? array_merge($manifest, array_filter($root))
-            : $manifest;
+        if (! $this->discoversRootPackage()) {
+            return $manifest;
+        }
+
+        $manifest = array_merge($manifest, array_filter($root));
+
+        static::ensureUniqueModuleNames($manifest);
+
+        return $manifest;
     }
 }

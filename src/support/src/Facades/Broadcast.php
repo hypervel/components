@@ -9,11 +9,13 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
 /**
  * @method static \Ably\AblyRest|\Ably\PubSub\PubSubHttpClient ably(array<string, mixed> $config)
  * @method static \Hypervel\Broadcasting\BroadcastManager addPoolableDriver(string $driver)
+ * @method static void appendDefaultRouteMiddleware(string ...$middleware)
  * @method static void channelRoutes(null|array<string, mixed> $attributes = null)
  * @method static \Hypervel\Contracts\Broadcasting\Broadcaster connection(\UnitEnum|string|null $name = null)
  * @method static \Hypervel\Contracts\Broadcasting\Broadcaster driver(\UnitEnum|string|null $name = null)
  * @method static \Hypervel\Broadcasting\PendingBroadcast event(mixed $event = null)
  * @method static \Hypervel\Broadcasting\BroadcastManager extend(string $driver, \Closure $callback)
+ * @method static void flushState()
  * @method static \Hypervel\Broadcasting\BroadcastManager forgetDrivers()
  * @method static \Hypervel\Contracts\Container\Container getApplication()
  * @method static string getDefaultDriver()
@@ -41,11 +43,12 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
  * @method static void broadcast(array<array-key, \Hypervel\Broadcasting\Channel|string> $channels, string $event, array<array-key, mixed> $payload = [])
  * @method static \Hypervel\Broadcasting\Broadcasters\Broadcaster channel(\Hypervel\Contracts\Broadcasting\HasBroadcastChannel|string $channel, callable|string $callback, array<string, mixed> $options = [])
  * @method static \Closure|null channelFormatter()
- * @method static void flushState()
  * @method static void formatChannelsUsing(\Closure|null $callback)
  * @method static \Hypervel\Support\Collection<string, callable|string> getChannels()
+ * @method static array<string, callable|string> globalChannels()
  * @method static null|array<string, mixed> resolveAuthenticatedUser(\Hypervel\Http\Request $request)
  * @method static void resolveAuthenticatedUserUsing(\Closure|null $callback)
+ * @method static array<string, callable|string> scopedChannels()
  * @method static mixed validAuthenticationResponse(\Hypervel\Http\Request $request, mixed $result)
  *
  * @see \Hypervel\Broadcasting\BroadcastManager

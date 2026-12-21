@@ -162,16 +162,22 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['1-visible']));
     }
 
-    public function testSyncMatchesTimestampPivotKeysAfterDateCasting(): void
+    #[TestWith(['created_at'])]
+    #[TestWith(['registered_at'])]
+    public function testSyncMatchesTimestampPivotKeysAfterDateCasting(string $column): void
     {
-        $this->schema()->create('user_snapshots', static function (Blueprint $table): void {
+        $this->schema()->create('user_snapshots', static function (Blueprint $table) use ($column): void {
             $table->integer('user_id');
-            $table->dateTime('created_at', 6);
+            $table->dateTime($column, 6);
         });
 
         $user = new User(['id' => 1]);
-        $relation = $user->belongsToMany(Article::class, 'user_snapshots', 'user_id', 'created_at', relation: 'snapshots');
+        $relation = $user->belongsToMany(Article::class, 'user_snapshots', 'user_id', $column, relation: 'snapshots');
         $relation->attach('2025-01-01 00:00:00.000000');
+
+        if ($column !== 'created_at') {
+            $relation->withTimestamps($column, false);
+        }
 
         $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync(['2025-01-01 00:00:00']));
     }

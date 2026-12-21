@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: static-analysis-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   actions_lockfile:
     name: Verify Actions Lockfile
@@ -54,7 +58,7 @@ jobs:
     name: ${{ matrix.name }}
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.4-${{ inputs.swoole || 'swoole6.3.0' }}
+      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.2' }}
 
     steps:
       - name: Checkout code

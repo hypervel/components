@@ -12,15 +12,12 @@ use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
-use Hypervel\Http\Resources\Attributes\PreserveKeys;
 use Hypervel\Http\Resources\ConditionallyLoadsAttributes;
 use Hypervel\Http\Resources\DelegatesToResource;
 use Hypervel\Support\Attributes\BootOnly;
 use JsonException;
 use JsonSerializable;
-use ReflectionClass;
 
-use function array_key_exists;
 use function is_array;
 use function is_null;
 use function json_encode;
@@ -33,11 +30,6 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
 {
     use ConditionallyLoadsAttributes;
     use DelegatesToResource;
-
-    /**
-     * The resource instance.
-     */
-    public mixed $resource;
 
     /**
      * The additional data that should be added to the top-level resource array.
@@ -68,9 +60,9 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
     /**
      * Create a new resource instance.
      */
-    public function __construct(mixed $resource)
-    {
-        $this->resource = $resource;
+    public function __construct(
+        public mixed $resource,
+    ) {
     }
 
     /**
@@ -86,17 +78,15 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
      */
     public static function collection(mixed $resource): AnonymousResourceCollection
     {
-        return tap(static::newCollection($resource), function ($collection) {
-            if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
-                static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass(static::class))->getAttributes(PreserveKeys::class) !== [];
-            }
+        $collection = static::newCollection($resource);
 
-            if (static::$cachedPreserveKeysAttributes[static::class]) {
-                $collection->preserveKeys = true;
-            } elseif (property_exists(static::class, 'preserveKeys')) {
-                $collection->preserveKeys = (new static([]))->preserveKeys === true; /* @phpstan-ignore property.notFound (guarded by property_exists) */
-            }
-        });
+        if (self::hasPreserveKeysAttribute()) {
+            $collection->preserveKeys = true;
+        } elseif (property_exists(static::class, 'preserveKeys')) {
+            $collection->preserveKeys = ((new static([]))->preserveKeys ?? false) === true;
+        }
+
+        return $collection;
     }
 
     /**
@@ -298,6 +288,7 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
     {
         static::$wrap = 'data';
         static::$forceWrapping = false;
+        static::$cachedPreserveKeysAttributes = [];
         static::flushMacros();
     }
 }

@@ -9,8 +9,12 @@ use Hypervel\Ai\Files\UntrustedUrl;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Testbench\TestCase as BaseTestCase;
 
+use function Hypervel\Testbench\load_migration_paths;
+
 abstract class TestCase extends BaseTestCase
 {
+    protected const string CONVERSATION_MIGRATIONS = __DIR__ . '/../../src/ai/database/migrations';
+
     /**
      * Register the AI package's services.
      */
@@ -36,6 +40,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom(__DIR__ . '/../../src/ai/database/migrations');
+        // Only tests with a database trait need to run the registered migrations.
+        load_migration_paths($this->app, self::CONVERSATION_MIGRATIONS);
     }
 }

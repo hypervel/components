@@ -42,16 +42,6 @@ class Factory implements FactoryContract
     use Concerns\ManagesTranslations;
 
     /**
-     * The number of active rendering operations.
-     */
-    protected const string RENDER_COUNT_CONTEXT_KEY = '__view.render_count';
-
-    /**
-     * The "once" block IDs that have been rendered.
-     */
-    protected const string RENDERED_ONCE_CONTEXT_KEY = '__view.rendered_once';
-
-    /**
      * The IoC container instance.
      */
     protected Container $container;
@@ -351,9 +341,7 @@ class Factory implements FactoryContract
      */
     public function incrementRender(): void
     {
-        CoroutineContext::override(self::RENDER_COUNT_CONTEXT_KEY, function ($value) {
-            return ($value ?? 0) + 1;
-        });
+        ++RenderState::current()->renderCount;
     }
 
     /**
@@ -361,9 +349,11 @@ class Factory implements FactoryContract
      */
     public function decrementRender(): void
     {
-        CoroutineContext::override(self::RENDER_COUNT_CONTEXT_KEY, function ($value) {
-            return ($value ?? 1) - 1;
-        });
+        $state = RenderState::existing();
+
+        if ($state !== null && $state->renderCount > 0) {
+            --$state->renderCount;
+        }
     }
 
     /**
@@ -442,7 +432,7 @@ class Factory implements FactoryContract
      */
     protected function getRenderCount(): int
     {
-        return CoroutineContext::get(self::RENDER_COUNT_CONTEXT_KEY, 0);
+        return RenderState::existing()->renderCount ?? 0;
     }
 
     /**
@@ -450,7 +440,7 @@ class Factory implements FactoryContract
      */
     public function doneRendering(): bool
     {
-        return CoroutineContext::get(self::RENDER_COUNT_CONTEXT_KEY, 0) === 0;
+        return (RenderState::existing()->renderCount ?? 0) === 0;
     }
 
     /**
@@ -458,9 +448,7 @@ class Factory implements FactoryContract
      */
     public function hasRenderedOnce(string $id): bool
     {
-        $renderedOnce = CoroutineContext::get(self::RENDERED_ONCE_CONTEXT_KEY, []);
-
-        return isset($renderedOnce[$id]);
+        return isset(RenderState::existing()->renderedOnce[$id]);
     }
 
     /**
@@ -468,12 +456,7 @@ class Factory implements FactoryContract
      */
     public function markAsRenderedOnce(string $id): void
     {
-        CoroutineContext::override(self::RENDERED_ONCE_CONTEXT_KEY, function ($value) use ($id) {
-            $value ??= [];
-            $value[$id] = true;
-
-            return $value;
-        });
+        RenderState::current()->renderedOnce[$id] = true;
     }
 
     /**
@@ -577,8 +560,18 @@ class Factory implements FactoryContract
      */
     public function flushState(): void
     {
-        CoroutineContext::set(self::RENDER_COUNT_CONTEXT_KEY, 0);
-        CoroutineContext::set(self::RENDERED_ONCE_CONTEXT_KEY, []);
+        // Subclasses may extend the individual flush methods.
+        if (static::class === self::class) {
+            CoroutineContext::forget(RenderState::CONTEXT_KEY);
+
+            return;
+        }
+
+        if ($state = RenderState::existing()) {
+            $state->renderCount = 0;
+            $state->renderedOnce = [];
+            $state->translationReplacements = [];
+        }
 
         $this->flushSections();
         $this->flushStacks();

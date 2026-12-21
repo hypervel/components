@@ -13,6 +13,7 @@ use Hypervel\Testbench\Foundation\Actions\RefreshPackageDiscovery;
 use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 use Hypervel\Testbench\Foundation\Bootstrap\CreateVendorSymlink;
 use Hypervel\Testbench\PHPUnit\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
@@ -35,8 +36,6 @@ class CreateVendorSymlinkTest extends TestCase
     private ?ApplicationContract $application = null;
 
     private bool $ownsVendorDirectory = false;
-
-    private ?string $manifestDirectory = null;
 
     private string|false $originalVendorLink = false;
 
@@ -64,10 +63,6 @@ class CreateVendorSymlinkTest extends TestCase
 
             if ($this->originalVendorLink !== false) {
                 (new Filesystem)->link($this->originalVendorLink, $this->application->basePath('vendor'));
-            }
-
-            if ($this->manifestDirectory !== null) {
-                (new Filesystem)->deleteDirectory($this->manifestDirectory);
             }
 
             $this->application->flush();
@@ -178,24 +173,33 @@ class CreateVendorSymlinkTest extends TestCase
     }
 
     #[Test]
-    public function itDoesNotRebuildDiscoveryWhenTheManifestCannotBeDeleted(): void
+    public function itRebuildsDiscoveryWithoutDeletingTheManifestFirst(): void
     {
         $application = $this->createApplication();
         $filesystem = new Filesystem;
-        // A custom path, as from APP_PACKAGES_CACHE, proves the manifest's own path is used.
-        $cachedPath = $application->bootstrapPath('cache/custom-packages.php');
+        $directory = ParallelTesting::tempDir('RefreshPackageDiscovery');
+        $filesystem->deleteDirectory($directory);
+        $filesystem->ensureDirectoryExists($directory);
+        $cachedPath = $directory . '/packages.php';
+        $filesystem->put($cachedPath, '<?php return [];');
 
-        $filesystem->ensureDirectoryExists($cachedPath);
-        $this->manifestDirectory = $cachedPath;
-        $manifest = Double::for(PackageManifest::class)->strict();
-        $manifest->manifestPath = $cachedPath;
-        $manifest->expects('build')->never();
-        $application->instance(PackageManifest::class, $manifest);
+        $manifestPresentDuringBuild = false;
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs("Unable to delete package manifest [{$cachedPath}].");
+        try {
+            $manifest = Double::for(PackageManifest::class)->strict();
+            $manifest->manifestPath = $cachedPath;
+            $manifest->expects('build')->times(1)->resolves(static function () use ($cachedPath, &$manifestPresentDuringBuild): void {
+                $manifestPresentDuringBuild = file_exists($cachedPath);
+            });
+            $application->instance(PackageManifest::class, $manifest);
 
-        (new RefreshPackageDiscovery)->handle($application);
+            (new RefreshPackageDiscovery)->handle($application);
+
+            $this->assertTrue($manifestPresentDuringBuild);
+            $this->assertFileExists($cachedPath);
+        } finally {
+            $filesystem->deleteDirectory($directory);
+        }
     }
 
     private function createApplication(): ApplicationContract

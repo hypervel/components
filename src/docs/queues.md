@@ -71,6 +71,7 @@
     - [Testing Job Batches](#testing-job-batches)
     - [Testing Job / Queue Interactions](#testing-job-queue-interactions)
 - [Job Events](#job-events)
+- [Extending Job Context and Lock Scoping](#extending-job-context-and-lock-scoping)
 - [Credits](#credits)
 
 <a name="introduction"></a>
@@ -300,9 +301,7 @@ The following dependencies are needed for the listed queue drivers. These depend
 <a name="laravel-job-interoperability"></a>
 ### Laravel Job Interoperability
 
-Hypervel queue workers can process compatible jobs that were dispatched by a Laravel application sharing the same queue backend. Hypervel uses Laravel-compatible queue payload handler names and selected cache key prefixes so that restart signals, unique job locks, and overlapping locks can be shared safely.
-
-For this to work, the Laravel job class and any classes referenced by the serialized payload must be autoloadable and compatible in your Hypervel application. Encrypted jobs require compatible encryption configuration, and jobs containing serialized models require compatible model classes and database records.
+To process compatible jobs dispatched by a Laravel application, install and enable the [Laravel bridge](/docs/{{version}}/laravel-bridge) in your Hypervel application. The bridge lets the two applications share a queue, worker signals, and job locks.
 
 <a name="creating-jobs"></a>
 ## Creating Jobs
@@ -645,6 +644,8 @@ class UpdateSearchIndex implements ShouldQueue
     // ...
 }
 ```
+
+You may also set the maximum wait dynamically with a public `$debounceMaxWait` property on the job. When set to a non-null value, `$debounceMaxWait` takes precedence over the `maxWait` argument of the `DebounceFor` attribute.
 
 You may customize the cache store used for debounce tracking by defining a `debounceVia` method on your job:
 
@@ -996,6 +997,19 @@ public function middleware(): array
 {
     return [
         (new WithoutOverlapping("status:{$this->provider}"))->withPrefix('podcasts:'),
+    ];
+}
+```
+
+When a package such as Tenancy scopes job locks automatically, you may call the `globally` method to share the overlap lock across all scopes without changing the job's own execution context:
+
+```php
+use Hypervel\Queue\Middleware\WithoutOverlapping;
+
+public function middleware(): array
+{
+    return [
+        (new WithoutOverlapping('shared-provider-quota'))->globally(),
     ];
 }
 ```
@@ -1954,7 +1968,7 @@ The first argument specifies the duration in seconds, or you may pass named `min
 #[RetryFor(hours: 1, minutes: 30)]
 ```
 
-If a `retryUntil` method or property is defined on the job class, it takes precedence over the `RetryFor` attribute.
+If a `retryUntil` property is set on the job instance, it takes precedence over both a `retryUntil` method and the `RetryFor` attribute, and retains its absolute deadline when manually retried. Otherwise, a `retryUntil` method takes precedence over the `RetryFor` attribute.
 
 > [!NOTE]
 > You may also define a `Tries` or `RetryFor` attribute or a `retryUntil` method on your [queued event listeners](/docs/{{version}}/events#queued-event-listeners), [queued notifications](/docs/{{version}}/notifications#queueing-notifications) and queued mailables.
@@ -3459,6 +3473,9 @@ class ProcessPodcast implements ShouldQueue
 
 The `Backoff` attribute also accepts the same sequence as separate arguments: `#[Backoff(1, 5, 10)]`.
 
+> [!NOTE]
+> When using Amazon SQS, a message's combined elapsed processing time and backoff delay may be up to 12 hours.
+
 <a name="cleaning-up-after-failed-jobs"></a>
 ### Cleaning Up After Failed Jobs
 
@@ -4110,6 +4127,16 @@ Bus::assertBatched(function (PendingBatchFake $batch) {
 });
 ```
 
+If you only need to assert that a given job was dispatched within a batch, you may use the `assertBatchedJob` method. This method searches the jobs in every dispatched batch, including jobs within chains. Like the `assertDispatched` method, you may pass an integer to assert that the job was batched a given number of times, an array of expected property values, or a closure that receives the job instance:
+
+```php
+Bus::assertBatchedJob(ProcessCsvRow::class, 3);
+
+Bus::assertBatchedJob(ProcessCsvRow::class, ['row' => 1]);
+
+Bus::assertBatchedJob(fn (ProcessCsvRow $job) => $job->row === 2);
+```
+
 You may use the `assertBatchCount` method to assert that a given number of batches were dispatched:
 
 ```php
@@ -4269,6 +4296,48 @@ When an interrupting signal is delivered to running jobs, Hypervel dispatches a 
 Queue workers also dispatch a `WorkerStopping` event before they stop. You may register a listener using `Queue::stopping` in the `boot` method of a service provider. Its `connectionName` and `queue` properties identify the worker, while `terminatesImmediately` is `true` when the process will be terminated as soon as the listeners return. In that case, listeners should not start cleanup that must finish after the listener returns.
 
 When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination. During [blocked-loop recovery](#worker-timeouts), emergency termination can occur before stopping listeners or the callback finish.
+
+<a name="extending-job-context-and-lock-scoping"></a>
+## Extending Job Context and Lock Scoping
+
+Packages that manage per-execution context across queued jobs can register boot-time hooks on the `Queue` facade instead of wiring individual job event listeners.
+
+Use `Queue::establishJobContextUsing` in a service provider's `boot` method to establish execution context before `JobProcessing` fires (and before log context or queued models are hydrated). Return a closure to restore the previous context after `JobAttempted`, or `null` when no restoration is needed. Restorers run innermost first, even if setup or job execution throws:
+
+```php
+use Closure;
+use Hypervel\Contracts\Queue\Job;
+use Hypervel\Queue\Jobs\JobContext;
+use Hypervel\Support\Facades\Queue;
+
+Queue::establishJobContextUsing(function (Job $job): ?Closure {
+    $accountId = JobContext::value($job->payload(), 'account_id');
+
+    if (! is_string($accountId)) {
+        return null;
+    }
+
+    $previous = AccountContext::swap($accountId);
+
+    return static function () use ($previous): void {
+        AccountContext::restore($previous);
+    };
+});
+```
+
+Use `Queue::resolveJobLockScopeUsing` to partition unique, debounce, and `WithoutOverlapping` lock keys by the current scope. The resolver receives the job and its queue connection, and returns a scope string or `null` for a global lock. A job on the default connection is passed `null` when it is dispatched and the connection's name when it runs, so treat both the same:
+
+```php
+use Hypervel\Support\Facades\Queue;
+
+Queue::resolveJobLockScopeUsing(function (object $job, ?string $connection): ?string {
+    if ($connection === 'central') {
+        return null;
+    }
+
+    return AccountContext::currentId();
+});
+```
 
 <a name="credits"></a>
 ## Credits

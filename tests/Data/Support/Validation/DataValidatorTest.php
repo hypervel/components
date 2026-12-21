@@ -10,7 +10,6 @@ use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\Access\Response as AuthorizationResponse;
 use Hypervel\Container\Attributes\Config;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Validation\ValidationRule as ValidationRuleContract;
 use Hypervel\Data\Attributes\Computed;
@@ -37,7 +36,6 @@ use Hypervel\Data\Attributes\WithoutValidation;
 use Hypervel\Data\Contracts\PropertyMorphableData;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Data\Exceptions\CannotCreateAbstractClass;
@@ -61,8 +59,8 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\Factory as ValidationFactory;
 use Hypervel\Validation\Rule as NativeRule;
 use Hypervel\Validation\Rules\Confirmed as ConfirmedRule;
@@ -88,14 +86,6 @@ use function usleep;
 
 class DataValidatorTest extends TestCase
 {
-    /**
-     * Get package providers for the validation test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Test request-only validation leaves ordinary arrays on the lean path.
      */
@@ -2792,6 +2782,265 @@ class DataValidatorTest extends TestCase
                 ],
             ], $exception->errors());
         }
+    }
+
+    public function testEmptyValidatedDataContainersSurviveExcludeUnvalidatedArrayKeys(): void
+    {
+        $this->app->make(ValidationFactory::class)->excludeUnvalidatedArrayKeys();
+
+        $parentClass = new class extends Data {
+            public ?EmptyContainerChildDataFixture $nested = null;
+
+            /** @var list<EmptyContainerChildDataFixture> */
+            #[DataCollectionOf(EmptyContainerChildDataFixture::class)]
+            public array $items;
+        };
+
+        $validated = $parentClass::validate([
+            'nested' => ['extra' => 'stripped'],
+            'items' => [['extra' => 'stripped'], ['mapped' => 'valid']],
+        ]);
+
+        $this->assertSame([
+            'nested' => [],
+            'items' => [
+                0 => [],
+                1 => ['mapped' => 'valid'],
+            ],
+        ], $validated);
+
+        $data = $parentClass::validateAndCreate([
+            'nested' => [],
+            'items' => [[]],
+        ]);
+
+        $this->assertInstanceOf(EmptyContainerChildDataFixture::class, $data->nested);
+        $this->assertNull($data->nested->string);
+        $this->assertCount(1, $data->items);
+        $this->assertNull($data->items[0]->string);
+
+        $collected = EmptyContainerChildDataFixture::factory()
+            ->alwaysValidate()
+            ->collect([
+                ['string' => 'ignored'],
+                ['mapped' => 'valid'],
+            ]);
+
+        $this->assertSame([0, 1], array_keys($collected));
+        $this->assertNull($collected[0]->string);
+        $this->assertSame('valid', $collected[1]->string);
+    }
+
+    public function testMixedCollectionItemsWithPayloadDependentInferredRulesCompileIndependently(): void
+    {
+        $nullableNestedItem = new class extends Data {
+            public ?SimpleData $nested = null;
+        };
+
+        try {
+            $nullableNestedItem::factory()->alwaysValidate()->collect([
+                ['nested' => null],
+                ['nested' => ['string' => 123]],
+            ]);
+            $this->fail('Expected validation to fail for 1.nested.string.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['1.nested.string'], array_keys($exception->errors()));
+        }
+
+        $nullableNestedValid = $nullableNestedItem::factory()->alwaysValidate()->collect([
+            ['nested' => ['string' => 'ok']],
+            ['nested' => null],
+        ]);
+
+        $this->assertSame('ok', $nullableNestedValid[0]->nested->string);
+        $this->assertNull($nullableNestedValid[1]->nested);
+
+        $defaultedScalarItem = new class extends Data {
+            public string $name = 'default';
+        };
+
+        $defaultedValid = $defaultedScalarItem::factory()->alwaysValidate()->collect([
+            ['name' => 'Taylor'],
+            [],
+        ]);
+
+        $this->assertSame('Taylor', $defaultedValid[0]->name);
+        $this->assertSame('default', $defaultedValid[1]->name);
+
+        try {
+            $defaultedScalarItem::factory()->alwaysValidate()->collect([
+                [],
+                ['name' => ''],
+            ]);
+            $this->fail('Expected validation to fail for 1.name.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['1.name'], array_keys($exception->errors()));
+        }
+
+        $unionItem = new class extends Data {
+            #[Max(5)]
+            public string|int $value;
+        };
+
+        $unionValid = $unionItem::factory()->alwaysValidate()->collect([
+            ['value' => 'hello'],
+            ['value' => 4],
+        ]);
+
+        $this->assertSame('hello', $unionValid[0]->value);
+        $this->assertSame(4, $unionValid[1]->value);
+
+        try {
+            $unionItem::factory()->alwaysValidate()->collect([
+                ['value' => 'hello'],
+                ['value' => 10],
+            ]);
+            $this->fail('Expected validation to fail for 1.value.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['1.value'], array_keys($exception->errors()));
+            $this->assertStringContainsString('greater than 5', $exception->errors()['1.value'][0]);
+        }
+
+        $nestedCollectionEmptyAndPopulated = NestedEmptyContainerGroupDataFixture::factory()
+            ->alwaysValidate()
+            ->collect([
+                ['items' => []],
+                ['items' => [[]]],
+            ]);
+
+        $this->assertSame([], $nestedCollectionEmptyAndPopulated[0]->items);
+        $this->assertCount(1, $nestedCollectionEmptyAndPopulated[1]->items);
+        $this->assertNull($nestedCollectionEmptyAndPopulated[1]->items[0]->string);
+
+        try {
+            NestedDeepCollectionGroupDataFixture::factory()->alwaysValidate()->collect([
+                ['items' => []],
+                ['items' => [['leaves' => [['string' => 123]]]]],
+            ]);
+            $this->fail('Expected validation to fail for 1.items.0.leaves.0.string.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['1.items.0.leaves.0.string'], array_keys($exception->errors()));
+        }
+
+        $requiredStaticNestedItem = new class(new SimpleData('')) extends Data {
+            public function __construct(public SimpleData $nested)
+            {
+            }
+        };
+
+        try {
+            $requiredStaticNestedItem::factory()->alwaysValidate()->collect([
+                ['nested' => false],
+                ['nested' => ['string' => 123]],
+            ]);
+            $this->fail('Expected validation to fail for both 0.nested and 1.nested.string.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['0.nested', '1.nested.string'], array_keys($exception->errors()));
+        }
+
+        try {
+            $requiredStaticNestedItem::factory()->alwaysValidate()->collect([
+                ['nested' => ['string' => 'ok']],
+                ['nested' => false],
+            ]);
+            $this->fail('Expected validation to fail only for 1.nested.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['1.nested'], array_keys($exception->errors()));
+        }
+    }
+
+    public function testRecursiveCollectionsBoundRuleCompilationAndPreserveUniformWildcards(): void
+    {
+        RecursiveCollectionNodeDataFixture::$ruleCalls = 0;
+
+        $uniformRules = RecursiveCollectionNodeDataFixture::getValidationRules([
+            'children' => [
+                ['children' => []],
+                ['children' => []],
+            ],
+        ]);
+
+        $this->assertArrayHasKey('children.*.children', $uniformRules);
+        $this->assertArrayNotHasKey('children.0.children', $uniformRules);
+
+        $tree = ['children' => []];
+
+        for ($depth = 0; $depth < 14; ++$depth) {
+            $tree = ['children' => [$tree, ['children' => []]]];
+        }
+
+        RecursiveCollectionNodeDataFixture::$ruleCalls = 0;
+
+        $validated = RecursiveCollectionNodeDataFixture::validate($tree);
+
+        $this->assertSame($tree, $validated);
+        $this->assertLessThan(500, RecursiveCollectionNodeDataFixture::$ruleCalls);
+    }
+}
+
+class RecursiveCollectionNodeDataFixture extends Data
+{
+    public static int $ruleCalls = 0;
+
+    /**
+     * @param list<self> $children
+     */
+    public function __construct(
+        #[DataCollectionOf(self::class)]
+        public array $children = [],
+    ) {
+    }
+
+    /**
+     * Count node rule compilations across recursive validation passes.
+     */
+    public static function rules(): array
+    {
+        ++self::$ruleCalls;
+
+        return [];
+    }
+}
+
+class EmptyContainerChildDataFixture extends Data
+{
+    #[MapInputName('mapped')]
+    public ?string $string = null;
+}
+
+class NestedEmptyContainerGroupDataFixture extends Data
+{
+    /**
+     * @param list<EmptyContainerChildDataFixture> $items
+     */
+    public function __construct(
+        #[DataCollectionOf(EmptyContainerChildDataFixture::class)]
+        public array $items,
+    ) {
+    }
+}
+
+class NestedDeepCollectionMiddleDataFixture extends Data
+{
+    /**
+     * @param list<SimpleData> $leaves
+     */
+    public function __construct(
+        #[DataCollectionOf(SimpleData::class)]
+        public array $leaves,
+    ) {
+    }
+}
+
+class NestedDeepCollectionGroupDataFixture extends Data
+{
+    /**
+     * @param list<NestedDeepCollectionMiddleDataFixture> $items
+     */
+    public function __construct(
+        #[DataCollectionOf(NestedDeepCollectionMiddleDataFixture::class)]
+        public array $items,
+    ) {
     }
 }
 

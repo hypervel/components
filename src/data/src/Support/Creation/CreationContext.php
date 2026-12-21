@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Normalizers\Normalizer;
+use UnitEnum;
 
 /**
  * Immutable options and hooks shared by one complete construction operation.
@@ -53,6 +54,7 @@ final readonly class CreationContext
         public array $afterCreationHooks = [],
         public array $dateFormats = [DATE_ATOM],
         public ?string $dateTimezone = null,
+        public string|UnitEnum|null $scenario = null,
     ) {
     }
 }

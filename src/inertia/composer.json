@@ -32,7 +32,7 @@
         ]
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/attributes": "^0.4",
         "hypervel/broadcasting": "^0.4",
         "hypervel/collections": "^0.4",
@@ -43,7 +43,7 @@
         "hypervel/coroutine": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/foundation": "^0.4",
-        "hypervel/guzzle-promises": "^3.2.0.2",
+        "hypervel/guzzle-promises": "^3.2.0.4",
         "hypervel/http": "^0.4",
         "hypervel/macroable": "^0.4",
         "hypervel/pagination": "^0.4",
@@ -52,9 +52,9 @@
         "hypervel/support": "^0.4",
         "hypervel/testing": "^0.4",
         "hypervel/view": "^0.4",
-        "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "^8.1.11",
-        "symfony/process": "^8.1"
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2",
+        "symfony/process": "^8.2.2"
     },
     "config": {
         "sort-packages": true

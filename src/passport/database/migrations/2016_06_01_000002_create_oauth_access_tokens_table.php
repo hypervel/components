@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -12,9 +14,18 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::create('oauth_access_tokens', function (Blueprint $table): void {
+        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
+
+        Schema::create('oauth_access_tokens', function (Blueprint $table) use ($usesTenancy): void {
             $table->char('id', 80)->primary();
-            $table->foreignId('user_id')->nullable();
+
+            if ($usesTenancy) {
+                $table->tenantUuid(indexed: false);
+                $table->morphKey('user_id')->nullable();
+            } else {
+                $table->foreignId('user_id')->nullable();
+            }
+
             $table->string('provider')->nullable();
             $table->foreignUuid('client_id')->index();
             $table->uuid('consent_id')->nullable()->index();
@@ -26,7 +37,12 @@ return new class extends Migration {
             $table->timestamps();
             $table->dateTime('expires_at')->nullable();
 
-            $table->index(['user_id', 'provider', 'client_id']);
+            if ($usesTenancy) {
+                $table->index(['tenant_id', 'user_id', 'provider', 'client_id'], 'oauth_access_tokens_tenant_consent_index');
+            } else {
+                $table->index(['user_id', 'provider', 'client_id']);
+            }
+
             // Expiry pruning only matches non-null dates.
             $table->index('expires_at')->whereNotNull('expires_at');
         });

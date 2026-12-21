@@ -8,8 +8,6 @@ use BackedEnum;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Container\SelfBuilding;
-use Hypervel\Contracts\Container\Transient;
 use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Attributes\Controllers\Middleware as MiddlewareAttribute;
@@ -48,14 +46,15 @@ use Symfony\Component\Routing\Route as SymfonyRoute;
 use UnexpectedValueException;
 use UnitEnum;
 
+use function array_any;
 use function array_fill_keys;
-use function array_filter;
+use function array_flip;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_last;
 use function array_map;
 use function array_merge;
-use function array_reverse;
 use function array_search;
 use function array_values;
 use function explode;
@@ -153,6 +152,13 @@ class Route
     public ?array $parameterNames = null;
 
     /**
+     * The optional parameter names for the route.
+     *
+     * @var null|array<string, null>
+     */
+    protected ?array $optionalParameterNames = null;
+
+    /**
      * Indicates "trashed" models can be retrieved when resolving implicit model bindings for this route.
      */
     protected bool $withTrashedBindings = false;
@@ -173,10 +179,7 @@ class Route
     protected bool $readOnlySession = false;
 
     /**
-     * The computed gathered middleware.
-     *
-     * Safe to cache on the Route instance — middleware is deterministic
-     * per route (same route always produces the same middleware list).
+     * The gathered middleware when it can be shared across requests.
      *
      * @var null|list<Closure|string>
      */
@@ -251,9 +254,27 @@ class Route
     protected mixed $controller = null;
 
     /**
-     * Whether this route's controller may be cached on the shared Route instance.
+     * The container revision that supplied the cached controller.
      */
-    private ?bool $shouldCacheControllerOnRoute = null;
+    private ?int $controllerRevision = null;
+
+    /**
+     * Whether any coroutine may have a controller to clear on its next dispatch.
+     */
+    private bool $hasLocalController = false;
+
+    private ?int $parameterContextObjectId = null;
+
+    private string $parametersContextKey = '';
+
+    private string $originalParametersContextKey = '';
+
+    /**
+     * Stable attributes for a controller whose instance middleware must be read on each dispatch.
+     *
+     * @var null|list<Closure|string>
+     */
+    private ?array $instanceMiddlewareAttributes = null;
 
     /**
      * The "uses" action last inspected, whether it names a controller, and its parsed callback.
@@ -310,6 +331,10 @@ class Route
         }
 
         $this->prefix(is_array($action) ? Arr::get($action, 'prefix') : '');
+
+        if (isset($this->action['domain'])) {
+            $this->domain($this->action['domain']);
+        }
     }
 
     /**
@@ -411,15 +436,8 @@ class Route
     /**
      * Get the controller instance for the route.
      *
-     * For worker-shared controllers (singletons and unbound auto-singletons),
-     * the instance is cached directly on the Route property for zero-overhead
-     * access across coroutines.
-     *
-     * For controllers with per-coroutine semantics (#[Scoped] or explicit
-     * bind()), the instance is stored in coroutine Context to preserve the
-     * container's binding contract. CoroutineContext::getOrSet memoizes within a
-     * coroutine (getController() is called twice — middleware + dispatch)
-     * while still giving each coroutine its own instance.
+     * Middleware and dispatch need the same instance within a request. Only
+     * controllers the container can reuse across requests belong on the route.
      */
     public function getController(): mixed
     {
@@ -427,16 +445,35 @@ class Route
             return null;
         }
 
-        $class = ltrim((string) $this->getControllerClass(), '\\');
+        if ($this->controller !== null) {
+            if ($this->controllerRevision === $this->container->resolutionRevision()) {
+                return $this->controller;
+            }
 
-        if ($this->shouldCacheControllerOnRoute($class)) {
-            return $this->controller ??= $this->container->make($class);
+            $this->forgetControllerAndMiddleware();
         }
 
-        return CoroutineContext::getOrSet(
-            $this->controllerContextKey(),
-            fn () => $this->container->make($class)
-        );
+        if ($this->hasLocalController && ($controller = CoroutineContext::get($this->controllerContextKey())) !== null) {
+            return $controller;
+        }
+
+        $class = ltrim((string) $this->getControllerClass(), '\\');
+        $controller = $this->container->make($class);
+
+        // Binding attributes can establish the lifetime during the first resolution.
+        if ($this->container->canReuseSharedInstance($class, $controller)) {
+            if ($this->instanceMiddlewareAttributes !== null) {
+                $this->forgetControllerAndMiddleware();
+            }
+
+            $this->controllerRevision = $this->container->resolutionRevision();
+
+            return $this->controller = $controller;
+        }
+
+        $this->hasLocalController = true;
+
+        return CoroutineContext::set($this->controllerContextKey(), $controller);
     }
 
     /**
@@ -445,24 +482,6 @@ class Route
     private function controllerContextKey(): string
     {
         return self::CONTROLLER_CONTEXT_KEY_PREFIX . spl_object_id($this);
-    }
-
-    /**
-     * Determine if this route's controller may be cached on the shared Route instance.
-     *
-     * Worker-shared lifetimes (singletons, auto-singletons) are safe to cache
-     * on the Route property. Per-coroutine and fresh lifetimes (#[Scoped],
-     * explicit bind(), unbound Transient or SelfBuilding classes) must go
-     * through Context to preserve the container's binding contract.
-     */
-    private function shouldCacheControllerOnRoute(string $class): bool
-    {
-        return $this->shouldCacheControllerOnRoute ??= match (true) {
-            $this->container->isScoped($class) => false,
-            $this->container->isShared($class) => true,
-            $this->container->bound($class) => false,
-            default => ! is_a($class, Transient::class, true) && ! is_a($class, SelfBuilding::class, true),
-        };
     }
 
     /**
@@ -510,18 +529,30 @@ class Route
     #[BootOrTestsOnly]
     public function flushController(): void
     {
+        $this->forgetControllerAndMiddleware();
+
+        if ($this->isControllerAction()) {
+            $class = ltrim((string) $this->getControllerClass(), '\\');
+            $this->container?->forgetInstance($class);
+        }
+    }
+
+    /**
+     * Clear the controller and middleware derived from this action and container.
+     */
+    private function forgetControllerAndMiddleware(): void
+    {
         $this->computedMiddleware = null;
+        $this->instanceMiddlewareAttributes = null;
         $this->controller = null;
+        $this->controllerAction = null;
+        $this->controllerRevision = null;
         $this->middlewareDescriptors = null;
         $this->middlewarePipeline = null;
         $this->pipelineMiddleware = null;
         $this->resolvedMiddleware = null;
 
-        if ($this->isControllerAction()) {
-            $class = ltrim((string) $this->getControllerClass(), '\\');
-            CoroutineContext::forget($this->controllerContextKey());
-            $this->container?->forgetInstance($class);
-        }
+        CoroutineContext::forget($this->controllerContextKey());
     }
 
     /**
@@ -571,20 +602,17 @@ class Route
     }
 
     /**
-     * Get this route's coroutine-local parameter context key.
+     * Rebuild the context keys when a route is cloned or restored from the route cache.
      */
-    private function parametersContextKey(): string
+    private function ensureParameterContextKeys(): void
     {
-        // Framework dispatch never reads a route's Context slots after releasing that route.
-        return self::PARAMS_CONTEXT_KEY_PREFIX . spl_object_id($this);
-    }
+        $id = spl_object_id($this);
 
-    /**
-     * Get this route's coroutine-local original-parameter context key.
-     */
-    private function originalParametersContextKey(): string
-    {
-        return self::ORIGINAL_PARAMS_CONTEXT_KEY_PREFIX . spl_object_id($this);
+        if ($this->parameterContextObjectId !== $id) {
+            $this->parameterContextObjectId = $id;
+            $this->parametersContextKey = self::PARAMS_CONTEXT_KEY_PREFIX . $id;
+            $this->originalParametersContextKey = self::ORIGINAL_PARAMS_CONTEXT_KEY_PREFIX . $id;
+        }
     }
 
     /**
@@ -639,11 +667,17 @@ class Route
      */
     private function storeParameters(array $parameters): static
     {
-        $routeId = spl_object_id($this);
+        $this->ensureParameterContextKeys();
+
+        // Two dispatches can share a coroutine. Reset only this route's controller
+        // when a new dispatch starts, never when another route changes its binding.
+        if ($this->hasLocalController) {
+            CoroutineContext::forget(self::CONTROLLER_CONTEXT_KEY_PREFIX . $this->parameterContextObjectId);
+        }
 
         CoroutineContext::setMany([
-            self::PARAMS_CONTEXT_KEY_PREFIX . $routeId => $parameters,
-            self::ORIGINAL_PARAMS_CONTEXT_KEY_PREFIX . $routeId => $parameters,
+            $this->parametersContextKey => $parameters,
+            $this->originalParametersContextKey => $parameters,
         ]);
 
         return $this;
@@ -654,7 +688,9 @@ class Route
      */
     public function hasParameters(): bool
     {
-        return CoroutineContext::has($this->parametersContextKey());
+        $this->ensureParameterContextKeys();
+
+        return CoroutineContext::has($this->parametersContextKey);
     }
 
     /**
@@ -680,7 +716,7 @@ class Route
     /**
      * Get original value of a given parameter from the route.
      */
-    public function originalParameter(string $name, ?string $default = null): ?string
+    public function originalParameter(string $name, mixed $default = null): mixed
     {
         return Arr::get($this->originalParameters(), $name, $default);
     }
@@ -690,11 +726,9 @@ class Route
      */
     public function setParameter(string $name, mixed $value): void
     {
-        $this->parameters();
-
-        $parameters = CoroutineContext::get($this->parametersContextKey(), []);
+        $parameters = $this->parametersForUpdate();
         $parameters[$name] = $value;
-        CoroutineContext::set($this->parametersContextKey(), $parameters);
+        CoroutineContext::set($this->parametersContextKey, $parameters);
     }
 
     /**
@@ -702,11 +736,27 @@ class Route
      */
     public function forgetParameter(string $name): void
     {
-        $this->parameters();
-
-        $parameters = CoroutineContext::get($this->parametersContextKey(), []);
+        $parameters = $this->parametersForUpdate();
         unset($parameters[$name]);
-        CoroutineContext::set($this->parametersContextKey(), $parameters);
+        CoroutineContext::set($this->parametersContextKey, $parameters);
+    }
+
+    /**
+     * Read the stored values even when a subclass filters the parameters it exposes.
+     *
+     * @return array<string, mixed>
+     */
+    private function parametersForUpdate(): array
+    {
+        $parameters = $this->parameters();
+
+        if (static::class === self::class) {
+            return $parameters;
+        }
+
+        $this->ensureParameterContextKeys();
+
+        return CoroutineContext::get($this->parametersContextKey, []);
     }
 
     /**
@@ -718,7 +768,8 @@ class Route
      */
     public function parameters(): array
     {
-        $parameters = CoroutineContext::get($this->parametersContextKey());
+        $this->ensureParameterContextKeys();
+        $parameters = CoroutineContext::get($this->parametersContextKey);
 
         if ($parameters !== null) {
             return $parameters;
@@ -736,7 +787,8 @@ class Route
      */
     public function originalParameters(): array
     {
-        $parameters = CoroutineContext::get($this->originalParametersContextKey());
+        $this->ensureParameterContextKeys();
+        $parameters = CoroutineContext::get($this->originalParametersContextKey);
 
         if ($parameters !== null) {
             return $parameters;
@@ -754,9 +806,13 @@ class Route
     {
         $parameters = $this->parameters();
 
-        return $parameters === []
-            ? []
-            : array_filter($parameters, fn ($parameter) => ! is_null($parameter));
+        foreach ($parameters as $name => $value) {
+            if ($value === null) {
+                unset($parameters[$name]);
+            }
+        }
+
+        return $parameters;
     }
 
     /**
@@ -776,7 +832,17 @@ class Route
      */
     protected function compileParameterNames(): array
     {
-        preg_match_all('/\{(.*?)\}/', $this->getDomain() . $this->uri, $matches);
+        return $this->parameterNamesIn($this->getDomain() . $this->uri);
+    }
+
+    /**
+     * Extract the parameter names from a domain or path.
+     *
+     * @return list<string>
+     */
+    private function parameterNamesIn(string $pattern): array
+    {
+        preg_match_all('/\{(.*?)\}/', $pattern, $matches);
 
         return array_map(fn ($match) => trim($match, '?'), $matches[1]);
     }
@@ -835,13 +901,14 @@ class Route
     public function parentOfParameter(string $parameter): mixed
     {
         $parameters = $this->parameters();
-        $key = array_search($parameter, array_keys($parameters));
+        $keys = array_keys($parameters);
+        $key = array_search($parameter, $keys);
 
         if ($key === 0 || $key === false) {
             return null;
         }
 
-        return array_values($parameters)[$key - 1];
+        return $parameters[$keys[$key - 1]];
     }
 
     /**
@@ -899,6 +966,7 @@ class Route
     {
         foreach ($this->parseWhere($name, $expression) as $name => $expression) {
             $this->wheres[$name] = $expression;
+            $this->compiled = null;
         }
 
         return $this;
@@ -1007,14 +1075,29 @@ class Route
 
         $parsed = RouteUri::parse($domain);
 
+        $this->resetRoutePattern(keepPath: true);
         $this->action['domain'] = $parsed->uri;
-
-        $this->bindingFields = array_merge(
-            $this->bindingFields,
-            $parsed->bindingFields
-        );
+        $this->bindingFields = array_merge($this->bindingFields, $parsed->bindingFields);
 
         return $this;
+    }
+
+    /**
+     * Keep only the binding fields from the part of the route that didn't change.
+     */
+    private function resetRoutePattern(bool $keepPath): void
+    {
+        $this->parameterNames = null;
+        $this->optionalParameterNames = null;
+        $this->compiled = null;
+
+        if ($this->bindingFields !== []) {
+            $unchanged = $keepPath ? $this->uri : ($this->getDomain() ?? '');
+            $this->bindingFields = array_intersect_key(
+                $this->bindingFields,
+                array_flip($this->parameterNamesIn($unchanged))
+            );
+        }
     }
 
     /**
@@ -1070,7 +1153,12 @@ class Route
 
         $uri = rtrim($prefix, '/') . '/' . ltrim($this->uri, '/');
 
-        return $this->setUri($uri !== '/' ? trim($uri, '/') : $uri);
+        // The existing path has already had its binding fields stripped.
+        $fields = $this->bindingFields;
+        $route = $this->setUri($uri !== '/' ? trim($uri, '/') : $uri);
+        $route->bindingFields = array_merge($route->bindingFields, $fields);
+
+        return $route;
     }
 
     /**
@@ -1078,7 +1166,9 @@ class Route
      */
     protected function updatePrefixOnAction(string $prefix): void
     {
-        if (! empty($newPrefix = trim(rtrim($prefix, '/') . '/' . ltrim($this->action['prefix'] ?? '', '/'), '/'))) {
+        $newPrefix = trim(rtrim($prefix, '/') . '/' . ltrim($this->action['prefix'] ?? '', '/'), '/');
+
+        if ($newPrefix !== '') {
             $this->action['prefix'] = $newPrefix;
         }
     }
@@ -1098,6 +1188,7 @@ class Route
      */
     public function setUri(string $uri): static
     {
+        $this->resetRoutePattern(keepPath: false);
         $this->uri = $this->parseUri($uri);
 
         return $this;
@@ -1108,11 +1199,11 @@ class Route
      */
     protected function parseUri(string $uri): string
     {
-        $this->bindingFields = [];
+        $parsed = RouteUri::parse($uri);
 
-        return tap(RouteUri::parse($uri), function ($uri) {
-            $this->bindingFields = $uri->bindingFields;
-        })->uri;
+        $this->bindingFields = array_merge($parsed->bindingFields, $this->bindingFields);
+
+        return $parsed->uri;
     }
 
     /**
@@ -1172,12 +1263,15 @@ class Route
             $action = $action[0] . '@' . $action[1];
         }
 
-        $action = is_string($action) ? $this->addGroupNamespaceToStringUses($action) : $action;
+        $attributes = $this->action;
+        if ($action instanceof Closure) {
+            unset($attributes['controller']);
+        } else {
+            $controller = $this->addGroupNamespaceToStringUses($action);
+            $action = ['uses' => $controller, 'controller' => $controller];
+        }
 
-        return $this->setAction(array_merge($this->action, $this->parseAction([
-            'uses' => $action,
-            'controller' => $action,
-        ])));
+        return $this->setAction(array_merge($attributes, $this->parseAction($action)));
     }
 
     /**
@@ -1226,12 +1320,18 @@ class Route
      */
     public function setAction(array $action): static
     {
+        $this->forgetControllerAndMiddleware();
+        $previousDomain = $this->action['domain'] ?? null;
         $this->action = $action;
         $this->callable = null;
         $this->missing = null;
 
-        if (isset($this->action['domain'])) {
-            $this->domain($this->action['domain']);
+        if (($action['domain'] ?? null) !== $previousDomain) {
+            if (isset($action['domain'])) {
+                $this->domain($action['domain']);
+            } else {
+                $this->resetRoutePattern(keepPath: true);
+            }
         }
 
         if (isset($this->action['can'])) {
@@ -1291,16 +1391,31 @@ class Route
      */
     public function gatherMiddleware(): array
     {
-        if (! is_null($this->computedMiddleware)) {
+        if ($this->controllerRevision !== null && $this->controllerRevision !== $this->container->resolutionRevision()) {
+            $this->forgetControllerAndMiddleware();
+        }
+
+        if ($this->computedMiddleware !== null && $this->instanceMiddlewareAttributes === null) {
             return $this->computedMiddleware;
         }
 
-        $this->computedMiddleware = [];
+        $middleware = Router::uniqueMiddleware(array_merge($this->middleware(), $this->controllerMiddleware()));
 
-        return $this->computedMiddleware = Router::uniqueMiddleware(array_merge(
-            $this->middleware(),
-            $this->controllerMiddleware()
-        ));
+        if ($middleware === $this->computedMiddleware) {
+            return $this->computedMiddleware;
+        }
+
+        // Reuse matching names, but never retain a closure bound to a request's controller.
+        if ($this->instanceMiddlewareAttributes !== null
+            && array_any($middleware, static fn (mixed $name): bool => ! is_string($name))
+        ) {
+            return $middleware;
+        }
+
+        $this->resolvedMiddleware = null;
+        $this->middlewareDescriptors = null;
+
+        return $this->computedMiddleware = $middleware;
     }
 
     /**
@@ -1357,24 +1472,25 @@ class Route
             return [];
         }
 
-        [$controllerClass, $controllerMethod] = [
-            $this->getControllerClass(),
-            $this->getControllerMethod(),
-        ];
+        $controllerClass = $this->getControllerClass();
+        $controllerMethod = $this->getControllerMethod();
+        $attributes = $this->instanceMiddlewareAttributes ?? $this->attributeProvidedControllerMiddleware($controllerClass, $controllerMethod);
 
-        $attributeMiddleware = $this->attributeProvidedControllerMiddleware($controllerClass, $controllerMethod);
+        if (is_a($controllerClass, HasMiddleware::class, true)) {
+            return array_merge($this->staticallyProvidedControllerMiddleware($controllerClass, $controllerMethod), $attributes);
+        }
 
-        return match (true) {
-            is_a($controllerClass, HasMiddleware::class, true) => array_merge(
-                $this->staticallyProvidedControllerMiddleware($controllerClass, $controllerMethod),
-                $attributeMiddleware,
-            ),
-            method_exists($controllerClass, 'getMiddleware') => array_merge(
-                $this->controllerDispatcher()->getMiddleware($this->getController(), $controllerMethod),
-                $attributeMiddleware,
-            ),
-            default => $attributeMiddleware,
-        };
+        if (! method_exists($controllerClass, 'getMiddleware')) {
+            return $attributes;
+        }
+
+        $middleware = $this->controllerDispatcher()->getMiddleware($this->getController(), $controllerMethod);
+
+        if ($this->controller === null) {
+            $this->instanceMiddlewareAttributes = $attributes;
+        }
+
+        return array_merge($middleware, $attributes);
     }
 
     /**
@@ -1410,44 +1526,7 @@ class Route
      */
     protected function attributeProvidedControllerMiddleware(string $class, string $method): array
     {
-        try {
-            $reflectionClass = new ReflectionClass($class);
-
-            $reflectionMethod = $reflectionClass->getMethod($method);
-        } catch (ReflectionException) {
-            return [];
-        }
-
-        $attributes = new Collection;
-
-        $current = $reflectionClass;
-
-        while ($current) {
-            $classAttributes = array_reverse($current->getAttributes(
-                MiddlewareAttribute::class,
-                ReflectionAttribute::IS_INSTANCEOF
-            ));
-
-            foreach ($classAttributes as $attribute) {
-                $attributes->prepend($attribute);
-            }
-
-            $current = $current->getParentClass();
-        }
-
-        return $attributes->merge(
-            $reflectionMethod->getAttributes(MiddlewareAttribute::class, ReflectionAttribute::IS_INSTANCEOF)
-        )->map(function (ReflectionAttribute $attribute) use ($method) {
-            $instance = $attribute->newInstance();
-
-            return static::methodExcludedByOptions(
-                $method,
-                ['only' => $instance->only, 'except' => $instance->except],
-            ) ? null : $instance->middleware;
-        })
-            ->filter(static fn (Closure|string|null $middleware): bool => $middleware !== null)
-            ->values()
-            ->all();
+        return $this->controllerMiddlewareAttributes($class, $method, MiddlewareAttribute::class);
     }
 
     /**
@@ -1476,43 +1555,45 @@ class Route
      */
     protected function attributeProvidedControllerMiddlewareExclusions(string $class, string $method): array
     {
+        return $this->controllerMiddlewareAttributes($class, $method, WithoutMiddleware::class);
+    }
+
+    /**
+     * Collect middleware in declaration order from parent classes through the action method.
+     *
+     * @param MiddlewareAttribute::class|WithoutMiddleware::class $attribute
+     * @return ($attribute is WithoutMiddleware::class ? list<string> : list<Closure|string>)
+     */
+    private function controllerMiddlewareAttributes(string $class, string $method, string $attribute): array
+    {
         try {
-            $reflectionClass = new ReflectionClass($class);
-            $reflectionMethod = $reflectionClass->getMethod($method);
+            $current = new ReflectionClass($class);
         } catch (ReflectionException) {
             return [];
         }
 
-        $attributes = new Collection;
+        $action = RouteSignatureParameters::resolveActionMethod($current, $method);
+        $attributes = $action?->getAttributes($attribute, ReflectionAttribute::IS_INSTANCEOF) ?? [];
 
-        $current = $reflectionClass;
+        do {
+            $classAttributes = $current->getAttributes($attribute, ReflectionAttribute::IS_INSTANCEOF);
 
-        while ($current) {
-            $classAttributes = array_reverse($current->getAttributes(
-                WithoutMiddleware::class,
-                ReflectionAttribute::IS_INSTANCEOF
-            ));
-
-            foreach ($classAttributes as $attribute) {
-                $attributes->prepend($attribute);
+            if ($classAttributes !== []) {
+                $attributes = array_merge($classAttributes, $attributes);
             }
+        } while ($current = $current->getParentClass());
 
-            $current = $current->getParentClass();
+        $middleware = [];
+
+        foreach ($attributes as $reflection) {
+            $instance = $reflection->newInstance();
+
+            if (! static::methodExcludedByOptions($method, ['only' => $instance->only, 'except' => $instance->except])) {
+                $middleware[] = $instance->middleware;
+            }
         }
 
-        return $attributes->merge(
-            $reflectionMethod->getAttributes(WithoutMiddleware::class, ReflectionAttribute::IS_INSTANCEOF)
-        )->map(function (ReflectionAttribute $attribute) use ($method) {
-            $instance = $attribute->newInstance();
-
-            return static::methodExcludedByOptions(
-                $method,
-                ['only' => $instance->only, 'except' => $instance->except],
-            ) ? null : $instance->middleware;
-        })
-            ->filter(static fn (?string $middleware): bool => $middleware !== null)
-            ->values()
-            ->all();
+        return $middleware;
     }
 
     /**
@@ -1736,6 +1817,16 @@ class Route
     }
 
     /**
+     * Get the optional parameter names for the route, remembered until its pattern changes.
+     *
+     * @return array<string, null>
+     */
+    public function optionalParameterNames(): array
+    {
+        return $this->optionalParameterNames ??= $this->getOptionalParameterNames();
+    }
+
+    /**
      * Get the optional parameter names for the route.
      *
      * @return array<string, null>
@@ -1783,16 +1874,8 @@ class Route
 
         $this->container = $container;
         $this->callableDispatcher = null;
-        $this->computedMiddleware = null;
-        $this->controller = null;
         $this->controllerDispatcher = null;
-        $this->middlewareDescriptors = null;
-        $this->middlewarePipeline = null;
-        $this->pipelineMiddleware = null;
-        $this->resolvedMiddleware = null;
-        $this->shouldCacheControllerOnRoute = null;
-
-        CoroutineContext::forget($this->controllerContextKey());
+        $this->forgetControllerAndMiddleware();
 
         return $this;
     }
@@ -1821,16 +1904,14 @@ class Route
         $this->callable = null;
         $this->callableDispatcher = null;
         $this->container = null;
-        $this->controller = null;
         $this->controllerDispatcher = null;
-        $this->middlewareDescriptors = null;
-        $this->middlewarePipeline = null;
-        $this->pipelineMiddleware = null;
+        $this->forgetControllerAndMiddleware();
+        $this->hasLocalController = false;
+        $this->parameterContextObjectId = null;
+        $this->parametersContextKey = '';
+        $this->originalParametersContextKey = '';
         $this->missing = null;
-        $this->resolvedMiddleware = null;
         $this->router = null;
-        $this->shouldCacheControllerOnRoute = null;
-        $this->controllerAction = null;
     }
 
     /**

@@ -15,7 +15,7 @@ readonly class SessionGuardUserMiss implements NonCopyableContext
      * Capture the session state used by a failed user lookup.
      */
     public function __construct(
-        public string $sessionId,
+        public ?string $sessionId,
         public bool $sessionStarted,
     ) {
     }

@@ -27,15 +27,14 @@ use Hypervel\Events\CallQueuedListener;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Queue\Events\JobDebounced;
+use Hypervel\Queue\Jobs\JobContext;
 use RuntimeException;
 use Throwable;
 
-use function array_map;
 use function array_merge;
 use function is_a;
 use function is_null;
 use function is_string;
-use function json_encode;
 use function method_exists;
 use function str_starts_with;
 use function unserialize;
@@ -78,7 +77,14 @@ class CallQueuedHandler
             return;
         }
 
-        if ($this->commandShouldBeDebounced($command)) {
+        if ($command instanceof __PHP_Incomplete_Class) {
+            // Report only the missing class name so queued job fields are not written to logs.
+            $class = ((array) $command)['__PHP_Incomplete_Class_Name'] ?? null;
+
+            throw new Exception('Job is incomplete class: ' . (is_string($class) && $class !== '' ? $class : 'unknown'));
+        }
+
+        if ($this->commandShouldBeDebounced($command, $job)) {
             $this->deleteDebouncedJob($job, $command);
 
             return;
@@ -148,36 +154,62 @@ class CallQueuedHandler
      */
     protected function dispatchThroughMiddleware(Job $job, mixed $command): mixed
     {
-        if ($command instanceof __PHP_Incomplete_Class) {
-            throw new Exception('Job is incomplete class: ' . json_encode($command));
-        }
-
+        $middleware = $this->middlewareFor($command);
         $lockReleased = false;
 
-        return (new Pipeline($this->container))
-            ->send($command)
-            ->through(array_merge(method_exists($command, 'middleware') ? $command->middleware() : [], $command->middleware ?? []))
-            ->finally(function ($command) use ($job, &$lockReleased) {
-                if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command) && ! $job->isReleased() && $this->uniqueJobLockShouldBeReleased($job, $command)) { /* @phpstan-ignore booleanNot.alwaysTrue ($lockReleased is set in then() which runs before finally()) */
-                    $this->ensureUniqueJobLockIsReleased($command, job: $job);
-                }
-            })
-            ->then(function ($command) use ($job, &$lockReleased) {
-                if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
-                    $this->ensureUniqueJobLockIsReleased($command, job: $job);
+        try {
+            if ($middleware === []) {
+                return $this->dispatchCommand($job, $command, $lockReleased);
+            }
 
-                    $lockReleased = true;
-                }
+            return (new Pipeline($this->container))
+                ->send($command)
+                ->through($middleware)
+                ->then(function ($command) use ($job, &$lockReleased) {
+                    return $this->dispatchCommand($job, $command, $lockReleased);
+                });
+        } finally {
+            // Middleware can replace the command or stop early. The original command still owns any unreleased lock.
+            if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command)
+                && ! $job->isReleased() && $this->uniqueJobLockShouldBeReleased($job, $command)
+            ) {
+                $this->ensureUniqueJobLockIsReleased($command, job: $job);
+            }
+        }
+    }
 
-                if (($command->debounceOwner ?? '') !== '') {
-                    (new DebounceLock($this->container->make(Cache::class)))->releaseMaxWait($command);
-                }
+    /**
+     * Release the processing locks and dispatch the command passed by the middleware.
+     */
+    private function dispatchCommand(Job $job, mixed $command, bool &$lockReleased): mixed
+    {
+        if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
+            $this->ensureUniqueJobLockIsReleased($command, job: $job);
+            $lockReleased = true;
+        }
 
-                return $this->dispatcher->dispatchNow(
-                    $command,
-                    $this->resolveHandler($job, $command)
-                );
-            });
+        if (($command->debounceOwner ?? '') !== '') {
+            (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
+        }
+
+        return $this->dispatcher->dispatchNow($command, $this->resolveHandler($job, $command));
+    }
+
+    /**
+     * Get the job's middleware followed by any added at dispatch.
+     *
+     * @return array<array-key, callable|object|string>
+     */
+    private function middlewareFor(mixed $command): array
+    {
+        $middleware = method_exists($command, 'middleware') ? $command->middleware() : [];
+        $through = $command->middleware ?? [];
+
+        if ($middleware === []) {
+            return $through;
+        }
+
+        return $through === [] ? $middleware : array_merge($middleware, $through);
     }
 
     /**
@@ -259,9 +291,9 @@ class CallQueuedHandler
 
         // Jobs without Queueable carry ownership in their payload. Ambient
         // context may have been replaced by a nested synchronous dispatch.
-        $owner = $job->payload()['illuminate:log:context']['hidden']['laravel_unique_job_lock_owner'] ?? null;
+        $owner = JobContext::hidden($job->payload(), Queue::protocol()->uniqueJobLockOwnerContextKey);
 
-        return $owner === null ? '' : unserialize($owner, ['allowed_classes' => false]);
+        return is_string($owner) ? $owner : '';
     }
 
     /**
@@ -271,19 +303,42 @@ class CallQueuedHandler
      */
     protected function ensureUniqueJobLockIsReleased(mixed $command, bool $onlyOwned = false, ?Job $job = null): void
     {
-        if ($this->commandShouldBeUnique($command)) {
-            (new UniqueLock($this->container->make(Cache::class)))->release(
-                $command,
-                $onlyOwned,
-                $job === null ? '' : $this->getUniqueJobLockOwner($job, $command),
-            );
+        if (! $this->commandShouldBeUnique($command)) {
+            return;
         }
+
+        if ($job !== null) {
+            $payload = $job->payload();
+            $key = JobContext::hidden($payload, Queue::protocol()->uniqueJobKeyContextKey);
+
+            if (is_string($key) && $key !== '') {
+                $owner = $this->getUniqueJobLockOwner($job, $command);
+
+                if ($owner === '' && $onlyOwned) {
+                    return;
+                }
+
+                $cache = method_exists($command, 'uniqueVia')
+                    ? ($command->uniqueVia() ?? $this->container->make(Cache::class))
+                    : $this->container->make(Cache::class);
+
+                UniqueLock::releaseOwned($cache, $key, $owner);
+
+                return;
+            }
+        }
+
+        (new UniqueLock($this->container->make(Cache::class), $job?->getConnectionName()))->release(
+            $command,
+            $onlyOwned,
+            $job === null ? '' : $this->getUniqueJobLockOwner($job, $command),
+        );
     }
 
     /**
      * Determine if the debounced command was superseded by a newer dispatch.
      */
-    protected function commandShouldBeDebounced(mixed $command): bool
+    protected function commandShouldBeDebounced(mixed $command, ?Job $job = null): bool
     {
         $owner = $command->debounceOwner ?? '';
 
@@ -291,7 +346,7 @@ class CallQueuedHandler
             return false;
         }
 
-        $lock = new DebounceLock($this->container->make(Cache::class));
+        $lock = new DebounceLock($this->container->make(Cache::class), $job?->getConnectionName());
         $currentOwner = $lock->getCurrentOwner($command);
 
         // Fail open if the lock was evicted or expired before execution.
@@ -378,7 +433,7 @@ class CallQueuedHandler
     {
         if ($job === null) {
             $owner = ContextRepository::hasInstance()
-                ? ContextRepository::getInstance()->getHidden('laravel_unique_job_lock_owner')
+                ? ContextRepository::getInstance()->getHidden(Queue::protocol()->uniqueJobLockOwnerContextKey)
                 : null;
 
             if ((is_string($owner) && $owner !== '')
@@ -392,14 +447,10 @@ class CallQueuedHandler
 
         // The payload identifies this job's lock even when the ambient context belongs to
         // another job, such as in the worker's timeout monitor.
-        $hidden = $payload['illuminate:log:context']['hidden'] ?? [];
-
-        [$store, $key, $owner] = array_map(
-            static fn (string $name): mixed => isset($hidden[$name])
-                ? unserialize($hidden[$name], ['allowed_classes' => false])
-                : null,
-            ['laravel_unique_job_cache_store', 'laravel_unique_job_key', 'laravel_unique_job_lock_owner'],
-        );
+        $protocol = Queue::protocol();
+        $store = JobContext::hidden($payload, $protocol->uniqueJobCacheStoreContextKey);
+        $key = JobContext::hidden($payload, $protocol->uniqueJobKeyContextKey);
+        $owner = JobContext::hidden($payload, $protocol->uniqueJobLockOwnerContextKey);
 
         if (! is_string($store) || $store === ''
             || ! is_string($key) || $key === ''
@@ -459,12 +510,10 @@ class CallQueuedHandler
 
         $context = ContextRepository::getInstance();
 
-        // IMPORTANT: Uses Laravel's keys for cross-framework queue interoperability.
-        [$store, $key, $owner] = [
-            $context->getHidden('laravel_unique_job_cache_store'),
-            $context->getHidden('laravel_unique_job_key'),
-            $context->getHidden('laravel_unique_job_lock_owner'),
-        ];
+        $protocol = Queue::protocol();
+        $store = $context->getHidden($protocol->uniqueJobCacheStoreContextKey);
+        $key = $context->getHidden($protocol->uniqueJobKeyContextKey);
+        $owner = $context->getHidden($protocol->uniqueJobLockOwnerContextKey);
 
         if ($store && $key) {
             $cache = $this->container->make(CacheFactory::class)->store($store);

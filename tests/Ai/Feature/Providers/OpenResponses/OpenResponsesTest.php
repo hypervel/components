@@ -55,6 +55,7 @@ use function array_map;
 use function base64_encode;
 use function Hypervel\Ai\agent;
 use function implode;
+use function iterator_to_array;
 use function json_decode;
 use function json_encode;
 
@@ -372,6 +373,36 @@ class OpenResponsesTest extends TestCase
                     && ($item['call_id'] ?? null) === 'call_1'));
     }
 
+    public function testIncompleteFunctionCallsAreSkippedAlongsideCompletedCalls(): void
+    {
+        Http::fake([
+            '*' => Http::sequence([
+                Http::response(openResponsesBody([
+                    ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{}', 'status' => 'completed'],
+                    ['type' => 'function_call', 'id' => 'fc_2', 'call_id' => 'call_2', 'name' => 'FixedNumberGenerator', 'arguments' => '{"broken', 'status' => 'incomplete'],
+                ])),
+                Http::response(openResponsesText('The number is 72019')),
+            ]),
+        ]);
+
+        $response = (new ToolUsingAgent(fixed: true))->prompt('Generate a number', provider: 'open-responses');
+
+        $this->assertSame('The number is 72019', $response->text);
+        $this->assertCount(1, $response->steps[0]->toolCalls);
+        $this->assertSame('call_1', $response->steps[0]->toolCalls[0]->resultId);
+
+        $followUp = json_decode((string) Http::recorded()[1][0]->body(), true);
+        $input = collect($followUp['input']);
+        $inputCalls = $input->where('type', 'function_call')->values();
+        $toolOutputs = $input->where('type', 'function_call_output')->values();
+
+        $this->assertSame([], $response->steps[0]->replayBlocks);
+        $this->assertCount(1, $inputCalls);
+        $this->assertSame('call_1', $inputCalls[0]['call_id']);
+        $this->assertCount(1, $toolOutputs);
+        $this->assertSame('call_1', $toolOutputs[0]['call_id']);
+    }
+
     public function testOptInStoreTrueUsesPreviousResponseIdInMultiStepToolLoops(): void
     {
         config(['ai.providers.open-responses.store' => true]);
@@ -679,6 +710,36 @@ class OpenResponsesTest extends TestCase
         $this->assertCount(1, $collection->whereInstanceOf(ToolCallEvent::class));
         $this->assertCount(1, $collection->whereInstanceOf(ToolResultEvent::class));
         $this->assertSame('Result is 72019', $stream->text);
+    }
+
+    public function testStreamedToolCallsRunWhenReasoningFollowsThemInTheCompletedResponse(): void
+    {
+        Http::fake([
+            '*' => Http::sequence([
+                Http::response(openResponsesStream([
+                    ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'local-model']],
+                    ['type' => 'response.output_item.added', 'output_index' => 0, 'item' => ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator']],
+                    ['type' => 'response.function_call_arguments.done', 'output_index' => 0, 'item_id' => 'fc_1', 'arguments' => '{}'],
+                    ['type' => 'response.completed', 'response' => openResponsesBody([
+                        ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{}', 'status' => 'completed'],
+                        ['type' => 'reasoning', 'id' => 'rs_1', 'status' => 'completed', 'summary' => []],
+                    ])],
+                ]), 200, ['Content-Type' => 'text/event-stream']),
+                Http::response(openResponsesStream([
+                    ['type' => 'response.created', 'response' => ['id' => 'resp_2', 'model' => 'local-model']],
+                    ['type' => 'response.output_text.delta', 'delta' => 'Result is 72019'],
+                    ['type' => 'response.completed', 'response' => openResponsesText('Result is 72019')],
+                ]), 200, ['Content-Type' => 'text/event-stream']),
+            ]),
+        ]);
+
+        $stream = agent(tools: [new FixedNumberGenerator])->stream('Generate a number', provider: Lab::OpenResponses);
+        $events = collect(iterator_to_array($stream, false));
+
+        $this->assertCount(1, $events->whereInstanceOf(ToolResultEvent::class));
+        $this->assertSame('Result is 72019', $stream->text);
+
+        Http::assertSentCount(2);
     }
 
     public function testCustomHeadersToolChoiceAndOnDemandAiBuildWorkForOpenResponses(): void

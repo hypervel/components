@@ -34,10 +34,8 @@ use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\Sender;
 use Hypervel\Saloon\SaloonManager;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Connectors\CachedConnector;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\AllowedCachedPostRequest;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\BodyCacheKeyRequest;
@@ -49,6 +47,7 @@ use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CachedUserRequestWithoutCachea
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\CustomKeyCachedUserRequest;
 use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\ShortLivedCachedUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
+use Hypervel\Tests\Saloon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Psr\Http\Message\StreamInterface;
@@ -65,14 +64,6 @@ use function strlen;
 class CacheTest extends TestCase
 {
     use VerifiesDoubles;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Define the environment setup.

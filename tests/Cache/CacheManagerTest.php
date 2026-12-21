@@ -156,6 +156,7 @@ class CacheManagerTest extends TestCase
         $manager = new CacheManager($this->getApp([
             'cache' => ['stores' => [
                 'custom' => ['driver' => 'custom'],
+                'wrapped' => ['driver' => 'custom', 'store' => 'backing'],
                 'alias' => ['driver' => 'named'],
             ]],
         ]));
@@ -164,6 +165,7 @@ class CacheManagerTest extends TestCase
         $manager->extend('named', static fn (): Repository => $named);
 
         $this->assertSame('custom', $manager->store('custom')->getName());
+        $this->assertSame('wrapped', $manager->store('wrapped')->getName());
         $this->assertSame($named, $manager->store('alias'));
         $this->assertSame('original', $named->getName());
         $this->assertNull($manager->repository(new WorkerArrayStore)->getName());
@@ -294,6 +296,33 @@ class CacheManagerTest extends TestCase
 
         $this->assertTrue($repository->put('key', 'value', 60));
         $this->assertSame('value', $repository->get('key'));
+    }
+
+    public function testGetStoreNamesForDriverTraversesNamedStackAndFailoverIncludingCustomDrivers(): void
+    {
+        $manager = new CacheManager($this->getApp(['cache' => ['default' => 'mixed_stack', 'stores' => [
+            'array' => ['driver' => 'array'],
+            'db' => ['driver' => 'Database'],
+            'custom_db' => ['driver' => 'database'],
+            'tenant' => ['driver' => 'tenant', 'store' => 'array'],
+            'tenant_wrong_case' => ['driver' => 'Tenant', 'store' => 'array'],
+            'layered' => ['driver' => 'stack', 'stores' => ['array', 'fallback']],
+            'fallback' => ['driver' => 'failover', 'stores' => ['tenant', 'array']],
+            'mixed_stack' => ['driver' => 'Stack', 'stores' => ['mixed_failover' => ['ttl' => 60], 'custom_db', 'db']],
+            'mixed_failover' => ['driver' => 'Failover', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
+            'shadowed_failover' => ['driver' => 'fail_over', 'stores' => ['tenant']],
+        ]]]));
+        $manager->extend('database', fn (): Repository => new Repository(new ArrayStore));
+        $manager->extend('tenant', fn (): Repository => new Repository(new ArrayStore));
+        $manager->extend('fail_over', fn (): Repository => new Repository(new ArrayStore));
+
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'layered'));
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'fallback'));
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'mixed_stack'));
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'mixed_failover'));
+        $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'shadowed_failover'));
+        $this->assertSame(['db'], $manager->getDefaultStoreNamesForDriver('database'));
+        $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'array'));
     }
 
     public function testMissingFailoverBackupRemainsDeferred(): void

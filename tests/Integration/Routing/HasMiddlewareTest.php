@@ -7,9 +7,9 @@ namespace Hypervel\Tests\Integration\Routing\HasMiddlewareTest;
 use Hypervel\Routing\Controllers\HasMiddleware;
 use Hypervel\Routing\Controllers\Middleware;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tests\Integration\Routing\RoutingTestCase;
+use Hypervel\Testbench\TestCase;
 
-class HasMiddlewareTest extends RoutingTestCase
+class HasMiddlewareTest extends TestCase
 {
     public function testHasMiddlewareIsRespected(): void
     {

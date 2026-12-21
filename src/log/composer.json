@@ -24,7 +24,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/attributes": "^0.4",
         "hypervel/collections": "^0.4",
         "hypervel/conditionable": "^0.4",

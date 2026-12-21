@@ -28,14 +28,6 @@ class DatabaseSqliteIndexHintTest extends SqliteTestCase
         ]);
     }
 
-    /**
-     * Drop the posts table.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('posts');
-    }
-
     #[DataProvider('forceIndexDataProvider')]
     public function testForceIndex(string $index): void
     {

@@ -10,10 +10,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\StrCache;
 
 use function array_key_exists;
-use function array_merge;
+use function array_replace;
 use function array_values;
 use function explode;
 use function is_array;
+use function rawurldecode;
+use function rawurlencode;
 use function sprintf;
 use function str_contains;
 use function str_replace;
@@ -31,6 +33,13 @@ trait AsPivot
     public ?Model $pivotRelated = null;
 
     /**
+     * The relation's timestamp columns, with null for a disabled column.
+     *
+     * @var null|array{?string, ?string}
+     */
+    protected ?array $pivotTimestamps = null;
+
+    /**
      * The name of the foreign key column.
      */
     protected string $foreignKey;
@@ -41,9 +50,9 @@ trait AsPivot
     protected string $relatedKey;
 
     /**
-     * The relation-owned predicates that identify this pivot row.
+     * The relation-owned predicate groups that identify this pivot row.
      *
-     * @var null|list<array{string, array<int, mixed>}>
+     * @var null|list<list<array{string, array<int, mixed>}>>
      */
     protected ?array $pivotConstraints = null;
 
@@ -54,22 +63,35 @@ trait AsPivot
      */
     public static function fromAttributes(Model $parent, array $attributes, string $table, bool $exists = false): static
     {
-        $instance = new static;
+        return static::createPivot($parent, $attributes, $table, $exists, null);
+    }
 
-        $instance->timestamps = $instance->hasTimestampAttributes($attributes);
+    /**
+     * Create a pivot from stored values or fill it with the supplied attributes.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $attributes
+     * @param null|array{?string, ?string} $timestamps
+     */
+    public static function createPivot(Model $parent, array $attributes, string $table, bool $exists, ?array $timestamps, bool $raw = false): static
+    {
+        $instance = new static;
+        $instance->pivotParent = $parent;
+        $instance->pivotTimestamps = $timestamps;
+        $instance->timestamps = $instance->shouldUseTimestamps($attributes, $exists);
 
         // The pivot model is a "dynamic" model since we will set the tables dynamically
         // for the instance. This allows it work for any intermediate tables for the
         // many to many relationship that are defined by this developer's classes.
-        $instance->setConnection($parent->getConnectionName())
-            ->setTable($table)
-            ->forceFill($attributes)
-            ->syncOriginal();
+        $instance->setConnection($parent->getConnectionName())->setTable($table);
 
-        // We store off the parent instance so we will access the timestamp column names
-        // for the model, since the pivot model timestamps aren't easily configurable
-        // from the developer's point of view. We can use the parents to get these.
-        $instance->pivotParent = $parent;
+        // Filling a database row can truncate a timestamp that identifies the pivot.
+        if ($raw) {
+            $instance->setRawAttributes($attributes, sync: $exists);
+        } else {
+            $instance->forceFill($attributes)->syncOriginal();
+        }
 
         $instance->exists = $exists;
 
@@ -85,10 +107,12 @@ trait AsPivot
     {
         $instance = static::fromAttributes($parent, [], $table, $exists);
 
-        $instance->timestamps = $instance->hasTimestampAttributes($attributes);
+        $instance->timestamps = $instance->shouldUseTimestamps($attributes, $exists);
+
+        $original = $instance->getRawOriginal();
 
         $instance->setRawAttributes(
-            array_merge($instance->getRawOriginal(), $attributes),
+            $original === [] ? $attributes : array_replace($original, $attributes),
             $exists
         );
 
@@ -107,9 +131,10 @@ trait AsPivot
             return parent::setKeysForSelectQuery($query);
         }
 
-        $query->where($this->foreignKey, $this->getPivotKeyForQuery($this->foreignKey));
+        $keys = $this->getPivotKeysForQuery();
 
-        $query->where($this->relatedKey, $this->getPivotKeyForQuery($this->relatedKey));
+        $query->where($this->foreignKey, $keys[$this->foreignKey])
+            ->where($this->relatedKey, $keys[$this->relatedKey]);
 
         return $this->applyPivotConstraints($query);
     }
@@ -157,10 +182,7 @@ trait AsPivot
      */
     protected function getDeleteQuery(): Builder
     {
-        $query = $this->newQueryWithoutRelationships()->where([
-            $this->foreignKey => $this->getPivotKeyForQuery($this->foreignKey),
-            $this->relatedKey => $this->getPivotKeyForQuery($this->relatedKey),
-        ]);
+        $query = $this->newQueryWithoutRelationships()->where($this->getPivotKeysForQuery());
 
         return $this->applyPivotConstraints($query);
     }
@@ -177,11 +199,50 @@ trait AsPivot
             return $query;
         }
 
-        return $query->where(function (Builder $query): void {
-            foreach ($this->pivotConstraints as [$method, $arguments]) {
-                $query->{$method}(...$arguments);
-            }
-        });
+        foreach ($this->pivotConstraints as $group) {
+            $query->where(static function (Builder $query) use ($group): void {
+                foreach ($group as [$method, $arguments]) {
+                    $query->{$method}(...$arguments);
+                }
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * Read original values using the timestamp columns configured by the relationship.
+     *
+     * @return ($key is null ? array<string, mixed> : mixed)
+     */
+    public function getOriginal(?string $key = null, mixed $default = null): mixed
+    {
+        $pivot = new static;
+        $pivot->pivotParent = $this->pivotParent;
+        $pivot->pivotRelated = $this->pivotRelated;
+        $pivot->pivotTimestamps = $this->pivotTimestamps;
+        $pivot->timestamps = $this->timestamps;
+        $pivot->setConnection($this->getConnectionName());
+
+        if ($this->table !== null) {
+            $pivot->setTable($this->table);
+        }
+
+        return $pivot->setRawAttributes($this->original, sync: true)
+            ->getOriginalWithoutRewindingModel($key, $default);
+    }
+
+    /**
+     * Prepare the compound key for database binding.
+     *
+     * @return array<string, mixed>
+     */
+    private function getPivotKeysForQuery(): array
+    {
+        return $this->prepareBinaryAttributesForDatabase([
+            $this->foreignKey => $this->getPivotKeyForQuery($this->foreignKey),
+            $this->relatedKey => $this->getPivotKeyForQuery($this->relatedKey),
+        ]);
     }
 
     /**
@@ -191,7 +252,10 @@ trait AsPivot
      */
     protected function getPivotKeyForQuery(string $column): mixed
     {
-        $value = $this->getOriginal($column, $this->getAttribute($column));
+        // Casting a stored timestamp before binding it can drop the fraction that distinguishes two rows.
+        $value = array_key_exists($column, $this->original)
+            ? $this->original[$column]
+            : (array_key_exists($column, $this->attributes) ? $this->attributes[$column] : $this->getAttribute($column));
 
         if ($value === null) {
             throw new MissingAttributeException($this, $column);
@@ -255,9 +319,9 @@ trait AsPivot
     }
 
     /**
-     * Set the relation-owned predicates for the pivot model.
+     * Set the relation-owned predicate groups for the pivot model.
      *
-     * @param list<array{string, array<int, mixed>}> $constraints
+     * @param list<list<array{string, array<int, mixed>}>> $constraints
      * @return $this
      */
     public function setPivotConstraints(array $constraints): static
@@ -280,14 +344,44 @@ trait AsPivot
     }
 
     /**
-     * Determine if the pivot model or given attributes has timestamp attributes.
+     * Determine whether the pivot can maintain its timestamps.
+     *
+     * @param array<array-key, mixed> $attributes
+     */
+    private function shouldUseTimestamps(array $attributes, bool $exists): bool
+    {
+        if (! $this->hasTimestampAttributes($attributes)) {
+            return false;
+        }
+
+        // An insert would also write the creation column, even if only updated_at was selected.
+        return $exists
+            || ($column = $this->getCreatedAtColumn()) === null
+            || $column === ''
+            || array_key_exists($column, $attributes);
+    }
+
+    /**
+     * Determine whether the pivot or the given attributes have timestamp columns.
      *
      * @param null|array<string, mixed> $attributes
      */
     public function hasTimestampAttributes(?array $attributes = null): bool
     {
-        return ($createdAt = $this->getCreatedAtColumn()) !== null
-            && array_key_exists($createdAt, $attributes ?? $this->attributes);
+        if ($attributes === []) {
+            return false;
+        }
+
+        $attributes ??= $this->attributes;
+        $createdAt = $this->getCreatedAtColumn();
+
+        if ($createdAt !== null && $createdAt !== '' && array_key_exists($createdAt, $attributes)) {
+            return true;
+        }
+
+        $updatedAt = $this->getUpdatedAtColumn();
+
+        return $updatedAt !== null && $updatedAt !== '' && array_key_exists($updatedAt, $attributes);
     }
 
     /**
@@ -295,6 +389,10 @@ trait AsPivot
      */
     public function getCreatedAtColumn(): ?string
     {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[0];
+        }
+
         return $this->pivotParent
             ? $this->pivotParent->getCreatedAtColumn()
             : parent::getCreatedAtColumn();
@@ -305,6 +403,10 @@ trait AsPivot
      */
     public function getUpdatedAtColumn(): ?string
     {
+        if ($this->pivotTimestamps !== null) {
+            return $this->pivotTimestamps[1];
+        }
+
         return $this->pivotParent
             ? $this->pivotParent->getUpdatedAtColumn()
             : parent::getUpdatedAtColumn();
@@ -321,12 +423,14 @@ trait AsPivot
             return $this->getKey();
         }
 
+        $keys = $this->getPivotKeysForQuery();
+
         return sprintf(
             '%s:%s:%s:%s',
             $this->foreignKey,
-            $this->getPivotKeyForQuery($this->foreignKey),
+            rawurlencode((string) $keys[$this->foreignKey]),
             $this->relatedKey,
-            $this->getPivotKeyForQuery($this->relatedKey)
+            rawurlencode((string) $keys[$this->relatedKey])
         );
     }
 
@@ -345,11 +449,7 @@ trait AsPivot
             return parent::newQueryForRestoration($ids);
         }
 
-        $segments = explode(':', $ids);
-
-        return $this->newQueryWithoutScopes()
-            ->where($segments[0], $segments[1])
-            ->where($segments[2], $segments[3]);
+        return $this->applyPivotRestorationConstraints($this->newQueryWithoutScopes(), explode(':', $ids, 6));
     }
 
     /**
@@ -369,15 +469,29 @@ trait AsPivot
         $query = $this->newQueryWithoutScopes();
 
         foreach ($ids as $id) {
-            $segments = explode(':', $id);
-
-            $query->orWhere(function ($query) use ($segments) {
-                return $query->where($segments[0], $segments[1])
-                    ->where($segments[2], $segments[3]);
-            });
+            $query->orWhere(fn ($query) => $this->applyPivotRestorationConstraints($query, explode(':', $id, 6)));
         }
 
         return $query;
+    }
+
+    /**
+     * Constrain the query to the stored keys in a compound queueable ID.
+     *
+     * @param Builder<static> $query
+     * @param list<string> $segments
+     * @return Builder<static>
+     */
+    protected function applyPivotRestorationConstraints(Builder $query, array $segments): Builder
+    {
+        [$foreignKey, $foreignValue, $relatedKey, $relatedValue] = $segments;
+        $keys = $this->prepareBinaryAttributesForDatabase([
+            $foreignKey => rawurldecode($foreignValue),
+            $relatedKey => rawurldecode($relatedValue),
+        ]);
+
+        return $query->where($foreignKey, $keys[$foreignKey])
+            ->where($relatedKey, $keys[$relatedKey]);
     }
 
     /**

@@ -130,8 +130,7 @@ abstract class ConnectionPool implements ConnectionPoolContract
             throw new PoolClosedException('Cannot borrow from a closed connection pool.');
         }
 
-        $deadline = $this->deadline($this->options->waitTimeout);
-        $connection = $this->getConnection($deadline);
+        $connection = $this->getConnection();
         $this->borrowedConnections[spl_object_id($connection)] = true;
 
         try {
@@ -464,8 +463,9 @@ abstract class ConnectionPool implements ConnectionPoolContract
     /**
      * Get or create a connection before the checkout deadline.
      */
-    private function getConnection(int $deadline): ConnectionContract
+    private function getConnection(): ConnectionContract
     {
+        $deadline = null;
         $timedOut = false;
 
         while (true) {
@@ -518,6 +518,8 @@ abstract class ConnectionPool implements ConnectionPoolContract
                 );
             }
 
+            // Most borrows find an idle connection, so the wait is only timed once one is needed.
+            $deadline ??= $this->deadline($this->options->waitTimeout);
             $timedOut = ! $this->waitForStateChange($deadline);
         }
     }

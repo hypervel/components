@@ -32,7 +32,7 @@ class PackageMetadataTest extends TestCase
             JSON_THROW_ON_ERROR
         );
 
-        foreach (['hypervel/guzzle', 'hypervel/guzzle-promises', 'guzzlehttp/psr7', 'psr/http-message'] as $dependency) {
+        foreach (['ext-sockets', 'ext-swoole', 'hypervel/guzzle', 'hypervel/guzzle-promises', 'guzzlehttp/psr7', 'psr/http-message'] as $dependency) {
             $this->assertArrayHasKey($dependency, $rootComposer['require']);
             $this->assertArrayHasKey($dependency, $composer['require']);
             $this->assertSame($rootComposer['require'][$dependency], $composer['require'][$dependency]);

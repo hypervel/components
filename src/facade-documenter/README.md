@@ -1,5 +1,8 @@
-# Facade Documenter
+# Hypervel Facade Documenter
 
-Documentation: https://hypervel.org/docs/packages#generating-facade-docblocks
+Generates `@method` PHPDoc annotations for Hypervel facades from their underlying proxies.
 
-Ported from: https://github.com/laravel/facade-documenter
+- Documentation: https://hypervel.org/docs/packages#generating-facade-docblocks
+- Upstream: https://github.com/laravel/facade-documenter
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

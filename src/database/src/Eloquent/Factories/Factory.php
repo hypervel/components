@@ -15,6 +15,8 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
+use Hypervel\Support\Modules\Module;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Support\Traits\Conditionable;
@@ -26,12 +28,12 @@ use UnitEnum;
 
 use function array_all;
 use function array_fill;
-use function array_filter;
 use function array_intersect;
 use function array_is_list;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_values;
 use function class_exists;
 use function count;
@@ -388,7 +390,7 @@ abstract class Factory
 
             foreach ($model->getRelations() as $name => $items) {
                 if ($items instanceof Enumerable && $items->isEmpty()) {
-                    $model->unsetRelation($name);
+                    $model->unsetRelation((string) $name);
                 }
             }
 
@@ -515,8 +517,10 @@ abstract class Factory
         if ($model->usesTimestamps()) {
             $timestamp = $model->freshTimestampString();
 
-            foreach (array_filter([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()]) as $column) {
-                $timestamps[$column] = $timestamp;
+            foreach ([$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] as $column) {
+                if ($column !== null && $column !== '') {
+                    $timestamps[$column] = $timestamp;
+                }
             }
         }
 
@@ -525,7 +529,7 @@ abstract class Factory
         $values = $madeCollection->map(static function (Model $model) use ($timestamps): array {
             $model->setUniqueIds();
 
-            return array_merge($timestamps, $model->prepareBinaryAttributesForDatabase($model->getAttributes()));
+            return array_replace($timestamps, $model->prepareBinaryAttributesForDatabase($model->getAttributes()));
         })->all();
 
         $query->insert($values);
@@ -573,7 +577,7 @@ abstract class Factory
                 $state = $state->bindTo($this);
             }
 
-            return array_merge($carry, $state($carry, $parent));
+            return array_replace($carry, $state($carry, $parent));
         }, $this->definition());
     }
 
@@ -791,7 +795,7 @@ abstract class Factory
         }
 
         // Group provided models by the type and merge them into existing recycle collection
-        $recycle = $this->recycle->flatten()->merge($models)->groupBy(fn ($model) => get_class($model));
+        $recycle = $this->recycle->flatten()->merge($models)->groupBy(fn ($model): string => $model::class);
 
         // Recycle relationship copies when configured, not per model: counted groups
         // share one parent without leaking it or repeatedly merging the same candidates.
@@ -987,19 +991,22 @@ abstract class Factory
         }
 
         $resolver = static::$modelNameResolvers[static::class] ?? static::$modelNameResolvers[self::class] ?? function (self $factory) {
+            // A factory in a module generates a model of that module.
+            $module = static::moduleFor($factory::class);
+
+            $rootNamespace = $module?->namespace() ?? static::appNamespace();
+
             $namespacedFactoryBasename = Str::replaceLast(
                 'Factory',
                 '',
-                Str::replaceFirst(static::$namespace, '', $factory::class)
+                Str::replaceFirst($module ? $rootNamespace . 'Database\Factories\\' : static::$namespace, '', $factory::class)
             );
 
             $factoryBasename = Str::replaceLast('Factory', '', class_basename($factory));
 
-            $appNamespace = static::appNamespace();
-
-            return class_exists($appNamespace . 'Models\\' . $namespacedFactoryBasename)
-                ? $appNamespace . 'Models\\' . $namespacedFactoryBasename
-                : $appNamespace . $factoryBasename;
+            return class_exists($rootNamespace . 'Models\\' . $namespacedFactoryBasename)
+                ? $rootNamespace . 'Models\\' . $namespacedFactoryBasename
+                : $rootNamespace . $factoryBasename;
         };
 
         return $resolver($this);
@@ -1107,16 +1114,31 @@ abstract class Factory
     public static function resolveFactoryName(string $modelName): string
     {
         $resolver = static::$factoryNameResolver ?? function (string $modelName) {
-            $appNamespace = static::appNamespace();
+            // A model in a module has its factory in that module.
+            $module = static::moduleFor($modelName);
 
-            $modelName = Str::startsWith($modelName, $appNamespace . 'Models\\')
-                ? Str::after($modelName, $appNamespace . 'Models\\')
-                : Str::after($modelName, $appNamespace);
+            $rootNamespace = $module?->namespace() ?? static::appNamespace();
 
-            return static::$namespace . $modelName . 'Factory';
+            $modelName = Str::startsWith($modelName, $rootNamespace . 'Models\\')
+                ? Str::after($modelName, $rootNamespace . 'Models\\')
+                : Str::after($modelName, $rootNamespace);
+
+            return ($module ? $rootNamespace . 'Database\Factories\\' : static::$namespace) . $modelName . 'Factory';
         };
 
         return $resolver($modelName);
+    }
+
+    /**
+     * Get the module that the given model or factory class belongs to.
+     */
+    protected static function moduleFor(string $class): ?Module
+    {
+        $container = Container::getInstance();
+
+        return $container->bound(ModuleRegistry::class)
+            ? $container->make(ModuleRegistry::class)->forClass($class)
+            : null;
     }
 
     /**

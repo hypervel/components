@@ -6,11 +6,13 @@ namespace Hypervel\Tests\Testbench\Foundation;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest as FoundationPackageManifest;
+use Hypervel\Support\Modules\Module;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\Foundation\PackageManifest;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
-use Hypervel\Tests\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -20,7 +22,10 @@ use function array_combine;
 use function array_keys;
 use function array_map;
 use function getenv;
+use function Hypervel\Testbench\package_path;
+use function json_encode;
 use function putenv;
+use function realpath;
 use function str_contains;
 
 class PackageManifestTest extends TestCase
@@ -476,5 +481,97 @@ class PackageManifestTest extends TestCase
 
         $this->assertSame($path, $this->app->make(FoundationPackageManifest::class)->manifestPath);
         $this->assertFileExists($path);
+    }
+
+    #[Test]
+    public function itBuildsModuleMetadataForAHypervelModuleRootPackage(): void
+    {
+        $manifest = $this->makeManifest(
+            testbench: $this->makeTestbench([], true),
+            rootPackage: [
+                'name' => 'acme/extracted-blog',
+                'type' => Module::PACKAGE_TYPE,
+                'autoload' => [
+                    'psr-4' => [
+                        'Acme\ExtractedBlog\\' => 'src/',
+                    ],
+                ],
+                'require' => [
+                    'acme/shared' => '^1.0',
+                ],
+            ],
+        );
+
+        $modules = $manifest->modules();
+
+        $this->assertArrayHasKey('acme/extracted-blog', $modules);
+        $entry = $modules['acme/extracted-blog']['module'];
+
+        $this->assertSame('extracted-blog', $entry['name']);
+        $this->assertSame(['Acme\ExtractedBlog\\' => ['src/']], $entry['namespaces']);
+        $this->assertSame(['acme/shared'], $entry['requires']);
+        $this->assertTrue($entry['local']);
+
+        $registry = new ModuleRegistry($modules, $manifest->vendorPath);
+        $this->assertSame(realpath(package_path()), $registry->findOrFail('extracted-blog')->path());
+    }
+
+    #[Test]
+    public function itIgnoresExtraModuleMetadataOnNonModuleRootPackages(): void
+    {
+        $manifest = $this->makeManifest(
+            testbench: $this->makeTestbench([], true),
+            rootPackage: [
+                'name' => 'acme/plain-package',
+                'type' => 'library',
+                'extra' => [
+                    'hypervel' => [
+                        'module' => ['name' => 'forged'],
+                    ],
+                ],
+            ],
+        );
+
+        $this->assertSame([], $manifest->modules());
+    }
+
+    #[Test]
+    public function itRejectsRootModuleCollidingWithAnInstalledModuleName(): void
+    {
+        $packageDir = $this->tempDirectory . '/collision-app';
+        $this->filesystem->ensureDirectoryExists($packageDir . '/vendor/composer');
+        $this->filesystem->put($packageDir . '/vendor/composer/installed.json', json_encode([
+            'packages' => [
+                [
+                    'name' => 'other/blog',
+                    'type' => Module::PACKAGE_TYPE,
+                    'version' => '1.0.0',
+                    'install-path' => '../other/blog',
+                    'dist' => ['type' => 'zip'],
+                    'autoload' => ['psr-4' => ['Other\Blog\\' => 'src/']],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $previousBase = $this->basePath;
+        $this->basePath = $packageDir;
+
+        try {
+            $manifest = $this->makeManifest(
+                testbench: $this->makeTestbench([], true),
+                rootPackage: [
+                    'name' => 'acme/blog',
+                    'type' => Module::PACKAGE_TYPE,
+                    'autoload' => ['psr-4' => ['Acme\Blog\\' => 'src/']],
+                ],
+            );
+
+            $this->expectException(UnexpectedValueException::class);
+            $this->expectExceptionMessage('Packages [other/blog] and [acme/blog] both define the module [blog].');
+
+            $manifest->modules();
+        } finally {
+            $this->basePath = $previousBase;
+        }
     }
 }

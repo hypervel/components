@@ -6,13 +6,11 @@ namespace Hypervel\Tests\Data;
 
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Creation\DataCreator;
 use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\Transformation\DataTransformer;
 use Hypervel\Foundation\Application as FoundationApplication;
-use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -22,11 +20,6 @@ class DataServiceProviderTest extends TestCase
 
     // REMOVED: Structure-cache tests (the cache command and CachedDataConfig); worker memory is the metadata cache boundary.
     // REMOVED: Livewire/Wireable and TypeScript integration tests; Hypervel has no matching Data integration.
-
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testProviderBuildsOneBootStableConfiguration(): void
     {

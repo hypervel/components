@@ -12,6 +12,7 @@ use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\QueueInstrumentation;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
@@ -939,7 +940,10 @@ class QueueInstrumentationTest extends TestCase
         $this->tracerProvider = TracerProvider::builder()
             ->setSampler($sampler)
             ->build();
-        $instrumentation = $this->instrumentation();
+        $tenancy = Double::for(TenancyIntegration::class)->strict();
+        $tenancy->expects('attachToQueueProducerSpan')->never();
+        $tenancy->expects('attachToQueueConsumerSpan')->never();
+        $instrumentation = $this->instrumentation(tenancy: $tenancy);
         $instrumentation->register($this->options([
             'propagation' => false,
             'metrics' => false,
@@ -970,6 +974,28 @@ class QueueInstrumentationTest extends TestCase
 
         $this->assertSame(0, $instrumentation->consumerStateCount());
         $this->assertSame([], $this->spanExporter->getSpans());
+    }
+
+    public function testAttemptRestoresTheScopeWhenReadingTheJobIdentifierFails(): void
+    {
+        $this->instrumentation()->register($this->options(['propagation' => false]));
+        $parent = Context::getCurrent();
+        $failure = new RuntimeException('Job identifier unavailable.');
+        $job = Double::for(Job::class)->strict();
+        $job->expects('getQueue')->returns('emails');
+        $job->expects('uuid')->throws($failure);
+
+        try {
+            $this->events->dispatch(new JobProcessing('sync', $job));
+            $this->fail('Expected the job accessor to throw.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->events->dispatch(new JobAttempted('sync', $job, $failure));
+
+        $this->assertSame($parent, Context::getCurrent());
+        $this->assertSame(StatusCode::STATUS_ERROR, $this->exportedSpan('process emails')->getStatus()->getCode());
     }
 
     public function testConsumerFailureIsRecordedOnceAndHandedToExceptionTelemetry(): void
@@ -1207,6 +1233,7 @@ class QueueInstrumentationTest extends TestCase
         ?Repository $configuration = null,
         ?QueueManager $queues = null,
         ?ProcessIdentity $identity = null,
+        ?TenancyIntegration $tenancy = null,
     ): QueueInstrumentationTestInstrumentation {
         $logContextScopes = Double::for(LogContextScopeFactory::class)->strict();
         $logContextScopes->allows('activate')->returns(null);
@@ -1223,6 +1250,7 @@ class QueueInstrumentationTest extends TestCase
             $this->origins,
             $identity ?? ProcessIdentity::eventWorker(0),
             $logContextScopes,
+            $tenancy,
         );
     }
 

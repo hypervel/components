@@ -11,6 +11,7 @@
     - [Test State Cleanup](#test-state-cleanup)
     - [Macro State](#macro-state)
 - [Running Tests](#running-tests)
+    - [Running Module Tests](#running-module-tests)
     - [Running Tests in Parallel](#running-tests-in-parallel)
     - [External Service Tests](#external-service-tests)
     - [Parallel Testing and Redis](#parallel-testing-and-redis)
@@ -174,8 +175,7 @@ class NonCoroutineRuntimeTest extends TestCase
 }
 ```
 
-> [!WARNING]
-> PHPUnit's output assertions currently cannot capture output printed inside Hypervel's test coroutine. If the test does not need coroutine execution, set `$runTestsInCoroutine = false`; otherwise, an output assertion may incorrectly pass. This issue is tracked in [PHPUnit #7039](https://github.com/sebastianbergmann/phpunit/issues/7039).
+You can use PHPUnit's `expectOutputString` and `expectOutputRegex` assertions in coroutine tests. PHPUnit captures output from the test method and its `setUpInCoroutine` and `tearDownInCoroutine` hooks.
 
 The standard PHPUnit `setUp` and `tearDown` methods run outside the test method's coroutine. If your setup or teardown work needs to share the same coroutine-aware lifecycle as the test method, define `setUpInCoroutine` or `tearDownInCoroutine` methods:
 
@@ -326,6 +326,24 @@ Any arguments that can be passed to the `phpunit` command may also be passed to 
 php artisan test --testsuite=Feature --stop-on-failure
 ```
 
+<a name="running-module-tests"></a>
+### Running Module Tests
+
+The application skeleton's `phpunit.xml` includes a `Modules` test suite pointing at `modules/*/tests`, so running `php artisan test` includes your modules' tests automatically. To run the tests for a single local [module](/docs/{{version}}/modules#testing), pass `--module` (or `-M`):
+
+```shell
+php artisan test --module=blog
+php artisan test -M blog --filter=PostTest
+```
+
+To also verify that the module does not depend on any undeclared module at runtime, include `--without-unrelated-modules`:
+
+```shell
+php artisan test --module=blog --without-unrelated-modules
+```
+
+This disables every module except the selected module, its `require` and `require-dev` modules, and their transitive dependencies for the test process. Clear cached configuration, routes, and events before using `--without-unrelated-modules`.
+
 <a name="running-tests-in-parallel"></a>
 ### Running Tests in Parallel
 
@@ -353,6 +371,8 @@ SQLite URI databases cannot be automatically isolated for parallel testing. Conf
 
 Read and write endpoints that define their own `database` or `url` values cannot be automatically isolated either. Configure the endpoints to inherit one database identity from the primary connection, or use the `--without-databases` option.
 
+PostgreSQL connections that set `connect_via_database` cannot be automatically isolated either, because the connector opens the configured alias instead of the suffixed database name. Remove `connect_via_database`, or use the `--without-databases` option.
+
 By default, test databases persist between calls to the `test` Artisan command so that they can be used again by subsequent `test` invocations. However, you may re-create them using the `--recreate-databases` option:
 
 ```shell
@@ -379,12 +399,13 @@ Integration tests that use an external service must use that service's test trai
 | Trait | Service | Key Environment Variables |
 |-------|---------|---------------------------|
 | `InteractsWithRedis` | Redis / Redis Cluster / Valkey | `REDIS_HOST`, `REDIS_PORT`, `REDIS_CLUSTER_HOSTS_AND_PORTS` |
+| `InteractsWithClickHouse` | ClickHouse | `CLICKHOUSE_HOSTS` or `CLICKHOUSE_URL`, `CLICKHOUSE_PORT`, `CLICKHOUSE_USERNAME`, `CLICKHOUSE_PASSWORD` |
 | `InteractsWithMeilisearch` | Meilisearch | `MEILISEARCH_HOST`, `MEILISEARCH_PORT`, `MEILISEARCH_KEY` |
 | `InteractsWithTypesense` | Typesense | `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_API_KEY`, `TYPESENSE_PROTOCOL` |
 | `InteractsWithAlgolia` | Algolia | `ALGOLIA_APP_ID`, `ALGOLIA_SECRET` |
 | `InteractsWithMailpit` | Mailpit | `MAILPIT_HOST`, `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` |
 | `InteractsWithMercure` | Mercure | `MERCURE_URL`, `MERCURE_JWT_SECRET` |
-| `InteractsWithSshServer` | OpenSSH | `SSH_TEST_HOST`, `SSH_TEST_USERNAME`, `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. See [SSH integration tests](https://hypervel.org/docs/ssh#integration-tests). |
+| `InteractsWithSshServer` | OpenSSH | `SSH_TEST_HOST`, `SSH_TEST_USERNAME`, `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. See [SSH integration tests](/docs/{{version}}/ssh#integration-tests). |
 | `InteractsWithServer` | Engine test servers | `TEST_SERVER_HOST` |
 
 The Meilisearch, Typesense, and Algolia traits require their corresponding client package: `meilisearch/meilisearch-php`, `typesense/typesense-php`, or `algolia/algoliasearch-client-php`.

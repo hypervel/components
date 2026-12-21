@@ -408,7 +408,7 @@ $root = dirname(__DIR__, 2);
 $check = false;
 
 try {
-    foreach (array_slice($argv, 1) as $argument) {
+    foreach (array_slice($GLOBALS['argv'], 1) as $argument) {
         if ($argument === '--check') {
             $check = true;
         } elseif (str_starts_with($argument, '--root=')) {

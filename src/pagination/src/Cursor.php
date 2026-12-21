@@ -11,7 +11,7 @@ use JsonException;
 use UnexpectedValueException;
 
 use function array_key_exists;
-use function array_merge;
+use function array_replace;
 use function base64_decode;
 use function base64_encode;
 use function is_array;
@@ -95,7 +95,7 @@ class Cursor implements Arrayable
      */
     public function toArray(): array
     {
-        return array_merge($this->parameters, [
+        return array_replace($this->parameters, [
             '_pointsToNextItems' => $this->pointsToNextItems,
         ]);
     }

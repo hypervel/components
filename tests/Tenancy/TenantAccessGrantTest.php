@@ -12,16 +12,21 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Cache\TenancyCache;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
@@ -47,9 +52,13 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Throwable;
 
+use function array_map;
 use function count;
+use function dirname;
 use function str_repeat;
+use function strtolower;
 use function ucfirst;
+use function usort;
 
 #[WithConfig('database.default', 'testing')]
 class TenantAccessGrantTest extends TestCase
@@ -63,6 +72,7 @@ class TenantAccessGrantTest extends TestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
+        SchemaBuilder::morphUsingUuids();
 
         $app->make('config')->set('cache.default', 'array');
         $app->make('config')->set([
@@ -81,17 +91,6 @@ class TenantAccessGrantTest extends TestCase
             $table->uuid('id')->primary();
             $table->string('name');
             $table->timestamps();
-        });
-
-        Schema::create('tenant_access_grants', function (Blueprint $table): void {
-            $table->uuid('id')->primary();
-            $table->foreignUuid('tenant_id')->constrained('tenants');
-            $table->uuidMorphs('subject');
-            $table->string('grant_type')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-
-            $table->unique(['tenant_id', 'subject_type', 'subject_id']);
         });
     }
 
@@ -319,7 +318,7 @@ class TenantAccessGrantTest extends TestCase
         $subject = GrantSubject::create(['name' => 'Taylor']);
         $repository = $this->app->make(TenantAccessGrantRepository::class);
         $cache = $this->app->make(CacheFactory::class)->store('array');
-        $cacheKey = $repository->cacheKey($tenant->id, $subject);
+        $cacheKey = $repository->subjectCacheKey($tenant->id, $subject->getMorphClass(), $subject->id);
         $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
         $this->assertNotNull($repository->find($subject, $tenant));
         $staleRecord = $cache->get($cacheKey);
@@ -353,7 +352,7 @@ class TenantAccessGrantTest extends TestCase
         $subject = GrantSubject::create(['name' => 'Taylor']);
         $repository = $this->app->make(TenantAccessGrantRepository::class);
         $cache = $this->app->make(CacheFactory::class)->store('array');
-        $cacheKey = $repository->cacheKey($tenant->id, $subject);
+        $cacheKey = $repository->subjectCacheKey($tenant->id, $subject->getMorphClass(), $subject->id);
         $grant = $this->app->make(TenantAccessGrantManager::class)->grant($subject, $tenant, 'owner');
         $this->assertNotNull($repository->find($subject, $tenant));
         $staleRecord = $cache->get($cacheKey);
@@ -391,7 +390,7 @@ class TenantAccessGrantTest extends TestCase
         $repository = $this->app->make(TenantAccessGrantRepository::class);
         $tenancy = $this->app->make(TenancyManager::class);
         $cache = $this->app->make(CacheFactory::class)->store('array');
-        $cacheKey = $repository->cacheKey($tenant->id, $subject);
+        $cacheKey = $repository->subjectCacheKey($tenant->id, $subject->getMorphClass(), $subject->id);
         $this->assertNotNull($repository->find($subject, $tenant));
         $cached = $cache->get($cacheKey);
         $subject->delete();
@@ -454,7 +453,7 @@ class TenantAccessGrantTest extends TestCase
         $this->assertNotNull($repository->find($subject, $tenant));
         $this->assertNotNull($repository->find($subject, $other));
         $cache = $this->app->make(CacheFactory::class)->store('array');
-        $cacheKey = $repository->cacheKey($tenant->id, $subject);
+        $cacheKey = $repository->subjectCacheKey($tenant->id, $subject->getMorphClass(), $subject->id);
         $this->assertIsArray($cache->get($cacheKey));
         $this->archiveTenant($tenant);
         $externalState = Double::for(TenantExternalStatePurger::class)->strict();
@@ -480,7 +479,7 @@ class TenantAccessGrantTest extends TestCase
             'settings' => [],
         ]);
         $this->assertNull($repository->find($subject, $tenant));
-        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
+        CoroutineContext::forget(TenantAccessCache::MEMO_CONTEXT_KEY);
         $this->assertNull($repository->find($subject, $tenant));
     }
 
@@ -604,13 +603,13 @@ class TenantAccessGrantTest extends TestCase
             ->grant($subject, $tenant, 'owner');
         $repository = $this->app->make(TenantAccessGrantRepository::class);
         $connection = (new TenantAccessGrant)->getConnection();
-        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
+        CoroutineContext::forget(TenantAccessCache::MEMO_CONTEXT_KEY);
         $connection->flushQueryLog();
         $connection->enableQueryLog();
 
         $first = $repository->find($subject, $tenant);
         $queriesAfterMiss = count($connection->getQueryLog());
-        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
+        CoroutineContext::forget(TenantAccessCache::MEMO_CONTEXT_KEY);
         $second = $repository->find($subject, $tenant);
 
         $this->assertSame('owner', $first?->grantType);
@@ -646,11 +645,11 @@ class TenantAccessGrantTest extends TestCase
             $this->app->make(ModelCacheCoordinator::class),
         );
         $repository = new TenantAccessGrantRepository(
-            $tenancyCache,
+            new TenantAccessCache($tenancyCache),
             $this->app->make(ConfigRepository::class),
             $this->app->make(TenancyManager::class),
         );
-        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
+        CoroutineContext::forget(TenantAccessCache::MEMO_CONTEXT_KEY);
 
         $record = $repository->find($subject, $tenant);
 
@@ -672,7 +671,7 @@ class TenantAccessGrantTest extends TestCase
             $connection->rollBack();
         }
         $this->assertNull($repository->find($subject, $tenant));
-        CoroutineContext::forget(TenantAccessGrantRepository::MEMO_CONTEXT_KEY);
+        CoroutineContext::forget(TenantAccessCache::MEMO_CONTEXT_KEY);
         $this->assertNull($repository->find($subject, $tenant));
     }
 
@@ -687,6 +686,199 @@ class TenantAccessGrantTest extends TestCase
             $grant->save();
         });
         $this->assertFalse($subject->belongsToTenant($tenant));
+    }
+
+    public function testIntegerSubjectsSupportGrantsCacheInvalidationAndTraitHelpers(): void
+    {
+        $this->remigrateAccessGrantsTableWithMorphKeyType('int');
+        $this->assertSame('integer', Schema::getColumnType('tenant_access_grants', 'subject_id'));
+
+        Schema::create('integer_grant_subjects', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $tenant = $this->tenant('acme');
+        $other = $this->tenant('beta');
+        $subject = IntegerGrantSubject::create(['name' => 'Taylor']);
+        $repository = $this->app->make(TenantAccessGrantRepository::class);
+        $cache = $this->app->make(CacheFactory::class)->store('array');
+
+        $grant = $subject->grantTenantAccess($tenant, 'owner');
+        $this->assertSame($subject->id, $grant->subject_id);
+        $this->assertTrue($subject->belongsToTenant($tenant));
+        $this->assertSame('owner', $subject->grantTypeFor($tenant));
+        $this->assertFalse($subject->belongsToTenant($other));
+
+        // Hydrated integer subject_id must invalidate cleanly through forgetGrant().
+        $cacheKey = $repository->subjectCacheKey($tenant->id, $subject->getMorphClass(), $subject->id);
+        $this->assertIsArray($cache->get($cacheKey));
+
+        $persisted = $this->app->make(TenancyManager::class)->withoutTenantScope(
+            static fn (): TenantAccessGrant => TenantAccessGrant::query()->findOrFail($grant->id),
+        );
+        $this->assertSame($subject->id, $persisted->subject_id);
+
+        $this->app->make(TenancyManager::class)->forTenant($tenant, static function () use ($persisted): void {
+            $persisted->is_active = false;
+            $persisted->save();
+        });
+
+        $this->assertNull($cache->get($cacheKey));
+        $this->assertFalse($subject->belongsToTenant($tenant));
+
+        $subject->grantTenantAccess($other, 'member');
+        $this->assertTrue($subject->belongsToTenant($other));
+        $subject->revokeTenantAccess($other);
+        $this->assertFalse($subject->belongsToTenant($other));
+    }
+
+    public function testUlidSubjectsSupportGrantsAndCacheInvalidation(): void
+    {
+        $this->remigrateAccessGrantsTableWithMorphKeyType('ulid');
+        $this->assertSame('varchar', Schema::getColumnType('tenant_access_grants', 'subject_id'));
+
+        Schema::create('ulid_grant_subjects', static function (Blueprint $table): void {
+            $table->ulid('id')->primary();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $tenant = $this->tenant('acme');
+        $subject = UlidGrantSubject::create(['name' => 'Taylor']);
+        $this->assertTrue(Str::isUlid($subject->id));
+
+        $grant = $subject->grantTenantAccess($tenant, 'admin');
+        $this->assertSame($subject->id, $grant->subject_id);
+        $this->assertTrue($subject->belongsToTenant($tenant));
+        $this->assertSame('admin', $subject->grantTypeFor($tenant));
+
+        $subject->revokeTenantAccess($tenant);
+        $this->assertFalse($subject->belongsToTenant($tenant));
+    }
+
+    public function testAccessibleTenantsPaginatesActiveCustomerGrantsWithStableOrder(): void
+    {
+        $this->remigrateAccessGrantsTableWithMorphKeyType('int');
+
+        Schema::create('integer_grant_subjects', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        $subject = IntegerGrantSubject::create(['name' => 'Taylor']);
+        $otherSubject = IntegerGrantSubject::create(['name' => 'Alex']);
+        $landlord = Tenant::query()->findOrFail(Tenant::LANDLORD_KEY);
+
+        $alphaOne = Tenant::create(['name' => 'Alpha', 'slug' => 'alpha-one', 'status' => TenantStatus::Active, 'settings' => []]);
+        $alphaTwo = Tenant::create(['name' => 'Alpha', 'slug' => 'alpha-two', 'status' => TenantStatus::Active, 'settings' => []]);
+        $zeta = Tenant::create(['name' => 'Zeta', 'slug' => 'zeta', 'status' => TenantStatus::Active, 'settings' => []]);
+        $suspended = Tenant::create(['name' => 'Beta', 'slug' => 'beta', 'status' => TenantStatus::Active, 'settings' => []]);
+        $archived = Tenant::create(['name' => 'Gamma', 'slug' => 'gamma', 'status' => TenantStatus::Active, 'settings' => []]);
+        $inactive = Tenant::create(['name' => 'Delta', 'slug' => 'delta', 'status' => TenantStatus::Active, 'settings' => []]);
+        $otherOnly = Tenant::create(['name' => 'Epsilon', 'slug' => 'epsilon', 'status' => TenantStatus::Active, 'settings' => []]);
+
+        $manager = $this->app->make(TenantAccessGrantManager::class);
+        $subject->grantTenantAccess($landlord, 'operator');
+        $subject->grantTenantAccess($zeta, 'member');
+        $subject->grantTenantAccess($alphaTwo, 'member');
+        $subject->grantTenantAccess($alphaOne, 'owner');
+        $subject->grantTenantAccess($suspended, 'member');
+        $subject->grantTenantAccess($archived, 'member');
+        $subject->grantTenantAccess($inactive, 'member');
+        $otherSubject->grantTenantAccess($otherOnly, 'owner');
+        $manager->deactivate($subject, $inactive);
+        $suspended->withLifecycleMutation(static function () use ($suspended): void {
+            $suspended->status = TenantStatus::Suspended;
+            $suspended->save();
+        });
+        $this->archiveTenant($archived);
+
+        $expectedOrder = [$alphaOne, $alphaTwo];
+        usort($expectedOrder, static fn (Tenant $left, Tenant $right): int => $left->id <=> $right->id);
+        $expectedIds = [$expectedOrder[0]->id, $expectedOrder[1]->id, $zeta->id];
+
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->setTenant($alphaOne);
+
+        $connection = (new Tenant)->getConnection();
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+
+        try {
+            $firstPage = $subject->accessibleTenants(perPage: 2);
+            $this->assertInstanceOf(CursorPaginator::class, $firstPage);
+            $this->assertSame([$expectedIds[0], $expectedIds[1]], array_map(static fn (Tenant $tenant): string => $tenant->id, $firstPage->items()));
+            $this->assertTrue($firstPage->hasMorePages());
+
+            $secondPage = $subject->accessibleTenants(perPage: 2, cursor: $firstPage->nextCursor());
+            $this->assertSame([$expectedIds[2]], array_map(static fn (Tenant $tenant): string => $tenant->id, $secondPage->items()));
+            $this->assertFalse($secondPage->hasMorePages());
+
+            $queries = $connection->getQueryLog();
+            $this->assertCount(2, $queries);
+            foreach ($queries as $entry) {
+                $this->assertStringNotContainsString('count(', strtolower($entry['query']));
+            }
+        } finally {
+            $connection->disableQueryLog();
+        }
+
+        // Caller tenant context is preserved.
+        $this->assertSame($alphaOne->id, $tenancy->tenantKey());
+
+        // Unsaved subject returns an empty cursor paginator without hitting the database.
+        $unsaved = new IntegerGrantSubject(['name' => 'Unsaved']);
+        $empty = $unsaved->accessibleTenants();
+        $this->assertSame([], $empty->items());
+        $this->assertFalse($empty->hasMorePages());
+    }
+
+    public function testAccessibleTenantsHonorsCustomGrantModelGlobalScopes(): void
+    {
+        $allowed = $this->tenant('alpha');
+        $filtered = $this->tenant('beta');
+        $subject = GrantSubject::create(['name' => 'Scoped User']);
+
+        $subject->grantTenantAccess($allowed, 'member');
+        $subject->grantTenantAccess($filtered, 'restricted');
+
+        config()->set('tenancy.access_grants.model', ScopedTenantAccessGrant::class);
+
+        $this->assertTrue($subject->belongsToTenant($allowed));
+        $this->assertFalse($subject->belongsToTenant($filtered));
+        $this->assertSame(
+            [$allowed->id],
+            array_map(static fn (Tenant $tenant): string => $tenant->id, $subject->accessibleTenants()->items()),
+        );
+    }
+
+    public function testAccessibleTenantsSupportsSchemaQualifiedGrantTables(): void
+    {
+        $tenant = $this->tenant('qualified');
+        $subject = GrantSubject::create(['name' => 'Qualified User']);
+
+        $subject->grantTenantAccess($tenant, 'member');
+
+        config()->set('tenancy.access_grants.model', SchemaQualifiedTenantAccessGrant::class);
+
+        $this->assertSame(
+            [$tenant->id],
+            array_map(static fn (Tenant $item): string => $item->id, $subject->accessibleTenants()->items()),
+        );
+    }
+
+    /**
+     * Rebuild the stock access-grants table under a specific morph key type within the test transaction.
+     */
+    protected function remigrateAccessGrantsTableWithMorphKeyType(string $morphKeyType): void
+    {
+        $migration = require dirname(__DIR__, 2) . '/src/tenancy/database/migrations/2026_07_23_000500_create_tenant_access_grants_table.php';
+        $migration->down();
+        SchemaBuilder::defaultMorphKeyType($morphKeyType);
+        $migration->up();
     }
 
     /**
@@ -825,6 +1017,47 @@ class GrantSubject extends Model implements HasTenantAccess
 }
 
 /**
+ * @property int $id
+ * @property string $name
+ */
+class IntegerGrantSubject extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+
+    protected ?string $table = 'integer_grant_subjects';
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected array $fillable = [
+        'name',
+    ];
+}
+
+/**
+ * @property string $id
+ * @property string $name
+ */
+class UlidGrantSubject extends Model implements HasTenantAccess
+{
+    use HasTenantAccessGrants;
+    use HasUlids;
+
+    protected ?string $table = 'ulid_grant_subjects';
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected array $fillable = [
+        'name',
+    ];
+}
+
+/**
  * @property string $id
  * @property string $tenant_id
  * @property string $name
@@ -920,6 +1153,7 @@ class ConcurrentGrantManager extends TenantAccessGrantManager
      */
     protected function findGrant(
         Model $subject,
+        int|string $subjectId,
         string $tenantKey,
         bool $lock = false,
     ): ?TenantAccessGrant {
@@ -929,13 +1163,30 @@ class ConcurrentGrantManager extends TenantAccessGrantManager
             return null;
         }
 
-        return parent::findGrant($subject, $tenantKey, $lock);
+        return parent::findGrant($subject, $subjectId, $tenantKey, $lock);
     }
 }
 
 class MissingTableTenantAccessGrant extends TenantAccessGrant
 {
     protected ?string $table = 'missing_tenant_access_grants';
+}
+
+class ScopedTenantAccessGrant extends TenantAccessGrant
+{
+    protected ?string $table = 'tenant_access_grants';
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('exclude_restricted', static function (Builder $builder): void {
+            $builder->where('grant_type', '!=', 'restricted');
+        });
+    }
+}
+
+class SchemaQualifiedTenantAccessGrant extends TenantAccessGrant
+{
+    protected ?string $table = 'main.tenant_access_grants';
 }
 
 class GrantTransactionRollback extends RuntimeException

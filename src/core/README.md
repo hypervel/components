@@ -1,4 +1,5 @@
-Framework for Hypervel
-===
+# Hypervel Core
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/framework)
+Swoole server lifecycle management, bootstrap, and runtime event plumbing for Hypervel.
+
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

@@ -14,6 +14,7 @@ use Hypervel\Inertia\Inertia;
 use Hypervel\Inertia\InertiaState;
 use Hypervel\Inertia\MergeProp;
 use Hypervel\Inertia\PropertyContext;
+use Hypervel\Inertia\PropsResolver;
 use Hypervel\Inertia\ProvidesInertiaProperties;
 use Hypervel\Inertia\ProvidesInertiaProperty;
 use Hypervel\Inertia\ProvidesScrollMetadata;
@@ -32,6 +33,27 @@ use function json_encode;
 
 class PropsResolverTest extends TestCase
 {
+    public function testCustomResolversCanTransformPlainValuesOnPagesAndBroadcasts(): void
+    {
+        config()->set('inertia.devtools.enabled', false);
+
+        $resolver = new class(Request::create('/'), 'Dashboard') extends PropsResolver {
+            /**
+             * Redact the user's name before sending it to the client.
+             */
+            protected function resolveValue(mixed $value, string $path, array $siblings): mixed
+            {
+                return $path === 'user.name' ? 'Anonymous' : parent::resolveValue($value, $path, $siblings);
+            }
+        };
+
+        $props = ['user' => ['name' => 'Jane']];
+        $expected = ['user' => ['name' => 'Anonymous']];
+
+        $this->assertSame($expected, $resolver->resolve([], $props)[0]);
+        $this->assertSame($expected, $resolver->resolveBroadcastProps($props));
+    }
+
     public function testNestedClosureIsResolved(): void
     {
         $page = $this->makePage(Request::create('/'), [
@@ -635,6 +657,16 @@ class PropsResolverTest extends TestCase
 
         $this->assertSame([['id' => 1]], $page['props']['feed']['posts']);
         $this->assertArrayNotHasKey('mergeProps', $page);
+    }
+
+    public function testNullResetHeaderLeavesMergeMetadataIntact(): void
+    {
+        $request = $this->makePartialRequest('posts');
+        $request->headers->set('X-Inertia-Reset', [null]);
+
+        $page = $this->makePage($request, ['posts' => new MergeProp([['id' => 1]])]);
+
+        $this->assertSame(['posts'], $page['mergeProps']);
     }
 
     public function testPartialAndResetHeadersPreserveAZeroPropPath(): void

@@ -11,6 +11,9 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tenancy\Cache\TenantAccessCache;
+use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
@@ -42,6 +45,7 @@ class TenantPurger
         protected DataOperationPreflight $preflight,
         protected TenantExternalStatePurger $externalState,
         protected TenantRepository $repository,
+        protected TenantAccessCache $accessCache,
         protected TenancyManager $tenancy,
         protected Dispatcher $events,
         protected ExceptionHandler $exceptions,
@@ -156,8 +160,8 @@ class TenantPurger
         [$tenant, $record] = $this->prepareForDestruction($tenant, $operationUuid, $ordinaryPurge, $expectedStaleManifestHash);
 
         if ($initial) {
-            if ($ordinaryPurge) {
-                $cleanup = $this->cleanExternalState($tenant);
+            if ($record !== null) {
+                $cleanup = $this->cleanExternalState($tenant, $record);
 
                 if ($cleanup !== null) {
                     return $cleanup;
@@ -233,40 +237,101 @@ class TenantPurger
 
         $this->externalState->deleteExternalState($tenant);
 
+        foreach ($this->preflight->cacheInvalidators() as $invalidator) {
+            $invalidator->invalidateTenantCache($tenantKey);
+        }
+
         return $record === null
             ? $this->finalizeDiscard($tenant, $rootTable)
             : $this->finalizePurge($tenant, $record, $rootTable);
     }
 
     /**
-     * Advance every registered external-state cleaner once.
+     * Advance pending external-state cleaners once, checkpointing each completed class or cursor.
      *
      * @return null|PurgeDeliveryResult null when every cleaner completed,
      *                                  otherwise the unfinished delivery
      */
     protected function cleanExternalState(
         Tenant $tenant,
+        TenantPurgeRecord $record,
     ): ?PurgeDeliveryResult {
-        foreach ($this->preflight->externalStateCleaners() as $cleaner) {
-            $result = $this->tenancy->forTenant(
-                $tenant,
-                fn (): TenantExternalStateCleanupResult => $this->tenancy
-                    ->withExternalStateCleanup(
-                        fn (): TenantExternalStateCleanupResult => $cleaner
-                            ->clean($tenant),
-                    ),
-            );
+        $progress = $record->cleaner_progress;
 
-            if (! $result->completed) {
-                return new PurgeDeliveryResult(
-                    completed: false,
-                    initialStageCompleted: false,
-                    blockedBy: $result->blocked ? $cleaner::class : null,
+        /** @var array<class-string<TenantExternalStateCleaner>, list<TenantExternalStateCleaner>> $pendingByClass */
+        $pendingByClass = [];
+
+        foreach ($this->preflight->externalStateCleaners() as $cleaner) {
+            $class = $cleaner::class;
+
+            if (($progress[$class] ?? null) === true) {
+                continue;
+            }
+
+            $pendingByClass[$class][] = $cleaner;
+        }
+
+        if ($pendingByClass === []) {
+            return null;
+        }
+
+        $allCompleted = true;
+        $firstBlockedBy = null;
+
+        foreach ($pendingByClass as $class => $cleaners) {
+            $classCompleted = true;
+            $progressChanged = false;
+            /** @var array<string, mixed> $savedCursor */
+            $savedCursor = $progress[$class] ?? [];
+
+            foreach ($cleaners as $cleaner) {
+                $result = $this->tenancy->forTenant(
+                    $tenant,
+                    fn (): TenantExternalStateCleanupResult => $this->tenancy
+                        ->withExternalStateCleanup(
+                            fn (): TenantExternalStateCleanupResult => $cleaner instanceof ResumableTenantExternalStateCleaner
+                                ? $cleaner->clean($tenant, $savedCursor)
+                                : $cleaner->clean($tenant),
+                        ),
                 );
+
+                if (! $result->completed) {
+                    $classCompleted = false;
+                    $allCompleted = false;
+
+                    if ($result->blocked) {
+                        $firstBlockedBy ??= $class;
+                    } elseif (
+                        $cleaner instanceof ResumableTenantExternalStateCleaner
+                        && $result->cursor !== null
+                        && $result->cursor !== $savedCursor
+                    ) {
+                        $progress[$class] = $result->cursor;
+                        $progressChanged = true;
+                    }
+                }
+            }
+
+            if ($classCompleted) {
+                $progress[$class] = true;
+                $progressChanged = true;
+            }
+
+            if ($progressChanged) {
+                $record->cleaner_progress = $progress;
+                ModelPersistence::save($record);
             }
         }
 
-        return null;
+        if ($allCompleted) {
+            return null;
+        }
+
+        return new PurgeDeliveryResult(
+            completed: false,
+            initialStageCompleted: false,
+            blockedBy: $firstBlockedBy,
+        );
     }
 
     /**
@@ -348,7 +413,7 @@ class TenantPurger
             $record = $ordinaryPurge
                 ? TenantPurgeRecord::on($connection->getName())->firstOrNew(
                     ['id' => $operationUuid, 'target_tenant_id' => $locked->getTenantKey()],
-                    ['table_stats' => []],
+                    ['table_stats' => [], 'cleaner_progress' => []],
                 )
                 : null;
 
@@ -421,11 +486,47 @@ class TenantPurger
         TenantTableNode $node,
         string $tenantKey,
     ): int {
-        return $this->connection()
-            ->table($node->table)
+        $invalidator = $this->accessCache->tableInvalidator($node->table);
+        $rawPurgeColumn = $invalidator['rawPurgeColumn'] ?? null;
+
+        if ($invalidator === null || $rawPurgeColumn === null) {
+            return $this->connection()
+                ->table($node->table)
+                ->where('tenant_id', $tenantKey)
+                ->limit($this->chunkSize())
+                ->delete();
+        }
+
+        $connection = $this->connection();
+        $values = $connection->table($node->table)
+            ->useWritePdo()
             ->where('tenant_id', $tenantKey)
+            ->orderBy($rawPurgeColumn)
             ->limit($this->chunkSize())
+            ->pluck($rawPurgeColumn)
+            ->all();
+
+        if ($values === []) {
+            return 0;
+        }
+
+        $deleted = $connection->table($node->table)
+            ->where('tenant_id', $tenantKey)
+            ->whereIn($rawPurgeColumn, $values)
             ->delete();
+
+        $keys = [];
+        foreach ($values as $value) {
+            $key = ($invalidator['cacheKey'])($tenantKey, [$rawPurgeColumn => $value]);
+
+            if ($key !== null) {
+                $keys[] = $key;
+            }
+        }
+
+        $this->accessCache->forgetAfterCommit($connection, $keys);
+
+        return $deleted;
     }
 
     /**

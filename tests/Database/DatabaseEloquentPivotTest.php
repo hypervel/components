@@ -193,6 +193,16 @@ class DatabaseEloquentPivotTest extends TestCase
         $this->assertSame('parent_updated_at', $pivotWithParent->getUpdatedAtColumn());
     }
 
+    #[TestWith([Pivot::class])]
+    #[TestWith([MorphPivot::class])]
+    public function testPivotInheritsParentTimestampNamesBeforeFillingAttributes(string $class): void
+    {
+        $parent = new DatabaseEloquentPivotTestCustomTimestampsModel;
+        $pivot = $class::fromAttributes($parent, ['parent_created_at' => '2015-09-12'], 'table');
+
+        $this->assertSame('2015-09-12 00:00:00', $pivot->getRawOriginal('parent_created_at'));
+    }
+
     public function testPivotModelWithoutParentReturnsModelTimestampColumns(): void
     {
         $model = new DummyModel;

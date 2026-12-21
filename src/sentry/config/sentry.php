@@ -239,6 +239,7 @@ return [
         ConsoleSchedulingIntegration::class,
         AiIntegration::class,
         ClassificationIntegration::class,
+        // AgentHintIntegration is intentionally omitted; Hypervel documents installation directly and provides sentry:publish and sentry:test.
     ],
 
     // HTTP timeout for the Sentry SDK transport (seconds)
@@ -248,5 +249,10 @@ return [
     'pool' => [
         'max_objects' => 10,
         'max_lifetime' => 60.0,
+    ],
+
+    // Tag captured events with the active tenant key when Hypervel Tenancy is enabled.
+    'tenancy' => [
+        'tag_events' => (bool) env('SENTRY_TENANCY_TAG_EVENTS', true),
     ],
 ];

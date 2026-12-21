@@ -48,6 +48,7 @@ class NotificationRoutesNotificationsTest extends TestCase
         $instance = new RoutesNotificationsTestInstance;
         $this->assertSame('bar', $instance->routeNotificationFor('foo'));
         $this->assertSame('taylor@hypervel.com', $instance->routeNotificationFor('mail'));
+        $this->assertNull($instance->routeNotificationFor('_'));
     }
 
     public function testOnDemandNotificationsCannotUseDatabaseChannel(): void

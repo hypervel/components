@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Exceptions\Renderer;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Engine\Coroutine;
 
 use function array_slice;
 use function count;
@@ -49,9 +50,15 @@ class Listener
      */
     public function onQueryExecuted(QueryExecuted $event): void
     {
-        $queries = $this->queries();
+        if ($event->pretending) {
+            return;
+        }
 
-        if (count($queries) >= self::MAX_QUERIES) {
+        // Append in place without copying the growing log. Subclasses may override queries().
+        $context = static::class === self::class ? Coroutine::getContextFor() : null;
+        $queries = $context === null ? $this->queries() : [];
+
+        if (count($context[self::QUERIES_CONTEXT_KEY] ?? $queries) >= self::MAX_QUERIES) {
             return;
         }
 
@@ -59,17 +66,27 @@ class Listener
             ? $event->sql
             : mb_strcut($event->sql, 0, 2000);
         $bindings = $event->connection->prepareBindings($event->bindings);
-        $placeholderCount = substr_count($sql, '?');
 
-        $queries[] = [
+        if ($bindings !== []) {
+            $placeholderCount = substr_count($sql, '?');
+
+            if (count($bindings) > $placeholderCount) {
+                $bindings = array_slice($bindings, 0, $placeholderCount);
+            }
+        }
+
+        $query = [
             'connectionName' => $event->connectionName,
             'time' => $event->time,
             'sql' => $sql,
-            'bindings' => count($bindings) <= $placeholderCount
-                ? $bindings
-                : array_slice($bindings, 0, $placeholderCount),
+            'bindings' => $bindings,
         ];
 
-        CoroutineContext::set(self::QUERIES_CONTEXT_KEY, $queries);
+        if ($context !== null) {
+            $context[self::QUERIES_CONTEXT_KEY][] = $query;
+        } else {
+            $queries[] = $query;
+            CoroutineContext::set(self::QUERIES_CONTEXT_KEY, $queries);
+        }
     }
 }

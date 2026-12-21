@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\JmesPath\Console;
 
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\JmesPath\Console\SearchCommand;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Factory;
-use Hypervel\JmesPath\JmesPathServiceProvider;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\JmesPath\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -19,16 +17,6 @@ use function str_repeat;
 
 class SearchCommandTest extends TestCase
 {
-    /**
-     * Get package providers.
-     *
-     * @return array<int, class-string>
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [JmesPathServiceProvider::class];
-    }
-
     public function testSearchesStandardInput(): void
     {
         $this->assertSame(

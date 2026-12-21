@@ -25,7 +25,6 @@ use Symfony\Component\Mailer\Header\TagHeader;
 
 use function array_merge;
 use function class_implements;
-use function get_class;
 use function in_array;
 use function is_null;
 use function is_numeric;
@@ -144,7 +143,7 @@ class MailChannel
     {
         return [
             '__hypervel_notification_id' => $notification->id,
-            '__hypervel_notification' => get_class($notification),
+            '__hypervel_notification' => $notification::class,
             '__hypervel_notification_queued' => in_array(
                 ShouldQueue::class,
                 class_implements($notification),

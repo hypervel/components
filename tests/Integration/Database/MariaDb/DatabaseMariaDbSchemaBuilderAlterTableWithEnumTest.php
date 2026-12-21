@@ -23,11 +23,6 @@ class DatabaseMariaDbSchemaBuilderAlterTableWithEnumTest extends MariaDbTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::drop('users');
-    }
-
     public function testRenameColumnOnTableWithEnum(): void
     {
         Schema::table('users', function (Blueprint $table) {

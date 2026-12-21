@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Unit\Concerns;
 
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Http\Client\Request as HttpRequest;
 use Hypervel\Saloon\Contracts\Authenticator;
 use Hypervel\Saloon\Enums\Method;
@@ -17,10 +16,9 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\Plugins\HasApiVersion;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Saloon\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -29,14 +27,6 @@ use function sprintf;
 
 class HasApiVersionTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testHeaderModeAddsTheVersionToTheOutgoingRequestHeaders(): void
     {
         $response = $this->sendVersionedRequest(

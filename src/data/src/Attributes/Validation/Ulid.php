@@ -6,7 +6,7 @@ namespace Hypervel\Data\Attributes\Validation;
 
 use Attribute;
 
-#[Attribute(Attribute::TARGET_PROPERTY)]
+#[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Ulid extends StringValidationAttribute
 {
     /**

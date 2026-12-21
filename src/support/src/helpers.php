@@ -88,7 +88,7 @@ if (! function_exists('class_basename')) {
      */
     function class_basename(object|string|int $class): string
     {
-        $class = is_object($class) ? get_class($class) : $class;
+        $class = is_object($class) ? $class::class : $class;
 
         return basename(str_replace('\\', '/', (string) $class));
     }
@@ -102,8 +102,27 @@ if (! function_exists('class_uses_recursive')) {
      */
     function class_uses_recursive(object|string $class): array
     {
+        // A class never changes its traits, so a worker works them out once per class.
+        static $resolved = [];
+
         if (is_object($class)) {
-            $class = get_class($class);
+            $class = $class::class;
+        }
+
+        if (isset($resolved[$class])) {
+            return $resolved[$class];
+        }
+
+        $name = null;
+
+        // Another spelling of the name, or an alias, finds the result stored under the declared name.
+        // The class is loaded here, as class_parents() would load it below.
+        if (class_exists($class) || trait_exists($class)) {
+            $name = (new ReflectionClass($class))->name;
+
+            if (isset($resolved[$name])) {
+                return $resolved[$name];
+            }
         }
 
         $results = [];
@@ -112,7 +131,15 @@ if (! function_exists('class_uses_recursive')) {
             $results += trait_uses_recursive($class);
         }
 
-        return array_unique($results);
+        $results = array_unique($results);
+
+        // Stored under the declared name only, so the table is bounded by the loaded classes
+        // however a caller spells the name.
+        if ($name !== null) {
+            $resolved[$name] = $results;
+        }
+
+        return $results;
     }
 }
 
@@ -136,6 +163,10 @@ if (! function_exists('e')) {
 
         // Skip the encoder lookup on Blade's hot path while no encoder exists.
         if (HtmlEncoderMarker::$live === 0) {
+            if (is_int($value)) {
+                return (string) $value;
+            }
+
             return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $doubleEncode);
         }
 

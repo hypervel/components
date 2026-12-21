@@ -83,7 +83,7 @@ Use GitHub issues for [bug reports](#bug-reports) and [potentially missed upstre
 
 The Hypervel team handles ports and upstream synchronization for Laravel and third-party packages, including Saloon and Spatie's Data and Permission packages. Do not submit pull requests to port upstream functionality or synchronize upstream changes. This restriction does not prevent direct contributions that fix bugs or improve performance, including defects shared with upstream.
 
-If you believe Hypervel has missed existing upstream functionality, first check the affected package's README and documentation for its upstream reference and intentional differences. For Laravel functionality, also check the [Laravel porting guide](/docs/{{version}}/porting-from-laravel). Recent upstream changes may be awaiting the next sync. Intentionally omitted deprecated or legacy APIs, architectural incompatibilities, and features intentionally excluded from Hypervel's direction are not missing functionality.
+If you believe Hypervel has missed existing upstream functionality, first check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences. For Laravel functionality, also check the [Laravel porting guide](/docs/{{version}}/porting-from-laravel). Recent upstream changes may be awaiting the next sync. Intentionally omitted deprecated or legacy APIs, architectural incompatibilities, and features intentionally excluded from Hypervel's direction are not missing functionality.
 
 If you are unsure whether the functionality belongs in Hypervel, ask in [GitHub Discussions](https://github.com/hypervel/components/discussions/categories/q-a) before opening a missing-functionality issue.
 
@@ -247,7 +247,7 @@ If you discover a security vulnerability within Hypervel, please send an email t
 <a name="coding-style"></a>
 ## Coding Style
 
-Hypervel follows the [PSR-4](https://github.com/php-fig/fig-standards/blob/master/accepted/PSR-4-autoloader.md) autoloading standard and uses php-cs-fixer to enforce coding style. All PHP files must declare strict types. Use modern PHP 8.4+ features where appropriate.
+Hypervel follows the [PSR-4](https://github.com/php-fig/fig-standards/blob/master/accepted/PSR-4-autoloader.md) autoloading standard and uses php-cs-fixer to enforce coding style. All PHP files must declare strict types. Use modern PHP 8.5+ features where appropriate.
 
 Parameters, return values, properties, class constants, and closure signatures must be fully typed wherever PHP and inherited signatures permit.
 

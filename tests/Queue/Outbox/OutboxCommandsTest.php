@@ -35,8 +35,6 @@ class OutboxCommandsTest extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected bool $migrateRefresh = true;
-
     /**
      * Configure an explicitly named in-process lock store.
      */
@@ -185,10 +183,10 @@ class OutboxCommandsTest extends TestCase
         $this->assertTrue($lock->get());
         $uuid = $this->insert(['payload' => json_encode([
             'data' => ['command' => 'Do not deserialize this job.'],
-            'illuminate:log:context' => ['hidden' => [
-                'laravel_unique_job_cache_store' => serialize('worker-array'),
-                'laravel_unique_job_key' => serialize('unique-key'),
-                'laravel_unique_job_lock_owner' => serialize($lock->owner()),
+            'hypervel:log:context' => ['hidden' => [
+                'hypervel:queue:unique:cache-store' => serialize('worker-array'),
+                'hypervel:queue:unique:key' => serialize('unique-key'),
+                'hypervel:queue:unique:owner' => serialize($lock->owner()),
                 'unrelated' => 'Do not hydrate this context.',
             ]],
         ], JSON_THROW_ON_ERROR)]);
@@ -220,10 +218,10 @@ class OutboxCommandsTest extends TestCase
         $lock = $cache->lock('unique-key');
         $this->assertTrue($lock->get());
         $uuid = $this->insert(['payload' => json_encode([
-            'illuminate:log:context' => ['hidden' => [
-                'laravel_unique_job_cache_store' => serialize(null),
-                'laravel_unique_job_key' => serialize('unique-key'),
-                'laravel_unique_job_lock_owner' => serialize($lock->owner()),
+            'hypervel:log:context' => ['hidden' => [
+                'hypervel:queue:unique:cache-store' => serialize(null),
+                'hypervel:queue:unique:key' => serialize('unique-key'),
+                'hypervel:queue:unique:owner' => serialize($lock->owner()),
             ]],
         ], JSON_THROW_ON_ERROR)]);
         $exceptions = Double::for(ExceptionHandler::class)->strict();

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
-class ConstFetchResolutionTest extends FacadeDocumenterTestCase
+class ConstFetchResolutionTest extends TestCase
 {
     public function testSingleConstantResolvesToItsValueType(): void
     {

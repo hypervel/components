@@ -10,7 +10,7 @@ use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Jobs\MakeSearchable;
 use Hypervel\Tests\Scout\Fixtures\Models\FilteringSearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Hypervel\Tests\Scout\ScoutTestCase;
+use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -18,7 +18,7 @@ use JMac\Testing\Matching\Argument;
 /**
  * Tests for makeSearchableUsing() behavior.
  */
-class MakeSearchableUsingTest extends ScoutTestCase
+class MakeSearchableUsingTest extends TestCase
 {
     use VerifiesDoubles;
 

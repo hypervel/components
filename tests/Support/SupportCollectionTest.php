@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support;
 
+use ArgumentCountError;
 use ArrayAccess;
 use ArrayIterator;
 use ArrayObject;
@@ -55,10 +56,10 @@ use function array_intersect_assoc;
 use function array_keys;
 use function array_map;
 use function array_values;
+use function asort;
 use function chunk_split;
 use function collator_create;
 use function count;
-use function get_class;
 use function gettype;
 use function Hypervel\Testbench\php_version_compare;
 use function implode;
@@ -431,6 +432,9 @@ class SupportCollectionTest extends TestCase
         $this->assertSame(1, $data->firstWhere('name', 'Taylor')['id']);
         $this->assertSame(2, $data->firstWhere('name', StaffEnum::Joe)['id']);
         $this->assertSame(3, $data->firstWhere('name', StaffEnum::James)['id']);
+
+        $codes = new $collection([['code' => TestBackedEnum::A], ['code' => TestBackedEnum::B]]);
+        $this->assertSame(['code' => TestBackedEnum::B], $codes->firstWhere('code', 2));
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -1854,10 +1858,26 @@ class SupportCollectionTest extends TestCase
         $this->assertSame([1 => $expected, 2 => $expected, 5 => '2'], $duplicates);
     }
 
+    #[DataProvider('collectionClassProvider')]
+    public function testDuplicatesPreserveSparseKeysAndNullValues($collection): void
+    {
+        $items = $collection::make([
+            4 => 'first',
+            'again' => 'first',
+            12 => null,
+            16 => 'second',
+            'last' => null,
+            25 => 'second',
+        ]);
+
+        $expected = ['again' => 'first', 'last' => null, 25 => 'second'];
+
+        $this->assertSame($expected, $items->duplicates()->all());
+        $this->assertSame($expected, $items->duplicatesStrict()->all());
+    }
+
     public function testDuplicatesUsesTheMethodsACollectionClassOverrides(): void
     {
-        $everyItem = [0 => 1, 1 => 2, 2 => 2];
-
         $collections = [
             '__construct' => [[0 => 2, 1 => 2], new class([8, 8, 4]) extends Collection {
                 public function __construct(mixed $items = [])
@@ -1872,9 +1892,14 @@ class SupportCollectionTest extends TestCase
                 }
             }],
             'map' => [[1 => 'x', 2 => 'x'], new class([1, 2, 3]) extends Collection {
-                public function map(callable $callback): static
+                public function map(callable $callback): Collection
                 {
-                    return parent::map(fn (): string => 'x');
+                    return parent::map(fn (): string => 'x')->toBase();
+                }
+
+                protected function duplicateComparator(bool $strict): callable
+                {
+                    return fn (int $a, int $b): bool => $a === $b;
                 }
             }],
             'newInstance' => [[0 => 4, 1 => 4], new class([8, 8, 4]) extends Collection {
@@ -1889,28 +1914,18 @@ class SupportCollectionTest extends TestCase
                     return fn (): string => 'x';
                 }
             }],
-            'first' => [$everyItem, new class([1, 2, 2]) extends Collection {
-                public function first(?callable $callback = null, mixed $default = null): mixed
+            'all' => [[2 => 2], new class([2, 1, 2]) extends Collection {
+                public function all(): array
                 {
-                    return null;
+                    $items = parent::all();
+                    asort($items);
+
+                    return $items;
                 }
-            }],
-            'isEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
-                public function isEmpty(): bool
+
+                public function getIterator(): ArrayIterator
                 {
-                    return true;
-                }
-            }],
-            'isNotEmpty' => [$everyItem, new class([1, 2, 2]) extends Collection {
-                public function isNotEmpty(): bool
-                {
-                    return false;
-                }
-            }],
-            'shift' => [[1 => 2, 2 => 2], new class([1, 2, 2]) extends Collection {
-                public function shift(int $count = 1): mixed
-                {
-                    return null;
+                    return new ArrayIterator($this->all());
                 }
             }],
         ];
@@ -2030,7 +2045,15 @@ class SupportCollectionTest extends TestCase
             $result[] = [$number, $character, $key];
         });
         $this->assertEquals([[1, 'a', 0], [2, 'b', 1]], $result);
-        $this->assertSame([[1, 'a'], [2, 'b']], $c->toArray());
+        $this->assertSame([[1, 'a'], [2, 'b']], $c->map->all()->all());
+
+        $c = (new $collection([1, 'a', 2, 'b']))->chunk(2);
+        $result = [];
+        $c->eachSpread(function ($number, $character, $key) use (&$result): void {
+            $result[] = [$number, $character, $key];
+        });
+        $this->assertEquals([[1, 'a', 0], [2, 'b', 1]], $result);
+        $this->assertSame([[1, 'a'], [2 => 2, 3 => 'b']], $c->map->all()->all());
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -3303,6 +3326,26 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testImplodeDoesNotRetryACallbackThatThrowsAnArgumentCountError(string $collection): void
+    {
+        $items = (new $collection(['a', 'b']))->keyBy(static fn () => 0);
+        $error = new ArgumentCountError('Failed inside the callback.');
+        $calls = 0;
+
+        $this->expectExceptionObject($error);
+
+        try {
+            $items->implode(static function () use (&$calls, $error) {
+                ++$calls;
+
+                throw $error;
+            });
+        } finally {
+            $this->assertSame(1, $calls);
+        }
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testImplodeModels($collection): void
     {
         $model = new class extends Model {
@@ -3984,7 +4027,14 @@ class SupportCollectionTest extends TestCase
             return "{$number}-{$character}-{$key}";
         });
         $this->assertEquals(['1-a-0', '2-b-1'], $result->all());
-        $this->assertSame([[1, 'a'], [2, 'b']], $c->toArray());
+        $this->assertSame([[1, 'a'], [2, 'b']], $c->map->all()->all());
+
+        $c = (new $collection([1, 'a', 2, 'b']))->chunk(2);
+        $result = $c->mapSpread(function ($number, $character, $key): string {
+            return "{$number}-{$character}-{$key}";
+        });
+        $this->assertEquals(['1-a-0', '2-b-1'], $result->all());
+        $this->assertSame([[1, 'a'], [2 => 2, 3 => 'b']], $c->map->all()->all());
 
         $result = (new $collection([0, 1, 2, 3]))->chunk(2)->mapSpread(
             fn ($even, $odd) => $even + $odd
@@ -4342,12 +4392,16 @@ class SupportCollectionTest extends TestCase
     public function testGroupByCallable($collection): void
     {
         $data = new $collection([['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1'], ['rating' => 2, 'url' => '2']]);
+        $expected = [1 => [['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1']], 2 => [['rating' => 2, 'url' => '2']]];
 
-        $result = $data->groupBy([$this, 'sortByRating']);
-        $this->assertEquals([1 => [['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1']], 2 => [['rating' => 2, 'url' => '2']]], $result->toArray());
-
-        $result = $data->groupBy([$this, 'sortByUrl']);
-        $this->assertEquals([1 => [['rating' => 1, 'url' => '1'], ['rating' => 1, 'url' => '1']], 2 => [['rating' => 2, 'url' => '2']]], $result->toArray());
+        foreach ([
+            [$this, 'sortByRating'],
+            $this->sortByRating(...),
+            [$this, 'sortByUrl'],
+            $this->sortByUrl(...),
+        ] as $callback) {
+            $this->assertEquals($expected, $data->groupBy($callback)->toArray());
+        }
     }
 
     public function sortByRating(array $value): int
@@ -5892,6 +5946,24 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testRandomThrowsAnExceptionUsingGlobalFunctionName(string $collection): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $data = new $collection([1, 2, 3]);
+        $data->random('count');
+    }
+
+    #[DataProvider('collectionClassProvider')]
+    public function testRandomThrowsAnExceptionUsingGlobalFunctionNameWithStringKeys(string $collection): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $data = new $collection(['a' => 1, 'b' => 2, 'c' => 3]);
+        $data->random('count', preserveKeys: true);
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testPipe($collection): void
     {
         $data = new $collection([1, 2, 3]);
@@ -6998,7 +7070,7 @@ class SupportCollectionTest extends TestCase
 
         $wrongType = new $collection;
         $data = $collection::make([new Error, new Error, $wrongType]);
-        $this->expectExceptionObject(new UnexpectedValueException(sprintf("Collection should only include [%s] items, but '%s' found at position %d.", Throwable::class, get_class($wrongType), 2)));
+        $this->expectExceptionObject(new UnexpectedValueException(sprintf("Collection should only include [%s] items, but '%s' found at position %d.", Throwable::class, $wrongType::class, 2)));
         $data->ensure(Throwable::class);
     }
 
@@ -7010,7 +7082,7 @@ class SupportCollectionTest extends TestCase
 
         $wrongType = new $collection;
         $data = $collection::make([new Error, new Error, $wrongType]);
-        $this->expectExceptionObject(new UnexpectedValueException(sprintf('Collection should only include [%s] items, but \'%s\' found at position %d.', implode(', ', [Throwable::class, 'int']), get_class($wrongType), 2)));
+        $this->expectExceptionObject(new UnexpectedValueException(sprintf('Collection should only include [%s] items, but \'%s\' found at position %d.', implode(', ', [Throwable::class, 'int']), $wrongType::class, 2)));
         $data->ensure([Throwable::class, 'int']);
     }
 
@@ -7400,11 +7472,8 @@ class SupportCollectionTest extends TestCase
 
 class TestSupportCollectionHigherOrderItem
 {
-    public $name;
-
-    public function __construct($name = 'taylor')
+    public function __construct(public $name = 'taylor')
     {
-        $this->name = $name;
     }
 
     public function uppercase(): string
@@ -7482,11 +7551,8 @@ class TestAccessorEloquentTestStub
 
 class TestArrayAccessImplementation implements ArrayAccess
 {
-    private $arr;
-
-    public function __construct($arr)
+    public function __construct(private $arr)
     {
-        $this->arr = $arr;
     }
 
     public function offsetExists($offset): bool
@@ -7520,11 +7586,8 @@ class TestJsonSerializeToStringObject implements JsonSerializable
 
 class TestCollectionMapIntoObject
 {
-    public $value;
-
-    public function __construct($value)
+    public function __construct(public $value)
     {
-        $this->value = $value;
     }
 }
 

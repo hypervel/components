@@ -14,6 +14,7 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Http\Request;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
@@ -294,6 +295,27 @@ class TenantRepositoryTest extends TestCase
         $this->assertNotSame($firstTenant, $secondTenant);
     }
 
+    public function testHostnameIsReadOncePerRequest(): void
+    {
+        $tenant = $this->tenant('acme', 'acme-code', 1);
+        $repository = $this->repository();
+        $request = Request::create('https://app.acme.test/');
+
+        $this->assertNull($repository->findByHostname('app.acme.test', $request));
+
+        $this->domain($tenant, 'app.acme.test');
+
+        $this->assertNull($repository->findByHostname('app.acme.test', $request));
+
+        $later = Request::create('https://app.acme.test/');
+        $domain = $repository->findByHostname('app.acme.test', $later);
+
+        $this->assertNotNull($domain);
+        $this->assertSame($domain, $repository->findByHostname('app.acme.test', $later));
+        $this->assertNull($repository->findByHostname('api.acme.test', $later));
+        $this->assertNotSame($domain, $repository->findByHostname('app.acme.test'));
+    }
+
     /**
      * Assert warm hydration pins the effective connection without borrowing one.
      */
@@ -459,9 +481,11 @@ class TenantRepositoryTest extends TestCase
         $tenant = $this->tenant('acme', 'acme-code', 1);
         $domain = $this->domain($tenant, 'old.acme.test');
         $repository = $this->repository();
+        $request = Request::create('https://old.acme.test/');
         $oldKey = $repository->domainCacheKey('old.acme.test');
         $newKey = $repository->domainCacheKey('new.acme.test');
-        $repository->findByHostname('old.acme.test');
+        $oldBefore = $repository->findByHostname('old.acme.test', $request);
+        $this->assertNotNull($oldBefore);
         $repository->findByHostname('new.acme.test');
         $connection = $domain->getConnection();
         $connection->beginTransaction();
@@ -471,12 +495,15 @@ class TenantRepositoryTest extends TestCase
                 $domain,
                 'new.acme.test',
             );
+
+            $this->assertNull($repository->findByHostname('old.acme.test', $request));
         } finally {
             $connection->rollBack();
         }
 
         $this->assertNotNull($this->cache()->get($oldKey));
         $this->assertNotNull($this->cache()->get($newKey));
+        $this->assertSame($oldBefore, $repository->findByHostname('old.acme.test', $request));
         $this->assertNotNull(
             $repository->findByHostname('old.acme.test'),
         );

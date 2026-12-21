@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Saloon\Unit;
 
 use GuzzleHttp\Cookie\SetCookie;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Exceptions\InvalidResponseClassException;
 use Hypervel\Saloon\Exceptions\NoMockResponseFoundException;
@@ -15,9 +14,7 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomBaseUrlConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\CustomResponseConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
@@ -30,20 +27,13 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequestWithCustomResponse;
 use Hypervel\Tests\Saloon\Fixtures\Responses\CustomResponse;
 use Hypervel\Tests\Saloon\Fixtures\Responses\UserResponse;
+use Hypervel\Tests\Saloon\TestCase;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class RequestTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     // Upstream asserts the pending request's mock client. Hypervel selects the mock client when the request is
     // sent, so these cases check the request's client and the response that sending produces.
     public function testIfYouDontPassInAMockClientToTheSaloonRequestItWillNotBeInMockingMode(): void

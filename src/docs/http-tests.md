@@ -131,7 +131,7 @@ If you need to include an authorization header with the request, you may use the
 ```php
 $response = $this->withToken('token')->get('/user');
 
-$response = $this->withBasicAuth('taylor@example.com', 'password')->get('/user');
+$response = $this->withBasicAuth('john@example.com', 'password')->get('/user');
 
 $response = $this->withoutToken()->get('/user');
 ```
@@ -164,7 +164,7 @@ class ExampleTest extends TestCase
 
         $response = $this->withCookies([
             'color' => 'blue',
-            'name' => 'Taylor',
+            'name' => 'John',
         ])->get('/');
 
         //
@@ -797,9 +797,9 @@ class ExampleTest extends TestCase
 {
     public function test_a_welcome_view_can_be_rendered(): void
     {
-        $view = $this->view('welcome', ['name' => 'Taylor']);
+        $view = $this->view('welcome', ['name' => 'John']);
 
-        $view->assertSee('Taylor');
+        $view->assertSee('John');
     }
 }
 ```
@@ -835,18 +835,18 @@ If necessary, you may use the `blade` method to evaluate and render a raw [Blade
 ```php
 $view = $this->blade(
     '<x-component :name="$name" />',
-    ['name' => 'Taylor']
+    ['name' => 'John']
 );
 
-$view->assertSee('Taylor');
+$view->assertSee('John');
 ```
 
 You may use the `component` method to evaluate and render a [Blade component](/docs/{{version}}/blade#components). The `component` method returns an instance of `Hypervel\Testing\TestComponent`:
 
 ```php
-$view = $this->component(Profile::class, ['name' => 'Taylor']);
+$view = $this->component(Profile::class, ['name' => 'John']);
 
-$view->assertSee('Taylor');
+$view->assertSee('John');
 ```
 
 The `TestComponent` class provides the following assertion methods: `assertSee`, `assertSeeHtml`, `assertSeeInOrder`, `assertSeeHtmlInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeHtml`, and `assertDontSeeText`.
@@ -1251,13 +1251,13 @@ Route::get('/users', function () {
     return [
         'users' => [
             [
-                'name' => 'Taylor Otwell',
+                'name' => 'John Doe',
             ],
         ],
     ];
 });
 
-$response->assertJsonFragment(['name' => 'Taylor Otwell']);
+$response->assertJsonFragment(['name' => 'John Doe']);
 ```
 
 <a name="assert-json-fragments"></a>
@@ -1267,8 +1267,8 @@ Assert that the response contains all of the given JSON fragments anywhere in th
 
 ```php
 $response->assertJsonFragments([
-    ['name' => 'Taylor Otwell'],
-    ['name' => 'Abigail Otwell'],
+    ['name' => 'John Doe'],
+    ['name' => 'Jane Doe'],
 ]);
 ```
 
@@ -1334,7 +1334,7 @@ For example, if the following JSON response is returned by your application:
 ```json
 {
     "user": {
-        "name": "Steve Schoger"
+        "name": "John Doe"
     }
 }
 ```
@@ -1342,7 +1342,7 @@ For example, if the following JSON response is returned by your application:
 You may assert that the `name` property of the `user` object matches a given value like so:
 
 ```php
-$response->assertJsonPath('user.name', 'Steve Schoger');
+$response->assertJsonPath('user.name', 'John Doe');
 ```
 
 <a name="assert-json-paths"></a>
@@ -1358,7 +1358,7 @@ For example, you may assert multiple values within the response at once:
 
 ```php
 $response->assertJsonPaths([
-    'user.name' => 'Steve Schoger',
+    'user.name' => 'John Doe',
     'user.email' => fn (string $email) => str($email)->endsWith('@hypervel.org'),
 ]);
 ```
@@ -1398,7 +1398,7 @@ For example, if the following JSON response is returned by your application:
 ```json
 {
     "user": {
-        "name": "Steve Schoger"
+        "name": "John Doe"
     }
 }
 ```
@@ -1438,7 +1438,7 @@ For example, if the JSON response returned by your application contains the foll
 ```json
 {
     "user": {
-        "name": "Steve Schoger"
+        "name": "John Doe"
     }
 }
 ```
@@ -1459,12 +1459,12 @@ Sometimes, JSON responses returned by your application may contain arrays of obj
 {
     "user": [
         {
-            "name": "Steve Schoger",
+            "name": "John Doe",
             "age": 55,
             "location": "Earth"
         },
         {
-            "name": "Mary Schoger",
+            "name": "Jane Doe",
             "age": 60,
             "location": "Earth"
         }
@@ -1837,7 +1837,7 @@ If needed, a closure can be provided as the second argument to the `assertSessio
 
 ```php
 $response->assertSessionHas($key, function (User $value) {
-    return $value->name === 'Taylor Otwell';
+    return $value->name === 'John Doe';
 });
 ```
 
@@ -1873,7 +1873,7 @@ For example, if your application's session contains `name` and `status` keys, yo
 
 ```php
 $response->assertSessionHasAll([
-    'name' => 'Taylor Otwell',
+    'name' => 'John Doe',
     'status' => 'active',
 ]);
 ```
@@ -2078,14 +2078,14 @@ Passing a closure as the second argument to the `assertViewHas` method will allo
 
 ```php
 $response->assertViewHas('user', function (User $user) {
-    return $user->name === 'Taylor';
+    return $user->name === 'John';
 });
 ```
 
 In addition, view data may be accessed as array variables on the response, allowing you to conveniently inspect it:
 
 ```php
-$this->assertSame('Taylor', $response['name']);
+$this->assertSame('John', $response['name']);
 ```
 
 You may also retrieve all view data or a single piece of view data using the `viewData` method:
@@ -2118,8 +2118,8 @@ Or, you may assert that the view data is present and has specific values:
 
 ```php
 $response->assertViewHasAll([
-    'name' => 'Taylor Otwell',
-    'email' => 'taylor@example.com,',
+    'name' => 'John Doe',
+    'email' => 'john@example.com',
 ]);
 ```
 

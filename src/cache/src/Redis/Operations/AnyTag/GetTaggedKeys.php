@@ -10,6 +10,7 @@ use Hypervel\Redis\RedisConnection;
 
 use function array_keys;
 use function is_array;
+use function is_int;
 
 /**
  * Get all keys associated with a tag.
@@ -46,18 +47,18 @@ class GetTaggedKeys
     {
         $tagKey = $this->context->tagHashKey($tag);
 
-        // Check size with a quick connection checkout
-        $size = $this->context->withConnection(
-            fn (RedisConnection $connection) => $connection->hlen($tagKey)
-        );
+        $fields = $this->context->withConnection(function (RedisConnection $connection) use ($tagKey): ?array {
+            $size = $connection->hlen($tagKey);
 
-        if ($size <= $this->scanThreshold) {
-            // For small hashes, fetch all at once (safe - data fully fetched before connection release)
-            $fields = $this->context->withConnection(
-                fn (RedisConnection $connection) => $connection->hkeys($tagKey)
-            );
+            return match (true) {
+                ! is_int($size) || $size <= 0 => [],
+                $size <= $this->scanThreshold => $connection->hkeys($tagKey) ?: [],
+                default => null,
+            };
+        });
 
-            return $this->arrayToGenerator($fields ?: []);
+        if ($fields !== null) {
+            return $this->arrayToGenerator($fields);
         }
 
         // For large hashes, use HSCAN with per-batch connections
@@ -105,7 +106,7 @@ class GetTaggedKeys
 
             // HSCAN returns key-value pairs, we only need keys.
             foreach (array_keys($fields) as $key) {
-                yield $key;
+                yield (string) $key;
             }
         } while ($iterator !== 0);
     }

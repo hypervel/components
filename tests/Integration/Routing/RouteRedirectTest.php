@@ -8,10 +8,11 @@ use Hypervel\Foundation\Auth\User;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Routing\Middleware\SubstituteBindings;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Routing\Fixtures\ApiResourceTestController;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-class RouteRedirectTest extends RoutingTestCase
+class RouteRedirectTest extends TestCase
 {
     #[DataProvider('routeRedirectDataSets')]
     public function testRouteRedirect(string $redirectFrom, string $redirectTo, string $requestUri, string $redirectUri): void

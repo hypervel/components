@@ -762,7 +762,7 @@ class AcquireProductKey implements ShouldQueue, ShouldBeUniqueUntilProcessing
 <a name="unique-listener-locks"></a>
 #### Unique Listener Locks
 
-Behind the scenes, when a `ShouldBeUnique` listener is dispatched, Hypervel attempts to acquire a [lock](/docs/{{version}}/cache#atomic-locks) with the `uniqueId` key. If the lock is already held, the listener is not dispatched. This lock is released when the listener completes processing or fails all of its retry attempts. By default, Hypervel will use the default cache driver to obtain this lock. However, if you wish to use another driver for acquiring the lock, you may define a `uniqueVia` method that returns the cache driver that should be used:
+Behind the scenes, when a `ShouldBeUnique` listener is dispatched, Hypervel attempts to acquire a [lock](/docs/{{version}}/cache#atomic-locks) with the `uniqueId` key. If the lock is already held, the listener is not dispatched and Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered, with the `CallQueuedListener` wrapper on its `job` property. This lock is released when the listener completes processing or fails all of its retry attempts. By default, Hypervel will use the default cache driver to obtain this lock. However, if you wish to use another driver for acquiring the lock, you may define a `uniqueVia` method that returns the cache driver that should be used:
 
 ```php
 <?php
@@ -838,6 +838,8 @@ class UpdateProductSearchIndex implements ShouldQueue
     // ...
 }
 ```
+
+You may also set the maximum wait with a public `$debounceMaxWait` property on the listener. When set to a non-null value, `$debounceMaxWait` takes precedence over the `maxWait` argument of the `DebounceFor` attribute.
 
 You may customize the cache store used for debounce tracking by defining a `debounceVia` method on your listener. The method receives the event instance and should return a cache repository:
 
@@ -1180,7 +1182,7 @@ use App\Models\User;
 use Hypervel\Support\Facades\Event;
 
 Event::defer(function () {
-    $user = User::create(['name' => 'Victoria Otwell']);
+    $user = User::create(['name' => 'Jane Doe']);
 
     $user->posts()->create(['title' => 'My first post!']);
 });
@@ -1195,7 +1197,7 @@ use App\Models\User;
 use Hypervel\Support\Facades\Event;
 
 Event::defer(function () {
-    $user = User::create(['name' => 'Victoria Otwell']);
+    $user = User::create(['name' => 'Jane Doe']);
 
     $user->posts()->create(['title' => 'My first post!']);
 }, ['eloquent.created: '.User::class]);

@@ -8,8 +8,11 @@ use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\ActivityLog\Models\Concerns\LogsActivity;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\ActivityLog\Enums\IntBackedEnum;
 use Hypervel\Tests\ActivityLog\Enums\NonBackedEnum;
 use Hypervel\Tests\ActivityLog\Enums\StringBackedEnum;
@@ -762,5 +765,47 @@ class LogsActivityTest extends TestCase
         $this->assertSame('draft', $activity->attribute_changes['attributes']['status']);
         $this->assertSame('created', $activity->description);
         $this->assertSame('created', $activity->event);
+    }
+
+    public function testReadsOldRelatedValuesFromTheConnectionOfTheSubject(): void
+    {
+        config()->set('database.connections.second', ['driver' => 'sqlite', 'database' => ':memory:']);
+
+        foreach (['users', 'articles'] as $tableName) {
+            Schema::connection('second')->create($tableName, static function (Blueprint $table): void {
+                $table->increments('id');
+                $table->string('name')->nullable();
+                $table->integer('user_id')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        // The default connection also has users with the ids 1 and 2.
+        DB::connection('second')->table('users')->insert([
+            ['id' => 1, 'name' => 'Alice'],
+            ['id' => 2, 'name' => 'Bob'],
+        ]);
+        DB::connection('second')->table('articles')->insert(['id' => 1, 'name' => 'article', 'user_id' => 1]);
+
+        $articleClass = new class extends Article {
+            use LogsActivity;
+
+            protected ?string $table = 'articles';
+
+            /**
+             * Get the activity logging options for this model.
+             */
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logOnly(['user.name']);
+            }
+        };
+
+        $articleClass::on('second')->findOrFail(1)->update(['user_id' => 2]);
+
+        $this->assertSame([
+            'attributes' => ['user.name' => 'Bob'],
+            'old' => ['user.name' => 'Alice'],
+        ], $this->lastActivity()->attribute_changes->toArray());
     }
 }

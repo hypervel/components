@@ -8,12 +8,22 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function count;
 use function dirname;
 use function hash;
 use function rtrim;
 
 abstract class Compiler implements CompilerInterface
 {
+    private const int MAX_COMPILED_PATHS = 4096;
+
+    /**
+     * The compiled paths already worked out, keyed by source path.
+     *
+     * @var array<string, string>
+     */
+    private array $compiledPaths = [];
+
     /**
      * Create a new compiler instance.
      */
@@ -35,13 +45,33 @@ abstract class Compiler implements CompilerInterface
      */
     public function getCompiledPath(string $path): string
     {
+        if (isset($this->compiledPaths[$path])) {
+            return $this->compiledPaths[$path];
+        }
+
         // A null byte cannot occur in a real path, so relative in-app identities
         // cannot collide with external views, including relative file paths.
         $identity = $this->basePath === ''
             ? $path
             : Str::replaceStart(rtrim($this->basePath, '/') . DIRECTORY_SEPARATOR, "\0", $path);
 
-        return $this->cachePath . '/' . hash('xxh128', 'v3' . $identity) . '.' . $this->compiledExtension;
+        $compiled = $this->cachePath . '/' . hash('xxh128', 'v3' . $identity) . '.' . $this->compiledExtension;
+
+        if (count($this->compiledPaths) < self::MAX_COMPILED_PATHS) {
+            $this->compiledPaths[$path] = $compiled;
+        }
+
+        return $compiled;
+    }
+
+    /**
+     * Forget the compiled path of a source file that will not be rendered again.
+     *
+     * @internal
+     */
+    public function forgetCompiledPath(string $path): void
+    {
+        unset($this->compiledPaths[$path]);
     }
 
     /**

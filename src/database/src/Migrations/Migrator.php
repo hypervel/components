@@ -32,6 +32,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
+use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -48,7 +49,6 @@ use function call_user_func;
 use function class_exists;
 use function count;
 use function explode;
-use function get_class;
 use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
@@ -66,6 +66,8 @@ use function str_replace;
 
 class Migrator
 {
+    use InteractsWithTime;
+
     protected const string STATE_CONTEXT_KEY_PREFIX = '__database.migrator.';
 
     /**
@@ -265,30 +267,34 @@ class Migrator
 
         $name = $this->getMigrationName($file);
 
+        // Unlike Laravel, evaluate shouldRun() before pretend mode so skipped
+        // migrations do not print SQL that a real migrate run would not execute.
+        $shouldRunMigration = $migration instanceof Migration
+            ? $migration->shouldRun()
+            : true;
+
+        if (! $shouldRunMigration) {
+            if (! $pretend && $this->hasMigrationEventListeners(MigrationSkipped::class)) {
+                $this->fireMigrationEvent(new MigrationSkipped($name));
+            }
+
+            $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
+
+            return;
+        }
+
         if ($pretend) {
             $this->pretendToRun($migration, 'up');
 
             return;
         }
 
-        $shouldRunMigration = $migration instanceof Migration
-            ? $migration->shouldRun()
-            : true;
+        $this->writeMigrationTask($name, fn () => $this->runMigration($migration, 'up', $name));
 
-        if (! $shouldRunMigration) {
-            if ($this->hasMigrationEventListeners(MigrationSkipped::class)) {
-                $this->fireMigrationEvent(new MigrationSkipped($name));
-            }
-
-            $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
-        } else {
-            $this->write(Task::class, $name, fn () => $this->runMigration($migration, 'up', $name));
-
-            // Once we have run a migrations class, we will log that it was run in this
-            // repository so that we don't try to run it next time we do a migration
-            // in the application. A migration repository keeps the migrate order.
-            $this->repository->log($name, $batch);
-        }
+        // Once we have run a migrations class, we will log that it was run in this
+        // repository so that we don't try to run it next time we do a migration
+        // in the application. A migration repository keeps the migrate order.
+        $this->repository->log($name, $batch);
     }
 
     /**
@@ -450,7 +456,7 @@ class Migrator
             return;
         }
 
-        $this->write(Task::class, $name, fn () => $this->runMigration($instance, 'down', $name));
+        $this->writeMigrationTask($name, fn () => $this->runMigration($instance, 'down', $name));
 
         // Once we have successfully run the migration "down" we will remove it from
         // the migration repository so it will be considered to have not been run
@@ -509,7 +515,7 @@ class Migrator
      */
     protected function pretendToRun(object $migration, string $method): void
     {
-        $name = get_class($migration);
+        $name = $migration::class;
 
         $reflectionClass = new ReflectionClass($migration);
 
@@ -970,6 +976,14 @@ class Migrator
     }
 
     /**
+     * Get the output implementation used by the console.
+     */
+    public function getOutput(): ?OutputStyle
+    {
+        return $this->output;
+    }
+
+    /**
      * Set the output implementation that should be used by the console.
      *
      * @return $this
@@ -1032,6 +1046,36 @@ class Migrator
                     $argument();
                 }
             }
+        }
+    }
+
+    /**
+     * Write a migration task to the console's output, splitting it over two lines when verbose.
+     *
+     * @throws Throwable
+     */
+    protected function writeMigrationTask(string $name, Closure $task): void
+    {
+        if (! $this->output?->isVerbose()) {
+            $this->write(Task::class, $name, $task);
+
+            return;
+        }
+
+        $this->write(TwoColumnDetail::class, $name, '<fg=yellow;options=bold>RUNNING</>');
+
+        $startTime = microtime(true);
+
+        $result = '<fg=red;options=bold>FAIL</>';
+
+        try {
+            $task();
+
+            $result = '<fg=green;options=bold>DONE</>';
+        } finally {
+            $runTime = $this->runTimeForHumans($startTime);
+
+            $this->write(TwoColumnDetail::class, $name, "<fg=gray>{$runTime}</> {$result}");
         }
     }
 

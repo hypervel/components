@@ -11,7 +11,7 @@ use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -19,7 +19,7 @@ use RuntimeException;
 use function hash_hmac;
 use function json_decode;
 
-class WebhookDeliveryJobTest extends ReverbTestCase
+class WebhookDeliveryJobTest extends TestCase
 {
     public function testSendsHttpRequestWithCorrectPayload(): void
     {

@@ -22,24 +22,11 @@ trait SerializesModels
     public function __serialize(): array
     {
         $values = [];
+        $properties = ClassMetadataCache::instanceProperties($this);
+        $classLevelWithoutRelations = ClassMetadataCache::hasClassAttribute($this, WithoutRelations::class, ascend: true);
 
-        // Unlike Laravel, a parent's private properties are serialized too, keyed by their declaring
-        // class as PHP keys them, so same-named private properties at different levels stay separate.
-        [$properties, $classLevelWithoutRelations] = [
-            ClassMetadataCache::allProperties($this),
-            ClassMetadataCache::hasClassAttribute($this, WithoutRelations::class, ascend: true),
-        ];
-
-        foreach ($properties as $property) {
-            if ($property->isStatic()) {
-                continue;
-            }
-
+        foreach ($properties as $name => $property) {
             if (! $property->isInitialized($this)) {
-                continue;
-            }
-
-            if ($property->isVirtual()) {
                 continue;
             }
 
@@ -49,18 +36,9 @@ trait SerializesModels
                 continue;
             }
 
-            $name = $property->getName();
-
-            if ($property->isPrivate()) {
-                $name = "\0{$property->class}\0{$name}";
-            } elseif ($property->isProtected()) {
-                $name = "\0*\0{$name}";
-            }
-
             $values[$name] = $this->getSerializedPropertyValue(
                 $value,
-                ! $classLevelWithoutRelations
-                    && ! ClassMetadataCache::hasPropertyAttribute($property, WithoutRelations::class)
+                ! $classLevelWithoutRelations && $property->getAttributes(WithoutRelations::class) === []
             );
         }
 
@@ -74,21 +52,11 @@ trait SerializesModels
      */
     public function __unserialize(array $values): void
     {
-        $properties = ClassMetadataCache::allProperties($this);
+        if ($values === []) {
+            return;
+        }
 
-        foreach ($properties as $property) {
-            if ($property->isStatic()) {
-                continue;
-            }
-
-            $name = $property->getName();
-
-            if ($property->isPrivate()) {
-                $name = "\0{$property->class}\0{$name}";
-            } elseif ($property->isProtected()) {
-                $name = "\0*\0{$name}";
-            }
-
+        foreach (ClassMetadataCache::instanceProperties($this) as $name => $property) {
             if (! array_key_exists($name, $values)) {
                 continue;
             }

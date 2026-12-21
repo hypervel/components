@@ -17,13 +17,11 @@ use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
 use Hypervel\Support\Arr;
-use ReflectionClass;
-use ReflectionProperty;
+use Hypervel\Support\ClassMetadataCache;
 use Throwable;
 use UnitEnum;
 
 use function array_merge;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
@@ -76,7 +74,7 @@ class BroadcastEvent implements ShouldQueue
         $this->tries = $this->getAttributeValue($event, Tries::class, 'tries');
         $this->timeout = $this->getAttributeValue($event, Timeout::class, 'timeout');
         $this->backoff = $this->getAttributeValue($event, Backoff::class, 'backoff');
-        $this->afterCommit = property_exists($event, 'afterCommit') ? $event->afterCommit : null;
+        $this->afterCommit = property_exists($event, 'afterCommit') ? ($event->afterCommit ?? null) : null;
 
         if (isset($event->viaOutbox)) {
             $this->viaOutbox = $event->viaOutbox;
@@ -99,7 +97,7 @@ class BroadcastEvent implements ShouldQueue
     {
         $name = method_exists($this->event, 'broadcastAs')
             ? (string) enum_value($this->event->broadcastAs())
-            : get_class($this->event);
+            : $this->event::class;
 
         $channels = Arr::wrap($this->event->broadcastOn());
 
@@ -137,12 +135,12 @@ class BroadcastEvent implements ShouldQueue
 
         $payload = [];
 
-        foreach ((new ReflectionClass($event))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if (! $property->isInitialized($event)) {
+        foreach (ClassMetadataCache::properties($event) as $property) {
+            if (! $property->isPublic() || ! $property->isInitialized($event)) {
                 continue;
             }
 
-            $payload[$property->getName()] = $this->formatProperty($property->getValue($event));
+            $payload[$property->name] = $this->formatProperty($property->getValue($event));
         }
 
         unset($payload['broadcastQueue']);
@@ -240,7 +238,7 @@ class BroadcastEvent implements ShouldQueue
      */
     public function displayName(): string
     {
-        return get_class($this->event);
+        return $this->event::class;
     }
 
     /**

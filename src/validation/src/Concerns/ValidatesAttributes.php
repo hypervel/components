@@ -32,7 +32,6 @@ use Hypervel\Validation\DatabaseConditions;
 use Hypervel\Validation\DatabaseRulePlan;
 use Hypervel\Validation\FakeDnsGetRecordWrapper;
 use Hypervel\Validation\Membership;
-use Hypervel\Validation\PresenceQuery;
 use Hypervel\Validation\Rules\Exists;
 use Hypervel\Validation\Rules\File as FileRule;
 use Hypervel\Validation\Rules\Unique;
@@ -331,10 +330,11 @@ trait ValidatesAttributes
             return false;
         }
 
-        $target = $this->getDateTimestamp($parameters[0]);
+        $isWildcardField = $this->comparesToWildcardField();
+        $target = $isWildcardField ? null : $this->getDateTimestamp($parameters[0]);
 
-        if ($target === null && ValidationRuleParser::looksLikeDateFieldReference($parameters[0])) {
-            $fieldValue = $this->getValue($parameters[0]);
+        if ($target === null && ($isWildcardField || ValidationRuleParser::looksLikeDateFieldReference($parameters[0]))) {
+            $fieldValue = $this->getValue((string) $parameters[0]);
 
             if ($fieldValue === null) {
                 return true;
@@ -388,23 +388,24 @@ trait ValidatesAttributes
             return false;
         }
 
-        $target = $this->getDateTimeWithOptionalFormat($format, $argument);
+        $isWildcardField = $this->comparesToWildcardField();
+        $target = $isWildcardField ? null : $this->getDateTimeWithOptionalFormat($format, $argument);
 
         if ($target !== null) {
             return $this->compare($current, $target, $operator);
         }
 
-        if (! ValidationRuleParser::looksLikeDateFieldReference($argument)) {
+        if (! $isWildcardField && ! ValidationRuleParser::looksLikeDateFieldReference($argument)) {
             return false;
         }
 
-        $fieldValue = $this->getValue($argument);
+        $fieldValue = $this->getValue((string) $argument);
 
         if ($fieldValue === null) {
             return true;
         }
 
-        $targetFormat = $this->getDateFormat($argument) ?: $format;
+        $targetFormat = $this->getDateFormat((string) $argument) ?: $format;
         $target = $this->getDateTimeWithOptionalFormat($targetFormat, $fieldValue);
 
         return $target !== null && $this->compare($current, $target, $operator);
@@ -1591,7 +1592,7 @@ trait ValidatesAttributes
                 $conditions = $conditions->merge($this->currentRuleConditions);
             }
 
-            $query = new PresenceQuery($connection, $table, $column, $conditions);
+            $query = $this->buildPresenceQuery($verifier, $connection, $table, $column, $conditions);
 
             return is_array($value)
                 ? $verifier->getMultiCount($query, $value)
@@ -1658,7 +1659,7 @@ trait ValidatesAttributes
             }
 
             return $verifier->getCount(
-                new PresenceQuery($connection, $table, $column, $conditions, $id, $idColumn),
+                $this->buildPresenceQuery($verifier, $connection, $table, $column, $conditions, $id, $idColumn),
                 $value,
             ) === 0;
         } finally {
@@ -2128,15 +2129,48 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'in_array');
 
-        $explicitPath = ValidationData::getLeadingExplicitAttributePath($parameters[0]);
+        $pattern = (string) $parameters[0];
 
+        // @phpstan-ignore function.alreadyNarrowedType (standalone trait consumers may omit the cache)
+        if (! property_exists($this, 'inArrayValues')) {
+            $lookup = $this->extractInArrayLookup($pattern);
+        } else {
+            $lookup = $this->inArrayValues[$pattern] ??= $this->extractInArrayLookup($pattern);
+        }
+
+        if (($key = $this->getDistinctValueKey($value)) !== null) {
+            return isset($lookup['keys'][$key]);
+        }
+
+        return in_array($value, $lookup['unkeyed'], true);
+    }
+
+    /**
+     * Build a strict lookup table for the "in_array" rule.
+     *
+     * @return array{keys: array<string, true>, unkeyed: list<mixed>}
+     */
+    private function extractInArrayLookup(string $pattern): array
+    {
+        $explicitPath = ValidationData::getLeadingExplicitAttributePath($pattern);
         $attributeData = ValidationData::extractDataFromPath($explicitPath, $this->data);
 
-        $otherValues = Arr::where(Arr::dot($attributeData), function ($value, $key) use ($parameters) {
-            return Str::is($parameters[0], $key);
-        });
+        $keys = [];
+        $unkeyed = [];
 
-        return in_array($value, $otherValues, true);
+        foreach (Arr::dot($attributeData) as $key => $candidate) {
+            if (! Str::is($pattern, (string) $key)) {
+                continue;
+            }
+
+            if (($valueKey = $this->getDistinctValueKey($candidate)) !== null) {
+                $keys[$valueKey] = true;
+            } else {
+                $unkeyed[] = $candidate;
+            }
+        }
+
+        return ['keys' => $keys, 'unkeyed' => $unkeyed];
     }
 
     /**
@@ -3297,6 +3331,20 @@ trait ValidatesAttributes
     }
 
     /**
+     * Determine if the current rule compares against a wildcard field, whose asterisks were replaced by data keys.
+     */
+    protected function comparesToWildcardField(): bool
+    {
+        if ($this->currentRule === null || (is_string($this->currentRule) && ! str_contains($this->currentRule, '*'))) {
+            return false;
+        }
+
+        [, $parameters] = $this->parseRuleDeclaration($this->currentRule);
+
+        return is_string($parameters[0] ?? null) && str_contains($parameters[0], '*');
+    }
+
+    /**
      * Determine if a comparison passes between the given values.
      *
      * @throws InvalidArgumentException
@@ -3395,7 +3443,7 @@ trait ValidatesAttributes
      */
     protected function ensureExponentWithinAllowedRange(string $attribute, mixed $value): mixed
     {
-        if (! is_numeric($value)) {
+        if (is_int($value) || ! is_numeric($value)) {
             return $value;
         }
 

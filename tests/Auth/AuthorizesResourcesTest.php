@@ -13,7 +13,6 @@ use Hypervel\Routing\Router;
 use Hypervel\Tests\TestCase;
 
 use function array_merge;
-use function get_class;
 use function implode;
 
 class AuthorizesResourcesTest extends TestCase
@@ -92,7 +91,7 @@ class AuthorizesResourcesTest extends TestCase
         $router = new Router(new Dispatcher);
 
         $router->aliasMiddleware('can', AuthorizesResourcesMiddleware::class);
-        $router->get($method)->uses(get_class($controller) . '@' . $method);
+        $router->get($method)->uses($controller::class . '@' . $method);
 
         $this->assertSame(
             'caught ' . $middleware,

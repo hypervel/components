@@ -11,12 +11,14 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\View\Compilers\BladeCompiler;
+use Hypervel\View\Compilers\Compiler;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClassConstant;
+use ReflectionProperty;
 use RuntimeException;
 
 use function clearstatcache;
@@ -113,6 +115,20 @@ class ViewBladeCompilerTest extends TestCase
     {
         $compiler = new BladeCompiler($this->getFiles(), __DIR__);
         $this->assertEquals(__DIR__ . '/' . hash('xxh128', 'v3foo') . '.php', $compiler->getCompiledPath('foo'));
+    }
+
+    public function testGeneratedViewPathsRemainCorrectWhenThePathCacheIsFull(): void
+    {
+        $compiler = new BladeCompiler($this->getFiles(), __DIR__);
+        $paths = new ReflectionProperty(Compiler::class, 'compiledPaths');
+        for ($i = 0; $i < 5000; ++$i) {
+            $compiler->getCompiledPath("view-{$i}");
+        }
+
+        $before = $paths->getValue($compiler);
+        $this->assertArrayHasKey('view-0', $before);
+        $this->assertSame(__DIR__ . '/' . hash('xxh128', 'v3extra') . '.php', $compiler->getCompiledPath('extra'));
+        $this->assertSame($before, $paths->getValue($compiler));
     }
 
     public function testRelativeCompiledPathsPreserveExternalViewIdentity(): void

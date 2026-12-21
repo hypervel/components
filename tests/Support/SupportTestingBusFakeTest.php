@@ -29,8 +29,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 
-use function get_class;
-
 class SupportTestingBusFakeTest extends TestCase
 {
     use VerifiesDoubles;
@@ -855,7 +853,33 @@ class SupportTestingBusFakeTest extends TestCase
             $this->fake->assertNothingBatched();
             $this->fail();
         } catch (ExpectationFailedException $e) {
-            $this->assertStringContainsString("The following batched jobs were dispatched unexpectedly:\n\n- " . get_class($job), $e->getMessage());
+            $this->assertStringContainsString("The following batched jobs were dispatched unexpectedly:\n\n- " . $job::class, $e->getMessage());
+        }
+    }
+
+    public function testAssertBatchedJob(): void
+    {
+        $this->fake->batch([
+            [new BusJobWithPropertiesStub('pending'), new BusJobWithPropertiesStub('complete')],
+            new BusJobWithPropertiesStub('failed'),
+        ])->dispatch();
+
+        $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, 3);
+        $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, ['status' => 'complete']);
+        $this->fake->assertBatchedJob(fn (BusJobWithPropertiesStub $job): bool => $job->status === 'failed');
+
+        try {
+            $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, ['status' => 'cancelled']);
+            $this->fail();
+        } catch (ExpectationFailedException $e) {
+            $this->assertStringContainsString('The expected [' . BusJobWithPropertiesStub::class . '] job was not batched.', $e->getMessage());
+        }
+
+        try {
+            $this->fake->assertBatchedJob(BusJobWithPropertiesStub::class, 2);
+            $this->fail();
+        } catch (ExpectationFailedException $e) {
+            $this->assertStringContainsString('The expected [' . BusJobWithPropertiesStub::class . '] job was batched 3 times instead of 2 times.', $e->getMessage());
         }
     }
 
@@ -1214,6 +1238,36 @@ class SupportTestingBusFakeTest extends TestCase
             $this->assertStringContainsString('The expected batch was not dispatched.', $e->getMessage());
         }
     }
+
+    public function testAssertBatchedAndAssertNothingBatchedHandleChainedJobs(): void
+    {
+        $chain = [
+            new BusJobStub,
+            new OtherBusJobStub,
+        ];
+
+        $this->fake->batch([$chain])->dispatch();
+
+        $this->assertFalse($this->fake->dispatchedBatches()[0]->hasJobs([BusJobStub::class]));
+        $this->fake->assertBatched([$chain]);
+
+        $this->fake->batch([new BusJobStub])->dispatch();
+
+        $this->fake->assertBatched([BusJobStub::class]);
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessageIsOrContains(
+            "The following batched jobs were dispatched unexpectedly:\n\n- "
+            . BusJobStub::class
+            . "\n- "
+            . OtherBusJobStub::class
+            . "\n- "
+            . BusJobStub::class
+            . "\n"
+        );
+
+        $this->fake->assertNothingBatched();
+    }
 }
 
 class BusJobStub
@@ -1234,11 +1288,8 @@ class ChainedJobStub
 {
     use Queueable;
 
-    public ?int $id;
-
-    public function __construct(?int $id = null)
+    public function __construct(public ?int $id = null)
     {
-        $this->id = $id;
     }
 }
 
@@ -1252,11 +1303,8 @@ class AttributedChainedJobStub
 
 class OtherBusJobStub
 {
-    public ?int $id;
-
-    public function __construct(?int $id = null)
+    public function __construct(public ?int $id = null)
     {
-        $this->id = $id;
     }
 }
 

@@ -55,6 +55,10 @@ use Hypervel\Foundation\Console\LangPublishCommand;
 use Hypervel\Foundation\Console\ListenerMakeCommand;
 use Hypervel\Foundation\Console\MailMakeCommand;
 use Hypervel\Foundation\Console\ModelMakeCommand;
+use Hypervel\Foundation\Console\ModuleListCommand;
+use Hypervel\Foundation\Console\ModuleMakeCommand;
+use Hypervel\Foundation\Console\ModuleRemoveCommand;
+use Hypervel\Foundation\Console\ModuleSyncCommand;
 use Hypervel\Foundation\Console\NotificationMakeCommand;
 use Hypervel\Foundation\Console\ObserverMakeCommand;
 use Hypervel\Foundation\Console\OptimizeClearCommand;
@@ -212,6 +216,10 @@ class FoundationServiceProvider extends ServiceProvider
             ListenerMakeCommand::class,
             MailMakeCommand::class,
             ModelMakeCommand::class,
+            ModuleListCommand::class,
+            ModuleMakeCommand::class,
+            ModuleRemoveCommand::class,
+            ModuleSyncCommand::class,
             NotificationMakeCommand::class,
             ObserverMakeCommand::class,
             OptimizeCommand::class,

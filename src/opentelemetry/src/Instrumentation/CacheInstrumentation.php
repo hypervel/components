@@ -29,10 +29,8 @@ use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 use Throwable;
 use UnexpectedValueException;
 
-use function array_filter;
 use function count;
 use function is_string;
-use function mb_substr;
 
 class CacheInstrumentation extends AbstractInstrumentation
 {
@@ -159,13 +157,21 @@ class CacheInstrumentation extends AbstractInstrumentation
             return;
         }
 
-        $attributes = array_filter([
-            'hypervel.cache.operation' => $operation,
-            'hypervel.cache.store' => $store,
-            'result' => $result,
-            ErrorAttributes::ERROR_TYPE => $exception === null ? null : $exception::class,
-            'hypervel.cache.failed_store' => $failedStore,
-        ], static fn (mixed $value): bool => $value !== null);
+        $attributes = ['hypervel.cache.operation' => $operation];
+
+        if ($store !== null) {
+            $attributes['hypervel.cache.store'] = $store;
+        }
+
+        $attributes['result'] = $result;
+
+        if ($exception !== null) {
+            $attributes[ErrorAttributes::ERROR_TYPE] = $exception::class;
+        }
+
+        if ($failedStore !== null) {
+            $attributes['hypervel.cache.failed_store'] = $failedStore;
+        }
 
         // Counted first: the application key resolver may be canceled.
         $this->operations?->add($count, $attributes);
@@ -229,10 +235,6 @@ class CacheInstrumentation extends AbstractInstrumentation
             }
         }
 
-        if ($key === null || $this->keyMaxLength === null) {
-            return $key;
-        }
-
-        return mb_substr($key, 0, $this->keyMaxLength, 'UTF-8');
+        return $key === null ? null : self::limitText($key, $this->keyMaxLength);
     }
 }

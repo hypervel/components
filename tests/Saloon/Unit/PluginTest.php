@@ -4,23 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Saloon\Unit;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\SubRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequestWithBootPlugin;
+use Hypervel\Tests\Saloon\TestCase;
 
 class PluginTest extends TestCase
 {
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
-
     public function testAPluginBootMethodHasAccessToTheRequest(): void
     {
         $request = new UserRequestWithBootPlugin(1, 2);

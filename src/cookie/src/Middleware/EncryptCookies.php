@@ -89,7 +89,7 @@ class EncryptCookies
     {
         $decrypted = [];
 
-        foreach ($request->cookies as $key => $cookie) {
+        foreach ($request->cookies->all() as $key => $cookie) {
             $key = (string) $key;
 
             if ($this->isDisabled($key)) {
@@ -186,15 +186,17 @@ class EncryptCookies
     protected function encrypt(Response $response): Response
     {
         foreach ($response->headers->getCookies() as $cookie) {
-            if ($this->isDisabled($cookie->getName())) {
+            $name = $cookie->getName();
+
+            if ($this->isDisabled($name)) {
                 continue;
             }
 
             $response->headers->setCookie($this->duplicate(
                 $cookie,
                 $this->encrypter->encrypt(
-                    CookieValuePrefix::create($cookie->getName(), $this->encrypter->getKey()) . $cookie->getValue(),
-                    static::serialized($cookie->getName())
+                    CookieValuePrefix::create($name, $this->encrypter->getKey()) . $cookie->getValue(),
+                    static::serialized($name)
                 )
             ));
         }
@@ -219,7 +221,7 @@ class EncryptCookies
             return ! in_array($name, static::$onlyEncrypt);
         }
 
-        return in_array($name, array_merge($this->except, static::$neverEncrypt));
+        return in_array($name, $this->except) || in_array($name, static::$neverEncrypt);
     }
 
     /**

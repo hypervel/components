@@ -13,7 +13,6 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -23,7 +22,6 @@ use function array_sum;
 use function Hypervel\Coroutine\parallel;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
-#[ResetRefreshDatabaseState]
 class NestedTransactionRetryTest extends TestCase
 {
     use DatabaseTruncation;

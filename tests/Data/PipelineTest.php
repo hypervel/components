@@ -4,25 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\PipelineTest;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Support\Arr;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 use function implode;
 
 class PipelineTest extends TestCase
 {
     // REMOVED: 'can prepend a data pipe at the beginning of the pipeline', 'replaces an existing pipe with a new one' and 'does not replace a non-existing pipe'; the configurable DataPipeline is not included.
-
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testCanRestructurePayloadBeforeEnteringThePipeline(): void
     {

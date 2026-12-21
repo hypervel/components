@@ -117,4 +117,48 @@ class DomainRoleRegistryTest extends TestCase
 
         $registry->get('app');
     }
+
+    public function testRejectsInvalidCanonicalDefault(): void
+    {
+        $registry = new DomainRoleRegistry(new Repository([
+            'tenancy' => ['roles' => [
+                'app' => [
+                    'guard' => 'web',
+                    'requires_tenant' => true,
+                    'session' => 'platform',
+                    'resolver' => 'domain',
+                    'port' => null,
+                    'on_unresolved' => 'abort',
+                    'canonical_default' => 'invalid',
+                ],
+            ]],
+        ]));
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('role [app] canonical_default must be [serve, redirect].');
+
+        $registry->all();
+    }
+
+    public function testRejectsEmptyRoleName(): void
+    {
+        $registry = new DomainRoleRegistry(new Repository([
+            'tenancy' => ['roles' => [
+                '' => [
+                    'guard' => 'web',
+                    'requires_tenant' => true,
+                    'session' => 'platform',
+                    'resolver' => 'domain',
+                    'port' => null,
+                    'on_unresolved' => 'abort',
+                    'canonical_default' => 'serve',
+                ],
+            ]],
+        ]));
+
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('roles must map non-empty role names to option arrays.');
+
+        $registry->all();
+    }
 }

@@ -30,7 +30,7 @@
         }
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "hypervel/attributes": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/coordinator": "^0.4",

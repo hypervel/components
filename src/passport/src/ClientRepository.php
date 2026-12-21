@@ -83,12 +83,12 @@ class ClientRepository
      */
     public function isResolvableIdentifier(string|int $id): bool
     {
-        if (Passport::$clientResolver === null || $this->isStatelessIdentifier($id) || Str::isUuid((string) $id)) {
+        if (Passport::$clientResolver === null || $this->isStatelessIdentifier($id)) {
             return false;
         }
 
         if (Passport::clientModel() === Client::class) {
-            return true;
+            return ! Str::isUuid((string) $id);
         }
 
         $client = Passport::client();
@@ -155,8 +155,12 @@ class ClientRepository
      */
     protected function allowsClient(Client $client): bool
     {
-        return Passport::$clientAuthenticationCallback === null
-            || (Passport::$clientAuthenticationCallback)($client);
+        if (Passport::$clientAuthenticationCallback !== null
+            && ! (Passport::$clientAuthenticationCallback)($client)) {
+            return false;
+        }
+
+        return Passport::tenancyIntegration()?->allowsClient($client) ?? true;
     }
 
     // Deprecated user lookup helpers are omitted; use the user's oauthApps() relation.

@@ -43,10 +43,10 @@ class PackageMetadataTest extends TestCase
             $this->assertSame($rootComposer['require'][$dependency], $supportComposer['require'][$dependency]);
         }
 
-        foreach (['symfony/polyfill-php85', 'symfony/polyfill-php86'] as $dependency) {
-            $this->assertArrayHasKey($dependency, $rootComposer['require']);
-            $this->assertArrayHasKey($dependency, $collectionsComposer['require']);
-            $this->assertSame($rootComposer['require'][$dependency], $collectionsComposer['require'][$dependency]);
-        }
+        $this->assertArrayNotHasKey('symfony/polyfill-php85', $rootComposer['require']);
+        $this->assertArrayNotHasKey('symfony/polyfill-php85', $collectionsComposer['require']);
+        $this->assertArrayHasKey('symfony/polyfill-php86', $rootComposer['require']);
+        $this->assertArrayHasKey('symfony/polyfill-php86', $collectionsComposer['require']);
+        $this->assertSame($rootComposer['require']['symfony/polyfill-php86'], $collectionsComposer['require']['symfony/polyfill-php86']);
     }
 }

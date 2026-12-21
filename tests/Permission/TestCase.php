@@ -48,8 +48,6 @@ abstract class TestCase extends TestbenchTestCase
     }
     use RefreshDatabase;
 
-    protected bool $migrateRefresh = true;
-
     protected User $testUser;
 
     protected Admin $testAdmin;
@@ -198,7 +196,6 @@ abstract class TestCase extends TestbenchTestCase
      */
     protected function afterRefreshingDatabase(): void
     {
-        $this->createFixtureTables();
         $this->flushPermissionState();
 
         $this->testUser = User::create(['email' => 'test@user.com']);
@@ -211,7 +208,7 @@ abstract class TestCase extends TestbenchTestCase
     /**
      * Create fixture tables.
      */
-    protected function createFixtureTables(): void
+    protected function defineDatabaseMigrationsAfterDatabaseRefreshed(): void
     {
         Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
@@ -455,11 +452,14 @@ abstract class TestCase extends TestbenchTestCase
      */
     private function recreateCustomPermissionTables(): void
     {
-        $tableNames = (array) $this->app->make('config')->get('permission.table_names');
-        $columnNames = (array) $this->app->make('config')->get('permission.column_names');
+        $config = $this->app->make('config');
+        $tableNames = (array) $config->get('permission.table_names');
+        $columnNames = (array) $config->get('permission.column_names');
+        $teams = (bool) $config->get('permission.teams');
         $pivotRole = $columnNames['role_pivot_key'];
         $pivotPermission = $columnNames['permission_pivot_key'];
         $modelMorphKey = $columnNames['model_morph_key'];
+        $teamForeignKey = $columnNames['team_foreign_key'] ?? PermissionRegistrar::DEFAULT_TEAM_FOREIGN_KEY;
 
         Schema::dropIfExists($tableNames['role_has_permissions']);
         Schema::dropIfExists($tableNames['model_has_roles']);
@@ -477,17 +477,27 @@ abstract class TestCase extends TestbenchTestCase
             $table->unique(['name', 'guard_name']);
         });
 
-        Schema::create($tableNames['roles'], static function (Blueprint $table): void {
+        Schema::create($tableNames['roles'], static function (Blueprint $table) use ($teams, $teamForeignKey): void {
             $table->uuid('role_test_id')->primary();
+
+            if ($teams) {
+                $table->unsignedBigInteger($teamForeignKey)->nullable();
+                $table->index($teamForeignKey, 'roles_team_foreign_key_index');
+            }
+
             $table->string('name');
             $table->string('guard_name');
             $table->timestamps();
             $table->softDeletes();
 
-            $table->unique(['name', 'guard_name']);
+            if ($teams) {
+                $table->unique([$teamForeignKey, 'name', 'guard_name']);
+            } else {
+                $table->unique(['name', 'guard_name']);
+            }
         });
 
-        Schema::create($tableNames['model_has_permissions'], static function (Blueprint $table) use ($modelMorphKey, $pivotPermission, $tableNames): void {
+        Schema::create($tableNames['model_has_permissions'], static function (Blueprint $table) use ($modelMorphKey, $pivotPermission, $tableNames, $teams, $teamForeignKey): void {
             $table->uuid($pivotPermission);
             $table->string('model_type');
             $table->unsignedBigInteger($modelMorphKey);
@@ -499,10 +509,16 @@ abstract class TestCase extends TestbenchTestCase
                 ->on($tableNames['permissions'])
                 ->cascadeOnDelete();
 
-            $table->primary([$pivotPermission, $modelMorphKey, 'model_type'], 'model_has_permissions_permission_model_type_primary');
+            if ($teams) {
+                $table->unsignedBigInteger($teamForeignKey);
+                $table->index($teamForeignKey, 'model_has_permissions_team_foreign_key_index');
+                $table->primary([$teamForeignKey, $pivotPermission, $modelMorphKey, 'model_type'], 'model_has_permissions_permission_model_type_primary');
+            } else {
+                $table->primary([$pivotPermission, $modelMorphKey, 'model_type'], 'model_has_permissions_permission_model_type_primary');
+            }
         });
 
-        Schema::create($tableNames['model_has_roles'], static function (Blueprint $table) use ($modelMorphKey, $pivotRole, $tableNames): void {
+        Schema::create($tableNames['model_has_roles'], static function (Blueprint $table) use ($modelMorphKey, $pivotRole, $tableNames, $teams, $teamForeignKey): void {
             $table->uuid($pivotRole);
             $table->string('model_type');
             $table->unsignedBigInteger($modelMorphKey);
@@ -513,7 +529,13 @@ abstract class TestCase extends TestbenchTestCase
                 ->on($tableNames['roles'])
                 ->cascadeOnDelete();
 
-            $table->primary([$pivotRole, $modelMorphKey, 'model_type'], 'model_has_roles_role_model_type_primary');
+            if ($teams) {
+                $table->unsignedBigInteger($teamForeignKey);
+                $table->index($teamForeignKey, 'model_has_roles_team_foreign_key_index');
+                $table->primary([$teamForeignKey, $pivotRole, $modelMorphKey, 'model_type'], 'model_has_roles_role_model_type_primary');
+            } else {
+                $table->primary([$pivotRole, $modelMorphKey, 'model_type'], 'model_has_roles_role_model_type_primary');
+            }
         });
 
         Schema::create($tableNames['role_has_permissions'], static function (Blueprint $table) use ($pivotPermission, $pivotRole, $tableNames): void {

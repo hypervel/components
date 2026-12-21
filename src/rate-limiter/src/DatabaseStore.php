@@ -5,23 +5,31 @@ declare(strict_types=1);
 namespace Hypervel\RateLimiter;
 
 use Closure;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\DetectsConcurrencyErrors;
+use Hypervel\Database\Query\Builder;
 use Hypervel\RateLimiter\Concerns\CalculatesRateLimits;
 use Hypervel\RateLimiter\Contracts\PrunableStore;
 use Hypervel\RateLimiter\Contracts\Store;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
 use UnexpectedValueException;
 
 use function array_column;
+use function array_fill;
 use function array_unique;
 use function array_values;
 use function count;
 use function end;
+use function implode;
 use function is_int;
 use function is_string;
+use function max;
 use function preg_match;
+use function rtrim;
 use function sort;
 use function sprintf;
 use function strcasecmp;
@@ -29,6 +37,7 @@ use function strcasecmp;
 class DatabaseStore implements PrunableStore, Store
 {
     use CalculatesRateLimits;
+    use DetectsConcurrencyErrors;
 
     protected const int MAX_PRUNE_CHUNK_SIZE = 10_000;
 
@@ -50,29 +59,16 @@ class DatabaseStore implements PrunableStore, Store
         $connection = $this->connections->connection($this->connectionName);
         $this->ensureCanMutate($connection);
 
-        return $this->mutateState($connection, $key, function (
-            ConnectionInterface $connection,
-            array $state,
-        ) use ($key, $policy): LimitResult {
-            [$value, $secondaryValue, $expiresAt] = $state;
-            $result = $this->calculateConsume(
-                $policy,
-                $this->currentDatabaseTimeInMicroseconds($connection),
-                $value,
-                $secondaryValue,
-                $expiresAt,
-            );
-
-            if ($result->allowed()) {
-                $this->writeState($connection, $key, $value, $secondaryValue, $expiresAt);
-            }
-
-            return $result;
-        });
+        return $this->mutateState($connection, $key, fn (
+            int $now,
+            int &$value,
+            int &$secondaryValue,
+            int &$expiresAt,
+        ): LimitResult => $this->calculateConsume($policy, $now, $value, $secondaryValue, $expiresAt));
     }
 
     /**
-     * Consume all policies in one transaction, leaving capacity unchanged on denial.
+     * Consume all policies together, leaving capacity unchanged on denial.
      */
     public function consumeMany(array $policies): array
     {
@@ -84,6 +80,23 @@ class DatabaseStore implements PrunableStore, Store
         $this->ensureCanMutate($connection);
         $keys = array_values(array_unique(array_column($policies, 'key')));
         sort($keys, SORT_STRING);
+        $driver = $connection->getDriverName();
+        $clock = $this->clockExpression($driver);
+
+        if ($clock !== null) {
+            [$now, $stored] = $this->readStates($connection, $clock, $keys);
+            $states = [];
+
+            foreach ($keys as $key) {
+                $states[$key] = $stored[$key] ?? [0, 0, 0];
+            }
+
+            $results = $this->calculateMany($policies, $now, $states);
+
+            if (end($results)->denied() || $this->compareAndSetStates($connection, $driver, $keys, $stored, $states)) {
+                return $results;
+            }
+        }
 
         $results = $connection->transaction(function (ConnectionInterface $connection) use ($keys, $policies): ?array {
             $states = [];
@@ -147,23 +160,12 @@ class DatabaseStore implements PrunableStore, Store
         $connection = $this->connections->connection($this->connectionName);
         $this->ensureCanMutate($connection);
 
-        return $this->mutateState($connection, $key, function (
-            ConnectionInterface $connection,
-            array $state,
-        ) use ($key, $durationMicroseconds): CooldownResult {
-            [$value, $secondaryValue, $expiresAt] = $state;
-            $result = $this->calculateCooldownBlock(
-                $durationMicroseconds,
-                $this->currentDatabaseTimeInMicroseconds($connection),
-                $value,
-                $secondaryValue,
-                $expiresAt,
-            );
-
-            $this->writeState($connection, $key, $value, $secondaryValue, $expiresAt);
-
-            return $result;
-        });
+        return $this->mutateState($connection, $key, fn (
+            int $now,
+            int &$value,
+            int &$secondaryValue,
+            int &$expiresAt,
+        ): CooldownResult => $this->calculateCooldownBlock($durationMicroseconds, $now, $value, $secondaryValue, $expiresAt));
     }
 
     /**
@@ -174,21 +176,21 @@ class DatabaseStore implements PrunableStore, Store
         AdmissionPolicy|Backoff|Cooldown $policy,
     ): LimitResult|BackoffResult|CooldownResult {
         $connection = $this->connections->connection($this->connectionName);
-        $row = $connection->table($this->table)
-            ->useWritePdo()
-            ->where('key', $key)
-            ->first();
-        [$value, $secondaryValue, $expiresAt] = $row === null
-            ? [0, 0, 0]
-            : $this->stateFromRow($row);
+        $clock = $this->clockExpression($connection->getDriverName());
 
-        return $this->calculateInspection(
-            $policy,
-            $this->currentDatabaseTimeInMicroseconds($connection),
-            $value,
-            $secondaryValue,
-            $expiresAt,
-        );
+        if ($clock === null) {
+            $row = $connection->table($this->table)
+                ->useWritePdo()
+                ->where('key', $key)
+                ->first();
+            $now = $this->currentDatabaseTimeInMicroseconds($connection);
+            $state = $row === null ? null : $this->stateFromRow($row);
+        } else {
+            [$now, $states] = $this->readStates($connection, $clock, [$key]);
+            $state = $states[$key] ?? null;
+        }
+
+        return $this->calculateInspection($policy, $now, ...($state ?? [0, 0, 0]));
     }
 
     /**
@@ -199,23 +201,12 @@ class DatabaseStore implements PrunableStore, Store
         $connection = $this->connections->connection($this->connectionName);
         $this->ensureCanMutate($connection);
 
-        return $this->mutateState($connection, $key, function (
-            ConnectionInterface $connection,
-            array $state,
-        ) use ($key, $backoff): BackoffResult {
-            [$value, $secondaryValue, $expiresAt] = $state;
-            $result = $this->calculateFailure(
-                $backoff,
-                $this->currentDatabaseTimeInMicroseconds($connection),
-                $value,
-                $secondaryValue,
-                $expiresAt,
-            );
-
-            $this->writeState($connection, $key, $value, $secondaryValue, $expiresAt);
-
-            return $result;
-        });
+        return $this->mutateState($connection, $key, fn (
+            int $now,
+            int &$value,
+            int &$secondaryValue,
+            int &$expiresAt,
+        ): BackoffResult => $this->calculateFailure($backoff, $now, $value, $secondaryValue, $expiresAt));
     }
 
     /**
@@ -226,10 +217,11 @@ class DatabaseStore implements PrunableStore, Store
         $connection = $this->connections->connection($this->connectionName);
         $this->ensureCanMutate($connection);
 
-        return $connection
-            ->table($this->table)
-            ->where('key', $key)
-            ->delete() > 0;
+        // Replaying a delete after a lost reply could clear a new charge for the same key.
+        return $connection->withPinnedSession(
+            fn (): bool => $connection->table($this->table)->where('key', $key)->delete() > 0,
+            reconnect: false,
+        );
     }
 
     /**
@@ -268,20 +260,26 @@ class DatabaseStore implements PrunableStore, Store
                 break;
             }
 
-            $pruned += $connection->table($this->table)
-                ->whereIn('key', $keys)
-                ->where('expires_at', '<=', $cutoff)
-                ->delete();
+            $pruned += $connection->withPinnedSession(
+                fn (): int => $connection->table($this->table)
+                    ->whereIn('key', $keys)
+                    ->where('expires_at', '<=', $cutoff)
+                    ->delete(),
+                reconnect: false,
+            );
         } while (count($keys) === $chunkSize);
 
         return $pruned;
     }
 
     /**
-     * Mutate locked state, initializing a missing non-SQLite row in a new transaction.
+     * Mutate the state of a physical limiter key.
+     *
+     * The decision is made from the committed row and written only if the row is still as it was read.
+     * When another request changes it first, the mutation runs again under a row lock.
      *
      * @template TResult of BackoffResult|CooldownResult|LimitResult
-     * @param Closure(ConnectionInterface, array{int, int, int}): TResult $callback
+     * @param Closure(int, int, int, int): TResult $callback
      * @return TResult
      */
     protected function mutateState(
@@ -289,10 +287,42 @@ class DatabaseStore implements PrunableStore, Store
         string $key,
         Closure $callback,
     ): BackoffResult|CooldownResult|LimitResult {
-        $result = $connection->transaction(function (ConnectionInterface $connection) use ($key, $callback): BackoffResult|CooldownResult|LimitResult|null {
-            $state = $this->stateForUpdate($connection, $key);
+        $driver = $connection->getDriverName();
+        $clock = $this->clockExpression($driver);
 
-            return $state === null ? null : $callback($connection, $state);
+        if ($clock !== null) {
+            [$now, $states] = $this->readStates($connection, $clock, [$key]);
+            $stored = $states[$key] ?? null;
+            [$value, $secondaryValue, $expiresAt] = $stored ?? [0, 0, 0];
+            $result = $callback($now, $value, $secondaryValue, $expiresAt);
+            $state = [$value, $secondaryValue, $expiresAt];
+
+            if (! $this->shouldWriteState($result, $stored ?? [0, 0, 0], $state)
+                || $this->writeSingleState($connection, $driver, $key, $stored, $state)) {
+                return $result;
+            }
+        }
+
+        $mutate = function (ConnectionInterface $connection, array $stored) use ($key, $callback): BackoffResult|CooldownResult|LimitResult {
+            [$value, $secondaryValue, $expiresAt] = $stored;
+            $result = $callback(
+                $this->currentDatabaseTimeInMicroseconds($connection),
+                $value,
+                $secondaryValue,
+                $expiresAt,
+            );
+
+            if ($this->shouldWriteState($result, $stored, [$value, $secondaryValue, $expiresAt])) {
+                $this->writeState($connection, $key, $value, $secondaryValue, $expiresAt);
+            }
+
+            return $result;
+        };
+
+        $result = $connection->transaction(function (ConnectionInterface $connection) use ($key, $mutate): BackoffResult|CooldownResult|LimitResult|null {
+            $stored = $this->stateForUpdate($connection, $key);
+
+            return $stored === null ? null : $mutate($connection, $stored);
         }, attempts: 3);
 
         if ($result !== null) {
@@ -302,9 +332,190 @@ class DatabaseStore implements PrunableStore, Store
         // End the missing-row transaction so InnoDB releases its gap lock before
         // initialization. PostgreSQL shares this path so every non-SQLite driver
         // uses the same initialization order.
-        return $connection->transaction(function (ConnectionInterface $connection) use ($key, $callback): BackoffResult|CooldownResult|LimitResult {
-            return $callback($connection, $this->initializeStateRowForUpdate($connection, $key));
-        }, attempts: 3);
+        return $connection->transaction(
+            fn (ConnectionInterface $connection): BackoffResult|CooldownResult|LimitResult => $mutate(
+                $connection,
+                $this->initializeStateRowForUpdate($connection, $key),
+            ),
+            attempts: 3,
+        );
+    }
+
+    /**
+     * Determine whether a decision left state that has to be stored.
+     *
+     * @param array{int, int, int} $stored
+     * @param array{int, int, int} $state
+     */
+    protected function shouldWriteState(
+        BackoffResult|CooldownResult|LimitResult $result,
+        array $stored,
+        array $state,
+    ): bool {
+        return $state !== $stored && ! ($result instanceof LimitResult && $result->denied());
+    }
+
+    /**
+     * Read the stored state of the given keys and the database clock in one statement, without a lock.
+     *
+     * @param list<string> $keys
+     * @return array{int, array<string, array{int, int, int}>}
+     */
+    protected function readStates(ConnectionInterface $connection, string $clock, array $keys): array
+    {
+        $grammar = $connection->getQueryGrammar();
+        $table = $grammar->wrapTable($this->table);
+        $key = 'rate_limiter_state.' . $grammar->wrap('key');
+
+        // The one-row derived table returns the clock even when no key is stored.
+        $rows = $connection->select(
+            "select {$key}, rate_limiter_state.value, rate_limiter_state.secondary_value, rate_limiter_state.expires_at, {$clock} as database_time"
+                . " from (select 1) as rate_limiter_clock left join {$table} as rate_limiter_state on {$key} in ("
+                . implode(', ', array_fill(0, count($keys), '?')) . ')',
+            $keys,
+            useReadPdo: false,
+        );
+        $now = 0;
+        $states = [];
+
+        foreach ($rows as $row) {
+            $now = max($now, $this->integerValue($row->database_time ?? null, 'current_time'));
+
+            if ($row->key !== null) {
+                // PostgreSQL pads a char column to its full width when reading it.
+                $states[rtrim($row->key, ' ')] = $this->stateFromRow($row);
+            }
+        }
+
+        return [$this->databaseTime($now), $states];
+    }
+
+    /**
+     * Store a single key's state without automatic retries.
+     *
+     * A replay after a lost reply would look like a competing write and charge the key again.
+     *
+     * @param null|array{int, int, int} $stored
+     * @param array{int, int, int} $state
+     */
+    private function writeSingleState(ConnectionInterface $connection, string $driver, string $key, ?array $stored, array $state): bool
+    {
+        try {
+            return $connection->withPinnedSession(
+                fn (): bool => $this->compareAndSetState($connection, $driver, $key, $stored, $state),
+                reconnect: false,
+            );
+        } catch (Throwable $exception) {
+            if (! Coroutine::causedByCancellation($exception)
+                && $this->causedByConcurrencyError($exception)
+                && $connection->transactionLevel() === 0
+            ) {
+                return false;
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Store state for a key only if its row is still as it was read.
+     *
+     * @param null|array{int, int, int} $stored the state read earlier, or null when no row existed
+     * @param array{int, int, int} $state
+     */
+    protected function compareAndSetState(
+        ConnectionInterface $connection,
+        string $driver,
+        string $key,
+        ?array $stored,
+        array $state,
+    ): bool {
+        $values = [
+            'value' => $state[0],
+            'secondary_value' => $state[1],
+            'expires_at' => $state[2],
+        ];
+
+        if ($stored === null) {
+            return $connection->table($this->table)->insertOrIgnore(['key' => $key, ...$values]) === 1;
+        }
+
+        $unchanged = static fn (Builder $query): Builder => $query
+            ->where('key', $key)
+            ->where('value', $stored[0])
+            ->where('secondary_value', $stored[1])
+            ->where('expires_at', $stored[2]);
+        $query = $connection->table($this->table);
+
+        // A plain update that loses on PostgreSQL waits for the winner, then logs and flushes
+        // a lock on the new row version before finding it changed. Skipping a locked row avoids both.
+        $query = $driver === 'pgsql'
+            ? $query->whereIn('key', fn (Builder $locked): Builder => $unchanged(
+                $locked->select('key')->from($this->table)
+            )->lockForUpdate()->skipLocked())
+            : $unchanged($query);
+
+        return $query->update($values) === 1;
+    }
+
+    /**
+     * Store the state of a group only if every row is still as it was read.
+     *
+     * @param list<string> $keys in the order locks are taken
+     * @param array<string, array{int, int, int}> $stored
+     * @param array<string, array{int, int, int}> $states
+     */
+    protected function compareAndSetStates(
+        ConnectionInterface $connection,
+        string $driver,
+        array $keys,
+        array $stored,
+        array $states,
+    ): bool {
+        if (count($keys) === 1) {
+            return $this->writeSingleState($connection, $driver, $keys[0], $stored[$keys[0]] ?? null, $states[$keys[0]]);
+        }
+
+        $connection->beginTransaction();
+        $written = true;
+        $committing = false;
+
+        try {
+            foreach ($keys as $key) {
+                if (! $this->compareAndSetState($connection, $driver, $key, $stored[$key] ?? null, $states[$key])) {
+                    $written = false;
+
+                    break;
+                }
+            }
+
+            if ($written) {
+                $committing = true;
+                $connection->commit();
+            }
+        } catch (Throwable $exception) {
+            try {
+                $connection->rollBack();
+            } catch (Throwable $cleanup) {
+                throw Coroutine::preferCancellation($exception, $cleanup);
+            }
+
+            if (! $committing
+                && ! Coroutine::causedByCancellation($exception)
+                && $this->causedByConcurrencyError($exception)
+                && $connection->transactionLevel() === 0
+            ) {
+                return false;
+            }
+
+            throw $exception;
+        }
+
+        if (! $written) {
+            $connection->rollBack();
+        }
+
+        return $written;
     }
 
     /**
@@ -463,22 +674,37 @@ class DatabaseStore implements PrunableStore, Store
      */
     private function currentDatabaseTimeInMicroseconds(ConnectionInterface $connection): int
     {
-        $value = match ($connection->getDriverName()) {
-            'mysql', 'mariadb' => $connection->scalar(
-                'SELECT FLOOR(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6)) * 1000000)',
-                useReadPdo: false,
-            ),
-            'pgsql' => $connection->scalar(
-                'SELECT FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000000)::bigint',
-                useReadPdo: false,
-            ),
-            'sqlite' => $this->currentTimeInMicroseconds(),
+        $clock = $this->clockExpression($connection->getDriverName());
+
+        return $this->databaseTime($clock === null
+            ? $this->currentTimeInMicroseconds()
+            : $connection->scalar('SELECT ' . $clock, useReadPdo: false));
+    }
+
+    /**
+     * Get the SQL expression for the server's current time in epoch microseconds.
+     *
+     * SQLite has no server clock and returns null.
+     */
+    private function clockExpression(string $driver): ?string
+    {
+        return match ($driver) {
+            // SYSDATE() is read when the row is, so it is never behind the clock of the request that wrote the row.
+            'mysql', 'mariadb' => 'FLOOR(UNIX_TIMESTAMP(SYSDATE(6)) * 1000000)',
+            'pgsql' => 'FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000000)::bigint',
+            'sqlite' => null,
             default => throw new InvalidArgumentException(sprintf(
                 'Database driver [%s] is not supported by the rate limiter.',
-                $connection->getDriverName(),
+                $driver,
             )),
         };
+    }
 
+    /**
+     * Validate a current time read from the database.
+     */
+    private function databaseTime(mixed $value): int
+    {
         $timestamp = $this->integerValue($value, 'current_time');
 
         if ($timestamp <= 0) {

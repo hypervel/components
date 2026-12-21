@@ -4,24 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Concerns;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\LazyCollection;
+use Hypervel\View\RenderState;
 use stdClass;
 
 use function array_last;
-use function array_merge;
 use function array_pop;
 use function count;
-use function end;
 use function is_countable;
 
 trait ManagesLoops
 {
-    /**
-     * The context key for loops stack.
-     */
-    protected const string LOOPS_STACK_CONTEXT_KEY = '__view.loops_stack';
-
     /**
      * Add new loop to the stack.
      */
@@ -31,10 +24,10 @@ trait ManagesLoops
             ? count($data)
             : null;
 
-        $loopsStack = CoroutineContext::get(static::LOOPS_STACK_CONTEXT_KEY, []);
-        $parent = array_last($loopsStack);
+        $state = RenderState::current();
+        $parent = array_last($state->loops);
 
-        $loopsStack[] = [
+        $state->loops[] = [
             'iteration' => 0,
             'index' => 0,
             'remaining' => $length,
@@ -43,11 +36,9 @@ trait ManagesLoops
             'last' => isset($length) ? $length === 1 : null,
             'odd' => false,
             'even' => true,
-            'depth' => count($loopsStack) + 1,
+            'depth' => count($state->loops) + 1,
             'parent' => $parent ? (object) $parent : null,
         ];
-
-        CoroutineContext::set(static::LOOPS_STACK_CONTEXT_KEY, $loopsStack);
     }
 
     /**
@@ -55,20 +46,17 @@ trait ManagesLoops
      */
     public function incrementLoopIndices(): void
     {
-        $loopsStack = CoroutineContext::get(static::LOOPS_STACK_CONTEXT_KEY, []);
-        $loop = $loopsStack[$index = count($loopsStack) - 1];
+        $state = RenderState::current();
+        $loop = &$state->loops[count($state->loops) - 1];
 
-        $loopsStack[$index] = array_merge($loopsStack[$index], [
-            'iteration' => $loop['iteration'] + 1,
-            'index' => $loop['iteration'],
-            'first' => $loop['iteration'] === 0,
-            'odd' => ! $loop['odd'],
-            'even' => ! $loop['even'],
-            'remaining' => isset($loop['count']) ? $loop['remaining'] - 1 : null,
-            'last' => isset($loop['count']) ? $loop['iteration'] === $loop['count'] - 1 : null,
-        ]);
+        $loop['index'] = $loop['iteration']++;
+        $loop['first'] = $loop['index'] === 0;
+        $loop['odd'] = ! $loop['odd'];
+        $loop['even'] = ! $loop['even'];
 
-        CoroutineContext::set(static::LOOPS_STACK_CONTEXT_KEY, $loopsStack);
+        if (isset($loop['count'])) {
+            $loop['last'] = --$loop['remaining'] === 0;
+        }
     }
 
     /**
@@ -76,9 +64,9 @@ trait ManagesLoops
      */
     public function popLoop(): void
     {
-        $loopsStack = CoroutineContext::get(static::LOOPS_STACK_CONTEXT_KEY, []);
-        array_pop($loopsStack);
-        CoroutineContext::set(static::LOOPS_STACK_CONTEXT_KEY, $loopsStack);
+        if ($state = RenderState::existing()) {
+            array_pop($state->loops);
+        }
     }
 
     /**
@@ -86,11 +74,9 @@ trait ManagesLoops
      */
     public function getLastLoop(): ?stdClass
     {
-        $loopsStack = CoroutineContext::get(static::LOOPS_STACK_CONTEXT_KEY, []);
+        $loop = array_last(RenderState::existing()->loops ?? []);
 
-        return ! empty($loopsStack)
-            ? (object) end($loopsStack)
-            : null;
+        return $loop ? (object) $loop : null;
     }
 
     /**
@@ -100,7 +86,7 @@ trait ManagesLoops
      */
     public function getLoopStack(): array
     {
-        return CoroutineContext::get(static::LOOPS_STACK_CONTEXT_KEY, []);
+        return RenderState::existing()->loops ?? [];
     }
 
     /**
@@ -108,6 +94,8 @@ trait ManagesLoops
      */
     protected function flushLoops(): void
     {
-        CoroutineContext::set(static::LOOPS_STACK_CONTEXT_KEY, []);
+        if ($state = RenderState::existing()) {
+            $state->loops = [];
+        }
     }
 }

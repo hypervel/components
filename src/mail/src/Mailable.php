@@ -49,7 +49,6 @@ use function array_values;
 use function basename;
 use function call_user_func;
 use function count;
-use function get_class;
 use function implode;
 use function in_array;
 use function is_array;
@@ -205,6 +204,9 @@ class Mailable implements MailableContract, Renderable
      * @var ?callable
      */
     public static $viewDataCallback;
+
+    /** @var array<class-string, list<ReflectionProperty>> */
+    private static array $viewDataProperties = [];
 
     /**
      * Send the message using the given mailer.
@@ -392,9 +394,23 @@ class Mailable implements MailableContract, Renderable
             $data = array_merge($data, call_user_func(static::$viewDataCallback, $this));
         }
 
-        foreach ((new ReflectionClass($this))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isInitialized($this) && $property->getDeclaringClass()->getName() !== self::class) {
-                $data[$property->getName()] = $property->getValue($this);
+        $class = static::class;
+
+        if (! isset(self::$viewDataProperties[$class])) {
+            $properties = [];
+
+            foreach ((new ReflectionClass($class))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+                if ($property->class !== self::class) {
+                    $properties[] = $property;
+                }
+            }
+
+            self::$viewDataProperties[$class] = $properties;
+        }
+
+        foreach (self::$viewDataProperties[$class] as $property) {
+            if ($property->isInitialized($this)) {
+                $data[$property->name] = $property->getValue($this);
             }
         }
 
@@ -409,7 +425,7 @@ class Mailable implements MailableContract, Renderable
     protected function additionalMessageData(): array
     {
         return [
-            '__hypervel_mailable' => get_class($this),
+            '__hypervel_mailable' => $this::class,
         ];
     }
 
@@ -1838,6 +1854,7 @@ class Mailable implements MailableContract, Renderable
     public static function flushState(): void
     {
         static::$viewDataCallback = null;
+        self::$viewDataProperties = [];
         static::flushMacros();
     }
 

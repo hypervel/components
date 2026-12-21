@@ -11,12 +11,12 @@ use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Queue;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
-class FlushWebhookBatchJobTest extends ReverbTestCase
+class FlushWebhookBatchJobTest extends TestCase
 {
     /**
      * Fake webhook delivery and flush jobs.

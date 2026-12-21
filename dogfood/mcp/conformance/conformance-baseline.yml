@@ -1,5 +1,5 @@
 server:
-  # Optional Tasks and multi-round input requests are not implemented.
+  # Optional Tasks are not implemented.
   - tasks-lifecycle
   - tasks-capability-negotiation
   - tasks-wire-fields
@@ -9,24 +9,10 @@ server:
   - tasks-dispatch-and-envelope
   - tasks-required-task-error
   - tasks-mrtr-composition
-  - input-required-result-basic-elicitation
-  - input-required-result-basic-sampling
-  - input-required-result-basic-list-roots
-  - input-required-result-request-state
-  - input-required-result-multiple-input-requests
-  - input-required-result-multi-round
-  - input-required-result-non-tool-request
-  - input-required-result-result-type
-  - input-required-result-tampered-state
-  - input-required-result-capability-check
-  - input-required-result-missing-input-response
-  - input-required-result-ignore-extra-params
-  # These fixtures return resource links; embedded-resource content is not implemented.
-  - tools-call-embedded-resource
-  - tools-call-mixed-content
-  - prompts-get-embedded-resource
   # The diagnostic tool for requests needing an undeclared client capability is not implemented.
   - server-stateless
+  # Optional input-required extra-param ignoring scenario.
+  - input-required-result-ignore-extra-params
 
 client:
   # Multi-round input requests are not implemented.

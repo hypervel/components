@@ -6,8 +6,7 @@ namespace Hypervel\Sentry\Features;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
-use Hypervel\Console\Events\BeforeHandle;
-use Hypervel\Context\CoroutineContext;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Integration;
 use Sentry\Breadcrumb;
@@ -30,8 +29,6 @@ class ConsoleIntegration extends Feature
 
     private const string FEATURE_KEY = 'command_info';
 
-    private const string COMMAND_SCOPE_OWNERS_CONTEXT_KEY = '__sentry.console.command_scope_owners';
-
     /**
      * Indicate if the feature is applicable to the current environment.
      */
@@ -47,26 +44,22 @@ class ConsoleIntegration extends Feature
     {
         $dispatcher = $this->container->make('events');
 
-        $dispatcher->listen(BeforeHandle::class, [$this, 'beforeHandle']);
+        $dispatcher->listen(BeforeExecute::class, [$this, 'beforeExecute']);
         $dispatcher->listen(AfterExecute::class, [$this, 'afterExecute']);
     }
 
     /**
      * Handle a command before execution.
      */
-    public function beforeHandle(BeforeHandle $event): void
+    public function beforeExecute(BeforeExecute $event): void
     {
         if (! $command = $event->command->getName()) {
             return;
         }
 
-        /** @var WeakMap<Command, Scope> $commandScopeOwners */
-        $commandScopeOwners = CoroutineContext::getOrSet(
-            self::COMMAND_SCOPE_OWNERS_CONTEXT_KEY,
-            fn (): WeakMap => new WeakMap,
-        );
-
-        $commandScopeOwners[$event->command] = $this->pushScope();
+        $state = FeatureState::current();
+        $state->commandScopeOwners ??= new WeakMap;
+        $state->commandScopeOwners[$event->command] = $this->pushScope();
 
         Integration::configureScope(static function (Scope $scope) use ($command): void {
             $scope->setTag('command', $command);
@@ -102,12 +95,11 @@ class ConsoleIntegration extends Feature
             ));
         }
 
-        /** @var null|WeakMap<Command, Scope> $commandScopeOwners */
-        $commandScopeOwners = CoroutineContext::get(self::COMMAND_SCOPE_OWNERS_CONTEXT_KEY);
+        $commandScopeOwners = FeatureState::existing()?->commandScopeOwners;
         $ownedScope = $commandScopeOwners[$event->command] ?? null;
 
         // An unmatched terminal must not pop a scope another command owns: an earlier
-        // BeforeHandle listener can stop propagation before this one runs. Membership
+        // BeforeExecute listener can stop propagation before this one runs. Membership
         // alone is not enough either, because every Sentry feature shares the Hub stack
         // and another feature may have pushed a newer frame that is not ours to pop.
         if ($ownedScope !== null && $this->isCurrentScope($ownedScope)) {

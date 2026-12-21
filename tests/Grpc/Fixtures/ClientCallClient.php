@@ -19,6 +19,8 @@ class ClientCallClient implements ClientInterface
 {
     public bool $connected = true;
 
+    public bool $draining = false;
+
     public int $closeCount = 0;
 
     public int $writeDelayMicroseconds = 0;
@@ -163,6 +165,14 @@ class ClientCallClient implements ClientInterface
     public function isConnected(): bool
     {
         return $this->connected;
+    }
+
+    /**
+     * Determine whether the fake connection is draining.
+     */
+    public function isDraining(): bool
+    {
+        return $this->connected && $this->draining;
     }
 
     /**

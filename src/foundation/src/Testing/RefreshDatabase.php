@@ -6,17 +6,22 @@ namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabaseTransactions;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use LogicException;
+use Throwable;
 
+use function method_exists;
 use function property_exists;
 
 trait RefreshDatabase
 {
     use CanConfigureMigrationCommands;
+    use InteractsWithDatabaseTransactions;
     use InteractsWithParallelDatabase;
 
     /**
@@ -44,7 +49,7 @@ trait RefreshDatabase
         // For coroutine tests, this runs in setUpRefreshDatabaseInCoroutine()
         // to maintain correct ordering: transaction → afterRefreshing → test
         if (! $this->runsTestsInCoroutine()) {
-            $this->afterRefreshingDatabase();
+            $this->finishDatabaseRefresh();
         }
 
         // Coroutine refresh hooks run after outer trait setup. Publish schema readiness now so
@@ -134,6 +139,11 @@ trait RefreshDatabase
                 || $this->hasMissingInMemoryDatabaseForRefresh()
             ) {
                 RefreshDatabaseState::$migrated = false;
+                RefreshDatabaseState::$migratedParallelDatabase = null;
+
+                if (isset(class_uses_recursive(static::class)[DatabaseTruncation::class])) {
+                    static::$allTables = [];
+                }
 
                 if ($this->shouldDispatchMigrationEvents()) {
                     $this->migrateDatabases();
@@ -157,11 +167,8 @@ trait RefreshDatabase
 
         // For coroutine tests, transaction handling happens in setUpRefreshDatabaseInCoroutine()
         if (! $this->runsTestsInCoroutine()) {
-            $this->beginDatabaseTransactionWork();
-
-            $this->beforeApplicationDestroyed(function () {
-                $this->rollbackDatabaseTransactionWork();
-            });
+            $this->startTestTransaction();
+            $this->beforeApplicationDestroyed($this->rollbackActiveDatabaseTransaction(...));
         }
     }
 
@@ -205,6 +212,8 @@ trait RefreshDatabase
             }
 
             RefreshDatabaseState::$inMemoryConnections[$connectionName] = $connection->getPdo();
+            RefreshDatabaseState::$inMemoryConnectionConfigurations[$connectionName] = $this->app->make('config')
+                ->array("database.connections.{$connectionName}");
         }
     }
 
@@ -256,8 +265,30 @@ trait RefreshDatabase
      */
     protected function setUpRefreshDatabaseInCoroutine(): void
     {
-        $this->beginDatabaseTransactionWork();
-        $this->afterRefreshingDatabase();
+        $this->startTestTransaction();
+        $this->finishDatabaseRefresh();
+    }
+
+    /**
+     * Run per-test hooks once the wrapper transaction is active.
+     */
+    private function finishDatabaseRefresh(): void
+    {
+        try {
+            $this->afterRefreshingDatabase();
+
+            if (method_exists($this, 'runPendingDatabaseSeeders')) {
+                $this->runPendingDatabaseSeeders();
+            }
+        } catch (Throwable $error) {
+            try {
+                $this->rollbackActiveDatabaseTransaction();
+            } catch (Throwable $cleanup) {
+                $error = Coroutine::preferCancellation($error, $cleanup);
+            }
+
+            throw $error;
+        }
     }
 
     /**
@@ -267,24 +298,7 @@ trait RefreshDatabase
      */
     protected function tearDownRefreshDatabaseInCoroutine(): void
     {
-        $this->rollbackDatabaseTransactionWork();
-    }
-
-    /**
-     * Start transactions on all connections.
-     */
-    protected function beginDatabaseTransactionWork(): void
-    {
-        $database = $this->app->make('db');
-        $connections = $this->connectionsToTransact();
-
-        // Create a testing-aware transaction manager that properly handles afterCommit callbacks
-        $this->app->instance(
-            'db.transactions',
-            $transactionsManager = new DatabaseTransactionsManager($connections)
-        );
-
-        $transactionsManager->beginTransactions($database);
+        $this->rollbackActiveDatabaseTransaction();
     }
 
     /**
@@ -292,39 +306,7 @@ trait RefreshDatabase
      */
     protected function rollbackDatabaseTransactionWork(): void
     {
-        $database = $this->app->make('db');
-
-        foreach ($this->connectionsToTransact() as $name) {
-            $connection = $database->connection($name);
-            $dispatcher = $connection->getEventDispatcher();
-
-            $connection->unsetEventDispatcher();
-
-            try {
-                if (! $connection->inTransaction()) {
-                    RefreshDatabaseState::$migrated = false;
-                }
-
-                $connection->forgetRecordModificationState();
-                $connection->rollBack(0);
-            } finally {
-                if ($dispatcher !== null) {
-                    $connection->setEventDispatcher($dispatcher);
-                }
-            }
-        }
-    }
-
-    /**
-     * The database connections that should have transactions.
-     *
-     * @return array<int, null|string>
-     */
-    protected function connectionsToTransact(): array
-    {
-        return property_exists($this, 'connectionsToTransact')
-            ? $this->connectionsToTransact
-            : [null];
+        $this->rollbackTestTransactions(checkForImplicitCommit: true);
     }
 
     /**

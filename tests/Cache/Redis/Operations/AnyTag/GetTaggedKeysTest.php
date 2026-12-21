@@ -40,14 +40,14 @@ class GetTaggedKeysTest extends RedisCacheTestCase
         $client = new FakeRedisClient(
             hLenResults: [$tagKey => 5000],
             hScanResults: [
-                $tagKey => [['fields' => ['key1' => '1', 'key2' => '1', 'key3' => '1'], 'iterator' => 0]],
+                $tagKey => [['fields' => ['0' => '1', '01' => '1', 'key3' => '1'], 'iterator' => 0]],
             ],
         );
         $store = $this->createStoreWithFakeClient($client, tagMode: 'any');
 
         $keys = iterator_to_array($store->anyTagOps()->getTaggedKeys()->execute('users'));
 
-        $this->assertSame(['key1', 'key2', 'key3'], $keys);
+        $this->assertSame(['0', '01', 'key3'], $keys);
         $this->assertSame([$tagKey], $client->getHLenCalls());
         $this->assertSame([
             ['key' => $tagKey, 'iterator' => null, 'pattern' => null, 'count' => 1000],
@@ -61,9 +61,7 @@ class GetTaggedKeysTest extends RedisCacheTestCase
         $connection->client()->expects('hlen')
             ->with('prefix:_any:tag:nonexistent:entries')
             ->returns(0);
-        $connection->client()->expects('hkeys')
-            ->with('prefix:_any:tag:nonexistent:entries')
-            ->returns([]);
+        $connection->client()->expects('hkeys')->never();
 
         $redis = $this->createStore($connection);
         $redis->setTagMode('any');

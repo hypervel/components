@@ -12,7 +12,7 @@
 >
 > Hypervel 0.4 is not ready for use yet. APIs, behavior, configuration, and package internals may change unexpectedly while the rewrite is still in progress.
 >
-> If you are experimenting with this branch, use the [in-progress 0.4 documentation](https://github.com/hypervel/components/tree/0.4/src/docs). If you are coming from Laravel, begin with the [porting guide](https://github.com/hypervel/components/blob/0.4/src/docs/porting-from-laravel.md).
+> If you are experimenting with this branch, see the [0.4 documentation](https://hypervel.org/docs). If you are coming from Laravel, begin with the [porting guide](https://hypervel.org/docs/porting-from-laravel).
 >
 > Please do not use this branch for projects until a beta release is tagged. If you are experimenting or testing the rewrite, bug reports and feedback are very welcome.
 
@@ -30,4 +30,4 @@ composer create-project hypervel/hypervel example-app "0.4.x-dev"
 
 The explicit version selects the development branch. Without it, Composer selects a stable release. Run `composer update` inside the application to receive newer development commits.
 
-See the [0.4 installation documentation](https://github.com/hypervel/components/blob/0.4/src/docs/installation.md) for system requirements and setup instructions.
+See the [0.4 installation documentation](https://hypervel.org/docs/installation) for system requirements and setup instructions.

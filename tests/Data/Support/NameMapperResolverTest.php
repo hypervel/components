@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\MapName;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Mappers\CamelCaseMapper;
 use Hypervel\Data\Mappers\ProvidedNameMapper;
 use Hypervel\Data\Mappers\SnakeCaseMapper;
@@ -19,19 +17,12 @@ use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\Factories\DataAttributesCollectionFactory;
 use Hypervel\Data\Support\NameMapperResolver;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
+use ReflectionClass;
 use ReflectionProperty;
 
 class NameMapperResolverTest extends TestCase
 {
-    /**
-     * Get package providers for the name mapper test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testCanGetAnInputAndOutputMapper(): void
     {
         $this->assertEquals([
@@ -157,8 +148,47 @@ class NameMapperResolverTest extends TestCase
         $this->assertSame('some_property', $property->outputMappedName);
     }
 
+    public function testUsesAClassMapperWhenThePropertyHasNoMapper(): void
+    {
+        $class = new #[MapName(CamelCaseMapper::class)] class {
+            public string $property;
+        };
+
+        $this->assertEquals([
+            'inputNameMapper' => new CamelCaseMapper,
+            'outputNameMapper' => new CamelCaseMapper,
+        ], $this->mappers($class));
+    }
+
+    public function testPrefersAPropertyMapperOverAClassMapper(): void
+    {
+        $class = new #[MapName(CamelCaseMapper::class)] class {
+            #[MapInputName(StudlyCaseMapper::class)]
+            public string $property;
+        };
+
+        $this->assertEquals([
+            'inputNameMapper' => new StudlyCaseMapper,
+            'outputNameMapper' => new CamelCaseMapper,
+        ], $this->mappers($class));
+    }
+
+    #[WithConfig('data.name_mapping_strategy.input', SnakeCaseMapper::class)]
+    #[WithConfig('data.name_mapping_strategy.output', SnakeCaseMapper::class)]
+    public function testPrefersAClassMapperOverTheDefaultMappers(): void
+    {
+        $class = new #[MapOutputName(CamelCaseMapper::class)] class {
+            public string $property;
+        };
+
+        $this->assertEquals([
+            'inputNameMapper' => new SnakeCaseMapper,
+            'outputNameMapper' => new CamelCaseMapper,
+        ], $this->mappers($class));
+    }
+
     /**
-     * Resolve a property's input and output mappers with the configured defaults.
+     * Resolve a property's input and output mappers with class attributes and configured defaults.
      *
      * @return array{inputNameMapper: mixed, outputNameMapper: mixed}
      */
@@ -166,11 +196,15 @@ class NameMapperResolverTest extends TestCase
     {
         $resolver = $this->app->make(NameMapperResolver::class);
         $config = $this->app->make(DataConfig::class);
+        $classAttributes = DataAttributesCollectionFactory::buildFromReflectionClass(new ReflectionClass($class));
         $attributes = DataAttributesCollectionFactory::buildFromReflectionProperty(new ReflectionProperty($class, 'property'));
 
+        $classInput = $resolver->resolveInput($classAttributes, $resolver->resolveConfigured($config->inputNameMapper));
+        $classOutput = $resolver->resolveOutput($classAttributes, $resolver->resolveConfigured($config->outputNameMapper));
+
         return [
-            'inputNameMapper' => $resolver->resolveInput($attributes, $resolver->resolveConfigured($config->inputNameMapper)),
-            'outputNameMapper' => $resolver->resolveOutput($attributes, $resolver->resolveConfigured($config->outputNameMapper)),
+            'inputNameMapper' => $resolver->resolveInput($attributes, $classInput),
+            'outputNameMapper' => $resolver->resolveOutput($attributes, $classOutput),
         ];
     }
 }

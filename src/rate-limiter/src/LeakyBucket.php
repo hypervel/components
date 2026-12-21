@@ -107,8 +107,6 @@ readonly class LeakyBucket extends AdmissionPolicy
      */
     public function burst(int $capacity): static
     {
-        static::ensurePositive('burst', $capacity);
-
         return new static(
             rate: $this->rate,
             periodMicroseconds: $this->periodMicroseconds,

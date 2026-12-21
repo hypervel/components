@@ -6,9 +6,11 @@ namespace Hypervel\Cache\Redis\Support;
 
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Redis\RedisConnection;
-use Redis;
 
+use function array_key_exists;
+use function count;
 use function in_array;
+use function is_array;
 use function is_float;
 use function is_nan;
 use function is_numeric;
@@ -21,14 +23,13 @@ use function unserialize;
  * This class centralizes the serialization logic needed for both
  * regular Redis operations and Lua script ARGV parameters.
  *
- * Every method requires a RedisConnection parameter to avoid the N+1 pool
- * checkout problem. Serialization methods must not call withConnection()
- * internally: if they acquire their own connection, batch operations such as
- * putMany(1000) would check out 1001 connections instead of 1, causing massive
- * performance degradation.
+ * Writes use the live connection for packing. Reads carry its serializer mode
+ * out of the checkout because a PHP wakeup hook may need the same pool slot.
  */
 class Serialization
 {
+    private const string NATIVE_VALUE_KEY = '__hypervel_cache_native_value';
+
     /**
      * Create a new serialization instance.
      *
@@ -43,8 +44,7 @@ class Serialization
     /**
      * Serialize a value for storage in Redis.
      *
-     * When a serializer is configured on the connection, returns the raw value
-     * (phpredis will auto-serialize). Otherwise, uses PHP serialization.
+     * Prepare the value for the connection's serializer or use PHP serialization.
      *
      * @param RedisConnection $connection The connection to use for serialization checks
      * @param mixed $value The value to serialize
@@ -53,7 +53,7 @@ class Serialization
     public function serialize(RedisConnection $connection, mixed $value): mixed
     {
         if ($connection->serialized()) {
-            return $value;
+            return $this->prepareNativeValue($value);
         }
 
         return $this->phpSerialize($value);
@@ -62,15 +62,7 @@ class Serialization
     /**
      * Serialize a value for use in Lua script ARGV.
      *
-     * Unlike regular serialization (which returns raw values when a serializer
-     * is configured, expecting phpredis to auto-serialize), Lua scripts require
-     * pre-serialized string values in ARGV because phpredis does not automatically
-     * serialize Lua ARGV parameters.
-     *
-     * This method handles three scenarios:
-     * 1. Serializer configured (igbinary/json/php): Pack with native serialization and compression
-     * 2. No serializer, but compression enabled: PHP serialize, then compress
-     * 3. No serializer, no compression: Just PHP serialize
+     * PhpRedis does not automatically serialize or compress Lua arguments.
      *
      * @param RedisConnection $connection The connection to use for serialization
      * @param mixed $value The value to serialize
@@ -79,40 +71,72 @@ class Serialization
     public function serializeForLua(RedisConnection $connection, mixed $value): string
     {
         if ($connection->serialized()) {
-            return $connection->pack([$value])[0];
+            return $connection->pack([$this->prepareNativeValue($value)])[0];
         }
 
         $serialized = $this->phpSerialize($value);
 
-        if ($connection->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
+        if ($connection->compressed()) {
             // Lua arguments need native packing for compression. Preserve numeric types for pack_ignore_numbers.
             return $connection->pack([$serialized])[0];
         }
 
-        return is_numeric($serialized) ? (string) $serialized : $serialized;
+        return (string) $serialized;
+    }
+
+    /**
+     * Pack a batch of Lua arguments in key order using the current connection's options.
+     *
+     * @param array<array-key, mixed> $values
+     * @return list<string>
+     */
+    public function serializeManyForLua(RedisConnection $connection, array $values): array
+    {
+        $native = $connection->serialized();
+        $pack = $native || $connection->compressed();
+        $arguments = [];
+
+        foreach ($values as $value) {
+            $prepared = $native ? $this->prepareNativeValue($value) : $this->phpSerialize($value);
+            $arguments[] = $pack ? $prepared : (string) $prepared;
+        }
+
+        return $pack ? $connection->pack($arguments) : $arguments;
     }
 
     /**
      * Unserialize a value retrieved from Redis.
-     *
-     * When a serializer is configured on the connection, returns the value as-is
-     * (phpredis already unserialized it). Otherwise, uses PHP unserialization.
-     *
-     * @param RedisConnection $connection The connection to use for unserialization checks
-     * @param mixed $value The value to unserialize
-     * @return mixed The unserialized value, or null if input was null/false
      */
-    public function unserialize(RedisConnection $connection, mixed $value): mixed
+    public function unserialize(mixed $value, bool $nativeSerializer): mixed
     {
         if ($value === null || $value === false) {
             return null;
         }
 
-        if ($connection->serialized()) {
-            return $value;
+        if ($nativeSerializer) {
+            return $this->isWrappedNativeValue($value) ? $value[self::NATIVE_VALUE_KEY] : $value;
         }
 
         return $this->phpUnserialize($value);
+    }
+
+    /**
+     * Keep false distinct from a missing key in PhpRedis GET and MGET replies.
+     */
+    private function prepareNativeValue(mixed $value): mixed
+    {
+        // Wrap literal copies of the envelope too, so decoding one layer preserves them.
+        return $value === false || $this->isWrappedNativeValue($value)
+            ? [self::NATIVE_VALUE_KEY => $value]
+            : $value;
+    }
+
+    /**
+     * Determine whether the value has the native cache envelope shape.
+     */
+    private function isWrappedNativeValue(mixed $value): bool
+    {
+        return is_array($value) && count($value) === 1 && array_key_exists(self::NATIVE_VALUE_KEY, $value);
     }
 
     /**

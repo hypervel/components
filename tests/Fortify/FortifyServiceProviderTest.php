@@ -117,7 +117,10 @@ class FortifyServiceProviderTest extends TestCase
         $config = require dirname(__DIR__, 2) . '/src/fortify/config/fortify.php';
         $stub = require dirname(__DIR__, 2) . '/src/fortify/stubs/fortify.php';
 
-        $this->assertSame('6,1', $config['limiters']['verification']);
+        $this->assertSame('fortify.verification', $config['limiters']['verification']);
+        $this->assertSame('fortify.verification', $stub['limiters']['verification']);
+        $this->assertSame('fortify.confirm-password', $config['limiters']['confirm-password']);
+        $this->assertSame('fortify.confirm-password', $stub['limiters']['confirm-password']);
         $this->assertSame('two-factor', $config['limiters']['two-factor']);
         $this->assertSame('two-factor', $stub['limiters']['two-factor']);
         $this->assertSame(Passkeys::DEFAULT_TIMEOUT, $config['passkeys']['timeout']);
@@ -180,8 +183,10 @@ class FortifyServiceProviderTest extends TestCase
 
         $method->invoke($provider);
 
-        $this->assertSame('example.test', config('passkeys.relying_party_id'));
-        $this->assertSame(['https://example.test'], config('passkeys.allowed_origins'));
+        $this->assertNull(config('passkeys.relying_party_id'));
+        $this->assertNull(config('passkeys.allowed_origins'));
+        $this->assertSame('example.test', Passkeys::relyingPartyId());
+        $this->assertSame(['https://example.test'], Passkeys::allowedOrigins());
         $this->assertSame($appKey, config('passkeys.user_handle_secret'));
         $this->assertSame(Passkeys::DEFAULT_TIMEOUT, config('passkeys.timeout'));
     }
@@ -192,7 +197,8 @@ class FortifyServiceProviderTest extends TestCase
         (new ReflectionMethod(FortifyServiceProvider::class, 'configurePasskeys'))->invoke($this->app->getProvider(FortifyServiceProvider::class));
 
         $this->assertSame('passkeys.example.test', config('passkeys.relying_party_id'));
-        $this->assertSame(['https://example.test'], config('passkeys.allowed_origins'));
+        $this->assertNull(config('passkeys.allowed_origins'));
+        $this->assertSame(['https://example.test'], Passkeys::allowedOrigins());
         $this->assertSame(config('app.key'), config('passkeys.user_handle_secret'));
         $this->assertSame(30000, config('passkeys.timeout'));
     }

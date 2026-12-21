@@ -7,21 +7,12 @@ namespace Hypervel\Tests\Data\Support\Validation\References;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\Validation\Max;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Support\Validation\References\AuthenticatedUserReference;
 use Hypervel\Foundation\Auth\User;
-use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Data\TestCase;
 
 class AuthenticatedUserReferenceTest extends TestCase
 {
-    /**
-     * Get package providers for the authenticated user reference tests.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     /**
      * Define the additional guard used by the guard tests.
      */

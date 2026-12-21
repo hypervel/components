@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Data\DataTest;
 
 use Hypervel\Contracts\Database\Eloquent\Castable;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\RequestCastable;
 use Hypervel\Data\Concerns\AppendableData;
 use Hypervel\Data\Concerns\BaseData;
@@ -26,13 +25,12 @@ use Hypervel\Data\Contracts\WrappableData as WrappableDataContract;
 use Hypervel\Data\CursorPaginatedDataCollection;
 use Hypervel\Data\Data;
 use Hypervel\Data\DataCollection;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Dto;
 use Hypervel\Data\PaginatedDataCollection;
 use Hypervel\Data\Resource;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\SimpleDto;
 use Hypervel\Tests\Data\Fixtures\SimpleResource;
+use Hypervel\Tests\Data\TestCase;
 use Hypervel\Validation\ValidationException;
 
 use function get_class_methods;
@@ -40,14 +38,6 @@ use function is_a;
 
 class DataTest extends TestCase
 {
-    /**
-     * Get package providers for the test application.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
-
     public function testAlsoWorksByUsingTraitsAndInterfacesSkippingTheBaseDataClass(): void
     {
         // REMOVED: ContextableData; partial selections and wrapping live on IncludeableData and WrappableData.

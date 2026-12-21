@@ -64,10 +64,7 @@ class TenantRootBuilder extends Builder
         }
 
         // Check the stored state in the same statement: a loaded model can predate an archive.
-        $this->where('status', '!=', TenantStatus::Archived)
-            ->where(static function (Builder $query): void {
-                $query->where('status', '!=', TenantStatus::Provisioning)->orWhereNull('imported_manifest_hash');
-            });
+        Tenant::applyNotWriteFrozenFilter($this->getQuery());
         $affected = parent::update($values);
 
         if ($affected === 0) {

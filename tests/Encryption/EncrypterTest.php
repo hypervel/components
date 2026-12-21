@@ -17,6 +17,7 @@ use function json_decode;
 use function json_encode;
 use function max;
 use function min;
+use function openssl_cipher_iv_length;
 use function random_bytes;
 use function str_repeat;
 use function str_shuffle;
@@ -158,6 +159,16 @@ class EncrypterTest extends TestCase
         $encrypted = $e->encrypt('foo');
         $this->assertNotSame('foo', $encrypted);
         $this->assertSame('foo', $e->decrypt($encrypted));
+    }
+
+    public function testInitializationVectorLengthsMatchOpenSsl(): void
+    {
+        foreach (['aes-128-cbc', 'aes-256-cbc', 'aes-128-gcm', 'aes-256-gcm'] as $cipher) {
+            $encrypter = new Encrypter(Encrypter::generateKey($cipher), $cipher);
+            $payload = json_decode(base64_decode($encrypter->encryptString('foo')));
+
+            $this->assertSame(openssl_cipher_iv_length($cipher), strlen(base64_decode($payload->iv)), $cipher);
+        }
     }
 
     public function testCipherNamesCanBeMixedCase(): void

@@ -6,10 +6,11 @@ namespace Hypervel\Bus;
 
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Attributes\UniqueFor;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 
-use function get_class;
 use function hash;
+use function is_object;
 use function method_exists;
 
 class UniqueLock
@@ -21,6 +22,7 @@ class UniqueLock
      */
     public function __construct(
         protected Cache $cache,
+        protected ?string $connection = null,
     ) {
     }
 
@@ -85,7 +87,7 @@ class UniqueLock
         return [
             $uniqueFor,
             $cache,
-            static::getKey($job),
+            static::getKeyForConnection($job, $this->connection),
             $cache->supportsLocks(),
         ];
     }
@@ -141,7 +143,7 @@ class UniqueLock
             return;
         }
 
-        static::releaseOwned($cache, static::getKey($job), $owner);
+        static::releaseOwned($cache, static::getKeyForConnection($job, $this->connection), $owner);
     }
 
     /**
@@ -167,15 +169,28 @@ class UniqueLock
      */
     public static function getKey(mixed $job): string
     {
+        return static::getKeyForConnection($job, null);
+    }
+
+    /**
+     * Generate the lock key for the given job and resolved queue connection.
+     */
+    public static function getKeyForConnection(mixed $job, ?string $connection): string
+    {
         $uniqueId = method_exists($job, 'uniqueId')
             ? $job->uniqueId()
             : ($job->uniqueId ?? '');
 
         $jobName = method_exists($job, 'displayName')
             ? hash('xxh128', $job->displayName())
-            : get_class($job);
+            : $job::class;
 
-        // Uses Laravel's prefix for cross-framework queue interoperability.
-        return 'laravel_unique_job:' . $jobName . ':' . $uniqueId;
+        $scope = is_object($job)
+            ? Queue::resolveJobLockScope($job, $connection)
+            : null;
+
+        return Queue::protocol()->uniqueLockPrefix
+            . ($scope !== null ? $scope . ':' : '')
+            . $jobName . ':' . $uniqueId;
     }
 }

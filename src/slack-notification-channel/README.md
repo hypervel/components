@@ -1,10 +1,9 @@
-Slack Notification Channel for Hypervel
-===
+# Hypervel Slack Notification Channel
 
-Documentation: https://hypervel.org/docs/notifications
+Slack notification channels for Hypervel.
 
-## Differences From Laravel
+- Documentation: https://hypervel.org/docs/notifications#slack-notifications
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/slack-notification-channel
 
-- Slack select option values are preserved exactly, rather than lowercased and stripped of characters, so distinct values remain distinct. Interaction handlers should match the original values.
-
-Ported from: https://github.com/laravel/slack-notification-channel
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

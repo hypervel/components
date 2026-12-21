@@ -131,6 +131,13 @@ class LogActivityAction
             return;
         }
 
+        $tenancy = $this->configuration->tenancyIntegration();
+
+        // Ordinary saves rely on TenantScopedObserver; bypassed calls still require an explicit owner.
+        if ($tenancy !== null && $tenancy->isBypassed()) {
+            $tenancy->prepareForWrite($activity);
+        }
+
         if (! $activity->save()) {
             throw CouldNotLogActivity::activityCouldNotBePersisted();
         }
@@ -171,7 +178,7 @@ class LogActivityAction
 
             $value = enum_value($value);
 
-            return is_scalar($value) || $value instanceof Stringable ? (string) $value : $match;
+            return $value === null || is_scalar($value) || $value instanceof Stringable ? (string) $value : $match;
         }, $description);
 
         return $resolved;

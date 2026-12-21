@@ -12,7 +12,7 @@ use Hypervel\Tests\Reverb\Fixtures\FakeApplicationProvider;
 
 use function array_replace;
 
-class ApplicationProviderTest extends ReverbTestCase
+class ApplicationProviderTest extends TestCase
 {
     public function testRetrievesApplicationsFromCustomProvider(): void
     {

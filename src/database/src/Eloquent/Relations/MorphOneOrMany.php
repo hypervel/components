@@ -10,9 +10,8 @@ use Hypervel\Support\Str;
 
 use function array_first;
 use function array_key_exists;
-use function array_merge;
+use function array_replace;
 use function array_unique;
-use function explode;
 use function is_array;
 
 /**
@@ -81,7 +80,7 @@ abstract class MorphOneOrMany extends HasOneOrMany
         $attributes = [
             $this->getForeignKeyName() => $this->getParentKey(),
             $this->getMorphType() => $this->morphClass,
-        ] + array_merge($this->getQuery()->pendingAttributes, $attributes);
+        ] + array_replace($this->getQuery()->pendingAttributes, $attributes);
 
         return $this->applyInverseRelationToModel($this->related->forceCreate($attributes));
     }
@@ -145,7 +144,7 @@ abstract class MorphOneOrMany extends HasOneOrMany
      */
     public function getMorphType(): string
     {
-        return last(explode('.', $this->morphType));
+        return $this->unqualifyColumn($this->morphType);
     }
 
     /**

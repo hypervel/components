@@ -116,6 +116,8 @@ The `startedAt` method returns a `Hypervel\Support\CarbonImmutable` instance rep
 $startedAt = $request->startedAt();
 ```
 
+The `startedAtTimestamp` method returns the same start time as a floating-point Unix timestamp in seconds with microsecond precision.
+
 You may retrieve an individual server value using the `server` method, or call the method without an argument to retrieve all server metadata. Values received from Swoole use uppercase PHP / Symfony names:
 
 ```php
@@ -247,6 +249,20 @@ If you would like to retrieve an array of IP addresses, including all of the cli
 
 ```php
 $ipAddresses = $request->ips();
+```
+
+If you need a client's IP network for grouping IPv6 clients (for example, when rate limiting), you may use the `ipNetwork` method. IPv4 addresses and IPv4-mapped IPv6 addresses are returned as IPv4 addresses, while IPv6 addresses are normalized to their `/64` network by default:
+
+```php
+$network = $request->ipNetwork();
+```
+
+You may customize the default IPv6 prefix length during application boot using `IpAddress::useIpv6PrefixLength()`:
+
+```php
+use Hypervel\Support\IpAddress;
+
+IpAddress::useIpv6PrefixLength(56);
 ```
 
 In general, IP addresses should be considered untrusted, user-controlled input and be used for informational purposes only.

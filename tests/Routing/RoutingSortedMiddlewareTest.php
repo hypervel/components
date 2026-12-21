@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Routing\RoutingSortedMiddlewareTest;
 
 use Hypervel\Routing\SortedMiddleware;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 
-class RoutingSortedMiddlewareTest extends RoutingTestCase
+class RoutingSortedMiddlewareTest extends TestCase
 {
     public function testMiddlewareCanBeSortedByPriority(): void
     {
@@ -46,6 +46,10 @@ class RoutingSortedMiddlewareTest extends RoutingTestCase
         $this->assertSame([], (new SortedMiddleware(['First'], []))->all());
         $this->assertEquals(['First'], (new SortedMiddleware(['First'], ['First']))->all());
         $this->assertEquals(['First', 'Second'], (new SortedMiddleware(['First', 'Second'], ['Second', 'First']))->all());
+        $this->assertSame(
+            ['First:', 'First:0', 'First:scope:read,write', 'Second'],
+            (new SortedMiddleware($priority, ['Second', 'First:', 'First:0', 'First:scope:read,write']))->all()
+        );
     }
 
     public function testItDoesNotMoveNonStringValues(): void

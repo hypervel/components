@@ -11,11 +11,39 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Tags;
 use Hypervel\Tests\Horizon\UnitTestCase;
+use LogicException;
 
 use function json_decode;
 
 class TagsTest extends UnitTestCase
 {
+    public function testAutomaticTagsOnlyIncludeObservableModelsOnThisJob(): void
+    {
+        $user = (new TagsTestUserModel)->setRawAttributes(['id' => 1]);
+        $other = (new TagsTestUserModel)->setRawAttributes(['id' => 2]);
+        $job = new class {
+            public static ?Model $previous = null;
+
+            public EloquentCollection $groups;
+
+            public Model $hidden {
+                get => throw new LogicException('The getter must not run.');
+                set => $value;
+            }
+        };
+
+        $job->hidden = $other;
+        $job->groups = (new EloquentCollection([$user]))->groupBy('id');
+
+        try {
+            $job::$previous = $other;
+
+            $this->assertSame([TagsTestUserModel::class . ':1'], Tags::for($job));
+        } finally {
+            $job::$previous = null;
+        }
+    }
+
     public function testKeyedEloquentCollectionsPreserveAllModelsAsListTags(): void
     {
         $container = new Container;

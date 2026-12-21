@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Http\Resources\JsonApi;
 
 use BadMethodCallException;
 use Hypervel\Database\Eloquent\Attributes\UseResource;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\JsonApi\Exceptions\ResourceIdentificationException;
@@ -93,6 +95,15 @@ class JsonApiResourceTest extends TestCase
         ];
     }
 
+    public function testIntegerMorphAliasNamesTheResourceType(): void
+    {
+        Relation::morphMap([7 => JsonApiResourceTestModel::class]);
+
+        $resource = new JsonApiResource((new JsonApiResourceTestModel)->forceFill(['id' => 1]));
+
+        $this->assertSame('7s', $resource->resolveResourceType(new JsonApiRequest));
+    }
+
     public function testCustomResourceIdentifierIsPreservedWithoutAFallbackKey(): void
     {
         $resource = new JsonApiResourceWithCustomIdentifier(new JsonApiResourceTestModel);
@@ -117,6 +128,24 @@ class JsonApiResourceTest extends TestCase
             'id' => '1',
             'type' => 'posts',
         ], $resource->resolveResourceData($request));
+    }
+
+    public function testNumericAttributeNamesSurviveFilteringWithoutPreservingGapsInNestedLists(): void
+    {
+        $resource = new class((object) ['123' => 'value']) extends JsonApiResourceWithCustomIdentifier {
+            /**
+             * Select a numeric property and a computed list.
+             */
+            #[Override]
+            public function toAttributes(Request $request): array
+            {
+                return ['123', '456' => fn () => [$this->when(false, 'omit'), 'keep']];
+            }
+        };
+
+        $data = $resource->resolveResourceData(new JsonApiRequest);
+
+        $this->assertSame([123 => 'value', 456 => ['keep']], (array) $data['attributes']);
     }
 
     public function testJsonSerializableAttributesCanReturnACollection(): void
@@ -227,6 +256,26 @@ class JsonApiResourceTest extends TestCase
         $this->assertSame(['123', 'posts'], $request->sparseIncluded());
     }
 
+    public function testPreviouslyLoadedRelationNamesRemainStringsWhenMergedWithIncludes(): void
+    {
+        $model = (new JsonApiResourceParentModel)->setRelation('2024', null);
+        $resource = new class($model) extends JsonApiResource {
+            /**
+             * Read the names passed to a custom relationship loader.
+             */
+            public function requestedNames(?array $includes): array
+            {
+                $this->requestedRelationships = $includes;
+
+                return $this->requestedResourceRelationships(new JsonApiRequest);
+            }
+        };
+        $resource->includePreviouslyLoadedRelationships();
+
+        $this->assertSame(['2024'], $resource->requestedNames(null));
+        $this->assertSame(['child', '2024'], $resource->requestedNames(['child']));
+    }
+
     public function testRelatedModelWithAPlainResourceIsIdentifiedAsAJsonApiResource(): void
     {
         $parent = (new JsonApiResourceParentModel)->forceFill(['id' => 1]);
@@ -238,6 +287,39 @@ class JsonApiResourceTest extends TestCase
         $this->assertSame([
             'data' => ['id' => '2', 'type' => 'json_api_resource_plain_resource_models'],
         ], $data['relationships']->child);
+    }
+
+    public function testResponsesConvertARelatedModelSharedByTheirResourcesOnce(): void
+    {
+        $author = new class extends JsonApiResourceTestModel {
+            public int $conversions = 0;
+
+            public function attributesToArray(): array
+            {
+                ++$this->conversions;
+
+                return parent::attributesToArray();
+            }
+        };
+        $author->setRawAttributes(['name' => 'Taylor']);
+        $children = new EloquentCollection;
+        $parents = new EloquentCollection;
+
+        foreach ([1, 2, 3] as $id) {
+            $children->push($child = (new JsonApiResourceTestModel)->setRawAttributes(['id' => $id])->setRelation('author', $author));
+            $parents->push((new JsonApiResourceParentModel)->setRawAttributes(['id' => $id])->setRelation('child', $child));
+        }
+
+        $included = JsonApiGuessedChildParentResource::collection($parents)->with(JsonApiRequest::create('/?include=child'))['included'];
+
+        $this->assertCount(3, $included);
+        $this->assertSame(['author' => ['name' => 'Taylor']], (array) $included[2]['attributes']);
+        $this->assertSame(1, $author->conversions);
+
+        $data = JsonApiResource::collection($children)->resolve(new JsonApiRequest);
+
+        $this->assertSame(['author' => ['name' => 'Taylor']], (array) $data[2]['attributes']);
+        $this->assertSame(2, $author->conversions);
     }
 }
 

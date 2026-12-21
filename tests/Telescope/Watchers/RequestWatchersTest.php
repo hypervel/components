@@ -40,7 +40,7 @@ class RequestWatchersTest extends FeatureTestCase
     {
         CarbonImmutable::setTestNow('2026-08-06 12:00:00 UTC');
 
-        $result = ['email' => 'albert@hypervel.org'];
+        $result = ['email' => 'john@example.com'];
         Route::get('/emails', fn () => $result);
 
         $this->call('GET', '/emails', server: [
@@ -198,6 +198,26 @@ class RequestWatchersTest extends FeatureTestCase
         $masked = 'https://bucket.s3.amazonaws.com/private.txt?X-Amz-Signature=********&X-Amz-Security-Token=********&X-Amz-Expires=300';
         $this->assertSame('Redirected to ' . $masked, $entry->content['response']);
         $this->assertSame($masked, $entry->content['response_headers']['location']);
+    }
+
+    public function testDottedNamesMaskLiteralAndNestedFieldsWithoutCreatingMissingPaths(): void
+    {
+        Telescope::hideResponseParameters(['title.en', 'summary.en', 'author.name.first']);
+        Route::get('/titles', static fn () => response()->json([
+            'title.en' => 'A',
+            'title' => ['en' => 'B', 'fr' => 'C'],
+            'summary.en' => 'D',
+            'author' => ['name.first' => 'E'],
+        ]));
+
+        $this->get('/titles');
+
+        $this->assertSame([
+            'title.en' => Telescope::REDACTED_VALUE,
+            'title' => ['en' => Telescope::REDACTED_VALUE, 'fr' => 'C'],
+            'summary.en' => Telescope::REDACTED_VALUE,
+            'author' => ['name.first' => 'E'],
+        ], $this->loadTelescopeEntries()->first()->content['response']);
     }
 
     public function testRequestWatcherHidesNestedFalseySecrets(): void

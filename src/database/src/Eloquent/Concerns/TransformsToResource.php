@@ -10,7 +10,9 @@ use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Support\Str;
 use ReflectionClass;
 
+use function array_find;
 use function class_exists;
+use function class_parents;
 use function is_string;
 use function sprintf;
 
@@ -19,6 +21,20 @@ use function sprintf;
  */
 trait TransformsToResource
 {
+    /**
+     * The guessed class, false for a miss, or true to ask a custom guesser on every call.
+     *
+     * @var array<class-string, bool|class-string<JsonResource>>
+     */
+    protected static array $guessedResources = [];
+
+    /**
+     * The resource class named by each class's UseResource attribute, or false when it has none.
+     *
+     * @var array<class-string, class-string<JsonResource>|false>
+     */
+    protected static array $resourceAttributes = [];
+
     /**
      * Create a new resource object for the given resource.
      *
@@ -46,13 +62,42 @@ trait TransformsToResource
             return $resourceClass::make($this);
         }
 
-        foreach (static::guessResourceName() as $resourceClass) {
-            if (is_string($resourceClass) && class_exists($resourceClass)) {
+        // A custom guess can depend on the current request, so even a miss cannot be shared across requests.
+        $resourceClass = static::$guessedResources[static::class] ??= static::inheritsModelMethods(
+            ['guessResourceName'],
+            [TransformsToResource::class]
+        ) ? self::findGuessedResource() : true;
+
+        if ($resourceClass === true) {
+            $resourceClass = self::findGuessedResource();
+        }
+
+        if ($resourceClass !== false) {
+            return $resourceClass::make($this);
+        }
+
+        foreach (class_parents(static::class) as $parentClass) {
+            $resourceClass = $this->resolveResourceFromAttribute($parentClass);
+
+            if ($resourceClass !== null && class_exists($resourceClass)) {
                 return $resourceClass::make($this);
             }
         }
 
         throw ResourceClassNotFoundException::forModel($this);
+    }
+
+    /**
+     * Find the first guessed resource class that exists.
+     *
+     * @return class-string<JsonResource>|false
+     */
+    private static function findGuessedResource(): string|false
+    {
+        return array_find(
+            static::guessResourceName(),
+            static fn (mixed $resourceClass): bool => is_string($resourceClass) && class_exists($resourceClass)
+        ) ?? false;
     }
 
     /**
@@ -92,14 +137,18 @@ trait TransformsToResource
      */
     protected function resolveResourceFromAttribute(string $class): ?string
     {
-        if (! class_exists($class)) {
-            return null;
+        if (! isset(static::$resourceAttributes[$class])) {
+            if (! class_exists($class)) {
+                return null;
+            }
+
+            $attributes = (new ReflectionClass($class))->getAttributes(UseResource::class);
+
+            static::$resourceAttributes[$class] = $attributes !== []
+                ? $attributes[0]->newInstance()->class
+                : false;
         }
 
-        $attributes = (new ReflectionClass($class))->getAttributes(UseResource::class);
-
-        return $attributes !== []
-            ? $attributes[0]->newInstance()->class
-            : null;
+        return static::$resourceAttributes[$class] ?: null;
     }
 }

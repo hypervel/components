@@ -31,7 +31,7 @@ class EventsBatchController extends Controller
             'batch' => ['required', 'array'],
             'batch.*.name' => ['required', 'string'],
             'batch.*.data' => ['required', 'string'],
-            'batch.*.channel' => ['required_without:channels', 'string'],
+            'batch.*.channel' => ['required', 'string'],
             'batch.*.socket_id' => ['string'],
             'batch.*.info' => ['string'],
         ]);
@@ -41,10 +41,6 @@ class EventsBatchController extends Controller
         }
 
         $items = collect($payload['batch'])->map(function (array $item) use ($context) {
-            $except = isset($item['socket_id'])
-                ? $context->channels->findConnection($item['socket_id'])
-                : null;
-
             EventDispatcher::dispatch(
                 $context->application,
                 [
@@ -52,8 +48,7 @@ class EventsBatchController extends Controller
                     'channel' => $item['channel'],
                     'data' => $item['data'],
                 ],
-                $except?->connection(),
-                $item['socket_id'] ?? null,
+                socketId: $item['socket_id'] ?? null,
             );
 
             if (isset($item['info'])) {

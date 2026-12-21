@@ -36,6 +36,7 @@ use Hypervel\Filesystem\ClientPooledFilesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\FilesystemPoolProxy;
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Grpc\Client\RetryPolicy;
 use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Request;
@@ -778,7 +779,14 @@ try {
         'reports' => $reports,
     ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), "\n";
 } finally {
-    $objects?->purgeAll();
-    $app?->terminate();
-    unlink($path);
+    try {
+        $objects?->purgeAll();
+        $app?->terminate();
+    } finally {
+        if ($app !== null) {
+            HandleExceptions::release($app);
+        }
+
+        unlink($path);
+    }
 }

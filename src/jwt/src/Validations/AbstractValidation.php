@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Jwt\Validations;
 
-use Carbon\CarbonInterface;
+use DateTimeImmutable;
 use Hypervel\Jwt\Contracts\ValidationContract;
-use Hypervel\Support\Facades\Date;
 
 abstract class AbstractValidation implements ValidationContract
 {
@@ -28,8 +27,9 @@ abstract class AbstractValidation implements ValidationContract
     /**
      * Create a date from a claim timestamp.
      */
-    protected function timestamp(int $timestamp): CarbonInterface
+    protected function timestamp(int $timestamp): DateTimeImmutable
     {
-        return Date::createFromTimestamp($timestamp);
+        // The date is only compared with the current time, which a native date does at a fraction of Carbon's cost.
+        return DateTimeImmutable::createFromTimestamp($timestamp);
     }
 }

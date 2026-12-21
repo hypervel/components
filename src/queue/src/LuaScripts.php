@@ -6,6 +6,59 @@ namespace Hypervel\Queue;
 
 class LuaScripts
 {
+    private const string MIGRATE = <<<'LUA'
+local function migrate(source, queue, notify, now, limit)
+    local jobs = redis.call('zrangebyscore', source, '-inf', now, 'limit', 0, limit)
+
+    if #jobs > 0 then
+        redis.call('zremrangebyrank', source, 0, #jobs - 1)
+
+        local notifications = {}
+        for i = 1, math.min(#jobs, 100) do
+            notifications[i] = 1
+        end
+
+        for i = 1, #jobs, 100 do
+            local last = math.min(i + 99, #jobs)
+            redis.call('rpush', queue, unpack(jobs, i, last))
+            redis.call('rpush', notify, unpack(notifications, 1, last - i + 1))
+        end
+    end
+
+    return jobs
+end
+LUA;
+
+    private const string POP = <<<'LUA'
+-- Pop the first job off of the queue...
+local job = redis.call('lpop', KEYS[1])
+local reserved = false
+local attempts = false
+
+if job ~= false then
+    local decodeSucceeded, payload = pcall(cjson.decode, job)
+
+    if decodeSucceeded and type(payload) == 'table' then
+        local currentAttempts = tonumber(payload['attempts'])
+
+        if currentAttempts ~= nil then
+            attempts = currentAttempts + 1
+            payload['attempts'] = attempts
+            reserved = cjson.encode(payload)
+        end
+    end
+
+    if reserved == false then
+        reserved = job
+    end
+
+    redis.call('zadd', KEYS[2], ARGV[1], reserved)
+    redis.call('lpop', KEYS[3])
+end
+
+return {job, reserved, attempts}
+LUA;
+
     /**
      * Get the Lua script for computing the size of queue.
      *
@@ -114,34 +167,43 @@ LUA;
      */
     public static function pop(): string
     {
-        return <<<'LUA'
--- Pop the first job off of the queue...
-local job = redis.call('lpop', KEYS[1])
-local reserved = false
-local attempts = false
+        return self::POP;
+    }
 
-if job ~= false then
-    local decodeSucceeded, payload = pcall(cjson.decode, job)
+    /**
+     * Migrate due jobs and reserve the next job in queue order.
+     *
+     * KEYS[1..3] - The primary, reserved and notify keys used by pop()
+     * KEYS[4] - The delayed queue
+     * ARGV[1] - The new reservation's expiry
+     * ARGV[2] - The current UNIX timestamp
+     * ARGV[3] - The migration limit for each sorted set
+     * ARGV[4] - Whether to retry expired reservations (1 or 0)
+     * ARGV[5] - Whether to also return the migrated delayed and expired jobs (1 or 0)
+     */
+    public static function migrateAndPop(): string
+    {
+        return self::MIGRATE . <<<'LUA'
 
-    if decodeSucceeded and type(payload) == 'table' then
-        local currentAttempts = tonumber(payload['attempts'])
-
-        if currentAttempts ~= nil then
-            attempts = currentAttempts + 1
-            payload['attempts'] = attempts
-            reserved = cjson.encode(payload)
-        end
-    end
-
-    if reserved == false then
-        reserved = job
-    end
-
-    redis.call('zadd', KEYS[2], ARGV[1], reserved)
-    redis.call('lpop', KEYS[3])
+local delayed = migrate(KEYS[4], KEYS[1], KEYS[3], ARGV[2], ARGV[3])
+local expired = {}
+if ARGV[4] == '1' then
+    expired = migrate(KEYS[2], KEYS[1], KEYS[3], ARGV[2], ARGV[3])
 end
 
-return {job, reserved, attempts}
+local function pop()
+
+LUA . self::POP . <<<'LUA'
+
+end
+
+local result = pop()
+if ARGV[5] == '1' then
+    result[4] = delayed
+    result[5] = expired
+end
+
+return result
 LUA;
     }
 
@@ -177,26 +239,9 @@ LUA;
      */
     public static function migrateExpiredJobs(): string
     {
-        return <<<'LUA'
--- Get all of the jobs with an expired "score"...
-local val = redis.call('zrangebyscore', KEYS[1], '-inf', ARGV[1], 'limit', 0, ARGV[2])
+        return self::MIGRATE . <<<'LUA'
 
--- If we have values in the array, we will remove them from the first queue
--- and add them onto the destination queue in chunks of 100, which moves
--- all of the appropriate jobs onto the destination queue very safely.
-if(next(val) ~= nil) then
-    redis.call('zremrangebyrank', KEYS[1], 0, #val - 1)
-
-    for i = 1, #val, 100 do
-        redis.call('rpush', KEYS[2], unpack(val, i, math.min(i+99, #val)))
-        -- Push a notification for every job that was migrated...
-        for j = i, math.min(i+99, #val) do
-            redis.call('rpush', KEYS[3], 1)
-        end
-    end
-end
-
-return val
+return migrate(KEYS[1], KEYS[2], KEYS[3], ARGV[1], ARGV[2])
 LUA;
     }
 

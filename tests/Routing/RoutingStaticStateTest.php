@@ -12,11 +12,11 @@ use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\RouteRegistrar;
 use Hypervel\Routing\UrlGenerator;
-use Hypervel\Tests\Routing\RoutingTestCase;
+use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 
-class RoutingStaticStateTest extends RoutingTestCase
+class RoutingStaticStateTest extends TestCase
 {
     /**
      * @param class-string $class

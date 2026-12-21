@@ -13,7 +13,6 @@ use Hypervel\Validation\ValidationRuleParser;
 
 use function array_keys;
 use function array_push;
-use function array_replace;
 use function count;
 use function is_array;
 use function is_object;
@@ -34,6 +33,13 @@ class ValidationAccumulator
 
     /** @var list<ValidationPath> */
     public array $preservedPaths = [];
+
+    /**
+     * Observed Data containers whose empty array shells must survive validation filtering.
+     *
+     * @var list<ValidationPath>
+     */
+    public array $containerPaths = [];
 
     /**
      * Constructor inputs that are preserved unless a compiled rule governs them.
@@ -75,6 +81,14 @@ class ValidationAccumulator
             }
         }
 
+        foreach ($this->containerPaths as $index => $path) {
+            if (! isset($other->containerPaths[$index])
+                || $path->get() !== $other->containerPaths[$index]->get()
+            ) {
+                return false;
+            }
+        }
+
         foreach ($this->constructorInputPaths as $index => $path) {
             if (! isset($other->constructorInputPaths[$index])
                 || $path->get() !== $other->constructorInputPaths[$index]->get()
@@ -84,6 +98,7 @@ class ValidationAccumulator
         }
 
         return count($this->preservedPaths) === count($other->preservedPaths)
+            && count($this->containerPaths) === count($other->containerPaths)
             && count($this->constructorInputPaths) === count($other->constructorInputPaths)
             && $this->additionalFields === $other->additionalFields
             && $this->allowedSubtrees === $other->allowedSubtrees
@@ -96,14 +111,24 @@ class ValidationAccumulator
      */
     public function merge(self $other): void
     {
-        $this->rules = array_replace($this->rules, $other->rules);
-        $this->inferredRequiredPaths = array_replace(
-            $this->inferredRequiredPaths,
-            $other->inferredRequiredPaths,
-        );
-        $this->messages = array_replace($this->messages, $other->messages);
-        $this->attributes = array_replace($this->attributes, $other->attributes);
+        foreach ($other->rules as $path => $rules) {
+            $this->rules[$path] = $rules;
+        }
+
+        foreach ($other->inferredRequiredPaths as $path => $required) {
+            $this->inferredRequiredPaths[$path] = $required;
+        }
+
+        foreach ($other->messages as $key => $message) {
+            $this->messages[$key] = $message;
+        }
+
+        foreach ($other->attributes as $key => $attribute) {
+            $this->attributes[$key] = $attribute;
+        }
+
         array_push($this->preservedPaths, ...$other->preservedPaths);
+        array_push($this->containerPaths, ...$other->containerPaths);
         array_push($this->constructorInputPaths, ...$other->constructorInputPaths);
         array_push($this->additionalFields, ...$other->additionalFields);
         array_push($this->allowedSubtrees, ...$other->allowedSubtrees);

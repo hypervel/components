@@ -8,9 +8,9 @@ use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ArrayChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ScopedChannelManager;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 
-class ScopedChannelManagerTest extends ReverbTestCase
+class ScopedChannelManagerTest extends TestCase
 {
     public function testForReturnsScopedManagerNotSelf(): void
     {

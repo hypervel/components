@@ -8,6 +8,7 @@ use Closure;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Auth\AuthManager;
+use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -22,12 +23,15 @@ use Hypervel\Passport\Contracts\OAuthenticatable;
 use Hypervel\Passport\Contracts\ServerSettingsResolver;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Http\Responses\SimpleViewResponse;
+use Hypervel\Passport\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Tenancy\TenancyManager;
 use League\OAuth2\Server\ResourceServer;
 use League\OAuth2\Server\ResponseTypes\ResponseTypeInterface;
+use LogicException;
 use Mockery;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -40,6 +44,7 @@ use function array_values;
 use function explode;
 use function func_num_args;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_callable;
 use function is_null;
@@ -364,6 +369,13 @@ class Passport
      * @var null|(Closure(Token): bool)
      */
     public static ?Closure $issueRefreshTokensCallback = null;
+
+    /**
+     * The active tenancy integration for this worker, when Tenancy is enabled.
+     *
+     * @internal
+     */
+    protected static ?TenancyIntegration $tenancy = null;
 
     // The deprecated setDefaultScope() alias is omitted; use defaultScopes().
 
@@ -1133,6 +1145,20 @@ class Passport
     }
 
     /**
+     * Get the grant attributes carried into issued tokens.
+     *
+     * @return list<string>
+     */
+    public static function inheritedGrantAttributes(): array
+    {
+        if (static::$tenancy === null || in_array('tenant_id', static::$inheritedGrantAttributes, true)) {
+            return static::$inheritedGrantAttributes;
+        }
+
+        return ['tenant_id', ...static::$inheritedGrantAttributes];
+    }
+
+    /**
      * Specify the binding included in and checked against API cookies.
      *
      * The callback persists in a static property and affects cookies across all requests.
@@ -1143,6 +1169,55 @@ class Passport
     public static function bindCookiesUsing(Closure $callback): void
     {
         static::$cookieBindingCallback = $callback;
+    }
+
+    /**
+     * Determine whether API cookies include a request binding claim.
+     *
+     * @internal
+     */
+    public static function hasCookieBinding(): bool
+    {
+        return static::$cookieBindingCallback !== null || static::$tenancy !== null;
+    }
+
+    /**
+     * Compute the binding value included in and checked against API cookies.
+     *
+     * @internal
+     */
+    public static function cookieBinding(Request $request): ?string
+    {
+        if (static::$tenancy !== null) {
+            return static::$tenancy->cookieBinding($request, static::$cookieBindingCallback);
+        }
+
+        return static::$cookieBindingCallback !== null
+            ? (static::$cookieBindingCallback)($request)
+            : null;
+    }
+
+    /**
+     * Register the active tenancy integration for this worker.
+     *
+     * The integration persists in a static property and enforces tenant policy across Passport.
+     *
+     * @internal
+     */
+    #[BootOnly]
+    public static function useTenancyIntegration(?TenancyIntegration $integration): void
+    {
+        static::$tenancy = $integration;
+    }
+
+    /**
+     * Get the active tenancy integration for this worker, when enabled.
+     *
+     * @internal
+     */
+    public static function tenancyIntegration(): ?TenancyIntegration
+    {
+        return static::$tenancy;
     }
 
     /**
@@ -1304,6 +1379,35 @@ class Passport
     }
 
     /**
+     * Register Passport's standard OAuth routes.
+     *
+     * @param null|array<int, mixed> $middleware
+     */
+    public static function routes(?string $path = null, ?array $middleware = null): void
+    {
+        Container::getInstance()->make(RouteRegistrar::class)->register($path, $middleware);
+    }
+
+    /**
+     * Register Passport's shared authorization server routes for path-resolved tenant browser flows.
+     */
+    public static function sharedServerRoutes(
+        string $role = 'oauth',
+        ?string $path = null,
+        ?string $tenantPrefix = null,
+    ): void {
+        if (! Container::getInstance()->bound(TenancyManager::class)) {
+            throw new LogicException('Passport shared server routes require Tenancy to be enabled.');
+        }
+
+        TenancyIntegration::registerSharedServerRoutes(
+            role: $role,
+            path: $path,
+            tenantPrefix: $tenantPrefix,
+        );
+    }
+
+    /**
      * Enable the dynamic client registration endpoint.
      *
      * Call during provider registration, before Passport registers routes for the worker.
@@ -1405,5 +1509,6 @@ class Passport
         static::$cookieBindingCallback = null;
         static::$accessTokenClaimsCallback = null;
         static::$issueRefreshTokensCallback = null;
+        static::$tenancy = null;
     }
 }

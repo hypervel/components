@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Session;
 
+use FilesystemIterator;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\CarbonImmutable;
 use RuntimeException;
 use SessionHandlerInterface;
-use Symfony\Component\Finder\Finder;
 
 use function session_create_id;
+use function str_starts_with;
 use function strlen;
 
 class FileSessionHandler implements SessionHandlerInterface
@@ -85,17 +86,15 @@ class FileSessionHandler implements SessionHandlerInterface
 
     public function gc(int $lifetime): int
     {
-        $files = Finder::create()
-            ->in($this->path)
-            ->files()
-            ->ignoreDotFiles(true)
-            ->date('<= now - ' . $lifetime . ' seconds');
+        $expiration = CarbonImmutable::now()->subSeconds($lifetime)->getTimestamp();
 
         $deletedSessions = 0;
 
-        foreach ($files as $file) {
-            if ($this->files->delete($file->getPathname())) {
-                ++$deletedSessions;
+        foreach (new FilesystemIterator($this->path) as $file) {
+            if (! str_starts_with($file->getFilename(), '.') && $file->isFile() && $file->getMTime() <= $expiration) {
+                if ($this->files->delete($file->getPathname())) {
+                    ++$deletedSessions;
+                }
             }
         }
 

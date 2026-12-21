@@ -11,10 +11,13 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_flip;
 use function array_merge;
 use function array_replace;
 use function array_replace_recursive;
+use function explode;
 use function is_array;
+use function is_dir;
 use function is_null;
 use function is_string;
 use function json_decode;
@@ -43,6 +46,18 @@ class FileLoader implements Loader
     protected array $hints = [];
 
     /**
+     * The entries of each directory read below the registered paths, keyed by name.
+     *
+     * @var array<string, array<string, int>>
+     */
+    protected array $directoryEntries = [];
+
+    /**
+     * Whether the stock filesystem is in use, so directories can be read directly.
+     */
+    protected readonly bool $usesDefaultFilesystem;
+
+    /**
      * Create a new file loader instance.
      *
      * @param array<int, string>|string $path
@@ -52,6 +67,7 @@ class FileLoader implements Loader
         array|string $path
     ) {
         $this->paths = is_string($path) ? [$path] : $path;
+        $this->usesDefaultFilesystem = $files::class === Filesystem::class;
     }
 
     /**
@@ -106,11 +122,11 @@ class FileLoader implements Loader
      */
     protected function loadNamespaceOverrides(array $lines, string $locale, string $group, string $namespace): array
     {
-        foreach ($this->paths as $path) {
-            $file = "{$path}/vendor/{$namespace}/{$locale}/{$group}.php";
+        $file = "vendor/{$namespace}/{$locale}/{$group}.php";
 
-            if ($this->files->exists($file)) {
-                $lines = array_replace_recursive($lines, $this->files->getRequire($file));
+        foreach ($this->paths as $path) {
+            if ($this->fileExists($path, $file)) {
+                $lines = array_replace_recursive($lines, $this->files->getRequire("{$path}/{$file}"));
             }
         }
 
@@ -126,10 +142,11 @@ class FileLoader implements Loader
     protected function loadPaths(array $paths, string $locale, string $group): array
     {
         $output = [];
+        $file = "{$locale}/{$group}.php";
 
         foreach ($paths as $path) {
-            if ($this->files->exists($full = "{$path}/{$locale}/{$group}.php")) {
-                $output = array_replace_recursive($output, $this->files->getRequire($full));
+            if ($this->fileExists($path, $file)) {
+                $output = array_replace_recursive($output, $this->files->getRequire("{$path}/{$file}"));
             }
         }
 
@@ -145,9 +162,11 @@ class FileLoader implements Loader
     protected function loadJsonPaths(string $locale): array
     {
         $output = [];
+        $file = "{$locale}.json";
 
         foreach (array_merge($this->jsonPaths, $this->paths) as $path) {
-            if ($this->files->exists($full = "{$path}/{$locale}.json")) {
+            if ($this->fileExists($path, $file)) {
+                $full = "{$path}/{$file}";
                 $decoded = json_decode($this->files->get($full), true);
 
                 if (! is_array($decoded)) {
@@ -167,6 +186,36 @@ class FileLoader implements Loader
         }
 
         return $output;
+    }
+
+    /**
+     * Determine if a file exists below a registered path.
+     *
+     * Unlike Laravel, each directory is read once per worker, so a missing group or JSON
+     * file is ruled out without asking the disk on every request. Only directories found
+     * on disk are remembered, and a file they contain is still checked.
+     */
+    protected function fileExists(string $path, string $file): bool
+    {
+        if ($this->usesDefaultFilesystem) {
+            $directory = $path;
+
+            foreach (explode('/', $file) as $name) {
+                if (! isset($this->directoryEntries[$directory])) {
+                    $entries = array_flip(is_dir($directory) ? scandir($directory) ?: [] : []);
+                    unset($entries['.'], $entries['..']);
+                    $this->directoryEntries[$directory] = $entries;
+                }
+
+                if (! isset($this->directoryEntries[$directory][$name])) {
+                    return false;
+                }
+
+                $directory .= '/' . $name;
+            }
+        }
+
+        return $this->files->exists("{$path}/{$file}");
     }
 
     /**

@@ -26,9 +26,10 @@ use Hypervel\Support\LazyCollection;
 
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function array_unique;
 use function count;
-use function get_class;
+use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
@@ -248,7 +249,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $instance;
         }
 
-        return $this->related->newInstance(array_merge($attributes, value($values)));
+        return $this->related->newInstance(array_replace($attributes, value($values)));
     }
 
     /**
@@ -283,7 +284,7 @@ abstract class HasOneOrManyThrough extends Relation
         $this->getQuery()->ensureCanCreateOrFirst();
 
         try {
-            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_merge($attributes, value($values))));
+            return $this->getQuery()->withSavepointIfNeeded(fn () => $this->create(array_replace($attributes, value($values))));
         } catch (UniqueConstraintViolationException $exception) {
             return $this->useWritePdo()->where($this->qualifyRelatedAttributes($attributes))->first() ?? throw $exception;
         }
@@ -361,7 +362,7 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
+        return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -371,11 +372,15 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add a basic where clause to the query, and return the first result.
      *
-     * @param array<array-key, mixed>|(Closure(($operator is null ? Builder<TRelatedModel> : QueryBuilder)): mixed)|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|string $column
      * @return null|TRelatedModel
      */
     public function firstWhere(Closure|string|array $column, mixed $operator = null, mixed $value = null, string $boolean = 'and'): ?Model
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->where($column, $operator, $value, $boolean)->first();
     }
 
@@ -406,7 +411,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related));
+        throw (new ModelNotFoundException)->setModel($this->related::class);
     }
 
     /**
@@ -522,7 +527,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $result;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related), $id);
+        throw (new ModelNotFoundException)->setModel($this->related::class, $id);
     }
 
     /**
@@ -600,11 +605,12 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get a paginator for the "select" statement.
      *
+     * @param null|(Closure(int): ?int)|int $perPage
      * @param array<int, Expression|string> $columns
      * @param null|(Closure(): ?int)|int $total
      * @return LengthAwarePaginator<int, TRelatedModel, EloquentCollection<int, TRelatedModel>>
      */
-    public function paginate(?int $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
+    public function paginate(Closure|int|null $perPage = null, array $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): mixed
     {
         $this->query->addSelect($this->shouldSelect($columns));
 
@@ -663,13 +669,11 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $model = $this->getRelated();
 
-        if ($model::isIgnoringTouch()) {
+        $columns = $this->getTouchAttributes($model);
+
+        if ($columns === []) {
             return;
         }
-
-        $columns = [
-            $model->getUpdatedAtColumn() => $model->freshTimestampString(),
-        ];
 
         $key = $model->getKeyName();
 

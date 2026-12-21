@@ -4,27 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Data\Support\Validation\References;
 
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\Validation\Unique;
 use Hypervel\Data\Data;
-use Hypervel\Data\DataServiceProvider;
 use Hypervel\Data\Exceptions\CannotResolveRouteParameterReference;
 use Hypervel\Data\Support\Validation\References\RouteParameterReference;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
+use Hypervel\Tests\Data\TestCase;
 
 class RouteParameterReferenceTest extends TestCase
 {
     use BindsRouteParameters;
-
-    /**
-     * Get package providers for the route parameter reference tests.
-     */
-    protected function getPackageProviders(Application $app): array
-    {
-        return [DataServiceProvider::class];
-    }
 
     public function testResolvesTheWholeBoundModelWithoutAProperty(): void
     {

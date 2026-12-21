@@ -9,7 +9,6 @@ use GuzzleHttp\Promise\ScopedTaskQueueInterface;
 use GuzzleHttp\Promise\TaskQueue;
 use GuzzleHttp\Promise\TaskQueueInterface;
 use GuzzleHttp\Promise\Utils;
-use Hypervel\Engine\Coroutine;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 
@@ -89,10 +88,6 @@ class CoroutineTaskQueue implements ScopedTaskQueueInterface
      */
     protected function current(): TaskQueueInterface
     {
-        if (Coroutine::id() < 0) {
-            return $this->outside;
-        }
-
-        return CoroutineState::forCurrent()->queue;
+        return CoroutineState::forCurrentCoroutine()->queue ?? $this->outside;
     }
 }

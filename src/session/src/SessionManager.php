@@ -63,7 +63,8 @@ class SessionManager extends Manager
         return $this->buildSession(new CookieSessionHandler(
             $this->container->make('cookie'),
             $this->config->integer('session.lifetime'),
-            $this->config->boolean('session.expire_on_close')
+            $this->config->boolean('session.expire_on_close'),
+            $this->config,
         ));
     }
 

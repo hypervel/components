@@ -39,6 +39,18 @@ class OpcacheIsEnabledForCli extends Diagnostic
                 summary: 'OPcache is not enabled for the PHP CLI in production.',
                 remediation: 'Set `opcache.enable=1` and `opcache.enable_cli=1` in your CLI `php.ini`, then restart the server.',
             )->link(Link::docs('deployment', 'php-configuration')),
+            'late-files-uncached' => Message::make(
+                summary: 'OPcache is enabled for the PHP CLI, but does not cache files written after the server starts.',
+                remediation: 'Set `opcache.file_update_protection=0` in your CLI `php.ini`, then restart the server. Otherwise views compiled while the server runs are parsed again on every render.',
+            )->link(Link::docs('deployment', 'php-configuration')),
+            'timestamps-validated' => Message::make(
+                summary: 'OPcache checks file timestamps in production.',
+                remediation: 'Set `opcache.validate_timestamps=0` in your CLI `php.ini` and restart the server on each deployment.',
+            )->link(Link::docs('deployment', 'php-configuration')),
+            'production-settings' => Message::make(
+                summary: 'OPcache checks file timestamps and skips files written after the server starts.',
+                remediation: 'Set `opcache.validate_timestamps=0` and `opcache.file_update_protection=0` in your CLI `php.ini` and restart the server on each deployment.',
+            )->link(Link::docs('deployment', 'php-configuration')),
         ];
     }
 
@@ -58,15 +70,35 @@ class OpcacheIsEnabledForCli extends Diagnostic
         $enable = $this->iniFlag('opcache.enable');
         $enableCli = $this->iniFlag('opcache.enable_cli');
 
-        if ($enable && $enableCli) {
-            return $this->pass('enabled');
+        if (! $enable || ! $enableCli) {
+            return $this->fail('disabled')
+                ->withDetails(implode(PHP_EOL, [
+                    '- opcache.enable = ' . ($enable ? '1' : '0'),
+                    '- opcache.enable_cli = ' . ($enableCli ? '1' : '0'),
+                ]));
         }
 
-        return $this->fail('disabled')
-            ->withDetails(implode(PHP_EOL, [
-                '- opcache.enable = ' . ($enable ? '1' : '0'),
-                '- opcache.enable_cli = ' . ($enableCli ? '1' : '0'),
-            ]));
+        $fileUpdateProtection = $this->fileUpdateProtection();
+
+        if ($this->iniFlag('opcache.validate_timestamps')) {
+            if ($fileUpdateProtection !== 0) {
+                return $this->warn('production-settings')
+                    ->withDetails(implode(PHP_EOL, [
+                        '- opcache.validate_timestamps = 1',
+                        '- opcache.file_update_protection = ' . $fileUpdateProtection,
+                    ]));
+            }
+
+            return $this->warn('timestamps-validated')
+                ->withDetails('- opcache.validate_timestamps = 1');
+        }
+
+        if ($fileUpdateProtection !== 0) {
+            return $this->warn('late-files-uncached')
+                ->withDetails('- opcache.file_update_protection = ' . $fileUpdateProtection);
+        }
+
+        return $this->pass('enabled');
     }
 
     /**
@@ -83,5 +115,13 @@ class OpcacheIsEnabledForCli extends Diagnostic
     protected function iniFlag(string $option): bool
     {
         return filter_var(ini_get($option), FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * Get the number of seconds a file must predate the process to be cached.
+     */
+    protected function fileUpdateProtection(): int
+    {
+        return (int) ini_get('opcache.file_update_protection');
     }
 }

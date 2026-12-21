@@ -48,15 +48,6 @@ class JoinLateralTest extends MySqlTestCase
     }
 
     /**
-     * Remove the database tables.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('posts');
-        Schema::dropIfExists('users');
-    }
-
-    /**
      * Skip the test when the server does not support lateral joins.
      */
     protected function checkMySqlVersion(): void

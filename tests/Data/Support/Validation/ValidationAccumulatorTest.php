@@ -117,7 +117,7 @@ class ValidationAccumulatorTest extends TestCase
         $other->preservedPaths[] = ValidationPath::create()
             ->property('items')
             ->wildcard()
-            ->item('literal*')
+            ->key('literal*')
             ->property('name');
 
         $this->assertTrue($accumulator->equals($other));

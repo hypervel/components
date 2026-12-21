@@ -343,15 +343,6 @@ class DataClassFactory
                 throw InvalidDataDeclaration::writeOnlyProperty($class, $property);
             }
 
-            // A readonly property promoted by an ancestor constructor is assigned by that constructor chain.
-            if ($property->isReadonly
-                && ! $property->isConstructorParameter
-                && ! $property->isPromoted
-                && ! $property->computed
-            ) {
-                throw InvalidDataDeclaration::unassignableReadonlyProperty($class, $property);
-            }
-
             $properties[$name] = $property;
 
             if ($annotations !== []) {

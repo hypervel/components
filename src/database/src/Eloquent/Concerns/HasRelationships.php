@@ -25,7 +25,6 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\StrCache;
 
@@ -36,7 +35,6 @@ use function array_replace_recursive;
 use function array_search;
 use function call_user_func;
 use function debug_backtrace;
-use function get_class;
 use function get_parent_class;
 use function implode;
 use function in_array;
@@ -52,7 +50,7 @@ trait HasRelationships
     /**
      * The loaded relationships for the model.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $relations = [];
 
@@ -90,6 +88,13 @@ trait HasRelationships
     protected static array $relationResolvers = [];
 
     /**
+     * Whether each model class uses the framework's relation resolver.
+     *
+     * @var array<class-string, bool>
+     */
+    protected static array $defaultRelationResolvers = [];
+
+    /**
      * Initialize the HasRelationships trait.
      */
     #[Initialize]
@@ -115,6 +120,13 @@ trait HasRelationships
     {
         if ($resolver = static::$relationResolvers[$class][$key] ?? null) {
             return $resolver;
+        }
+
+        // Check once, before walking the parents. A custom resolver can supply an inherited
+        // relation even when there are no registrations.
+        if ($class === static::class && static::$relationResolvers === []
+            && (static::$defaultRelationResolvers[static::class] ??= static::inheritsModelMethods(['relationResolver']))) {
+            return null;
         }
 
         if ($parent = get_parent_class($class)) {
@@ -164,7 +176,7 @@ trait HasRelationships
         $this->relationAutoloadContext = $context;
 
         foreach ($this->relations as $key => $value) {
-            $this->propagateRelationAutoloadCallbackToRelation($key, $value);
+            $this->propagateRelationAutoloadCallbackToRelation((string) $key, $value);
         }
 
         return $this;
@@ -191,7 +203,7 @@ trait HasRelationships
      */
     protected function invokeRelationAutoloadCallbackFor(string $key, array $tuples): void
     {
-        $tuples = array_merge([[$key, get_class($this)]], $tuples);
+        $tuples = array_merge([[$key, $this::class]], $tuples);
 
         call_user_func($this->relationAutoloadCallback, $tuples);
     }
@@ -232,9 +244,13 @@ trait HasRelationships
     {
         $instance = $this->newRelatedInstance($related);
 
-        $foreignKey = $foreignKey ?: $this->getForeignKey();
+        if ($foreignKey === null || $foreignKey === '') {
+            $foreignKey = $this->getForeignKey();
+        }
 
-        $localKey = $localKey ?: $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newHasOne($instance->newQuery(), $this, $instance->qualifyColumn($foreignKey), $localKey);
     }
@@ -268,9 +284,13 @@ trait HasRelationships
     {
         $through = $this->newRelatedThroughInstance($through);
 
-        $firstKey = $firstKey ?: $this->getForeignKey();
+        if ($firstKey === null || $firstKey === '') {
+            $firstKey = $this->getForeignKey();
+        }
 
-        $secondKey = $secondKey ?: $through->getForeignKey();
+        if ($secondKey === null || $secondKey === '') {
+            $secondKey = $through->getForeignKey();
+        }
 
         return $this->newHasOneThrough(
             $this->newRelatedInstance($related)->newQuery(),
@@ -278,8 +298,8 @@ trait HasRelationships
             $through,
             $firstKey,
             $secondKey,
-            $localKey ?: $this->getKeyName(),
-            $secondLocalKey ?: $through->getKeyName(),
+            $localKey === null || $localKey === '' ? $this->getKeyName() : $localKey,
+            $secondLocalKey === null || $secondLocalKey === '' ? $through->getKeyName() : $secondLocalKey,
         );
     }
 
@@ -314,7 +334,9 @@ trait HasRelationships
 
         [$type, $id] = $this->getMorphs($name, $type, $id);
 
-        $localKey = $localKey ?: $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newMorphOne($instance->newQuery(), $this, $instance->qualifyColumn($type), $instance->qualifyColumn($id), $localKey);
     }
@@ -347,23 +369,21 @@ trait HasRelationships
         // If no relation name was given, we will use this debug backtrace to extract
         // the calling method's name and use that as the relationship name as most
         // of the time this will be what we desire to use for the relationships.
-        if (is_null($relation)) {
-            $relation = $this->guessBelongsToRelation();
-        }
+        $relation ??= $this->guessBelongsToRelation();
 
         $instance = $this->newRelatedInstance($related);
 
         // If no foreign key was supplied, we can use a backtrace to guess the proper
         // foreign key name by using the name of the relationship function, which
         // when combined with an "_id" should conventionally match the columns.
-        if (is_null($foreignKey)) {
-            $foreignKey = StrCache::snake($relation) . '_' . $instance->getKeyName();
-        }
+        $foreignKey ??= StrCache::snake($relation) . '_' . $instance->getKeyName();
 
         // Once we have the foreign key names we'll just create a new Eloquent query
         // for the related models and return the relationship instance which will
         // actually be responsible for retrieving and hydrating every relation.
-        $ownerKey = $ownerKey ?: $instance->getKeyName();
+        if ($ownerKey === null || $ownerKey === '') {
+            $ownerKey = $instance->getKeyName();
+        }
 
         return $this->newBelongsTo(
             $instance->newQuery(),
@@ -498,10 +518,8 @@ trait HasRelationships
      */
     public static function getActualClassNameForMorph(string|int $class): string
     {
-        $morphMap = Relation::morphMap() ?: [];
-
-        if (array_key_exists($class, $morphMap)) {
-            return $morphMap[$class];
+        if (isset(Relation::$morphMap[$class])) {
+            return Relation::$morphMap[$class];
         }
 
         if (Relation::requiresMorphMap()) {
@@ -559,9 +577,13 @@ trait HasRelationships
     {
         $instance = $this->newRelatedInstance($related);
 
-        $foreignKey = $foreignKey ?: $this->getForeignKey();
+        if ($foreignKey === null || $foreignKey === '') {
+            $foreignKey = $this->getForeignKey();
+        }
 
-        $localKey = $localKey ?: $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newHasMany(
             $instance->newQuery(),
@@ -600,9 +622,13 @@ trait HasRelationships
     {
         $through = $this->newRelatedThroughInstance($through);
 
-        $firstKey = $firstKey ?: $this->getForeignKey();
+        if ($firstKey === null || $firstKey === '') {
+            $firstKey = $this->getForeignKey();
+        }
 
-        $secondKey = $secondKey ?: $through->getForeignKey();
+        if ($secondKey === null || $secondKey === '') {
+            $secondKey = $through->getForeignKey();
+        }
 
         return $this->newHasManyThrough(
             $this->newRelatedInstance($related)->newQuery(),
@@ -610,8 +636,8 @@ trait HasRelationships
             $through,
             $firstKey,
             $secondKey,
-            $localKey ?: $this->getKeyName(),
-            $secondLocalKey ?: $through->getKeyName()
+            $localKey === null || $localKey === '' ? $this->getKeyName() : $localKey,
+            $secondLocalKey === null || $secondLocalKey === '' ? $through->getKeyName() : $secondLocalKey
         );
     }
 
@@ -649,7 +675,9 @@ trait HasRelationships
         // get the table and create the relationship instances for the developers.
         [$type, $id] = $this->getMorphs($name, $type, $id);
 
-        $localKey = $localKey ?: $this->getKeyName();
+        if ($localKey === null || $localKey === '') {
+            $localKey = $this->getKeyName();
+        }
 
         return $this->newMorphMany($instance->newQuery(), $this, $instance->qualifyColumn($type), $instance->qualifyColumn($id), $localKey);
     }
@@ -692,25 +720,25 @@ trait HasRelationships
         // If no relationship name was passed, we will pull backtraces to get the
         // name of the calling function. We will use that function name as the
         // title of this relation since that is a great convention to apply.
-        if (is_null($relation)) {
-            $relation = $this->guessBelongsToManyRelation();
-        }
+        $relation ??= $this->guessBelongsToManyRelation();
 
         // First, we'll need to determine the foreign key and "other key" for the
         // relationship. Once we have determined the keys we'll make the query
         // instances as well as the relationship instances we need for this.
         $instance = $this->newRelatedInstance($related);
 
-        $foreignPivotKey = $foreignPivotKey ?: $this->getForeignKey();
+        if ($foreignPivotKey === null || $foreignPivotKey === '') {
+            $foreignPivotKey = $this->getForeignKey();
+        }
 
-        $relatedPivotKey = $relatedPivotKey ?: $instance->getForeignKey();
+        if ($relatedPivotKey === null || $relatedPivotKey === '') {
+            $relatedPivotKey = $instance->getForeignKey();
+        }
 
         // If no table name was provided, we can guess it by concatenating the two
         // models using underscores in alphabetical order. The two model names
         // are transformed to snake case from their default CamelCase also.
-        if (is_null($table)) {
-            $table = $this->joiningTable($related, $instance);
-        }
+        $table ??= $this->joiningTable($related, $instance);
 
         // The constructor applies a pivot class supplied as the table through using().
         /** @var BelongsToMany<TRelatedModel, $this, TPivotModel> $belongsToMany */
@@ -720,8 +748,8 @@ trait HasRelationships
             $table,
             $foreignPivotKey,
             $relatedPivotKey,
-            $parentKey ?: $this->getKeyName(),
-            $relatedKey ?: $instance->getKeyName(),
+            $parentKey === null || $parentKey === '' ? $this->getKeyName() : $parentKey,
+            $relatedKey === null || $relatedKey === '' ? $instance->getKeyName() : $relatedKey,
             $relation,
         );
 
@@ -778,14 +806,18 @@ trait HasRelationships
         // instances, as well as the relationship instances we need for these.
         $instance = $this->newRelatedInstance($related);
 
-        $foreignPivotKey = $foreignPivotKey ?: $name . '_id';
+        if ($foreignPivotKey === null || $foreignPivotKey === '') {
+            $foreignPivotKey = $name . '_id';
+        }
 
-        $relatedPivotKey = $relatedPivotKey ?: $instance->getForeignKey();
+        if ($relatedPivotKey === null || $relatedPivotKey === '') {
+            $relatedPivotKey = $instance->getForeignKey();
+        }
 
         // Now we're ready to create a new query builder for the related model and
         // the relationship instances for this relation. This relation will set
         // appropriate query constraints then entirely manage the hydrations.
-        if (! $table) {
+        if ($table === null || $table === '') {
             $words = preg_split('/(_)/u', $name, -1, PREG_SPLIT_DELIM_CAPTURE);
 
             $lastWord = array_pop($words);
@@ -800,8 +832,8 @@ trait HasRelationships
             $table,
             $foreignPivotKey,
             $relatedPivotKey,
-            $parentKey ?: $this->getKeyName(),
-            $relatedKey ?: $instance->getKeyName(),
+            $parentKey === null || $parentKey === '' ? $this->getKeyName() : $parentKey,
+            $relatedKey === null || $relatedKey === '' ? $instance->getKeyName() : $relatedKey,
             $relation,
             $inverse,
         );
@@ -861,12 +893,16 @@ trait HasRelationships
         ?string $relatedKey = null,
         ?string $relation = null,
     ): MorphToMany {
-        $foreignPivotKey = $foreignPivotKey ?: $this->getForeignKey();
+        if ($foreignPivotKey === null || $foreignPivotKey === '') {
+            $foreignPivotKey = $this->getForeignKey();
+        }
 
         // For the inverse of the polymorphic many-to-many relations, we will change
         // the way we determine the foreign and other keys, as it is the opposite
         // of the morph-to-many method since we're figuring out these inverses.
-        $relatedPivotKey = $relatedPivotKey ?: $name . '_id';
+        if ($relatedPivotKey === null || $relatedPivotKey === '') {
+            $relatedPivotKey = $name . '_id';
+        }
 
         return $this->morphToMany(
             $related,
@@ -886,15 +922,15 @@ trait HasRelationships
      */
     protected function guessBelongsToManyRelation(): ?string
     {
-        $caller = Arr::first(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), function ($trace) {
-            return ! in_array(
-                $trace['function'],
-                array_merge(static::$manyMethods, ['guessBelongsToManyRelation']),
-                true
-            );
-        });
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $trace) {
+            $method = $trace['function'];
 
-        return $caller['function'] ?? null;
+            if ($method !== __FUNCTION__ && ! in_array($method, static::$manyMethods, true)) {
+                return $method;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -925,7 +961,7 @@ trait HasRelationships
      */
     public function joiningTableSegment(): string
     {
-        return StrCache::snake(class_basename($this));
+        return self::snakeModelName();
     }
 
     /**
@@ -941,8 +977,14 @@ trait HasRelationships
      */
     public function touchOwners(): void
     {
-        $this->withoutRecursion(function () {
-            foreach ($this->getTouchedRelations() as $relation) {
+        $relations = $this->getTouchedRelations();
+
+        if ($relations === []) {
+            return;
+        }
+
+        $this->withoutRecursion(function () use ($relations): void {
+            foreach ($relations as $relation) {
                 $this->{$relation}()->touch();
 
                 if ($this->{$relation} instanceof self) {
@@ -963,7 +1005,10 @@ trait HasRelationships
      */
     protected function getMorphs(string $name, ?string $type, ?string $id): array
     {
-        return [$type ?: $name . '_type', $id ?: $name . '_id'];
+        return [
+            $type === null || $type === '' ? $name . '_type' : $type,
+            $id === null || $id === '' ? $name . '_id' : $id,
+        ];
     }
 
     /**
@@ -973,8 +1018,7 @@ trait HasRelationships
      */
     public function getMorphClass(): string
     {
-        $morphMap = Relation::morphMap();
-        $alias = array_search(static::class, $morphMap, true);
+        $alias = array_search(static::class, Relation::$morphMap, true);
 
         if ($alias !== false) {
             return (string) $alias;
@@ -1024,7 +1068,7 @@ trait HasRelationships
     /**
      * Get all the loaded relations for the instance.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getRelations(): array
     {
@@ -1056,7 +1100,9 @@ trait HasRelationships
     {
         $this->relations[$relation] = $value;
 
-        $this->propagateRelationAutoloadCallbackToRelation($relation, $value);
+        if ($this->relationAutoloadCallback !== null) {
+            $this->propagateRelationAutoloadCallbackToRelation($relation, $value);
+        }
 
         return $this;
     }
@@ -1076,7 +1122,7 @@ trait HasRelationships
     /**
      * Set the entire relations array on the model.
      *
-     * @param array<string, mixed> $relations
+     * @param array<array-key, mixed> $relations
      * @return $this
      */
     public function setRelations(array $relations): static

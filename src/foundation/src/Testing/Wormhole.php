@@ -12,16 +12,13 @@ use Hypervel\Support\Facades\Date;
 class Wormhole
 {
     /**
-     * The amount of time to travel.
-     */
-    public int $value;
-
-    /**
      * Create a new wormhole instance.
+     *
+     * @param int $value the amount of time to travel
      */
-    public function __construct(int $value)
-    {
-        $this->value = $value;
+    public function __construct(
+        public int $value,
+    ) {
     }
 
     /**

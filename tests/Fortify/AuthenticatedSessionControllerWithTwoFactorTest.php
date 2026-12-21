@@ -60,7 +60,8 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             $this->authenticateUsingCallback();
         }
 
-        config()->set('auth.timebox_duration', 1_000_000);
+        // With sleep faked, the 10% margin can cover PHPUnit's full 60-second test limit.
+        config()->set('auth.timebox_duration', 600_000_000);
         Sleep::fake();
 
         $this->post('/login', [
@@ -73,7 +74,12 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'password' => 'secret',
         ])->assertSessionHasErrors('email');
 
-        Sleep::assertSlept(static fn (CarbonInterval $duration): bool => $duration->totalMicroseconds > 900_000, 2);
+        Sleep::assertSleptTimes(2);
+        Sleep::assertSlept(
+            static fn (CarbonInterval $duration): bool => $duration->totalMicroseconds > 540_000_000
+                && $duration->totalMicroseconds <= 600_000_000,
+            2
+        );
     }
 
     #[TestWith([false])]

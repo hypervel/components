@@ -9,7 +9,6 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Hypervel\Config\Repository as ConfigRepository;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Request as HttpRequest;
@@ -23,12 +22,11 @@ use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Http\Sender;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Saloon\Traits\Body\HasJsonBody;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\RequestInterface;
 
@@ -330,14 +328,6 @@ class SenderTest extends TestCase
         ));
         $this->assertSame('/users', $http->requests[3]->getUri()->getPath());
         $this->assertSame('secret', $response->toPsrRequest()->getHeaderLine('X-Api-Key'));
-    }
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
     }
 
     /**

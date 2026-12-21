@@ -192,6 +192,39 @@ class WorkerCachedMaintenanceModeTest extends TestCase
         $this->assertFalse($cached->active());
     }
 
+    public function testKnownInactiveAnswersOnlyFromAFreshSnapshot(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::parse('2026-01-01 00:00:00'));
+
+        $driver = Double::for(MaintenanceModeContract::class)->strict();
+        $driver->expects('active')->returns(false);
+        $driver->expects('data')->never();
+
+        $cached = new WorkerCachedMaintenanceMode($driver, refreshInterval: 5);
+
+        $this->assertFalse($cached->isKnownInactive());
+
+        $cached->active();
+
+        $this->assertTrue($cached->isKnownInactive());
+
+        CarbonImmutable::setTestNow($now->addSeconds(5));
+
+        $this->assertFalse($cached->isKnownInactive());
+    }
+
+    public function testActiveSnapshotIsNotKnownInactive(): void
+    {
+        $driver = Double::for(MaintenanceModeContract::class)->strict();
+        $driver->expects('active')->returns(true);
+        $driver->expects('data')->returns(['status' => 503]);
+
+        $cached = new WorkerCachedMaintenanceMode($driver);
+        $cached->active();
+
+        $this->assertFalse($cached->isKnownInactive());
+    }
+
     public function testFlushCacheResetsSnapshot(): void
     {
         $driver = Double::for(MaintenanceModeContract::class)->strict();

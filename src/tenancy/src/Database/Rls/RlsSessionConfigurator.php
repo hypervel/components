@@ -31,7 +31,7 @@ final class RlsSessionConfigurator implements SessionConfigurator
         ConfigRepository $config,
     ) {
         $connections = [
-            $config->string('tenancy.rls.connection'),
+            $config->string('database.default'),
             ...$config->array('tenancy.rls.additional_connections'),
         ];
 

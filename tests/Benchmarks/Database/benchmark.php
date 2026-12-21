@@ -8,6 +8,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PoolManager;
+use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
@@ -315,6 +316,10 @@ try {
         $application?->make(PoolManager::class)->purgeAll();
         $application?->terminate();
     } finally {
+        if ($application !== null) {
+            HandleExceptions::release($application);
+        }
+
         unlink($databasePath);
     }
 }

@@ -40,6 +40,8 @@ class DatabaseEloquentRouteBindingTest extends TestCase
     {
         return [
             'null' => [null],
+            'boolean' => [true],
+            'float' => [12.0],
             'letters' => ['abc'],
             'trailing letters' => ['12abc'],
             'leading letters' => ['abc12'],
@@ -49,6 +51,7 @@ class DatabaseEloquentRouteBindingTest extends TestCase
             'empty string' => [''],
             'whitespace only' => ['   '],
             'beyond php int range' => ['99999999999999999999'],
+            'padded beyond php int range' => ['0009223372036854775808'],
             'repeated identifier' => ['12341234123412341234'],
             'negative beyond range' => ['-99999999999999999999'],
         ];
@@ -75,6 +78,7 @@ class DatabaseEloquentRouteBindingTest extends TestCase
             'numeric string' => ['12'],
             'integer' => [12],
             'leading zeros' => ['0012'],
+            'padded with sign and whitespace' => [' -005 '],
             'surrounding whitespace' => [' 12 '],
             'zero' => ['0'],
             'padded zero' => ['000'],
@@ -178,6 +182,17 @@ class DatabaseEloquentRouteBindingTest extends TestCase
             'uuid key' => [RouteBindingUuidKeyModel::class],
             'ulid key' => [RouteBindingUlidKeyModel::class],
         ];
+    }
+
+    #[TestWith(['0'])]
+    #[TestWith(['01'])]
+    public function testNumericRouteFieldsAreDistinctFromTheUniqueKey(string $field): void
+    {
+        $model = (new RouteBindingUuidKeyModel)->setKeyName('1');
+        $query = Double::for(Builder::class)->strict();
+        $query->expects('where')->with($field, 'slug');
+
+        $this->assertSame($query, $model->resolveRouteBindingQuery($query, 'slug', $field));
     }
 
     public function testItValidatesQualifiedUniqueIdColumnsFromChildBindings(): void

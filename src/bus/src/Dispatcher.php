@@ -12,7 +12,6 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Bus\PendingChain;
 use Hypervel\Pipeline\Pipeline;
-use Hypervel\Queue\Attributes\Connection;
 use Hypervel\Queue\Attributes\Delay;
 use Hypervel\Queue\Attributes\Queue as QueueAttribute;
 use Hypervel\Queue\InteractsWithQueue;
@@ -26,7 +25,6 @@ use RuntimeException;
 use function array_key_exists;
 use function array_merge;
 use function call_user_func;
-use function get_class;
 use function is_object;
 use function json_encode;
 use function method_exists;
@@ -40,6 +38,11 @@ class Dispatcher implements QueueingDispatcher
      * The pipeline instance for the bus.
      */
     protected Pipeline $pipeline;
+
+    /**
+     * The prepared pipeline for commands that handle themselves.
+     */
+    private ?Closure $commandPipeline = null;
 
     /**
      * The pipes to send commands through before dispatching.
@@ -67,7 +70,10 @@ class Dispatcher implements QueueingDispatcher
         protected Container $container,
         protected ?Closure $queueResolver = null,
     ) {
-        $this->pipeline = new Pipeline($container);
+        // Subclasses can configure the pipeline directly. The base dispatcher only needs it after pipeThrough().
+        if (static::class !== self::class) {
+            $this->pipeline = new Pipeline($container);
+        }
     }
 
     /**
@@ -109,24 +115,55 @@ class Dispatcher implements QueueingDispatcher
             $command->setJob(new SyncJob($this->container, json_encode([]), 'sync', 'sync'));
         }
 
-        if ($handler || $handler = $this->getCommandHandler($command)) {
-            $callback = function ($command) use ($handler) {
-                $method = method_exists($handler, 'handle') ? 'handle' : '__invoke';
+        $handler = $handler ?: $this->getCommandHandler($command);
 
-                return $handler->{$method}($command);
-            };
-        } else {
-            $callback = function ($command) {
-                $method = method_exists($command, 'handle') ? 'handle' : '__invoke';
+        if (static::class === self::class) {
+            if ($this->pipes === []) {
+                return $handler
+                    ? self::invokeHandler($handler, $command)
+                    : self::invokeCommand($this->container, $command);
+            }
 
-                return $this->container->call([$command, $method]);
-            };
+            if (! $handler) {
+                $container = $this->container;
+                // The dispatcher outlives the request. Pass each command into the cached pipeline so it cannot retain the last one.
+                $pipeline = $this->commandPipeline ??= $this->pipeline->toClosure(
+                    static fn (mixed $command): mixed => self::invokeCommand($container, $command)
+                );
+
+                return $pipeline($command);
+            }
         }
 
-        return $this->pipeline
-            ->send($command)
-            ->through($this->pipes)
-            ->then($callback);
+        $callback = $handler
+            ? static fn (mixed $command): mixed => self::invokeHandler($handler, $command)
+            : fn (mixed $command): mixed => self::invokeCommand($this->container, $command);
+
+        if ($this->pipeline::class !== Pipeline::class) {
+            return $this->pipeline->send($command)->through($this->pipes)->then($callback);
+        }
+
+        return $this->pipeline->through($this->pipes)->toClosure($callback)($command);
+    }
+
+    /**
+     * Dispatch the command to its resolved handler.
+     */
+    private static function invokeHandler(mixed $handler, mixed $command): mixed
+    {
+        $method = method_exists($handler, 'handle') ? 'handle' : '__invoke';
+
+        return $handler->{$method}($command);
+    }
+
+    /**
+     * Invoke a self-handling command with its dependencies.
+     */
+    private static function invokeCommand(Container $container, mixed $command): mixed
+    {
+        $method = method_exists($command, 'handle') ? 'handle' : '__invoke';
+
+        return $container->call([$command, $method]);
     }
 
     /**
@@ -143,9 +180,7 @@ class Dispatcher implements QueueingDispatcher
                 continue;
             }
 
-            $connection = $this->getAttributeValue($job, Connection::class, 'connection')
-                ?? $this->resolveConnectionFromQueueRoute($job)
-                ?? null;
+            $connection = $this->queueRoutes()->resolveConnection($job);
 
             $queue = $this->getAttributeValue($job, QueueAttribute::class, 'queue')
                 ?? $this->resolveQueueFromQueueRoute($job)
@@ -203,7 +238,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function hasCommandHandler(mixed $command): bool
     {
-        return array_key_exists(get_class($command), $this->handlers);
+        return array_key_exists($command::class, $this->handlers);
     }
 
     /**
@@ -212,7 +247,7 @@ class Dispatcher implements QueueingDispatcher
     public function getCommandHandler(mixed $command): mixed
     {
         if ($this->hasCommandHandler($command)) {
-            return $this->container->make($this->handlers[get_class($command)]);
+            return $this->container->make($this->handlers[$command::class]);
         }
 
         return false;
@@ -233,9 +268,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function dispatchToQueue(mixed $command): mixed
     {
-        $connection = $this->getAttributeValue($command, Connection::class, 'connection')
-            ?? $this->resolveConnectionFromQueueRoute($command)
-            ?? null;
+        $connection = $this->queueRoutes()->resolveConnection($command);
 
         $queue = call_user_func($this->queueResolver, $connection);
 
@@ -320,6 +353,11 @@ class Dispatcher implements QueueingDispatcher
     public function pipeThrough(array $pipes): static
     {
         $this->pipes = $pipes;
+
+        if (static::class === self::class) {
+            $this->pipeline = (new Pipeline($this->container))->through($pipes);
+            $this->commandPipeline = null;
+        }
 
         return $this;
     }

@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Saloon\Feature;
 
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
 use Hypervel\Saloon\Exceptions\Request\RequestException;
 use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\SaloonServiceProvider;
-use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\ErrorRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
+use Hypervel\Tests\Saloon\TestCase;
 
 use function array_keys;
 use function ksort;
@@ -24,14 +22,6 @@ class PoolTest extends TestCase
     use InteractsWithServer;
 
     protected int $serverPort = 19505;
-
-    /**
-     * Get the package providers.
-     */
-    protected function getPackageProviders(ApplicationContract $app): array
-    {
-        return [SaloonServiceProvider::class];
-    }
 
     /**
      * Set up the test server connection.

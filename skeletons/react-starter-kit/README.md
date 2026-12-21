@@ -8,4 +8,4 @@ A starting point for building Hypervel applications with a React frontend using 
 
 ## Contributing
 
-This repository is a read-only subtree split. Development takes place in [`hypervel/components`](https://github.com/hypervel/components/tree/0.4/skeletons/react-starter-kit). Please submit issues and pull requests there.
+This starter kit is published as a read-only subtree split. Development takes place in [`hypervel/components`](https://github.com/hypervel/components/tree/0.4/skeletons/react-starter-kit). Please submit issues and pull requests there.

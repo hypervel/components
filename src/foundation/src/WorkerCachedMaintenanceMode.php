@@ -69,6 +69,18 @@ class WorkerCachedMaintenanceMode implements MaintenanceModeContract
     }
 
     /**
+     * Determine if the cached snapshot says the application is up, without reading the driver.
+     *
+     * @internal
+     */
+    public function isKnownInactive(): bool
+    {
+        return static::$snapshot !== null
+            && ! static::$snapshot['active']
+            && ! $this->shouldRefreshSnapshot();
+    }
+
+    /**
      * Get the maintenance mode data payload.
      */
     public function data(): array

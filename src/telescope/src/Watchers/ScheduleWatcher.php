@@ -68,7 +68,7 @@ class ScheduleWatcher extends Watcher
         $task = $event->task;
         $exitCode = $task->exitCode();
 
-        // ScheduleRunCommand::runEvent() follows skipped and nonzero Finished events with Failed.
+        // Overlap skips never ran, and non-zero exits are recorded by the following Failed event.
         if ($task->wasSkippedDueToOverlapping() || ($exitCode !== null && $exitCode !== 0)) {
             return;
         }

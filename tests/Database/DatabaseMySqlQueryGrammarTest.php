@@ -138,6 +138,7 @@ SQL],
             $sql
         );
         $this->assertSame(1, substr_count($sql, 'MAX_EXECUTION_TIME'));
+        $this->assertSame($sql, $builder->toSql());
     }
 
     public function testTimeoutDecoratesExistsAndLockingStatementsAtTheRoot(): void

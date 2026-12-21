@@ -68,6 +68,11 @@ class Sleep
     protected static array $sequence = [];
 
     /**
+     * Indicates that an exception should be thrown if any sleep is not faked.
+     */
+    protected static bool $preventStraySleeping = false;
+
+    /**
      * Indicates if the instance should sleep.
      */
     protected bool $shouldSleep = true;
@@ -325,6 +330,12 @@ class Sleep
         $microseconds = (int) $this->duration->totalMicroseconds - $seconds * Carbon::MICROSECONDS_PER_SECOND;
 
         while ($while()) {
+            if (static::$preventStraySleeping) {
+                $this->shouldNotSleep();
+
+                throw new RuntimeException('Attempted to sleep for [' . $this->duration->totalMilliseconds . 'ms] without faking.');
+            }
+
             // @phpstan-ignore hypervel.rawSleep (the Sleep implementation itself)
             if ($seconds > 0 && sleep($seconds) !== 0 && Coroutine::isCanceled()) {
                 // Sleeping again would hide the coroutine's cancellation from its caller.
@@ -378,6 +389,27 @@ class Sleep
         static::$sequence = [];
         static::$fakeSleepCallbacks = [];
         static::$syncWithCarbon = $syncWithCarbon;
+        static::$preventStraySleeping = false;
+    }
+
+    /**
+     * Indicate that an exception should be thrown if any sleep is not faked.
+     *
+     * The flag persists in static state for the worker lifetime and affects
+     * every subsequent unfaked sleep call.
+     */
+    #[TestsOnly]
+    public static function preventStraySleeping(bool $prevent = true): void
+    {
+        static::$preventStraySleeping = $prevent;
+    }
+
+    /**
+     * Determine if stray sleeps are being prevented.
+     */
+    public static function preventingStraySleeping(): bool
+    {
+        return static::$preventStraySleeping;
     }
 
     /**
@@ -536,6 +568,7 @@ class Sleep
         static::$sequence = [];
         static::$fakeSleepCallbacks = [];
         static::$syncWithCarbon = false;
+        static::$preventStraySleeping = false;
 
         static::flushMacros();
     }

@@ -1,12 +1,9 @@
-Process for Hypervel
-===
+# Hypervel Process
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/hypervel/process)
+External process execution, piping, and concurrent process pools for Hypervel.
 
-Documentation: https://hypervel.org/docs/processes
+- Documentation: https://hypervel.org/docs/processes
+- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
+- Upstream: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Process
 
-## Differences From Laravel
-
-An asynchronous process is stopped when its starting coroutine exits. Start it in the coroutine that will wait for it; see [asynchronous processes](https://hypervel.org/docs/processes#asynchronous-processes) for ownership and explicit detachment.
-
-Ported from: https://github.com/laravel/framework/tree/13.x/src/Illuminate/Process
+This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

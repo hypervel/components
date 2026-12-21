@@ -19,7 +19,6 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -30,7 +29,6 @@ use function count;
 use function dirname;
 use function sprintf;
 
-#[ResetRefreshDatabaseState]
 class PassportSchemaTest extends TestCase
 {
     use RefreshDatabase;

@@ -14,12 +14,12 @@ use Hypervel\Reverb\Servers\Hypervel\HypervelServerProvider;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\SwooleTableSharedState;
 use Hypervel\Testbench\Attributes\WithEnv;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use ReflectionProperty;
 
-class HypervelServerProviderTest extends ReverbTestCase
+class HypervelServerProviderTest extends TestCase
 {
     public function testBindsSwooleTableSharedStateByDefault(): void
     {

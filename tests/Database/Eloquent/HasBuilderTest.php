@@ -10,8 +10,18 @@ use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Testbench\TestCase;
 
+use function array_keys;
+
 class HasBuilderTest extends TestCase
 {
+    public function testWithForwardsAllRelationshipNamesToTheCustomBuilder(): void
+    {
+        $builder = HasBuilderTestModel::with('author', 'publisher');
+
+        $this->assertInstanceOf(HasBuilderTestBuilder::class, $builder);
+        $this->assertSame(['author', 'publisher'], array_keys($builder->getEagerLoads()));
+    }
+
     /**
      * Assert string model keys use the configured custom builder for restoration.
      */

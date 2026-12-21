@@ -7,12 +7,10 @@ namespace Hypervel\Tests\Testbench\Databases;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use PDO;
 
-#[ResetRefreshDatabaseState]
 #[WithConfig('database.default', 'testing')]
 #[WithConfig('database.connections.testing.pool.testing_enabled', true)]
 class PooledRefreshDatabaseTest extends TestCase

@@ -164,6 +164,16 @@ class HandleCorsTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
+    public function testNumericHostDoesNotSelectAPathByIndex(): void
+    {
+        $response = $this->dispatchRequest('GET', 'api/ping', [
+            'Host' => '1',
+            'Origin' => 'http://localhost',
+        ], ['paths' => ['api/*', 'sanctum/csrf-cookie']]);
+
+        $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+    }
+
     public function testErrorResponseStillReceivesCorsHeaders(): void
     {
         $response = $this->dispatchRequest('POST', 'api/error', [
@@ -172,6 +182,46 @@ class HandleCorsTest extends TestCase
 
         $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
         $this->assertSame(500, $response->getStatusCode());
+    }
+
+    public function testAResolverNeedsNoCorsConfiguration(): void
+    {
+        $container = new Container;
+        $container->instance('config', new Repository([]));
+
+        HandleCors::resolveConfigUsing(fn () => $this->defaultConfig);
+
+        try {
+            $response = (new HandleCors($container))->handle(
+                $this->makeRequest('OPTIONS', 'api/ping', [
+                    'Origin' => 'http://localhost',
+                    'Access-Control-Request-Method' => 'POST',
+                ]),
+                fn () => new Response('', 200),
+            );
+
+            $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+        } finally {
+            HandleCors::flushState();
+        }
+    }
+
+    public function testConfigurationChangedAfterTheMiddlewareWasCreatedApplies(): void
+    {
+        $container = $this->makeContainer($this->defaultConfig);
+        $middleware = new HandleCors($container);
+
+        $container->make('config')->set('cors.allowed_origins', ['http://changed.test']);
+
+        $response = $middleware->handle(
+            $this->makeRequest('OPTIONS', 'api/ping', [
+                'Origin' => 'http://changed.test',
+                'Access-Control-Request-Method' => 'POST',
+            ]),
+            fn () => new Response('', 200),
+        );
+
+        $this->assertSame('http://changed.test', $response->headers->get('Access-Control-Allow-Origin'));
     }
 
     public function testSkipWhenCallbackBypassesMiddleware(): void

@@ -25,7 +25,7 @@
         "source": "https://github.com/hypervel/components"
     },
     "require": {
-        "php": "^8.4",
+        "php": "^8.5",
         "composer-runtime-api": "^2.2",
         "hypervel/auth": "^0.4",
         "hypervel/collections": "^0.4",
@@ -45,8 +45,8 @@
         "hypervel/testbench": "^0.4",
         "hypervel/validation": "^0.4",
         "hypervel/view": "^0.4",
-        "symfony/console": "^8.1.10",
-        "symfony/http-foundation": "^8.1.11"
+        "symfony/console": "^8.2.2",
+        "symfony/http-foundation": "^8.2.2"
     },
     "autoload": {
         "psr-4": {

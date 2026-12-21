@@ -44,10 +44,15 @@ class TenantArchiveRowCodecTest extends TestCase
             $inserted = "insert\0\\binary";
             $updated = "updated\0\\binary";
 
-            $connection->table($table)->insert($codec->import($node, [
-                'id' => '1',
-                'payload' => $this->binary($inserted),
-            ]));
+            $connection->table($table)->insert($codec->importColumnBindings(
+                $node->driver,
+                $node->columns,
+                [
+                    'id' => '1',
+                    'payload' => $this->binary($inserted),
+                ],
+                $node->table,
+            ));
 
             $insertedRow = $connection->table($table)->first();
 
@@ -58,7 +63,7 @@ class TenantArchiveRowCodecTest extends TestCase
             );
 
             $payload = ['payload' => $node->columns['payload']];
-            $imported = $codec->importColumns(
+            $imported = $codec->importColumnBindings(
                 'pgsql',
                 $payload,
                 ['payload' => $this->binary($updated)],

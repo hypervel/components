@@ -47,7 +47,9 @@ use Hypervel\Pagination\AbstractPaginator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
+use Stringable;
 use Traversable;
+use UnitEnum;
 
 use function array_diff_key;
 use function array_intersect_key;
@@ -120,6 +122,7 @@ class DataCreator
         if ($creationContext !== null) {
             return (new CreationContextFactory($this, $this->config, $class))
                 ->validationStrategy($creationContext->validationStrategy)
+                ->withScenario($creationContext->scenario)
                 ->withPropertyNameMapping($creationContext->mapPropertyNames)
                 ->withoutMagicalCreation($creationContext->disableMagicalCreation)
                 ->withOptionalValues($creationContext->useOptionalValues)
@@ -3187,7 +3190,7 @@ class DataCreator
         $methodName = $method->name;
 
         return $match->requiresContainerCall
-            ? $this->container->call($class::$methodName(...), $match->arguments)
+            ? $this->container->call($class . '::' . $methodName, $match->arguments)
             : $class::$methodName(...$match->arguments);
     }
 
@@ -3248,10 +3251,16 @@ class DataCreator
                 throw CannotCreateAbstractClass::morphClassWasNotResolved($dataClass->name);
             }
 
-            $enum = $property->type->findAcceptedTypeForBaseType(BackedEnum::class);
+            if ($value instanceof Stringable) {
+                $value = (string) $value;
+            }
 
-            if ($enum !== null) {
-                $value = enum_try_from($enum, $value) ?? $value;
+            if ($value === null || is_array($value) || (is_object($value) && ! $value instanceof UnitEnum)) {
+                $value = null;
+            } elseif (! $property->type->acceptsValue($value)
+                && ($enum = $property->type->findAcceptedTypeForBaseType(BackedEnum::class)) !== null
+            ) {
+                $value = enum_try_from($enum, $value);
             }
 
             $properties[$property->name] = $value;

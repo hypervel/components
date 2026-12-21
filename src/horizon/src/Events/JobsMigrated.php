@@ -34,13 +34,17 @@ class JobsMigrated
      */
     public function __construct(array $payloads)
     {
-        $this->payloads = collect($payloads)->map(function ($job) {
+        $jobs = [];
+
+        foreach ($payloads as $payload) {
             try {
-                return new JobPayload($job);
+                $jobs[] = new JobPayload($payload);
             } catch (InvalidPayloadException) {
-                return null;
+                // A malformed job should not hide the other migrated jobs.
             }
-        })->filter()->values();
+        }
+
+        $this->payloads = new Collection($jobs);
     }
 
     /**

@@ -24,7 +24,7 @@ use Hypervel\Reverb\Servers\Hypervel\Scaling\SubscriptionResult;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
-use Hypervel\Tests\Reverb\ReverbTestCase;
+use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
@@ -34,7 +34,7 @@ use function array_replace;
 use function array_slice;
 use function Hypervel\Coroutine\go;
 
-class ChannelTest extends ReverbTestCase
+class ChannelTest extends TestCase
 {
     protected FakeConnection $connection;
 
@@ -258,6 +258,53 @@ class ChannelTest extends ReverbTestCase
 
         $this->assertInstanceOf(WaitTimeoutException::class, $caught);
         $second->assertNothingReceived();
+    }
+
+    public function testBroadcastDispatchesMessageSentForEachRecipient(): void
+    {
+        $app = $this->app->make(ApplicationProvider::class)->findByKey('reverb-key');
+        $connections = [];
+
+        foreach ([41, 42] as $id) {
+            $transport = Double::for(WebSocketConnection::class)->strict();
+            $transport->allows('id')->returns($id);
+            $transport->expects('send')->with('{"foo":"bar"}');
+            $this->channelConnectionManager->add($connections[] = new Connection($transport, $app, null), []);
+        }
+
+        $sent = [];
+        $this->app->make('events')->listen(MessageSent::class, static function (MessageSent $event) use (&$sent): void {
+            $sent[] = [$event->connection, $event->message];
+        });
+
+        (new Channel('test-channel'))->broadcast(['foo' => 'bar']);
+
+        $this->assertSame([[$connections[0], '{"foo":"bar"}'], [$connections[1], '{"foo":"bar"}']], $sent);
+    }
+
+    public function testBroadcastCallsASendOverrideOnAConnectionSubclass(): void
+    {
+        $app = $this->app->make(ApplicationProvider::class)->findByKey('reverb-key');
+        $transport = Double::for(WebSocketConnection::class)->strict();
+        $transport->allows('id')->returns(42);
+        $transport->expects('send')->never();
+        $connection = new class($transport, $app, null) extends Connection {
+            /** @var list<string> */
+            public array $sent = [];
+
+            /**
+             * Record the message in place of sending it.
+             */
+            public function send(string $message): void
+            {
+                $this->sent[] = $message;
+            }
+        };
+        $this->channelConnectionManager->add($connection, []);
+
+        (new Channel('test-channel'))->broadcast(['foo' => 'bar']);
+
+        $this->assertSame(['{"foo":"bar"}'], $connection->sent);
     }
 
     public function testBroadcastAttemptsEveryConnectionAndReportsTheFirstFailure(): void

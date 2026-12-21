@@ -15,6 +15,7 @@ use Hypervel\Tests\Pipeline\Fixtures\FooPipeline;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use Throwable;
@@ -22,6 +23,8 @@ use Throwable;
 use function implode;
 use function is_int;
 use function rand;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
 
 class PipelineTest extends TestCase
 {
@@ -286,13 +289,74 @@ class PipelineTest extends TestCase
         unset($_SERVER['__test.pipe.one']);
     }
 
-    public function testPipeDescriptorCannotReplaceThePassableGivenToTheExceptionHandler(): void
+    public function testByReferencePipesCannotReplaceThePassableGivenToTheExceptionHandler(): void
     {
-        $result = (new PipelineTestExceptionPassablePipeline(new Container))->send('original')
-            ->through(new PipeDescriptor(PipelineTestReferencePipe::class))
-            ->then(fn (mixed $piped): mixed => $piped);
+        foreach ([
+            new PipeDescriptor(PipelineTestReferencePipe::class),
+            PipelineTestReferencePipe::class,
+            PipelineTestReferencePipe::class . ':one',
+            new PipelineTestReferencePipe,
+        ] as $pipe) {
+            $result = (new PipelineTestExceptionPassablePipeline(new Container))->send('original')
+                ->through($pipe)
+                ->thenReturn();
 
-        $this->assertSame('original', $result);
+            $this->assertSame('original', $result);
+        }
+    }
+
+    #[TestWith(['example:invalid', 'parse'])]
+    #[TestWith(['UnloadedPipelineMiddleware::handle', 'autoload'])]
+    #[TestWith([['UnloadedPipelineMiddleware', 'handle'], 'autoload'])]
+    public function testReusablePipelineParsesOrAutoloadsPipesOnlyWhenReached(string|array $pipe, string $operation): void
+    {
+        $pipeline = new class extends PipelineTestExceptionPassablePipeline {
+            public array $events = [];
+
+            /**
+             * Fail when the pipeline reaches the invalid pipe.
+             */
+            protected function parsePipeString(string $pipe): array
+            {
+                $this->events[] = 'parse';
+
+                throw new RuntimeException('Invalid pipe parameters.');
+            }
+        };
+        $autoload = static function (string $class) use ($pipeline): void {
+            if ($class === 'UnloadedPipelineMiddleware') {
+                $pipeline->events[] = 'autoload';
+
+                throw new RuntimeException('Cannot load middleware.');
+            }
+        };
+
+        spl_autoload_register($autoload);
+        try {
+            $run = $pipeline->through([
+                static fn (string $value, Closure $next): string => $value === 'stop' ? 'stopped' : $next($value),
+                $pipe,
+            ])->finally(static function (string $value) use ($pipeline): void {
+                $pipeline->events[] = $value;
+            })->toClosure(static fn (): string => 'destination');
+
+            $this->assertSame('stopped', $run('stop'));
+            $this->assertSame('continue', $run('continue'));
+            $this->assertSame(['stop', $operation, 'continue'], $pipeline->events);
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+    }
+
+    public function testReusablePipelineDistinguishesCallablesFromServiceNames(): void
+    {
+        $run = (new Pipeline)->through([
+            'array_filter',
+            [new PipelineTestAppendPipe(':array'), 'handle'],
+            new PipelineTestPartialMethodPipe,
+        ])->toClosure(static fn (string $value): bool => $value === 'keep:array:invoked');
+
+        $this->assertSame(['keep'], $run(['keep', 'drop']));
     }
 
     public function testPipeDescriptorPreservesLazyContainerResolutionAndCallableFallback(): void

@@ -546,8 +546,8 @@ public function test_user_can_log_in_with_github(): void
 {
     Socialite::fake('github', User::fake([
         'id' => 'github-123',
-        'name' => 'Jason Beggs',
-        'email' => 'jason@example.com',
+        'name' => 'John Doe',
+        'email' => 'john@example.com',
     ]));
 
     $response = $this->get('/auth/github/callback');
@@ -555,8 +555,8 @@ public function test_user_can_log_in_with_github(): void
     $response->assertRedirect('/dashboard');
 
     $this->assertDatabaseHas('users', [
-        'name' => 'Jason Beggs',
-        'email' => 'jason@example.com',
+        'name' => 'John Doe',
+        'email' => 'john@example.com',
         'github_id' => 'github-123',
     ]);
 }
@@ -567,8 +567,8 @@ By default, the `User` instance includes fake OAuth token values. If needed, you
 ```php
 $fakeUser = User::fake([
     'id' => 'github-123',
-    'name' => 'Jason Beggs',
-    'email' => 'jason@example.com',
+    'name' => 'John Doe',
+    'email' => 'john@example.com',
     'token' => 'fake-token',
     'refreshToken' => 'fake-refresh-token',
     'expiresIn' => 3600,
@@ -583,8 +583,8 @@ You may also provide a closure to resolve the fake user when the provider's `use
 Socialite::fake('github', function () {
     return User::fake([
         'id' => 'github-123',
-        'name' => 'Jason Beggs',
-        'email' => 'jason@example.com',
+        'name' => 'John Doe',
+        'email' => 'john@example.com',
     ]);
 });
 ```

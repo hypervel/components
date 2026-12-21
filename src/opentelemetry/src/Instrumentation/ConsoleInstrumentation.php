@@ -6,14 +6,16 @@ namespace Hypervel\OpenTelemetry\Instrumentation;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute;
+use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ConsoleTelemetryState;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\OpenTelemetry\Support\TelemetryStacks;
 use Hypervel\Support\Str;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
@@ -25,13 +27,11 @@ use OpenTelemetry\API\Trace\TracerProviderInterface;
 use OpenTelemetry\Context\Context;
 use OpenTelemetry\SemConv\Attributes\ErrorAttributes;
 
-use function array_key_last;
 use function array_pop;
+use function end;
 
 class ConsoleInstrumentation extends AbstractInstrumentation
 {
-    protected const string STATE_CONTEXT_KEY = '__opentelemetry.console_states';
-
     protected const string DURATION_METRIC = 'hypervel.console.command.duration';
 
     protected const string COMMAND_ATTRIBUTE = 'hypervel.console.command';
@@ -77,6 +77,7 @@ class ConsoleInstrumentation extends AbstractInstrumentation
         protected OperationOrigin $origins,
         protected ProcessIdentity $identity,
         protected LogContextScopeFactory $logContextScopes,
+        protected ?TenancyIntegration $tenancy = null,
     ) {
     }
 
@@ -116,9 +117,16 @@ class ConsoleInstrumentation extends AbstractInstrumentation
             return;
         }
 
-        $this->events->listen(BeforeHandle::class, function (BeforeHandle $event): void {
+        $this->events->listen(BeforeExecute::class, function (BeforeExecute $event): void {
             $this->start($event);
         });
+
+        if ($this->tracer !== null) {
+            $this->events->listen(BeforeHandle::class, function (BeforeHandle $event): void {
+                $this->handleStarting($event);
+            });
+        }
+
         $this->events->listen(AfterExecute::class, function (AfterExecute $event): void {
             $this->finish($event);
         });
@@ -127,7 +135,7 @@ class ConsoleInstrumentation extends AbstractInstrumentation
     /**
      * Start console-command telemetry.
      */
-    protected function start(BeforeHandle $event): void
+    protected function start(BeforeExecute $event): void
     {
         $command = $event->command->getName();
 
@@ -140,7 +148,6 @@ class ConsoleInstrumentation extends AbstractInstrumentation
         $context = $parent;
         $span = null;
         $scope = null;
-        $logContextScope = null;
         $attributes = [self::COMMAND_ATTRIBUTE => $command];
 
         if ($this->tracer !== null) {
@@ -156,21 +163,46 @@ class ConsoleInstrumentation extends AbstractInstrumentation
                 OperationOrigin::CONSOLE,
             );
             $scope = $context->activate();
-            $logContextScope = $this->logContextScopes->activate($span->getContext());
         }
 
-        /** @var list<ConsoleTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $states[] = new ConsoleTelemetryState(
+        TelemetryStacks::current()->commands[] = new ConsoleTelemetryState(
             $event->command,
             $startedAt,
             $context,
             $span,
             $scope,
-            $logContextScope,
+            null,
             $attributes,
         );
-        CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
+    }
+
+    /**
+     * Activate log correlation once the command reaches handler execution.
+     */
+    protected function handleStarting(BeforeHandle $event): void
+    {
+        $stacks = TelemetryStacks::existing();
+
+        if ($stacks === null || $stacks->commands === []) {
+            return;
+        }
+
+        $state = end($stacks->commands);
+        if ($state->command !== $event->command || $state->handled) {
+            return;
+        }
+
+        $state->handled = true;
+
+        if ($state->span !== null) {
+            // Hydrating child-process context runs on BeforeHandle before this listener,
+            // so activating log correlation here preserves trace and span IDs.
+            $state->logContextScope = $this->logContextScopes->activate($state->span->getContext());
+
+            if ($state->span->isRecording()) {
+                $this->tenancy?->attachToConsoleSpan($state->span, $event->command, $event->input);
+            }
+        }
     }
 
     /**
@@ -241,21 +273,14 @@ class ConsoleInstrumentation extends AbstractInstrumentation
      */
     protected function takeState(Command $command): ?ConsoleTelemetryState
     {
-        /** @var list<ConsoleTelemetryState> $states */
-        $states = CoroutineContext::get(self::STATE_CONTEXT_KEY, []);
-        $last = array_key_last($states);
+        $stacks = TelemetryStacks::existing();
 
-        if ($last === null || $states[$last]->command !== $command) {
+        if ($stacks === null || $stacks->commands === [] || end($stacks->commands)->command !== $command) {
             return null;
         }
 
-        $state = array_pop($states);
-
-        if ($states === []) {
-            CoroutineContext::forget(self::STATE_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(self::STATE_CONTEXT_KEY, $states);
-        }
+        $state = array_pop($stacks->commands);
+        $stacks->forgetIfEmpty();
 
         return $state;
     }

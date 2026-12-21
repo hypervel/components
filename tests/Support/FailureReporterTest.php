@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Support;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
@@ -14,7 +15,9 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use stdClass;
 use Swoole\Coroutine\CanceledException;
 
 use function ini_set;
@@ -78,6 +81,22 @@ class FailureReporterTest extends TestCase
         $this->assertFileDoesNotExist($this->errorLog);
     }
 
+    public function testShutdownLogsEveryCleanupFailureWithoutCallingTheApplicationHandler(): void
+    {
+        $this->bindReportingHandler()->expects('report')->never();
+        $this->routeErrorsToTempFile();
+        $first = new stdClass;
+        $second = new stdClass;
+        CoroutineCleanup::register($first, static fn () => throw new RuntimeException('First disconnect failed'));
+        CoroutineCleanup::register($second, static fn () => throw new RuntimeException('Second disconnect failed'));
+
+        CoroutineCleanup::flushState();
+
+        $log = $this->errorLogContents();
+        $this->assertStringContainsString('First disconnect failed', $log);
+        $this->assertStringContainsString('Second disconnect failed', $log);
+    }
+
     public function testFallsBackToThePhpErrorLogWithoutAHandler(): void
     {
         Container::setInstance(new Container);
@@ -136,6 +155,22 @@ class FailureReporterTest extends TestCase
         $this->assertFileDoesNotExist($this->errorLog);
     }
 
+    #[TestWith([false], 'rethrown cleanup failure')]
+    #[TestWith([true], 'mapped cleanup failure')]
+    public function testCancellationCarryingCleanupFailureStillFallsBackToTheErrorLog(bool $mapped): void
+    {
+        $cleanupFailure = new RuntimeException('cleanup failure during cancellation', previous: new CanceledException('canceled'));
+        $thrown = $mapped
+            ? new RuntimeException('mapped cleanup failure', previous: $cleanupFailure)
+            : $cleanupFailure;
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($cleanupFailure))->throws($thrown);
+        $this->routeErrorsToTempFile();
+
+        FailureReporter::report($cleanupFailure);
+
+        $this->assertStringContainsString('cleanup failure during cancellation', $this->errorLogContents());
+    }
+
     public function testPreferCancellationReportsTheFailureDisplacedByCancellation(): void
     {
         $failure = new RuntimeException('displaced failure');
@@ -161,6 +196,55 @@ class FailureReporterTest extends TestCase
 
         $this->assertSame($failure, FailureReporter::preferCancellation(null, $failure));
         $this->assertSame($failure, FailureReporter::preferCancellation($failure, $failure));
+    }
+
+    #[TestWith([false], 'direct cancellation')]
+    #[TestWith([true], 'wrapped cancellation')]
+    public function testPreferCancellationReturnsCancellationRaisedWhileReportingADisplacedFailure(bool $wrapped): void
+    {
+        $first = new RuntimeException('first failure');
+        $later = new RuntimeException('later failure');
+        $cancellation = new CanceledException('reporting canceled');
+        $reportingFailure = $wrapped
+            ? new RuntimeException('reporting wrapper', previous: $cancellation)
+            : $cancellation;
+        $handler = $this->bindReportingHandler();
+        $handler->expects('report')->with(Argument::same($later))->ordered()->throws($reportingFailure);
+        $handler->expects('report')->with(Argument::same($first))->ordered();
+        $this->routeErrorsToTempFile();
+
+        $this->assertSame($reportingFailure, FailureReporter::preferCancellation($first, $later));
+        $this->assertFileDoesNotExist($this->errorLog);
+    }
+
+    public function testPreferCancellationKeepsAnExistingCancellationWhenReportingIsCanceled(): void
+    {
+        $originalCancellation = new CanceledException('original cancellation');
+        $later = new RuntimeException('later failure');
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($later))->throws(
+            new CanceledException('reporting canceled')
+        );
+        $this->routeErrorsToTempFile();
+
+        $this->assertSame($originalCancellation, FailureReporter::preferCancellation($originalCancellation, $later));
+        $this->assertFileDoesNotExist($this->errorLog);
+    }
+
+    public function testCaptureKeepsFirstFailureAndReturnsReportingCancellation(): void
+    {
+        $first = new RuntimeException('first failure');
+        $later = new RuntimeException('later failure');
+        $reportingCancellation = new CanceledException('reporting canceled');
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($later))->throws($reportingCancellation);
+        $this->routeErrorsToTempFile();
+
+        $held = null;
+        $this->assertNull(FailureReporter::capture($held, $first));
+        $this->assertSame($first, $held);
+        $this->assertNull(FailureReporter::capture($held, $first));
+        $this->assertSame($reportingCancellation, FailureReporter::capture($held, $later));
+        $this->assertSame($first, $held);
+        $this->assertFileDoesNotExist($this->errorLog);
     }
 
     /**

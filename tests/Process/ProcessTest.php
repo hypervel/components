@@ -10,6 +10,7 @@ use Hypervel\Contracts\Process\InvokedProcess as InvokedProcessContract;
 use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Pool\ConnectionLease;
+use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\Exceptions\ProcessIdleTimedOutException;
 use Hypervel\Process\Exceptions\ProcessTimedOutException;
@@ -43,6 +44,7 @@ use Throwable;
 
 use function array_shift;
 use function count;
+use function dirname;
 use function gc_collect_cycles;
 use function implode;
 use function preg_match;
@@ -675,7 +677,9 @@ class ProcessTest extends TestCase
         }
         $lease = Double::for(ConnectionLease::class)->strict();
         $lease->expects('releaseIfIdle')->throws($failure);
-        CoroutineContext::set('__process.test.lease', $lease);
+        $leaseState = new ConnectionLeaseState;
+        $leaseState->leases['process'] = $lease;
+        CoroutineContext::set(ConnectionLeaseState::CONTEXT_KEY, $leaseState);
         $process = Double::for(ProcessWithoutDestructor::class)->strict();
         $process->expects('isRunning')->returns(true);
         $process->expects('stop')->with(0.0, 15)->throws($cleanupFailure);
@@ -686,7 +690,7 @@ class ProcessTest extends TestCase
         } catch (Throwable $exception) {
             $caught = $exception;
         } finally {
-            CoroutineContext::forget('__process.test.lease');
+            CoroutineContext::forget(ConnectionLeaseState::CONTEXT_KEY);
         }
 
         $this->assertSame($releaseIsCanceled ? $failure : $cleanupFailure, $caught);
@@ -1533,6 +1537,67 @@ class ProcessTest extends TestCase
         $result = $factory->input('foobar')->run('cat');
 
         $this->assertSame('foobar', $result->output());
+    }
+
+    public function testRealProcessesCanInheritStandardStreams(): void
+    {
+        $factory = new Factory;
+        $result = $factory->inheritStdio()->run('exit 3');
+
+        $this->assertSame(3, $result->exitCode());
+        $this->assertSame('', $result->output());
+        $this->assertSame('', $result->errorOutput());
+
+        $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+        $script = <<<'PHP'
+            require $argv[1];
+            $command = [
+                PHP_BINARY,
+                '-r',
+                '$input = stream_get_contents(STDIN); fwrite(STDOUT, "out:" . $input); fwrite(STDERR, "err:" . $input); exit(3);',
+            ];
+            $pending = (new \Hypervel\Process\Factory)->timeout(10)->inheritStdio();
+            $result = $argv[2] === 'start'
+                ? $pending->start($command)->wait()
+                : $pending->run($command);
+            if ($result->output() !== '' || $result->errorOutput() !== '') {
+                fwrite(STDERR, 'unexpected-captured-output');
+                exit(99);
+            }
+            exit($result->exitCode());
+            PHP;
+
+        foreach (['run', 'start'] as $mode) {
+            $roundTrip = $factory->timeout(10)
+                ->input('ping-' . $mode)
+                ->run([PHP_BINARY, '-r', $script, $autoload, $mode]);
+
+            $this->assertSame(3, $roundTrip->exitCode());
+            $this->assertSame('out:ping-' . $mode, $roundTrip->output());
+            $this->assertSame('err:ping-' . $mode, $roundTrip->errorOutput());
+        }
+    }
+
+    public function testProcessesInheritingStandardStreamsCanBeFaked(): void
+    {
+        $factory = new Factory;
+        $factory->fake(['ls *' => 'ls command']);
+
+        $result = $factory->inheritStdio()->run('ls -la');
+
+        $this->assertSame("ls command\n", $result->output());
+        $factory->assertRan(fn (PendingProcess $process) => $process->inheritStdio);
+    }
+
+    public function testAsynchronousProcessesInheritingStandardStreamsCanBeFaked(): void
+    {
+        $factory = new Factory;
+        $factory->fake(['ls *' => 'ls command']);
+
+        $result = $factory->inheritStdio()->start('ls -la')->wait();
+
+        $this->assertSame("ls command\n", $result->output());
+        $factory->assertRan(fn (PendingProcess $process) => $process->inheritStdio);
     }
 
     public function testRealProcessesPreserveZeroStandardInput(): void

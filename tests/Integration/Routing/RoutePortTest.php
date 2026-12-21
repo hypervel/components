@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Routing;
 
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\TestCase;
 
-class RoutePortTest extends RoutingTestCase
+class RoutePortTest extends TestCase
 {
     public function testPortScopedRouteMatchesCorrectPort(): void
     {

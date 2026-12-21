@@ -31,7 +31,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_is_list;
-use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_pop;
@@ -54,7 +53,7 @@ use function method_exists;
 use function sha1;
 use function sprintf;
 use function str_contains;
-use function strpos;
+use function strlen;
 use function strtolower;
 use function swoole_clear_error;
 use function ucfirst;
@@ -347,7 +346,18 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         'tcp_keepalive',
     ];
 
+    private const int MAX_SCRIPT_DIGESTS = 256;
+
+    private const int MAX_CACHED_SCRIPT_BYTES = 16_384;
+
     protected Redis|RedisCluster|null $connection = null;
+
+    /**
+     * Digests for commonly reused scripts, bounded because callers can generate Lua at runtime.
+     *
+     * @var array<string, string>
+     */
+    private static array $scriptDigests = [];
 
     protected float $createdAt = 0.0;
 
@@ -430,8 +440,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $this->watching = false;
         }
 
-        if ($name === 'select' && $result === true && array_key_exists(0, $arguments)) {
-            $this->database = (int) $arguments[0];
+        if ($name === 'select' && $result === true) {
+            $this->database = (int) ($arguments[0] ?? $arguments['db']);
         }
 
         return $result;
@@ -706,8 +716,27 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function close(): bool
     {
         try {
+            if ($this->connection !== null) {
+                $this->closeClient($this->connection);
+            }
+        } finally {
+            $this->connection = null;
+            $this->watching = false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Close the given native Redis client.
+     *
+     * @throws CanceledException
+     */
+    protected function closeClient(Redis|RedisCluster $client): void
+    {
+        try {
             swoole_clear_error();
-            $this->connection?->close();
+            $client->close();
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,
@@ -718,13 +747,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
             // Swallow errors from the underlying client (already-disconnected
             // socket, broken connection, RedisCluster variants without close, etc.).
-            // PHP frees the client either way - we just want to null our reference.
-        } finally {
-            $this->connection = null;
-            $this->watching = false;
+            // PHP frees the client either way - we just want to release the socket.
         }
-
-        return true;
     }
 
     /**
@@ -1058,15 +1082,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public static function hasHashTag(string $key): bool
     {
-        $open = strpos($key, '{');
-
-        if ($open === false) {
-            return false;
-        }
-
-        $close = strpos($key, '}', $open + 1);
-
-        return $close !== false && $close - $open > 1;
+        return ClusterHashTag::extract($key) !== '';
     }
 
     /**
@@ -2116,8 +2132,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 return $this->connection->eval($script, $combinedArgs, $numKeys);
             }
 
-            // Try evalSha first - uses cached compiled script
-            $result = $this->connection->evalSha(sha1($script), $combinedArgs, $numKeys);
+            $cached = self::$scriptDigests[$script] ?? null;
+            $digest = $cached ?? sha1($script);
+            $result = $this->connection->evalSha($digest, $combinedArgs, $numKeys);
 
             if ($result === false) {
                 $error = $this->connection->getLastError();
@@ -2139,6 +2156,10 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                     throw $this->scriptException($error);
                 }
                 // If $error is null and $result is false, the script legitimately returned false
+            }
+
+            if ($cached === null && count(self::$scriptDigests) < self::MAX_SCRIPT_DIGESTS && strlen($script) <= self::MAX_CACHED_SCRIPT_BYTES) {
+                self::$scriptDigests[$script] = $digest;
             }
 
             return $this->normalizeNullReplies($result);
@@ -2214,5 +2235,14 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function flushByPattern(string $pattern): int
     {
         return (new FlushByPattern($this))->execute($pattern);
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::flushMacros();
+        self::$scriptDigests = [];
     }
 }

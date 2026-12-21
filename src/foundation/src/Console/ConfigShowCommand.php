@@ -14,7 +14,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UnitEnum;
 
 use function array_map;
-use function get_class;
 use function is_array;
 use function is_bool;
 use function is_null;
@@ -154,7 +153,7 @@ class ConfigShowCommand extends Command
             is_numeric($value) => "<fg=#ef8414;options=bold>{$value}</>",
             is_array($value) => '[]',
             $value instanceof UnitEnum => $value::class . '::' . $value->name,
-            is_object($value) => get_class($value),
+            is_object($value) => $value::class,
             is_string($value) => $value,
             default => print_r($value, true),
         };

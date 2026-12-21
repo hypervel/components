@@ -25,14 +25,6 @@ class EloquentVectorTest extends MariaDbTestCase
         });
     }
 
-    /**
-     * Remove the vector storage schema.
-     */
-    protected function destroyDatabaseMigrations(): void
-    {
-        Schema::dropIfExists('documents');
-    }
-
     public function testVectorsCanBeStoredAndRetrieved(): void
     {
         $document = VectorDocument::create(['embedding' => [0.5, -1.25, 3]]);

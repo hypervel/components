@@ -10,6 +10,8 @@ use Hypervel\Container\Container;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\ColumnDefinition;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
+use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\MigrationCache;
 use Hypervel\PHPStan\Properties\SchemaConnection;
@@ -18,6 +20,8 @@ use Hypervel\PHPStan\Schema\BlueprintMacroCall;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtension;
 use Hypervel\PHPStan\Schema\BlueprintMacroExtensionWithInputs;
 use Hypervel\Scout\SearchableSchema;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\PHPStan\Fixtures\CreatesMigrationHelpers;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingConfiguration;
@@ -30,6 +34,7 @@ use PHPStan\DependencyInjection\Container as PHPStanContainer;
 use PHPStan\Testing\PHPStanTestCase;
 use ReflectionProperty;
 use SplFileInfo;
+use stdClass;
 
 use function clearstatcache;
 use function file_put_contents;
@@ -400,6 +405,188 @@ class MigrationCacheTest extends PHPStanTestCase
         unlink($tableSource);
         $this->cache->remember($migrationFiles, [], [], $aggregate);
         $this->assertSame(3, $calls);
+    }
+
+    public function testTenancyBindingAndDeclaredGlobalTablesInvalidateTheEntryAndKeepConfigConsumed(): void
+    {
+        $this->config->set('database', ['default' => 'sqlite', 'connections' => []]);
+        $this->config->set('tenancy.schema.global_tables', []);
+        $aggregations = 0;
+
+        $remember = function (bool $bindTenancy, array $registeredGlobals = []) use (&$aggregations): ConnectionConfigResolver {
+            $container = new Container;
+            $container->instance('config', $this->config);
+
+            if ($bindTenancy) {
+                $registrar = new TenantTablePolicyRegistrar($this->config);
+
+                foreach ($registeredGlobals as $table) {
+                    $registrar->registerGlobal('test', $table);
+                }
+
+                $container->instance(TenancyManager::class, new stdClass);
+                $container->instance(TenantTablePolicyRegistrar::class, $registrar);
+            }
+
+            $resolver = new ConnectionConfigResolver([]);
+            $resolver->setContainer($container);
+            (new MigrationCache($resolver, $this->cacheDirectory, true))->remember(
+                [],
+                [],
+                $resolver->getSchemaConfiguration(),
+                static function () use (&$aggregations): array {
+                    ++$aggregations;
+
+                    return self::schema([]);
+                },
+            );
+
+            return $resolver;
+        };
+
+        $unbound = $remember(false);
+        $this->assertSame(1, $aggregations);
+        $this->assertNotContains('tenancy.schema.global_tables', $unbound->getConsumedKeys());
+
+        $bound = $remember(true);
+        $this->assertSame(2, $aggregations);
+        $this->assertContains('tenancy.schema.global_tables', $bound->getConsumedKeys());
+
+        // Cache hit when Tenancy is bound still records tenancy.schema.global_tables as consumed.
+        $boundHit = $remember(true);
+        $this->assertSame(2, $aggregations);
+        $this->assertContains('tenancy.schema.global_tables', $boundHit->getConsumedKeys());
+
+        $this->config->set('tenancy.schema.global_tables', ['users']);
+        $remember(true);
+        $this->assertSame(3, $aggregations);
+
+        $remember(true, ['audit_events']);
+        $this->assertSame(4, $aggregations);
+    }
+
+    public function testConfiguredEnumChangeInvalidatesCachedSchema(): void
+    {
+        $this->config->set('passport.key_store', 'files');
+        $aggregations = 0;
+
+        $remember = function () use (&$aggregations): void {
+            $container = new Container;
+            $container->instance('config', $this->config);
+            $resolver = new ConnectionConfigResolver([]);
+            $resolver->setContainer($container);
+
+            (new MigrationCache($resolver, $this->cacheDirectory, true))->remember(
+                [],
+                [],
+                [],
+                static function () use ($resolver, &$aggregations): array {
+                    ++$aggregations;
+                    $resolver->getConfiguredEnum('passport.key_store', KeyStore::class);
+
+                    return self::schema([]);
+                },
+            );
+        };
+
+        $remember();
+        $this->assertSame(1, $aggregations);
+
+        // Equivalent enum instance produces the same normalized state and hits cache.
+        $this->config->set('passport.key_store', KeyStore::Files);
+        $remember();
+        $this->assertSame(1, $aggregations);
+
+        // Switching to a different enum case invalidates the cache.
+        $this->config->set('passport.key_store', 'database');
+        $remember();
+        $this->assertSame(2, $aggregations);
+    }
+
+    public function testPennantTableLayoutChangesInvalidateTheCache(): void
+    {
+        $pgsqlConfig = ['driver' => 'pgsql', 'host' => 'db.internal', 'port' => 5432, 'database' => 'app', 'prefix' => ''];
+        $this->config->set([
+            'database.default' => 'pgsql_pooled',
+            'database.connections' => [
+                'pgsql_pooled' => [...$pgsqlConfig, 'port' => 6432, 'migrations_connection' => 'pgsql'],
+                'pgsql' => $pgsqlConfig,
+                'external_pgsql' => [...$pgsqlConfig, 'database' => 'analytics'],
+                'other_direct' => [...$pgsqlConfig, 'port' => 5433],
+            ],
+            'tenancy.schema.global_tables' => [],
+            'pennant.stores' => [
+                'database' => ['driver' => 'database', 'table' => 'tenant_flags', 'partitioned' => true],
+            ],
+        ]);
+
+        $aggregations = 0;
+        $decisions = [];
+        $previousContainer = Container::getInstance();
+
+        $remember = function () use (&$aggregations, &$decisions, $previousContainer): ConnectionConfigResolver {
+            $app = new Application;
+
+            try {
+                $tenancyManager = Double::for(TenancyManager::class)->strict();
+
+                $app->instance('config', $this->config);
+                $app->instance(TenancyManager::class, $tenancyManager);
+                $app->instance(TenantTablePolicyRegistrar::class, new TenantTablePolicyRegistrar($this->config));
+
+                $resolver = new ConnectionConfigResolver([]);
+                $resolver->setContainer($app);
+
+                (new MigrationCache($resolver, $this->cacheDirectory, true))->remember(
+                    [],
+                    [],
+                    [],
+                    static function () use ($resolver, &$aggregations, &$decisions): array {
+                        ++$aggregations;
+                        $decisions[] = $resolver->usesTenantPennantTableLayout('features', 'pgsql');
+
+                        return self::schema([]);
+                    },
+                );
+
+                return $resolver;
+            } finally {
+                Container::setInstance($previousContainer);
+            }
+        };
+
+        $remember();
+        $this->assertSame(1, $aggregations);
+        $this->assertSame([true], $decisions);
+
+        // Cache hit still records Pennant and Tenancy config keys as consumed dependencies.
+        $hitResolver = $remember();
+        $this->assertSame(1, $aggregations);
+        $this->assertContains('pennant.stores', $hitResolver->getConsumedKeys());
+        $this->assertContains('tenancy.schema.global_tables', $hitResolver->getConsumedKeys());
+
+        // Adding a global store on the configured migration target flips the layout to false and invalidates the cache.
+        $this->config->set('pennant.stores.direct_global', [
+            'driver' => 'database',
+            'connection' => 'pgsql',
+            'table' => 'features',
+            'partitioned' => false,
+        ]);
+        $remember();
+        $this->assertSame(2, $aggregations);
+        $this->assertSame([true, false], $decisions);
+
+        // Moving that store to an external named connection restores the tenant layout and invalidates the cache.
+        $this->config->set('pennant.stores.direct_global.connection', 'external_pgsql');
+        $remember();
+        $this->assertSame(3, $aggregations);
+        $this->assertSame([true, false, true], $decisions);
+
+        // Retargeting migrations_connection makes pgsql an external target (false) and invalidates the cache.
+        $this->config->set('database.connections.pgsql_pooled.migrations_connection', 'other_direct');
+        $remember();
+        $this->assertSame(4, $aggregations);
+        $this->assertSame([true, false, true, false], $decisions);
     }
 
     /**
