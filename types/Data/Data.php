@@ -97,6 +97,10 @@ assertType(DataTypeUserData::class, DataTypeUserData::from(['id' => 1]));
 assertType(DataTypeUserData::class . '|null', DataTypeUserData::optional(null));
 assertType('Hypervel\Data\Support\Creation\CreationContextFactory<DataTypeUserData>', DataTypeUserData::factory());
 assertType(DataTypeUserData::class, (new DataTypeUserModel)->getData());
+assertType('array<mixed>', DataTypeUserData::validate(['id' => 1]));
+assertType('array<mixed>', DataTypeUserData::factory()->validate(new Collection(['id' => 1])));
+assertType('array<list<array<int, mixed>|object|string>>', DataTypeUserData::getValidationRules([]));
+assertType('array<DataTypeUserData>', DataTypeUserData::factory()->collect(null, 'array'));
 
 $array = DataTypeUserData::collect(dataTypeStringKeyedRows());
 $collection = DataTypeUserData::collect(new Collection(dataTypeStringKeyedRows()));
@@ -215,6 +219,7 @@ function dataTypeAcceptsTransformable(TransformableData $data): void
 
 function dataTypeAcceptsValidateable(ValidateableData $data): void
 {
+    assertType('array<mixed>', $data::validate(['id' => 1]));
 }
 
 function dataTypeAcceptsResponsable(ResponsableData $data): void

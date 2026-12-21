@@ -421,7 +421,7 @@ class CreationContextFactory
      * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $payload
      * @return array<array-key, mixed>
      */
-    public function validate(Arrayable|array $payload): Arrayable|array
+    public function validate(Arrayable|array $payload): array
     {
         return $this->creator->validate(
             $this->dataClass,

@@ -15,7 +15,7 @@ use Hypervel\Validation\Validator;
  * @phpstan-require-implements ValidateableDataContract
  *
  * @method static array<array-key, array<int, mixed>|object|string> rules(?ValidationContext $context = null)
- * @method static array<array-key, array<string, string>|string> messages(...$args)
+ * @method static array<array-key, array<string, array<string, string>|string>|string> messages(...$args)
  * @method static array<array-key, string> attributes(...$args)
  * @method static bool stopOnFirstFailure()
  * @method static string redirect()
@@ -27,7 +27,7 @@ trait ValidateableData
     /**
      * Validate a payload without casting or construction.
      */
-    public static function validate(Arrayable|array $payload): Arrayable|array
+    public static function validate(Arrayable|array $payload): array
     {
         return static::factory()->validate($payload);
     }

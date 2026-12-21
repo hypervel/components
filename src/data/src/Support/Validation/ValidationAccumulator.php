@@ -25,7 +25,7 @@ class ValidationAccumulator
     /** @var array<array-key, true> */
     public array $inferredRequiredPaths = [];
 
-    /** @var array<array-key, array<string, string>|string> */
+    /** @var array<array-key, array<string, array<string, string>|string>|string> */
     public array $messages = [];
 
     /** @var array<array-key, string> */

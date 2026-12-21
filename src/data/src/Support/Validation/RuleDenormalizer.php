@@ -18,6 +18,7 @@ use Hypervel\Support\Number;
 
 use function array_map;
 use function array_push;
+use function array_values;
 use function count;
 use function explode;
 use function implode;
@@ -36,7 +37,7 @@ class RuleDenormalizer
      * Convert one declaration into Validator rules.
      *
      * @param null|Closure(FieldReference, ValidationPath): string $resolveField
-     * @return array<int, array<int, mixed>|object|string>
+     * @return list<array<int, mixed>|object|string>
      */
     public function execute(mixed $rule, ValidationPath $path, ?Closure $resolveField = null): array
     {
@@ -80,7 +81,8 @@ class RuleDenormalizer
         if ($rule instanceof CustomValidationAttribute) {
             $rules = $rule->getRules($path);
 
-            return is_array($rules) ? $rules : [$rules];
+            // A custom attribute may filter its rules, but compiled rules are always a list.
+            return is_array($rules) ? array_values($rules) : [$rules];
         }
 
         return [$rule];

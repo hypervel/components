@@ -781,6 +781,7 @@ In `config/data.php`, the `casts`, `transformers`, `normalizers`, and `rule_infe
 Review these behavior differences in ported code:
 
 - `Resource` authorizes and validates request input, like `Data` and `Dto`.
+- If you implement `ValidateableData` or override `validate()`, keep the `Arrayable|array` parameter and declare `array` as the return type.
 - In rule arrays, write `['required', 'string']` for two rules. The validator reads `['required|string']` as one rule named `required|string`. Wrap a bare regex containing `|` in an array. See [validation attributes](/docs/{{version}}/data-objects#validation-attributes).
 - Omitted properties with default values still apply declared presence rules, including active `#[RulesWhenScenario]` presence rules, whereas Spatie skips omitted defaulted properties. See [validation scenarios](/docs/{{version}}/data-objects#validation-scenarios).
 - A named factory that receives a request and returns the finished object must validate the request itself.

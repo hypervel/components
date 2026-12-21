@@ -68,7 +68,7 @@ use function strcasecmp;
 use function trim;
 
 /**
- * @phpstan-type Messages array<array-key, array<string, string>|string>
+ * @phpstan-type Messages array<array-key, array<string, array<string, string>|string>|string>
  * @phpstan-type Attributes array<array-key, string>
  * @phpstan-type LifecycleDeclarations array{messages: array<class-string<BaseData>, Messages>, attributes: array<class-string<BaseData>, Attributes>}
  */
