@@ -10,6 +10,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
@@ -114,9 +115,7 @@ class TenantArchivePublisher
         TenantArchivePath $path,
         TenantArchiveManifest $manifest,
     ): ExportDeliveryResult {
-        $remainingObjects = $this->config->integer(
-            'tenancy.data_operations.chunks_per_delivery',
-        );
+        $budget = new TenantArchiveDeliveryBudget($this->config);
 
         foreach ($manifest->expectedGroups() as $group => $expected) {
             if (! $this->publishGroup(
@@ -127,7 +126,7 @@ class TenantArchivePublisher
                 $group,
                 $expected['identity'],
                 $expected['object_count'],
-                $remainingObjects,
+                $budget,
             )) {
                 return new ExportDeliveryResult(false, $manifest);
             }
@@ -269,7 +268,7 @@ class TenantArchivePublisher
         string $group,
         string $groupIdentity,
         int $expectedObjects,
-        int &$remainingObjects,
+        TenantArchiveDeliveryBudget $budget,
     ): bool {
         $tail = $this->tails->find($disk, $path->prefix, $group);
 
@@ -328,7 +327,8 @@ class TenantArchivePublisher
                     null,
                 );
 
-                if (--$remainingObjects === 0) {
+                $budget->consume($previous->objectBytes);
+                if ($budget->exhausted()) {
                     return false;
                 }
             }
@@ -384,7 +384,8 @@ class TenantArchivePublisher
                 $previous,
             );
 
-            if (--$remainingObjects === 0) {
+            $budget->consume($previous->objectBytes);
+            if ($budget->exhausted()) {
                 return false;
             }
         }

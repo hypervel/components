@@ -9,12 +9,14 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\JoinClause;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveIdentity;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -40,22 +42,18 @@ use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use RuntimeException;
 
+use function array_diff;
 use function array_flip;
 use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
-use function array_key_last;
 use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
-use function implode;
 use function is_array;
 use function json_encode;
-use function str_contains;
-use function strrpos;
-use function substr;
 
 class TenantExporter
 {
@@ -94,6 +92,7 @@ class TenantExporter
             $this->preflight->validateForExport();
             $disk = $this->preflight->exportDisk($diskName);
             $this->sourceTenant($tenantKey);
+            ConnectionResolver::releaseIdleConnections();
             $this->publisher->ensurePathIsAvailable(
                 $disk,
                 $diskName,
@@ -155,6 +154,7 @@ class TenantExporter
         ?string $commitId,
     ): ExportDeliveryResult {
         $disk = $this->preflight->exportDisk($diskName);
+        ConnectionResolver::releaseIdleConnections();
         $committed = $this->publisher->readCommittedManifest(
             $disk,
             $diskName,
@@ -202,6 +202,8 @@ class TenantExporter
                 $path,
             );
 
+            ConnectionResolver::releaseIdleConnections();
+
             return $this->publisher->publish(
                 $disk,
                 $diskName,
@@ -217,54 +219,27 @@ class TenantExporter
             ));
         }
 
-        $remainingObjects = $this->config->integer(
-            'tenancy.data_operations.chunks_per_delivery',
-        );
+        $budget = new TenantArchiveDeliveryBudget($this->config);
         $writer = $this->connection();
         $replica = $commitId === null ? null : $this->database->connection($writer->getName() . '::read');
         $source = new TenantExportSource($asOf, $writer, $replica, $commitId);
         $archive = $this->archiveFacts($tenantKey, $nodes);
 
-        if (! $this->produceTables(
-            $disk,
-            $path,
-            $operationUuid,
-            $archive['identity'],
-            $tenantKey,
-            $source,
-            $nodes,
-            $remainingObjects,
-        )) {
-            return new ExportDeliveryResult(false);
+        foreach ($this->groups($nodes, $tenantKey, $source) as [$group, $node, $dependency]) {
+            $identity = TenantArchiveIdentity::group(
+                $archive['identity'],
+                $group,
+                $dependency === null ? $node->archiveName : null,
+                $dependency === null ? $node->transformerVersion : null,
+            );
+
+            $this->produceGroup($disk, $path, $operationUuid, $identity, $group, $tenantKey, $source, $node, $dependency, $budget);
+            if ($budget->exhausted()) {
+                return new ExportDeliveryResult(false);
+            }
         }
 
-        $this->validateMorphRows($tenantKey, $source, $nodes);
-
-        if (! $this->produceReferences(
-            $disk,
-            $path,
-            $operationUuid,
-            $archive['identity'],
-            $tenantKey,
-            $source,
-            $nodes,
-            $remainingObjects,
-        )) {
-            return new ExportDeliveryResult(false);
-        }
-
-        if (! $this->produceMorphs(
-            $disk,
-            $path,
-            $operationUuid,
-            $archive['identity'],
-            $tenantKey,
-            $source,
-            $nodes,
-            $remainingObjects,
-        )) {
-            return new ExportDeliveryResult(false);
-        }
+        ConnectionResolver::releaseIdleConnections();
 
         return new ExportDeliveryResult(
             false,
@@ -283,453 +258,218 @@ class TenantExporter
     }
 
     /**
-     * Produce every exported table group.
+     * Visit table and ledger groups in archive order.
      *
      * @param list<TenantTableNode> $nodes
+     * @return iterable<array{string, TenantTableNode, null|TenantGlobalMorph|TenantGlobalReference}>
      */
-    protected function produceTables(
-        Filesystem $disk,
-        TenantArchivePath $path,
-        string $operationUuid,
-        string $archiveIdentity,
-        string $tenantKey,
-        TenantExportSource $source,
-        array $nodes,
-        int &$remainingObjects,
-    ): bool {
+    protected function groups(array $nodes, string $tenantKey, TenantExportSource $source): iterable
+    {
         foreach ($nodes as $node) {
-            if ($node->exportExcluded) {
-                continue;
-            }
-
-            $group = TenantArchiveGroup::table($node->table);
-            $groupIdentity = TenantArchiveIdentity::group(
-                $archiveIdentity,
-                $group,
-                $node->archiveName,
-                $node->transformerVersion,
-            );
-
-            if (! $this->produceTable(
-                $disk,
-                $path,
-                $operationUuid,
-                $groupIdentity,
-                $tenantKey,
-                $source,
-                $node,
-                $remainingObjects,
-            )) {
-                return false;
+            if (! $node->exportExcluded) {
+                yield [TenantArchiveGroup::table($node->table), $node, null];
             }
         }
 
-        return true;
-    }
+        $this->validateMorphRows($tenantKey, $source, $nodes);
 
-    /**
-     * Produce one tenant-table group.
-     */
-    protected function produceTable(
-        Filesystem $disk,
-        TenantArchivePath $path,
-        string $operationUuid,
-        string $groupIdentity,
-        string $tenantKey,
-        TenantExportSource $source,
-        TenantTableNode $node,
-        int &$remainingObjects,
-    ): bool {
-        $group = TenantArchiveGroup::table($node->table);
-        $prefix = $path->temporaryPrefix($operationUuid);
-        $tail = $this->tails->find($disk, $prefix, $group);
-        $previous = null;
-        $cursor = null;
-
-        if ($tail > 0) {
-            try {
-                $facts = $this->readTail(
-                    $disk,
-                    $prefix,
-                    $group,
-                    $tail,
-                    $operationUuid,
-                    $groupIdentity,
-                );
-                $previous = $facts['header'];
-                $cursor = $this->portableKey(
-                    $node,
-                    $facts['row'],
-                    'archive tail',
-                );
-            } catch (TenantImportException) {
-                [$previous, $cursor] = $this->tablePredecessor(
-                    $disk,
-                    $prefix,
-                    $group,
-                    $tail,
-                    $operationUuid,
-                    $groupIdentity,
-                    $node,
-                );
-                $rows = $this->tableRows($node, $tenantKey, $source, $cursor);
-
-                if ($rows === []) {
-                    $this->deleteTemporaryTail(
-                        $disk,
-                        $prefix,
-                        $group,
-                        $tail,
-                    );
-
-                    return true;
-                }
-
-                $previous = $this->writeTableObject(
-                    $disk,
-                    $path,
-                    $operationUuid,
-                    $groupIdentity,
-                    $node,
-                    $tail,
-                    $rows,
-                    $previous,
-                );
-                $cursor = $this->portableKey(
-                    $node,
-                    $rows[array_key_last($rows)],
-                    'exported row',
-                );
-
-                if (--$remainingObjects === 0) {
-                    return false;
-                }
-            }
-        }
-
-        while (true) {
-            $rows = $this->tableRows($node, $tenantKey, $source, $cursor);
-
-            if ($rows === []) {
-                return true;
-            }
-
-            $sequence = ($previous->sequence ?? 0) + 1;
-            $previous = $this->writeTableObject(
-                $disk,
-                $path,
-                $operationUuid,
-                $groupIdentity,
-                $node,
-                $sequence,
-                $rows,
-                $previous,
-            );
-            $cursor = $this->portableKey(
-                $node,
-                $rows[array_key_last($rows)],
-                'exported row',
-            );
-
-            if (--$remainingObjects === 0) {
-                return false;
-            }
-        }
-    }
-
-    /**
-     * Produce every global-reference dependency group.
-     *
-     * @param list<TenantTableNode> $nodes
-     */
-    protected function produceReferences(
-        Filesystem $disk,
-        TenantArchivePath $path,
-        string $operationUuid,
-        string $archiveIdentity,
-        string $tenantKey,
-        TenantExportSource $source,
-        array $nodes,
-        int &$remainingObjects,
-    ): bool {
         foreach ($nodes as $node) {
             if ($node->exportExcluded) {
                 continue;
             }
 
             foreach ($node->globalReferences as $reference) {
+                $this->ensureReferenceTargetsExist($node, $reference, $tenantKey, $source);
                 $group = TenantArchiveGroup::globalReference(
                     $reference->table,
                     $reference->columns,
                     $reference->foreignTable,
                     $reference->foreignColumns,
                 );
-                $identity = TenantArchiveIdentity::group(
-                    $archiveIdentity,
-                    $group,
-                    null,
-                    null,
-                );
-
-                if (! $this->produceReference(
-                    $disk,
-                    $path,
-                    $operationUuid,
-                    $identity,
-                    $tenantKey,
-                    $source,
-                    $node,
-                    $reference,
-                    $remainingObjects,
-                )) {
-                    return false;
-                }
+                yield [$group, $node, $reference];
             }
         }
 
-        return true;
-    }
-
-    /**
-     * Produce one global-reference dependency group.
-     */
-    protected function produceReference(
-        Filesystem $disk,
-        TenantArchivePath $path,
-        string $operationUuid,
-        string $groupIdentity,
-        string $tenantKey,
-        TenantExportSource $source,
-        TenantTableNode $node,
-        TenantGlobalReference $reference,
-        int &$remainingObjects,
-    ): bool {
-        $this->ensureReferenceTargetsExist(
-            $node,
-            $reference,
-            $tenantKey,
-            $source,
-        );
-        $group = TenantArchiveGroup::globalReference(
-            $reference->table,
-            $reference->columns,
-            $reference->foreignTable,
-            $reference->foreignColumns,
-        );
-
-        return $this->produceLedger(
-            disk: $disk,
-            path: $path,
-            operationUuid: $operationUuid,
-            groupIdentity: $groupIdentity,
-            group: $group,
-            rows: fn (?array $cursor): array => $this->referenceRows(
-                $node,
-                $reference,
-                $tenantKey,
-                $source,
-                $cursor,
-            ),
-            remainingObjects: $remainingObjects,
-        );
-    }
-
-    /**
-     * Produce every global-morph dependency group.
-     *
-     * @param list<TenantTableNode> $nodes
-     */
-    protected function produceMorphs(
-        Filesystem $disk,
-        TenantArchivePath $path,
-        string $operationUuid,
-        string $archiveIdentity,
-        string $tenantKey,
-        TenantExportSource $source,
-        array $nodes,
-        int &$remainingObjects,
-    ): bool {
         foreach ($nodes as $node) {
             if ($node->exportExcluded) {
                 continue;
             }
 
             foreach ($node->globalMorphs as $morph) {
-                $this->ensureMorphTargetsExist(
-                    $node,
-                    $morph,
-                    $tenantKey,
-                    $source,
-                );
-                $group = TenantArchiveGroup::globalMorph(
-                    $morph->table,
-                    $morph->morph,
-                    $morph->alias,
-                );
-                $identity = TenantArchiveIdentity::group(
-                    $archiveIdentity,
-                    $group,
-                    null,
-                    null,
-                );
-
-                if (! $this->produceLedger(
-                    disk: $disk,
-                    path: $path,
-                    operationUuid: $operationUuid,
-                    groupIdentity: $identity,
-                    group: $group,
-                    rows: fn (?array $cursor): array => $this->morphRows(
-                        $node,
-                        $morph,
-                        $tenantKey,
-                        $source,
-                        $cursor,
-                    ),
-                    remainingObjects: $remainingObjects,
-                )) {
-                    return false;
-                }
+                $this->ensureMorphTargetsExist($node, $morph, $tenantKey, $source);
+                yield [TenantArchiveGroup::globalMorph($morph->table, $morph->morph, $morph->alias), $node, $morph];
             }
         }
-
-        return true;
     }
 
     /**
-     * Produce one dependency-ledger group.
-     *
-     * @param callable(null|array<string, mixed>): list<array<string, mixed>> $rows
+     * Resume from the last verified object, replacing only an unfinished tail.
      */
-    protected function produceLedger(
+    protected function produceGroup(
         Filesystem $disk,
         TenantArchivePath $path,
         string $operationUuid,
         string $groupIdentity,
         string $group,
-        callable $rows,
-        int &$remainingObjects,
-    ): bool {
+        string $tenantKey,
+        TenantExportSource $source,
+        TenantTableNode $node,
+        TenantGlobalReference|TenantGlobalMorph|null $dependency,
+        TenantArchiveDeliveryBudget $budget,
+    ): void {
+        ConnectionResolver::releaseIdleConnections();
         $prefix = $path->temporaryPrefix($operationUuid);
         $tail = $this->tails->find($disk, $prefix, $group);
         $previous = null;
         $cursor = null;
+        $originalTail = $tail;
 
-        if ($tail > 0) {
+        while ($tail > 0) {
             try {
-                $facts = $this->readTail(
-                    $disk,
-                    $prefix,
-                    $group,
-                    $tail,
-                    $operationUuid,
-                    $groupIdentity,
-                );
+                $facts = $this->readTail($disk, $prefix, $group, $tail, $operationUuid, $groupIdentity);
+                $cursor = $dependency === null
+                    ? $this->portableKey($node, $facts['row'], 'archive tail')
+                    : $this->ledgerIdentity($facts['row'], $group);
                 $previous = $facts['header'];
-                $cursor = $this->ledgerIdentity($facts['row'], $group);
-            } catch (TenantImportException) {
-                [$previous, $cursor] = $this->ledgerPredecessor(
-                    $disk,
-                    $prefix,
-                    $group,
-                    $tail,
-                    $operationUuid,
-                    $groupIdentity,
-                );
-                $chunk = $rows($cursor);
-
-                if ($chunk === []) {
-                    $this->deleteTemporaryTail(
-                        $disk,
-                        $prefix,
-                        $group,
-                        $tail,
-                    );
-
-                    return true;
+                unset($facts);
+                break;
+            } catch (TenantImportException $exception) {
+                if ($tail !== $originalTail) {
+                    throw $exception;
                 }
-
-                $previous = $this->writeObject(
-                    $disk,
-                    $path,
-                    $operationUuid,
-                    $groupIdentity,
-                    $group,
-                    $tail,
-                    $chunk,
-                    $previous,
-                );
-                $cursor = $this->ledgerIdentity(
-                    $chunk[array_key_last($chunk)],
-                    $group,
-                );
-
-                if (--$remainingObjects === 0) {
-                    return false;
-                }
+                --$tail;
             }
         }
 
-        while (true) {
-            $chunk = $rows($cursor);
-
-            if ($chunk === []) {
-                return true;
-            }
-
-            $sequence = ($previous->sequence ?? 0) + 1;
+        $chunkSize = $this->chunkSize();
+        $chunkBytes = $this->config->integer('tenancy.data_operations.chunk_bytes');
+        $rows = $this->groupRows($node, $dependency, $tenantKey, $source, $chunkSize, $chunkBytes, $cursor);
+        foreach ($this->chunks($rows, $chunkSize, $chunkBytes) as $chunk) {
+            ConnectionResolver::releaseIdleConnections();
             $previous = $this->writeObject(
                 $disk,
                 $path,
                 $operationUuid,
                 $groupIdentity,
                 $group,
-                $sequence,
+                ++$tail,
                 $chunk,
                 $previous,
             );
-            $cursor = $this->ledgerIdentity(
-                $chunk[array_key_last($chunk)],
-                $group,
-            );
-
-            if (--$remainingObjects === 0) {
-                return false;
+            unset($chunk);
+            $budget->consume($previous->rowBytes);
+            if ($budget->exhausted()) {
+                return;
             }
+        }
+
+        if ($tail < $originalTail) {
+            $this->deleteTemporaryTail($disk, $prefix, $group, $originalTail);
         }
     }
 
     /**
-     * Return one bounded transformed table chunk.
+     * Apply the actual byte target after projection, even when the database row was small.
      *
-     * @param null|array<string, mixed> $cursor
-     * @return list<array<string, mixed>>
+     * @param iterable<array<string, mixed>> $rows
+     * @return iterable<list<array<string, mixed>>>
      */
-    protected function tableRows(
-        TenantTableNode $node,
-        string $tenantKey,
-        TenantExportSource $source,
-        ?array $cursor,
-    ): array {
-        $portableKey = $node->effectivePortableKey();
-        $records = $source->read(function (Connection $connection) use ($node, $tenantKey, $source, $cursor, $portableKey): Collection {
-            $query = $this->exportQuery($connection, $node, $tenantKey, $source, array_keys($node->columns));
-
-            $this->afterCursor($query, $portableKey, $cursor);
-
-            foreach ($portableKey as $column) {
-                $query->orderBy($column);
+    protected function chunks(iterable $rows, int $chunkSize, int $chunkBytes): iterable
+    {
+        $chunk = [];
+        $bytes = 0;
+        foreach ($rows as $row) {
+            $size = TenantArchiveRowCodec::rowBytes($row);
+            if ($chunk !== [] && $size > $chunkBytes - $bytes) {
+                yield $chunk;
+                $chunk = [];
+                $bytes = 0;
             }
 
-            return $query->limit($this->chunkSize())->get();
-        });
-        $rows = [];
-
-        foreach ($records as $row) {
-            $rows[] = $this->transformForExport($node, (array) $row);
+            $chunk[] = $row;
+            $bytes += $size;
+            if ($bytes >= $chunkBytes || count($chunk) === $chunkSize) {
+                yield $chunk;
+                $chunk = [];
+                $bytes = 0;
+            }
         }
 
-        return $rows;
+        if ($chunk !== []) {
+            yield $chunk;
+        }
+    }
+
+    /**
+     * Project bounded table and dependency reads into their archive representation.
+     *
+     * @param null|array<string, mixed> $cursor
+     * @return iterable<array<string, mixed>>
+     */
+    protected function groupRows(
+        TenantTableNode $node,
+        TenantGlobalReference|TenantGlobalMorph|null $dependency,
+        string $tenantKey,
+        TenantExportSource $source,
+        int $chunkSize,
+        int $chunkBytes,
+        ?array $cursor,
+    ): iterable {
+        if ($dependency === null) {
+            $columns = array_keys($node->columns);
+            $keys = $node->table === $this->rootTable() ? [] : array_values(array_diff($node->effectivePortableKey(), ['tenant_id']));
+            $query = new TenantExportQuery(
+                fn (Connection $connection): Builder => $this->exportQuery($connection, $node, $tenantKey, $source, $columns),
+                $keys,
+                $chunkSize,
+                $chunkBytes,
+                $this->codec,
+                $this->connection(),
+                $node->table,
+                [$node->columns],
+            );
+            $after = $cursor === null ? null : array_map(static fn (string $key): mixed => $cursor[$key], $keys);
+            $transformer = $this->transformer($node);
+            foreach ($query->rows($source, $after) as $row) {
+                yield $this->transformForExport($node, $row, $transformer);
+            }
+
+            return;
+        }
+
+        $identity = $dependency instanceof TenantGlobalReference
+            ? $dependency->targetIdentityColumns
+            : [$dependency->targetKey => $dependency->targetKeyMetadata];
+        $keys = array_keys($identity);
+        $label = $dependency->label();
+        $query = new TenantExportQuery(
+            fn (Connection $connection): Builder => $dependency instanceof TenantGlobalReference
+                ? $this->referenceQuery($connection, $node, $dependency, $tenantKey, $source)
+                : $this->morphQuery($connection, $node, $dependency, $tenantKey, $source),
+            array_map(static fn (string $key): string => "target.{$key}", $keys),
+            $chunkSize,
+            $chunkBytes,
+            $this->codec,
+            $this->connection(),
+            $label,
+            [$identity, $dependency->targetCompatibilityColumns],
+            'target.',
+        );
+        $after = null;
+        if ($cursor !== null) {
+            $after = [];
+            foreach ($keys as $column) {
+                $after[] = $cursor[$column] ?? throw TenantImportException::invalidArchive(
+                    "archive cursor is missing portable field [{$column}]",
+                );
+            }
+        }
+        foreach ($query->rows($source, $after) as $row) {
+            yield $this->ledgerRow(
+                $this->exportAliases($node->driver, $identity, $row, 'identity_', $label),
+                $this->exportAliases($node->driver, $dependency->targetCompatibilityColumns, $row, 'compatibility_', "{$label} compatibility"),
+            );
+        }
     }
 
     /**
@@ -755,114 +495,21 @@ class TenantExporter
         }
 
         $query = $connection->table($node->table)->select($columns);
-        $this->constrainTenant($query, $node->table, $tenantKey);
 
         if ($transformer instanceof ConstrainsTenantExport) {
             $query = $transformer->exportable($query, $source->asOf);
+            // Group the filter as Eloquent groups a scope. An OR must not
+            // bypass ownership or a later page boundary. Bindings stay in place.
+            if ($query->wheres !== []) {
+                $filter = $query->forNestedWhere();
+                $filter->wheres = $query->wheres;
+                $query->wheres = [['type' => 'Nested', 'query' => $filter, 'boolean' => 'and']];
+            }
         }
+        $this->constrainTenant($query, $node->table, $tenantKey, $node->table);
 
         // Keep the real source table name available to the transformer's filters.
         return $alias === null ? $query : $connection->table($query, $alias);
-    }
-
-    /**
-     * Return one bounded global-reference ledger chunk.
-     *
-     * @param null|array<string, mixed> $cursor
-     * @return list<array<string, mixed>>
-     */
-    protected function referenceRows(
-        TenantTableNode $node,
-        TenantGlobalReference $reference,
-        string $tenantKey,
-        TenantExportSource $source,
-        ?array $cursor,
-    ): array {
-        $identityColumns = array_keys($reference->targetIdentityColumns);
-        $records = $source->read(function (Connection $connection) use ($node, $reference, $tenantKey, $source, $cursor, $identityColumns): Collection {
-            $query = $this->referenceQuery($connection, $node, $reference, $tenantKey, $source);
-            $this->afterCursor(
-                $query,
-                array_map(
-                    static fn (string $column): string => "target.{$column}",
-                    $identityColumns,
-                ),
-                $cursor,
-            );
-
-            foreach ($identityColumns as $column) {
-                $query->orderBy("target.{$column}");
-            }
-
-            return $query->limit($this->chunkSize())->get();
-        });
-        $rows = [];
-
-        foreach ($records as $row) {
-            $values = (array) $row;
-            $identity = $this->exportAliases(
-                $node->driver,
-                $reference->targetIdentityColumns,
-                $values,
-                'identity_',
-                $reference->label(),
-            );
-            $compatibility = $this->exportAliases(
-                $node->driver,
-                $reference->targetCompatibilityColumns,
-                $values,
-                'compatibility_',
-                $reference->label() . ' compatibility',
-            );
-            $rows[] = $this->ledgerRow($identity, $compatibility);
-        }
-
-        return $rows;
-    }
-
-    /**
-     * Return one bounded global-morph ledger chunk.
-     *
-     * @param null|array<string, mixed> $cursor
-     * @return list<array<string, mixed>>
-     */
-    protected function morphRows(
-        TenantTableNode $node,
-        TenantGlobalMorph $morph,
-        string $tenantKey,
-        TenantExportSource $source,
-        ?array $cursor,
-    ): array {
-        $records = $source->read(function (Connection $connection) use ($node, $morph, $tenantKey, $source, $cursor): Collection {
-            $query = $this->morphQuery($connection, $node, $morph, $tenantKey, $source);
-            $column = "target.{$morph->targetKey}";
-            $this->afterCursor($query, [$column], $cursor);
-            $query->orderBy($column);
-
-            return $query->limit($this->chunkSize())->get();
-        });
-        $rows = [];
-
-        foreach ($records as $row) {
-            $values = (array) $row;
-            $identity = $this->exportAliases(
-                $node->driver,
-                [$morph->targetKey => $morph->targetKeyMetadata],
-                $values,
-                'identity_',
-                $morph->label(),
-            );
-            $compatibility = $this->exportAliases(
-                $node->driver,
-                $morph->targetCompatibilityColumns,
-                $values,
-                'compatibility_',
-                $morph->label() . ' compatibility',
-            );
-            $rows[] = $this->ledgerRow($identity, $compatibility);
-        }
-
-        return $rows;
     }
 
     /**
@@ -880,13 +527,15 @@ class TenantExporter
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$reference->foreignTable} as target",
-            function ($join) use ($reference): void {
+            static function (JoinClause $join) use ($reference, $node): void {
                 foreach ($reference->columns as $index => $column) {
-                    $join->on(
-                        "source.{$column}",
-                        '=',
-                        "target.{$reference->foreignColumns[$index]}",
-                    );
+                    // SQLite FK equality uses the parent's collation and affinity.
+                    // Unary plus removes the child's affinity without casting it.
+                    $child = "source.{$column}";
+                    if ($node->driver === 'sqlite') {
+                        $child = $join->raw('+' . $join->getGrammar()->wrap($child));
+                    }
+                    $join->on("target.{$reference->foreignColumns[$index]}", '=', $child);
                 }
             },
         );
@@ -896,6 +545,7 @@ class TenantExporter
         }
 
         $sourceColumns = array_flip($reference->foreignColumns);
+        $keys = [];
 
         foreach (
             array_keys($reference->targetIdentityColumns) as $index => $column
@@ -903,20 +553,24 @@ class TenantExporter
             $identityColumn = $leftJoin
                 ? "source.{$reference->columns[$sourceColumns[$column]]}"
                 : "target.{$column}";
+            $keys[] = $identityColumn;
             $query->addSelect(
                 "{$identityColumn} as identity_{$index}",
             );
         }
 
-        foreach (
-            array_keys($reference->targetCompatibilityColumns) as $index => $column
-        ) {
+        if ($leftJoin) {
+            return $query;
+        }
+
+        foreach (array_keys($reference->targetCompatibilityColumns) as $index => $column) {
             $query->addSelect(
                 "target.{$column} as compatibility_{$index}",
             );
         }
 
-        return $query->distinct();
+        // PostgreSQL cannot compare plain JSON compatibility fields for DISTINCT.
+        return $query->distinct($keys);
     }
 
     /**
@@ -934,9 +588,9 @@ class TenantExporter
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$morph->targetTable} as target",
-            "source.{$morph->idColumn()}",
-            '=',
             "target.{$morph->targetKey}",
+            '=',
+            "source.{$morph->idColumn()}",
         );
         $query->where(
             "source.{$morph->typeColumn()}",
@@ -949,15 +603,17 @@ class TenantExporter
             "{$identityColumn} as identity_0",
         );
 
-        foreach (
-            array_keys($morph->targetCompatibilityColumns) as $index => $column
-        ) {
+        if ($leftJoin) {
+            return $query;
+        }
+
+        foreach (array_keys($morph->targetCompatibilityColumns) as $index => $column) {
             $query->addSelect(
                 "target.{$column} as compatibility_{$index}",
             );
         }
 
-        return $query->distinct();
+        return $query->distinct([$identityColumn]);
     }
 
     /**
@@ -1167,10 +823,13 @@ class TenantExporter
     protected function transformForExport(
         TenantTableNode $node,
         array $databaseRow,
+        ?TenantTableTransformer $transformer,
     ): array {
         $canonical = $this->codec->export($node, $databaseRow);
-        $transformer = $this->transformer($node);
-        $transformed = $transformer?->export($canonical) ?? $canonical;
+        if ($transformer === null) {
+            return $canonical;
+        }
+        $transformed = $transformer->export($canonical);
 
         if (array_is_list($transformed)) {
             $class = $node->transformer ?? 'none';
@@ -1180,51 +839,9 @@ class TenantExporter
             );
         }
 
-        foreach ($node->effectivePortableKey() as $column) {
-            if (
-                ! array_key_exists($column, $transformed)
-                || $transformed[$column] !== $canonical[$column]
-            ) {
-                $class = $node->transformer ?? 'none';
-                $columns = implode(
-                    ', ',
-                    $node->effectivePortableKey(),
-                );
-
-                throw MisconfigurationException::because(
-                    "table transformer [{$class}] for [{$node->table}] must preserve portable key [{$columns}] exactly during export.",
-                );
-            }
-        }
+        $this->codec->ensureIdentityIsPreserved($node, $canonical, $transformed, 'export');
 
         return $transformed;
-    }
-
-    /**
-     * Write one transformed table object.
-     *
-     * @param list<array<string, mixed>> $rows
-     */
-    protected function writeTableObject(
-        Filesystem $disk,
-        TenantArchivePath $path,
-        string $operationUuid,
-        string $groupIdentity,
-        TenantTableNode $node,
-        int $sequence,
-        array $rows,
-        ?TenantArchiveObjectHeader $previous,
-    ): TenantArchiveObjectHeader {
-        return $this->writeObject(
-            $disk,
-            $path,
-            $operationUuid,
-            $groupIdentity,
-            TenantArchiveGroup::table($node->table),
-            $sequence,
-            $rows,
-            $previous,
-        );
     }
 
     /**
@@ -1306,81 +923,6 @@ class TenantExporter
     }
 
     /**
-     * Return the predecessor facts used to repair a table tail.
-     *
-     * @return array{
-     *     0: null|TenantArchiveObjectHeader,
-     *     1: null|array<string, mixed>
-     * }
-     */
-    protected function tablePredecessor(
-        Filesystem $disk,
-        string $prefix,
-        string $group,
-        int $tail,
-        string $operationUuid,
-        string $groupIdentity,
-        TenantTableNode $node,
-    ): array {
-        if ($tail === 1) {
-            return [null, null];
-        }
-
-        $facts = $this->readTail(
-            $disk,
-            $prefix,
-            $group,
-            $tail - 1,
-            $operationUuid,
-            $groupIdentity,
-        );
-
-        return [
-            $facts['header'],
-            $this->portableKey(
-                $node,
-                $facts['row'],
-                'archive predecessor',
-            ),
-        ];
-    }
-
-    /**
-     * Return the predecessor facts used to repair a ledger tail.
-     *
-     * @return array{
-     *     0: null|TenantArchiveObjectHeader,
-     *     1: null|array<string, mixed>
-     * }
-     */
-    protected function ledgerPredecessor(
-        Filesystem $disk,
-        string $prefix,
-        string $group,
-        int $tail,
-        string $operationUuid,
-        string $groupIdentity,
-    ): array {
-        if ($tail === 1) {
-            return [null, null];
-        }
-
-        $facts = $this->readTail(
-            $disk,
-            $prefix,
-            $group,
-            $tail - 1,
-            $operationUuid,
-            $groupIdentity,
-        );
-
-        return [
-            $facts['header'],
-            $this->ledgerIdentity($facts['row'], $group),
-        ];
-    }
-
-    /**
      * Delete an invalid temporary tail that has no source rows.
      */
     protected function deleteTemporaryTail(
@@ -1444,40 +986,6 @@ class TenantExporter
     }
 
     /**
-     * Apply one composite keyset cursor.
-     *
-     * @param list<string> $columns
-     * @param null|array<string, mixed> $cursor
-     */
-    protected function afterCursor(
-        Builder $query,
-        array $columns,
-        ?array $cursor,
-    ): void {
-        if ($cursor === null) {
-            return;
-        }
-
-        $values = [];
-
-        foreach ($columns as $column) {
-            $name = str_contains($column, '.')
-                ? substr($column, strrpos($column, '.') + 1)
-                : $column;
-
-            if (! array_key_exists($name, $cursor)) {
-                throw TenantImportException::invalidArchive(
-                    "archive cursor is missing portable field [{$name}]",
-                );
-            }
-
-            $values[] = $cursor[$name];
-        }
-
-        $query->whereRowValues($columns, '>', $values);
-    }
-
-    /**
      * Constrain one owned table query to the target tenant.
      */
     protected function constrainTenant(
@@ -1527,7 +1035,7 @@ class TenantExporter
             }
 
             $group = TenantArchiveGroup::table($node->table);
-            [$rowCount, $objectCount] = $this->groupSummary(
+            [$rowCount, $objectCount, $largest] = $this->groupSummary(
                 $disk,
                 $prefix,
                 $group,
@@ -1546,6 +1054,7 @@ class TenantExporter
                 'transformer_version' => $node->transformerVersion,
                 'row_count' => $rowCount,
                 'object_count' => $objectCount,
+                'largest_row_bytes' => $largest,
             ];
 
             foreach ($node->globalReferences as $reference) {
@@ -1559,7 +1068,7 @@ class TenantExporter
                     $reference->foreignTable,
                     $reference->foreignColumns,
                 );
-                [$factCount, $objectCount] = $this->groupSummary(
+                [$factCount, $objectCount, $largest] = $this->groupSummary(
                     $disk,
                     $prefix,
                     $group,
@@ -1580,6 +1089,7 @@ class TenantExporter
                     'compatibility_column_descriptors' => $descriptors['compatibility'],
                     'fact_count' => $factCount,
                     'object_count' => $objectCount,
+                    'largest_row_bytes' => $largest,
                 ];
             }
 
@@ -1593,7 +1103,7 @@ class TenantExporter
                     $morph->morph,
                     $morph->alias,
                 );
-                [$factCount, $objectCount] = $this->groupSummary(
+                [$factCount, $objectCount, $largest] = $this->groupSummary(
                     $disk,
                     $prefix,
                     $group,
@@ -1615,6 +1125,7 @@ class TenantExporter
                     'compatibility_column_descriptors' => $descriptors['compatibility'],
                     'fact_count' => $factCount,
                     'object_count' => $objectCount,
+                    'largest_row_bytes' => $largest,
                 ];
             }
         }
@@ -1634,9 +1145,9 @@ class TenantExporter
     }
 
     /**
-     * Return one completed temporary group's total and object count.
+     * Return a verified group's row count, object count and largest decoded row.
      *
-     * @return array{0: int, 1: int}
+     * @return array{int, int, int}
      */
     protected function groupSummary(
         Filesystem $disk,
@@ -1648,7 +1159,7 @@ class TenantExporter
         $tail = $this->tails->find($disk, $prefix, $group);
 
         if ($tail === 0) {
-            return [0, 0];
+            return [0, 0, 0];
         }
 
         $facts = $this->readTail(
@@ -1660,7 +1171,7 @@ class TenantExporter
             $groupIdentity,
         );
 
-        return [$facts['header']->cumulativeRowCount, $tail];
+        return [$facts['header']->cumulativeRowCount, $tail, $facts['header']->largestRowBytes];
     }
 
     /**

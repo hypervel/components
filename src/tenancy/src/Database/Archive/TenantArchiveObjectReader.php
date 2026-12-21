@@ -22,6 +22,7 @@ use function hash_update;
 use function is_array;
 use function is_resource;
 use function json_decode;
+use function max;
 use function str_ends_with;
 use function str_starts_with;
 use function strlen;
@@ -81,6 +82,7 @@ class TenantArchiveObjectReader
 
                 $hash = hash_init('xxh128');
                 $rowCount = 0;
+                $objectBytes = TenantArchiveObjectHeader::BYTE_LENGTH;
                 $lastByte = null;
 
                 while (! feof($remote)) {
@@ -104,6 +106,7 @@ class TenantArchiveObjectReader
 
                     $this->writeAll($local, $chunk);
                     hash_update($hash, $chunk);
+                    $objectBytes += strlen($chunk);
                     $rowCount += substr_count($chunk, "\n");
                     $lastByte = $chunk[strlen($chunk) - 1];
                 }
@@ -114,7 +117,7 @@ class TenantArchiveObjectReader
                     );
                 }
 
-                $header->ensureBodyMatches($rowCount, hash_final($hash));
+                $header->ensureBodyMatches($rowCount, hash_final($hash), $objectBytes);
             } finally {
                 fclose($remote);
             }
@@ -263,6 +266,8 @@ class TenantArchiveObjectReader
                     )
                     || $previous->sequence === PHP_INT_MAX
                     || $previous->sequence + 1 !== $header->sequence
+                    || $header->largestRowBytes < $previous->largestRowBytes
+                    || $header->largestRowBytes > max($previous->largestRowBytes, $header->rowBytes)
                     || $previous->cumulativeRowCount
                         > PHP_INT_MAX - $header->rowCount
                     || $previous->cumulativeRowCount + $header->rowCount

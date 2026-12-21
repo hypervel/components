@@ -11,6 +11,7 @@ use UnexpectedValueException;
 
 use function array_is_list;
 use function fseek;
+use function ftell;
 use function fwrite;
 use function hash_final;
 use function hash_init;
@@ -19,6 +20,7 @@ use function is_array;
 use function is_resource;
 use function json_encode;
 use function ksort;
+use function max;
 use function str_repeat;
 use function strlen;
 use function substr;
@@ -63,6 +65,8 @@ class TenantArchiveObjectWriter
 
             $hash = hash_init('xxh128');
             $rowCount = 0;
+            $rowBytes = 0;
+            $largestRowBytes = 0;
 
             foreach ($rows as $row) {
                 if (! is_array($row) || array_is_list($row)) {
@@ -72,6 +76,9 @@ class TenantArchiveObjectWriter
                 }
 
                 ksort($row, SORT_STRING);
+                $size = TenantArchiveRowCodec::rowBytes($row);
+                $rowBytes += $size;
+                $largestRowBytes = max($largestRowBytes, $size);
 
                 $line = json_encode(
                     $row,
@@ -80,7 +87,13 @@ class TenantArchiveObjectWriter
 
                 $this->writeAll($stream, $line);
                 hash_update($hash, $line);
+                unset($line);
                 ++$rowCount;
+            }
+
+            $objectBytes = ftell($stream);
+            if ($objectBytes === false) {
+                throw new RuntimeException('Unable to measure the tenant archive object buffer.');
             }
 
             $header = TenantArchiveObjectHeader::create(
@@ -90,6 +103,9 @@ class TenantArchiveObjectWriter
                 sequence: $object->sequence,
                 rowCount: $rowCount,
                 bodyChecksum: hash_final($hash),
+                objectBytes: $objectBytes,
+                rowBytes: $rowBytes,
+                largestRowBytes: $largestRowBytes,
                 previous: $previous,
             );
 

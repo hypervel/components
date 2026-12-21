@@ -29,6 +29,7 @@ use function get_object_vars;
 use function implode;
 use function in_array;
 use function inet_pton;
+use function intdiv;
 use function is_array;
 use function is_bool;
 use function is_finite;
@@ -365,6 +366,35 @@ class TenantArchiveRowCodec
         }
 
         return true;
+    }
+
+    /**
+     * Keep a projection tied to the same tenant and replay key in both directions.
+     *
+     * @param array<string, mixed> $original
+     * @param array<string, mixed> $projected
+     */
+    public function ensureIdentityIsPreserved(
+        TenantTableNode $node,
+        array $original,
+        array $projected,
+        string $direction,
+    ): void {
+        $keys = $node->effectivePortableKey();
+        foreach ($keys as $column) {
+            if (! isset($original[$column]) || ($projected[$column] ?? null) !== $original[$column]) {
+                $columns = implode(', ', $keys);
+                throw MisconfigurationException::because(
+                    "table transformer [{$node->transformer}] for [{$node->table}] must preserve portable key [{$columns}] exactly during {$direction}.",
+                );
+            }
+        }
+
+        if (isset($original['tenant_id']) && ($projected['tenant_id'] ?? null) !== $original['tenant_id']) {
+            throw MisconfigurationException::because(
+                "table transformer [{$node->transformer}] for [{$node->table}] must preserve tenant_id during {$direction}.",
+            );
+        }
     }
 
     /**
@@ -1120,6 +1150,48 @@ class TenantArchiveRowCodec
     }
 
     /**
+     * Measure the projected values before JSON escaping and base64 expansion.
+     *
+     * @param array<array-key, mixed> $row
+     */
+    public static function rowBytes(array $row): int
+    {
+        $bytes = 0;
+        foreach ($row as $value) {
+            if (is_string($value)) {
+                $bytes += strlen($value);
+            } elseif (is_array($value)) {
+                if (self::isBinaryWrapper($value) && strlen($value[self::BINARY_KEY]['base64']) % 4 === 0) {
+                    $encoded = $value[self::BINARY_KEY]['base64'];
+                    $padding = str_ends_with($encoded, '==') ? 2 : (int) str_ends_with($encoded, '=');
+                    $bytes += intdiv(strlen($encoded) * 3, 4) - $padding;
+                } else {
+                    $bytes += self::rowBytes($value);
+                }
+            } elseif ($value !== null) {
+                $bytes += is_bool($value) ? 1 : 32;
+            }
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Determine whether a projected value uses the archive binary representation.
+     *
+     * @phpstan-assert-if-true array{__hypervel_binary: array{version: int, base64: string}} $value
+     */
+    private static function isBinaryWrapper(mixed $value): bool
+    {
+        return is_array($value)
+            && count($value) === 1
+            && is_array($value[self::BINARY_KEY] ?? null)
+            && count($value[self::BINARY_KEY]) === 2
+            && ($value[self::BINARY_KEY]['version'] ?? null) === self::BINARY_VERSION
+            && is_string($value[self::BINARY_KEY]['base64'] ?? null);
+    }
+
+    /**
      * Return the archive representation of exact bytes.
      *
      * Transformers use it for bytes they add to an exported row, such as a
@@ -1171,16 +1243,7 @@ class TenantArchiveRowCodec
         array $column,
         mixed $value,
     ): string {
-        if (
-            ! is_array($value)
-            || array_keys($value) !== [self::BINARY_KEY]
-            || ! is_array($value[self::BINARY_KEY])
-            || count($value[self::BINARY_KEY]) !== 2
-            || ($value[self::BINARY_KEY]['version'] ?? null)
-                !== self::BINARY_VERSION
-            || ! array_key_exists('base64', $value[self::BINARY_KEY])
-            || ! is_string($value[self::BINARY_KEY]['base64'])
-        ) {
+        if (! self::isBinaryWrapper($value)) {
             $this->invalidValueFor(
                 $label,
                 $column['name'],

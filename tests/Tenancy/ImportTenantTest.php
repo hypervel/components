@@ -355,6 +355,7 @@ class ImportTenantTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
             ]],
         );
     }

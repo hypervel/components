@@ -34,7 +34,7 @@ use function sort;
 
 final readonly class TenantArchiveManifest
 {
-    public const int FORMAT_VERSION = 1;
+    public const int FORMAT_VERSION = 2;
 
     /**
      * Deterministic identity of the archive's source representation.
@@ -50,7 +50,8 @@ final readonly class TenantArchiveManifest
      *     transformer: null|string,
      *     transformer_version: null|string,
      *     row_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }> $tables
      * @param list<array{
      *     table: string,
@@ -60,7 +61,8 @@ final readonly class TenantArchiveManifest
      *     foreign_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }> $globalReferences
      * @param list<array{
      *     table: string,
@@ -71,7 +73,8 @@ final readonly class TenantArchiveManifest
      *     target_key_descriptor: array{name: string, kind: string, nullable: bool},
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }> $globalMorphs
      */
     public function __construct(
@@ -222,7 +225,8 @@ final readonly class TenantArchiveManifest
      *     transformer: null|string,
      *     transformer_version: null|string,
      *     row_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     private function table(string $name): ?array
@@ -245,7 +249,8 @@ final readonly class TenantArchiveManifest
      *     transformer: null|string,
      *     transformer_version: null|string,
      *     row_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     public function tableOrFail(string $name): array
@@ -550,7 +555,8 @@ final readonly class TenantArchiveManifest
      *     foreign_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     private function globalReference(
@@ -583,7 +589,8 @@ final readonly class TenantArchiveManifest
      *     foreign_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     public function globalReferenceOrFail(
@@ -612,7 +619,8 @@ final readonly class TenantArchiveManifest
      *     target_key_descriptor: array{name: string, kind: string, nullable: bool},
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     private function globalMorph(TenantGlobalMorph $morph): ?array
@@ -642,7 +650,8 @@ final readonly class TenantArchiveManifest
      *     target_key_descriptor: array{name: string, kind: string, nullable: bool},
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     public function globalMorphOrFail(TenantGlobalMorph $morph): array
@@ -667,7 +676,8 @@ final readonly class TenantArchiveManifest
      *     transformer: null|string,
      *     transformer_version: null|string,
      *     row_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }> $tables
      */
     private function validateTables(array $tables): void
@@ -679,8 +689,6 @@ final readonly class TenantArchiveManifest
             $portableKey = $table['portable_key'] ?? null;
             $transformer = $table['transformer'] ?? null;
             $transformerVersion = $table['transformer_version'] ?? null;
-            $rowCount = $table['row_count'] ?? null;
-            $objectCount = $table['object_count'] ?? null;
 
             if (
                 ! is_string($name)
@@ -726,22 +734,7 @@ final readonly class TenantArchiveManifest
                 );
             }
 
-            if (! is_int($rowCount) || $rowCount < 0) {
-                throw TenantImportException::invalidArchive(
-                    "table [{$name}] has an invalid row_count",
-                );
-            }
-
-            if (
-                ! is_int($objectCount)
-                || $objectCount < 0
-                || ($rowCount === 0) !== ($objectCount === 0)
-                || $objectCount > $rowCount
-            ) {
-                throw TenantImportException::invalidArchive(
-                    "table [{$name}] has an invalid object_count",
-                );
-            }
+            $this->validateSummary($table, "table [{$name}]", 'row_count');
         }
 
         if (! isset($names[$this->rootTable])) {
@@ -762,7 +755,8 @@ final readonly class TenantArchiveManifest
      *     foreign_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }> $references
      */
     private function validateGlobalReferences(array $references): void
@@ -831,10 +825,7 @@ final readonly class TenantArchiveManifest
             }
 
             $declarations[$declaration] = true;
-            $this->validateLedgerCounts(
-                $reference,
-                $label,
-            );
+            $this->validateSummary($reference, $label, 'fact_count');
         }
     }
 
@@ -850,7 +841,8 @@ final readonly class TenantArchiveManifest
      *     target_key_descriptor: array{name: string, kind: string, nullable: bool},
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }> $morphs
      */
     private function validateGlobalMorphs(array $morphs): void
@@ -907,39 +899,44 @@ final readonly class TenantArchiveManifest
             }
 
             $declarations[$declaration] = true;
-            $this->validateLedgerCounts(
-                $morph,
-                $label,
-            );
+            $this->validateSummary($morph, $label, 'fact_count');
         }
     }
 
     /**
-     * Validate one dependency ledger's bounded summary.
+     * Validate a table or dependency group's summary.
      *
-     * @param array<string, mixed> $ledger
+     * @param array<string, mixed> $group
      */
-    private function validateLedgerCounts(
-        array $ledger,
+    private function validateSummary(
+        array $group,
         string $description,
+        string $countKey,
     ): void {
-        $factCount = $ledger['fact_count'] ?? null;
-        $objectCount = $ledger['object_count'] ?? null;
+        $count = $group[$countKey] ?? null;
+        $objectCount = $group['object_count'] ?? null;
+        $largest = $group['largest_row_bytes'] ?? null;
 
-        if (! is_int($factCount) || $factCount < 0) {
+        if (! is_int($count) || $count < 0) {
             throw TenantImportException::invalidArchive(
-                "{$description} has an invalid fact_count",
+                "{$description} has an invalid {$countKey}",
             );
         }
 
         if (
             ! is_int($objectCount)
             || $objectCount < 0
-            || ($factCount === 0) !== ($objectCount === 0)
-            || $objectCount > $factCount
+            || ($count === 0) !== ($objectCount === 0)
+            || $objectCount > $count
         ) {
             throw TenantImportException::invalidArchive(
                 "{$description} has an invalid object_count",
+            );
+        }
+
+        if (! is_int($largest) || $largest < 0 || ($count === 0 && $largest !== 0)) {
+            throw TenantImportException::invalidArchive(
+                "{$description} has an invalid largest_row_bytes",
             );
         }
     }

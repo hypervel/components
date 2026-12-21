@@ -42,6 +42,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
             ]],
             globalReferences: [$this->reference()],
             globalMorphs: [$this->morph()],
@@ -150,6 +151,16 @@ class TenantArchiveManifestTest extends TestCase
         ], $decoded->expectedGroups());
     }
 
+    public function testRejectsANonzeroLargestRowForAnEmptyGroup(): void
+    {
+        $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        $manifest['tables'][0]['object_count'] = $manifest['tables'][0]['row_count'] = 0;
+
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('invalid largest_row_bytes');
+        TenantArchiveManifest::fromJson(json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
     /**
      * Assert a required table lookup reports a missing manifest entry.
      */
@@ -187,6 +198,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 0,
+                'largest_row_bytes' => 36,
             ]],
         );
     }
@@ -215,6 +227,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 2,
+                'largest_row_bytes' => 36,
             ]],
         );
     }
@@ -243,6 +256,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
             ]],
             globalReferences: [[
                 'table' => 'orders',
@@ -257,6 +271,7 @@ class TenantArchiveManifestTest extends TestCase
                 ],
                 'fact_count' => 1,
                 'object_count' => 0,
+                'largest_row_bytes' => 36,
             ]],
         );
     }
@@ -310,6 +325,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
             ]],
             globalReferences: [
                 $this->reference(),
@@ -576,6 +592,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => null,
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
             ]],
         );
     }
@@ -599,6 +616,7 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => '2',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
             ]],
         );
     }
@@ -614,7 +632,8 @@ class TenantArchiveManifestTest extends TestCase
      *     foreign_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     protected function reference(): array
@@ -632,6 +651,7 @@ class TenantArchiveManifestTest extends TestCase
             ],
             'fact_count' => 1,
             'object_count' => 1,
+            'largest_row_bytes' => 36,
         ];
     }
 
@@ -647,7 +667,8 @@ class TenantArchiveManifestTest extends TestCase
      *     target_key_descriptor: array{name: string, kind: string, nullable: bool},
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     protected function morph(): array
@@ -664,6 +685,7 @@ class TenantArchiveManifestTest extends TestCase
             ],
             'fact_count' => 1,
             'object_count' => 1,
+            'largest_row_bytes' => 36,
         ];
     }
 

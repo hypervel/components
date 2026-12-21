@@ -21,6 +21,7 @@ use function is_resource;
 use function iterator_to_array;
 use function rewind;
 use function stream_get_contents;
+use function strlen;
 
 class TenantArchiveObjectReaderTest extends TestCase
 {
@@ -42,6 +43,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 2,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
         $remote = $this->stream($header->encode() . $body);
         $disk = Double::for(Filesystem::class)->strict();
@@ -159,6 +163,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"complete\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 18,
+            rowBytes: 8,
+            largestRowBytes: 8,
         );
         $remote = $this->stream($header->encode() . $body);
         $disk = Double::for(Filesystem::class)->strict();
@@ -193,6 +200,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $remote = $this->stream($header->encode());
         $disk = Double::for(Filesystem::class)->strict();
@@ -233,6 +243,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $otherFirst = TenantArchiveObjectHeader::create(
             group: TenantArchiveGroup::table('tenants'),
@@ -240,7 +253,10 @@ class TenantArchiveObjectReaderTest extends TestCase
             groupIdentity: $groupIdentity,
             sequence: 1,
             rowCount: 2,
-            bodyChecksum: hash('xxh128', "{\"id\":\"other\"}\n"),
+            bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n{\"id\":\"two\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 26,
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
         $second = TenantArchiveObjectHeader::create(
             group: TenantArchiveGroup::table('tenants'),
@@ -249,6 +265,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: 2,
             rowCount: 1,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
             previous: $first,
         );
         $object = TenantArchiveObject::create(TenantArchiveGroup::table('tenants'), 2);
@@ -293,6 +312,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 2,
             bodyChecksum: hash('xxh128', $completeBody),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($completeBody),
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
         $disk = Double::for(Filesystem::class)->strict();
         $disk->allows('readStream')
@@ -327,6 +349,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 1,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $disk = Double::for(Filesystem::class)->strict();
         $disk->allows('readStream')
@@ -359,6 +384,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $body = "{\"id\":\"two\"}\n";
         $second = TenantArchiveObjectHeader::create(
@@ -368,6 +396,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: 2,
             rowCount: 1,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
             previous: $first,
         );
         $object = TenantArchiveObject::create(TenantArchiveGroup::table('tenants'), 2);

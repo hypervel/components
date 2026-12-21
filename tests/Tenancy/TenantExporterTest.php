@@ -10,6 +10,7 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
@@ -20,6 +21,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
+use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
@@ -29,6 +31,8 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Export\ExportDeliveryResult;
 use Hypervel\Tenancy\Database\Export\TenantArchivePublisher;
 use Hypervel\Tenancy\Database\Export\TenantExporter;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantExported;
@@ -54,6 +58,9 @@ use function array_unique;
 use function array_values;
 use function iterator_to_array;
 use function sort;
+use function str_contains;
+use function str_repeat;
+use function str_starts_with;
 use function strtolower;
 use function substr;
 
@@ -123,6 +130,82 @@ class TenantExporterTest extends TestCase
         (new Filesystem)->deleteDirectory($this->tempDir);
 
         parent::tearDown();
+    }
+
+    public function testResumesAtTheLastWrittenKeyWhenAProjectionExhaustsTheByteBudget(): void
+    {
+        config()->set([
+            'tenancy.data_operations.chunk_size' => 10,
+            'tenancy.data_operations.chunk_bytes' => 256,
+            'tenancy.data_operations.chunks_per_delivery' => 4,
+        ]);
+        $this->app->make(TenantTablePolicyRegistrar::class)->register(
+            'tests',
+            new TenantTablePolicy(table: 'export_nodes', transformer: TenantTableTransformer::class),
+        );
+        $transformer = Double::for(TenantTableTransformer::class)->strict();
+        $transformer->allows('version')->returns('1');
+        $transformer->allows('export')->resolves(static fn (array $row): array => $row + ['body' => str_repeat('€', 400)]);
+        $this->app->instance(TenantTableTransformer::class, $transformer);
+        $tenant = $this->tenantWithExportRows(3);
+        $operation = (string) Str::uuid7();
+        $path = TenantArchivePath::from('exports/projection');
+        $group = TenantArchiveGroup::table('export_nodes');
+        $first = TenantArchiveObject::create($group, 1);
+        $second = TenantArchiveObject::create($group, 2);
+        $this->exporter()->export($tenant->getTenantKey(), $operation, 'tenancy-export', $path, $this->asOf, initial: true);
+        $this->assertFalse($this->disk()->exists($path->temporaryObject($operation, $second->path)));
+        $this->corruptBody($this->disk(), $path->temporaryObject($operation, $first->path));
+
+        $candidate = $this->produceCandidate($tenant, $operation, $path);
+        $rows = $this->temporaryObjectRows($candidate, $path, $group, 3);
+        $this->assertSame(DB::table('export_nodes')->orderBy('id')->pluck('id')->all(), array_column($rows, 'id'));
+        $this->assertSame(1272, $candidate->tableOrFail('export_nodes')['largest_row_bytes']);
+
+        // Two decoded rows fit in this delivery, but the first encoded copy crosses the limit.
+        config()->set('tenancy.data_operations.chunk_bytes', 640);
+        $this->exporter()->export($tenant->getTenantKey(), $operation, 'tenancy-export', $path, $this->asOf, $candidate);
+        $this->assertTrue($this->disk()->exists($path->finalObject($first->path)));
+        $this->assertFalse($this->disk()->exists($path->finalObject($second->path)));
+        $this->assertSame($candidate->hash(), $this->completeExport($tenant, $operation, $path, $candidate)->hash());
+    }
+
+    public function testUsesTheWholeSizingWindowWhenOneRangeVanishesAndAnotherGrows(): void
+    {
+        config()->set([
+            'tenancy.data_operations.chunk_size' => 10,
+            'tenancy.data_operations.chunk_bytes' => 160,
+            'tenancy.data_operations.chunks_per_delivery' => 20,
+        ]);
+        $this->createOwnedTable('export_messages', static function (Blueprint $table): void {
+            $table->text('body');
+        });
+        $tenant = $this->createArchivedTenant();
+        $ids = [];
+        foreach (['a', 'b', str_repeat('c', 200), 'd', 'e'] as $body) {
+            $ids[] = $id = (string) Str::uuid7();
+            DB::table('export_messages')->insert(['id' => $id, 'tenant_id' => $tenant->getTenantKey(), 'body' => $body]);
+        }
+
+        $reads = [];
+        DB::listen(static function (QueryExecuted $query) use ($ids, &$reads): void {
+            if (! str_contains($query->sql, 'from "export_messages"') || ! str_starts_with($query->sql, 'select')) {
+                return;
+            }
+            $sizing = str_contains($query->sql, 'archive_bytes');
+            $reads[] = $sizing;
+            if ($sizing) {
+                DB::table('export_messages')->where('id', $ids[1])->update(['body' => str_repeat('b', 200)]);
+                DB::table('export_messages')->where('id', $ids[2])->delete();
+            }
+        });
+
+        $path = TenantArchivePath::from('exports/messages');
+        $candidate = $this->produceCandidate($tenant, (string) Str::uuid7(), $path);
+        $this->assertSame([true, false, false, false], $reads);
+        $this->assertSame(272, $candidate->tableOrFail('export_messages')['largest_row_bytes']);
+        $rows = $this->temporaryObjectRows($candidate, $path, TenantArchiveGroup::table('export_messages'), 3);
+        $this->assertSame(['a', str_repeat('b', 200), 'd', 'e'], array_column($rows, 'body'));
     }
 
     /**
@@ -1667,6 +1750,9 @@ class InspectableTenantArchivePublisher extends TenantArchivePublisher
                 sequence: $object->sequence,
                 rowCount: $header->rowCount,
                 bodyChecksum: $checksum,
+                objectBytes: $header->objectBytes,
+                rowBytes: $header->rowBytes,
+                largestRowBytes: $header->largestRowBytes,
                 previous: $previous,
             );
         }

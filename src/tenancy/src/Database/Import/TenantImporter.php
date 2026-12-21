@@ -12,12 +12,17 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\JoinClause;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
@@ -27,6 +32,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
 use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantGlobalMorph;
@@ -49,15 +55,18 @@ use LogicException;
 use Throwable;
 
 use function array_all;
-use function array_any;
 use function array_column;
 use function array_diff_key;
+use function array_fill;
+use function array_fill_keys;
 use function array_filter;
 use function array_flip;
+use function array_intersect;
 use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
@@ -69,6 +78,7 @@ use function is_string;
 use function iterator_to_array;
 use function json_encode;
 use function sort;
+use function strlen;
 
 class TenantImporter
 {
@@ -105,6 +115,7 @@ class TenantImporter
             $manifest = $this->readManifest($diskName, $path);
             $nodes = $this->preflight->validateForImport();
             $this->ensureSchemaMatches($manifest, $nodes);
+            $this->ensureRowsFit($manifest, $nodes, new TenantArchiveStatementLimits);
 
             return $manifest;
         });
@@ -247,7 +258,11 @@ class TenantImporter
         TenantImportCursor $cursor,
     ): ImportDeliveryResult {
         $groups = $this->preflightGroups($manifest, $nodes);
-        $remainingObjects = $this->objectBudget();
+        $limits = new TenantArchiveStatementLimits;
+        if ($cursor->index === 0 && $cursor->nextObject === 1) {
+            $this->ensureRowsFit($manifest, $nodes, $limits);
+        }
+        $budget = new TenantArchiveDeliveryBudget($this->config);
         $index = $cursor->index;
         $nextObject = $cursor->nextObject;
         $seenPlatformDomainKeys = $cursor->seenPlatformDomainKeys;
@@ -273,6 +288,7 @@ class TenantImporter
                 sequence: $nextObject,
                 objectCount: $group['object_count'],
                 totalRows: $group['row_count'],
+                largestRowBytes: $group['largest_row_bytes'],
                 callback: function (
                     TenantArchiveObjectHeader $_header,
                     mixed $stream,
@@ -280,31 +296,27 @@ class TenantImporter
                 ) use (
                     $group,
                     $manifest,
+                    $limits,
                     &$seenPlatformDomainKeys,
                     &$projectedPrimaryRoleSlots,
                 ): void {
+                    $rows = $this->rows($stream, $objectPath);
                     match ($group['kind']) {
                         'root' => $this->preflightRoot(
-                            $this->rows($stream, $objectPath),
+                            $rows,
                             $group['node'],
                             $manifest,
                         ),
                         'domains' => $this->preflightDomains(
-                            $this->rows($stream, $objectPath),
+                            $rows,
                             $group['node'],
                             $manifest,
                             $seenPlatformDomainKeys,
                             $projectedPrimaryRoleSlots,
                         ),
-                        'reference' => $this->preflightReference(
-                            $this->rows($stream, $objectPath),
-                            $group['node'],
-                            $group['reference'],
-                        ),
-                        'morph' => $this->preflightMorph(
-                            $this->rows($stream, $objectPath),
-                            $group['node'],
-                            $group['morph'],
+                        'reference', 'morph' => $this->connection()->withPinnedSession(
+                            fn () => $this->ensureDependencyRowsMatch($group['node'], $group['dependency'], $rows, $limits),
+                            reconnect: false,
                         ),
                         default => throw new LogicException(
                             'Unknown tenant import preflight group.',
@@ -314,6 +326,7 @@ class TenantImporter
                 previous: $previous,
             );
 
+            $budget->consume($previous->rowBytes);
             if ($nextObject === $group['object_count']) {
                 ++$index;
                 $nextObject = 1;
@@ -322,7 +335,7 @@ class TenantImporter
                 ++$nextObject;
             }
 
-            if (--$remainingObjects === 0) {
+            if ($budget->exhausted()) {
                 return new ImportDeliveryResult(false, new TenantImportCursor(
                     stage: TenantImportStage::Preflight,
                     index: $index,
@@ -369,6 +382,7 @@ class TenantImporter
             sequence: 1,
             objectCount: $entry['object_count'],
             totalRows: $entry['row_count'],
+            largestRowBytes: $entry['largest_row_bytes'],
             callback: function (
                 TenantArchiveObjectHeader $_header,
                 mixed $stream,
@@ -392,7 +406,7 @@ class TenantImporter
             );
         }
 
-        $this->ensureRowIsOwned($node, $archiveRow, $manifest->tenantKey);
+        $this->ensureRowIsOwned($node, $archiveRow, $manifest->tenantKey, $this->tenantModel()->getKeyName());
         $this->ensureRootSlugIsValid($archiveRow, $manifest->tenantKey);
         $transformed = $this->transformForImport($node, $archiveRow)
             ?? throw new LogicException('The tenant root row cannot be skipped on import.');
@@ -518,7 +532,8 @@ class TenantImporter
         TenantImportCursor $cursor,
     ): ImportDeliveryResult {
         $nodes = $this->exportedNodes($nodes);
-        $remainingObjects = $this->objectBudget();
+        $limits = new TenantArchiveStatementLimits;
+        $budget = new TenantArchiveDeliveryBudget($this->config);
         $index = $cursor->index;
         $nextObject = $cursor->nextObject;
         $skippedRows = $cursor->skippedRows;
@@ -546,16 +561,18 @@ class TenantImporter
                 sequence: $nextObject,
                 objectCount: $entry['object_count'],
                 totalRows: $entry['row_count'],
+                largestRowBytes: $entry['largest_row_bytes'],
                 callback: function (
                     TenantArchiveObjectHeader $_header,
                     mixed $stream,
                     string $objectPath,
-                ) use ($node, $manifest, &$skippedRows): void {
+                ) use ($node, $manifest, $limits, &$skippedRows): void {
                     [$keys, $accessKeys, $skipped] = $this->connection()->transaction(
                         fn (): array => $this->insertObject(
                             $node,
                             $manifest->tenantKey,
                             $this->rows($stream, $objectPath),
+                            $limits,
                         ),
                     );
 
@@ -574,6 +591,7 @@ class TenantImporter
                 previous: $previous,
             );
 
+            $budget->consume($previous->rowBytes);
             if ($nextObject === $entry['object_count']) {
                 ++$index;
                 $nextObject = 1;
@@ -582,7 +600,7 @@ class TenantImporter
                 ++$nextObject;
             }
 
-            if (--$remainingObjects === 0) {
+            if ($budget->exhausted()) {
                 return new ImportDeliveryResult(false, new TenantImportCursor(
                     stage: TenantImportStage::Insert,
                     index: $index,
@@ -611,7 +629,7 @@ class TenantImporter
         TenantImportCursor $cursor,
     ): ImportDeliveryResult {
         $nodes = $this->exportedNodes($nodes);
-        $remainingObjects = $this->objectBudget();
+        $budget = new TenantArchiveDeliveryBudget($this->config);
         $index = $cursor->index;
         $nextObject = $cursor->nextObject;
         $previous = null;
@@ -620,10 +638,7 @@ class TenantImporter
             $node = $nodes[$index];
             $entry = $manifest->tableOrFail($node->table);
 
-            if (
-                $node->deferredColumns() === []
-                || $entry['object_count'] === 0
-            ) {
+            if ($node->deferredReferences === [] || $entry['object_count'] === 0) {
                 ++$index;
                 $nextObject = 1;
 
@@ -641,6 +656,7 @@ class TenantImporter
                 sequence: $nextObject,
                 objectCount: $entry['object_count'],
                 totalRows: $entry['row_count'],
+                largestRowBytes: $entry['largest_row_bytes'],
                 callback: function (
                     TenantArchiveObjectHeader $_header,
                     mixed $stream,
@@ -664,6 +680,7 @@ class TenantImporter
                 previous: $previous,
             );
 
+            $budget->consume($previous->rowBytes);
             if ($nextObject === $entry['object_count']) {
                 ++$index;
                 $nextObject = 1;
@@ -672,7 +689,7 @@ class TenantImporter
                 ++$nextObject;
             }
 
-            if (--$remainingObjects === 0) {
+            if ($budget->exhausted()) {
                 return new ImportDeliveryResult(false, new TenantImportCursor(
                     stage: TenantImportStage::Restore,
                     index: $index,
@@ -789,7 +806,7 @@ class TenantImporter
         }
 
         $row = $rows[0];
-        $this->ensureRowIsOwned($node, $row, $manifest->tenantKey);
+        $this->ensureRowIsOwned($node, $row, $manifest->tenantKey, $this->tenantModel()->getKeyName());
         $this->ensureRootSlugIsValid($row, $manifest->tenantKey);
         $this->transformForImport($node, $row);
         $tenant = $this->findTenant($manifest->tenantKey);
@@ -873,67 +890,29 @@ class TenantImporter
     }
 
     /**
-     * Validate one global-reference ledger object.
+     * Verify one global dependency ledger against the pinned destination session.
      *
-     * @param list<array<string, mixed>> $rows
-     */
-    protected function preflightReference(
-        array $rows,
-        TenantTableNode $node,
-        TenantGlobalReference $reference,
-    ): void {
-        $this->ensureDependencyRowsMatch(
-            node: $node,
-            table: $reference->foreignTable,
-            identityColumns: $reference->targetIdentityColumns,
-            compatibilityColumns: $reference->targetCompatibilityColumns,
-            rows: $rows,
-            label: $reference->label(),
-        );
-    }
-
-    /**
-     * Validate one global-morph ledger object.
-     *
-     * @param list<array<string, mixed>> $rows
-     */
-    protected function preflightMorph(
-        array $rows,
-        TenantTableNode $node,
-        TenantGlobalMorph $morph,
-    ): void {
-        $this->ensureDependencyRowsMatch(
-            node: $node,
-            table: $morph->targetTable,
-            identityColumns: [
-                $morph->targetKey => $morph->targetKeyMetadata,
-            ],
-            compatibilityColumns: $morph->targetCompatibilityColumns,
-            rows: $rows,
-            label: $morph->label(),
-        );
-    }
-
-    /**
-     * Verify a bounded dependency-ledger batch against destination globals.
-     *
-     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $identityColumns
-     * @param array<string, array{name: string, type: string, type_name: string, nullable: bool}> $compatibilityColumns
      * @param list<array<string, mixed>> $rows
      */
     protected function ensureDependencyRowsMatch(
         TenantTableNode $node,
-        string $table,
-        array $identityColumns,
-        array $compatibilityColumns,
+        TenantGlobalReference|TenantGlobalMorph $dependency,
         array $rows,
-        string $label,
+        TenantArchiveStatementLimits $limits,
     ): void {
+        $label = $dependency->label();
+        $compatibilityColumns = $dependency->targetCompatibilityColumns;
+        if ($dependency instanceof TenantGlobalReference) {
+            $table = $dependency->foreignTable;
+            $identityColumns = $dependency->targetIdentityColumns;
+        } else {
+            $table = $dependency->targetTable;
+            $identityColumns = [$dependency->targetKey => $dependency->targetKeyMetadata];
+        }
         $identityNames = array_keys($identityColumns);
         sort($identityNames);
         $compatibilityNames = array_keys($compatibilityColumns);
         sort($compatibilityNames);
-        $facts = [];
         $databaseIdentities = [];
 
         foreach ($rows as $row) {
@@ -977,99 +956,81 @@ class TenantImporter
                 $identity,
                 "{$label} identity",
             );
-            $facts[] = [
-                'identity' => $identity,
-                'compatibility' => $compatibility,
-            ];
         }
 
-        if ($facts === []) {
-            return;
-        }
-
-        $columns = array_values(array_unique([
-            ...$identityNames,
-            ...$compatibilityNames,
-        ]));
-        $query = $this->connection()->table($table)->useWritePdo()->select($columns);
-        $this->whereIdentities(
-            $query,
-            $identityNames,
-            $databaseIdentities,
-        );
-        $found = [];
-
-        foreach ($query->get() as $row) {
-            $databaseRow = (array) $row;
-            $identity = $this->codec->exportColumns(
-                $node->driver,
-                $identityColumns,
-                array_intersect_key($databaseRow, $identityColumns),
-                "{$label} identity",
-            );
-            $found[$this->codec->columnsIdentity(
-                $node->driver,
-                $identityColumns,
-                $identity,
-                "{$label} identity",
-            )] = $databaseRow;
-        }
-
+        $columns = array_values(array_unique([...$identityNames, ...$compatibilityNames]));
         $compatibilityRows = [];
         if ($node->driver === 'sqlite' && $compatibilityColumns !== []) {
             $compatibilityRows = TenantArchiveSQLiteNumbers::project(
                 $this->connection(),
                 $this->codec,
                 $compatibilityColumns,
-                array_column($facts, 'compatibility'),
+                array_column($rows, 'compatibility'),
                 "{$label} compatibility",
             );
         }
 
-        foreach ($facts as $index => $fact) {
-            $key = $this->codec->columnsIdentity(
-                $node->driver,
-                $identityColumns,
-                $fact['identity'],
-                "{$label} identity",
-            );
-            $databaseRow = $found[$key] ?? null;
-            $encodedIdentity = json_encode(
-                $fact['identity'],
-                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
-            );
+        foreach ($this->lookupBatches($limits, $table, $identityNames, $columns, $databaseIdentities) as [$indexes, $query]) {
+            $found = [];
 
-            if ($databaseRow === null) {
-                throw TenantDataOperationException::missingGlobalDependencyTarget(
-                    $label,
-                    $encodedIdentity,
+            foreach ($query->get() as $row) {
+                $databaseRow = (array) $row;
+                $identity = $this->codec->exportColumns(
+                    $node->driver,
+                    $identityColumns,
+                    array_intersect_key($databaseRow, $identityColumns),
+                    "{$label} identity",
                 );
+                $found[$this->codec->columnsIdentity(
+                    $node->driver,
+                    $identityColumns,
+                    $identity,
+                    "{$label} identity",
+                )] = $databaseRow;
             }
 
-            if ($compatibilityColumns === []) {
-                continue;
-            }
+            foreach ($indexes as $index) {
+                $fact = $rows[$index];
+                $key = $this->codec->columnsIdentity(
+                    $node->driver,
+                    $identityColumns,
+                    $fact['identity'],
+                    "{$label} identity",
+                );
+                $databaseRow = $found[$key] ?? null;
+                if ($databaseRow === null) {
+                    throw TenantDataOperationException::missingGlobalDependencyTarget(
+                        $label,
+                        json_encode($fact['identity'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                    );
+                }
 
-            $actual = $this->codec->exportColumns(
-                $node->driver,
-                $compatibilityColumns,
-                array_intersect_key(
-                    $databaseRow,
+                if ($compatibilityColumns === []) {
+                    continue;
+                }
+
+                $actual = $this->codec->exportColumns(
+                    $node->driver,
                     $compatibilityColumns,
-                ),
-                "{$label} compatibility",
-            );
-
-            if (! $this->codec->matchesColumns(
-                $node->driver,
-                $compatibilityColumns,
-                $compatibilityRows[$index] ?? $fact['compatibility'],
-                $actual,
-                "{$label} compatibility",
-            )) {
-                throw TenantImportException::invalidArchive(
-                    "destination dependency [{$label}] target [{$encodedIdentity}] has incompatible values",
+                    array_intersect_key(
+                        $databaseRow,
+                        $compatibilityColumns,
+                    ),
+                    "{$label} compatibility",
                 );
+
+                if (! $this->codec->matchesColumns(
+                    $node->driver,
+                    $compatibilityColumns,
+                    $compatibilityRows[$index] ?? $fact['compatibility'],
+                    $actual,
+                    "{$label} compatibility",
+                )) {
+                    $encodedIdentity = json_encode($fact['identity'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                    throw TenantImportException::invalidArchive(
+                        "destination dependency [{$label}] target [{$encodedIdentity}] has incompatible values",
+                    );
+                }
             }
         }
     }
@@ -1084,12 +1045,18 @@ class TenantImporter
         TenantTableNode $node,
         string $tenantKey,
         array $archiveRows,
+        TenantArchiveStatementLimits $limits,
     ): array {
+        $cacheKeys = [];
+        $accessKeys = [];
+        $isDomainTable = $node->table === $this->domainTable();
+        $accessInvalidator = $this->accessCache->tableInvalidator($node->table);
+        $owner = $this->ownerColumn($node->table);
         $prepared = [];
         $skipped = 0;
 
         foreach ($archiveRows as $archiveRow) {
-            $this->ensureRowIsOwned($node, $archiveRow, $tenantKey);
+            $this->ensureRowIsOwned($node, $archiveRow, $tenantKey, $owner);
             $transformed = $this->transformForImport(
                 $node,
                 $archiveRow,
@@ -1101,90 +1068,115 @@ class TenantImporter
                 continue;
             }
 
-            $transformed['identity'] = $this->codec->portableKeyIdentity($node, $transformed['canonical']);
-            $prepared[] = $transformed;
-        }
-
-        $existing = $this->existingRows($node, $tenantKey, $prepared);
-        $inserts = [];
-        $cacheKeys = [];
-        $accessKeys = [];
-        $isDomainTable = $node->table === $this->domainTable();
-        $accessInvalidator = $this->accessCache->tableInvalidator($node->table);
-        $isRootTable = $node->table === $this->rootTable();
-        $deferred = $node->deferredColumns();
-
-        $comparisons = [];
-        if ($node->driver === 'sqlite' && $existing !== []) {
-            foreach ($prepared as $index => $row) {
-                if (isset($existing[$row['identity']])) {
-                    $comparisons[$index] = array_diff_key($row['canonical'], array_flip($row['destination_owned']));
-                }
-            }
-            $comparisons = TenantArchiveSQLiteNumbers::project($this->connection(), $this->codec, $node->columns, $comparisons, $node->table);
-        }
-
-        foreach ($prepared as $index => $row) {
-            $actual = $existing[$row['identity']] ?? null;
-
             if ($isDomainTable) {
                 $cacheKeys[] = $this->repository->domainCacheKey(
-                    (string) $row['canonical']['domain'],
+                    (string) $transformed['canonical']['domain'],
                 );
                 $cacheKeys[] = $this->repository->primaryHostnameCacheKey(
                     $tenantKey,
-                    (string) $row['canonical']['type'],
+                    (string) $transformed['canonical']['type'],
                 );
             }
 
             // Bulk inserts bypass observers, so evict cached access decisions for restored and replayed rows.
             if ($accessInvalidator !== null) {
-                $accessKey = ($accessInvalidator['cacheKey'])($tenantKey, $row['canonical']);
+                $accessKey = ($accessInvalidator['cacheKey'])($tenantKey, $transformed['canonical']);
 
                 if ($accessKey !== null) {
                     $accessKeys[] = $accessKey;
                 }
             }
 
-            $row['canonical'] = $comparisons[$index] ?? $row['canonical'];
-
-            // Restore writes all deferred columns together. A replay may see the
-            // initial nulls or the exact values already restored from this archive.
-            if ($actual === null || array_all($deferred, static fn (string $column): bool => $actual[$column] === null)) {
-                foreach ($deferred as $column) {
-                    $row['canonical'][$column] = null;
-                }
-            }
-
-            if ($actual !== null) {
-                $this->ensureRowMatches($node, $row, $actual);
-
-                continue;
-            }
-
-            if ($isRootTable) {
-                throw TenantImportException::staleShellChanged(
-                    $tenantKey,
-                );
-            }
-
-            $row['transformer']?->ensureDestinationStateIsValid(
-                $row['archive'],
-                $row['canonical'],
-            );
-            $inserts[] = $this->codec->importColumnBindings(
-                $node->driver,
-                $node->columns,
-                $row['canonical'],
-                $node->table,
-            );
+            $transformed['identity'] = $this->codec->portableKeyIdentity($node, $transformed['canonical']);
+            $prepared[] = $transformed;
         }
 
-        if ($inserts !== []) {
-            $this->connection()->table($node->table)->insert($inserts);
+        if ($prepared !== []) {
+            $query = $this->connection()->table($node->table);
+            $columns = array_fill_keys(array_keys($node->columns), null);
+            $sql = $query->getGrammar()->compileInsert($query, [$columns]);
+            $batches = $limits->batches(
+                $query->getConnection(),
+                $this->missingRows($node, $tenantKey, $prepared, $limits),
+                $this->config->integer('tenancy.data_operations.chunk_bytes'),
+                strlen($sql),
+                3 * count($columns) + 2,
+                [],
+                $node->table,
+                'insert',
+            );
+            foreach ($batches as $batch) {
+                $query->insert($batch);
+            }
         }
 
         return [$cacheKeys, $accessKeys, $skipped];
+    }
+
+    /**
+     * Verify replayed rows in lookup batches and convert only missing rows for insertion.
+     *
+     * @param list<array{identity: string, archive: array<string, mixed>, canonical: array<string, mixed>, destination_owned: list<string>, transformer: null|TenantTableTransformer}> $prepared
+     * @return iterable<int, array<string, mixed>>
+     */
+    protected function missingRows(
+        TenantTableNode $node,
+        string $tenantKey,
+        array $prepared,
+        TenantArchiveStatementLimits $limits,
+    ): iterable {
+        $isRootTable = $node->table === $this->rootTable();
+        $deferred = $node->deferredColumns();
+
+        foreach ($this->existingRows($node, $tenantKey, $prepared, $limits) as [$indexes, $existing]) {
+            $comparisons = [];
+            if ($node->driver === 'sqlite' && $existing !== []) {
+                foreach ($indexes as $index) {
+                    $row = $prepared[$index];
+                    if (isset($existing[$row['identity']])) {
+                        $comparisons[$index] = array_diff_key($row['canonical'], array_flip($row['destination_owned']));
+                    }
+                }
+                $comparisons = TenantArchiveSQLiteNumbers::project($this->connection(), $this->codec, $node->columns, $comparisons, $node->table);
+            }
+
+            foreach ($indexes as $index) {
+                $row = $prepared[$index];
+                $actual = $existing[$row['identity']] ?? null;
+                $row['canonical'] = $comparisons[$index] ?? $row['canonical'];
+
+                // Restore writes all deferred columns together. A replay may see the
+                // initial nulls or the exact values already restored from this archive.
+                if ($actual === null || array_all($deferred, static fn (string $column): bool => $actual[$column] === null)) {
+                    foreach ($deferred as $column) {
+                        $row['canonical'][$column] = null;
+                    }
+                }
+
+                if ($actual !== null) {
+                    $this->ensureRowMatches($node, $row, $actual);
+
+                    continue;
+                }
+
+                if ($isRootTable) {
+                    throw TenantImportException::staleShellChanged(
+                        $tenantKey,
+                    );
+                }
+
+                $row['transformer']?->ensureDestinationStateIsValid(
+                    $row['archive'],
+                    $row['canonical'],
+                );
+                yield $this->codec->importColumnBindings(
+                    $node->driver,
+                    $node->columns,
+                    $row['canonical'],
+                    $node->table,
+                );
+            }
+        }
     }
 
     /**
@@ -1197,150 +1189,100 @@ class TenantImporter
         string $tenantKey,
         array $archiveRows,
     ): void {
-        $deferredColumns = $node->deferredColumns();
-        $deferredMetadata = array_intersect_key(
-            $node->columns,
-            array_flip($deferredColumns),
-        );
+        $connection = $this->connection();
+        $owner = $this->ownerColumn($node->table);
+        $deferred = array_intersect_key($node->columns, array_flip($node->deferredColumns()));
+        $keyColumns = array_intersect_key($node->columns, array_flip($node->effectivePortableKey()));
+        $keys = [];
+        $verify = null;
 
         foreach ($archiveRows as $archiveRow) {
-            $this->ensureRowIsOwned($node, $archiveRow, $tenantKey);
-            $transformed = $this->transformForImport(
-                $node,
-                $archiveRow,
-            );
-
+            $this->ensureRowIsOwned($node, $archiveRow, $tenantKey, $owner);
+            $transformed = $this->transformForImport($node, $archiveRow);
             if ($transformed === null) {
                 continue;
             }
 
-            $values = array_intersect_key(
-                $transformed['canonical'],
-                $deferredMetadata,
-            );
-
-            if (array_all(
-                $values,
-                static fn (mixed $value): bool => $value === null,
-            )) {
+            $row = $transformed['canonical'];
+            $values = array_intersect_key($row, $deferred);
+            if (array_all($values, static fn (mixed $value): bool => $value === null)) {
                 continue;
             }
 
-            $this->ensureDeferredTargetsExist(
-                $node,
-                $tenantKey,
-                $transformed['canonical'],
+            $key = $this->codec->importColumnBindings(
+                $node->driver,
+                $keyColumns,
+                array_intersect_key($row, $keyColumns),
+                "{$node->table} portable key",
             );
             $databaseValues = $this->codec->importColumnBindings(
                 $node->driver,
-                $deferredMetadata,
+                $deferred,
                 $values,
                 "{$node->table} deferred references",
             );
-            $query = $this->connection()->table($node->table);
-            $this->constrainTenant(
-                $query,
-                $node->table,
-                $tenantKey,
-            );
-            $this->wherePortableKey(
-                $query,
-                $node,
-                $transformed['canonical'],
-            );
+
+            // A later reference can depend on a key restored earlier in this object.
+            $query = $connection->table($node->table)->where($owner, $tenantKey);
+            foreach ($key as $column => $value) {
+                $query->where($column, $value);
+            }
             $query->update($databaseValues);
+
+            if ($connection instanceof SQLiteConnection) {
+                $verify ??= ! $connection->getSchemaBuilder()->pragma('foreign_keys');
+                if ($verify) {
+                    $keys[] = $key;
+                }
+            }
+        }
+
+        if ($keys !== []) {
+            $this->verifyRestoredReferences($node, $tenantKey, array_keys($deferred), $keys);
         }
     }
 
     /**
-     * Ensure every non-null deferred reference resolves inside the tenant.
+     * Check stored tuples before commit when SQLite isn't enforcing foreign keys.
      *
-     * @param array<string, mixed> $canonicalRow
+     * @param list<string> $deferred
+     * @param list<array<string, mixed>> $keys
      */
-    protected function ensureDeferredTargetsExist(
+    protected function verifyRestoredReferences(
         TenantTableNode $node,
         string $tenantKey,
-        array $canonicalRow,
+        array $deferred,
+        array $keys,
     ): void {
-        $globalTargets = array_column($node->globalReferences, 'foreignTable');
+        $globals = array_column($node->globalReferences, 'foreignTable');
+        $limits = new TenantArchiveStatementLimits;
+        $columns = $node->effectivePortableKey();
 
-        foreach ($node->deferredReferences as $columns) {
-            $foreignKeys = array_values(array_filter(
-                $node->foreignKeys,
-                function (array $foreignKey) use (
-                    $node,
-                    $columns,
-                    $globalTargets,
-                ): bool {
-                    if (in_array($foreignKey['foreign_table'], $globalTargets, true)) {
-                        return false;
-                    }
+        foreach ($node->foreignKeys as $reference) {
+            // A wider foreign key can share just one column with a deferred reference.
+            if (in_array($reference['foreign_table'], $globals, true) || array_intersect($deferred, $reference['columns']) === []) {
+                continue;
+            }
 
-                    $nullable = array_values(array_filter(
-                        $foreignKey['columns'],
-                        static fn (string $column): bool => $column !== 'tenant_id'
-                            && ($node->columns[$column]['nullable']
-                                ?? false),
-                    ));
-                    sort($nullable);
+            $parent = $this->connection()->table($reference['foreign_table'], 'parent')->selectRaw('1');
+            $children = [];
+            foreach ($reference['columns'] as $index => $column) {
+                $child = "target.{$column}";
+                $children[] = $child;
 
-                    return $nullable === $columns;
-                },
-            ));
-
-            if ($foreignKeys === []) {
-                throw MisconfigurationException::because(
-                    "deferred reference [{$node->table}."
-                    . implode(', ', $columns)
-                    . '] has no matching foreign key.',
+                // As in export, let the parent's affinity and collation govern equality.
+                $parent->whereColumn(
+                    "parent.{$reference['foreign_columns'][$index]}",
+                    '=',
+                    $parent->raw('+' . $parent->getGrammar()->wrap($child)),
                 );
             }
 
-            foreach ($foreignKeys as $foreignKey) {
-                $values = array_intersect_key(
-                    $canonicalRow,
-                    array_flip($foreignKey['columns']),
-                );
-
-                if (array_any(
-                    $values,
-                    static fn (mixed $value): bool => $value === null,
-                )) {
-                    continue;
-                }
-
-                $sourceMetadata = array_intersect_key(
-                    $node->columns,
-                    array_flip($foreignKey['columns']),
-                );
-                $databaseValues = $this->codec->importColumnBindings(
-                    $node->driver,
-                    $sourceMetadata,
-                    $values,
-                    "{$node->table} deferred reference",
-                );
-                $query = $this->connection()->table(
-                    $foreignKey['foreign_table'],
-                );
-                $this->constrainTenant(
-                    $query,
-                    $foreignKey['foreign_table'],
-                    $tenantKey,
-                );
-
-                foreach (
-                    $foreignKey['columns'] as $index => $column
-                ) {
-                    $query->where(
-                        $foreignKey['foreign_columns'][$index],
-                        $databaseValues[$column],
-                    );
-                }
-
-                if (! $query->exists()) {
+            foreach ($this->lookupBatches($limits, $node->table, $columns, $columns, $keys, $tenantKey) as [, $query]) {
+                if ($query->whereNotNull($children)->whereNotExists($parent)->exists()) {
                     throw TenantImportException::invalidArchive(
                         "deferred reference [{$node->table}."
-                        . implode(', ', $columns)
+                        . implode(', ', $reference['columns'])
                         . '] does not resolve inside the imported tenant',
                     );
                 }
@@ -1357,17 +1299,14 @@ class TenantImporter
      *     destination_owned: list<string>,
      *     transformer: null|TenantTableTransformer
      * }> $rows
-     * @return array<string, array<string, mixed>>
+     * @return iterable<array{list<int>, array<string, array<string, mixed>>}>
      */
     protected function existingRows(
         TenantTableNode $node,
         string $tenantKey,
         array $rows,
-    ): array {
-        if ($rows === []) {
-            return [];
-        }
-
+        TenantArchiveStatementLimits $limits,
+    ): iterable {
         $portableKey = $node->effectivePortableKey();
         $keyMetadata = array_intersect_key(
             $node->columns,
@@ -1387,29 +1326,16 @@ class TenantImporter
             );
         }
 
-        $query = $this->connection()
-            ->table($node->table)
-            ->select(array_keys($node->columns));
-        $this->constrainTenant(
-            $query,
-            $node->table,
-            $tenantKey,
-        );
-        $this->whereIdentities($query, $portableKey, $databaseKeys);
-        $existing = [];
+        $batches = $this->lookupBatches($limits, $node->table, $portableKey, array_keys($node->columns), $databaseKeys, $tenantKey);
+        foreach ($batches as [$indexes, $query]) {
+            $existing = [];
+            foreach ($query->get() as $databaseRow) {
+                $canonical = $this->codec->export($node, (array) $databaseRow);
+                $existing[$this->codec->portableKeyIdentity($node, $canonical)] = $canonical;
+            }
 
-        foreach ($query->get() as $databaseRow) {
-            $canonical = $this->codec->export(
-                $node,
-                (array) $databaseRow,
-            );
-            $existing[$this->codec->portableKeyIdentity(
-                $node,
-                $canonical,
-            )] = $canonical;
+            yield [$indexes, $existing];
         }
-
-        return $existing;
     }
 
     /**
@@ -1486,19 +1412,8 @@ class TenantImporter
             );
         }
 
-        foreach ($node->effectivePortableKey() as $column) {
-            if (
-                ! array_key_exists($column, $archiveRow)
-                || ! array_key_exists($column, $canonical)
-                || $canonical[$column] !== $archiveRow[$column]
-            ) {
-                $class = $node->transformer ?? 'none';
-                $columns = implode(', ', $node->effectivePortableKey());
-
-                throw MisconfigurationException::because(
-                    "table transformer [{$class}] for [{$node->table}] must preserve portable key [{$columns}] exactly during import.",
-                );
-            }
+        if ($transformer !== null) {
+            $this->codec->ensureIdentityIsPreserved($node, $archiveRow, $canonical, 'import');
         }
 
         $destinationOwned = $transformer?->destinationOwnedFields(
@@ -1587,6 +1502,7 @@ class TenantImporter
         int $sequence,
         int $objectCount,
         int $totalRows,
+        int $largestRowBytes,
         Closure $callback,
         ?TenantArchiveObjectHeader $previous = null,
     ): TenantArchiveObjectHeader {
@@ -1596,6 +1512,7 @@ class TenantImporter
             );
         }
 
+        ConnectionResolver::releaseIdleConnections();
         $object = TenantArchiveObject::create($group, $sequence);
         $objectPath = $path->finalObject($object->path);
 
@@ -1627,6 +1544,7 @@ class TenantImporter
                 $sequence,
                 $objectCount,
                 $totalRows,
+                $largestRowBytes,
                 $objectPath,
                 $group,
             ): TenantArchiveObjectHeader {
@@ -1636,6 +1554,13 @@ class TenantImporter
                 ) {
                     throw TenantImportException::invalidArchive(
                         "archive group [{$group}] does not contain its declared row total",
+                    );
+                }
+
+                if ($header->largestRowBytes > $largestRowBytes
+                    || ($sequence === $objectCount && $header->largestRowBytes !== $largestRowBytes)) {
+                    throw TenantImportException::invalidArchive(
+                        "archive group [{$group}] does not match its declared largest row size",
                     );
                 }
 
@@ -1681,6 +1606,7 @@ class TenantImporter
             ),
             'object_count' => $rootEntry['object_count'],
             'row_count' => $rootEntry['row_count'],
+            'largest_row_bytes' => $rootEntry['largest_row_bytes'],
             'node' => $root,
         ]];
         $domain = $this->nodeByTable($this->domainTable(), $nodes);
@@ -1693,6 +1619,7 @@ class TenantImporter
             ),
             'object_count' => $domainEntry['object_count'],
             'row_count' => $domainEntry['row_count'],
+            'largest_row_bytes' => $domainEntry['largest_row_bytes'],
             'node' => $domain,
         ];
 
@@ -1718,8 +1645,9 @@ class TenantImporter
                     ),
                     'object_count' => $entry['object_count'],
                     'row_count' => $entry['fact_count'],
+                    'largest_row_bytes' => $entry['largest_row_bytes'],
                     'node' => $node,
-                    'reference' => $reference,
+                    'dependency' => $reference,
                 ];
             }
 
@@ -1737,8 +1665,9 @@ class TenantImporter
                     ),
                     'object_count' => $entry['object_count'],
                     'row_count' => $entry['fact_count'],
+                    'largest_row_bytes' => $entry['largest_row_bytes'],
                     'node' => $node,
-                    'morph' => $morph,
+                    'dependency' => $morph,
                 ];
             }
         }
@@ -1826,6 +1755,7 @@ class TenantImporter
         TenantArchivePath $path,
     ): TenantArchiveManifest {
         $disk = $this->preflight->exportDisk($diskName);
+        ConnectionResolver::releaseIdleConnections();
         $json = $disk->get($path->manifest());
 
         if (! is_string($json)) {
@@ -1846,11 +1776,8 @@ class TenantImporter
         TenantTableNode $node,
         array $row,
         string $tenantKey,
+        string $column = 'tenant_id',
     ): void {
-        $column = $node->table === $this->rootTable()
-            ? $this->tenantModel()->getKeyName()
-            : 'tenant_id';
-
         if (($row[$column] ?? null) !== $tenantKey) {
             throw TenantImportException::invalidArchive(
                 "table [{$node->table}] contains a row owned by another tenant",
@@ -1896,10 +1823,58 @@ class TenantImporter
     }
 
     /**
+     * Build destination queries for bounded batches of converted keys.
+     *
+     * @param list<string> $columns
+     * @param list<string> $selection
+     * @param list<array<string, mixed>> $identities
+     * @return iterable<array{list<int>, Builder}>
+     */
+    protected function lookupBatches(
+        TenantArchiveStatementLimits $limits,
+        string $table,
+        array $columns,
+        array $selection,
+        array $identities,
+        ?string $tenantKey = null,
+    ): iterable {
+        if ($identities === []) {
+            return;
+        }
+
+        $query = $this->connection()->table($table, 'target')->useWritePdo()
+            ->select(array_map(static fn (string $column): string => "target.{$column}", $selection));
+        if ($tenantKey !== null) {
+            $query->where('target.' . $this->ownerColumn($table), $tenantKey);
+        }
+
+        $single = clone $query;
+        $this->whereIdentities($single, $columns, [$identities[0]]);
+        $width = count($columns);
+        $batches = $limits->batches(
+            $query->getConnection(),
+            $identities,
+            $this->config->integer('tenancy.data_operations.chunk_bytes'),
+            strlen($single->toSql()),
+            $width === 1 ? 3 : 3 * $width + 2,
+            $query->getBindings(),
+            $table,
+            'lookup',
+        );
+
+        foreach ($batches as $batch) {
+            $lookup = clone $query;
+            $this->whereIdentities($lookup, $columns, $batch);
+
+            yield [array_keys($batch), $lookup];
+        }
+    }
+
+    /**
      * Add a bounded single- or composite-identity predicate.
      *
      * @param list<string> $columns
-     * @param list<array<string, mixed>> $identities
+     * @param array<int, array<string, mixed>> $identities
      */
     protected function whereIdentities(
         Builder $query,
@@ -1909,74 +1884,46 @@ class TenantImporter
         if (count($columns) === 1) {
             $column = $columns[0];
             $query->whereIn(
-                $column,
+                "target.{$column}",
                 array_column($identities, $column),
             );
 
             return;
         }
 
-        $query->where(function (Builder $query) use (
-            $columns,
-            $identities,
-        ): void {
-            foreach ($identities as $identity) {
-                $query->orWhere(function (Builder $query) use (
-                    $columns,
-                    $identity,
-                ): void {
-                    foreach ($columns as $column) {
-                        $query->where($column, $identity[$column]);
-                    }
-                });
+        $tuple = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
+        $tuples = implode(', ', array_fill(0, count($identities), $tuple));
+        $bindings = [];
+        foreach ($identities as $identity) {
+            foreach ($columns as $column) {
+                $bindings[] = $identity[$column];
             }
-        });
-    }
-
-    /**
-     * Constrain one query to an exact portable key.
-     *
-     * @param array<string, mixed> $canonicalRow
-     */
-    protected function wherePortableKey(
-        Builder $query,
-        TenantTableNode $node,
-        array $canonicalRow,
-    ): void {
-        $metadata = array_intersect_key(
-            $node->columns,
-            array_flip($node->effectivePortableKey()),
-        );
-        $values = $this->codec->importColumnBindings(
-            $node->driver,
-            $metadata,
-            array_intersect_key($canonicalRow, $metadata),
-            "{$node->table} portable key",
-        );
-
-        foreach ($values as $column => $value) {
-            $query->where($column, $value);
         }
-    }
 
-    /**
-     * Constrain one owned-table query to the target tenant.
-     */
-    protected function constrainTenant(
-        Builder $query,
-        string $table,
-        string $tenantKey,
-    ): void {
-        if ($table === $this->rootTable()) {
-            $query->where(
-                $this->tenantModel()->getKeyName(),
-                $tenantKey,
-            );
+        // SQLite can scan the entire table for tuple IN and hits its expression
+        // depth limit for OR chains. Join from the bound keys using the target's collation.
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            $query->joinSub("values {$tuples}", 'ids', static function (JoinClause $join) use ($columns): void {
+                foreach ($columns as $index => $column) {
+                    $join->on("target.{$column}", '=', 'ids.column' . ($index + 1));
+                }
+            })->addBinding($bindings, 'join');
 
             return;
         }
 
-        $query->where('tenant_id', $tenantKey);
+        $names = $query->getGrammar()->columnize($columns);
+        $query->whereRaw("({$names}) in ({$tuples})", $bindings);
+    }
+
+    /**
+     * Resolve the ownership column once for a batch of rows.
+     */
+    protected function ownerColumn(string $table): string
+    {
+        $tenant = $this->tenantModel();
+
+        return $table === $tenant->getTable() ? $tenant->getKeyName() : 'tenant_id';
     }
 
     /**
@@ -2019,13 +1966,38 @@ class TenantImporter
     }
 
     /**
-     * Return the configured per-delivery object budget.
+     * Reject unchanged rows known to exceed the writer limit before creating a shell.
+     *
+     * @param list<TenantTableNode> $nodes
      */
-    protected function objectBudget(): int
-    {
-        return $this->config->integer(
-            'tenancy.data_operations.chunks_per_delivery',
-        );
+    protected function ensureRowsFit(
+        TenantArchiveManifest $manifest,
+        array $nodes,
+        TenantArchiveStatementLimits $limits,
+    ): void {
+        $connection = $this->connection();
+        if (! $connection instanceof MySqlConnection) {
+            return;
+        }
+
+        $limit = $limits->packetLimit($connection);
+        foreach ($nodes as $node) {
+            if ($node->exportExcluded || $node->transformer !== null || $node->deferredReferences !== []) {
+                continue;
+            }
+
+            $largest = $manifest->tableOrFail($node->table)['largest_row_bytes'];
+            if ($largest >= $limit) {
+                // Replay may only need the keys of rows already present.
+                $tenant = $this->findTenant($manifest->tenantKey);
+                if ($tenant !== null && $tenant->getTenantStatus() === TenantStatus::Provisioning
+                    && $tenant->imported_manifest_hash === $manifest->hash()) {
+                    return;
+                }
+
+                throw TenantImportException::packetTooLarge($node->table, 'insert', $largest, $limit);
+            }
+        }
     }
 
     /**

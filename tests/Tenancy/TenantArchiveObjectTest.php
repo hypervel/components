@@ -10,6 +10,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectSet;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function hash;
 use function str_replace;
@@ -202,10 +203,13 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 2,
             bodyChecksum: $bodyChecksum,
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 26,
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
         $encoded = $header->encode();
 
-        $this->assertSame(335, TenantArchiveObjectHeader::BYTE_LENGTH);
+        $this->assertSame(448, TenantArchiveObjectHeader::BYTE_LENGTH);
         $this->assertSame(TenantArchiveObjectHeader::BYTE_LENGTH, strlen($encoded));
         $this->assertStringContainsString('"body_xxh128":', $encoded);
         $this->assertStringContainsString('"header_xxh128":', $encoded);
@@ -237,6 +241,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: $bodyChecksum,
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $second = TenantArchiveObjectHeader::create(
             group: TenantArchiveGroup::table('tenants'),
@@ -244,7 +251,10 @@ class TenantArchiveObjectTest extends TestCase
             groupIdentity: $tenantIdentity,
             sequence: 2,
             rowCount: 3,
-            bodyChecksum: $bodyChecksum,
+            bodyChecksum: hash('xxh128', "{\"id\":\"two\"}\n{\"id\":\"six\"}\n{\"id\":\"ten\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 39,
+            rowBytes: 9,
+            largestRowBytes: 3,
             previous: $first,
         );
         $otherGroup = TenantArchiveObjectHeader::create(
@@ -254,6 +264,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: $bodyChecksum,
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
 
         $this->assertSame(4, $second->cumulativeRowCount);
@@ -275,6 +288,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         )->encode();
         $corrupt = str_replace(
             '"cumulative_row_count":"0000000000000000001"',
@@ -293,10 +309,9 @@ class TenantArchiveObjectTest extends TestCase
         );
     }
 
-    /**
-     * Assert a complete header cannot attest a truncated body.
-     */
-    public function testRejectsObjectBodyThatDoesNotMatchHeader(): void
+    #[TestWith([1, "{\"id\":\"one\"}\n", 13], 'truncated body')]
+    #[TestWith([2, "{\"id\":\"one\"}\n{\"id\":\"two\"}\n", 27], 'wrong length alone')]
+    public function testRejectsObjectBodyThatDoesNotMatchHeader(int $rows, string $body, int $bytes): void
     {
         $header = TenantArchiveObjectHeader::create(
             group: TenantArchiveGroup::table('tenants'),
@@ -305,14 +320,18 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 2,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n{\"id\":\"two\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 26,
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
 
         $this->expectException(TenantImportException::class);
         $this->expectExceptionMessage('object body for [tables/t-tenants] failed verification');
 
         $header->ensureBodyMatches(
-            1,
-            hash('xxh128', "{\"id\":\"one\"}\n"),
+            $rows,
+            hash('xxh128', $body),
+            TenantArchiveObjectHeader::BYTE_LENGTH + $bytes,
         );
     }
 
@@ -328,6 +347,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
 
         $this->expectException(TenantImportException::class);
@@ -340,6 +362,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 2,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"two\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
             previous: $first,
         );
     }
@@ -357,6 +382,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $second = TenantArchiveObjectHeader::create(
             group: TenantArchiveGroup::table('tenants'),
@@ -365,6 +393,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 2,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"two\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
             previous: $first,
         );
 
@@ -391,6 +422,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
 
         $this->expectException(TenantImportException::class);
@@ -421,6 +455,9 @@ class TenantArchiveObjectTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n") . "\n",
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
     }
 
