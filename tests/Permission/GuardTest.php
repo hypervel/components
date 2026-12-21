@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Permission;
 
 use Hypervel\Contracts\Auth\Guard as GuardContract;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Passport\Passport;
 use Hypervel\Permission\Guard;
 use Hypervel\Permission\Models\Permission;
