@@ -91,6 +91,8 @@ class GithubProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get the default options for an HTTP request.
+     *
+     * @return array<string, mixed>
      */
     protected function getRequestOptions(#[SensitiveParameter] string $token): array
     {

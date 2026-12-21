@@ -38,6 +38,8 @@ class LinkedInOpenIdProvider extends AbstractProvider implements ProviderInterfa
 
     /**
      * Get the basic profile fields for the user.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getBasicProfile(#[SensitiveParameter] string $token): array
     {

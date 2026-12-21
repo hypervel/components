@@ -85,6 +85,8 @@ class GoogleProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get user data from a Google ID token (JWT).
+     *
+     * @return array<array-key, mixed>
      */
     protected function getUserFromJwtToken(#[SensitiveParameter] string $idToken): array
     {

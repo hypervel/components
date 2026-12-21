@@ -37,6 +37,8 @@ class FacebookProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * The user fields being requested.
+     *
+     * @var array<int, string>
      */
     protected array $fields = ['name', 'email', 'gender', 'verified', 'link', 'picture.width(1920)'];
 
@@ -98,6 +100,8 @@ class FacebookProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get user based on the OIDC token.
+     *
+     * @return null|array<array-key, mixed>
      */
     protected function getUserByOIDCToken(#[SensitiveParameter] string $token): ?array
     {
@@ -152,6 +156,8 @@ class FacebookProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get user based on the access token.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getUserFromAccessToken(#[SensitiveParameter] string $token): array
     {
@@ -205,6 +211,7 @@ class FacebookProvider extends AbstractProvider implements ProviderInterface
     /**
      * Set the user fields to request from Facebook.
      *
+     * @param array<int, string> $fields
      * @return $this
      */
     public function fields(array $fields): static
@@ -216,6 +223,8 @@ class FacebookProvider extends AbstractProvider implements ProviderInterface
 
     /**
      * Get the user fields to request from Facebook.
+     *
+     * @return array<int, string>
      */
     protected function getFields(): array
     {

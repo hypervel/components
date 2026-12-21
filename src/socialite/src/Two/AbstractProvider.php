@@ -40,6 +40,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 {
     /**
      * The scopes being requested.
+     *
+     * @var array<int, string>
      */
     protected array $scopes = [];
 
@@ -63,7 +65,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
     /**
      * The callback that formats redirect URLs for the provider.
      *
-     * @var null|(Closure(array): string)
+     * @var null|(Closure(array<array-key, mixed>): string)
      */
     protected ?Closure $redirectFormatter = null;
 
@@ -74,7 +76,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
      * @param string $clientId the client ID
      * @param string $clientSecret the client secret
      * @param Closure|string $redirectUrl the redirect URL
-     * @param array $guzzle the custom Guzzle configuration options
+     * @param array<string, mixed> $guzzle the custom Guzzle configuration options
      */
     public function __construct(
         Request $request,
@@ -99,11 +101,15 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the raw user for the given access token.
+     *
+     * @return array<array-key, mixed>
      */
     abstract protected function getUserByToken(#[SensitiveParameter] string $token): array;
 
     /**
      * Map the raw user array to a Socialite User instance.
+     *
+     * @param array<array-key, mixed> $user
      */
     abstract protected function mapUserToObject(array $user): User;
 
@@ -135,6 +141,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the GET parameters for the code request.
+     *
+     * @return array<string, mixed>
      */
     protected function getCodeFields(?string $state = null): array
     {
@@ -159,6 +167,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Format the given scopes.
+     *
+     * @param array<int, string> $scopes
      */
     protected function formatScopes(array $scopes, string $scopeSeparator): string
     {
@@ -208,6 +218,9 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Create a user instance from the given data.
+     *
+     * @param array<array-key, mixed> $response
+     * @param array<array-key, mixed> $user
      */
     protected function userInstance(#[SensitiveParameter] array $response, array $user): User
     {
@@ -226,6 +239,9 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the raw user from the token response.
+     *
+     * @param array<array-key, mixed> $response
+     * @return array<array-key, mixed>
      */
     protected function getUserByTokenResponse(#[SensitiveParameter] array $response): array
     {
@@ -263,6 +279,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the access token response for the given code.
+     *
+     * @return array<array-key, mixed>
      */
     public function getAccessTokenResponse(#[SensitiveParameter] string $code): array
     {
@@ -276,6 +294,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the headers for the access token request.
+     *
+     * @return array<array-key, array<int, string>|string>
      */
     protected function getTokenHeaders(#[SensitiveParameter] string $code): array
     {
@@ -284,6 +304,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the POST fields for the token request.
+     *
+     * @return array<string, mixed>
      */
     protected function getTokenFields(#[SensitiveParameter] string $code): array
     {
@@ -319,6 +341,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the refresh token response for the given refresh token.
+     *
+     * @return array<array-key, mixed>
      */
     protected function getRefreshTokenResponse(#[SensitiveParameter] string $refreshToken): array
     {
@@ -335,6 +359,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Parse the access token from a token response.
+     *
+     * @param array<array-key, mixed> $response
      */
     protected function parseAccessToken(#[SensitiveParameter] array $response): string
     {
@@ -343,6 +369,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Parse the refresh token from a token response.
+     *
+     * @param array<array-key, mixed> $response
      */
     protected function parseRefreshToken(#[SensitiveParameter] array $response): ?string
     {
@@ -351,6 +379,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Parse the expiration period from a token response.
+     *
+     * @param array<array-key, mixed> $response
      */
     protected function parseExpiresIn(#[SensitiveParameter] array $response): ?int
     {
@@ -372,6 +402,9 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Parse the approved scopes from a token response.
+     *
+     * @param array<array-key, mixed> $response
+     * @return array<int, string>
      */
     protected function parseApprovedScopes(#[SensitiveParameter] array $response): array
     {
@@ -402,13 +435,12 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
     /**
      * Merge the scopes of the requested access.
      *
+     * @param array<int, string>|string $scopes
      * @return $this
      */
     public function scopes(array|string $scopes): static
     {
-        $this->setScopes(
-            array_values(array_unique(array_merge($this->getScopes(), Arr::wrap($scopes))))
-        );
+        $this->setScopes(array_merge($this->getScopes(), Arr::wrap($scopes)));
 
         return $this;
     }
@@ -416,6 +448,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
     /**
      * Set the scopes of the requested access.
      *
+     * @param array<int, string>|string $scopes
      * @return $this
      */
     public function setScopes(array|string $scopes): static
@@ -430,12 +463,13 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * Get the current scopes.
+     *
+     * @return list<string>
      */
     public function getScopes(): array
     {
-        return $this->getContext('scopes', array_values(array_unique(
-            array_merge($this->scopes, $this->getConfig('scopes', []))
-        )));
+        return $this->getContext('scopes')
+            ?? array_values(array_unique(array_merge($this->scopes, $this->getConfig('scopes', []))));
     }
 
     /**
@@ -444,7 +478,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
      * On a worker-cached provider, the callback persists and affects every
      * subsequent request. Use setConfig() for per-request redirect values.
      *
-     * @param Closure(array): string $formatter
+     * @param Closure(array<array-key, mixed>): string $formatter
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -486,7 +520,6 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
         if ($this->redirectFormatter === null) {
             $url = value($redirect);
         } else {
-            /** @var array $config */
             $config = $this->getConfig();
             $config['redirect'] = $redirect;
 

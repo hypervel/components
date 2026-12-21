@@ -6,6 +6,7 @@ namespace Hypervel\Socialite\Two\Concerns;
 
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
 use Firebase\JWT\SignatureInvalidException;
 use Hypervel\Socialite\Two\AbstractProvider;
 use Psr\Http\Message\ResponseInterface;
@@ -34,7 +35,7 @@ trait InteractsWithJwks
     /**
      * The parsed JSON Web Key Set for the current URI.
      *
-     * @var null|array{url: string, algorithm: string, keys: array, expiresAt: int}
+     * @var null|array{url: string, algorithm: string, keys: array<array-key, Key>, expiresAt: int}
      */
     protected ?array $jwks = null;
 
@@ -62,6 +63,8 @@ trait InteractsWithJwks
 
     /**
      * Decode a token using the provider's JSON Web Key Set.
+     *
+     * @return array<array-key, mixed>
      */
     protected function decodeUsingJwks(#[SensitiveParameter] string $token): array
     {
@@ -80,6 +83,8 @@ trait InteractsWithJwks
 
     /**
      * Get the parsed JSON Web Key Set for the provider.
+     *
+     * @return array<array-key, Key>
      */
     private function getJwks(bool $refresh = false): array
     {

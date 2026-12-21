@@ -63,6 +63,8 @@ class FakeProvider implements Provider
 
     /**
      * Handle calls to methods that are not available on the fake provider.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

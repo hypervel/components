@@ -10,6 +10,9 @@ use Hypervel\Socialite\Contracts\User;
 use function array_key_exists;
 use function property_exists;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 abstract class AbstractUser implements ArrayAccess, User
 {
     /**
@@ -39,11 +42,15 @@ abstract class AbstractUser implements ArrayAccess, User
 
     /**
      * The user's raw attributes.
+     *
+     * @var array<array-key, mixed>
      */
     public array $user = [];
 
     /**
      * The user's other attributes.
+     *
+     * @var array<string, mixed>
      */
     public array $attributes = [];
 
@@ -89,6 +96,8 @@ abstract class AbstractUser implements ArrayAccess, User
 
     /**
      * Get the raw user array.
+     *
+     * @return array<array-key, mixed>
      */
     public function getRaw(): array
     {
@@ -98,6 +107,7 @@ abstract class AbstractUser implements ArrayAccess, User
     /**
      * Set the raw user array from the provider.
      *
+     * @param array<array-key, mixed> $user
      * @return $this
      */
     public function setRaw(array $user): static
@@ -110,6 +120,7 @@ abstract class AbstractUser implements ArrayAccess, User
     /**
      * Map the given array onto the user's properties.
      *
+     * @param array<string, mixed> $attributes
      * @return $this
      */
     public function map(array $attributes): static

@@ -212,6 +212,7 @@ class SocialiteManager extends Manager implements Contracts\Factory
      * @template TProvider of OAuth2Provider
      *
      * @param class-string<TProvider> $provider
+     * @param null|array<array-key, mixed> $config
      * @return TProvider
      */
     public function buildOAuth2Provider(string $provider, #[SensitiveParameter] ?array $config): OAuth2Provider
@@ -237,6 +238,7 @@ class SocialiteManager extends Manager implements Contracts\Factory
     /**
      * Format the callback URL, resolving a relative URI if needed.
      *
+     * @param array<array-key, mixed> $config
      * @throws InvalidArgumentException
      */
     protected function formatRedirectUrl(#[SensitiveParameter] array $config): string
