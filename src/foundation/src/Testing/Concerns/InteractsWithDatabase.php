@@ -21,7 +21,7 @@ use UnitEnum;
 
 use function array_all;
 use function array_is_list;
-use function array_merge;
+use function array_replace;
 use function is_array;
 use function is_iterable;
 use function is_null;
@@ -35,7 +35,7 @@ trait InteractsWithDatabase
      * Assert that a given where condition exists in the database.
      *
      * @param class-string<Model>|iterable<class-string<Model>|Model|string>|Model|string $table
-     * @param array<string, mixed>|list<array<string, mixed>> $data
+     * @param array<array-key, mixed> $data column values for one row or a list of rows
      * @return $this
      */
     protected function assertDatabaseHas(iterable|Model|string $table, array $data = [], UnitEnum|string|null $connection = null): static
@@ -57,10 +57,7 @@ trait InteractsWithDatabase
         }
 
         if ($table instanceof Model) {
-            $data = [
-                $table->getKeyName() => $table->getKey(),
-                ...$data,
-            ];
+            $data = array_replace([$table->getKeyName() => $table->getKey()], $data);
         }
 
         $this->assertThat(
@@ -75,7 +72,7 @@ trait InteractsWithDatabase
      * Assert that a given where condition does not exist in the database.
      *
      * @param class-string<Model>|iterable<class-string<Model>|Model|string>|Model|string $table
-     * @param array<string, mixed>|list<array<string, mixed>> $data
+     * @param array<array-key, mixed> $data column values for one row or a list of rows
      * @return $this
      */
     protected function assertDatabaseMissing(iterable|Model|string $table, array $data = [], UnitEnum|string|null $connection = null): static
@@ -97,10 +94,7 @@ trait InteractsWithDatabase
         }
 
         if ($table instanceof Model) {
-            $data = [
-                $table->getKeyName() => $table->getKey(),
-                ...$data,
-            ];
+            $data = array_replace([$table->getKeyName() => $table->getKey()], $data);
         }
 
         $constraint = new ReverseConstraint(
@@ -164,7 +158,7 @@ trait InteractsWithDatabase
      * Assert the given record has been "soft deleted".
      *
      * @param class-string<Model>|iterable<class-string<Model>|Model|string>|Model|string $table
-     * @param array<string, mixed>|list<array<string, mixed>> $data
+     * @param array<array-key, mixed> $data column values for one row or a list of rows
      * @return $this
      */
     protected function assertSoftDeleted(iterable|Model|string $table, array $data = [], UnitEnum|string|null $connection = null, ?string $deletedAtColumn = 'deleted_at'): static
@@ -189,7 +183,7 @@ trait InteractsWithDatabase
         if ($this->isSoftDeletableModel($table)) {
             return $this->assertSoftDeleted(
                 $table->getTable(),
-                array_merge($data, [$table->getKeyName() => $table->getKey()]),
+                array_replace($data, [$table->getKeyName() => $table->getKey()]),
                 $table->getConnectionName(),
                 $table->getDeletedAtColumn()
             );
@@ -211,7 +205,7 @@ trait InteractsWithDatabase
      * Assert the given record has not been "soft deleted".
      *
      * @param class-string<Model>|iterable<class-string<Model>|Model|string>|Model|string $table
-     * @param array<string, mixed>|list<array<string, mixed>> $data
+     * @param array<array-key, mixed> $data column values for one row or a list of rows
      * @return $this
      */
     protected function assertNotSoftDeleted(iterable|Model|string $table, array $data = [], UnitEnum|string|null $connection = null, ?string $deletedAtColumn = 'deleted_at'): static
@@ -236,7 +230,7 @@ trait InteractsWithDatabase
         if ($this->isSoftDeletableModel($table)) {
             return $this->assertNotSoftDeleted(
                 $table->getTable(),
-                array_merge($data, [$table->getKeyName() => $table->getKey()]),
+                array_replace($data, [$table->getKeyName() => $table->getKey()]),
                 $table->getConnectionName(),
                 $table->getDeletedAtColumn()
             );

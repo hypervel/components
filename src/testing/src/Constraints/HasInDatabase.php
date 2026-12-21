@@ -9,8 +9,8 @@ use Hypervel\Database\Connection;
 use PHPUnit\Framework\Constraint\Constraint;
 
 use function array_first;
-use function array_key_first;
 use function array_keys;
+use function array_map;
 use function json_encode;
 use function sprintf;
 
@@ -24,7 +24,7 @@ class HasInDatabase extends Constraint
     /**
      * Create a new constraint instance.
      *
-     * @param array<string, mixed> $data
+     * @param array<array-key, mixed> $data column values to match
      */
     public function __construct(
         protected Connection $database,
@@ -51,6 +51,10 @@ class HasInDatabase extends Constraint
      */
     public function failureDescription($table): string
     {
+        if ($this->data === []) {
+            return "the table [{$table}] contains rows";
+        }
+
         return sprintf(
             "a row in the table [%s] matches the attributes %s.\n\n%s",
             $table,
@@ -67,12 +71,10 @@ class HasInDatabase extends Constraint
      */
     protected function getAdditionalInfo($table)
     {
+        $columns = array_map(strval(...), array_keys($this->data));
         $query = $this->database->table($table);
-
-        $similarResults = $query->where(
-            array_key_first($this->data),
-            array_first($this->data),
-        )->select(array_keys($this->data))->limit($this->show)->get();
+        $similarResults = $query->where($columns[0], array_first($this->data))
+            ->select($columns)->limit($this->show)->get();
 
         if ($similarResults->isNotEmpty()) {
             $description = 'Found similar results: ' . json_encode(
@@ -82,7 +84,7 @@ class HasInDatabase extends Constraint
         } else {
             $query = $this->database->table($table);
 
-            $results = $query->select(array_keys($this->data))->limit($this->show)->get();
+            $results = $query->select($columns)->limit($this->show)->get();
 
             if ($results->isEmpty()) {
                 return 'The table is empty';
@@ -94,8 +96,10 @@ class HasInDatabase extends Constraint
             );
         }
 
-        if ($query->count() > $this->show) {
-            $description .= sprintf(' and %s others', $query->count() - $this->show);
+        $count = $query->count();
+
+        if ($count > $this->show) {
+            $description .= sprintf(' and %s others', $count - $this->show);
         }
 
         return $description;
