@@ -125,30 +125,30 @@ class ImportTenantDataTest extends TestCase
         $job->handle($locks, $importer, $dispatcher, new NullLogger);
     }
 
-    #[TestWith([TenantImportStage::Prepare, true, null], 'starting discard')]
-    #[TestWith([TenantImportStage::Discard, true, 30], 'cleaner made progress')]
+    #[TestWith([TenantImportStage::Prepare, true, 30], 'first cleanup pass made progress')]
     #[TestWith([TenantImportStage::Discard, true, 30, TenantExternalStateCleaner::class], 'still blocked')]
     #[TestWith([TenantImportStage::Discard, false, null], 'deleting rows')]
-    public function testOnlyRepeatedCleanupPassesWaitForBackoff(TenantImportStage $stage, bool $initial, ?int $delay, ?string $blockedBy = null): void
+    #[TestWith([TenantImportStage::Datasets, true, 30, 'participant:audit'], 'dataset blocked after a different blocker')]
+    public function testWaitsForUnfinishedCleanupAndDatasetChunks(TenantImportStage $stage, bool $waiting, ?int $delay, ?string $blockedBy = null): void
     {
         $job = $this->job();
         $job->cursor = new TenantImportCursor(stage: $stage);
-        $job->blockedCleanupCleaner = TenantExternalStateCleaner::class;
-        $job->blockedCleanupPasses = 3;
-        $next = new TenantImportCursor(stage: TenantImportStage::Discard, expectedStaleManifestHash: str_repeat('b', 32), discardInitial: $initial);
+        $job->blockedBy = TenantExternalStateCleaner::class;
+        $job->blockedPasses = 3;
+        $next = $stage === TenantImportStage::Datasets ? $job->cursor : new TenantImportCursor(stage: TenantImportStage::Discard, expectedStaleManifestHash: str_repeat('b', 32), discardInitial: $waiting);
         $delivery = Double::for(Lock::class)->strict();
         $delivery->expects('release')->returns(true);
         $locks = Double::for(DataOperationLocks::class)->strict();
         $locks->expects('acquireDelivery')->returns($delivery);
         $locks->expects('restore')->returns(Double::for(RefreshableLock::class)->strict());
         $importer = Double::for(TenantImporter::class)->strict();
-        $importer->expects('import')->returns(new ImportDeliveryResult(false, $next, $blockedBy));
+        $importer->expects('import')->returns(new ImportDeliveryResult(false, $next, $blockedBy, $waiting));
         $dispatcher = Double::for(Dispatcher::class)->strict();
         $dispatcher->expects('dispatch')->with(Argument::capture($continuation));
         $job->handle($locks, $importer, $dispatcher, new NullLogger);
 
         $this->assertSame($delay, $continuation->delay);
-        $this->assertSame($blockedBy === null ? 0 : 4, $continuation->blockedCleanupPasses);
+        $this->assertSame($blockedBy === null ? 0 : ($stage === TenantImportStage::Datasets ? 1 : 4), $continuation->blockedPasses);
     }
 
     /**

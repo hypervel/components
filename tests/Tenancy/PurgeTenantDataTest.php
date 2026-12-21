@@ -142,8 +142,8 @@ class PurgeTenantDataTest extends TestCase
     public function testPacesAnIncompleteInitialStage(): void
     {
         $job = $this->job();
-        $job->blockedCleanupCleaner = TenantExternalStateCleaner::class;
-        $job->blockedCleanupPasses = 42;
+        $job->blockedBy = TenantExternalStateCleaner::class;
+        $job->blockedPasses = 42;
         $locks = Double::for(DataOperationLocks::class)->strict();
         $purger = Double::for(TenantPurger::class)->strict();
         $dispatcher = Double::for(Dispatcher::class)->strict();
@@ -163,8 +163,8 @@ class PurgeTenantDataTest extends TestCase
             ->with(Argument::satisfies(function (PurgeTenantData $continuation): bool {
                 return $continuation->initial
                     && $continuation->delay === 30
-                    && $continuation->blockedCleanupCleaner === null
-                    && $continuation->blockedCleanupPasses === 0;
+                    && $continuation->blockedBy === null
+                    && $continuation->blockedPasses === 0;
             }))
             ->returns('job-id');
 
@@ -196,7 +196,7 @@ class PurgeTenantDataTest extends TestCase
 
             $this->assertSame(
                 $previousPasses + 1,
-                $continuation->blockedCleanupPasses,
+                $continuation->blockedPasses,
             );
         }
 
@@ -214,7 +214,7 @@ class PurgeTenantDataTest extends TestCase
 
             $this->assertSame(
                 $previousPasses + 1,
-                $continuation->blockedCleanupPasses,
+                $continuation->blockedPasses,
             );
         }
     }
@@ -232,9 +232,9 @@ class PurgeTenantDataTest extends TestCase
 
         $this->assertSame(
             TenantExternalStateCleaner::class,
-            $continuation->blockedCleanupCleaner,
+            $continuation->blockedBy,
         );
-        $this->assertSame(1, $continuation->blockedCleanupPasses);
+        $this->assertSame(1, $continuation->blockedPasses);
     }
 
     /**
@@ -341,8 +341,8 @@ class PurgeTenantDataTest extends TestCase
         int $firstBackoff = 30,
     ): PurgeTenantData {
         $job = $this->job($firstBackoff);
-        $job->blockedCleanupCleaner = $previousCleaner;
-        $job->blockedCleanupPasses = $previousPasses;
+        $job->blockedBy = $previousCleaner;
+        $job->blockedPasses = $previousPasses;
         $locks = Double::for(DataOperationLocks::class)->strict();
         $purger = Double::for(TenantPurger::class)->strict();
         $dispatcher = Double::for(Dispatcher::class)->strict();

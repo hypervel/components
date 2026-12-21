@@ -11,5 +11,6 @@ enum TenantImportStage: string
     case Discard = 'discard';
     case Insert = 'insert';
     case Restore = 'restore';
+    case Datasets = 'datasets';
     case Finalize = 'finalize';
 }

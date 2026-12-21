@@ -13,9 +13,8 @@ use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Import\TenantImportCursor;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
-use Hypervel\Tenancy\Enums\TenantImportStage;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
-use Hypervel\Tenancy\Jobs\Concerns\ContinuesTenantCleanup;
+use Hypervel\Tenancy\Jobs\Concerns\ContinuesTenantDataOperation;
 use Psr\Log\LoggerInterface;
 
 use function count;
@@ -25,7 +24,7 @@ use function min;
 class ImportTenantData implements NotTenantAware, ShouldQueue
 {
     use Queueable;
-    use ContinuesTenantCleanup;
+    use ContinuesTenantDataOperation;
 
     /**
      * Create a tenant-import delivery.
@@ -115,10 +114,8 @@ class ImportTenantData implements NotTenantAware, ShouldQueue
                 ->onConnection($this->connection)
                 ->onQueue($this->queue);
 
-            if ($this->cursor->stage === TenantImportStage::Discard
-                && $result->cursor->stage === TenantImportStage::Discard
-                && $result->cursor->discardInitial) {
-                $this->continueCleanup($next, $result->blockedBy, $dispatcher, $logger);
+            if ($result->waiting) {
+                $this->continueAfterBackoff($next, $result->blockedBy, $dispatcher, $logger);
             } else {
                 $dispatcher->dispatch($next);
             }

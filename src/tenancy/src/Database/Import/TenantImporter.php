@@ -23,17 +23,20 @@ use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFileTransfer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveIdentity;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRecord;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSchemaFingerprint;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveSQLiteNumbers;
@@ -128,6 +131,7 @@ class TenantImporter
             $manifest = $this->readManifest($diskName, $path);
             $nodes = $this->preflight->validateForImport();
             $this->ensureSchemaMatches($manifest, $nodes);
+            $this->participantsForImport($manifest);
             $this->ensureRowsFit($manifest, $nodes, new TenantArchiveStatementLimits, checkReplay: true);
 
             return $manifest;
@@ -236,7 +240,8 @@ class TenantImporter
 
         // A delayed job may still refresh its lease after activation or after
         // setup has changed restored data. Its cursor alone cannot authorize a write.
-        $tenant = $this->findTenant($tenantKey, full: $cursor->stage === TenantImportStage::Insert && $manifest->hasFiles());
+        $tenant = $this->findTenant($tenantKey, full: $cursor->stage === TenantImportStage::Datasets
+            || ($cursor->stage === TenantImportStage::Insert && $manifest->hasFiles()));
         if ($this->hasActivated($tenant, $manifestHash)) {
             return new ImportDeliveryResult(true, $cursor);
         }
@@ -249,9 +254,14 @@ class TenantImporter
             );
         }
 
-        if (! $pending && in_array($cursor->stage, [TenantImportStage::Insert, TenantImportStage::Restore, TenantImportStage::Finalize], true)) {
+        if (! $pending && in_array($cursor->stage, [TenantImportStage::Insert, TenantImportStage::Restore, TenantImportStage::Datasets, TenantImportStage::Finalize], true)) {
             throw TenantImportException::staleShellChanged($tenantKey);
         }
+
+        // Discard resolves the old shell's owners independently of the incoming archive.
+        $participants = $cursor->stage === TenantImportStage::Discard
+            ? []
+            : $this->participantsForImport($manifest, $pending ? ($tenant->import_finalization['participants'] ?? []) : null);
 
         return match ($cursor->stage) {
             TenantImportStage::Preflight => $this->preflightDelivery(
@@ -269,12 +279,15 @@ class TenantImporter
                 $manifest,
                 $manifestHash,
                 $nodes,
-                $tenant === null,
+                $tenant,
+                $operationUuid,
+                $participants,
             ),
             TenantImportStage::Discard => $this->discardDelivery(
                 $tenantKey,
                 $operationUuid,
-                $cursor,
+                $cursor->expectedStaleManifestHash,
+                $cursor->discardInitial,
                 $pending,
             ),
             TenantImportStage::Insert => $this->insertDelivery(
@@ -292,12 +305,38 @@ class TenantImporter
                 $nodes,
                 $cursor,
             ),
+            TenantImportStage::Datasets => $this->datasetDelivery($disk, $path, $manifest, $participants, $cursor, $tenant),
             TenantImportStage::Finalize => $this->finalizeDelivery(
                 $manifest,
                 $manifestHash,
                 $cursor,
             ),
         };
+    }
+
+    /**
+     * Require a destination for every source declaration, including empty groups.
+     *
+     * @param null|list<string> $recorded
+     * @return array<array-key, TenantArchiveParticipant>
+     */
+    private function participantsForImport(TenantArchiveManifest $manifest, ?array $recorded = null): array
+    {
+        $participants = $this->preflight->archiveParticipants();
+        if ($recorded !== null) {
+            $registered = array_map(strval(...), array_keys($participants));
+            if ($recorded !== $registered) {
+                throw TenantImportException::participantsChanged($recorded, $registered);
+            }
+        }
+
+        foreach ($manifest->participants as $entry) {
+            if (! isset($participants[$entry['key']])) {
+                throw TenantImportException::incompatibleDestination("dataset [{$entry['key']}] is not registered");
+            }
+        }
+
+        return $participants;
     }
 
     /**
@@ -418,6 +457,7 @@ class TenantImporter
      * Create, resume, or replace the import shell.
      *
      * @param list<TenantTableNode> $nodes
+     * @param array<array-key, TenantArchiveParticipant> $participants
      */
     protected function prepareDelivery(
         Filesystem $disk,
@@ -425,8 +465,13 @@ class TenantImporter
         TenantArchiveManifest $manifest,
         string $manifestHash,
         array $nodes,
-        bool $absent,
+        ?Tenant $current,
+        string $operationUuid,
+        array $participants,
     ): ImportDeliveryResult {
+        $absent = $current === null;
+        $this->ensureTargetIsAvailable($current);
+
         $node = $this->rootNode($nodes, $manifest);
         $entry = $manifest->tableOrFail($node->table);
         $archiveRow = null;
@@ -481,12 +526,40 @@ class TenantImporter
         $databaseRow['imported_manifest_hash'] = $manifestHash;
         $databaseRow['import_finalization'] = null;
 
+        // Check the proposed destination before fencing an earlier import for deletion.
+        $destination = $this->tenantModel()->setRawAttributes($databaseRow, false);
+        if ($participants !== []) {
+            $this->tenancy->forTenant($destination, static function () use ($participants, $destination, $manifest, $absent): void {
+                foreach ($manifest->participants as $entry) {
+                    ConnectionResolver::releaseIdleConnections();
+                    $participants[$entry['key']]->validateImport($destination, $manifest);
+                }
+                if ($absent) {
+                    foreach ($participants as $participant) {
+                        ConnectionResolver::releaseIdleConnections();
+                        $participant->ensureDestinationIsEmpty($destination);
+                    }
+                }
+            });
+        }
+
+        // The worker that fences the old shell must have checked the incoming archive.
+        if ($current !== null && ! $this->ownsShell($current, $manifestHash)) {
+            return $this->discardDelivery($manifest->tenantKey, $operationUuid, $current->imported_manifest_hash);
+        }
+
         $shell = null;
         if ($absent) {
-            // Keep archive timestamps dirty so Eloquent preserves them on creation.
-            $shell = $this->tenantModel()->setRawAttributes($databaseRow, false);
-            if ($manifest->hasFiles()) {
-                $shell->import_finalization = ['roots' => $this->filesystems->claimImportRoots($shell)];
+            $shell = $destination;
+            $claims = [];
+            if ($manifest->hasFiles() || $manifest->hasDatasetChunks()) {
+                $claims['roots'] = $this->filesystems->claimImportRoots($shell);
+            }
+            if ($participants !== []) {
+                $claims['participants'] = array_map(strval(...), array_keys($participants));
+            }
+            if ($claims !== []) {
+                $shell->import_finalization = $claims;
             }
         }
 
@@ -505,16 +578,6 @@ class TenantImporter
                     if ($this->ownsShell($tenant, $manifestHash)) {
                         return new TenantImportCursor(
                             stage: TenantImportStage::Insert,
-                        );
-                    }
-
-                    if (
-                        ($tenant->getTenantStatus() === TenantStatus::Provisioning || $tenant->isDiscardingImportShell())
-                        && $tenant->imported_manifest_hash !== null
-                    ) {
-                        return new TenantImportCursor(
-                            stage: TenantImportStage::Discard,
-                            expectedStaleManifestHash: $tenant->imported_manifest_hash,
                         );
                     }
 
@@ -551,10 +614,11 @@ class TenantImporter
     protected function discardDelivery(
         string $tenantKey,
         string $operationUuid,
-        TenantImportCursor $cursor,
-        bool $pending,
+        ?string $expectedStaleManifestHash,
+        bool $initial = true,
+        bool $pending = false,
     ): ImportDeliveryResult {
-        if ($cursor->expectedStaleManifestHash === null) {
+        if ($expectedStaleManifestHash === null) {
             throw TenantImportException::invalidArchive(
                 'the stale-shell discard cursor has no manifest hash',
             );
@@ -567,8 +631,8 @@ class TenantImporter
         $result = $this->purger->discardImportShell(
             tenantKey: $tenantKey,
             operationUuid: $operationUuid,
-            expectedStaleManifestHash: $cursor->expectedStaleManifestHash,
-            initial: $cursor->discardInitial,
+            expectedStaleManifestHash: $expectedStaleManifestHash,
+            initial: $initial,
         );
 
         if ($result->completed) {
@@ -579,9 +643,9 @@ class TenantImporter
 
         return new ImportDeliveryResult(false, new TenantImportCursor(
             stage: TenantImportStage::Discard,
-            expectedStaleManifestHash: $cursor->expectedStaleManifestHash,
+            expectedStaleManifestHash: $expectedStaleManifestHash,
             discardInitial: ! $result->initialStageCompleted,
-        ), blockedBy: $result->blockedBy);
+        ), blockedBy: $result->blockedBy, waiting: ! $result->initialStageCompleted);
     }
 
     /**
@@ -774,6 +838,106 @@ class TenantImporter
         }
 
         return new ImportDeliveryResult(false, new TenantImportCursor(
+            stage: $manifest->hasDatasetChunks() ? TenantImportStage::Datasets : TenantImportStage::Finalize,
+            skippedRows: $cursor->skippedRows,
+        ));
+    }
+
+    /**
+     * Restore independent chunks after the last cyclic reference is in place.
+     *
+     * @param array<array-key, TenantArchiveParticipant> $participants
+     */
+    private function datasetDelivery(
+        Filesystem $disk,
+        TenantArchivePath $path,
+        TenantArchiveManifest $manifest,
+        array $participants,
+        TenantImportCursor $cursor,
+        Tenant $tenant,
+    ): ImportDeliveryResult {
+        $this->filesystems->ensureImportRootsMatch($tenant->import_finalization['roots']);
+        $budget = new TenantArchiveDeliveryBudget($this->config);
+        $index = $cursor->index;
+        $sequence = $cursor->nextObject;
+        while (isset($manifest->participants[$index])) {
+            $entry = $manifest->participants[$index];
+            if ($entry['object_count'] === 0) {
+                ++$index;
+
+                continue;
+            }
+
+            $key = $entry['key'];
+            $group = TenantArchiveGroup::participant($key);
+            $identity = TenantArchiveIdentity::group($manifest->archiveIdentity, $group, $key, (string) $entry['version']);
+            $participant = $participants[$key];
+            $previous = null;
+            $restore = function (TenantArchiveObjectHeader $header, mixed $stream, string $objectPath) use (
+                $entry,
+                $disk,
+                $path,
+                $manifest,
+                $tenant,
+                $participant,
+                &$result,
+            ): void {
+                $record = $this->reader->datasetRecord($stream, $objectPath, $header);
+                $largest = $record->row['largest_file_bytes'];
+                if ($largest > $entry['largest_file_bytes']
+                    || ($header->sequence === $entry['object_count'] && $largest !== $entry['largest_file_bytes'])) {
+                    throw TenantImportException::invalidArchive("dataset [{$entry['key']}] does not match its largest file size");
+                }
+
+                $source = TenantArchivePath::dataset($manifest->operationUuid, $entry['key'], $header->sequence);
+                $result = $this->files->read(
+                    $record->files[0],
+                    $disk,
+                    $path->finalObject($source),
+                    fn (mixed $contents): TenantArchiveResult => $this->tenancy->forTenant(
+                        $tenant,
+                        static fn (): TenantArchiveResult => $participant->import($tenant, $manifest, $record->row['metadata'], $contents),
+                    ),
+                );
+            };
+
+            do {
+                $previous = $this->readObject(
+                    disk: $disk,
+                    path: $path,
+                    manifest: $manifest,
+                    group: $group,
+                    groupIdentity: $identity,
+                    sequence: $sequence,
+                    objectCount: $entry['object_count'],
+                    totalRows: $entry['object_count'],
+                    largestRowBytes: null,
+                    callback: $restore,
+                    previous: $previous,
+                    fileCount: $entry['object_count'],
+                    fileBytes: $entry['file_bytes'],
+                );
+                $budget->consume($previous->rowBytes + $previous->fileBytes);
+                $last = $sequence === $entry['object_count'];
+                if ($result->completed && $last) {
+                    ++$index;
+                    $sequence = 1;
+                } elseif ($result->completed) {
+                    ++$sequence;
+                }
+
+                if (! $result->completed || $budget->exhausted()) {
+                    return new ImportDeliveryResult(false, new TenantImportCursor(
+                        stage: TenantImportStage::Datasets,
+                        index: $index,
+                        nextObject: $sequence,
+                        skippedRows: $cursor->skippedRows,
+                    ), blockedBy: $result->blocked ? "participant:{$key}" : null, waiting: ! $result->completed);
+                }
+            } while (! $last);
+        }
+
+        return new ImportDeliveryResult(false, new TenantImportCursor(
             stage: TenantImportStage::Finalize,
             skippedRows: $cursor->skippedRows,
         ));
@@ -900,7 +1064,14 @@ class TenantImporter
         $this->ensureRowIsOwned($node, $row, $manifest->tenantKey, $this->tenantModel()->getKeyName());
         $this->ensureRootSlugIsValid($row, $manifest->tenantKey);
         $this->transformForImport($node, $row);
+        $this->ensureTargetIsAvailable($tenant);
+    }
 
+    /**
+     * Only an unfinished import may be resumed or replaced.
+     */
+    private function ensureTargetIsAvailable(?Tenant $tenant): void
+    {
         if (
             $tenant !== null
             && ! $tenant->isDiscardingImportShell()
@@ -909,9 +1080,7 @@ class TenantImporter
                 || $tenant->imported_manifest_hash === null
             )
         ) {
-            throw TenantImportException::targetExists(
-                $manifest->tenantKey,
-            );
+            throw TenantImportException::targetExists($tenant->getTenantKey());
         }
     }
 
@@ -1696,7 +1865,7 @@ class TenantImporter
         int $sequence,
         int $objectCount,
         int $totalRows,
-        int $largestRowBytes,
+        ?int $largestRowBytes,
         Closure $callback,
         ?TenantArchiveObjectHeader $previous = null,
         int $fileCount = 0,
@@ -1755,8 +1924,8 @@ class TenantImporter
                     );
                 }
 
-                if ($header->largestRowBytes > $largestRowBytes
-                    || ($sequence === $objectCount && $header->largestRowBytes !== $largestRowBytes)) {
+                if ($largestRowBytes !== null && ($header->largestRowBytes > $largestRowBytes
+                    || ($sequence === $objectCount && $header->largestRowBytes !== $largestRowBytes))) {
                     throw TenantImportException::invalidArchive(
                         "archive group [{$group}] does not match its declared largest row size",
                     );

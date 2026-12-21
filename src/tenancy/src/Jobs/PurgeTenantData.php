@@ -13,7 +13,7 @@ use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Purge\TenantPurger;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantPurgePlanChangedException;
-use Hypervel\Tenancy\Jobs\Concerns\ContinuesTenantCleanup;
+use Hypervel\Tenancy\Jobs\Concerns\ContinuesTenantDataOperation;
 use Psr\Log\LoggerInterface;
 
 use function count;
@@ -23,7 +23,7 @@ use function min;
 class PurgeTenantData implements NotTenantAware, ShouldQueue
 {
     use Queueable;
-    use ContinuesTenantCleanup;
+    use ContinuesTenantDataOperation;
 
     /**
      * Create a tenant-purge delivery.
@@ -113,7 +113,7 @@ class PurgeTenantData implements NotTenantAware, ShouldQueue
             if ($result->initialStageCompleted) {
                 $dispatcher->dispatch($next);
             } else {
-                $this->continueCleanup($next, $result->blockedBy, $dispatcher, $logger);
+                $this->continueAfterBackoff($next, $result->blockedBy, $dispatcher, $logger);
             }
         } finally {
             $delivery->release();
