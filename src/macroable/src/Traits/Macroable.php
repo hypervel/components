@@ -29,8 +29,6 @@ trait Macroable
      *
      * Macros persist in a static property for the worker lifetime and apply
      * to every subsequent call on the macroable class.
-     *
-     * @param-closure-this static  $macro
      */
     #[BootOnly]
     public static function macro(string $name, callable $macro): void
