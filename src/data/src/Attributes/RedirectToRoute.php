@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Foundation\Http\Attributes;
+namespace Hypervel\Data\Attributes;
 
 use Attribute;
 
 #[Attribute(Attribute::TARGET_CLASS)]
-class RedirectTo
+class RedirectToRoute
 {
     /**
      * Create a new attribute instance.
      */
     public function __construct(
-        public string $url
+        public string $route
     ) {
     }
 }
