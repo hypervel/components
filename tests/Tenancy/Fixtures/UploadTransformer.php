@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
+use Hypervel\Tenancy\Contracts\UsesTenantExportOperation;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\TenancyManager;
@@ -18,8 +19,10 @@ use function stream_get_contents;
 use function strtoupper;
 
 /** @implements ArchivesTenantFiles<null|string> */
-class UploadTransformer implements ArchivesTenantFiles
+class UploadTransformer implements ArchivesTenantFiles, UsesTenantExportOperation
 {
+    private string $operationUuid;
+
     public ?Closure $onDeclaration = null;
 
     public ?Closure $onWrite = null;
@@ -45,6 +48,17 @@ class UploadTransformer implements ArchivesTenantFiles
     }
 
     /**
+     * Bind file declarations to the current export.
+     */
+    public function forExport(string $operationUuid): static
+    {
+        $copy = clone $this;
+        $copy->operationUuid = $operationUuid;
+
+        return $copy;
+    }
+
+    /**
      * Omit destination fields from the archive.
      */
     public function export(array $row): array
@@ -59,7 +73,7 @@ class UploadTransformer implements ArchivesTenantFiles
      */
     public function files(array $row): array
     {
-        $size = $this->onDeclaration?->__invoke($row);
+        $size = $this->onDeclaration?->__invoke($row, $this->operationUuid);
 
         return [
             new TenantArchiveFile('body', 'tenancy-export', $row['files'], $size),

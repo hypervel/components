@@ -38,10 +38,12 @@ use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Actions\ImportTenant;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDatasetChunk;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -49,6 +51,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
 use Hypervel\Tenancy\Database\Archive\TenantDomainTransformer;
@@ -98,16 +101,19 @@ use Swoole\Coroutine\Channel;
 use Throwable;
 
 use function array_find;
+use function array_keys;
 use function array_shift;
 use function array_unique;
 use function array_values;
 use function count;
+use function is_resource;
 use function json_decode;
 use function json_encode;
 use function sort;
 use function str_contains;
 use function str_repeat;
 use function str_starts_with;
+use function stream_get_contents;
 use function strtolower;
 
 #[WithConfig('database.default', 'testing')]
@@ -379,6 +385,169 @@ class TenantImporterTest extends TestCase
         $this->assertSame(1, $notifications);
     }
 
+    public function testDatasetAdmissionProtectsAnEarlierImportAndDestinationOnlyData(): void
+    {
+        $tenant = $this->createArchivedTenant();
+        $path = TenantArchivePath::from('imports/empty-dataset');
+        $source = Double::for(TenantArchiveParticipant::class)->strict();
+        $source->allows('key')->returns('12');
+        $source->allows('version')->returns(1);
+        $source->allows('export')->returns(TenantArchiveResult::complete(['through' => 42]));
+        $this->app->instance('dataset', $source);
+        $this->app->tag('dataset', TenantArchiveParticipant::TAG);
+        $manifest = $this->export($tenant, $path);
+        $this->assertSame(['through' => 42], $manifest->participantOrFail('12')['metadata']);
+        $this->assertFalse($manifest->hasDatasetChunks());
+
+        $oldHash = str_repeat('a', 32);
+        DB::table('tenants')->where('id', $tenant->id)->update([
+            'status' => TenantStatus::Provisioning->value,
+            'activated_at' => null,
+            'imported_manifest_hash' => $oldHash,
+        ]);
+        $importer = $this->app->make(TenantImporter::class);
+        $extra = Double::for(TenantArchiveParticipant::class)->strict();
+        $extra->allows('key')->returns('other');
+        $extra->allows('version')->returns(1);
+        $extra->expects('ensureDestinationIsEmpty')->throws(new RuntimeException('Destination occupied'));
+        $this->app->instance('dataset', $extra);
+        $this->assertThrows(fn () => $importer->preflightImport('tenancy-export', $path), TenantImportException::class, 'dataset [12] is not registered');
+
+        $destination = Double::for(TenantArchiveParticipant::class)->strict();
+        $destination->allows('key')->returns('12');
+        $destination->allows('version')->returns(2);
+        $supported = false;
+        $destination->expects('validateImport')->times(2)->resolves(static function () use (&$supported): void {
+            if (! $supported) {
+                throw TenantImportException::incompatibleDestination('unsupported version');
+            }
+        });
+        $destination->expects('ensureDestinationIsEmpty');
+        $this->app->instance('audit', $destination);
+        $this->app->tag('audit', TenantArchiveParticipant::TAG);
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), TenantImportException::class, 'unsupported version');
+        $this->assertNull($tenant->refresh()->purge_started_at);
+        $this->assertSame($oldHash, $tenant->imported_manifest_hash);
+
+        $supported = true;
+        DB::table('tenant_domains')->where('tenant_id', $tenant->id)->delete();
+        DB::table('tenants')->where('id', $tenant->id)->delete();
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), RuntimeException::class, 'Destination occupied');
+        $this->assertNull($tenant->fresh());
+    }
+
+    public function testDatasetRetriesTheSameVerifiedChunkAfterReferencesAndBeforeActivation(): void
+    {
+        $this->createOwnedTable('links', static function (Blueprint $table): void {
+            $table->uuid('parent_id')->nullable();
+            $table->foreign(['tenant_id', 'parent_id'])->references(['tenant_id', 'id'])->on('links');
+        });
+        $tenant = $this->createArchivedTenant();
+        $id = (string) Str::uuid7();
+        DB::table('links')->insert(['tenant_id' => $tenant->id, 'id' => $id, 'parent_id' => $id]);
+        $path = TenantArchivePath::from('imports/datasets');
+        $source = Double::for(TenantArchiveParticipant::class)->strict();
+        $source->allows('key')->returns('audit');
+        $source->allows('version')->returns(1);
+        $source->allows('export')->resolves(static function (Tenant $tenant, string $uuid, ?array $cursor, Closure $write): TenantArchiveResult {
+            for ($id = ($cursor['id'] ?? 0) + 1; $id <= 2; ++$id) {
+                if (! $write(TenantArchiveDatasetChunk::stream(['id' => $id], ['id' => $id], ["chunk{$id}"]))) {
+                    return TenantArchiveResult::incomplete();
+                }
+            }
+
+            return TenantArchiveResult::complete(['end' => 2]);
+        });
+        $this->app->instance('dataset', $source);
+        $this->app->tag('dataset', TenantArchiveParticipant::TAG);
+        $manifest = $this->export($tenant, $path);
+        DB::table('links')->delete();
+        DB::table('tenant_domains')->where('tenant_id', $tenant->id)->delete();
+        DB::table('tenants')->where('id', $tenant->id)->delete();
+
+        $destination = Double::for(TenantArchiveParticipant::class)->strict();
+        $destination->allows('key')->returns('audit');
+        $destination->allows('version')->returns(2);
+        $destination->allows('validateImport')->resolves(function (Tenant $shell, TenantArchiveManifest $archive): void {
+            $this->assertSame(TenantStatus::Provisioning, $shell->status);
+            $this->assertSame(1, $archive->participantOrFail('audit')['version']);
+        });
+        $destination->expects('ensureDestinationIsEmpty');
+        $seen = [];
+        $stream = null;
+        $level = DB::transactionLevel();
+        $destination->allows('import')->resolves(function (Tenant $shell, TenantArchiveManifest $archive, array $metadata, mixed $contents) use (
+            $manifest,
+            $id,
+            $level,
+            &$seen,
+            &$stream,
+        ): TenantArchiveResult {
+            $this->assertSame($level, DB::transactionLevel());
+            $this->assertSame($manifest->hash(), $archive->hash());
+            $this->assertSame($manifest->tenantKey, $this->app->make(TenancyManager::class)->tenantKey());
+            $this->assertSame($id, DB::table('links')->value('parent_id'));
+            $this->assertSame(TenantStatus::Provisioning, $shell->status);
+            $this->assertSame(['audit'], $shell->import_finalization['participants']);
+            $this->assertSame(['tenant'], $shell->import_finalization['roots']);
+            $this->assertSame("chunk{$metadata['id']}", stream_get_contents($contents));
+            $stream = $contents;
+            $seen[] = $metadata['id'];
+
+            return match (count($seen)) {
+                2 => TenantArchiveResult::blocked(),
+                4 => throw new RuntimeException('Interrupted restore'),
+                default => TenantArchiveResult::complete(),
+            };
+        });
+        $this->app->instance('dataset', $destination);
+        $importer = $this->app->make(TenantImporter::class);
+        $operation = (string) Str::uuid7();
+        $deliver = static fn (TenantImportCursor $cursor) => $importer->import($manifest->tenantKey, $operation, $manifest->hash(), 'tenancy-export', $path, $cursor);
+        $cursor = new TenantImportCursor;
+        for ($count = 0; $cursor->stage !== TenantImportStage::Datasets; ++$count) {
+            $this->assertLessThan(50, $count);
+            $cursor = $deliver($cursor)->cursor;
+        }
+
+        $first = $path->finalObject(TenantArchivePath::dataset($manifest->operationUuid, 'audit', 1));
+        $this->disk()->put($first, 'broken');
+        $this->assertThrows(fn () => $deliver($cursor), TenantImportException::class, 'checksum');
+        $this->assertSame([], $seen);
+        $this->disk()->put($first, 'chunk1');
+        $second = $deliver($cursor)->cursor;
+        $this->assertSame(2, $second->nextObject);
+        $blocked = $deliver($second);
+        $this->assertSame('participant:audit', $blocked->blockedBy);
+        $this->assertTrue($blocked->waiting);
+        $this->assertSame(2, $blocked->cursor->nextObject);
+        $this->assertFalse(is_resource($stream));
+
+        config()->set('tenancy.data_operations.chunks_per_delivery', 10);
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), RuntimeException::class, 'Interrupted restore');
+        $this->assertFalse(is_resource($stream));
+        $this->assertSame(TenantStatus::Provisioning, $tenant->refresh()->status);
+        config()->set('tenancy.data_operations.chunks_per_delivery', 1);
+        $result = $deliver($second);
+        $this->assertSame(1, $result->cursor->index);
+        $this->assertSame(1, $result->cursor->nextObject);
+        $finalize = $deliver($result->cursor)->cursor;
+        $this->assertSame(TenantImportStage::Finalize, $finalize->stage);
+        $setup = Double::for(TenantImportFinalizer::class)->strict();
+        $attempts = 0;
+        $setup->expects('finalize')->times(2)->resolves(static function () use (&$attempts): void {
+            if (++$attempts === 1) {
+                throw new RuntimeException('Interrupted setup');
+            }
+        });
+        $this->app->instance('setup', $setup);
+        $this->app->tag('setup', TenantImportFinalizer::TAG);
+        $this->assertThrows(fn () => $deliver($finalize), RuntimeException::class, 'Interrupted setup');
+        $this->assertTrue($deliver($second)->completed);
+        $this->assertSame(TenantStatus::Active, $tenant->refresh()->status);
+        $this->assertSame([1, 2, 1, 2, 2], $seen);
+    }
+
     public function testRestoresOnlyMissingFilesInDeclarationOrderAndRollsBackFailedAttachments(): void
     {
         $uploads = $this->configureUploads();
@@ -532,7 +701,9 @@ class TenantImporterTest extends TestCase
         $database = Double::for(DatabaseManager::class)->strict();
         $database->expects('connection')->with(DB::connection()->getName() . '::read')->returns($replica);
         $declarations = [];
-        $uploads->onDeclaration = function (array $row) use (&$declarations, &$sizes): int {
+        $operation = (string) Str::uuid7();
+        $uploads->onDeclaration = function (array $row, string $uuid) use (&$declarations, &$sizes, $operation): int {
+            $this->assertSame($operation, $uuid);
             $declarations[] = $row['row'];
             if ($row['row'] === 'removed') {
                 DB::table('uploads')->where('id', $row['id'])->delete();
@@ -545,7 +716,7 @@ class TenantImporterTest extends TestCase
         };
         $result = $this->app->make(TenantExporter::class, ['database' => $database])->export(
             $tenant->getTenantKey(),
-            (string) Str::uuid7(),
+            $operation,
             'tenancy-export',
             TenantArchivePath::from('imports/retention'),
             CarbonImmutable::now(),
@@ -1340,6 +1511,17 @@ class TenantImporterTest extends TestCase
 
         $this->assertSame(TenantImportStage::Insert, $same->cursor->stage);
 
+        $added = Double::for(TenantArchiveParticipant::class)->strict();
+        $added->allows('key')->returns('audit');
+        $added->allows('version')->returns(1);
+        $this->app->instance('added', $added);
+        $this->app->tag('added', TenantArchiveParticipant::TAG);
+        $this->assertThrows(
+            fn () => $importer->import($manifest->tenantKey, $operationUuid, $manifest->hash(), 'tenancy-export', $path, $same->cursor),
+            TenantImportException::class,
+            'changed from [] to ["audit"]. Restore the original registrations',
+        );
+
         DB::table('tenants')
             ->where('id', $tenant->getTenantKey())
             ->update(['imported_manifest_hash' => $staleHash]);
@@ -1364,9 +1546,8 @@ class TenantImporterTest extends TestCase
         );
         $this->assertTrue($different->cursor->discardInitial);
 
-        $blocked = $importer->import($manifest->tenantKey, $operationUuid, $manifest->hash(), 'tenancy-export', $path, $different->cursor);
-        $this->assertTrue($blocked->cursor->discardInitial);
-        $this->assertSame(TenantExternalStateCleaner::class, $blocked->blockedBy);
+        $this->assertTrue($different->waiting);
+        $this->assertSame(TenantExternalStateCleaner::class, $different->blockedBy);
 
         DB::table('tenants')->where('id', $manifest->tenantKey)->update(['imported_manifest_hash' => $manifest->hash()]);
         $duplicate = $importer->import($manifest->tenantKey, $operationUuid, $manifest->hash(), 'tenancy-export', $path, $different->cursor);
@@ -1379,7 +1560,7 @@ class TenantImporterTest extends TestCase
             manifestHash: $manifest->hash(),
             diskName: 'tenancy-export',
             path: $path,
-            cursor: $blocked->cursor,
+            cursor: $different->cursor,
         );
 
         $this->assertSame(
@@ -1387,6 +1568,7 @@ class TenantImporterTest extends TestCase
             $discarded->cursor->stage,
         );
         $this->assertFalse($discarded->cursor->discardInitial);
+        $this->assertFalse($discarded->waiting);
 
         $completed = $importer->import(
             tenantKey: $manifest->tenantKey,
@@ -1769,7 +1951,7 @@ class TenantImporterTest extends TestCase
             $this->assertLessThan(100, count($stages));
         } while (! $result->completed);
 
-        $this->assertContains(TenantImportStage::Discard, $stages);
+        $this->assertCount(2, array_keys($stages, TenantImportStage::Prepare, true));
         $this->assertSame('destination data', $this->disk()->get($sentinel));
         $tenant->refresh();
         $this->assertSame(TenantStatus::Active, $tenant->status);
