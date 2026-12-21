@@ -6,8 +6,12 @@ namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Routing\RouteCollectionInterface;
 use Hypervel\Routing\Router;
 
+/**
+ * @phpstan-import-type CompiledRouteAttributes from RouteCollectionInterface
+ */
 trait WithCachedRoutes
 {
     /**
@@ -44,7 +48,7 @@ trait WithCachedRoutes
     {
         $app->instance('routes.cached', true);
 
-        /** @var array $cachedRoutes */
+        /** @var array{compiled: array<int, mixed>, attributes: array<array-key, CompiledRouteAttributes>} $cachedRoutes */
         $cachedRoutes = CachedState::$cachedRoutes;
 
         RouteServiceProvider::loadCachedRoutesUsing(

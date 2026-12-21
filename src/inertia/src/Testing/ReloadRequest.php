@@ -6,9 +6,9 @@ namespace Hypervel\Inertia\Testing;
 
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
-use Hypervel\Http\Response;
 use Hypervel\Inertia\Support\Header;
 use Hypervel\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class ReloadRequest
 {
@@ -31,7 +31,7 @@ class ReloadRequest
     /**
      * Execute the reload request with appropriate Inertia headers.
      *
-     * @return TestResponse<Response>
+     * @return TestResponse<SymfonyResponse>
      */
     public function __invoke(): TestResponse
     {

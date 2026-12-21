@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Inertia\Testing;
 
 use Closure;
-use Hypervel\Http\Response;
 use Hypervel\Inertia\Support\Header;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Json;
@@ -69,7 +68,7 @@ class AssertableInertia extends AssertableJson
     /**
      * Create an AssertableInertia instance from a test response.
      *
-     * @param TestResponse<Response> $response
+     * @param TestResponse<*> $response
      */
     public static function fromTestResponse(TestResponse $response): self
     {

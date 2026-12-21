@@ -29,10 +29,15 @@ use function json_encode;
 use function ksort;
 use function str_contains;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class AssertableJsonString implements ArrayAccess, Countable
 {
     /**
      * The original encoded json.
+     *
+     * @var array<array-key, mixed>|Jsonable|JsonSerializable|string
      */
     public Jsonable|JsonSerializable|array|string $json;
 
@@ -43,6 +48,8 @@ class AssertableJsonString implements ArrayAccess, Countable
 
     /**
      * Create a new assertable JSON string instance.
+     *
+     * @param array<array-key, mixed>|Jsonable|JsonSerializable|string $jsonable
      */
     public function __construct(Jsonable|JsonSerializable|array|string $jsonable)
     {
@@ -114,6 +121,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the response has the exact given JSON.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertExact(array $data): static
@@ -133,6 +141,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the response has the similar JSON as given.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertSimilar(array $data): static
@@ -150,6 +159,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the response contains the given JSON fragment.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertFragment(array $data): static
@@ -177,6 +187,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the response does not contain the given JSON fragment.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertMissing(array $data, bool $exact = false): static
@@ -208,6 +219,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the response does not contain the exact JSON fragment.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertMissingExact(array $data): static
@@ -303,6 +315,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the given path in the response contains all of the expected values without looking at the order.
      *
+     * @param array<array-key, mixed> $expect
      * @return $this
      */
     public function assertPathCanonicalizing(string $path, array $expect): static
@@ -314,6 +327,9 @@ class AssertableJsonString implements ArrayAccess, Countable
 
     /**
      * Assert that the response has a given JSON structure.
+     *
+     * @param null|array<array-key, mixed> $structure
+     * @param null|array<array-key, mixed> $responseData
      */
     public function assertStructure(?array $structure = null, ?array $responseData = null, bool $exact = false): static
     {
@@ -357,6 +373,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     /**
      * Assert that the response is a superset of the given JSON.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertSubset(array $data, bool $strict = false): static
@@ -373,6 +390,9 @@ class AssertableJsonString implements ArrayAccess, Countable
 
     /**
      * Reorder associative array keys to make it easy to compare arrays.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     protected function reorderAssocKeys(array $data): array
     {
@@ -390,6 +410,8 @@ class AssertableJsonString implements ArrayAccess, Countable
 
     /**
      * Get the assertion message for assertJson.
+     *
+     * @param array<array-key, mixed> $data
      */
     protected function assertJsonMessage(array $data): string
     {
@@ -405,6 +427,8 @@ class AssertableJsonString implements ArrayAccess, Countable
 
     /**
      * Get the strings we need to search for when examining the JSON.
+     *
+     * @return list<string>
      */
     protected function jsonSearchStrings(string|int $key, mixed $value): array
     {

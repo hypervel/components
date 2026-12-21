@@ -204,7 +204,7 @@ class Application
         }
 
         if (isset($options['enables_package_discoveries']) && is_bool($options['enables_package_discoveries'])) {
-            Arr::set($options, 'extra.dont-discover', $options['enables_package_discoveries'] ? [] : ['*']);
+            $options['extra']['dont-discover'] = $options['enables_package_discoveries'] ? [] : ['*'];
         }
 
         if (isset($options['discovers_root_package']) && is_bool($options['discovers_root_package'])) {

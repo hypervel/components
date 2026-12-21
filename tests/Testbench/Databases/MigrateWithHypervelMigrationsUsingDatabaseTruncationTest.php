@@ -96,6 +96,16 @@ class MigrateWithHypervelMigrationsUsingDatabaseTruncationTest extends TestCase
     }
 
     #[Test]
+    public function itTruncatesPooledWritesWhenReloadingTheApplication(): void
+    {
+        DB::table('testbench_users')->insert(['email' => 'reload@example.com', 'password' => 'secret']);
+
+        $this->reloadApplication();
+
+        $this->assertSame(0, DB::table('testbench_users')->count());
+    }
+
+    #[Test]
     #[Depends('itMigratesOnceAndThenTruncatesAcrossApplicationLifecycles')]
     #[WithConfig('database.connections.testing.busy_timeout', 250)]
     public function itAppliesTheMethodTimeoutToThePooledDatabase(): void

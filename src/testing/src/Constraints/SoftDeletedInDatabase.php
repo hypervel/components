@@ -19,6 +19,8 @@ class SoftDeletedInDatabase extends Constraint
 
     /**
      * Create a new constraint instance.
+     *
+     * @param array<array-key, mixed> $data column values to match
      */
     public function __construct(
         protected Connection $database,
@@ -76,8 +78,10 @@ class SoftDeletedInDatabase extends Constraint
             JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR,
         );
 
-        if ($query->count() > $this->show) {
-            $description .= sprintf(' and %s others', $query->count() - $this->show);
+        $count = $query->count();
+
+        if ($count > $this->show) {
+            $description .= sprintf(' and %s others', $count - $this->show);
         }
 
         return $description;

@@ -15,6 +15,9 @@ abstract class Assert extends PHPUnit
 {
     /**
      * Assert that an array has a specified subset.
+     *
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $subset
+     * @param array<array-key, mixed>|ArrayAccess<array-key, *> $array
      */
     public static function assertArraySubset(
         ArrayAccess|array $subset,

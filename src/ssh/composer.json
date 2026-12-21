@@ -29,9 +29,9 @@
         "ext-swoole": "^6.3.2-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/collections": "^0.4",
-        "hypervel/console": "^0.4",
         "hypervel/config": "^0.4",
         "hypervel/connection-pool": "^0.4",
+        "hypervel/console": "^0.4",
         "hypervel/container": "^0.4",
         "hypervel/context": "^0.4",
         "hypervel/contracts": "^0.4",
@@ -43,7 +43,7 @@
         "hypervel/process": "^0.4",
         "hypervel/redis": "^0.4",
         "hypervel/support": "^0.4",
-        "phpseclib/phpseclib": "^3.0.59",
+        "phpseclib/phpseclib": "^3.0.60",
         "symfony/console": "^8.2.2"
     },
     "require-dev": {

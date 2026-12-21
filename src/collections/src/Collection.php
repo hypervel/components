@@ -121,14 +121,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Whether each collection class inherits the methods unique() does without.
      *
-     * @var array<class-string<self>, bool>
+     * @var array<class-string<self<*, *>>, bool>
      */
     protected static array $defaultFiltering = [];
 
     /**
      * Whether each collection class inherits the methods duplicates() does without when it is given no key.
      *
-     * @var array<class-string<self>, bool>
+     * @var array<class-string<self<*, *>>, bool>
      */
     protected static array $defaultMapping = [];
 
@@ -523,7 +523,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * A shortcut that does without overridable methods checks this first, so a class that customizes
      * one of them keeps Laravel's path. Each list names every method its shortcut does without.
      *
-     * @param class-string<self> $class
+     * @param class-string<self<*, *>> $class
      * @param list<string> $methods
      */
     protected static function inheritsCollectionMethods(string $class, array $methods): bool

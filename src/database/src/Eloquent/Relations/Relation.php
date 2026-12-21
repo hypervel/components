@@ -770,7 +770,7 @@ abstract class Relation implements BuilderContract
     /**
      * Apply query-time casts to the relationship.
      *
-     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
      * @return $this
      */
     public function withCasts(array $casts): static

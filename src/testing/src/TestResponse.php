@@ -59,6 +59,8 @@ use function trim;
 /**
  * @template TResponse of SymfonyResponse
  *
+ * @implements ArrayAccess<array-key, mixed>
+ *
  * @mixin TResponse
  * @mixin Response
  */
@@ -82,6 +84,8 @@ class TestResponse implements ArrayAccess
 
     /**
      * The collection of logged exceptions for the request.
+     *
+     * @var Collection<int, mixed>
      */
     public Collection $exceptions;
 
@@ -269,6 +273,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert whether the response is redirecting back to the previous location with the given errors in the session.
      *
+     * @param array<array-key, mixed>|string $keys
      * @return $this
      */
     public function assertRedirectBackWithErrors(array|string $keys = [], mixed $format = null, string $errorBag = 'default'): static
@@ -354,6 +359,8 @@ class TestResponse implements ArrayAccess
     /**
      * Assert whether the response is redirecting to a given controller action.
      *
+     * @param array<int, string>|string $name
+     * @param array<array-key, mixed> $parameters
      * @return $this
      */
     public function assertRedirectToAction(array|string $name, array $parameters = []): static
@@ -682,6 +689,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the given array matches the streamed JSON response content.
      *
+     * @param array<array-key, mixed> $value
      * @return $this
      *
      * @throws JsonException
@@ -829,6 +837,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response is a superset of the given JSON.
      *
+     * @param array<array-key, mixed>|callable $value
      * @return $this
      */
     public function assertJson(array|callable $value, bool $strict = false): static
@@ -895,6 +904,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the given path in the response contains all of the expected values without looking at the order.
      *
+     * @param array<array-key, mixed> $expect
      * @return $this
      */
     public function assertJsonPathCanonicalizing(string $path, array $expect): static
@@ -907,6 +917,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the exact given JSON.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertExactJson(array $data): static
@@ -919,6 +930,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the similar JSON as given.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertSimilarJson(array $data): static
@@ -931,6 +943,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response contains the given JSON fragments.
      *
+     * @param array<int, array<array-key, mixed>> $data
      * @return $this
      */
     public function assertJsonFragments(array $data): static
@@ -945,6 +958,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response contains the given JSON fragment.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertJsonFragment(array $data): static
@@ -957,6 +971,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response does not contain the given JSON fragment.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertJsonMissing(array $data, bool $exact = false): static
@@ -969,6 +984,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response does not contain the exact JSON fragment.
      *
+     * @param array<array-key, mixed> $data
      * @return $this
      */
     public function assertJsonMissingExact(array $data): static
@@ -1008,6 +1024,8 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has a given JSON structure.
      *
+     * @param null|array<array-key, mixed> $structure
+     * @param null|array<array-key, mixed> $responseData
      * @return $this
      */
     public function assertJsonStructure(?array $structure = null, ?array $responseData = null): static
@@ -1020,6 +1038,8 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the exact JSON structure.
      *
+     * @param null|array<array-key, mixed> $structure
+     * @param null|array<array-key, mixed> $responseData
      * @return $this
      */
     public function assertExactJsonStructure(?array $structure = null, ?array $responseData = null): static
@@ -1044,6 +1064,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given JSON validation errors.
      *
+     * @param null|array<array-key, mixed>|string $errors
      * @return $this
      */
     public function assertJsonValidationErrors(array|string|null $errors, string $responseKey = 'errors'): static
@@ -1093,6 +1114,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given JSON validation errors but does not have any other JSON validation errors.
      *
+     * @param null|array<array-key, mixed>|string $errors
      * @return $this
      */
     public function assertOnlyJsonValidationErrors(array|string|null $errors, string $responseKey = 'errors'): static
@@ -1141,6 +1163,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has no JSON validation errors for the given keys.
      *
+     * @param null|array<int, string>|string $keys
      * @return $this
      */
     public function assertJsonMissingValidationErrors(array|string|null $keys = null, string $responseKey = 'errors'): static
@@ -1245,6 +1268,8 @@ class TestResponse implements ArrayAccess
 
     /**
      * Get the decoded JSON body of the response as a collection.
+     *
+     * @return Collection<array-key, mixed>
      */
     public function collect(?string $key = null): Collection
     {
@@ -1268,6 +1293,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response view has a given piece of bound data.
      *
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function assertViewHas(array|string $key, mixed $value = null): static
@@ -1311,6 +1337,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response view has a given list of bound data.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function assertViewHasAll(array $bindings): static
@@ -1381,6 +1408,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the given keys do not have validation errors.
      *
+     * @param null|array<int, string>|string $keys
      * @return $this
      */
     public function assertValid(array|string|null $keys = null, string $errorBag = 'default', string $responseKey = 'errors'): static
@@ -1421,6 +1449,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given validation errors.
      *
+     * @param null|array<array-key, mixed>|string $errors
      * @return $this
      */
     public function assertInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
@@ -1472,6 +1501,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given validation errors but does not have any other validation errors.
      *
+     * @param null|array<array-key, mixed>|string $errors
      * @return $this
      */
     public function assertOnlyInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
@@ -1503,6 +1533,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has a given value.
      *
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function assertSessionHas(array|string $key, mixed $value = null): static
@@ -1528,6 +1559,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has a given list of values.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function assertSessionHasAll(array $bindings): static
@@ -1557,6 +1589,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has a given value in the flashed input array.
      *
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function assertSessionHasInput(array|string $key, mixed $value = null): static
@@ -1614,6 +1647,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has the given errors.
      *
+     * @param array<array-key, mixed>|string $keys
      * @return $this
      */
     public function assertSessionHasErrors(array|string $keys = [], mixed $format = null, string $errorBag = 'default'): static
@@ -1638,6 +1672,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session is missing the given errors.
      *
+     * @param array<array-key, mixed>|string $keys
      * @return $this
      */
     public function assertSessionDoesntHaveErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
@@ -1704,6 +1739,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has the given errors.
      *
+     * @param array<array-key, mixed>|string $keys
      * @return $this
      */
     public function assertSessionHasErrorsIn(string $errorBag, array|string $keys = [], mixed $format = null): static
@@ -1714,6 +1750,7 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session does not have a given key.
      *
+     * @param array<int, string>|string $key
      * @return $this
      */
     public function assertSessionMissing(array|string $key, mixed $value = null): static
@@ -1790,6 +1827,8 @@ class TestResponse implements ArrayAccess
 
     /**
      * Dump the session from the response and end the script.
+     *
+     * @param array<int, string>|string $keys
      */
     public function ddSession(array|string $keys = []): never
     {
@@ -1838,6 +1877,7 @@ class TestResponse implements ArrayAccess
     /**
      * Dump the session from the response.
      *
+     * @param array<int, string>|string $keys
      * @return $this
      */
     public function dumpSession(array|string $keys = []): static
@@ -1913,6 +1953,7 @@ class TestResponse implements ArrayAccess
     /**
      * Set the previous exceptions on the response.
      *
+     * @param Collection<int, mixed> $exceptions
      * @return $this
      */
     public function withExceptions(Collection $exceptions): static
@@ -1988,6 +2029,8 @@ class TestResponse implements ArrayAccess
 
     /**
      * Handle dynamic calls into macros or pass missing methods to the base response.
+     *
+     * @param array<array-key, mixed> $args
      */
     public function __call(string $method, array $args): mixed
     {

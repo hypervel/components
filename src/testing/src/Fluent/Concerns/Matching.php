@@ -145,6 +145,7 @@ trait Matching
     /**
      * Assert that all properties match their expected values.
      *
+     * @param array<string, mixed> $bindings
      * @return $this
      */
     public function whereAll(array $bindings): static
@@ -159,6 +160,7 @@ trait Matching
     /**
      * Assert that the property is of the expected type.
      *
+     * @param array<int, string>|string $expected
      * @return $this
      */
     public function whereType(string $key, array|string $expected): static
@@ -183,6 +185,7 @@ trait Matching
     /**
      * Assert that all properties are of their expected types.
      *
+     * @param array<string, array<int, string>|string> $bindings
      * @return $this
      */
     public function whereAllType(array $bindings): static

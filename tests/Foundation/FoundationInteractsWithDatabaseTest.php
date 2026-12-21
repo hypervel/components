@@ -75,6 +75,42 @@ class FoundationInteractsWithDatabaseTest extends TestCase
         $this->assertDatabaseHas(new ProductStub(['id' => 1]), $data);
     }
 
+    public function testDatabaseAssertionsPreserveNumericColumnNamesOnModels(): void
+    {
+        $connection = $this->useInMemoryConnection();
+        $connection->statement('alter table products add column "2024" integer');
+        $connection->table('products')->insert(['id' => 1, '2024' => 42]);
+        $product = new ProductStub(['id' => 1]);
+
+        $this->assertDatabaseHas($product, ['2024' => 42]);
+        $this->assertDatabaseMissing($product, ['2024' => 43]);
+        $this->assertNotSoftDeleted($product, ['2024' => 42]);
+        $connection->table('products')->update(['deleted_at' => '2024-01-01']);
+        $this->assertSoftDeleted($product, ['2024' => 42]);
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage('"2024": 42');
+        $this->assertDatabaseHas('products', ['2024' => 43]);
+    }
+
+    public function testAssertDatabaseHasReportsAnEmptyTableWithoutConditions(): void
+    {
+        $this->useInMemoryConnection();
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage('table [products] contains rows');
+        $this->assertDatabaseHas('products');
+    }
+
+    public function testAssertDatabaseMissingReportsANonemptyTableWithoutConditions(): void
+    {
+        $this->useInMemoryConnection()->table('products')->insert($this->data);
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage('table [products] does not contain rows');
+        $this->assertDatabaseMissing('products');
+    }
+
     public function testAssertDatabaseSupportsArrays(): void
     {
         $builder = Double::for(Builder::class)->strict();

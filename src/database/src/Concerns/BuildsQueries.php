@@ -65,7 +65,7 @@ trait BuildsQueries
      * @template TChunk of Countable
      *
      * @param callable(TChunk, int): mixed $callback
-     * @param Closure(self): TChunk $read
+     * @param Closure(static): TChunk $read
      */
     private function chunkUsing(int $count, callable $callback, Closure $read): bool
     {

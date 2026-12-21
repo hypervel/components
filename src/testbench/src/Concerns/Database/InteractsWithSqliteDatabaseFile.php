@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench\Concerns\Database;
 
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
@@ -118,7 +119,7 @@ trait InteractsWithSqliteDatabaseFile
         try {
             $this->purgeSqliteConnection();
         } catch (Throwable $throwable) {
-            $failure ??= $throwable;
+            $failure = Coroutine::preferCancellation($failure, $throwable);
         }
 
         $config->set('database.connections.sqlite.database', $originalDatabase);
@@ -205,7 +206,7 @@ trait InteractsWithSqliteDatabaseFile
                         throw $restoreFailure;
                     }
                 } catch (Throwable $throwable) {
-                    $failure ??= $throwable;
+                    $failure = Coroutine::preferCancellation($failure, $throwable);
                 }
             }
         }
@@ -262,7 +263,7 @@ trait InteractsWithSqliteDatabaseFile
                 try {
                     $this->purgeSqliteConnection();
                 } catch (Throwable $throwable) {
-                    $failure ??= $throwable;
+                    $failure = Coroutine::preferCancellation($failure, $throwable);
                 }
 
                 if ($createdBaseDatabase

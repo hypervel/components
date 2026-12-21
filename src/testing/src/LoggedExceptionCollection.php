@@ -6,6 +6,9 @@ namespace Hypervel\Testing;
 
 use Hypervel\Support\Collection;
 
+/**
+ * @extends Collection<int, mixed>
+ */
 class LoggedExceptionCollection extends Collection
 {
 }

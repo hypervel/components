@@ -17,6 +17,7 @@ class Product extends Model
     protected array $casts = [
         'options' => [AsArrayObject::class],
         'price' => ['decimal', 2],
+        '2024' => 'int',
     ];
 
     /**
@@ -26,8 +27,9 @@ class Product extends Model
     {
         return [
             'weight' => ['decimal', 3],
+            '0' => 'bool',
         ];
     }
 }
 
-assertType('array<string, string>', (new Product)->getCasts());
+assertType('array<string>', (new Product)->getCasts());

@@ -55,7 +55,7 @@ trait InteractsWithAop
      *
      * @param object $instance The object instance to call the method on
      * @param string $method The method name to intercept
-     * @param array $arguments Method arguments as key => value pairs (parameter names as keys)
+     * @param array<string, mixed> $arguments Method arguments as key => value pairs (parameter names as keys)
      *
      * @throws ArgumentCountError if a required argument is missing
      */
@@ -140,6 +140,9 @@ trait InteractsWithAop
      * A by-reference parameter is stored as a reference to its entry in the provided
      * arguments, as a generated proxy stores a reference to its own parameter, so what
      * the method writes stays visible on the join point.
+     *
+     * @param array<string, mixed> $provided
+     * @return array{order: list<string>, keys: array<string, mixed>, variadic: string}
      */
     private function buildAopArguments(ReflectionMethod $method, array &$provided): array
     {

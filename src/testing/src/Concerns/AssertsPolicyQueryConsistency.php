@@ -24,6 +24,7 @@ trait AssertsPolicyQueryConsistency
     /**
      * Assert that query filtering matches per-model policy results.
      *
+     * @param Builder<*> $baseQuery
      * @param iterable<Model> $models
      */
     protected function assertWhereCanMatchesPolicy(
@@ -71,6 +72,7 @@ trait AssertsPolicyQueryConsistency
     /**
      * Assert that query annotations match per-model policy results.
      *
+     * @param Builder<*> $baseQuery
      * @param iterable<Model> $models
      */
     protected function assertWithCanMatchesPolicy(

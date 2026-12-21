@@ -95,7 +95,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Whether each lazy collection class inherits the value retriever unique() does without.
      *
-     * @var array<class-string<self>, bool>
+     * @var array<class-string<self<*, *>>, bool>
      */
     protected static array $defaultValueRetrieval = [];
 

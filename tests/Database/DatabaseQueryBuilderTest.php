@@ -6970,13 +6970,9 @@ class DatabaseQueryBuilderTest extends TestCase
         $connection->expects('statement')->with('truncate table "users"', []);
         $builder->from('users')->truncate();
 
-        $builder = $this->getSQLiteBuilder();
-        $schemaBuilder = Double::for(SchemaBuilder::class)->strict();
-        $schemaBuilder->expects('parseSchemaAndTable')->returns([null, 'users']);
-        $builder->getConnection()->expects('getSchemaBuilder')->returns($schemaBuilder);
-        $builder->from('users');
+        $builder = $this->getSQLiteTruncateBuilder();
         $this->assertEquals([
-            'delete from sqlite_sequence where name = ?' => ['users'],
+            'delete from "main".sqlite_sequence where name = ? collate nocase' => ['users'],
             'delete from "users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
     }
@@ -6988,13 +6984,9 @@ class DatabaseQueryBuilderTest extends TestCase
         $connection->expects('statement')->with('truncate table "prefix_users"', []);
         $builder->from('users')->truncate();
 
-        $builder = $this->getSQLiteBuilder(prefix: 'prefix_');
-        $schemaBuilder = Double::for(SchemaBuilder::class)->strict();
-        $schemaBuilder->expects('parseSchemaAndTable')->returns([null, 'users']);
-        $builder->getConnection()->expects('getSchemaBuilder')->returns($schemaBuilder);
-        $builder->from('users');
+        $builder = $this->getSQLiteTruncateBuilder(prefix: 'prefix_');
         $this->assertEquals([
-            'delete from sqlite_sequence where name = ?' => ['prefix_users'],
+            'delete from "main".sqlite_sequence where name = ? collate nocase' => ['prefix_users'],
             'delete from "prefix_users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
     }
@@ -7006,23 +6998,15 @@ class DatabaseQueryBuilderTest extends TestCase
         $connection->expects('statement')->with('truncate table "my_schema"."prefix_users"', []);
         $builder->from('my_schema.users')->truncate();
 
-        $builder = $this->getSQLiteBuilder(prefix: 'prefix_');
-        $schemaBuilder = Double::for(SchemaBuilder::class)->strict();
-        $schemaBuilder->expects('parseSchemaAndTable')->returns(['my_schema', 'users']);
-        $builder->getConnection()->expects('getSchemaBuilder')->returns($schemaBuilder);
-        $builder->from('my_schema.users');
+        $builder = $this->getSQLiteTruncateBuilder(schema: 'my_schema', prefix: 'prefix_');
         $this->assertEquals([
-            'delete from "my_schema".sqlite_sequence where name = ?' => ['prefix_users'],
+            'delete from "my_schema".sqlite_sequence where name = ? collate nocase' => ['prefix_users'],
             'delete from "my_schema"."prefix_users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
 
-        $builder = $this->getSQLiteBuilder();
-        $schemaBuilder = Double::for(SchemaBuilder::class)->strict();
-        $schemaBuilder->expects('parseSchemaAndTable')->returns(['0', 'users']);
-        $builder->getConnection()->expects('getSchemaBuilder')->returns($schemaBuilder);
-        $builder->from('0.users');
+        $builder = $this->getSQLiteTruncateBuilder(schema: '0');
         $this->assertSame([
-            'delete from "0".sqlite_sequence where name = ?' => ['users'],
+            'delete from "0".sqlite_sequence where name = ? collate nocase' => ['users'],
             'delete from "0"."users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
     }
@@ -10436,6 +10420,22 @@ SQL, ['"John"'])->returns(1);
         $processor = Double::for(Processor::class)->strict();
 
         return new Builder($connection, $grammar, $processor);
+    }
+
+    /**
+     * Create a SQLite query builder for a schema with an auto-increment sequence.
+     */
+    protected function getSQLiteTruncateBuilder(?string $schema = null, string $prefix = ''): Builder
+    {
+        $builder = $this->getSQLiteBuilder($prefix);
+        $connection = $builder->getConnection();
+        $schemaBuilder = Double::for(SchemaBuilder::class)->strict();
+        $schemaBuilder->expects('parseSchemaAndTable')->returns([$schema, 'users']);
+        $connection->expects('getSchemaBuilder')->returns($schemaBuilder);
+        $connection->expects('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
+        $connection->expects('scalar')->with(Argument::any(), [$schema, $prefix . 'users'], false)->returns($schema ?? 'main');
+
+        return $builder->from($schema === null ? 'users' : $schema . '.users');
     }
 
     /**

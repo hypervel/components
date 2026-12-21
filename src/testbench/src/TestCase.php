@@ -38,7 +38,6 @@ use function in_array;
  * @method void truncateDatabaseTables()
  * @method void beginDatabaseTransaction()
  * @method void disableMiddlewareForAllTests()
- * @method void disableEventsForAllTests()
  */
 class TestCase extends BaseTestCase implements Contracts\TestCase
 {
@@ -146,6 +145,8 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
      *
      * Start Workbench before processing database attributes, so its migrations
      * and seeders are registered before the database is migrated, refreshed or truncated.
+     *
+     * @param array<class-string, class-string> $uses
      */
     protected function setUpDatabaseTraits(array $uses): void
     {
@@ -188,6 +189,8 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
 
     /**
      * Isolate method-specific migration sets from the retained class schema.
+     *
+     * @param array<class-string, class-string> $uses
      */
     protected function prepareDatabaseForMethod(array $uses): void
     {

@@ -20,7 +20,6 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Hypervel\Foundation\Testing\WithFaker;
-use Hypervel\Foundation\Testing\WithoutEvents;
 use Hypervel\Foundation\Testing\WithoutMiddleware;
 use Hypervel\ObjectPool\PoolManager as ObjectPoolManager;
 use Hypervel\Support\Facades\Facade;
@@ -47,16 +46,22 @@ trait InteractsWithTestCaseLifecycle
 
     /**
      * The callbacks that should be run after the application is created.
+     *
+     * @var array<int, callable>
      */
     protected array $afterApplicationCreatedCallbacks = [];
 
     /**
      * The callbacks that should be run after the application is refreshed.
+     *
+     * @var array<int, callable>
      */
     protected array $afterApplicationRefreshedCallbacks = [];
 
     /**
      * The callbacks that should be run before the application is destroyed.
+     *
+     * @var array<int, callable>
      */
     protected array $beforeApplicationDestroyedCallbacks = [];
 
@@ -269,6 +274,8 @@ trait InteractsWithTestCaseLifecycle
 
     /**
      * Boot the testing helper traits.
+     *
+     * @return array<class-string, class-string>
      */
     protected function setUpTraits(): array
     {
@@ -290,10 +297,6 @@ trait InteractsWithTestCaseLifecycle
 
         if (isset($uses[WithoutMiddleware::class])) {
             $this->disableMiddlewareForAllTests(); // @phpstan-ignore method.notFound (provided by WithoutMiddleware, checked above)
-        }
-
-        if (isset($uses[WithoutEvents::class])) {
-            $this->disableEventsForAllTests(); // @phpstan-ignore method.notFound (provided by WithoutEvents, checked above)
         }
 
         foreach ($uses as $trait) {
@@ -362,6 +365,8 @@ trait InteractsWithTestCaseLifecycle
      *
      * Override this method to customize database trait initialization order,
      * e.g. to process test attributes before migrations run.
+     *
+     * @param array<class-string, class-string> $uses
      */
     protected function setUpDatabaseTraits(array $uses): void
     {
@@ -386,6 +391,8 @@ trait InteractsWithTestCaseLifecycle
 
     /**
      * Forget retained migration state when an in-memory database is missing or its settings changed.
+     *
+     * @param array<class-string, class-string> $uses
      */
     protected function forgetStaleMigrationState(array $uses): void
     {

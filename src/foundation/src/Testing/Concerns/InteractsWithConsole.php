@@ -21,36 +21,50 @@ trait InteractsWithConsole
 
     /**
      * All of the expected output lines.
+     *
+     * @var array<int, string>
      */
     public array $expectedOutput = [];
 
     /**
      * All of the expected text to be present in the output.
+     *
+     * @var array<int, string>
      */
     public array $expectedOutputSubstrings = [];
 
     /**
      * All of the output lines that aren't expected to be displayed.
+     *
+     * @var array<array-key, bool>
      */
     public array $unexpectedOutput = [];
 
     /**
      * All of the text that is not expected to be present in the output.
+     *
+     * @var array<array-key, bool>
      */
     public array $unexpectedOutputSubstrings = [];
 
     /**
      * All of the expected questions.
+     *
+     * @var array<int, array{0: string, 1: mixed}>
      */
     public array $expectedQuestions = [];
 
     /**
      * All of the expected choice questions.
+     *
+     * @var array<string, array{expected: array<array-key, mixed>, strict: bool}>
      */
     public array $expectedChoices = [];
 
     /**
      * Invoke an Artisan command and return a mocked pending command or exit code.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function artisan(string $command, array $parameters = []): int|PendingCommand
     {
@@ -61,6 +75,8 @@ trait InteractsWithConsole
 
     /**
      * Invoke an Artisan command and return a mocked pending command.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function mockArtisan(string $command, array $parameters = []): PendingCommand
     {
@@ -69,6 +85,8 @@ trait InteractsWithConsole
 
     /**
      * Invoke an Artisan command and return the exit code.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function realArtisan(string $command, array $parameters = []): int
     {

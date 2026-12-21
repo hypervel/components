@@ -46,6 +46,7 @@ class TestView implements Stringable
     /**
      * Assert that the response view has a given piece of bound data.
      *
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function assertViewHas(string|array $key, mixed $value = null): static
@@ -83,6 +84,7 @@ class TestView implements Stringable
     /**
      * Assert that the response view has a given list of bound data.
      *
+     * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function assertViewHasAll(array $bindings): static

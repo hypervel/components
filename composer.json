@@ -87,7 +87,7 @@
         "open-telemetry/sem-conv": "^1.45",
         "paragonie/constant_time_encoding": "^3.1",
         "phpoption/phpoption": "^1.9",
-        "phpseclib/phpseclib": "^3.0.59",
+        "phpseclib/phpseclib": "^3.0.60",
         "phpstan/phpdoc-parser": "^2.3",
         "psr/clock": "^1.0",
         "psr/container": "^2.0.1",
@@ -458,7 +458,11 @@
                 "period": "1 day",
                 "ignore": {
                     "hypervel/guzzle": null,
-                    "hypervel/guzzle-promises": null
+                    "hypervel/guzzle-promises": null,
+                    "phpseclib/phpseclib": {
+                        "constraint": "3.0.60",
+                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
+                    }
                 }
             }
         }
