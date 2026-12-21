@@ -7,8 +7,10 @@ namespace Hypervel\Foundation\Testing\Traits;
 use Hypervel\Foundation\Testing\Attributes\Seed;
 use Hypervel\Foundation\Testing\Attributes\Seeder;
 use Hypervel\Foundation\Testing\Attributes\WithoutMigrationEvents;
+use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionProperty;
 
 use function array_merge;
 use function property_exists;
@@ -54,6 +56,8 @@ trait CanConfigureMigrationCommands
      */
     protected function shouldSeed(): bool
     {
+        $this->ensureSupportedSeedingConfiguration();
+
         $class = new ReflectionClass($this);
 
         do {
@@ -62,7 +66,7 @@ trait CanConfigureMigrationCommands
             }
         } while ($class = $class->getParentClass());
 
-        return property_exists($this, 'seed') ? $this->seed : false;
+        return false;
     }
 
     /**
@@ -90,6 +94,8 @@ trait CanConfigureMigrationCommands
      */
     protected function seeder(): mixed
     {
+        $this->ensureSupportedSeedingConfiguration();
+
         $class = new ReflectionClass($this);
 
         do {
@@ -100,6 +106,20 @@ trait CanConfigureMigrationCommands
             }
         } while ($class = $class->getParentClass());
 
-        return property_exists($this, 'seeder') ? $this->seeder : false;
+        return false;
+    }
+
+    /**
+     * Check both properties since a caller may stop after the first seeding decision.
+     */
+    private function ensureSupportedSeedingConfiguration(): void
+    {
+        foreach (['seed' => '#[Seed] or override shouldSeed()', 'seeder' => '#[Seeder] or override seeder()'] as $name => $replacement) {
+            if (property_exists($this, $name)) {
+                $class = (new ReflectionProperty($this, $name))->class;
+
+                throw new LogicException("The \${$name} property on [{$class}] is not supported in Hypervel. Use {$replacement} instead.");
+            }
+        }
     }
 }

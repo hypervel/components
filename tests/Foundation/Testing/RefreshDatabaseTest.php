@@ -37,9 +37,9 @@ class RefreshDatabaseTest extends TestCase
 
     protected bool $dropTypes = false;
 
-    protected bool $seed = false;
+    private bool $runSeeder = false;
 
-    protected ?string $seeder = null;
+    private string|false $seederClass = false;
 
     protected bool $migrateRefresh = true;
 
@@ -54,14 +54,28 @@ class RefreshDatabaseTest extends TestCase
     {
         $this->dropViews = false;
         $this->dropTypes = false;
-        $this->seed = false;
-        $this->seeder = null;
         $this->connectionsToTransact = [null];
         $this->afterRefreshingDatabaseException = null;
 
         ResetRefreshDatabaseState::run();
 
         parent::tearDown();
+    }
+
+    /**
+     * Determine whether to run the default seeder.
+     */
+    protected function shouldSeed(): bool
+    {
+        return $this->runSeeder;
+    }
+
+    /**
+     * Get the seeder selected by the test.
+     */
+    protected function seeder(): string|false
+    {
+        return $this->seederClass;
     }
 
     protected function setUpTraits(): array
@@ -152,7 +166,7 @@ class RefreshDatabaseTest extends TestCase
 
     public function testRefreshTestDatabaseWithSeedOption(): void
     {
-        $this->seed = true;
+        $this->runSeeder = true;
 
         $kernel = new ConsoleKernelSpy;
         $this->app = new Application;
@@ -177,7 +191,7 @@ class RefreshDatabaseTest extends TestCase
 
     public function testRefreshTestDatabaseWithSeederOption(): void
     {
-        $this->seeder = 'seeder';
+        $this->seederClass = 'seeder';
 
         $kernel = new ConsoleKernelSpy;
         $this->app = new Application;
