@@ -14,15 +14,19 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
+use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 use Hypervel\Tests\Tenancy\Fixtures\RunsTenantDataOperations;
 use Hypervel\Tests\Tenancy\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 
 use function array_column;
@@ -40,6 +44,7 @@ class TenantArchiveBatchDatabaseTest extends TestCase
 {
     use InteractsWithTenancyDatabases;
     use RunsTenantDataOperations;
+    use VerifiesDoubles;
 
     private string $tempDir;
 
@@ -119,7 +124,20 @@ class TenantArchiveBatchDatabaseTest extends TestCase
                     $disk->put($path->manifest(), $manifest->toJson());
                 }
 
+                $setup = Double::for(TenantImportFinalizer::class)->strict();
+                $setup->expects('finalize')->resolves(function () use ($manifest, $tenant): void {
+                    $this->assertSame(0, DB::transactionLevel());
+                    $pending = Tenant::findOrFail($manifest->tenantKey);
+                    $this->assertSame(['skipped_rows' => []], $pending->import_finalization);
+                    $this->assertTrue($pending->updated_at->equalTo($tenant->updated_at));
+                });
+                $this->app->instance('test.archive-setup', $setup);
+                $this->app->tag('test.archive-setup', TenantImportFinalizer::TAG);
+                $this->travel(1)->day();
                 $this->importTenant($manifest, $path);
+                $active = Tenant::findOrFail($manifest->tenantKey);
+                $this->assertNull($active->import_finalization);
+                $this->assertTrue($active->updated_at->equalTo($tenant->updated_at));
 
                 $items = DB::table('items')->where('tenant_id', $tenant->getTenantKey());
                 $this->assertSame(1002, $items->count());
