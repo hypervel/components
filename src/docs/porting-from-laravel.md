@@ -35,6 +35,7 @@
     - [Saloon](#saloon)
     - [Broadcasting](#broadcasting)
     - [Notifications](#notifications)
+    - [Eloquent Resources](#eloquent-resources)
     - [JSON:API Resources](#jsonapi-resources)
     - [CSRF Protection](#csrf-protection)
     - [Fortify](#fortify)
@@ -229,17 +230,19 @@ use Hypervel\Database\Eloquent\Model;
 
 class Post extends Model
 {
+    protected UnitEnum|string|null $connection = 'mysql';
+
     protected ?string $table = 'posts';
 
     protected array $fillable = ['title', 'body'];
 }
 ```
 
-Common model properties to audit include `$connection`, `$table`, `$primaryKey`, `$keyType`, `$incrementing`, `$perPage`, `$fillable`, `$guarded`, `$casts`, and `$timestamps`.
+Check the [model settings](#database) on each class in the hierarchy. A child property replaces its parent's entire value. When porting lists such as `$hidden` or `$fillable`, include the inherited entries you need.
 
 If a route-bound model uses a string primary key, declare its [key type](/docs/{{version}}/eloquent#primary-keys). Hypervel checks integer route keys even when auto-incrementing is disabled.
 
-Artisan command properties require the same review:
+On Hypervel [commands](/docs/{{version}}/artisan#writing-commands), replace `#[Signature]`, `#[Description]`, `#[Aliases]`, `#[Help]` and `#[Hidden]` with `$signature`, `$description`, `$aliases`, `$help` and `$hidden`. Remove Symfony's `#[AsCommand]` too. Lazy discovery reads the `$signature` or `$name` and `$aliases` defaults.
 
 ```php
 <?php
@@ -252,9 +255,13 @@ class SendReportsCommand extends Command
 {
     protected ?string $signature = 'reports:send';
 
+    protected array $aliases = ['send-reports'];
+
     protected string $description = 'Send the pending reports';
 }
 ```
+
+Move custom `configureFromAttributes()` logic to `configure()`. Add usage examples with repeatable `#[Usage]` attributes. If the command defines options through `getOptions()`, declare `$name` in place of a signature so the method runs.
 
 When a ported command accesses the application instance directly, replace Laravel's `$this->laravel`, `getLaravel()`, and `setLaravel()` members with `$this->hypervel`, `getHypervel()`, and `setHypervel()`.
 
@@ -642,6 +649,11 @@ Mercure applications must configure a standalone HTTP hub. Hypervel runs on Swoo
 
 `Notification::locale()` called during initial application boot sets a worker default that persists across sends. Laravel consumes that locale on the first send. For a one-send override, call it when sending the notification, after application boot. See [notification locales](/docs/{{version}}/notifications#localizing-notifications).
 
+<a name="eloquent-resources"></a>
+### Eloquent Resources
+
+Replace `#[Collects]` with `public ?string $collects` and `#[PreserveKeys]` with `protected bool $preserveKeys = true;`. The [collection method](/docs/{{version}}/eloquent-resources#preserving-collection-keys) reads the inherited property default. Move constructor-based choices to `UserResource::collection($users)->preserveKeys($condition)`. Inside a resource, read a wrapped field of the same name through `$this->resource->preserveKeys`.
+
 <a name="jsonapi-resources"></a>
 ### JSON:API Resources
 
@@ -760,6 +772,8 @@ For membership-rule subclasses, override `toArray()` instead of the final `__toS
 
 Membership checks preserve float precision and equate booleans with `0`/`1` and their string forms, while null and empty strings remain distinct. Check mixed-type allowlists and denylists against the [comparison rules](/docs/{{version}}/validation#membership-comparisons).
 
+On [form requests](/docs/{{version}}/validation#form-request-validation), replace `#[StopOnFirstFailure]`, `#[ErrorBag]`, `#[RedirectTo]` and `#[RedirectToRoute]` with `$stopOnFirstFailure`, `$errorBag`, `$redirect` and `$redirectRoute`. Clear an inherited `$redirect` before switching to a named route.
+
 `FailOnUnknownFields` accepts the contents of `array` fields without child rules. Add child rules or allowed keys (`array:name,email`) when those contents must be restricted. See [unknown fields](/docs/{{version}}/validation#request-failing-on-unknown-fields).
 
 Laravel's deprecated `InvokableRule` contract is not available. Change rules that implement it to implement `Hypervel\Contracts\Validation\ValidationRule` and rename their `__invoke` method to `validate`; code that calls such a rule object directly must call `validate` or keep its own `__invoke` method. See [rule objects](/docs/{{version}}/validation#using-rule-objects).
@@ -781,6 +795,7 @@ In `config/data.php`, the `casts`, `transformers`, `normalizers`, and `rule_infe
 Review these behavior differences in ported code:
 
 - `Resource` authorizes and validates request input, like `Data` and `Dto`.
+- Import `ErrorBag`, `RedirectTo`, `RedirectToRoute` and `StopOnFirstFailure` from `Hypervel\Data\Attributes`. A nonempty redirect URL takes precedence over the route.
 - In rule arrays, write `['required', 'string']` for two rules. The validator reads `['required|string']` as one rule named `required|string`. Wrap a bare regex containing `|` in an array. See [validation attributes](/docs/{{version}}/data-objects#validation-attributes).
 - Omitted properties with default values still apply declared presence rules, including active `#[RulesWhenScenario]` presence rules, whereas Spatie skips omitted defaulted properties. See [validation scenarios](/docs/{{version}}/data-objects#validation-scenarios).
 - A named factory that receives a request and returns the finished object must validate the request itself.
@@ -867,6 +882,10 @@ Hypervel's drivers are designed around its Swoole runtime and do not mirror ever
 ### Database
 
 Hypervel supports MySQL, MariaDB, PostgreSQL, and SQLite database connections. SQL Server, MongoDB, and DynamoDB database integrations are not supported.
+
+Move `#[Table]` arguments to [typed properties](#inherited-properties) on the model. Use `$table`, `$primaryKey` (`null` for `key: false`), `$keyType`, `$incrementing`, `$timestamps` and `$dateFormat`. Set the corresponding boolean to `false` for `WithoutIncrementing` or `WithoutTimestamps`. Replace `Connection`, `DateFormat`, `Fillable`, `Guarded`, `Hidden`, `Visible`, `Appends`, `Touches` and `Refreshes` with their matching properties. Use `$guarded = []` for `Unguarded`. Remove parent calls to `initializeGuardsAttributes()`, `initializeHidesAttributes()`, `initializeHasTimestamps()` and `initializeHasRelationships()`.
+
+Replace static `$builder`, `$collectionClass` and `$factory` with `#[UseEloquentBuilder]`, `#[CollectedBy]` and `#[UseFactory]`. For dynamic choices, override `newEloquentBuilder()`, `newCollection()` or `newFactory()`. Use `newFactory()` for an inherited factory or to keep its target model. `#[UseFactory]` binds only the declaring model. On the [factory](/docs/{{version}}/eloquent-factories), replace `#[UseModel]` with `protected ?string $model`. The constructor and `useModel()` can override this default. Override `modelName()` for a fixed target.
 
 Eloquent always throws when you read a [missing attribute](/docs/{{version}}/eloquent#missing-attributes) on a retrieved model. Remove calls to `preventAccessingMissingAttributes`, `preventsAccessingMissingAttributes`, and `handleMissingAttributeViolationUsing`. Review partial selects, including relationship keys. Load counters and JSON columns before incrementing a model or updating a JSON path, even after `create` when the database supplies a default. Mark [custom casts](/docs/{{version}}/eloquent-mutators#custom-casts) that require their column with `RequiresRetrievedAttribute`. Check [user models](/docs/{{version}}/authentication#introduction-database-considerations) without a password or remember token column. In tests, supply the attributes your guard reads or reload the user before calling `actingAs`.
 
@@ -1006,6 +1025,8 @@ Laravel tests often rely on loose PHPDoc types or mocks that return values too b
 Unlike Laravel, `Sleep::fake()` evaluates `while()` predicates; ensure they can terminate, using `syncWithCarbon: true` when they depend on Carbon time.
 
 During teardown, Laravel's `DatabaseMigrations` trait runs `migrate:rollback`. Hypervel's [`DatabaseMigrations` trait](/docs/{{version}}/database-testing) drops all tables on each database it refreshed. If your tests rely on a migration's `down` method to clean up resources outside the database, move that cleanup into the test.
+
+Replace test properties `$seed` and `$seeder` with `#[Seed]` and `#[Seeder(YourSeeder::class)]`. For per-test choices or to disable inherited [seeding](/docs/{{version}}/database-testing#running-seeders), override `shouldSeed()` or `seeder()` respectively.
 
 <a name="application-tests"></a>
 ### Application Tests

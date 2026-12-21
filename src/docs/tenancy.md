@@ -3613,13 +3613,14 @@ Use `TenantAwareCommand` on an application command that should run once for a
 selected tenant or once for every customer tenant:
 
 ```php
+use Hypervel\Console\Command;
 use Hypervel\Tenancy\Concerns\TenantAwareCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'reports:rebuild')]
 class RebuildReports extends Command
 {
     use TenantAwareCommand;
+
+    protected ?string $signature = 'reports:rebuild';
 
     public function handle(RebuildTenantReports $reports): int
     {

@@ -1123,7 +1123,7 @@ class AnalyticsTest extends TestCase
 
 Register migrations for both databases and explicitly target ClickHouse in its migrations. Never put ClickHouse in `connectionsToTransact`: transaction-based `RefreshDatabase` cannot roll it back and throws. Don't combine truncation with `DatabaseMigrations` or `LazilyRefreshDatabase`.
 
-Hybrid tests seed each connection after its own reset, not through the shared automatic `$seed` / `$seeder` options. Use `afterRefreshingDatabase()` for transactional seeds and `afterTruncatingDatabase()` for subsequent ClickHouse resets; initial migration setup must seed ClickHouse too. Testbench's `defineDatabaseSeeders()` is available for its initial setup. This preserves native lifecycle order instead of clearing one database's newly seeded data through another strategy.
+Hybrid tests seed each connection after its own reset, not through the shared automatic `#[Seed]` and `#[Seeder]` attributes. Use `afterRefreshingDatabase()` for transactional seeds and `afterTruncatingDatabase()` for subsequent ClickHouse resets; initial migration setup must seed ClickHouse too. Testbench's `defineDatabaseSeeders()` is available for its initial setup. This preserves native lifecycle order instead of clearing one database's newly seeded data through another strategy.
 
 <a name="parallel-isolation"></a>
 ### Parallel Isolation

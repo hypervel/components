@@ -5,7 +5,7 @@
 - [Writing Commands](#writing-commands)
     - [Generating Commands](#generating-commands)
     - [Command Structure](#command-structure)
-        - [Command Attributes](#command-attributes)
+        - [Command Help](#command-help)
     - [Closure Commands](#closure-commands)
     - [Coroutine Execution](#coroutine-execution)
     - [Trait Setup](#trait-setup)
@@ -224,36 +224,24 @@ You may define command aliases using the `$aliases` property. If you would like 
 > [!NOTE]
 > For greater code reuse, it is good practice to keep your console commands light and let them defer to application services to accomplish their tasks. In the example above, note that we inject a service class to do the "heavy lifting" of sending the emails.
 
-<a name="command-attributes"></a>
-#### Command Attributes
+<a name="command-help"></a>
+#### Command Help
 
-Hypervel also supports command attributes if you prefer to define command metadata above the class:
+The `$help` property sets the extended description shown by `--help`. To include usage examples, add a `Usage` attribute for each example.
 
 ```php
-use Hypervel\Console\Attributes\Aliases;
-use Hypervel\Console\Attributes\Description;
-use Hypervel\Console\Attributes\Help;
-use Hypervel\Console\Attributes\Hidden;
-use Hypervel\Console\Attributes\Signature;
 use Hypervel\Console\Attributes\Usage;
 use Hypervel\Console\Command;
 
-#[Signature('mail:send {user}')]
-#[Description('Send a marketing email to a user')]
-#[Aliases(['mail:drip'])]
-#[Help('Send a marketing email to the given user.')]
-#[Hidden]
 #[Usage('mail:send 1')]
 #[Usage('mail:send 1 --queue')]
 class SendEmails extends Command
 {
-    // ...
+    protected ?string $signature = 'mail:send {user} {--queue}';
+
+    protected string $help = 'Send a marketing email to the given user.';
 }
 ```
-
-You may also pass aliases directly to `Signature`, such as `#[Signature('mail:send {user}', aliases: ['mail:drip'])]`.
-
-The `Help` attribute sets the extended help text shown by `--help`, while the repeatable `Usage` attribute adds usage examples to the command's help screen.
 
 <a name="exit-codes"></a>
 #### Exit Codes

@@ -87,7 +87,7 @@ Read the Hyperf package's ConfigProvider and translate each entry:
 |---|---|
 | `dependencies` | Container bindings in the service provider's `register()` method. |
 | `listeners` | Hypervel listener classes registered in the provider's `boot()` method — see "Converting Hyperf Listeners and Events" below. |
-| `commands` | `$this->commands([...])` in `register()`. Commands must have `#[AsCommand(name: '...')]` so Hypervel can resolve them lazily through `ContainerCommandLoader`. |
+| `commands` | `$this->commands([...])` in `register()`. Declare `$signature` or `$name` so `ContainerCommandLoader` can resolve commands lazily. |
 | `publish` | `$this->publishes([...])` in `boot()`. |
 | `aspects` | `$this->aspects([...])` in `register()`. |
 
