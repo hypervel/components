@@ -82,7 +82,6 @@ class Tenant extends Model implements TenantContract
      *
      * @var list<string>
      */
-    // @phpstan-ignore hypervel.legacyModelProperty (#[Fillable] would merge with a replacement model's $fillable instead of letting it replace this list)
     protected array $fillable = [
         'id',
         'name',
