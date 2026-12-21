@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing\Traits;
 
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Foundation\Testing\Attributes\Seed;
 use Hypervel\Foundation\Testing\Attributes\Seeder;
 use Hypervel\Foundation\Testing\Attributes\WithoutMigrationEvents;
@@ -17,23 +15,6 @@ use function property_exists;
 
 trait CanConfigureMigrationCommands
 {
-    /**
-     * Get the default database connection name.
-     */
-    protected function getRefreshConnection(): string
-    {
-        return CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
-            ?? $this->app->make('config')->string('database.default');
-    }
-
-    /**
-     * Resolve implicit connection names as the database manager does.
-     */
-    private function resolveRefreshConnection(?string $name): string
-    {
-        return $name === null || $name === '' ? $this->getRefreshConnection() : $name;
-    }
-
     /**
      * The parameters that should be used when running "migrate:fresh".
      *

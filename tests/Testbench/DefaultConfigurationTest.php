@@ -96,11 +96,6 @@ class DefaultConfigurationTest extends TestCase
         $this->assertTrue($this->usesSqliteInMemoryDatabaseConnection('uri_memory'));
         $this->assertFalse($this->usesSqliteInMemoryDatabaseConnection('uri_file'));
         $this->assertTrue($this->usesSqliteInMemoryDatabaseConnection('url_memory'));
-
-        $this->app->make('db')->usingConnection('uri_file', function (): void {
-            $this->assertFalse($this->usesSqliteInMemoryDatabaseConnection());
-            $this->assertTrue($this->usesSqliteInMemoryDatabaseConnection('testing'));
-        });
     }
 
     #[Test]

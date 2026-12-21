@@ -66,12 +66,12 @@ trait RefreshDatabase
         $resolver = $this->app->bound('db.resolver') ? $this->app->make('db.resolver') : null;
 
         foreach ($this->connectionsToTransact() as $name) {
-            $connectionName = $this->resolveRefreshConnection($name);
+            $connectionName = $name ?? $this->getRefreshConnection();
 
             if (isset(RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
                 // A lease loses setPdo() on release; restore the pool's shared database instead.
                 if ($resolver instanceof DatabaseConnectionResolver
-                    && $resolver->restoreInMemoryPdoIfPooled($name, RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
+                    && $resolver->restoreInMemoryPdoIfPooled($connectionName, RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
                     continue;
                 }
 
@@ -108,7 +108,7 @@ trait RefreshDatabase
     protected function usingInMemoryDatabase(?string $name = null): bool
     {
         $config = $this->app->make('config');
-        $name = $this->resolveRefreshConnection($name);
+        $name ??= $this->getRefreshConnection();
         $configuration = $config->nullableArray("database.connections.{$name}", null);
 
         return $configuration !== null
@@ -172,10 +172,10 @@ trait RefreshDatabase
     protected function hasMissingInMemoryDatabaseForRefresh(): bool
     {
         foreach ($this->connectionsToTransact() as $name) {
-            $connectionName = $this->resolveRefreshConnection($name);
+            $connectionName = $name ?? $this->getRefreshConnection();
 
             if (
-                $this->usingInMemoryDatabase($connectionName)
+                $this->usingInMemoryDatabase($name)
                 && ! isset(RefreshDatabaseState::$inMemoryConnections[$connectionName])
             ) {
                 return true;
@@ -193,13 +193,12 @@ trait RefreshDatabase
         $database = null;
 
         foreach ($this->connectionsToTransact() as $name) {
-            $connectionName = $this->resolveRefreshConnection($name);
-
-            if (! $this->usingInMemoryDatabase($connectionName)) {
+            if (! $this->usingInMemoryDatabase($name)) {
                 continue;
             }
 
             $database ??= $this->app->make('db');
+            $connectionName = $name ?? $this->getRefreshConnection();
             $connection = $database->connection($name);
 
             if (! $connection instanceof PdoConnection) {
@@ -318,5 +317,15 @@ trait RefreshDatabase
     protected function afterRefreshingDatabase(): void
     {
         // ...
+    }
+
+    /**
+     * Get the default database connection name.
+     */
+    protected function getRefreshConnection(): string
+    {
+        return $this->app
+            ->make('config')
+            ->string('database.default');
     }
 }

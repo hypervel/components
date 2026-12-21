@@ -21,6 +21,7 @@ use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Foundation\Testing\RefreshDatabaseState;
+use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -70,8 +71,7 @@ class DatabaseTruncationTest extends TestCase
     {
         $this->app = null;
         static::$allTables = [];
-        RefreshDatabaseState::$migrated = false;
-        RefreshDatabaseState::$inMemoryConnections = [];
+        ResetRefreshDatabaseState::run();
         $this->tablesToTruncate = null;
         $this->exceptTables = null;
         $this->connectionsToTruncate = [null];
