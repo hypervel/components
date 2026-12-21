@@ -22,7 +22,9 @@ use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\CookieJar;
 use Hypervel\Coroutine\Waiter;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Foundation\Auth\User;
 use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\Store;
 use Hypervel\Support\Testing\Fakes\EventFake;
@@ -32,6 +34,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -251,6 +254,26 @@ class AuthGuardTest extends TestCase
         $guard->login(new GenericUser(['id' => 'bar']));
         $this->assertSame('bar', $session->get($guard->getName()));
         $this->assertNotSame($sessionId, $session->getId());
+    }
+
+    #[TestWith([['id' => 2], false, 'password'])]
+    #[TestWith([['id' => 2, 'password' => 'hash'], true, 'remember_token'])]
+    public function testMissingLoginAttributesLeaveTheSessionUnchanged(array $attributes, bool $remember, string $missing): void
+    {
+        [$guard, , $session] = $this->getRealGuard();
+        $session->put($guard->getName(), 1);
+        $sessionId = $session->getId();
+        $user = (new User)->newFromBuilder($attributes);
+
+        try {
+            $guard->login($user, $remember);
+            $this->fail("Expected a missing {$missing}.");
+        } catch (MissingAttributeException $exception) {
+            $this->assertTrue($exception->isFor($user, $missing));
+        }
+
+        $this->assertSame($sessionId, $session->getId());
+        $this->assertSame(1, $session->get($guard->getName()));
     }
 
     public function testLoginStoresPasswordHashInSession(): void
@@ -517,6 +540,23 @@ class AuthGuardTest extends TestCase
         $this->assertNull($user->getRememberToken());
     }
 
+    public function testLogoutForgetsTheUserWhenTheRememberTokenWasNotLoaded(): void
+    {
+        [$guard] = $this->getRealGuard();
+        $guard->setCookieJar(new CookieJar);
+        $user = (new User)->newFromBuilder(['id' => 1]);
+        $guard->setUser($user);
+
+        try {
+            $guard->logout();
+            $this->fail('Expected a missing remember token.');
+        } catch (MissingAttributeException $exception) {
+            $this->assertTrue($exception->isFor($user, 'remember_token'));
+        }
+
+        $this->assertNull($guard->user());
+    }
+
     public function testLogoutCurrentDeviceRemovesRememberMeCookie(): void
     {
         [$guard, , $session] = $this->getRealGuard();
@@ -565,6 +605,25 @@ class AuthGuardTest extends TestCase
         $events->assertDispatchedTimes(CurrentDeviceLogout::class, 2);
         $events->assertDispatched(CurrentDeviceLogout::class, fn (CurrentDeviceLogout $event): bool => $event->guard === 'default' && $event->user === $user);
         $events->assertDispatched(CurrentDeviceLogout::class, fn (CurrentDeviceLogout $event): bool => $event->guard === 'default' && $event->user === null);
+    }
+
+    public function testLogoutCurrentDeviceForgetsTheUserWhenAListenerThrows(): void
+    {
+        [$guard] = $this->getRealGuard();
+        $guard->setCookieJar(new CookieJar);
+        $guard->setUser(new GenericUser(['id' => 1]));
+        $guard->setDispatcher($events = new Dispatcher);
+        $failure = new RuntimeException('Logout listener failed.');
+        $events->listen(CurrentDeviceLogout::class, static fn (): never => throw $failure);
+
+        try {
+            $guard->logoutCurrentDevice();
+            $this->fail('Expected the listener to throw.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertNull($guard->user());
     }
 
     public function testLoginMethodQueuesCookieWhenRemembering(): void

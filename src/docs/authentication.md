@@ -67,7 +67,9 @@ If your application is not using Eloquent, you may use the `database` authentica
 
 When building the database schema for the `App\Models\User` model, make sure the password column is at least 60 characters in length. Of course, the `users` table migration that is included in new Hypervel applications already creates a column that exceeds this length.
 
-Also, you should verify that your `users` (or equivalent) table contains a nullable, string `remember_token` column of 100 characters. This column will be used to store a token for users that select the "remember me" option when logging into your application. Again, the default `users` table migration that is included in new Hypervel applications already contains this column.
+If your application offers a "remember me" option, include a nullable string column named `remember_token` with room for 100 characters. The default `users` migration includes this column.
+
+If your table has no `remember_token` column, override `getRememberTokenName(): string` on your user model to return an empty string. If your users sign in without a password and the table has no password column, override `getAuthPassword(): ?string` to return `null`.
 
 <a name="ecosystem-overview"></a>
 ### Ecosystem Overview
