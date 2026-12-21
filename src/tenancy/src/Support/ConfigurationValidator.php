@@ -577,6 +577,7 @@ class ConfigurationValidator
             'tenancy.purge.grace_days',
             'tenancy.data_operations.chunk_size',
             'tenancy.data_operations.chunk_bytes',
+            'tenancy.data_operations.file_concurrency',
             'tenancy.data_operations.chunks_per_delivery',
             'tenancy.data_operations.tries',
             'tenancy.data_operations.timeout',

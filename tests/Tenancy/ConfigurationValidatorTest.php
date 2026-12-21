@@ -1394,6 +1394,10 @@ class ConfigurationValidatorTest extends TestCase
             'tenancy.data_operations.chunk_bytes',
         ];
 
+        yield 'file concurrency' => [
+            'tenancy.data_operations.file_concurrency',
+        ];
+
         yield 'chunks per delivery' => [
             'tenancy.data_operations.chunks_per_delivery',
         ];
