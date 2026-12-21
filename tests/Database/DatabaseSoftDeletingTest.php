@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Support\CarbonImmutable;
@@ -47,6 +48,23 @@ class DatabaseSoftDeletingTest extends TestCase
         };
 
         $this->assertSame('expected', $model->deleted_at);
+    }
+
+    public function testTrashedRequiresTheColumnEvenWithAnAccessor(): void
+    {
+        $model = new class extends SoftDeletingModel {
+            /**
+             * Return the deletion date when available.
+             */
+            protected function getDeletedAtAttribute(?string $value): ?string
+            {
+                return $value;
+            }
+        };
+        $model->exists = true;
+
+        $this->expectExceptionObject(new MissingAttributeException($model, 'deleted_at'));
+        $model->trashed();
     }
 
     public function testCastingToStringOverridesAutomaticDateCastingToRetainPreviousBehaviour(): void
