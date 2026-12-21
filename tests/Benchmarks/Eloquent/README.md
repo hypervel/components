@@ -61,7 +61,11 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `json-api-included-authors-100`, `json-api-included-chirps-200` | Resolve the included resources and then the data, as a response does: 100 chirps that share ten authors, and ten authors with twenty chirps each |
 | `collection-json-15`, `collection-json-100` | `json_encode()` on the shared-author collections |
 | `model-to-array`, `model-to-array-plain` | One model on its own, with and without its author |
+| `model-to-array-null-casts` | Serialize three loaded null columns on a model that forwards `castAttribute()` to its parent |
 | `model-read`, `model-read-uuid` | Reading the key, a plain attribute and a `bool` attribute of one stored model, and the same for a model with a UUID key |
+| `model-isset`, `model-isset-relation`, `model-isset-accessor`, `model-isset-missing` | Check a stored column, a loaded relation, a virtual accessor or a missing name |
+| `model-data-get-missing` | Look up a missing name with `data_get()` |
+| `model-isset-missing-cast`, `model-isset-virtual-cast`, `model-read-virtual-cast` | Probe an omitted primitive and enum together, or probe or read a custom cast built from another column. Add `-override` for a model that forwards `castAttribute()` to its parent. Append `-first` to either form for a fresh clone per call. |
 | `model-read-casts-first`, `model-read-casts-repeat` | Read an object, a collection and a timestamp on a fresh clone or repeatedly on one model |
 | `model-read-timestamp` | Reading `created_at` of one stored model, which has no cast of its own |
 | `model-new` | One new model with no attributes |
