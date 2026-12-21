@@ -71,7 +71,7 @@ use function array_find;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_merge;
+use function array_replace;
 use function array_shift;
 use function array_values;
 use function count;
@@ -87,7 +87,7 @@ use function trim;
 #[AutowiredService]
 class ModelCastHelper
 {
-    /** @var array<string, array{casts: array<string, null|string>, complete: bool}> */
+    /** @var array<string, array{casts: array<array-key, null|string>, complete: bool}> */
     private array $modelCasts = [];
 
     /**
@@ -451,7 +451,7 @@ class ModelCastHelper
      * A null cast is present but cannot be determined. Unless the casts are complete, any other
      * property may have such a cast too.
      *
-     * @return array{casts: array<string, null|string>, complete: bool}
+     * @return array{casts: array<array-key, null|string>, complete: bool}
      *
      * @throws ShouldNotHappenException
      */
@@ -495,15 +495,15 @@ class ModelCastHelper
 
         // Unknown method casts can replace the property's casts, but its keys still name attributes.
         return $this->modelCasts[$className] = $methodCasts !== null && $methodCasts['closed']
-            ? ['casts' => array_merge($propertyCasts, $methodCasts['casts']), 'complete' => true]
-            : ['casts' => array_merge(array_fill_keys(array_keys($propertyCasts), null), $methodCasts['casts'] ?? []), 'complete' => false];
+            ? ['casts' => array_replace($propertyCasts, $methodCasts['casts']), 'complete' => true]
+            : ['casts' => array_replace(array_fill_keys(array_keys($propertyCasts), null), $methodCasts['casts'] ?? []), 'complete' => false];
     }
 
     /**
      * Get the casts a casts() return type sets, with null for those that cannot be determined, and
      * whether it sets no others; or null when the type is not a single array shape.
      *
-     * @return null|array{casts: array<string, null|string>, closed: bool}
+     * @return null|array{casts: array<array-key, null|string>, closed: bool}
      */
     private function getCastsFromType(Type $type): ?array
     {
@@ -517,7 +517,7 @@ class ModelCastHelper
 
         foreach ($arrays[0]->getKeyTypes() as $index => $keyType) {
             // An optional cast may leave the $casts property's cast, or none, in place.
-            $casts[(string) $keyType->getValue()] = $arrays[0]->isOptionalKey($index)
+            $casts[$keyType->getValue()] = $arrays[0]->isOptionalKey($index)
                 ? null
                 : $this->getCastFromType($arrays[0]->getValueTypes()[$index]);
         }

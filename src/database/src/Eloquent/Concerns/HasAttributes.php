@@ -163,7 +163,7 @@ trait HasAttributes
      *
      * A cast may be declared as [$cast, ...$arguments], which the model normalizes to a string when it is constructed.
      *
-     * @var array<string, non-empty-list<int|string>|string>
+     * @var array<array-key, non-empty-list<int|string>|string>
      */
     protected array $casts = [];
 
@@ -198,7 +198,7 @@ trait HasAttributes
     /**
      * The cached merged casts array for this instance.
      *
-     * @var null|array<string, string>
+     * @var null|array<array-key, string>
      */
     protected ?array $mergedCastsCache = null;
 
@@ -384,7 +384,7 @@ trait HasAttributes
     /**
      * The normalized casts declared by each model class.
      *
-     * @var array<class-string, array<string, string>>
+     * @var array<class-string, array<array-key, string>>
      */
     protected static array $declaredCasts = [];
 
@@ -550,9 +550,9 @@ trait HasAttributes
      *
      * @template TValue
      *
-     * @param array<string, TValue> $defaults
-     * @param array<string, TValue> $overrides
-     * @return array<string, TValue>
+     * @param array<array-key, TValue> $defaults
+     * @param array<array-key, TValue> $overrides
+     * @return array<array-key, TValue>
      */
     private static function mergeAttributeMaps(array $defaults, array $overrides): array
     {
@@ -566,10 +566,10 @@ trait HasAttributes
     /**
      * Identify the casts that can be shared without retaining runtime arguments.
      *
-     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
-     * @param array<string, non-empty-list<int|string>|string|Stringable> $methodCasts
-     * @param array<string, string> $normalized
-     * @return array<string, string>
+     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $methodCasts
+     * @param array<array-key, string> $normalized
+     * @return array<array-key, string>
      */
     private static function declaredCastTypes(array $casts, array $methodCasts, array $normalized): array
     {
@@ -1886,7 +1886,7 @@ trait HasAttributes
     /**
      * Merge new casts with existing casts on the model.
      *
-     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
      * @return $this
      */
     public function mergeCasts(array $casts): static
@@ -1926,8 +1926,8 @@ trait HasAttributes
     /**
      * Ensure that the given casts are strings.
      *
-     * @param array<string, non-empty-list<int|string>|string|Stringable> $casts
-     * @return array<string, string>
+     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
+     * @return array<array-key, string>
      *
      * @throws InvalidArgumentException
      */
@@ -2871,7 +2871,7 @@ trait HasAttributes
     /**
      * Get the attributes that should be cast.
      *
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     public function getCasts(): array
     {
@@ -2898,7 +2898,7 @@ trait HasAttributes
     /**
      * Get the attributes that should be cast.
      *
-     * @return array<string, non-empty-list<int|string>|string|Stringable>
+     * @return array<array-key, non-empty-list<int|string>|string|Stringable>
      */
     protected function casts(): array
     {
