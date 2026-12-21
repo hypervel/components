@@ -323,8 +323,6 @@ class TeamScopeTest extends TestCase
     #[DataProvider('teamScopeProvider')]
     public function testTeamScopesRejectKeylessModelInputs(string $scope, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $teamOne = Team::create(['name' => 'Team One']);
         Team::create(['name' => 'Team Two']);
         $keylessTeam = Team::query()->select('name')->where('name', 'Team Two')->firstOrFail();

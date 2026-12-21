@@ -70,6 +70,16 @@ class GuardTest extends TestCase
         $this->assertSame('01', Guard::getDefaultName($this->testUser));
     }
 
+    public function testGetNamesRequiresADeclaredGuardAttribute(): void
+    {
+        $user = $this->testUser->fresh();
+        $this->assertSame(Guard::getNames(User::class)->all(), Guard::getNames($user)->all());
+
+        $user->mergeCasts(['guard_name' => 'string']);
+        $this->expectExceptionObject(new MissingAttributeException($user, 'guard_name'));
+        Guard::getNames($user);
+    }
+
     public function testZeroGuardNamesRemainStringIdentifiers(): void
     {
         $user = new User;
@@ -93,8 +103,6 @@ class GuardTest extends TestCase
     #[DataProvider('permissionModelClasses')]
     public function testGetNamesRejectsPersistedPermissionModelsMissingTheGuardColumn(string $modelClass): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $storedModel = $modelClass === Role::class
             ? $this->testUserRole
             : $this->testUserPermission;

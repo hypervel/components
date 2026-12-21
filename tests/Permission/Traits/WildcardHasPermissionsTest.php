@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Permission\Traits;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
 use Hypervel\Permission\Exceptions\WildcardPermissionInvalidArgument;
 use Hypervel\Permission\Exceptions\WildcardPermissionNotImplementsContract;
@@ -344,7 +343,6 @@ class WildcardHasPermissionsTest extends TestCase
     #[TestWith(['guard_name'])]
     public function testWildcardChecksRequireThePermissionNameAndGuard(string $column): void
     {
-        Model::preventAccessingMissingAttributes(false);
         $this->testUser->givePermissionTo('edit-articles');
         $permission = Permission::select('id', $column)->findOrFail($this->testUserPermission->getKey());
 

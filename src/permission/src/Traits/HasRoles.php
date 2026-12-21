@@ -808,13 +808,11 @@ trait HasRoles
     }
 
     /**
-     * Read the role attribute once unless strict mode needs the missing-column behavior of pluck and whereStrict.
+     * Read a role attribute as pluck and whereStrict would.
      */
     private function roleAttribute(Model $role, string $key): mixed
     {
-        return enum_value($role::preventsAccessingMissingAttributes()
-            ? ($role[$key] ?? null)
-            : $role->getAttribute($key));
+        return enum_value($role[$key] ?? null);
     }
 
     /**

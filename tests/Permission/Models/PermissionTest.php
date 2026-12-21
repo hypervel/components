@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Permission\Models\PermissionTest;
 
 use BackedEnum;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\Exceptions\PermissionAlreadyExists;
 use Hypervel\Permission\Models\Permission as PermissionModel;
@@ -120,8 +119,6 @@ class PermissionTest extends TestCase
 
     public function testGuardNameRejectsPersistedPermissionsMissingTheGuardColumn(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $permission = PermissionModel::query()
             ->select($this->testUserPermission->getKeyName(), 'name')
             ->findOrFail($this->testUserPermission->getKey());
@@ -134,8 +131,6 @@ class PermissionTest extends TestCase
 
     public function testUsersRelationRejectsPermissionsMissingTheGuardColumn(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $permission = PermissionModel::query()
             ->select($this->testUserPermission->getKeyName(), 'name')
             ->findOrFail($this->testUserPermission->getKey());

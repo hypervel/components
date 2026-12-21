@@ -58,7 +58,7 @@ class Guard
             if (method_exists($model, 'guardName')) {
                 $guardName = $model->guardName();
             } else {
-                $guardName = $model->getAttributeValue('guard_name');
+                $guardName = $model->hasAttribute('guard_name') ? $model->getAttributeValue('guard_name') : null;
             }
         }
 
