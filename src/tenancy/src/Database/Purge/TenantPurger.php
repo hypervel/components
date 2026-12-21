@@ -10,11 +10,14 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
@@ -35,6 +38,7 @@ use Throwable;
 use function array_fill_keys;
 use function array_map;
 use function array_reverse;
+use function count;
 
 class TenantPurger
 {
@@ -79,7 +83,7 @@ class TenantPurger
     /**
      * Run one bounded stale-import-shell cleanup delivery.
      *
-     * A replacement starts with setup cleanup, even when a previous attempt
+     * A replacement starts with external cleanup, even when a previous attempt
      * already fenced the shell. Pass initial: false only to resume row deletion.
      */
     public function discardImportShell(
@@ -154,9 +158,20 @@ class TenantPurger
             return new PurgeDeliveryResult(completed: true, initialStageCompleted: true);
         }
 
-        $nodes = $ordinaryPurge || ($initial && $tenant->import_finalization !== null)
-            ? $this->preflight->validateForPurge()
-            : $this->preflight->validateSchemaAndQueue();
+        $nodes = $this->preflight->validateSchemaAndQueue();
+        $cleaners = [];
+        $state = $tenant->import_finalization;
+        $participants = [];
+        if (! $ordinaryPurge && $initial && isset($state['participants'])) {
+            $registered = $this->preflight->archiveParticipants();
+            foreach ($state['participants'] as $key) {
+                $participants[$key] = $registered[$key]
+                    ?? throw TenantImportException::incompatibleDestination("missing cleanup owner for dataset [{$key}]");
+            }
+        }
+        if ($ordinaryPurge || ($initial && (isset($state['roots']) || isset($state['skipped_rows'])))) {
+            $cleaners = $this->preflight->validateExternalStateCleaners(discardingImport: ! $ordinaryPurge);
+        }
         if ($planFingerprint !== null) {
             $plan = new TenantPurgePlan(array_map(TenantPurgePlanTable::fromNode(...), $nodes));
             if ($planFingerprint !== $plan->fingerprint()) {
@@ -167,17 +182,25 @@ class TenantPurger
         [$tenant, $record] = $this->prepareForDestruction($tenant, $operationUuid, $ordinaryPurge, $expectedStaleManifestHash);
 
         if ($initial) {
+            if ($participants !== []) {
+                $remaining = $this->discardDatasets($tenant, $participants);
+                if ($remaining !== null) {
+                    return $remaining;
+                }
+            }
+
             $cleanup = null;
             if ($record !== null) {
-                $cleanup = $this->cleanExternalState($tenant, $record->cleaner_progress, static function (array $progress) use ($record): void {
+                $cleanup = $this->cleanExternalState($tenant, $cleaners, $record->cleaner_progress, static function (array $progress) use ($record): void {
                     $record->cleaner_progress = $progress;
                     ModelPersistence::save($record);
                 });
-            } elseif ($tenant->import_finalization !== null) {
+            } elseif ($cleaners !== []) {
                 $cleanup = $this->cleanExternalState(
                     $tenant,
+                    $cleaners,
                     $tenant->import_finalization['cleaner_progress'] ?? [],
-                    fn (array $progress) => $this->saveDiscardProgress($tenant, $progress),
+                    fn (array $progress) => $this->saveDiscardProgress($tenant, 'cleaner_progress', $progress),
                 );
             }
 
@@ -260,8 +283,41 @@ class TenantPurger
     }
 
     /**
+     * Give every unfinished dataset one pass before removing any of its inputs.
+     *
+     * @param array<array-key, TenantArchiveParticipant> $participants
+     */
+    private function discardDatasets(Tenant $tenant, array $participants): ?PurgeDeliveryResult
+    {
+        $completed = $tenant->import_finalization['discarded_participants'] ?? [];
+        $blockedBy = null;
+        foreach ($participants as $key => $participant) {
+            if (isset($completed[$key])) {
+                continue;
+            }
+
+            ConnectionResolver::releaseIdleConnections();
+            $result = $this->tenancy->forTenant(
+                $tenant,
+                fn (): TenantArchiveResult => $this->tenancy->withExternalStateCleanup(
+                    static fn (): TenantArchiveResult => $participant->discard($tenant, $tenant->imported_manifest_hash),
+                ),
+            );
+            if ($result->completed) {
+                $completed[$key] = true;
+                $this->saveDiscardProgress($tenant, 'discarded_participants', $completed);
+            } elseif ($result->blocked) {
+                $blockedBy ??= "participant:{$key}";
+            }
+        }
+
+        return count($completed) === count($participants) ? null : new PurgeDeliveryResult(false, false, $blockedBy);
+    }
+
+    /**
      * Advance pending external-state cleaners once, checkpointing each completed class or cursor.
      *
+     * @param list<TenantExternalStateCleaner> $cleaners
      * @param array<string, array<string, mixed>|true> $progress
      * @param Closure(array<string, array<string, mixed>|true>): void $save
      * @return null|PurgeDeliveryResult null when every cleaner completed,
@@ -269,13 +325,14 @@ class TenantPurger
      */
     protected function cleanExternalState(
         Tenant $tenant,
+        array $cleaners,
         array $progress,
         Closure $save,
     ): ?PurgeDeliveryResult {
         /** @var array<class-string<TenantExternalStateCleaner>, list<TenantExternalStateCleaner>> $pendingByClass */
         $pendingByClass = [];
 
-        foreach ($this->preflight->externalStateCleaners() as $cleaner) {
+        foreach ($cleaners as $cleaner) {
             $class = $cleaner::class;
 
             if (($progress[$class] ?? null) === true) {
@@ -675,19 +732,20 @@ class TenantPurger
     }
 
     /**
-     * Keep cleaner progress on the fenced shell across replacement commands.
+     * Keep each cleanup checkpoint on the fenced shell across replacement commands.
      *
-     * @param array<string, array<string, mixed>|true> $progress
+     * @param 'cleaner_progress'|'discarded_participants' $field
+     * @param array<array-key, array<string, mixed>|true> $progress
      */
-    private function saveDiscardProgress(Tenant $tenant, array $progress): void
+    private function saveDiscardProgress(Tenant $tenant, string $field, array $progress): void
     {
-        $tenant->getConnection()->transaction(function () use ($tenant, $progress): void {
+        $tenant->getConnection()->transaction(function () use ($tenant, $field, $progress): void {
             $locked = $this->lockDiscardingShell($tenant);
             if ($locked === null) {
                 throw TenantImportException::staleShellChanged($tenant->getTenantKey());
             }
 
-            $locked->import_finalization = [...$locked->import_finalization, 'cleaner_progress' => $progress];
+            $locked->import_finalization = [...$locked->import_finalization, $field => $progress];
             $locked->withLifecycleMutation(static fn () => $locked::withoutTimestamps(
                 static fn () => ModelPersistence::save($locked),
             ));

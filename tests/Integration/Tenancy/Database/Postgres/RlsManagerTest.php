@@ -24,6 +24,8 @@ use Hypervel\Tenancy\Concerns\HasTenantAccessGrants;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Console\PruneCredentialsCommand;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
@@ -62,6 +64,7 @@ use function bin2hex;
 use function implode;
 use function ksort;
 use function random_bytes;
+use function str_repeat;
 
 #[RequiresDatabase('pgsql')]
 class RlsManagerTest extends TestCase
@@ -650,7 +653,7 @@ class RlsManagerTest extends TestCase
         $this->app->instance(TenancyManager::class, $this->tenancy);
         $externalState = Double::for(TenantExternalStatePurger::class)->strict();
         $externalState->expects('deleteFiles');
-        $externalState->expects('deleteExternalState');
+        $externalState->expects('deleteExternalState')->times(2);
 
         $preflight = new DataOperationPreflight(
             $config,
@@ -695,6 +698,29 @@ class RlsManagerTest extends TestCase
         $stats = $record->table_stats;
         ksort($stats);
         $this->assertSame(['integer_records' => 2, 'tenants' => 1], $stats);
+
+        $thirdId = (string) Str::uuid7();
+        $hash = str_repeat('a', 32);
+        $runtime->table('tenants')->insert([
+            'id' => $thirdId, 'slug' => 'third', 'name' => 'Third', 'status' => 'provisioning',
+            'imported_manifest_hash' => $hash, 'import_finalization' => '{"participants":["audit"]}',
+        ]);
+        $this->tenancy->forTenant($this->tenant($thirdId), static fn () => $runtime->table('integer_records')->insert([
+            'tenant_id' => $thirdId, 'value' => 'third-one',
+        ]));
+        $audit = Double::for(TenantArchiveParticipant::class)->strict();
+        $audit->allows('key')->returns('audit');
+        $audit->allows('version')->returns(1);
+        $audit->expects('discard')->resolves(function () use ($runtime): TenantArchiveResult {
+            $this->assertSame(0, $runtime->transactionLevel());
+            $this->assertSame(['third-one'], $runtime->table('integer_records')->pluck('value')->all());
+
+            return TenantArchiveResult::complete();
+        });
+        $this->app->instance('audit', $audit);
+        $this->app->tag('audit', TenantArchiveParticipant::TAG);
+        $this->assertTrue($purger->discardImportShell($thirdId, (string) Str::uuid7(), $hash)->completed);
+        $this->assertFalse($runtime->table('tenants')->where('id', $thirdId)->exists());
     }
 
     public function testAccessGrantsHelperAndAccessibleTenantsWorkUnderRls(): void
