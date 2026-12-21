@@ -329,6 +329,7 @@ class SupportHelpersTest extends TestCase
         $plainArray = [1, 2, 3];
 
         $this->assertTrue(data_has($object, 'users.name.0'));
+        $this->assertTrue(data_has((object) [0 => null], [0]));
         $this->assertTrue(data_has($array, '0.users.0.name'));
         $this->assertFalse(data_has($array, '0.users.3'));
         $this->assertFalse(data_has($array, '0.users.3'));
@@ -737,6 +738,17 @@ class SupportHelpersTest extends TestCase
         data_set($data, '*', 'replaced');
 
         $this->assertSame(['profile' => 'replaced', 'missing' => 'replaced'], $data->all());
+    }
+
+    public function testDataHelpersWriteAndRemoveTheSameNullSegment(): void
+    {
+        $data = new Collection(['' => ['name' => 'Taylor']]);
+
+        data_set($data, [null, 'name'], 'Jess');
+        $this->assertSame(['' => ['name' => 'Jess']], $data->all());
+
+        data_forget($data, [null, 'name']);
+        $this->assertSame(['' => []], $data->all());
     }
 
     public function testDataHelpersWriteModelArrayCastsWithoutConvertingRelationsToAttributes(): void

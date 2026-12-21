@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use ArgumentCountError;
+use ArrayAccess;
 use ArrayIterator;
 use BackedEnum;
 use Closure;
@@ -36,6 +37,7 @@ use function array_combine;
 use function array_fill_keys;
 use function array_key_exists;
 use function array_key_first;
+use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_replace;
@@ -88,7 +90,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * The source from which to generate items.
      *
-     * @var array<TKey, TValue>|(Closure(): iterable<TKey, TValue>)|static
+     * @var array<TKey, TValue>|(Closure(): iterable<TKey, TValue>)|self<TKey, TValue>
      */
     public Closure|self|array $source;
 
@@ -204,9 +206,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             }
         }, ...$args);
 
-        return $collection
-            ->unless($callback === null)
-            ->map($callback);
+        return $callback === null ? $collection : $collection->map($callback);
     }
 
     /**
@@ -285,7 +285,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * Get the mode of a given key.
      *
      * @param null|array<int|string>|int|string $key
-     * @return null|array<int, float|int>
+     * @return null|array<int, float|int|string>
      */
     public function mode(string|int|array|null $key = null): ?array
     {
@@ -338,7 +338,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         if (func_num_args() === 1 && $this->useAsCallable($key)) {
             $placeholder = new stdClass;
 
-            /** @var callable $key */
+            /** @var callable(TValue, TKey): bool $key */
             return $this->first($key, $placeholder) !== $placeholder;
         }
 
@@ -360,18 +360,19 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Determine if an item exists, using strict comparison.
      *
-     * @param array-key|(callable(TValue): bool)|TValue $key
-     * @param null|TValue $value
+     * @param array-key|(callable(TValue, TKey): bool)|TValue $key
      */
     public function containsStrict(mixed $key, mixed $value = null): bool
     {
         if (func_num_args() === 2) {
+            /** @var null|array<array-key, null|int|string>|int|string $key */
             return $this->contains(fn ($item) => data_get($item, $key) === $value);
         }
 
         if ($this->useAsCallable($key)) {
             $placeholder = new stdClass;
 
+            /** @var callable(TValue, TKey): bool $key */
             return $this->first($key, $placeholder) !== $placeholder;
         }
 
@@ -393,21 +394,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     }
 
     /**
-     * Determine if an item is not contained in the enumerable, using strict comparison.
-     */
-    public function doesntContainStrict(mixed $key, mixed $operator = null, mixed $value = null): bool
-    {
-        return ! $this->containsStrict(...func_get_args());
-    }
-
-    /**
      * Cross join with the given lists, returning all possible permutations.
      *
      * @TODO Remove repeated generic tags once PHPStan correctly inherits method templates.
      * @template TCrossJoinValue
      *
      * @param Arrayable<array<array-key, TCrossJoinValue>>|iterable<array-key, TCrossJoinValue> ...$arrays
-     * @return static<int, array<int, TCrossJoinValue|TValue>>
+     * @return static<int, array<array-key, TCrossJoinValue|TValue>>
      */
     #[Override]
     public function crossJoin(Arrayable|iterable ...$arrays): static
@@ -522,7 +515,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         // @phpstan-ignore return.type (passthru loses generic type info)
         return $this->passthruItems(function (Collection $items, ?array $keys) use ($callback, $strict) {
             if ($keys !== null && $this->useAsCallable($callback)) {
-                $items = new Collection($this->mapWithOriginalKeys($items->all(), $keys, $callback));
+                /** @var list<TValue> $values */
+                $values = $items->all();
+                $items = new Collection($this->mapWithOriginalKeys($values, $keys, $callback));
                 $callback = null;
             }
 
@@ -692,11 +687,13 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     public function get(mixed $key, mixed $default = null): mixed
     {
         if (is_null($key)) {
-            return null;
+            return value($default);
         }
 
+        $lookup = $this->keyLookup([$key]);
+
         foreach ($this as $outerKey => $outerValue) {
-            if ($outerKey == $key) {
+            if (isset($lookup[$outerKey])) {
                 return $outerValue;
             }
         }
@@ -747,6 +744,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             $keyBy = $this->valueRetriever($keyBy);
 
             foreach ($this as $key => $item) {
+                /** @var null|array-key|BaseStringable|UnitEnum $resolvedKey */
                 $resolvedKey = $keyBy($item, $key);
 
                 if (is_object($resolvedKey) || is_null($resolvedKey)) {
@@ -934,7 +932,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             }
         }
 
-        return $needle === $placeholder ? value($default) : $needle;
+        if ($needle === $placeholder) {
+            return value($default);
+        }
+
+        /** @var TValue $needle */
+        return $needle;
     }
 
     /**
@@ -1012,7 +1015,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TMapToDictionaryKey of array-key
      * @template TMapToDictionaryValue
      *
-     * @param callable(TValue, TKey): array<TMapToDictionaryKey, TMapToDictionaryValue> $callback
+     * @param callable(TValue, TKey): non-empty-array<TMapToDictionaryKey, TMapToDictionaryValue> $callback
      * @return static<TMapToDictionaryKey, array<int, TMapToDictionaryValue>>
      */
     #[Override]
@@ -1043,7 +1046,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TMapToGroupsKey of array-key
      * @template TMapToGroupsValue
      *
-     * @param callable(TValue, TKey): array<TMapToGroupsKey, TMapToGroupsValue> $callback
+     * @param callable(TValue, TKey): non-empty-array<TMapToGroupsKey, TMapToGroupsValue> $callback
      * @return static<TMapToGroupsKey, static<int, TMapToGroupsValue>>
      */
     public function mapToGroups(callable $callback): static
@@ -1279,12 +1282,15 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
                 $result = [];
 
                 foreach ($keys as $key) {
-                    $resultKey = is_float($key) ? (string) $key : $key;
+                    if (is_float($key) || is_null($key)) {
+                        $key = (string) $key;
+                    }
 
                     if (Arr::accessible($item) && Arr::exists($item, $key)) {
-                        $result[$resultKey] = $item[is_array($item) ? $resultKey : $key];
+                        /** @var array<array-key, mixed>|ArrayAccess<array-key, *> $item */
+                        $result[$key] = $item[$key];
                     } elseif (is_object($item) && isset($item->{$key})) {
-                        $result[$resultKey] = $item->{$key};
+                        $result[$key] = $item->{$key};
                     }
                 }
 
@@ -1330,16 +1336,19 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Get one or a specified number of items randomly from the collection.
      *
-     * @return ($number is null ? TValue : static<($preserveKeys is true ? TKey : int), TValue>)
+     * @return ($number is null ? TValue : ($preserveKeys is true ? static<TKey, TValue> : static<int, TValue>))
      *
      * @throws InvalidArgumentException
      */
     public function random(callable|int|string|null $number = null, bool $preserveKeys = false): mixed
     {
-        if (is_null($number) || (! $preserveKeys && ! $this->useAsCallable($number))) {
-            $result = (new Collection($this->bufferValues()))->random($number);
+        if (is_null($number)) {
+            return Arr::random($this->bufferValues());
+        }
 
-            return is_null($number) ? $result : $this->newInstance($result);
+        if (! $preserveKeys && ! $this->useAsCallable($number)) {
+            /** @var int|string $number */
+            return $this->newInstance(Arr::random($this->bufferValues(), $number));
         }
 
         [$items, $keys] = $this->bufferItems();
@@ -1353,15 +1362,16 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             $number = $number(new Collection(array_combine($keys, $items)));
         }
 
-        $sample = (new Collection($items))->random($number, true);
+        /** @var int|string $number */
+        $sample = Arr::random($items, $number, $preserveKeys);
 
         if (! $preserveKeys) {
-            return $this->newInstance($sample->values()->all());
+            return $this->newInstance($sample);
         }
 
         return $this->newWindow(
-            array_map(fn (int $position) => $keys[$position], $sample->keys()->all()),
-            $sample->values()->all(),
+            array_map(fn (int $position) => $keys[$position], array_keys($sample)),
+            array_values($sample),
         );
     }
 
@@ -1574,7 +1584,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     {
         $callback = $this->useAsCallable($value) ? $value : $this->equality($value);
 
-        return $this->skipWhile($this->negate($callback));
+        return $this->skipWhile($this->negate($callback(...)));
     }
 
     /**
@@ -1671,6 +1681,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
@@ -1691,6 +1702,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
@@ -1712,6 +1724,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      */
     public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
@@ -1916,7 +1929,10 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             };
 
             // Sort the keys with their positions, then put each position's value back in that order.
-            return new Collection(array_replace($sorted->all(), $items->all()));
+            /** @var array<int, TValue> $values */
+            $values = array_replace($sorted->all(), $items->all());
+
+            return new Collection($values);
         });
     }
 
@@ -1929,9 +1945,17 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     #[Override]
     public function sortKeysUsing(callable $callback): static
     {
-        return $this->passthruItems(fn (Collection $items, ?array $keys) => $keys === null
-            ? $items->sortKeysUsing($callback)
-            : new Collection(array_replace((new Collection($keys))->sort($callback)->all(), $items->all())));
+        return $this->passthruItems(function (Collection $items, ?array $keys) use ($callback) {
+            if ($keys === null) {
+                /** @var Collection<TKey, TValue> $items */
+                return $items->sortKeysUsing($callback);
+            }
+
+            /** @var array<int, TValue> $values */
+            $values = array_replace((new Collection($keys))->sort($callback)->all(), $items->all());
+
+            return new Collection($values);
+        });
     }
 
     /**
@@ -2228,12 +2252,12 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
      * @template TZipValue
      *
      * @param Arrayable<array<array-key, TZipValue>>|iterable<array-key, TZipValue> ...$items
-     * @return static<int, static<int, TValue|TZipValue>>
+     * @return static<int, static<int, null|TValue|TZipValue>>
      */
     public function zip(Arrayable|iterable ...$items): static
     {
         return $this->newInstance(function () use ($items) {
-            $iterators = (new Collection($items))
+            $iterators = (new Collection(array_values($items)))
                 ->map(fn ($iterable) => $this->makeIterator(
                     $iterable instanceof Arrayable && ! $iterable instanceof Traversable ? $iterable->toArray() : $iterable
                 ))
@@ -2386,12 +2410,14 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     protected function makeIterator(iterable|callable $source): Iterator
     {
         if ($source instanceof Traversable) {
+            /** @var Traversable<TIteratorKey, TIteratorValue> $iterator */
             $iterator = $source instanceof IteratorAggregate ? $source->getIterator() : $source;
 
             return $iterator instanceof Iterator ? $iterator : new IteratorIterator($iterator);
         }
 
         if (is_array($source)) {
+            /** @var array<TIteratorKey, TIteratorValue> $source */
             return new ArrayIterator($source);
         }
 
@@ -2413,9 +2439,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Explode the "value" and "key" arguments passed to "pluck".
      *
-     * @param null|array<array-key, string>|Closure|int|string $value
-     * @param null|array<array-key, string>|Closure|int|string $key
-     * @return array{null|array<array-key, string>|Closure|int, null|array<array-key, string>|Closure|int}
+     * @param null|array<array-key, int|string>|Closure|int|string $value
+     * @param null|array<array-key, int|string>|Closure|int|string $key
+     * @return array{null|array<array-key, int|string>|Closure|int, null|array<array-key, int|string>|Closure|int}
      */
     protected function explodePluckParameters(Closure|string|int|array|null $value, Closure|string|int|array|null $key): array
     {
@@ -2475,8 +2501,9 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
     /**
      * Create a repeatable window from parallel key and value lists.
      *
-     * @param list<array-key> $keys
-     * @param list<mixed> $values
+     * @param list<TKey> $keys
+     * @param list<TValue> $values
+     * @return static<TKey, TValue>
      */
     protected function newWindow(array $keys, array $values): static
     {

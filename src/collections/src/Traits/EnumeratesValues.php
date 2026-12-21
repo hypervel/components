@@ -200,7 +200,12 @@ trait EnumeratesValues
      */
     public static function unwrap(mixed $value): mixed
     {
-        return $value instanceof Enumerable ? $value->all() : $value;
+        if ($value instanceof Enumerable) {
+            /** @var Enumerable<TUnwrapKey, TUnwrapValue> $value */
+            return $value->all();
+        }
+
+        return $value;
     }
 
     /**
@@ -225,9 +230,9 @@ trait EnumeratesValues
             return new static([], ...$args);
         }
 
-        return static::range(1, $number, 1, ...$args)
-            ->unless($callback === null)
-            ->map($callback);
+        $range = static::range(1, $number, 1, ...$args);
+
+        return $callback === null ? $range : $range->map($callback);
     }
 
     /**
@@ -236,6 +241,7 @@ trait EnumeratesValues
      * Differs from Laravel's `@return static<TKey, TValue>`, which references
      * class templates that do not exist on a static factory method.
      *
+     * @param positive-int $depth
      * @return static<array-key, mixed>
      */
     public static function fromJson(string $json, int $depth = 513, int $flags = 0, mixed ...$args): static
@@ -253,6 +259,7 @@ trait EnumeratesValues
     {
         $callback = $this->valueRetriever($callback);
 
+        /** @var array{float|int, int} $reduced */
         $reduced = $this->reduce(static function (&$reduce, $value) use ($callback) {
             if (! is_null($resolved = $callback($value))) {
                 $reduce[0] += $resolved;
@@ -283,6 +290,23 @@ trait EnumeratesValues
     public function some(mixed $key, mixed $operator = null, mixed $value = null): bool
     {
         return $this->contains(...func_get_args());
+    }
+
+    /**
+     * Determine if an item is not contained in the enumerable, using strict comparison.
+     */
+    public function doesntContainStrict(mixed $key, mixed $operator = null, mixed $value = null): bool
+    {
+        if (func_num_args() < 3) {
+            return ! $this->containsStrict(...func_get_args());
+        }
+
+        // Forwarding all three arguments to containsStrict() would discard the comparison.
+        return match ($operator) {
+            null, '=', '==', '===' => ! $this->containsStrict($key, $value),
+            '!=', '<>', '!==' => $this->doesntContain(static fn ($item) => data_get($item, $key) !== $value),
+            default => $this->doesntContain($key, $operator, $value),
+        };
     }
 
     /**
@@ -371,6 +395,7 @@ trait EnumeratesValues
      */
     public function hasMany(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
@@ -475,7 +500,7 @@ trait EnumeratesValues
      * @template TMapToGroupsKey of array-key
      * @template TMapToGroupsValue
      *
-     * @param callable(TValue, TKey): array<TMapToGroupsKey, TMapToGroupsValue> $callback
+     * @param callable(TValue, TKey): non-empty-array<TMapToGroupsKey, TMapToGroupsValue> $callback
      * @return Collection<TMapToGroupsKey, static<int, TMapToGroupsValue>>|static<TMapToGroupsKey, static<int, TMapToGroupsValue>>
      */
     public function mapToGroups(callable $callback): Collection|static
@@ -1113,7 +1138,12 @@ trait EnumeratesValues
     /**
      * Results array of items from Collection or Arrayable.
      *
-     * @return array<TKey, TValue>
+     * @template TItemKey of array-key = array-key
+     * @template TItem = mixed
+     * @template TObject of object = object
+     *
+     * @param null|Arrayable<array<TItemKey, TItem>>|iterable<TItemKey, TItem>|scalar|TObject $items
+     * @return array<TItemKey, TItem>
      */
     protected function getArrayableItems(mixed $items): array
     {
@@ -1131,7 +1161,11 @@ trait EnumeratesValues
      *
      * Lazy sources may repeat keys, so traversables keep every value instead of overwriting repeated keys.
      *
-     * @return array<array-key, TValue>
+     * @template TItem = mixed
+     * @template TObject of object = object
+     *
+     * @param null|Arrayable<array<array-key, TItem>>|iterable<array-key, TItem>|scalar|TObject $items
+     * @return array<array-key, TItem>
      */
     protected function getArrayableValues(mixed $items): array
     {
@@ -1154,6 +1188,7 @@ trait EnumeratesValues
             return $this->getArrayableItems($items);
         }
 
+        /** @var Traversable<TKey, TMergeValue> $items */
         $result = [];
 
         foreach ($items as $key => $value) {
@@ -1247,6 +1282,7 @@ trait EnumeratesValues
             $items[] = $value;
         }
 
+        // @phpstan-ignore return.type (The first repeated key switches both arrays to parallel lists.)
         return [$items, $keys];
     }
 
@@ -1391,6 +1427,7 @@ trait EnumeratesValues
 
         $value = enum_value($value);
 
+        /** @var null|int|string $key */
         return static function ($item) use ($key, $operator, $value) {
             $retrieved = data_get($item, $key);
 
@@ -1424,6 +1461,8 @@ trait EnumeratesValues
 
     /**
      * Determine if the given value is callable, but not a string.
+     *
+     * @phpstan-assert-if-true =callable $value
      */
     protected function useAsCallable(mixed $value): bool
     {
@@ -1441,13 +1480,14 @@ trait EnumeratesValues
             return $value;
         }
 
+        /** @var null|array<array-key, int|string>|int|string $value */
         return fn ($item) => data_get($item, $value);
     }
 
     /**
      * Group items from an array or a lazy source using the caller's collection factory.
      *
-     * @param iterable<TKey, TValue> $items
+     * @param iterable<array-key, mixed> $items
      * @param array<array-key, callable|int|string>|callable|int|string $groupBy
      * @param Closure(array<array-key, mixed>=): Collection<array-key, mixed> $newCollection
      * @param null|list<array-key> $originalKeys
@@ -1456,6 +1496,7 @@ trait EnumeratesValues
     protected function groupItems(iterable $items, callable|array|int|string $groupBy, bool $preserveKeys, Closure $newCollection, ?array $originalKeys = null): Collection
     {
         if (! $this->useAsCallable($groupBy) && is_array($groupBy)) {
+            /** @var array<array-key, callable|int|string> $nextGroups */
             $nextGroups = $groupBy;
 
             $groupBy = array_shift($nextGroups);

@@ -719,6 +719,18 @@ class SupportCollectionTest extends TestCase
         // Item not in the collection
         $this->assertSame([], $data->skipUntil(5)->values()->all());
 
+        $predicate = new class {
+            /**
+             * Match the first item at or above the threshold.
+             */
+            public function __invoke(int $value): bool
+            {
+                return $value >= 3;
+            }
+        };
+
+        $this->assertSame([3, 3, 4, 4], $data->skipUntil($predicate)->values()->all());
+
         // Item at the beginning of the collection
         $data = $data->skipUntil(function ($value, $key) {
             return $value <= 1;
@@ -2599,6 +2611,19 @@ class SupportCollectionTest extends TestCase
         ]);
 
         $this->assertEquals([['id' => 2, 'name' => 'bar'], ['id' => 2, 'name' => 'baz'], ['id' => 1, 'name' => 'foo']], array_values($data->all()));
+
+        $sorter = new class {
+            /**
+             * Compare two numbers.
+             */
+            public function compare(int $left, int $right): int
+            {
+                return $left <=> $right;
+            }
+        };
+        $numbers = new $collection([2, 1, 3]);
+        $this->assertSame([1, 2, 3], $numbers->sortBy([[$sorter, 'compare']])->values()->all());
+        $this->assertSame([3, 2, 1], $numbers->sortByDesc([[$sorter, 'compare']])->values()->all());
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -4825,6 +4850,12 @@ class SupportCollectionTest extends TestCase
         $this->assertTrue($c->doesntContainStrict('v', 4));
         $this->assertFalse($c->doesntContainStrict('v', '04'));
         $this->assertTrue($c->doesntContainStrict('v', '4'));
+        $this->assertFalse($c->doesntContainStrict(key: 'v', value: 3));
+        $this->assertTrue($c->doesntContainStrict('v', '=', 4));
+        $this->assertFalse($c->doesntContainStrict('v', '>', 4));
+
+        $flags = new $collection([['flag' => TestBackedEnum::A]]);
+        $this->assertFalse($flags->doesntContainStrict('flag', '!=', 1));
 
         $c = new $collection(['date', 'class', (object) ['foo' => 50], '']);
 
@@ -5122,6 +5153,16 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testNumericKeysRemainDistinctWhenLookingUpItemsAndTheirNeighbors(string $collection): void
+    {
+        $items = new $collection(['01' => 'first', 1 => 'middle', 'end' => 'last']);
+
+        $this->assertSame('middle', $items->get(1));
+        $this->assertSame('first', $items->before('middle'));
+        $this->assertSame('last', $items->after('middle'));
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testBeforeReturnsItemBeforeTheGivenItem($collection): void
     {
         $c = new $collection([1, 2, 3, 4, 5, 2, 5, 'name' => 'taylor', 'framework' => 'hypervel']);
@@ -5406,6 +5447,8 @@ class SupportCollectionTest extends TestCase
         $this->assertEquals([1, 4, 7], $c->get(0)->all());
         $this->assertEquals([2, 5, null], $c->get(1)->all());
         $this->assertEquals([3, 6, null], $c->get(2)->all());
+
+        $this->assertSame([[1, 2]], (new $collection([1]))->zip(items: [2])->map->all()->all());
     }
 
     #[DataProvider('collectionClassProvider')]
@@ -5590,6 +5633,9 @@ class SupportCollectionTest extends TestCase
     #[DataProvider('collectionClassProvider')]
     public function testSelectWithArrayAccess($collection): void
     {
+        $items = new $collection([new ArrayObject([2 => 'integer', '2.3' => 'decimal'])]);
+        $this->assertSame([['2.3' => 'decimal']], $items->select(2.3)->all());
+
         $data = new $collection([
             new TestArrayAccessImplementation(['first' => 'Taylor', 'last' => 'Otwell', 'email' => 'taylorotwell@gmail.com']),
             new TestArrayAccessImplementation(['first' => 'Jess', 'last' => 'Archer', 'email' => 'jessarcher@gmail.com']),
@@ -6852,6 +6898,7 @@ class SupportCollectionTest extends TestCase
     {
         $data = new $collection([1, 2, 3]);
         $this->assertNull($data->get(null));
+        $this->assertSame(42, $data->get(null, fn () => 42));
     }
 
     #[DataProvider('collectionClassProvider')]

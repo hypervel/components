@@ -495,6 +495,8 @@ $exists = Arr::exists($array, 'salary');
 // false
 ```
 
+When looking up a key in an array or an `ArrayAccess` object, `Arr` treats a float such as `2.3` as the string `'2.3'` and a null offset as an empty string. If your map distinguishes these keys, use its own lookup methods. Passing `null` as the entire key to `Arr::get` still returns the whole array or object.
+
 <a name="method-array-first"></a>
 #### `Arr::first()` {.collection-method}
 

@@ -21,7 +21,7 @@ function inheritedTemplates(Collection $eager, LazyCollection $lazy, Hub $hub, m
     assertType('Hypervel\Support\Collection<(int|string), string>', $eager->keyBy(fn (string $value) => $unknown));
     assertType('Hypervel\Support\LazyCollection<(int|string), string>', $lazy->keyBy(fn (string $value) => $unknown));
     assertType('Hypervel\Support\LazyCollection<(int|string), array<int, mixed>>', $lazy->mapToDictionary(fn (string $value) => $unknown));
-    assertType('Hypervel\Support\LazyCollection<int, array<int, mixed>>', $lazy->crossJoin($unknown));
+    assertType('Hypervel\Support\LazyCollection<int, array<mixed>>', $lazy->crossJoin($unknown));
     assertType('Hypervel\Support\LazyCollection<int, mixed>', $lazy->merge($unknown));
     assertType('Hypervel\Support\LazyCollection<int, mixed>', $lazy->mergeRecursive($unknown));
     assertType('Sentry\Integration\IntegrationInterface|null', $hub->getIntegration($name));

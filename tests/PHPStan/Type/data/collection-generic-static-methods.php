@@ -35,7 +35,7 @@ function test(
     assertType('Hypervel\Support\Collection<int, mixed>', $collection->collapse());
     assertType('Hypervel\Support\Collection<int, mixed>', $items->collapse());
 
-    assertType('Hypervel\Database\Eloquent\Collection<int, array<int, App\User|int>>', $collection->crossJoin([1]));
+    assertType('Hypervel\Database\Eloquent\Collection<int, array<App\User|int>>', $collection->crossJoin([1]));
 
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $collection->find($items));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $collection->find([1]));
@@ -168,10 +168,10 @@ function test(
     assertType('App\UserCollection', $secondCustomEloquentCollection->values());
     assertType('Hypervel\Support\Collection<int, int>', $items->values());
 
-    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, App\User|int>>', $collection->zip([1]));
-    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, App\Transaction|string>>', $customEloquentCollection->zip(['foo']));
-    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, App\User|string>>', $secondCustomEloquentCollection->zip(['foo']));
-    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, int|string>>', $items->zip(['foo', 'bar']));
+    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, App\User|int|null>>', $collection->zip([1]));
+    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, App\Transaction|string|null>>', $customEloquentCollection->zip(['foo']));
+    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, App\User|string|null>>', $secondCustomEloquentCollection->zip(['foo']));
+    assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, int|string|null>>', $items->zip(['foo', 'bar']));
 
     assertType('Hypervel\Support\Collection<int<0, 1>, Hypervel\Support\Collection<string, int>>', $items->partition('foo'));
     assertType('Hypervel\Support\Collection<int<0, 1>, Hypervel\Database\Eloquent\Collection<int, App\User>>', $collection->partition('foo'));

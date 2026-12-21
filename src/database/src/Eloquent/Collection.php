@@ -972,6 +972,7 @@ class Collection extends BaseCollection implements QueueableCollection
      *
      * @template TPadValue
      *
+     * @param TPadValue $value
      * @return BaseCollection<int|TKey, TModel|TPadValue>
      */
     #[Override]
@@ -1012,7 +1013,8 @@ class Collection extends BaseCollection implements QueueableCollection
      *
      * @template TZipValue
      *
-     * @return BaseCollection<int, BaseCollection<int, TModel|TZipValue>>
+     * @param Arrayable<array<array-key, TZipValue>>|iterable<array-key, TZipValue> ...$items
+     * @return BaseCollection<int, BaseCollection<int, null|TModel|TZipValue>>
      */
     #[Override]
     public function zip(Arrayable|iterable ...$items): BaseCollection
