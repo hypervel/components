@@ -108,7 +108,7 @@ class SchemaProxy
      * Register a custom macro on the schema builder.
      */
     #[BootOnly]
-    public function macro(string $name, object|callable $macro): void
+    public function macro(string $name, callable $macro): void
     {
         Builder::macro($name, $macro);
     }

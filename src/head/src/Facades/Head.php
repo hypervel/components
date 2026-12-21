@@ -29,7 +29,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static \Hypervel\Head\HeadManager inertia(string $prop = 'head')
  * @method static string inertiaProp()
  * @method static \Hypervel\Head\HeadManager link(string $rel, string $href, array<string, null|BackedEnum|bool|float|int|string> $attributes = [])
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static \Hypervel\Head\HeadManager manifest(string $href = '/site.webmanifest', string|bool|null $crossorigin = null)
  * @method static \Hypervel\Head\HeadManager maskIcon(string $href, string|null $color = null)
  * @method static \Hypervel\Head\HeadManager meta(string $key, string $content, bool|null $property = null, \Hypervel\Head\Enums\Media|string|null $media = null)

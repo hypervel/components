@@ -24,7 +24,7 @@ use Hypervel\Support\Testing\Fakes\NotificationFake;
  * @method static string|null getLocale()
  * @method static bool hasMacro(string $name)
  * @method static \Hypervel\Notifications\ChannelManager locale(string $locale)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static string|null resolveConnectionFromQueueRoute(object $queueable, null|string|\UnitEnum $queue = null)
  * @method static string|null resolveQueueFromQueueRoute(object $queueable)

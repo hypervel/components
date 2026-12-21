@@ -132,7 +132,7 @@ class RedisProxy implements ConnectionContract
      * Macros persist for the worker lifetime and affect every Redis connection.
      */
     #[BootOnly]
-    public function macro(string $name, callable|object $macro): void
+    public function macro(string $name, callable $macro): void
     {
         RedisConnection::macro($name, $macro);
     }

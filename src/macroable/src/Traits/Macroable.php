@@ -20,7 +20,7 @@ trait Macroable
     /**
      * The registered string macros.
      *
-     * @var array<string, callable|object>
+     * @var array<string, callable>
      */
     protected static array $macros = [];
 
@@ -33,7 +33,7 @@ trait Macroable
      * @param-closure-this static  $macro
      */
     #[BootOnly]
-    public static function macro(string $name, callable|object $macro): void
+    public static function macro(string $name, callable $macro): void
     {
         static::$macros[$name] = $macro;
     }

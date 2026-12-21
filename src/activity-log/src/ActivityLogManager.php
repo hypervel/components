@@ -65,7 +65,7 @@ class ActivityLogManager
      * request.
      */
     #[BootOnly]
-    public static function macro(string $name, callable|object $macro): void
+    public static function macro(string $name, callable $macro): void
     {
         ActivityLogger::macro($name, $macro);
     }

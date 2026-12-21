@@ -34,7 +34,7 @@ use Hypervel\Log\Context\Repository;
  * @method static \Hypervel\Log\Context\Repository hydrated((callable(\Hypervel\Log\Context\Repository): mixed) $callback)
  * @method static \Hypervel\Log\Context\Repository increment(string $key, int $amount = 1)
  * @method static bool isEmpty()
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static bool missing(string $key)
  * @method static bool missingHidden(string $key)
  * @method static void mixin(object $mixin, bool $replace = true)

@@ -21,7 +21,7 @@ use function is_null;
  * @method static array<int, \Symfony\Component\HttpFoundation\Cookie> getQueuedCookies()
  * @method static bool hasMacro(string $name)
  * @method static bool hasQueued(UnitEnum|string $key, string|null $path = null)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static \Symfony\Component\HttpFoundation\Cookie make(UnitEnum|string $name, string|null $value, int $minutes = 0, string|null $path = null, string|null $domain = null, bool|null $secure = null, bool $httpOnly = true, bool $raw = false, string|null $sameSite = null)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void queue(mixed ...$parameters)

@@ -52,7 +52,7 @@ use Mockery\MockInterface;
  * @method static int|bool increment(\UnitEnum|string $key, int $value = 1)
  * @method static int integer(\UnitEnum|string $key, null|(\Closure(): (null|int))|int $default = null)
  * @method static \Hypervel\Contracts\Cache\Lock lock(string $name, int $seconds = 0, string|null $owner = null)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static array<array-key, mixed> many(array<array-key, mixed> $keys)
  * @method static bool missing(\UnitEnum|string $key)

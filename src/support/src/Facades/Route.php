@@ -45,7 +45,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool hasMiddlewareGroup(string $name)
  * @method static mixed input(string $key, mixed $default = null)
  * @method static bool is(mixed ...$patterns)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static \Hypervel\Routing\Route match(array<int, string>|string $methods, string $uri, null|array<array-key, mixed>|callable|string $action = null)
  * @method static void matched(callable|string $callback)

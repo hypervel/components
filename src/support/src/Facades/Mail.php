@@ -39,7 +39,7 @@ use Hypervel\Support\Testing\Fakes\MailFake;
  * @method static \Hypervel\Mail\SentMessage|null html(string $html, (\Closure(\Hypervel\Mail\Message): mixed)|string $callback)
  * @method static mixed later(\DateInterval|\DateTimeInterface|int $delay, \Hypervel\Contracts\Mail\Mailable $view, \UnitEnum|string|null $queue = null)
  * @method static mixed laterOn(\UnitEnum|string $queue, \DateInterval|\DateTimeInterface|int $delay, \Hypervel\Contracts\Mail\Mailable $view)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static mixed onQueue(\UnitEnum|string|null $queue, \Hypervel\Contracts\Mail\Mailable $view)
  * @method static \Hypervel\Mail\SentMessage|null plain(string $view, array<string, mixed> $data, (\Closure(\Hypervel\Mail\Message): mixed)|string $callback)

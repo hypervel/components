@@ -52,7 +52,7 @@ use Hypervel\Database\Schema\Builder;
  * @method static bool hasMacro(string $name)
  * @method static bool hasTable(string $table)
  * @method static bool hasView(string $view)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void morphUsingUlids()
  * @method static void morphUsingUuids()
