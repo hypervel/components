@@ -362,7 +362,7 @@ trait HasPermissions
     /**
      * A model may have multiple direct permissions.
      *
-     * @return BelongsToMany<Model&Permission, $this, *, *>
+     * @return BelongsToMany<Model&Permission, $this, *>
      */
     public function permissions(): BelongsToMany
     {
@@ -372,7 +372,7 @@ trait HasPermissions
     /**
      * Build the direct permission assignment relation for a captured context.
      *
-     * @return BelongsToMany<Model&Permission, $this, *, *>
+     * @return BelongsToMany<Model&Permission, $this, *>
      */
     protected function permissionAssignmentRelation(
         ?PermissionRelationContext $context = null,

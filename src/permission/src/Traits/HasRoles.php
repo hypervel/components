@@ -154,7 +154,7 @@ trait HasRoles
     /**
      * A model may have multiple roles.
      *
-     * @return BelongsToMany<Model&Role, $this, *, *>
+     * @return BelongsToMany<Model&Role, $this, *>
      */
     public function roles(): BelongsToMany
     {
@@ -164,7 +164,7 @@ trait HasRoles
     /**
      * Build the role assignment relation for a captured context.
      *
-     * @return BelongsToMany<Model&Role, $this, *, *>
+     * @return BelongsToMany<Model&Role, $this, *>
      */
     protected function roleAssignmentRelation(
         ?PermissionRelationContext $context = null,

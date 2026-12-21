@@ -125,7 +125,7 @@ class Role extends Model implements RoleContract
     /**
      * A role may be given various permissions.
      *
-     * @return BelongsToMany<Model&PermissionContract, $this>
+     * @return BelongsToMany<Model&PermissionContract, $this, *>
      */
     public function permissions(): BelongsToMany
     {
