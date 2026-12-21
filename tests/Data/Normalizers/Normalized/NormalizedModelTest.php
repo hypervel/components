@@ -17,6 +17,7 @@ use Hypervel\Data\Support\Factories\DataTypeFactory;
 use Hypervel\Data\Support\NameMapperResolver;
 use Hypervel\Data\Support\Types\PhpDocTypeNameResolver;
 use Hypervel\Database\Eloquent\Casts\Attribute;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
@@ -97,7 +98,6 @@ class NormalizedModelTest extends TestCase
     {
         $model = new NormalizedModelFixture;
         $model->exists = true;
-        NormalizedModelFixture::preventAccessingMissingAttributes();
         $source = new NormalizedModel($model);
 
         $this->assertSame('translated_string', $source->getProperty('translated', $this->property('translated')));
@@ -110,6 +110,16 @@ class NormalizedModelTest extends TestCase
             $source->getProperty('profile', $this->property('profile')),
         );
         $this->assertSame(0, $model->loadMissingCount);
+    }
+
+    public function testAMissingColumnUsedByAnAccessorIsNotAnUnknownProperty(): void
+    {
+        $model = new NormalizedModelFixture;
+        $model->exists = true;
+        $source = new NormalizedModel($model);
+
+        $this->expectExceptionObject(new MissingAttributeException($model, 'first_name'));
+        $source->getProperty('displayName', $this->property('displayName'));
     }
 
     /**
@@ -136,6 +146,8 @@ class NormalizedModelTest extends TestCase
 class NormalizedModelDataFixture
 {
     public string $firstName;
+
+    public string $displayName;
 
     public ?string $nullableName;
 
@@ -179,6 +191,14 @@ class NormalizedModelFixture extends Model
     public function getAttribute(string $key): mixed
     {
         return $key === 'translated' ? 'translated_string' : parent::getAttribute($key);
+    }
+
+    /**
+     * Get the display name from the user's first name.
+     */
+    protected function displayName(): Attribute
+    {
+        return Attribute::get(fn (): string => $this->first_name);
     }
 
     /**
