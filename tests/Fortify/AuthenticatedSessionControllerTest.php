@@ -419,6 +419,7 @@ class AuthenticatedSessionControllerTest extends TestCase
             'name' => 'Taylor Otwell',
             'email' => 'taylor@laravel.com',
             'password' => bcrypt('secret'),
+            'remember_token' => null,
         ]);
         Event::fake([Logout::class]);
 

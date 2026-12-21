@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Fortify;
 
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
 use Hypervel\Fortify\Features;
@@ -137,8 +136,6 @@ class TwoFactorAuthenticatableTest extends TestCase
 
     public function testPersistedUserMissingTwoFactorSecretCannotReportAuthenticationState(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $user = UserWithTwoFactor::forceCreate(['email' => 'taylor@example.test']);
         $partialUser = UserWithTwoFactor::query()->select('id')->findOrFail($user->getKey());
 
@@ -148,9 +145,25 @@ class TwoFactorAuthenticatableTest extends TestCase
         $partialUser->hasEnabledTwoFactorAuthentication();
     }
 
+    public function testASecretAccessorCannotHideAnOmittedSecret(): void
+    {
+        $user = new class extends UserWithTwoFactor {
+            /**
+             * Return the secret when available.
+             */
+            protected function getTwoFactorSecretAttribute(?string $value): ?string
+            {
+                return $value;
+            }
+        };
+        $user->exists = true;
+
+        $this->expectExceptionObject(new MissingAttributeException($user, 'two_factor_secret'));
+        $user->hasEnabledTwoFactorAuthentication();
+    }
+
     public function testConfirmedTwoFactorAuthenticationRequiresLoadedConfirmationState(): void
     {
-        Model::preventAccessingMissingAttributes(false);
         config()->set('fortify.features', [Features::twoFactorAuthentication(['confirm' => true])]);
 
         $user = UserWithTwoFactor::forceCreate([
@@ -169,7 +182,6 @@ class TwoFactorAuthenticatableTest extends TestCase
 
     public function testUnconfirmedTwoFactorAuthenticationDoesNotRequireConfirmationState(): void
     {
-        Model::preventAccessingMissingAttributes(false);
         config()->set('fortify.features', [Features::twoFactorAuthentication()]);
 
         $user = UserWithTwoFactor::forceCreate([
@@ -185,7 +197,6 @@ class TwoFactorAuthenticatableTest extends TestCase
 
     public function testFreshAndJustCreatedUsersRetainNullableTwoFactorDefaults(): void
     {
-        Model::preventAccessingMissingAttributes(false);
         config()->set('fortify.features', [Features::twoFactorAuthentication(['confirm' => true])]);
 
         $this->assertFalse((new UserWithTwoFactor)->hasEnabledTwoFactorAuthentication());

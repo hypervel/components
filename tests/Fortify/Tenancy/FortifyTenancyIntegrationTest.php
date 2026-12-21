@@ -714,6 +714,14 @@ class FortifyTenantMemberUser extends Model implements AuthenticatableContract, 
 
     public bool $timestamps = false;
 
+    /**
+     * Disable remember tokens for tenant members.
+     */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
+
     public function belongsToTenant(TenantContract|string $tenant): bool
     {
         $key = $tenant instanceof TenantContract ? $tenant->getTenantKey() : $tenant;

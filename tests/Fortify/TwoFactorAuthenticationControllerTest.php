@@ -62,6 +62,7 @@ class TwoFactorAuthenticationControllerTest extends TestCase
             'name' => 'Taylor Otwell',
             'email' => 'taylor@laravel.com',
             'password' => bcrypt('secret'),
+            'two_factor_secret' => null,
         ]);
 
         $response = $this->withoutExceptionHandling()->actingAs($user)->postJson(
@@ -91,6 +92,7 @@ class TwoFactorAuthenticationControllerTest extends TestCase
             'name' => 'Taylor Otwell',
             'email' => 'taylor@laravel.com',
             'password' => bcrypt('secret'),
+            'two_factor_secret' => null,
         ]);
 
         $response = $this->withoutExceptionHandling()->actingAs($user)->postJson(
@@ -129,6 +131,8 @@ class TwoFactorAuthenticationControllerTest extends TestCase
             'name' => 'Taylor Otwell',
             'email' => 'taylor@laravel.com',
             'password' => bcrypt('secret'),
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
         ]);
 
         $response = $this->withoutExceptionHandling()->actingAs($user)->postJson(
@@ -302,6 +306,7 @@ class TwoFactorAuthenticationControllerTest extends TestCase
             'password' => bcrypt('secret'),
             'two_factor_secret' => encrypt('foo'),
             'two_factor_recovery_codes' => encrypt(json_encode([])),
+            'two_factor_confirmed_at' => null,
         ]);
 
         $response = $this->withoutExceptionHandling()->actingAs($user)->deleteJson(

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Fortify;
 
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Actions\EnableTwoFactorAuthentication;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
@@ -91,8 +90,6 @@ class InteractsWithTwoFactorStateTest extends TestCase
 
     public function testStateValidationRejectsAPersistedUserWithMissingTwoFactorState(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $user = $this->createUser();
         $partialUser = UserWithTwoFactor::query()->select('id')->findOrFail($user->getKey());
         $formRequest = $this->createFormRequestWithUser($partialUser);

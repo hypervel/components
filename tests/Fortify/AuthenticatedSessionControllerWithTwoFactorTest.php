@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Fortify;
 use Carbon\CarbonInterval;
 use Carbon\FactoryImmutable;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationFailed;
@@ -143,8 +142,6 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
 
     public function testCustomAuthenticationCannotBypassTwoFactorWithAPartialUser(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $user = UserWithTwoFactor::forceCreate([
             'name' => 'Taylor Otwell',
             'email' => 'taylor@laravel.com',
