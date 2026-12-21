@@ -1377,7 +1377,7 @@ class Arr
      *
      * @param array<TKey, TValue> $array
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
-     * @return array<TKey, TValue>
+     * @return array<TKey, (TValue is array ? array<array-key, mixed> : TValue)>
      */
     public static function sortRecursive(array $array, int $options = SORT_REGULAR, SortDirection|bool $descending = false): array
     {
@@ -1399,7 +1399,6 @@ class Arr
             };
         }
 
-        /** @var array<TKey, TValue> $array */
         return $array;
     }
 
@@ -1411,7 +1410,7 @@ class Arr
      *
      * @param array<TKey, TValue> $array
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
-     * @return array<TKey, TValue>
+     * @return array<TKey, (TValue is array ? array<array-key, mixed> : TValue)>
      */
     public static function sortRecursiveDesc(array $array, int $options = SORT_REGULAR): array
     {
@@ -1555,11 +1554,10 @@ class Arr
     /**
      * If the given value is not an array and not null, wrap it in one.
      *
-     * @template TKey of array-key = array-key
-     * @template TValue = mixed
+     * @template TValue
      *
-     * @param null|array<TKey, TValue>|TValue $value
-     * @return ($value is null ? array{} : ($value is array ? array<TKey, TValue> : array{TValue}))
+     * @param TValue $value
+     * @return (TValue is null ? array{} : (TValue is array ? TValue : array{TValue}))
      */
     public static function wrap(mixed $value): array
     {
@@ -1567,12 +1565,7 @@ class Arr
             return [];
         }
 
-        if (is_array($value)) {
-            /** @var array<TKey, TValue> $value */
-            return $value;
-        }
-
-        return [$value];
+        return is_array($value) ? $value : [$value];
     }
 
     /**

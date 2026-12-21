@@ -214,6 +214,26 @@ class AuthGuardTest extends TestCase
         $events->assertDispatchedTimes(Failed::class, 2);
     }
 
+    public function testAttemptWhenAcceptsACallableArrayAndAListOfCallbacks(): void
+    {
+        [$guard, $provider] = $this->getRealGuard();
+        $provider->expects('retrieveByCredentials')->times(2)->returns(new GenericUser(['id' => 1]));
+        $provider->expects('validateCredentials')->times(2)->returns(true);
+
+        $policy = new class {
+            /**
+             * Restrict access to a specific user.
+             */
+            public function allows(Authenticatable $user): bool
+            {
+                return $user->getAuthIdentifier() === 2;
+            }
+        };
+
+        $this->assertFalse($guard->attemptWhen(['foo'], [$policy, 'allows']));
+        $this->assertFalse($guard->attemptWhen(['foo'], [fn () => true, [$policy, 'allows']]));
+    }
+
     public function testAttemptRehashesPasswordWhenRequired(): void
     {
         [$guard, $provider] = $this->getRealGuard();

@@ -200,12 +200,8 @@ trait EnumeratesValues
      */
     public static function unwrap(mixed $value): mixed
     {
-        if ($value instanceof Enumerable) {
-            /** @var Enumerable<TUnwrapKey, TUnwrapValue> $value */
-            return $value->all();
-        }
-
-        return $value;
+        // @phpstan-ignore return.type (The fallback template also accepts enumerables, so PHPStan loses their key and value types.)
+        return $value instanceof Enumerable ? $value->all() : $value;
     }
 
     /**

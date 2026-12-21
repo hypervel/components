@@ -26,7 +26,6 @@ use Hypervel\Contracts\Session\Session;
 use Hypervel\Session\EncryptedStore;
 use Hypervel\Session\SessionCookie;
 use Hypervel\Session\Store;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Facades\Hash;
@@ -45,6 +44,7 @@ use function array_merge;
 use function hash;
 use function hash_equals;
 use function hash_hmac;
+use function is_callable;
 use function is_null;
 
 class SessionGuard implements StatefulGuard, SupportsBasicAuth
@@ -495,7 +495,10 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     protected function shouldLogin(array|callable|null $callbacks, AuthenticatableContract $user): bool
     {
-        foreach (Arr::wrap($callbacks) as $callback) {
+        // Arr::wrap() would split a callable array into two callbacks.
+        $callbacks = is_callable($callbacks) ? [$callbacks] : ($callbacks ?? []);
+
+        foreach ($callbacks as $callback) {
             if (! $callback($user, $this)) {
                 return false;
             }

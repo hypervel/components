@@ -932,12 +932,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             }
         }
 
-        if ($needle === $placeholder) {
-            return value($default);
-        }
-
-        /** @var TValue $needle */
-        return $needle;
+        return $needle === $placeholder ? value($default) : $needle;
     }
 
     /**
