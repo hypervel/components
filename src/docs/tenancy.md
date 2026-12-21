@@ -1850,6 +1850,11 @@ rebuilt fields that are excluded from archive equality, and
 before insertion and on the existing row during a replayed delivery. Preserve
 the tenant ID and every column of the portable key in both directions.
 
+Transformers receive binary columns in archive form. Inject
+`Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec` into your transformer
+and use `decodeBinary($value)` to read the bytes or `encodeBinary($contents)`
+to set a binary column.
+
 Archives identify the projection by the transformer class name and its
 `version`. If the class moves, set the table policy's `archiveName` to its
 previous fully qualified class name so existing archives can still be imported
@@ -1942,7 +1947,7 @@ class UploadTransformer implements ArchivesTenantFiles
         return ['path'];
     }
 
-    public function restored(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array
+    public function attachFile(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array
     {
         $row['path'] = $target;
 
@@ -1958,15 +1963,13 @@ the archive.
 Tenancy skips file transfers for skipped and previously inserted rows.
 For missing rows, `restoreFile` receives the result of `import` and a
 verified, rewound stream. Consume it before returning. Transfers run
-concurrently in tenant scope. Tenancy then passes each result to `restored`
+concurrently in tenant scope. Tenancy then passes each result to `attachFile`
 in declaration order, carrying the updated row from one call to the next.
 Only change destination-owned fields. Use the supplied connection to attach
 reservations in the insert transaction and keep remote calls outside it.
 
-To store a file in a binary column, inject
-`Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec` into your transformer.
-Use `encodeBinary($contents)` to set the column in `restored`
-and `decodeBinary($value)` to verify its bytes in `ensureDestinationStateIsValid`.
+For inline files, use the [binary helpers](#archive-transformers) in
+`attachFile` and `ensureDestinationStateIsValid`.
 
 Storage writes can survive a rollback. Use repeatable paths or reserve
 objects before writing them. Outside tenant disks, check ownership before
