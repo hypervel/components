@@ -21,7 +21,9 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
+use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
@@ -47,6 +49,7 @@ use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use League\Flysystem\DirectoryListing;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -57,10 +60,12 @@ use function array_push;
 use function array_unique;
 use function array_values;
 use function iterator_to_array;
+use function rtrim;
 use function sort;
 use function str_contains;
 use function str_repeat;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
 use function substr;
 
@@ -168,6 +173,49 @@ class TenantExporterTest extends TestCase
         $this->assertTrue($this->disk()->exists($path->finalObject($first->path)));
         $this->assertFalse($this->disk()->exists($path->finalObject($second->path)));
         $this->assertSame($candidate->hash(), $this->completeExport($tenant, $operation, $path, $candidate)->hash());
+    }
+
+    public function testRepairsOnlyTheLastFileObjectAndPublishesWithoutListingAttachments(): void
+    {
+        $this->app->make(TenantTablePolicyRegistrar::class)->register(
+            'tests',
+            new TenantTablePolicy(table: 'export_nodes', transformer: ArchivesTenantFiles::class),
+        );
+        $transformer = Double::for(ArchivesTenantFiles::class)->strict();
+        $transformer->allows('version')->returns('1');
+        $transformer->allows('export')->resolves(static fn (array $row): array => $row);
+        $transformer->allows('files')->resolves(static fn (array $row): array => [
+            new TenantArchiveFile('body', 'tenancy-export', $row['id']),
+        ]);
+        $this->app->instance(ArchivesTenantFiles::class, $transformer);
+        $tenant = $this->tenantWithExportRows(2);
+        [$first, $last] = DB::table('export_nodes')->orderBy('id')->pluck('id')->all();
+        $operation = (string) Str::uuid7();
+        $path = TenantArchivePath::from('exports/files');
+        $group = TenantArchiveGroup::table('export_nodes');
+        $disk = $this->disk();
+        $disk->put($first, 'first');
+        $disk->put($last, 'last');
+        $this->produceCandidate($tenant, $operation, $path);
+
+        $this->assertTrue($disk->delete($first));
+        $disk->put($last, 'replacement');
+        $this->corruptBody($disk, $path->temporaryObject($operation, TenantArchiveObject::create($group, 2)->path));
+        $candidate = $this->produceCandidate($tenant, $operation, $path);
+
+        $driver = Double::for($disk->getDriver())->passthru();
+        $driver->expects('listContents')->times(minimum: 1)->resolves(function (string $location, bool $deep) use ($disk, $path): DirectoryListing {
+            $this->assertNotSame($path->prefix, rtrim($location, '/'));
+            $this->assertFalse(str_starts_with($location, "{$path->prefix}/files"));
+
+            return $disk->getDriver()->listContents($location, $deep);
+        });
+        $this->app->make(FilesystemManager::class)->set('tenancy-export', new FilesystemAdapter($driver->instance(), $disk->getAdapter()));
+        $table = $this->completeExport($tenant, $operation, $path, $candidate)->tableOrFail('export_nodes');
+        $this->assertSame(2, $table['file_count']);
+        $this->assertSame(strlen('first') + strlen('replacement'), $table['file_bytes']);
+        $this->assertSame('first', $disk->get($path->file($operation, $group, ['id' => $first], 'body')));
+        $this->assertSame('replacement', $disk->get($path->file($operation, $group, ['id' => $last], 'body')));
     }
 
     public function testUsesTheWholeSizingWindowWhenOneRangeVanishesAndAnotherGrows(): void
