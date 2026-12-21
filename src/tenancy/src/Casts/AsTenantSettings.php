@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Casts;
 
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Database\Eloquent\Model;
 use InvalidArgumentException;
 use stdClass;
@@ -17,7 +18,7 @@ use function json_encode;
 /**
  * @implements CastsAttributes<array<string, mixed>, array<string, mixed>>
  */
-class AsTenantSettings implements CastsAttributes
+class AsTenantSettings implements CastsAttributes, RequiresRetrievedAttribute
 {
     /**
      * Cast the stored JSON object to a keyed array.
