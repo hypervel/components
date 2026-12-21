@@ -1850,6 +1850,10 @@ rebuilt fields that are excluded from archive equality, and
 before insertion and on the existing row during a replayed delivery. Preserve
 the tenant ID and every column of the portable key in both directions.
 
+If a nullable foreign key breaks a cycle, return its value from `import`,
+even when the value is `null` or the destination owns the column. Tenancy
+calls `import` again to restore these references after inserting the rows.
+
 Transformers receive binary columns in archive form. Inject
 `Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec` into your transformer
 and use `decodeBinary($value)` to read the bytes or `encodeBinary($contents)`
@@ -1965,8 +1969,9 @@ For missing rows, `restoreFile` receives the result of `import` and a
 verified, rewound stream. Consume it before returning. Transfers run
 concurrently in tenant scope. Tenancy then passes each result to `attachFile`
 in declaration order, carrying the updated row from one call to the next.
-Only change destination-owned fields. Use the supplied connection to attach
-reservations in the insert transaction and keep remote calls outside it.
+Only change destination-owned fields. Leave keys and deferred references
+unchanged. Use the supplied connection to attach reservations in the
+insert transaction and keep remote calls outside it.
 
 For inline files, use the [binary helpers](#archive-transformers) in
 `attachFile` and `ensureDestinationStateIsValid`.
