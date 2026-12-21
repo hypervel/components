@@ -40,6 +40,7 @@ use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Models\Post as BlogPost;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 
@@ -1278,27 +1279,20 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertInstanceOf(UseFactoryAttribute::class, $models->first());
     }
 
-    public function testUseModelAttributeResolvesModelName(): void
+    public function testUseModelAttributePointsToTheFactoryModelProperty(): void
     {
-        $factory = UseModelAttributeFactory::new();
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('$model property');
 
-        $this->assertSame(User::class, $factory->modelName());
-        $this->assertInstanceOf(User::class, $factory->newModel());
+        UseModelAttributeFactory::new()->modelName();
     }
 
-    public function testUseModelAttributeTakesPrecedenceOverModelProperty(): void
+    public function testStaticFactoryPropertyIsRejectedEvenWithAUseFactoryAttribute(): void
     {
-        $factory = UseModelWithDeclaredModelFactory::new();
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('#[UseFactory] or override newFactory()');
 
-        $this->assertSame(User::class, $factory->modelName());
-        $this->assertInstanceOf(User::class, $factory->newModel());
-    }
-
-    public function testStaticFactoryPropertyTakesPrecedenceOverUseFactoryAttribute(): void
-    {
-        $factory = StaticFactoryWithAttribute::factory();
-
-        $this->assertInstanceOf(GuessModelFactory::class, $factory);
+        StaticFactoryWithAttribute::factory();
     }
 
     public function testUseFactoryModelBindingIsIsolatedPerFactoryInstance(): void
@@ -1335,13 +1329,6 @@ class DatabaseEloquentFactoryTest extends TestCase
 
         // Preserve the factory's declared model when no instance override is supplied.
         $this->assertSame(User::class, DeclaredModelUseFactoryFactory::new()->modelName());
-    }
-
-    public function testUseModelAttributeTakesPrecedenceOverRuntimeModelBinding(): void
-    {
-        $factory = UseModelAttributeFactory::new()->useModel(SharedUseFactoryModelA::class);
-
-        $this->assertSame(User::class, $factory->modelName());
     }
 
     public function testFactoryGlobalModelResolver(): void
@@ -1799,7 +1786,13 @@ class GuessModel extends Eloquent
 {
     use HasFactory;
 
-    protected static $factory = GuessModelFactory::class;
+    /**
+     * Let the factory resolve its model by convention.
+     */
+    protected static function newFactory(): GuessModelFactory
+    {
+        return GuessModelFactory::new();
+    }
 }
 
 class UseFactoryAttributeFactory extends Factory
@@ -1857,20 +1850,6 @@ class DeclaredModelUseFactoryModel extends Eloquent
 #[UseModel(User::class)]
 class UseModelAttributeFactory extends Factory
 {
-    public function definition(): array
-    {
-        return [];
-    }
-}
-
-#[UseModel(User::class)]
-class UseModelWithDeclaredModelFactory extends Factory
-{
-    protected ?string $model = Post::class;
-
-    /**
-     * Define the model's default state.
-     */
     public function definition(): array
     {
         return [];

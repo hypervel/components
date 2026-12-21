@@ -9,11 +9,9 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\PHPStan\Reflection\AttributeClassNameResolver;
-use Hypervel\PHPStan\Reflection\SourceFiles;
 use Hypervel\PHPStan\Types\Factory\ModelFactoryType;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Name;
-use PHPStan\Analyser\DeclarationDependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
@@ -31,7 +29,6 @@ use PHPStan\Type\TypeCombinator;
 
 use function array_map;
 use function count;
-use function is_string;
 
 #[AutowiredService]
 class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStaticMethodReturnTypeExtension
@@ -41,7 +38,6 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
      */
     public function __construct(
         private ReflectionProvider $reflectionProvider,
-        private DeclarationDependencyTracker $declarationDependencyTracker,
         private AttributeClassNameResolver $attributeClassNames,
     ) {
     }
@@ -147,9 +143,7 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
             return $factoryReflection;
         }
 
-        // Hypervel: HasFactory's own newFactory() selects a static $factory default, then the model's own
-        // #[UseFactory] attribute, before the naming convention. One it cannot resolve leaves the TFactory
-        // declaration rather than a lower-priority choice.
+        // An unresolved UseFactory keeps the declared TFactory instead of guessing by name.
         if ($this->usesHasFactoryMethod($modelReflection, 'newFactory')) {
             $selection = $this->getSelectedFactory($modelReflection);
 
@@ -174,7 +168,6 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
      */
     private function isFactoryGenericBoundTo(ClassReflection $modelReflection): bool
     {
-        // Callers handle a factory() override and a static $factory default before this.
         return $modelReflection->getNativeReflection()->getMethod('factory')->getDeclaringClass()->getName() === $modelReflection->getName();
     }
 
@@ -188,27 +181,10 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
     }
 
     /**
-     * Get the factory a static $factory default or the model's own #[UseFactory] attribute selects.
-     *
-     * Returns false when neither selects one, and null when the selection cannot be resolved.
+     * Get the model's own UseFactory selection, false when absent or null when unresolved.
      */
     private function getSelectedFactory(ClassReflection $modelReflection): ClassReflection|false|null
     {
-        if ($modelReflection->hasNativeProperty('factory') && $modelReflection->getNativeProperty('factory')->isStatic()) {
-            // A property default is not part of the model's declarations.
-            foreach (SourceFiles::forInstance($this->reflectionProvider, $modelReflection, Model::class) as $file) {
-                $this->declarationDependencyTracker->trackFileDependency($modelReflection, $file);
-            }
-
-            $factoryClass = $modelReflection->getNativeReflection()->getDefaultProperties()['factory'] ?? null;
-
-            // newFactory() only reads the property when it is set.
-            if ($factoryClass !== null) {
-                return is_string($factoryClass) ? $this->findFactory($factoryClass) : null;
-            }
-        }
-
-        // PHP attributes are not inherited, and newFactory() reads only the model's own.
         $attributes = $modelReflection->getNativeReflection()->getAttributes(UseFactory::class);
 
         if ($attributes === []) {

@@ -15,5 +15,11 @@ class Price extends Model
 
     protected ?string $table = 'prices';
 
-    protected static string $factory = PriceFactory::class;
+    /**
+     * Let the factory resolve its model by convention.
+     */
+    protected static function newFactory(): PriceFactory
+    {
+        return PriceFactory::new();
+    }
 }
