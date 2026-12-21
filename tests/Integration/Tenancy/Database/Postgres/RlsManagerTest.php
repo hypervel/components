@@ -2005,6 +2005,7 @@ class RlsManagerTest extends TestCase
                 purge_eligible_at timestamp null,
                 purge_started_at timestamp null,
                 imported_manifest_hash text null,
+                import_finalization jsonb null,
                 created_at timestamp null,
                 updated_at timestamp null
             )

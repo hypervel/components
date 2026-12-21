@@ -23,6 +23,7 @@ class TenantRootTransformer implements TenantTableTransformer
         'purge_eligible_at',
         'purge_started_at',
         'imported_manifest_hash',
+        'import_finalization',
     ];
 
     /**
@@ -30,7 +31,7 @@ class TenantRootTransformer implements TenantTableTransformer
      */
     public function version(): string
     {
-        return '3';
+        return '4';
     }
 
     /**

@@ -333,7 +333,7 @@ class ExportTenantDataTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,

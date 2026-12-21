@@ -59,6 +59,7 @@ use function trim;
  * @property ?CarbonInterface $purge_eligible_at
  * @property ?CarbonInterface $purge_started_at
  * @property ?string $imported_manifest_hash
+ * @property null|array{skipped_rows: array<string, int>, cleaner_progress?: array<string, array<string, mixed>|true>} $import_finalization
  * @property ?CarbonInterface $created_at
  * @property ?CarbonInterface $updated_at
  * @property-read HasMany<TenantDomain, $this> $domains
@@ -116,6 +117,7 @@ class Tenant extends Model implements TenantContract
             'archived_at' => 'datetime',
             'purge_eligible_at' => 'datetime',
             'purge_started_at' => 'datetime',
+            'import_finalization' => 'array',
         ];
     }
 

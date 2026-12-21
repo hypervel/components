@@ -19,7 +19,7 @@ class TenantRootTransformerTest extends TestCase
      */
     public function testDeclaresProjectionVersion(): void
     {
-        $this->assertSame('3', (new TenantRootTransformer)->version());
+        $this->assertSame('4', (new TenantRootTransformer)->version());
     }
 
     /**
@@ -59,6 +59,7 @@ class TenantRootTransformerTest extends TestCase
             'purge_eligible_at',
             'purge_started_at',
             'imported_manifest_hash',
+            'import_finalization',
         ], $transformer->destinationOwnedFields($this->rootRow()));
         $this->assertSame(
             [],
@@ -76,6 +77,7 @@ class TenantRootTransformerTest extends TestCase
             'purge_eligible_at' => null,
             'purge_started_at' => null,
             'imported_manifest_hash' => str_repeat('a', 32),
+            'import_finalization' => null,
         ];
 
         $transformer->ensureDestinationStateIsValid(
@@ -127,6 +129,7 @@ class TenantRootTransformerTest extends TestCase
             'purge_eligible_at' => '2026-08-23 10:00:00',
             'purge_started_at' => null,
             'imported_manifest_hash' => null,
+            'import_finalization' => '{"skipped_rows":[]}',
             'application_plan' => 'enterprise',
         ];
     }

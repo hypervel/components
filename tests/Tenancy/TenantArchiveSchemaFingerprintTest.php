@@ -36,7 +36,7 @@ class TenantArchiveSchemaFingerprintTest extends TestCase
                 table: 'tenants',
                 driver: 'pgsql',
                 transformer: TenantRootTransformer::class,
-                transformerVersion: '2',
+                transformerVersion: '4',
                 columns: [
                     'id' => $this->column('id', 'uuid', 'uuid'),
                     'name' => $this->column('name', 'varchar', 'varchar'),
@@ -53,7 +53,7 @@ class TenantArchiveSchemaFingerprintTest extends TestCase
                 ],
                 portableKey: ['id'],
                 transformer: TenantRootTransformer::class,
-                transformerVersion: '2',
+                transformerVersion: '4',
                 rlsExempt: true,
             ),
             $this->node(

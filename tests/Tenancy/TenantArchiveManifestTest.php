@@ -39,7 +39,7 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
@@ -86,7 +86,7 @@ class TenantArchiveManifestTest extends TestCase
         $decoded->ensureTableProjectionMatches(
             'tenants',
             TenantRootTransformer::class,
-            '2',
+            '4',
         );
         $decoded->ensureTablePortableKeyMatches('tenants', ['id']);
 
@@ -195,7 +195,7 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 0,
                 'largest_row_bytes' => 36,
@@ -224,7 +224,7 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 2,
                 'largest_row_bytes' => 36,
@@ -253,7 +253,7 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
@@ -322,7 +322,7 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
@@ -415,7 +415,7 @@ class TenantArchiveManifestTest extends TestCase
     }
 
     #[TestWith([TenantRootTransformer::class, '3'], 'different version')]
-    #[TestWith(['another-projection', '2'], 'different name at the same version')]
+    #[TestWith(['another-projection', '4'], 'different name at the same version')]
     public function testRejectsProjectionMismatch(string $name, string $version): void
     {
         $manifest = $this->manifest();
@@ -613,7 +613,7 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
                 'largest_row_bytes' => 36,
