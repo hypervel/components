@@ -77,7 +77,7 @@ final class TenancyState implements ReplicableContext
         return $tenant->getTenantKey() === $this->tenantKey
             && $tenant->status === TenantStatus::Provisioning
             && $tenant->imported_manifest_hash === $this->finalizingManifestHash
-            && $tenant->import_finalization !== null;
+            && isset($tenant->import_finalization['skipped_rows']);
     }
 
     /**

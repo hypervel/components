@@ -128,14 +128,15 @@ class TenantSettings
 
             /** @var array<string, mixed> $settings */
             $settings = $locked->getAttribute('settings');
-            // Capture before mutation so commit invalidates pools built from the old settings.
-            $pooledDisks = $this->filesystems
-                ->capturePooledDisks($locked);
-
-            $locked->setAttribute(
-                'settings',
-                $mutator($settings),
-            );
+            if ($finalizing && isset($locked->import_finalization['roots'])) {
+                $this->filesystems->ensureImportRootsMatch($locked->import_finalization['roots']);
+                $previous = clone $locked;
+                $locked->setAttribute('settings', $mutator($settings));
+                $pooledDisks = $this->filesystems->capturePooledDisks($previous, $locked);
+            } else {
+                $pooledDisks = $this->filesystems->capturePooledDisks($locked);
+                $locked->setAttribute('settings', $mutator($settings));
+            }
             if ($finalizing) {
                 $locked->withLifecycleMutation(static fn () => ModelPersistence::save($locked));
             } else {

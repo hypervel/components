@@ -47,6 +47,14 @@ class TenantImportException extends TenancyException
     }
 
     /**
+     * Create an exception for an occupied or changed storage destination.
+     */
+    public static function destinationConflict(string $disk): self
+    {
+        return new self("Cannot claim the tenant root on disk [{$disk}]. Use an absent root for a new import and keep the same disk configuration through activation or cleanup.");
+    }
+
+    /**
      * Create an exception for an occupied target key.
      */
     public static function targetExists(string $tenantKey): self

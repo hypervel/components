@@ -1045,6 +1045,39 @@ class TenantPurgerTest extends TestCase
         $this->assertFalse(TenantPurgeRecord::query()->whereKey([$first, $second])->exists());
     }
 
+    public function testDiscardFinishesCleanupBeforeDeletingClaimedRootsEvenBeforeSetup(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $key = $tenant->getTenantKey();
+        $hash = str_repeat('b', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['roots' => ['uploads']],
+        ])->save());
+        $cleaner = new RecordingResumableExternalStateCleaner([
+            TenantExternalStateCleanupResult::incomplete(['owner' => 'a']),
+            TenantExternalStateCleanupResult::complete(),
+        ]);
+        $this->app->instance('test.staged', $cleaner);
+        $this->app->tag('test.staged', TenantExternalStateCleaner::TAG);
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $attempts = 0;
+        $external->expects('deleteFiles')->times(2)->resolves(function (Tenant $shell) use ($cleaner, &$attempts): void {
+            $this->assertSame([[], ['owner' => 'a']], $cleaner->receivedCursors);
+            $this->assertSame(['uploads'], $shell->import_finalization['roots']);
+            $this->assertArrayNotHasKey('skipped_rows', $shell->import_finalization);
+            if (++$attempts === 1) {
+                throw new RuntimeException('Root removal interrupted');
+            }
+        });
+        $external->expects('deleteExternalState');
+        $purger = $this->purger($external);
+        $operation = (string) Str::uuid7();
+        $this->assertFalse($purger->discardImportShell($key, $operation, $hash)->initialStageCompleted);
+        $this->assertThrows(fn () => $purger->discardImportShell($key, $operation, $hash), RuntimeException::class, 'Root removal interrupted');
+        $this->assertTrue($purger->discardImportShell($key, $operation, $hash)->completed);
+    }
+
     /**
      * Assert stale serving configuration cannot strand an import shell.
      */

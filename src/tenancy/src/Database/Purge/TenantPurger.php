@@ -185,12 +185,11 @@ class TenantPurger
                 return $cleanup;
             }
 
-            // Replacing an import shell never owns the destination's entire directory.
-            if ($ordinaryPurge) {
-                if ($this->events->hasListeners(TenantPurging::class)) {
-                    $this->events->dispatch(new TenantPurging($tenantKey, $operationUuid));
-                }
+            if ($ordinaryPurge && $this->events->hasListeners(TenantPurging::class)) {
+                $this->events->dispatch(new TenantPurging($tenantKey, $operationUuid));
+            }
 
+            if ($ordinaryPurge || isset($tenant->import_finalization['roots'])) {
                 $this->externalState->deleteFiles($tenant);
             }
         }
