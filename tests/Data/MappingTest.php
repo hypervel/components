@@ -231,6 +231,7 @@ class MappingTest extends TestCase
         };
 
         $this->assertSame([2024 => 10, 2025 => 20], $data->additional([2025 => 20])->toArray());
+        $this->assertSame([2024 => 30, 2025 => 40], $data->additional([2024 => 30, 2025 => 40])->toArray());
     }
 
     public function testCanUseIntegersToMapPropertiesInNestedDataWhenCreating(): void
