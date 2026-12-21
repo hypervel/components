@@ -7,9 +7,7 @@ namespace Hypervel\Passport\Console;
 use Hypervel\Console\Command;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Support\CarbonImmutable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'passport:keys:import')]
 class KeysImportCommand extends Command
 {
     /**

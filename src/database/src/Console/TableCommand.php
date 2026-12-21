@@ -9,7 +9,6 @@ use Hypervel\Database\Schema\Builder;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Number;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -21,7 +20,6 @@ use function json_encode;
 use function str_contains;
 use function strtolower;
 
-#[AsCommand(name: 'db:table')]
 class TableCommand extends DatabaseInspectionCommand
 {
     /**

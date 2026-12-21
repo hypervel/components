@@ -7,7 +7,6 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Support\Collection;
 use Hypervel\View\Engines\CompilerEngine;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
@@ -17,7 +16,6 @@ use function realpath;
 use function rtrim;
 use function str_starts_with;
 
-#[AsCommand(name: 'view:cache')]
 class ViewCacheCommand extends Command
 {
     protected ?string $signature = 'view:cache';

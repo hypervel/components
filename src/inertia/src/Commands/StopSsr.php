@@ -7,9 +7,7 @@ namespace Hypervel\Inertia\Commands;
 use Hypervel\Console\Command;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Inertia\Ssr\HttpGateway;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'inertia:stop-ssr')]
 class StopSsr extends Command
 {
     /**

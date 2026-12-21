@@ -11,12 +11,10 @@ use Hypervel\Tenancy\Database\Purge\TenantPurgePlan;
 use Hypervel\Tenancy\Database\Purge\TenantPurgePlanTable;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_map;
 use function implode;
 
-#[AsCommand(name: 'tenants:purge')]
 class PurgeTenantCommand extends Command
 {
     use ResolvesTenantArgument;

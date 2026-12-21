@@ -9,7 +9,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Support\Collection;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\Finder;
 
 use function array_keys;
@@ -20,7 +19,6 @@ use function Hypervel\Prompts\select;
 use function is_null;
 use function octdec;
 
-#[AsCommand(name: 'config:publish')]
 class ConfigPublishCommand extends Command
 {
     /**

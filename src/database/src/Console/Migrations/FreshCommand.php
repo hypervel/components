@@ -10,7 +10,6 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\Migrations\Migrator;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_diff;
 use function array_filter;
@@ -18,7 +17,6 @@ use function array_keys;
 use function array_values;
 use function is_file;
 
-#[AsCommand(name: 'migrate:fresh')]
 class FreshCommand extends BaseCommand
 {
     use ConfirmableTrait;

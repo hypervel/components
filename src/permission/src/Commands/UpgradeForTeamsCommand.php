@@ -6,7 +6,6 @@ namespace Hypervel\Permission\Commands;
 
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function array_map;
@@ -17,7 +16,6 @@ use function count;
 use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
 
-#[AsCommand(name: 'permission:setup-teams')]
 class UpgradeForTeamsCommand extends Command
 {
     protected ?string $signature = 'permission:setup-teams';

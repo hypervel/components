@@ -6,8 +6,6 @@ namespace Hypervel\Ai\Console\Commands;
 
 use Hypervel\Ai\Responses\AgentResponse;
 use Hypervel\Ai\Responses\StructuredAgentResponse;
-use Hypervel\Console\Attributes\Description;
-use Hypervel\Console\Attributes\Signature;
 use Hypervel\Console\Command;
 
 use function Hypervel\Ai\agent;
@@ -16,10 +14,12 @@ use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\textarea;
 use function json_encode;
 
-#[Description('Chat with one of your agents')]
-#[Signature('agent:chat')]
 class ChatCommand extends Command
 {
+    protected ?string $signature = 'agent:chat';
+
+    protected string $description = 'Chat with one of your agents';
+
     /**
      * Execute the console command.
      */

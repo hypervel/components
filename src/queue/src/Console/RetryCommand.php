@@ -26,7 +26,6 @@ use Hypervel\Support\LazyCollection;
 use ReflectionClass;
 use RuntimeException;
 use stdClass;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_filter;
 use function array_merge;
@@ -45,7 +44,6 @@ use function range;
 use function str_starts_with;
 use function unserialize;
 
-#[AsCommand(name: 'queue:retry')]
 class RetryCommand extends Command
 {
     use InteractsWithTime;

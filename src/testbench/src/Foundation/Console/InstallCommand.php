@@ -12,7 +12,6 @@ use Hypervel\Support\Json;
 use Hypervel\Testbench\Foundation\Console\Actions\EnsureDirectoryExists;
 use Hypervel\Testbench\Foundation\Console\Actions\GeneratesFile;
 use LogicException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_key_exists;
 use function array_keys;
@@ -27,7 +26,6 @@ use function sprintf;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'package:install', description: 'Setup Workbench for package development')]
 class InstallCommand extends Command
 {
     /**
@@ -37,6 +35,8 @@ class InstallCommand extends Command
                                 {--force : Overwrite any existing files}
                                 {--basic : Skip routes and Workbench discovery}
                                 {--pretend : Outputs the operations but will not execute anything}';
+
+    protected string $description = 'Setup Workbench for package development';
 
     /**
      * The default Workbench autoload mappings.

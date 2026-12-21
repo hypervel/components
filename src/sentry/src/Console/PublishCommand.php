@@ -11,12 +11,10 @@ use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
 use Sentry\Dsn;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function array_keys;
 
-#[AsCommand(name: 'sentry:publish')]
 class PublishCommand extends Command
 {
     protected ?string $signature = <<<'COMMAND'

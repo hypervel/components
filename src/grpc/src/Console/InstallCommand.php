@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Grpc\Console;
 
 use Hypervel\Console\Command;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'grpc:install')]
 class InstallCommand extends Command
 {
     /**

@@ -12,7 +12,6 @@ use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function base64_decode;
 use function base64_encode;
@@ -29,7 +28,6 @@ use function strpos;
 use function substr;
 use function trim;
 
-#[AsCommand(name: 'env:encrypt')]
 class EnvironmentEncryptCommand extends Command
 {
     protected ?string $signature = 'env:encrypt

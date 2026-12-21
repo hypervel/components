@@ -7,9 +7,7 @@ namespace Hypervel\Tenancy\Console;
 use Hypervel\Console\Command;
 use Hypervel\Tenancy\Console\Concerns\ResolvesDomainArgument;
 use Hypervel\Tenancy\TenantDomainManager;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:domains:rename')]
 class RenameTenantDomainCommand extends Command
 {
     use ResolvesDomainArgument;

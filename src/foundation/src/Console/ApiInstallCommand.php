@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function dirname;
 use function octdec;
@@ -16,7 +15,6 @@ use function preg_match;
 use function str_contains;
 use function str_replace;
 
-#[AsCommand(name: 'install:api')]
 class ApiInstallCommand extends Command
 {
     use InteractsWithComposerPackages;

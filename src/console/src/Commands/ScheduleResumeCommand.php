@@ -8,11 +8,11 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Events\ScheduleResumed;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Events\Dispatcher;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'schedule:resume', aliases: ['schedule:continue'])]
 class ScheduleResumeCommand extends Command
 {
+    protected ?string $name = 'schedule:resume';
+
     /**
      * The console command description.
      */

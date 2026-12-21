@@ -14,7 +14,6 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use ReflectionFunction;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function call_user_func;
 use function class_exists;
@@ -30,7 +29,6 @@ use function is_string;
 use function str_contains;
 use function strip_tags;
 
-#[AsCommand(name: 'event:list')]
 class EventListCommand extends Command
 {
     protected ?string $signature = 'event:list

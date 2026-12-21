@@ -7,11 +7,11 @@ namespace Hypervel\Tenancy\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenancy:schema:check')]
 class SchemaCheckCommand extends Command
 {
+    protected ?string $name = 'tenancy:schema:check';
+
     /**
      * The console command description.
      */

@@ -6,9 +6,7 @@ namespace Hypervel\Oidc\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Oidc\ClientSessionRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'oidc:prune')]
 class PruneCommand extends Command
 {
     protected ?string $signature = 'oidc:prune';

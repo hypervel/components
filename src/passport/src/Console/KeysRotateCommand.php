@@ -9,9 +9,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\Passport\KeyGenerator;
 use Hypervel\Passport\SigningKeyRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'passport:keys:rotate')]
 class KeysRotateCommand extends Command
 {
     /**

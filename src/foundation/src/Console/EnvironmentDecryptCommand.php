@@ -13,7 +13,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function base64_decode;
 use function dirname;
@@ -25,7 +24,6 @@ use function preg_split;
 use function strpos;
 use function substr;
 
-#[AsCommand(name: 'env:decrypt')]
 class EnvironmentDecryptCommand extends Command
 {
     protected ?string $signature = 'env:decrypt

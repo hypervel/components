@@ -9,13 +9,11 @@ use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Support\ServiceProvider;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 use function in_array;
 use function trim;
 
-#[AsCommand(name: 'make:provider')]
 class ProviderMakeCommand extends GeneratorCommand
 {
     /**

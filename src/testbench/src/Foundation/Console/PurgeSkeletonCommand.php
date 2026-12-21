@@ -12,14 +12,12 @@ use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Foundation\Actions\DeleteVendorSymlink;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\Workbench\Actions\RemoveAssetSymlinkFolders;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 use function str_contains;
 
-#[AsCommand(name: 'package:purge-skeleton', description: 'Purge skeleton folder to original state')]
 class PurgeSkeletonCommand extends Command
 {
     /**
@@ -27,6 +25,8 @@ class PurgeSkeletonCommand extends Command
      */
     protected ?string $signature = 'package:purge-skeleton
                                 {--pretend : Outputs the operations but will not execute anything}';
+
+    protected string $description = 'Purge skeleton folder to original state';
 
     /**
      * Execute the console command.

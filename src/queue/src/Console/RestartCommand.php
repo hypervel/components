@@ -9,9 +9,7 @@ use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\InteractsWithTime;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'queue:restart')]
 class RestartCommand extends Command
 {
     use InteractsWithTime;

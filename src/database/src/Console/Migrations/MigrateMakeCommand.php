@@ -8,14 +8,12 @@ use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function is_null;
 use function is_string;
 use function sprintf;
 use function trim;
 
-#[AsCommand(name: 'make:migration')]
 class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
 {
     use InteractsWithModules;

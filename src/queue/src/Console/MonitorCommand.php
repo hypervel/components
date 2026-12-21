@@ -12,7 +12,6 @@ use Hypervel\Queue\Events\QueueBusy;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_merge;
@@ -32,7 +31,6 @@ use function str_contains;
  *     status: string
  * }
  */
-#[AsCommand(name: 'queue:monitor')]
 class MonitorCommand extends Command
 {
     /**

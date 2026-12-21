@@ -9,7 +9,6 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Arr;
 use JsonSerializable;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use UnitEnum;
 
@@ -26,7 +25,6 @@ use function print_r;
 use function sprintf;
 use function str_replace;
 
-#[AsCommand(name: 'config:show')]
 class ConfigShowCommand extends Command
 {
     /**

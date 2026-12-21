@@ -9,11 +9,9 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 
-#[AsCommand(name: 'jwt:secret')]
 class JwtSecretCommand extends Command
 {
     /**

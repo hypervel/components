@@ -11,7 +11,6 @@ use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Features\ParallelRunner;
 use Hypervel\Testing\Console\TestCommandBase;
 use Override;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_values;
 use function Hypervel\Testbench\is_testbench_cli;
@@ -19,7 +18,6 @@ use function Hypervel\Testbench\package_path;
 use function implode;
 use function is_array;
 
-#[AsCommand(name: 'package:test', description: 'Run the package tests')]
 class TestCommand extends TestCommandBase
 {
     /**

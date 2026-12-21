@@ -8,11 +8,9 @@ use Hypervel\Console\Command;
 use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function trim;
 
-#[AsCommand(name: 'reload')]
 class ReloadCommand extends Command
 {
     /**

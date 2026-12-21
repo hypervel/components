@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Tenancy\Actions\CloseRecoveryWindow;
 use Hypervel\Tenancy\Console\Concerns\ResolvesTenantArgument;
 use Hypervel\Tenancy\TenantRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:purge:authorize-early')]
 class AuthorizeEarlyPurgeCommand extends Command
 {
     use ResolvesTenantArgument;

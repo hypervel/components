@@ -19,7 +19,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use ReflectionClass;
 use ReflectionFunction;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
@@ -36,7 +35,6 @@ use function sprintf;
 use function str_pad;
 use function str_repeat;
 
-#[AsCommand(name: 'schedule:list')]
 class ScheduleListCommand extends Command
 {
     /**

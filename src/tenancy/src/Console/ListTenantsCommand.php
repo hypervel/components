@@ -8,11 +8,9 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function is_string;
 
-#[AsCommand(name: 'tenants:list')]
 class ListTenantsCommand extends Command
 {
     protected ?string $signature = 'tenants:list {--status= : Filter by lifecycle status}';

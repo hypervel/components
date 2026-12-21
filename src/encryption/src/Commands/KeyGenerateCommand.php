@@ -11,7 +11,6 @@ use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 use SensitiveParameter;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function base64_encode;
 use function clearstatcache;
@@ -19,7 +18,6 @@ use function preg_quote;
 use function preg_replace;
 use function strlen;
 
-#[AsCommand(name: 'key:generate')]
 class KeyGenerateCommand extends Command
 {
     use ConfirmableTrait;

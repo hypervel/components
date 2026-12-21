@@ -12,7 +12,6 @@ use Hypervel\Mcp\Server\Testing\TestListResponse;
 use Hypervel\Mcp\Server\Testing\TestResponse;
 use Hypervel\Tests\TestCase as UnitTestCase;
 use ReflectionClass;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\Finder;
 
 use function dirname;
@@ -74,11 +73,12 @@ class ArchTest extends UnitTestCase
         }
     }
 
-    public function testCommandsExtendCommandAndHaveTheCommandAttribute(): void
+    public function testCommandsExtendCommandAndDeclareAStaticName(): void
     {
         foreach ($this->classesIn('Console/Commands') as $class) {
             $this->assertTrue($class->isSubclassOf(Command::class), $class->getName());
-            $this->assertNotEmpty($class->getAttributes(AsCommand::class), $class->getName());
+            $defaults = $class->getDefaultProperties();
+            $this->assertNotEmpty($defaults['signature'] ?? $defaults['name'], $class->getName());
         }
     }
 
