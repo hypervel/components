@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -45,8 +44,6 @@ class EloquentCollectionFreshTest extends DatabaseTestCase
 
     public function testFreshRejectsPersistedModelsMissingThePrimaryKeyWithoutQuerying(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $user = User::create(['email' => 'partial@example.com']);
         $partialUser = User::query()->select('email')->findOrFail($user->id);
 

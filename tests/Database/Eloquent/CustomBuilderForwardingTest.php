@@ -57,6 +57,7 @@ class CustomBuilderForwardingTest extends TestCase
     {
         $builder = $this->builder(new ForwardingTestScopedModel);
         $parent = new ForwardingTestModel;
+        $parent->setRawAttributes(['id' => 1]);
         $parent->exists = true;
         $relation = new HasMany($builder, $parent, 'items.parent_id', 'id');
 

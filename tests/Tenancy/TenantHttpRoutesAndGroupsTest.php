@@ -688,6 +688,22 @@ class User extends Model implements AuthenticatableContract, HasTenantAccess
     protected ?string $table = 'http_group_test_users';
 
     protected array $guarded = [];
+
+    /**
+     * Authenticate these users without a password.
+     */
+    public function getAuthPassword(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Disable remember tokens for this table.
+     */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
 }
 
 class InspectTenancyController

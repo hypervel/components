@@ -225,10 +225,8 @@ trait SoftDeletes
         $deletedAtColumn = $this->getDeletedAtColumn();
 
         // Inspect the raw backing column without merging cached class casts for this predicate.
-        if ($this->exists
-            && ! $this->wasRecentlyCreated
-            && ! array_key_exists($deletedAtColumn, $this->attributes)) {
-            throw new MissingAttributeException($this, $deletedAtColumn);
+        if (! array_key_exists($deletedAtColumn, $this->attributes)) {
+            $this->throwMissingAttributeExceptionIfApplicable($deletedAtColumn);
         }
 
         return ! is_null($this->{$deletedAtColumn});

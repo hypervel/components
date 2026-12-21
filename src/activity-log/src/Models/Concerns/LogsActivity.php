@@ -550,22 +550,22 @@ trait LogsActivity
         // selections retain persisted bytes even when their setter is nondeterministic.
         $model = clone $model;
         $normalizedAttributes = array_replace($model->getAttributes(), $rawValues);
+
         // A projected-out column has no known value in this snapshot. Give it a
-        // null value on the clone so strict mode still runs accessors and casts normally.
-        if ($model::preventsAccessingMissingAttributes()) {
-            foreach ($attributes as $attribute) {
-                if (! str_contains($attribute, '.')) {
-                    $key = Str::before($attribute, '->');
-                    if (! array_key_exists($key, $normalizedAttributes)
-                        && ! $model->hasGetMutator($key)
-                        && ! $model->hasAttributeGetMutator($key)
-                        && ! $model->relationLoaded($key)
-                        && ! $model->isRelation($key)) {
-                        $normalizedAttributes[$key] = null;
-                    }
+        // null value on the clone so accessors and casts still run.
+        foreach ($attributes as $attribute) {
+            if (! str_contains($attribute, '.')) {
+                $key = Str::before($attribute, '->');
+                if (! array_key_exists($key, $normalizedAttributes)
+                    && ! $model->hasGetMutator($key)
+                    && ! $model->hasAttributeGetMutator($key)
+                    && ! $model->relationLoaded($key)
+                    && ! $model->isRelation($key)) {
+                    $normalizedAttributes[$key] = null;
                 }
             }
         }
+
         $model->setRawAttributes($normalizedAttributes);
 
         $changes = [];

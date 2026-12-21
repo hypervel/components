@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedCollection;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
@@ -53,6 +54,7 @@ class EloquentUpdateTest extends DatabaseTestCase
             $table->increments('id');
             $table->integer('views')->default(0);
             $table->integer('likes')->default(0);
+            $table->integer('score')->nullable();
             $table->string('name')->nullable();
             $table->softDeletes();
             $table->timestamps();
@@ -282,7 +284,7 @@ class EloquentUpdateTest extends DatabaseTestCase
     #[DataProvider('writeSynchronizationMethods')]
     public function testWritesCallSyncChangesOverridesWithoutLeakingTheirValues(string $method): void
     {
-        $model = TestSyncChangesUpdateModel::create(['name' => 'initial']);
+        $model = TestSyncChangesUpdateModel::create(['name' => 'initial', 'views' => 0]);
         $copy = null;
         $model->onSyncChanges = function (Model $updated) use (&$copy): void {
             $copy = clone $updated;
@@ -321,7 +323,7 @@ class EloquentUpdateTest extends DatabaseTestCase
 
     public function testThrowingSyncChangesOverrideRestoresManualSynchronization(): void
     {
-        $model = TestSyncChangesUpdateModel::create(['name' => 'initial']);
+        $model = TestSyncChangesUpdateModel::create(['name' => 'initial', 'views' => 0]);
         $failure = new RuntimeException('Synchronization failed.');
         $model->onSyncChanges = static fn () => throw $failure;
         $caught = null;
@@ -340,8 +342,8 @@ class EloquentUpdateTest extends DatabaseTestCase
 
     public function testNestedWriteRestoresOuterSynchronizationValues(): void
     {
-        $outer = TestSyncChangesUpdateModel::create(['name' => 'initial']);
-        $inner = TestSyncChangesUpdateModel::create(['name' => 'inner']);
+        $outer = TestSyncChangesUpdateModel::create(['name' => 'initial', 'views' => 0]);
+        $inner = TestSyncChangesUpdateModel::create(['name' => 'inner', 'views' => 0]);
         $outer->onSyncChanges = static function (Model $model) use ($inner): void {
             $model->name = 'pending';
             $inner->increment('views', 1, ['name' => 'inner-written']);
@@ -437,6 +439,40 @@ class EloquentUpdateTest extends DatabaseTestCase
         $this->assertEquals(1, $model->counter);
         $this->assertSame(['counter' => 1], $model->getChanges());
         $this->assertSame(['counter' => 0], $model->getPrevious());
+    }
+
+    #[TestWith(['increment', 'likes'])]
+    #[TestWith(['decrement', 'likes'])]
+    #[TestWith(['incrementEach', ['views' => 1, 'likes' => 1]])]
+    #[TestWith(['decrementEach', ['views' => 1, 'likes' => 1]])]
+    public function testCounterWritesRequireEveryColumnBeforeChangingTheModel(string $method, array|string $columns): void
+    {
+        $post = TestUpdateModel4::create(['views' => 3]);
+
+        foreach ([$post, TestUpdateModel4::select('id', 'views')->findOrFail($post->id)] as $model) {
+            try {
+                $model->{$method}($columns);
+                $this->fail('A counter was changed without its stored value.');
+            } catch (MissingAttributeException $exception) {
+                $this->assertStringContainsString('[likes]', $exception->getMessage());
+            }
+
+            $this->assertFalse($model->isDirty());
+            $this->assertDatabaseHas('test_model4', ['id' => $post->id, 'views' => 3, 'likes' => 0]);
+        }
+    }
+
+    public function testANullCounterStaysNullEvenWhenAnAccessorReturnsZero(): void
+    {
+        $post = TestUpdateModel4::create()->fresh();
+        $this->assertSame(0, $post->score);
+
+        $post->increment('score');
+        $this->assertNull($post->getAttributes()['score']);
+
+        $post->decrementEach(['score' => 1]);
+        $this->assertNull($post->getAttributes()['score']);
+        $this->assertDatabaseHas('test_model4', ['id' => $post->id, 'score' => null]);
     }
 
     public function testIncrementEachOnModelInstanceOnlyAffectsThatRow(): void
@@ -555,7 +591,7 @@ class EloquentUpdateTest extends DatabaseTestCase
     public function testIncrementReportsStoredCastValues(string $method, bool $refresh, bool $editInPlace): void
     {
         $modelClass = $refresh ? TestRefreshingUpdateModel::class : TestUpdateModel4::class;
-        $post = $modelClass::create(['name' => Crypt::encryptString('["initial"]')]);
+        $post = $modelClass::create(['name' => Crypt::encryptString('["initial"]'), 'views' => 0]);
         $post->mergeCasts(['name' => AsEncryptedCollection::class]);
         $updatedState = null;
         $editPending = $editInPlace;
@@ -607,7 +643,7 @@ class EloquentUpdateTest extends DatabaseTestCase
     #[DataProvider('incrementObserverCases')]
     public function testIncrementExtraChangesCompareWrittenValues(string $method, string $written, string $pending): void
     {
-        $post = TestUpdateModel4::create(['name' => 'initial']);
+        $post = TestUpdateModel4::create(['name' => 'initial', 'views' => 0]);
 
         TestUpdateModel4::updating(function (Model $model) use ($pending): void {
             $model->name = $pending;
@@ -678,6 +714,14 @@ class TestUpdateModel4 extends Model
     protected array $fillable = ['views', 'likes', 'name'];
 
     protected array $casts = ['deleted_at' => 'datetime'];
+
+    /**
+     * Display an unset score as zero.
+     */
+    public function getScoreAttribute(?int $value): int
+    {
+        return $value ?? 0;
+    }
 }
 
 class TestUpdateModel5 extends Model

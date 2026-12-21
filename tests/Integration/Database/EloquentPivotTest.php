@@ -286,6 +286,8 @@ class PivotTestCollaborator extends Pivot
 {
     public ?string $table = 'collaborators';
 
+    protected ?string $primaryKey = null;
+
     public bool $timestamps = false;
 
     protected array $casts = [

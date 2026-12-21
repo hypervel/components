@@ -11,6 +11,7 @@ use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -18,7 +19,6 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\Models\Tenant;
@@ -250,8 +250,7 @@ class TenantAuthCacheTest extends TestCase
             );
 
             $this->fail('A partial update should require the owner column.');
-        } catch (TenancyException $exception) {
-            $this->assertStringContainsString('eventful update', $exception->getMessage());
+        } catch (MissingAttributeException $exception) {
             $this->assertStringContainsString('[tenant_id]', $exception->getMessage());
         }
 
@@ -266,8 +265,7 @@ class TenantAuthCacheTest extends TestCase
             );
 
             $this->fail('A bypassed partial update should require the owner column.');
-        } catch (TenancyException $exception) {
-            $this->assertStringContainsString('eventful update', $exception->getMessage());
+        } catch (MissingAttributeException $exception) {
             $this->assertStringContainsString('[tenant_id]', $exception->getMessage());
         }
 
@@ -282,8 +280,7 @@ class TenantAuthCacheTest extends TestCase
             );
 
             $this->fail('A bypassed partial delete should require the owner column.');
-        } catch (TenancyException $exception) {
-            $this->assertStringContainsString('eventful delete', $exception->getMessage());
+        } catch (MissingAttributeException $exception) {
             $this->assertStringContainsString('[tenant_id]', $exception->getMessage());
         }
 

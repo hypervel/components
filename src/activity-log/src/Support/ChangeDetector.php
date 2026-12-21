@@ -69,14 +69,16 @@ class ChangeDetector
                     $missingMorphType = $relation instanceof MorphTo
                         && $relation->eagerLoadingPlaceholder
                         && $relation->getParentKey() !== null;
+
+                    if ($missingMorphType) {
+                        $relatedModel->ensureMorphTypeIsLoaded($relation->getMorphType(), $relation->getForeignKeyName());
+                    }
                 } catch (MissingAttributeException $exception) {
-                    if (! $relatedModel::preventsAccessingMissingAttributes()) {
+                    if (! $exception->isFor($relatedModel)) {
                         throw $exception;
                     }
 
-                    // A partial snapshot can lack the key needed to build this relation.
-                    $relatedModel->setRelation($relationName, null);
-
+                    // A partial snapshot can lack the keys needed to resolve the relation. Leave it unloaded.
                     return null;
                 }
 

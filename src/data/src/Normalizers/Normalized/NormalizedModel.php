@@ -67,11 +67,15 @@ class NormalizedModel implements Normalized
 
         try {
             $value = $this->model->getAttribute($name);
-        } catch (MissingAttributeException) {
+        } catch (MissingAttributeException $exception) {
+            if (! $exception->isFor($this->model, $name)) {
+                throw $exception;
+            }
+
             return $this->properties[$name] = UnknownProperty::create();
         }
 
-        // Without a getter, unselected columns and unknown names also read as null, but they are absent rather than supplied.
+        // Treat null as missing unless it came from a loaded column or an accessor.
         if ($value === null
             && ! array_key_exists($name, $this->model->getAttributes())
             && ! $this->model->hasAnyGetMutator($name)

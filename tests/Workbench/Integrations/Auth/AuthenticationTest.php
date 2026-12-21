@@ -67,6 +67,7 @@ class AuthenticationTest extends TestCase
             'name' => 'Member',
             'email' => 'member@example.com',
             'password' => Hash::make('password'),
+            'member_remember_token' => null,
         ]);
 
         $response = $this->actingAs($member)->post('/logout');

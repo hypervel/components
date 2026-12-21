@@ -46,6 +46,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
+use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
@@ -150,9 +151,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected const string EVENTS_DISABLED_CONTEXT_KEY = '__database.model.events_disabled';
 
     /**
-     * Context key for suppressing missing attribute violations during existence checks.
+     * Context key for the attribute being checked for existence.
      */
-    protected const string MISSING_ATTRIBUTE_ACCESS_SUPPRESSED_CONTEXT_KEY = '__database.model.missing_attribute_access_suppressed';
+    protected const string EXISTENCE_CHECK_CONTEXT_KEY = '__database.model.existence_check';
 
     /**
      * Context key for passing a write's changes through the synchronization hook.
@@ -343,18 +344,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @var null|(callable(self, array<int, string>, MassAssignmentException): mixed)
      */
     protected static mixed $discardedAttributeViolationCallback = null;
-
-    /**
-     * Indicates if an exception should be thrown when trying to access a missing attribute on a retrieved model.
-     */
-    protected static bool $modelsShouldPreventAccessingMissingAttributes = false;
-
-    /**
-     * The callback that is responsible for handling missing attribute violations.
-     *
-     * @var null|(callable(self, string, MissingAttributeException): mixed)
-     */
-    protected static mixed $missingAttributeViolationCallback = null;
 
     /**
      * The Eloquent query builder class to use for the model.
@@ -913,7 +902,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Indicate that models should prevent lazy loading, silently discarding attributes, and accessing missing attributes.
+     * Indicate that models should prevent lazy loading and silently discarding attributes.
      *
      * Toggles worker-wide strict-mode flags that apply to every model
      * operation across all coroutines.
@@ -923,7 +912,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         static::preventLazyLoading($shouldBeStrict);
         static::preventSilentlyDiscardingAttributes($shouldBeStrict);
-        static::preventAccessingMissingAttributes($shouldBeStrict);
     }
 
     /**
@@ -1017,27 +1005,30 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Prevent accessing missing attributes on retrieved models.
      *
-     * The flag persists in a static property for the worker lifetime and
-     * applies to every attribute access across all coroutines.
+     * @throws RuntimeException Always - reading a missing attribute on a retrieved model always throws in Hypervel
      */
-    #[BootOnly]
-    public static function preventAccessingMissingAttributes(bool $value = true): void
+    #[Unsupported('Reading a missing attribute on a retrieved model always throws.')]
+    public static function preventAccessingMissingAttributes(bool $value = true): never
     {
-        static::$modelsShouldPreventAccessingMissingAttributes = $value;
+        throw new RuntimeException(
+            'Model::preventAccessingMissingAttributes() is not supported in Hypervel. '
+            . 'Reading a missing attribute on a retrieved model always throws, so remove this call.'
+        );
     }
 
     /**
-     * Register a callback that is responsible for handling missing attribute violations.
+     * Register a callback for missing attribute violations.
      *
-     * The callback persists in a static property for the worker lifetime
-     * and runs on every missing-attribute violation across all coroutines.
-     *
-     * @param null|(callable(self, string, MissingAttributeException): mixed) $callback
+     * @throws RuntimeException Always - report missing attributes from the exception handler
      */
-    #[BootOnly]
-    public static function handleMissingAttributeViolationUsing(?callable $callback): void
+    #[Unsupported('Report MissingAttributeException from the exception handler instead.')]
+    public static function handleMissingAttributeViolationUsing(?callable $callback): never
     {
-        static::$missingAttributeViolationCallback = $callback;
+        throw new RuntimeException(
+            'Model::handleMissingAttributeViolationUsing() is not supported in Hypervel. '
+            . 'Reading a missing attribute on a retrieved model always throws a MissingAttributeException. '
+            . 'Report it from the exception handler instead.'
+        );
     }
 
     /**
@@ -1551,9 +1542,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $this->newQueryWithoutRelationships()->{$method}($column, $amount, $extra);
         }
 
-        $this->{$column} = $this->isClassDeviable($column)
-            ? $this->deviateClassCastableAttribute($method, $column, $amount)
-            : $this->{$column} + ($method === 'increment' ? $amount : $amount * -1);
+        if (! array_key_exists($column, $this->attributes)) {
+            throw new MissingAttributeException($this, $column);
+        }
+
+        // SQL leaves a null counter null, even when an accessor or cast presents it as zero.
+        if ($this->attributes[$column] !== null) {
+            $this->{$column} = $this->isClassDeviable($column)
+                ? $this->deviateClassCastableAttribute($method, $column, $amount)
+                : $this->{$column} + ($method === 'increment' ? $amount : $amount * -1);
+        }
 
         $this->forceFill($extra);
 
@@ -1726,13 +1724,21 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $this->newQueryWithoutRelationships()->{$method}($columns, $extra);
         }
 
+        foreach ($columns as $column => $amount) {
+            if (! array_key_exists($column, $this->attributes)) {
+                throw new MissingAttributeException($this, $column);
+            }
+        }
+
         $isIncrement = $method === 'incrementEach';
         $singleMethod = $isIncrement ? 'increment' : 'decrement';
 
         foreach ($columns as $column => $amount) {
-            $this->{$column} = $this->isClassDeviable($column)
-                ? $this->deviateClassCastableAttribute($singleMethod, $column, $amount)
-                : $this->{$column} + ($isIncrement ? $amount : $amount * -1);
+            if ($this->attributes[$column] !== null) {
+                $this->{$column} = $this->isClassDeviable($column)
+                    ? $this->deviateClassCastableAttribute($singleMethod, $column, $amount)
+                    : $this->{$column} + ($isIncrement ? $amount : $amount * -1);
+            }
         }
 
         $this->forceFill($extra);
@@ -3714,10 +3720,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Determine if accessing missing attributes is disabled.
+     *
+     * @throws RuntimeException Always - reading a missing attribute on a retrieved model always throws in Hypervel
      */
-    public static function preventsAccessingMissingAttributes(): bool
+    #[Unsupported('Reading a missing attribute on a retrieved model always throws.')]
+    public static function preventsAccessingMissingAttributes(): never
     {
-        return static::$modelsShouldPreventAccessingMissingAttributes;
+        throw new RuntimeException(
+            'Model::preventsAccessingMissingAttributes() is not supported in Hypervel. '
+            . 'Reading a missing attribute on a retrieved model always throws, so remove this check.'
+        );
     }
 
     /**
@@ -3792,8 +3804,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$lazyLoadingViolationCallback = null;
         static::$modelsShouldPreventSilentlyDiscardingAttributes = false;
         static::$discardedAttributeViolationCallback = null;
-        static::$modelsShouldPreventAccessingMissingAttributes = false;
-        static::$missingAttributeViolationCallback = null;
         static::$builder = Builder::class;
         static::$collectionClass = Collection::class;
         static::$resolvedBuilderClasses = [];
@@ -3860,18 +3870,29 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $offset = (string) $offset;
         }
 
-        if (! static::preventsAccessingMissingAttributes()) {
-            return ! is_null($this->getAttribute($offset));
+        // Stored attributes and direct relation reads cannot report this name as missing.
+        if (array_key_exists($offset, $this->attributes)
+            || ! $this->exists
+            || $this->wasRecentlyCreated
+            || (array_key_exists($offset, $this->relations)
+                && (static::$directRelations[static::class][$offset] ?? $this->readsRelationDirectly($offset))
+                && ! array_key_exists($offset, $this->casts)
+                && $offset !== $this->primaryKey)) {
+            return $this->getAttribute($offset) !== null;
         }
 
-        $wasSuppressed = CoroutineContext::get(self::MISSING_ATTRIBUTE_ACCESS_SUPPRESSED_CONTEXT_KEY, false);
-
-        CoroutineContext::set(self::MISSING_ATTRIBUTE_ACCESS_SUPPRESSED_CONTEXT_KEY, true);
+        $check = CoroutineContext::get(self::EXISTENCE_CHECK_CONTEXT_KEY)
+            ?? CoroutineContext::set(self::EXISTENCE_CHECK_CONTEXT_KEY, new ExistenceCheckState);
+        $previousModel = $check->model;
+        $previousKey = $check->key;
+        $check->model = $this;
+        $check->key = $offset;
 
         try {
-            return ! is_null($this->getAttribute($offset));
+            return $this->getAttribute($offset) !== null;
         } finally {
-            CoroutineContext::set(self::MISSING_ATTRIBUTE_ACCESS_SUPPRESSED_CONTEXT_KEY, $wasSuppressed);
+            $check->model = $previousModel;
+            $check->key = $previousKey;
         }
     }
 

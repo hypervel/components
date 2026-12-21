@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Telescope\Http;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Foundation\Auth\User;
 use Hypervel\Http\Request;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\TelescopeApplicationServiceProvider;
@@ -40,6 +41,14 @@ class AuthorizationTest extends FeatureTestCase
     public function testCleanTelescopeInstallationDeniesAccessByDefaultForAnyAuthUser(): void
     {
         $this->actingAs(new Authenticated);
+
+        $this->post('/telescope/telescope-api/requests')
+            ->assertStatus(403);
+    }
+
+    public function testDefaultGateDeniesAccessToAUserWithoutAnEmailColumn(): void
+    {
+        $this->actingAs((new User)->newFromBuilder(['id' => 1]));
 
         $this->post('/telescope/telescope-api/requests')
             ->assertStatus(403);

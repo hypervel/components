@@ -8,8 +8,6 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\ServiceProvider;
 
-use function in_array;
-
 class TelescopeApplicationServiceProvider extends ServiceProvider
 {
     /**
@@ -40,9 +38,7 @@ class TelescopeApplicationServiceProvider extends ServiceProvider
      */
     protected function gate(): void
     {
-        Gate::define('viewTelescope', function ($user) {
-            return in_array($user->email, []);
-        });
+        Gate::define('viewTelescope', static fn (): bool => false);
     }
 
     /**

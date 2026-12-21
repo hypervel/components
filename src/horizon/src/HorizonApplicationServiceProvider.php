@@ -7,8 +7,6 @@ namespace Hypervel\Horizon;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\ServiceProvider;
 
-use function in_array;
-
 class HorizonApplicationServiceProvider extends ServiceProvider
 {
     /**
@@ -38,9 +36,7 @@ class HorizonApplicationServiceProvider extends ServiceProvider
      */
     protected function gate(): void
     {
-        Gate::define('viewHorizon', function ($user) {
-            return in_array($user->email, []);
-        });
+        Gate::define('viewHorizon', static fn (): bool => false);
     }
 
     /**

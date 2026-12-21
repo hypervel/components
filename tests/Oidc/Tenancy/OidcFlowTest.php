@@ -78,7 +78,7 @@ class OidcFlowTest extends OidcTestCase
         Bus::fake();
         $tenancy = $this->app->make(TenancyManager::class);
         $tenants = [$this->tenant('first'), $this->tenant('second')];
-        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]);
         /** @var SharedClient $client */
         $client = $this->app->make(ClientRepository::class)->createAuthorizationCodeGrantClient('Shared', ['https://rp.example/callback']);
         $client->forceFill(['backchannel_logout_uri' => 'https://rp.example/logout'])->save();

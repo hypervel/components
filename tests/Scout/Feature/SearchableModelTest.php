@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Feature;
 
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Attributes\SearchableAs;
 use Hypervel\Scout\Builder;
@@ -134,8 +135,6 @@ class SearchableModelTest extends TestCase
 
     public function testExistingModelMissingItsDefaultScoutKeyCannotBeIndexed(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $model = SearchableModel::create([
             'title' => 'Test Title',
             'body' => 'Test Body',
@@ -145,10 +144,17 @@ class SearchableModelTest extends TestCase
             ->whereKey($model->getKey())
             ->firstOrFail();
 
+        $this->expectExceptionObject(new MissingAttributeException($partialModel, 'id'));
+        $partialModel->getScoutKey();
+    }
+
+    public function testAnExistingModelWithANullScoutKeyCannotBeIndexed(): void
+    {
+        $model = (new SearchableModel)->newFromBuilder(['id' => null]);
+
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs('Model [Hypervel\Tests\Scout\Fixtures\Models\SearchableModel] has no Scout key.');
-
-        $partialModel->getScoutKey();
+        $model->getScoutKey();
     }
 
     public function testUnsavedModelRetainsNullableScoutKeyIntrospection(): void

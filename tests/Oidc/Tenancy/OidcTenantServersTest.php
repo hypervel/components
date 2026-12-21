@@ -168,7 +168,7 @@ class OidcTenantServersTest extends OidcTestCase
         $tenancy = $this->app->make(TenancyManager::class);
         $first = $this->tenant('first');
         $second = $this->tenant('second');
-        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]);
         $user->grantTenantAccess($first);
 
         foreach (['first' => $first, 'second' => $second] as $slug => $tenant) {
@@ -226,7 +226,7 @@ class OidcTenantServersTest extends OidcTestCase
         $second = $this->tenant('second');
         $settings->set($first, 'passport.issuer', 'https://localhost/first');
         $tenancy->forTenant($first, fn () => $this->app->make(SigningKeyRepository::class)->create(2048));
-        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused']);
+        $user = User::create(['name' => 'Taylor', 'email' => 'taylor@example.com', 'password' => 'unused', 'remember_token' => null]);
         $user->grantTenantAccess($first);
 
         $this->getJson('https://localhost/first/.well-known/openid-configuration')

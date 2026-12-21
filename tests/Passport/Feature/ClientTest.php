@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Passport\Feature;
 
-use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Passport\Client;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -13,16 +13,6 @@ use function hash;
 
 final class ClientTest extends TestCase
 {
-    /**
-     * Enable strict access to model attributes.
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Model::preventAccessingMissingAttributes();
-    }
-
     public function testClientSecretsAreStoredAsSha256Digests(): void
     {
         $secret = 'a-high-entropy-generated-client-secret';
@@ -48,11 +38,10 @@ final class ClientTest extends TestCase
         $this->assertFalse($client->hasScope('foo'));
     }
 
-    #[TestWith([['owner_id' => null], true])]
-    #[TestWith([['owner_id' => 0], false])]
+    #[TestWith([['owner_id' => 0, 'third_party' => false], false])]
     #[TestWith([['owner_id' => 1, 'third_party' => false], false])]
     #[TestWith([['owner_id' => null, 'third_party' => false], true])]
-    #[TestWith([['id' => 'd6bf04c4-07e5-5107-aac1-188ea3b5e4df', 'owner_id' => null], true])]
+    #[TestWith([['id' => 'd6bf04c4-07e5-5107-aac1-188ea3b5e4df', 'owner_id' => null, 'third_party' => false], true])]
     #[TestWith([['owner_id' => null, 'third_party' => true], false])]
     public function testFirstPartyClientsExcludeOwnedAndThirdPartyClients(array $attributes, bool $expected): void
     {
@@ -70,12 +59,34 @@ final class ClientTest extends TestCase
         $this->assertTrue($client->hasScope('foo'));
     }
 
-    public function testScopesWhenColumnDoesNotExist(): void
+    public function testScopesRequireTheColumn(): void
     {
         $client = new Client;
         $client->exists = true;
 
-        $this->assertTrue($client->hasScope('foo'));
+        $this->expectExceptionObject(new MissingAttributeException($client, 'scopes'));
+        $client->hasScope('foo');
+    }
+
+    #[TestWith(['firstParty', ['owner_id' => null], 'third_party'])]
+    #[TestWith(['stateless', [], 'registration_id'])]
+    #[TestWith(['confidential', [], 'token_endpoint_auth_method'])]
+    #[TestWith(['confidential', ['token_endpoint_auth_method' => null], 'secret'])]
+    public function testClientChecksRequireTheirColumns(string $method, array $attributes, string $missing): void
+    {
+        $client = new Client($attributes);
+        $client->exists = true;
+
+        $this->expectExceptionObject(new MissingAttributeException($client, $missing));
+        $client->{$method}();
+    }
+
+    public function testAnExplicitAuthenticationMethodDoesNotRequireTheSecret(): void
+    {
+        $client = new Client(['token_endpoint_auth_method' => 'private_key_jwt']);
+        $client->exists = true;
+
+        $this->assertTrue($client->confidential());
     }
 
     public function testScopesWhenColumnIsNull(): void

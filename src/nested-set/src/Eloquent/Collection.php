@@ -112,9 +112,7 @@ class Collection extends BaseCollection
                 ));
             }
 
-            $key = $root->getKey();
-
-            if ($key === null) {
+            if (! isset($root->getAttributes()[$root->getKeyName()])) {
                 throw new LogicException(sprintf(
                     'Nested set tree building for [%s] requires the [%s] column on the supplied root.',
                     $root::class,
@@ -122,7 +120,7 @@ class Collection extends BaseCollection
                 ));
             }
 
-            return $key;
+            return $root->getKey();
         }
 
         if ($root !== false) {
@@ -188,7 +186,7 @@ class Collection extends BaseCollection
         $roots = [];
 
         foreach ($this->items as $node) {
-            if ($node->getKey() === null) {
+            if (! isset($node->getAttributes()[$node->getKeyName()])) {
                 throw new LogicException(sprintf(
                     'Nested set tree building for [%s] requires the [%s] column in the projection.',
                     $node::class,

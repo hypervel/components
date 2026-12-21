@@ -144,7 +144,7 @@ class TenantScopedObserver
         $modelClass = $model::class;
 
         throw new TenancyException(
-            "An eventful {$operation} of tenant-scoped model [{$modelClass}] requires a non-empty [tenant_id] owner attribute. Select the owner column before using Eloquent model events, or use a raw query for a deliberate no-events write.",
+            "An eventful {$operation} of tenant-scoped model [{$modelClass}] requires a non-empty [tenant_id] owner attribute. Use a raw query for a deliberate no-events write.",
         );
     }
 

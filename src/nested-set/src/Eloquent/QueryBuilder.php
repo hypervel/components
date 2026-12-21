@@ -1007,7 +1007,7 @@ class QueryBuilder extends EloquentBuilder
         string $firstAlias,
         string $secondAlias,
     ): void {
-        foreach (array_keys($this->model->getNestedSetScope()) as $attribute) { /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        foreach ($this->model->getNestedSetScopeAttributes() as $attribute) { /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $first = $firstAlias . '.' . $attribute;
             $second = $secondAlias . '.' . $attribute;
 
@@ -1028,7 +1028,7 @@ class QueryBuilder extends EloquentBuilder
     {
         $attributes = $this->model->getAttributes();
 
-        foreach (array_keys($this->model->getNestedSetScope()) as $attribute) { /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        foreach ($this->model->getNestedSetScopeAttributes() as $attribute) { /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             if (! array_key_exists($attribute, $attributes)) {
                 throw new LogicException(sprintf(
                     'Nested set %s for [%s] requires a concrete scoped([...]) selection because attribute [%s] was not selected.',
@@ -1062,26 +1062,8 @@ class QueryBuilder extends EloquentBuilder
             ));
         }
 
-        if ($node->getLft() === null /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-            || $node->getRgt() === null /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-        ) {
-            throw new LogicException(sprintf(
-                'Nested set node [%s] must have loaded bounds.',
-                $node::class,
-            ));
-        }
-
-        $attributes = $node->getAttributes();
-
-        foreach (array_keys($node->getNestedSetScope()) as $attribute) { /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-            if (! array_key_exists($attribute, $attributes)) {
-                throw new LogicException(sprintf(
-                    'Nested set node [%s] must have scope attribute [%s] selected.',
-                    $node::class,
-                    $attribute,
-                ));
-            }
-        }
+        $node->ensureBoundsLoaded(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        $node->ensureScopeLoaded(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
     }
 
     /**
@@ -1219,7 +1201,7 @@ class QueryBuilder extends EloquentBuilder
 
         $model = $root ?? $this->model;
         $parentIdName = $model->getParentIdName(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-        $scopeColumns = array_keys($model->getNestedSetScope()); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        $scopeColumns = $model->getNestedSetScopeAttributes(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         $columns = array_values(array_unique([
             $model->getKeyName(),
             $parentIdName,
@@ -1633,7 +1615,7 @@ class QueryBuilder extends EloquentBuilder
         $parentId = $root?->getKey();
         $scopeAttributes = array_intersect_key(
             $model->getAttributes(),
-            array_flip(array_keys($model->getNestedSetScope())), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            array_flip($model->getNestedSetScopeAttributes()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         );
 
         $this->buildRebuildDictionary(
@@ -1760,7 +1742,7 @@ class QueryBuilder extends EloquentBuilder
                 $model->getLftName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                 $model->getRgtName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
                 $model->getDepthName(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-                ...array_keys($model->getNestedSetScope()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+                ...$model->getNestedSetScopeAttributes(), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             ] as $ownedAttribute) {
                 unset($itemData[$ownedAttribute]);
             }

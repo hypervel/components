@@ -70,7 +70,7 @@ class EloquentMorphCountEagerLoadingTest extends DatabaseTestCase
         $this->assertTrue($comments[0]->relationLoaded('commentable'));
         $this->assertEquals(2, $comments[0]->commentable->likes_count);
         $this->assertTrue($comments[1]->relationLoaded('commentable'));
-        $this->assertNull($comments[1]->commentable->views_count);
+        $this->assertArrayNotHasKey('views_count', $comments[1]->commentable->getAttributes());
     }
 
     public function testWithMorphCountLoadingWithMorphMap(): void
@@ -85,7 +85,7 @@ class EloquentMorphCountEagerLoadingTest extends DatabaseTestCase
             ->get();
 
         $this->assertEquals(2, $comments[0]->commentable->likes_count);
-        $this->assertNull($comments[1]->commentable->views_count);
+        $this->assertArrayNotHasKey('views_count', $comments[1]->commentable->getAttributes());
     }
 
     public function testWithMorphCountLoadingWithSingleRelation(): void

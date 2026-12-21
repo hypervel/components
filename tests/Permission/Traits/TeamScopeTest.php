@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Permission\Traits;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Permission\Exceptions\TeamModelNotConfigured;
 use Hypervel\Permission\Exceptions\TeamsNotEnabled;
@@ -323,8 +322,6 @@ class TeamScopeTest extends TestCase
     #[DataProvider('teamScopeProvider')]
     public function testTeamScopesRejectKeylessModelInputs(string $scope, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $teamOne = Team::create(['name' => 'Team One']);
         Team::create(['name' => 'Team Two']);
         $keylessTeam = Team::query()->select('name')->where('name', 'Team Two')->firstOrFail();

@@ -739,7 +739,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $this->assertTrue($user->is(User::findOr(1, fn () => 'callback result')));
         $this->assertSame('first@example.com', User::findOr(1, ['email'], fn () => 'callback result')->email);
-        $this->assertNull(User::findOr(1, ['email'], fn () => 'callback result')->name);
+        $this->assertArrayNotHasKey('name', User::findOr(1, ['email'], fn () => 'callback result')->getAttributes());
         $this->assertSame('callback result', User::findOr(2, fn () => 'callback result'));
         $this->assertSame('callback result', User::findOr(2, ['email'], fn () => 'callback result'));
     }
@@ -761,7 +761,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $this->assertInstanceOf(Collection::class, $found);
         $this->assertSame(['first@example.com', 'second@example.com'], $found->pluck('email')->all());
-        $this->assertNull($found->first()->name);
+        $this->assertArrayNotHasKey('name', $found->first()->getAttributes());
 
         $missing = $useCollection ? new Collection([1, 2, 3]) : [1, 2, 3];
         $this->assertSame('callback result', User::findOr($missing, fn () => 'callback result'));
@@ -2683,7 +2683,7 @@ class DatabaseEloquentIntegrationTest extends TestCase
 
         $this->assertInstanceOf(FriendPivot::class, $soleFriendByColumn->pivot);
         $this->assertSame($soleFriend->id, $soleFriendByColumn->id);
-        $this->assertNull($soleFriendByColumn->email);
+        $this->assertArrayNotHasKey('email', $soleFriendByColumn->getAttributes());
     }
 
     public function testBelongsToManyRelationshipMissingModelExceptionWithSoleQueryWorks(): void

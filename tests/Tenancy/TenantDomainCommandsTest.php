@@ -131,6 +131,7 @@ class TenantDomainCommandsTest extends TestCase
             'is_primary' => true,
             'is_verified' => true,
             'is_validated' => true,
+            'disabled_at' => null,
         ], true);
         $domains = Double::for(TenantDomainManager::class, override: true)->strict();
         $domains->expects('find')

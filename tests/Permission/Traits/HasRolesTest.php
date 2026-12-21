@@ -448,8 +448,6 @@ class HasRolesTest extends TestCase
     #[DataProvider('roleMutationProvider')]
     public function testRoleMutationsRejectKeylessModelInputs(string $method, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $this->testUser->assignRole('testRole2');
         $keylessRole = app(Role::class)->select(['name', 'guard_name'])->where('name', 'testRole')->firstOrFail();
         $roles = $mixed ? [$this->testUserRole, $keylessRole] : [$keylessRole];
@@ -482,8 +480,6 @@ class HasRolesTest extends TestCase
     #[DataProvider('roleOwnerMutationProvider')]
     public function testRoleMutationsRejectAKeylessPersistedSubjectBeforeMutation(string $method, string $role): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $this->testUser->assignRole('testRole2');
         $keylessUser = User::query()
             ->select('email')
@@ -515,8 +511,6 @@ class HasRolesTest extends TestCase
 
     public function testSavingACleanKeylessPersistedSubjectDoesNotRequireItsKey(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $keylessUser = User::query()
             ->select('email')
             ->where('email', $this->testUser->email)
@@ -524,7 +518,7 @@ class HasRolesTest extends TestCase
 
         $this->assertTrue($keylessUser->save());
         $this->assertTrue($keylessUser->exists);
-        $this->assertNull($keylessUser->getKey());
+        $this->assertArrayNotHasKey($keylessUser->getKeyName(), $keylessUser->getAttributes());
     }
 
     public function testItWillSyncRolesToAModelThatIsNotPersisted(): void
@@ -773,8 +767,6 @@ class HasRolesTest extends TestCase
     #[DataProvider('roleScopeProvider')]
     public function testRoleScopesRejectKeylessModelInputs(string $scope, bool $mixed): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $keylessRole = app(Role::class)->select(['name', 'guard_name'])->where('name', 'testRole2')->firstOrFail();
         $roles = $mixed ? [$this->testUserRole, $keylessRole] : $keylessRole;
 

@@ -18,7 +18,6 @@ use LogicException;
 use function array_chunk;
 use function array_filter;
 use function array_key_exists;
-use function array_keys;
 use function array_map;
 use function array_multisort;
 use function array_values;
@@ -134,7 +133,7 @@ abstract class BaseRelation extends Relation
 
         $query->whereRaw($condition);
 
-        foreach (array_keys($this->scopeValues($this->parent)) as $attribute) {
+        foreach ($this->scopeAttributes($this->parent) as $attribute) {
             $relatedColumn = $hash . '.' . $attribute;
             $parentColumn = $parentQuery->getModel()->getTable() . '.' . $attribute;
 
@@ -298,7 +297,7 @@ abstract class BaseRelation extends Relation
             );
 
             $scope = $this->scopeKey($model);
-            $key = $model->getKey();
+            $key = $this->matchKey($model);
 
             if ($key === null) {
                 $objectId = spl_object_id($model);
@@ -438,19 +437,17 @@ abstract class BaseRelation extends Relation
      */
     protected function matchKey(Model $model): ?string
     {
-        $key = $model->getKey();
-
-        return $key === null ? null : (string) $key;
+        return isset($model->getAttributes()[$model->getKeyName()]) ? (string) $model->getKey() : null;
     }
 
     /**
-     * Get the normalized nested-set scope values for a node.
+     * Get the names of the scope attributes for a node.
      *
-     * @return array<string, null|int|string>
+     * @return array<int, string>
      */
-    protected function scopeValues(Model $model): array
+    protected function scopeAttributes(Model $model): array
     {
-        return $model->getNestedSetScope(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        return $model->getNestedSetScopeAttributes(); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
     }
 
     /**

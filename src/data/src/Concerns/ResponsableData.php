@@ -30,7 +30,8 @@ use function iterator_to_array;
  */
 trait ResponsableData
 {
-    protected ?int $_responseStatus = null;
+    // Leave unset so serialized data only carries an explicit HTTP status.
+    private int $_responseStatus;
 
     /**
      * Set the HTTP status code for the outgoing response.
@@ -73,7 +74,7 @@ trait ResponsableData
                 $transformed,
                 $wrapper,
                 $transformer,
-                $this->_responseStatus,
+                $this->_responseStatus ?? null,
             ))->toResponse($request);
         }
 
@@ -81,7 +82,7 @@ trait ResponsableData
             $data,
             $transformer->transformForResourceResponse($data, $context),
             $wrapper,
-            $this->_responseStatus,
+            $this->_responseStatus ?? null,
         ))->toResponse($request);
     }
 

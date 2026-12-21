@@ -15,6 +15,7 @@ use Hypervel\Passport\Http\RequestParameters;
 use Hypervel\Passport\PushedAuthorizationRequestRepository;
 use Hypervel\Routing\Attributes\Controllers\Middleware;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
+use Hypervel\Tenancy\Models\Scopes\TenantCredentialScope;
 use Hypervel\Tenancy\Resolution\DomainRoleRegistry;
 use Hypervel\Tenancy\Resolution\ResolutionFailureHandler;
 use Hypervel\Tenancy\TenantRepository;
@@ -91,7 +92,7 @@ class AuthorizationController
             return $this->authorizations->error(OAuthServerException::invalidClient($psrRequest), $parameters);
         }
 
-        $owner = $client->getAttribute('tenant_id');
+        $owner = $client::hasGlobalScope(TenantCredentialScope::class) ? $client->getAttribute('tenant_id') : null;
         $tenant = $owner === null ? null : $this->tenants->findByKey($owner);
 
         if (($owner !== null && $tenant === null)

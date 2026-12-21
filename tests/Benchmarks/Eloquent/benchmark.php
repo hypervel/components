@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Migrations\MigrationResult;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Request;
@@ -19,6 +20,7 @@ use Hypervel\Http\Resources\MergeValue;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Account;
+use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\AsAccountName;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\Author;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\AuthorResource;
 use Hypervel\Tests\Benchmarks\Eloquent\Fixtures\CastInstantChirp;
@@ -340,6 +342,48 @@ try {
         }
     };
 
+    $account = (new Account)->newFromBuilder(['id' => 1, 'name' => 'Taylor']);
+    $account->setRelation('author', (new Author)->newFromBuilder(['id' => 1]));
+
+    $customAccount = new class extends Account {
+        /**
+         * Read casts through a model's own conversion method.
+         */
+        protected function castAttribute(string $key, mixed $value): mixed
+        {
+            return parent::castAttribute($key, $value);
+        }
+    };
+
+    $castChecks = [];
+
+    foreach (['' => $account, '-override' => $customAccount] as $variant => $model) {
+        foreach (['' => false, '-first' => true] as $suffix => $fresh) {
+            $template = $model->newFromBuilder(['id' => 1, 'name' => 'Taylor'])
+                ->mergeCasts(['result' => MigrationResult::class, 'label' => AsAccountName::class]);
+
+            $castChecks["model-isset-missing-cast{$variant}{$suffix}"] = static function (int $operations) use ($template, $fresh): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $item = $fresh ? clone $template : $template;
+                    isset($item->is_admin);
+                    isset($item->result);
+                }
+            };
+            $castChecks["model-isset-virtual-cast{$variant}{$suffix}"] = static function (int $operations) use ($template, $fresh): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $item = $fresh ? clone $template : $template;
+                    isset($item->label);
+                }
+            };
+            $castChecks["model-read-virtual-cast{$variant}{$suffix}"] = static function (int $operations) use ($template, $fresh): void {
+                for ($index = 0; $index < $operations; ++$index) {
+                    $item = $fresh ? clone $template : $template;
+                    $item->label;
+                }
+            };
+        }
+    }
+
     $readCasts = static fn (bool $fresh): Closure => static function (int $operations) use (&$fixtures, $fresh): void {
         $template = $fixtures['read-casts'] ??= (new InstantChirp)->mergeCasts(['settings' => 'object', 'tags' => 'collection', 'sent' => 'timestamp'])
             ->setRawAttributes(['settings' => '{"public":true}', 'tags' => '["one","two"]', 'sent' => '2026-01-01 00:00:00'], true);
@@ -606,8 +650,41 @@ try {
                 $chirp->toArray();
             }
         },
+        'model-to-array-null-casts' => static function (int $operations) use ($customAccount): void {
+            $item = $customAccount->newFromBuilder(['id' => 1, 'is_admin' => null, 'settings' => null, 'email_verified_at' => null]);
+
+            for ($index = 0; $index < $operations; ++$index) {
+                $item->toArray();
+            }
+        },
         'model-read' => $readStored(CastInstantChirp::class, ['pinned' => 0]),
         'model-read-uuid' => $readStored(UuidInstantChirp::class, $uuidChirp),
+        'model-isset' => static function (int $operations) use ($account): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                isset($account->name);
+            }
+        },
+        'model-isset-relation' => static function (int $operations) use ($account): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                isset($account->author);
+            }
+        },
+        'model-isset-accessor' => static function (int $operations) use ($account): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                isset($account->display_name);
+            }
+        },
+        'model-isset-missing' => static function (int $operations) use ($account): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                isset($account->missing);
+            }
+        },
+        'model-data-get-missing' => static function (int $operations) use ($account): void {
+            for ($index = 0; $index < $operations; ++$index) {
+                data_get($account, 'missing');
+            }
+        },
+        ...$castChecks,
         'model-read-casts-first' => $readCasts(true),
         'model-read-casts-repeat' => $readCasts(false),
         'model-read-timestamp' => static function (int $operations) use ($chirps): void {

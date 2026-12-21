@@ -7,6 +7,7 @@ namespace Hypervel\ClickHouse\Eloquent\Casts;
 use Hypervel\ClickHouse\Query\MapValue;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Contracts\Database\Eloquent\ComparesCastableAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Contracts\Database\Eloquent\SerializesCastableAttributes;
 use Hypervel\Database\Eloquent\Model;
 
@@ -15,7 +16,7 @@ use function is_array;
 /**
  * @implements CastsAttributes<MapValue, array<array-key, mixed>|MapValue>
  */
-class AsMap implements CastsAttributes, ComparesCastableAttributes, SerializesCastableAttributes
+class AsMap implements CastsAttributes, RequiresRetrievedAttribute, ComparesCastableAttributes, SerializesCastableAttributes
 {
     /**
      * Expose assigned arrays and decoded Maps through the same value object.

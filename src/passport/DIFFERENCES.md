@@ -1,5 +1,6 @@
 # Differences from upstream
 
+- `Client` methods throw `MissingAttributeException` if your query omits a column they read.
 - Passport schedules `passport:purge` automatically. Configure `passport.pruning` when porting an existing purge schedule.
 - Implicit and password grants are omitted in line with the OAuth security best current practice: they expose tokens in authorization responses or require applications to collect users' passwords. Use authorization code with PKCE or the device grant. PKCE requires `S256` so the authorization request does not expose the verifier.
 - Deprecated JSON API routes, their controllers and validation rules, and `TokenRepository` are omitted. Define application-owned management routes using `ClientRepository::create*Client()`, `$user->oauthApps()` and `$user->tokens()`.

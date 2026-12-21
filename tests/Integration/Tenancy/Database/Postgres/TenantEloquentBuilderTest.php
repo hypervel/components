@@ -60,6 +60,7 @@ class TenantEloquentBuilderTest extends TestCase
             $tenant = (new Tenant)->newInstance([], true)->setRawAttributes([
                 'id' => $tenantKey,
                 'status' => TenantStatus::Active->value,
+                'imported_manifest_hash' => null,
             ], true);
             $this->app->make(TenancyManager::class)->setTenant($tenant);
             $model = (new UpdateFromRecord)->setConnection($connection->getName())->setTable($records);

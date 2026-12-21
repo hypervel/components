@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\LazyLoadingViolationException;
@@ -63,13 +64,14 @@ class EloquentStrictLoadingTest extends DatabaseTestCase
         $this->assertInstanceOf(Collection::class, $models);
     }
 
-    public function testStrictModeDoesntThrowAnExceptionOnAttributes(): void
+    public function testAnUnselectedAttributeThrowsUnderStrictLoading(): void
     {
         EloquentStrictLoadingTestModel1::create();
 
         $models = EloquentStrictLoadingTestModel1::get(['id']);
 
-        $this->assertNull($models[0]->number);
+        $this->expectExceptionObject(new MissingAttributeException($models[0], 'number'));
+        $models[0]->number;
     }
 
     public function testStrictModeDoesntThrowAnExceptionOnEagerLoading(): void

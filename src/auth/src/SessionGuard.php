@@ -535,9 +535,17 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function login(AuthenticatableContract $user, bool $remember = false): void
     {
-        $this->updateSession($user->getAuthIdentifier());
+        // A missing user attribute must fail before the session changes identity.
+        $identifier = $user->getAuthIdentifier();
+        $passwordHash = $user->getAuthPassword();
 
-        if ($passwordHash = $user->getAuthPassword()) {
+        if ($remember) {
+            $this->ensureRememberTokenIsSet($user);
+        }
+
+        $this->updateSession($identifier);
+
+        if ($passwordHash) {
             $this->session->put(
                 'password_hash_' . $this->name,
                 $this->hashPasswordForCookie($passwordHash)
@@ -551,8 +559,6 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         // queue a permanent cookie that contains the encrypted copy of the user
         // identifier. We will then decrypt this later to retrieve the users.
         if ($remember) {
-            $this->ensureRememberTokenIsSet($user);
-
             $this->queueRecallerCookie($user);
         }
 
@@ -654,21 +660,20 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         $this->clearUserDataFromStorage();
 
-        if (! is_null($user) && ! empty($user->getRememberToken())) {
-            $this->cycleRememberToken($user);
+        try {
+            if ($user !== null && ! empty($user->getRememberToken())) {
+                $this->cycleRememberToken($user);
+            }
+
+            // If we have an event dispatcher instance, we can fire off the logout event
+            // so any further processing can be done. This allows the developer to be
+            // listening for anytime a user signs out of this application manually.
+            $this->dispatchIfListening(Logout::class, fn () => new Logout($this->name, $user));
+        } finally {
+            // Response middleware must see the cleared session even if token rotation or a listener fails.
+            $this->forgetUser();
+            CoroutineContext::set($this->loggedOutContextKey, true);
         }
-
-        // If we have an event dispatcher instance, we can fire off the logout event
-        // so any further processing can be done. This allows the developer to be
-        // listening for anytime a user signs out of this application manually.
-        $this->dispatchIfListening(Logout::class, fn () => new Logout($this->name, $user));
-
-        // Once we have fired the logout event we will clear the users out of memory
-        // so they are no longer available as the user is no longer considered as
-        // being signed into this application and should not be available here.
-        $this->forgetUser();
-
-        CoroutineContext::set($this->loggedOutContextKey, true);
     }
 
     /**
@@ -682,17 +687,16 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         $this->clearUserDataFromStorage();
 
-        // If we have an event dispatcher instance, we can fire off the logout event
-        // so any further processing can be done. This allows the developer to be
-        // listening for anytime a user signs out of this application manually.
-        $this->dispatchIfListening(CurrentDeviceLogout::class, fn () => new CurrentDeviceLogout($this->name, $user));
-
-        // Once we have fired the logout event we will clear the users out of memory
-        // so they are no longer available as the user is no longer considered as
-        // being signed into this application and should not be available here.
-        $this->forgetUser();
-
-        CoroutineContext::set($this->loggedOutContextKey, true);
+        try {
+            // If we have an event dispatcher instance, we can fire off the logout event
+            // so any further processing can be done. This allows the developer to be
+            // listening for anytime a user signs out of this application manually.
+            $this->dispatchIfListening(CurrentDeviceLogout::class, fn () => new CurrentDeviceLogout($this->name, $user));
+        } finally {
+            // Response middleware must see the cleared session even if a listener fails.
+            $this->forgetUser();
+            CoroutineContext::set($this->loggedOutContextKey, true);
+        }
     }
 
     /**

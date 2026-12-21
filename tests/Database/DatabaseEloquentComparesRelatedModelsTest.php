@@ -88,7 +88,6 @@ class DatabaseEloquentComparesRelatedModelsTest extends TestCase
     #[DataProvider('relationTypes')]
     public function testUnrelatedModelsAreRejectedBeforeReadingMissingKeys(string $type): void
     {
-        Model::preventAccessingMissingAttributes();
         [$relation] = $this->newRelation($type, 1);
 
         foreach ([['other_table', 'connection'], ['table', 'other_connection']] as [$table, $connection]) {

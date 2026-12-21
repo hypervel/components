@@ -9,7 +9,6 @@ use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Repository;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
@@ -292,9 +291,8 @@ class CacheTest extends TestCase
         $this->assertQueryCount(0);
     }
 
-    public function testStrictRoleChecksTreatOmittedNamesAndGuardsAsMissing(): void
+    public function testRoleChecksTreatOmittedNamesAndGuardsAsMissing(): void
     {
-        Model::preventAccessingMissingAttributes();
         $this->testUser->assignRole('testRole');
 
         $this->testUser->load('roles:id,guard_name');

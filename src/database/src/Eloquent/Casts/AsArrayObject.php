@@ -6,6 +6,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Database\Eloquent\JsonEncodingException;
 use Hypervel\Database\Eloquent\Model;
 use JsonSerializable;
@@ -26,7 +27,7 @@ class AsArrayObject implements Castable
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
-        return new class($arguments) implements CastsAttributes {
+        return new class($arguments) implements CastsAttributes, RequiresRetrievedAttribute {
             /**
              * Create a new array object cast instance.
              *

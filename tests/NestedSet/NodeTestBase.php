@@ -6,6 +6,7 @@ namespace Hypervel\Tests\NestedSet;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\QueryException;
@@ -1306,13 +1307,16 @@ abstract class NodeTestBase extends TestCase
     }
 
     #[DataProvider('partialLeafProjections')]
-    public function testLeafPredicateTreatsMissingBoundsAsFalse(array $attributes): void
+    public function testLeafPredicateRequiresLoadedBounds(array $attributes, string $missing): void
     {
         $node = new $this->category;
         $node->setRawAttributes($attributes, true);
         $node->exists = true;
 
-        $this->assertFalse($node->isLeaf());
+        $this->expectException(MissingAttributeException::class);
+        $this->expectExceptionMessageIsOrContains("[{$missing}]");
+
+        $node->isLeaf();
     }
 
     /**
@@ -1321,9 +1325,9 @@ abstract class NodeTestBase extends TestCase
     public static function partialLeafProjections(): array
     {
         return [
-            'missing left bound' => [['id' => 3, '_rgt' => 4]],
-            'missing right bound' => [['id' => 3, '_lft' => 3]],
-            'missing left bound at the coercion edge' => [['id' => 99, '_rgt' => 1]],
+            'missing left bound' => [['id' => 3, '_rgt' => 4], '_lft'],
+            'missing right bound' => [['id' => 3, '_lft' => 3], '_rgt'],
+            'missing left bound at the coercion edge' => [['id' => 99, '_rgt' => 1], '_lft'],
         ];
     }
 
@@ -1662,6 +1666,26 @@ abstract class NodeTestBase extends TestCase
         $this->assertFalse($unsaved->isSelfOrDescendantOf($child));
         $this->assertFalse($unsaved->isChildOf($parent));
         $this->assertFalse($unsaved->isSiblingOf($sibling));
+        $this->assertFalse((new $this->category)->isRoot());
+    }
+
+    public function testParentagePredicatesRequireTheParentColumn(): void
+    {
+        $node = $this->category::query()->select('id')->findOrFail($this->key(3));
+        $other = $this->category::findOrFail($this->key(2));
+
+        foreach ([
+            fn () => $node->isRoot(),
+            fn () => $node->isChildOf($other),
+            fn () => $node->isSiblingOf($other),
+        ] as $predicate) {
+            try {
+                $predicate();
+                $this->fail('Expected a missing parent_id.');
+            } catch (MissingAttributeException $exception) {
+                $this->assertTrue($exception->isFor($node, 'parent_id'));
+            }
+        }
     }
 
     public function testPartiallySelectedRowsWithoutKeysAreNotTheSameNode(): void
@@ -1680,9 +1704,10 @@ abstract class NodeTestBase extends TestCase
     }
 
     #[DataProvider('partialAncestryPredicates')]
-    public function testAncestryPredicatesTreatMissingBoundsAsFalse(
+    public function testAncestryPredicatesRequireLoadedBounds(
         array $descendantColumns,
         array $ancestorColumns,
+        string $missing,
     ): void {
         $descendant = $this->category::query()
             ->select($descendantColumns)
@@ -1691,10 +1716,19 @@ abstract class NodeTestBase extends TestCase
             ->select($ancestorColumns)
             ->findOrFail($this->key(5));
 
-        $this->assertFalse($descendant->isDescendantOf($ancestor));
-        $this->assertFalse($descendant->isSelfOrDescendantOf($ancestor));
-        $this->assertFalse($ancestor->isAncestorOf($descendant));
-        $this->assertFalse($ancestor->isSelfOrAncestorOf($descendant));
+        foreach ([
+            fn () => $descendant->isDescendantOf($ancestor),
+            fn () => $descendant->isSelfOrDescendantOf($ancestor),
+            fn () => $ancestor->isAncestorOf($descendant),
+            fn () => $ancestor->isSelfOrAncestorOf($descendant),
+        ] as $predicate) {
+            try {
+                $predicate();
+                $this->fail("Expected a missing {$missing}.");
+            } catch (MissingAttributeException $exception) {
+                $this->assertStringContainsString("[{$missing}]", $exception->getMessage());
+            }
+        }
     }
 
     /**
@@ -1706,14 +1740,17 @@ abstract class NodeTestBase extends TestCase
             'missing descendant left bound' => [
                 ['id', '_rgt'],
                 ['id', '_lft', '_rgt'],
+                '_lft',
             ],
             'missing ancestor left bound' => [
                 ['id', '_lft', '_rgt'],
                 ['id', '_rgt'],
+                '_lft',
             ],
             'missing ancestor right bound' => [
                 ['id', '_lft', '_rgt'],
                 ['id', '_lft'],
+                '_rgt',
             ],
         ];
     }
@@ -1753,7 +1790,7 @@ abstract class NodeTestBase extends TestCase
             ->where('name', '=', 'apple')
             ->firstOrFail();
 
-        $this->assertNull($node->getKey());
+        $this->assertArrayNotHasKey('id', $node->getAttributes());
         $this->assertSame(
             $this->keys(3, 4),
             $node->siblingsAndSelf()->orderBy('id')->pluck('id')->all(),
@@ -2834,7 +2871,7 @@ abstract class NodeTestBase extends TestCase
             ->where('name', '=', 'apple')
             ->firstOrFail();
 
-        $this->assertNull($category->getKey());
+        $this->assertArrayNotHasKey('id', $category->getAttributes());
         $this->assertSame(
             $this->keys(1, 2),
             $this->category::whereAncestorOf($category)->orderBy('id')->pluck('id')->all(),

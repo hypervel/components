@@ -6,6 +6,7 @@ namespace Hypervel\Tests\NestedSet;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\NestedSet\Eloquent\BaseRelation;
@@ -448,6 +449,22 @@ abstract class ScopedNodeTestBase extends TestCase
         $this->assertFalse($firstScopeRoot->isSiblingOf($secondScopeRoot));
         $this->assertFalse($firstScopeChild->isSelfOrDescendantOf($secondScopeParent));
         $this->assertFalse($secondScopeParent->isSelfOrAncestorOf($firstScopeChild));
+    }
+
+    public function testPredicatesDistinguishAnOmittedScopeFromANullScope(): void
+    {
+        $first = $this->menuItem::query()->select(['id', 'parent_id'])->findOrFail($this->key(1));
+        $second = $this->menuItem::findOrFail($this->key(2));
+        $second->menu_id = null;
+
+        $first->wasRecentlyCreated = true;
+        $this->assertFalse($first->isSiblingOf($second));
+
+        $first->wasRecentlyCreated = false;
+        $this->expectException(MissingAttributeException::class);
+        $this->expectExceptionMessageIsOrContains('[menu_id]');
+
+        $first->isSiblingOf($second);
     }
 
     public function testSiblingsEagerMatchingUsesExactScopeBuckets(): void

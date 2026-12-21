@@ -492,7 +492,7 @@ trait HasNode
      */
     protected function findPersistedNodeAttributes(array $columns): ?array
     {
-        if ($this->getKey() === null) {
+        if (! isset($this->attributes[$this->getKeyName()])) {
             throw new LogicException(sprintf(
                 'Nested set model [%s] requires the [%s] column to be selected.',
                 static::class,
@@ -738,7 +738,7 @@ trait HasNode
     {
         $this->ensureLoadedStructuralTargetIsValid($parent);
 
-        if ($parent->getKey() !== null) {
+        if (isset($parent->attributes[$parent->getKeyName()])) {
             $this->setParent($parent);
         }
 
@@ -1148,6 +1148,17 @@ trait HasNode
     }
 
     /**
+     * Get the names of the attributes that partition nested set trees.
+     *
+     * @internal
+     * @return array<int, string>
+     */
+    public function getNestedSetScopeAttributes(): array
+    {
+        return $this->getScopeAttributes();
+    }
+
+    /**
      * Determine whether every configured scope attribute is loaded.
      */
     public function hasCompleteNestedSetScope(): bool
@@ -1269,7 +1280,7 @@ trait HasNode
      */
     public function getNestedSetScopeKey(): string
     {
-        if (! $this->hasCompleteNestedSetScope()) {
+        if ((! $this->exists || $this->wasRecentlyCreated) && ! $this->hasCompleteNestedSetScope()) {
             return 'incomplete:' . spl_object_id($this);
         }
 
@@ -1377,14 +1388,13 @@ trait HasNode
     public function setParentIdAttribute(int|string|null $value): static
     {
         $parentIdName = $this->getParentIdName();
-        $hasCurrent = array_key_exists($parentIdName, $this->attributes);
-        $current = $this->getParentId();
 
-        if ($hasCurrent && (
-            $current === $value
-            || ($current !== null && $value !== null && (string) $current === (string) $value)
-        )) {
-            return $this;
+        if (array_key_exists($parentIdName, $this->attributes)) {
+            $current = $this->getParentId();
+
+            if ($current === $value || ($current !== null && $value !== null && (string) $current === (string) $value)) {
+                return $this;
+            }
         }
 
         if ($value === null) {
@@ -1402,8 +1412,7 @@ trait HasNode
      */
     public function isRoot(): bool
     {
-        return array_key_exists($this->getParentIdName(), $this->attributes)
-            && $this->getParentId() === null;
+        return $this->getParentId() === null && array_key_exists($this->getParentIdName(), $this->attributes);
     }
 
     /**
@@ -1593,43 +1602,34 @@ trait HasNode
      */
     public function isDescendantOf(self $other): bool
     {
-        $lft = $this->getLft();
-        $otherLft = $other->getLft();
-        $otherRgt = $other->getRgt();
-
         return $this->exists
             && $other->exists
-            && $lft !== null
-            && $otherLft !== null
-            && $otherRgt !== null
             && $this->isSameTree($other)
-            && $lft > $otherLft
-            && $lft < $otherRgt
-            && ! $this->isSameNode($other);
+            && ! $this->isSameNode($other)
+            && $this->isInsideBoundsOf($other);
     }
 
     /**
-     * Get whether a node is itself or a descendant of other node.
+     * Determine whether this node is the other node or one of its descendants.
      */
     public function isSelfOrDescendantOf(self $other): bool
+    {
+        return $this->exists
+            && $other->exists
+            && $this->isSameTree($other)
+            && ($this->isSameNode($other) || $this->isInsideBoundsOf($other));
+    }
+
+    /**
+     * Determine whether this node's left bound lies inside the other node's bounds.
+     */
+    protected function isInsideBoundsOf(self $other): bool
     {
         $lft = $this->getLft();
         $otherLft = $other->getLft();
         $otherRgt = $other->getRgt();
 
-        return $this->exists
-            && $other->exists
-            && $this->isSameTree($other)
-            && (
-                $this->isSameNode($other)
-                || (
-                    $lft !== null
-                    && $otherLft !== null
-                    && $otherRgt !== null
-                    && $lft > $otherLft
-                    && $lft < $otherRgt
-                )
-            );
+        return $lft !== null && $otherLft !== null && $otherRgt !== null && $lft > $otherLft && $lft < $otherRgt;
     }
 
     /**
@@ -1655,8 +1655,6 @@ trait HasNode
     {
         if (! $this->exists
             || ! $other->exists
-            || ! array_key_exists($this->getParentIdName(), $this->attributes)
-            || ! array_key_exists($other->getParentIdName(), $other->attributes)
             || ! $this->isSameTree($other)
             || $this->isSameNode($other)
         ) {
@@ -1817,7 +1815,14 @@ trait HasNode
      */
     protected function assertNotDescendant(self $node): static
     {
-        if ($node === $this || $this->isSameNode($node) || $node->isDescendantOf($this)) {
+        // Saving reloads partial nodes from the write connection before checking them again.
+        if ($node === $this
+            || $this->isSameNode($node)
+            || ($this->hasLoadedBounds()
+                && $node->hasLoadedBounds()
+                && $this->hasCompleteNestedSetScope()
+                && $node->hasCompleteNestedSetScope()
+                && $node->isDescendantOf($this))) {
             throw new LogicException('Node must not be a descendant.');
         }
 
@@ -1837,11 +1842,21 @@ trait HasNode
     }
 
     /**
-     * Ensure that this node has loaded bounds.
+     * Determine whether both bounds are available.
      */
-    protected function ensureBoundsLoaded(): void
+    protected function hasLoadedBounds(): bool
     {
-        if ($this->getLft() === null || $this->getRgt() === null) {
+        return isset($this->attributes[$this->getLftName()], $this->attributes[$this->getRgtName()]);
+    }
+
+    /**
+     * Ensure that this node has loaded bounds.
+     *
+     * @internal
+     */
+    public function ensureBoundsLoaded(): void
+    {
+        if (! $this->hasLoadedBounds()) {
             throw new LogicException(sprintf(
                 'Nested set node [%s] must have loaded bounds.',
                 static::class,
@@ -1864,8 +1879,10 @@ trait HasNode
 
     /**
      * Ensure that this node has loaded scope attributes.
+     *
+     * @internal
      */
-    protected function ensureScopeLoaded(): void
+    public function ensureScopeLoaded(): void
     {
         foreach ($this->getScopeAttributes() as $attribute) {
             if (! array_key_exists($attribute, $this->attributes)) {
@@ -1895,9 +1912,7 @@ trait HasNode
      */
     protected function isSameScope(self $node): bool
     {
-        return $this->hasCompleteNestedSetScope()
-            && $node->hasCompleteNestedSetScope()
-            && $this->getNestedSetScopeKey() === $node->getNestedSetScopeKey();
+        return $this->getNestedSetScopeKey() === $node->getNestedSetScopeKey();
     }
 
     /**
@@ -1914,10 +1929,7 @@ trait HasNode
      */
     protected function isSameNode(self $node): bool
     {
-        $key = $this->getKey();
-        $nodeKey = $node->getKey();
-
-        if ($key === null || $nodeKey === null) {
+        if (! isset($this->attributes[$this->getKeyName()], $node->attributes[$node->getKeyName()])) {
             return false;
         }
 
@@ -1925,7 +1937,7 @@ trait HasNode
             return true;
         }
 
-        return (string) $key === (string) $nodeKey
+        return (string) $this->getKey() === (string) $node->getKey()
             && NestedSet::structuralIdentity($this) === NestedSet::structuralIdentity($node);
     }
 

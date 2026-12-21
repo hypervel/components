@@ -82,8 +82,6 @@ class SoftDeletesTest extends DatabaseTestCase
 
     public function testTrashedMethodReturnsTrue(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $post = SoftPost::create(['title' => 'Test', 'body' => 'Body']);
 
         $this->assertFalse($post->trashed());
@@ -95,8 +93,6 @@ class SoftDeletesTest extends DatabaseTestCase
 
     public function testTrashedRejectsPersistedModelsMissingTheDeletedAtColumn(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $post = SoftPost::create(['title' => 'Test', 'body' => 'Body']);
         $partialPost = SoftPost::query()->select('id')->findOrFail($post->id);
 
@@ -108,8 +104,6 @@ class SoftDeletesTest extends DatabaseTestCase
 
     public function testTrashedAllowsMissingDeletedAtStateOnFreshAndJustCreatedModels(): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $freshPost = new SoftPost;
         $createdPost = SoftPost::create(['title' => 'Test', 'body' => 'Body']);
 
@@ -148,8 +142,6 @@ class SoftDeletesTest extends DatabaseTestCase
     #[DataProvider('softDeleteOperations')]
     public function testSoftDeleteOperationsRejectMissingPrimaryKeys(string $operation): void
     {
-        Model::preventAccessingMissingAttributes(false);
-
         $post = SoftPost::create(['title' => 'Partial', 'body' => 'Body']);
         $partialPost = SoftPost::query()
             ->select('title', 'body', 'deleted_at')

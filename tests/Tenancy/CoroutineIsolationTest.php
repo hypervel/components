@@ -61,6 +61,7 @@ class CoroutineIsolationTest extends TestCase
                 function () use ($tenancy): array {
                     return [
                         'tenant_key' => $tenancy->tenantKey(),
+                        'recently_created' => $tenancy->tenantOrFail()->wasRecentlyCreated,
                         'tenant_object' => spl_object_id(
                             $tenancy->tenantOrFail(),
                         ),
@@ -79,6 +80,7 @@ class CoroutineIsolationTest extends TestCase
         );
 
         $this->assertSame($tenant->id, $child['tenant_key']);
+        $this->assertTrue($child['recently_created']);
         $this->assertNotSame($parentObjectId, $child['tenant_object']);
         $this->assertSame(
             $tenant->getConnectionName(),

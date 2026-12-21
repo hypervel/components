@@ -9,7 +9,6 @@ use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\HasCollection;
-use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Support\Attributes\BootOnly;
@@ -200,10 +199,8 @@ class DatabaseNotification extends Model
      */
     private function readAt(): ?CarbonInterface
     {
-        if ($this->exists
-            && ! $this->wasRecentlyCreated
-            && ! array_key_exists('read_at', $this->getAttributes())) {
-            throw new MissingAttributeException($this, 'read_at');
+        if (! array_key_exists('read_at', $this->attributes)) {
+            $this->throwMissingAttributeExceptionIfApplicable('read_at');
         }
 
         return $this->getAttribute('read_at');

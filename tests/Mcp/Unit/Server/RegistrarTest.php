@@ -686,7 +686,6 @@ class RegistrarTest extends TestCase
         $this->prepareOauthRegistration(metadataColumns: $metadataColumns);
         Route::post('oauth/authorize', fn (): null => null)->name('passport.authorizations.approve');
         Route::delete('oauth/authorize', fn (): null => null)->name('passport.authorizations.deny');
-        Model::preventAccessingMissingAttributes();
 
         $client = Passport::client()->forceFill(['id' => 'client-id', 'name' => 'Example', 'grant_types' => [], 'redirect_uris' => [], ...$attributes]);
         $client->save();
@@ -700,8 +699,6 @@ class RegistrarTest extends TestCase
             'authToken' => 'token',
             'appearance' => 'light',
         ])->render();
-
-        Model::preventAccessingMissingAttributes(false);
 
         $this->assertStringContainsString($display, $html);
         $this->assertStringContainsString('&lt;Resource&gt; (https://api.example/&lt;resource&gt;)', $html);

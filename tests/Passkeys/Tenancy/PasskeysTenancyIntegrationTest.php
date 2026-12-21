@@ -629,6 +629,22 @@ class PasskeyGlobalMemberUser extends Model implements AuthenticatableContract, 
 
     public bool $timestamps = false;
 
+    /**
+     * Authenticate these users without a password.
+     */
+    public function getAuthPassword(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Disable remember tokens for this table.
+     */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
+
     public function belongsToTenant(TenantContract|string $tenant): bool
     {
         $key = $tenant instanceof TenantContract ? $tenant->getTenantKey() : $tenant;
@@ -656,6 +672,22 @@ class PasskeyTenantScopedUser extends Model implements AuthenticatableContract, 
     protected array $fillable = ['name', 'email'];
 
     public bool $timestamps = false;
+
+    /**
+     * Authenticate these users without a password.
+     */
+    public function getAuthPassword(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Disable remember tokens for this table.
+     */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
 }
 
 class SoftDeletingPasskey extends Passkey

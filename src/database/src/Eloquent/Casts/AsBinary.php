@@ -6,6 +6,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\BinaryCodec;
 use InvalidArgumentException;
@@ -31,7 +32,7 @@ class AsBinary implements Castable
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
-        return new class($arguments) implements CastsAttributes {
+        return new class($arguments) implements CastsAttributes, RequiresRetrievedAttribute {
             // Eloquent otherwise caches an assigned UUID or ULID object and returns it instead of a string.
             public bool $withoutObjectCaching = true;
 
