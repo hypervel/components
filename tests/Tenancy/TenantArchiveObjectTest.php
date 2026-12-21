@@ -274,6 +274,26 @@ class TenantArchiveObjectTest extends TestCase
         $this->assertNotSame($first->headerChecksum, $otherGroup->headerChecksum);
     }
 
+    #[TestWith([0, 3], 'no space for the body')]
+    #[TestWith([13, 4], 'largest row exceeds the body total')]
+    public function testRejectsImpossibleObjectSizes(int $bodyBytes, int $largestRowBytes): void
+    {
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('header facts are invalid');
+
+        TenantArchiveObjectHeader::create(
+            group: TenantArchiveGroup::table('tenants'),
+            operationUuid: $this->operationUuid(),
+            groupIdentity: $this->groupIdentity('tenants-v1'),
+            sequence: 1,
+            rowCount: 1,
+            bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + $bodyBytes,
+            rowBytes: 3,
+            largestRowBytes: $largestRowBytes,
+        );
+    }
+
     /**
      * Assert changed cumulative header facts fail verification.
      */

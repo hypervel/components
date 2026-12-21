@@ -14,12 +14,14 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function fwrite;
 use function hash;
 use function is_resource;
 use function iterator_to_array;
 use function rewind;
+use function str_repeat;
 use function stream_get_contents;
 use function strlen;
 
@@ -228,36 +230,29 @@ class TenantArchiveObjectReaderTest extends TestCase
         }
     }
 
-    /**
-     * Assert an object must continue the supplied predecessor.
-     */
-    public function testRejectsObjectFromAnotherSequence(): void
+    #[TestWith(['one', 'one', 2], 'wrong cumulative count')]
+    #[TestWith(['one', 'four', 1], 'running maximum decreases')]
+    #[TestWith(['four', 'one', 1], 'maximum grows beyond the next body')]
+    public function testRejectsObjectFromAnotherSequence(string $original, string $replacement, int $rows): void
     {
         $body = "{\"id\":\"two\"}\n";
         $operationUuid = $this->operationUuid();
         $groupIdentity = $this->groupIdentity('tenants-v1');
-        $first = TenantArchiveObjectHeader::create(
-            group: TenantArchiveGroup::table('tenants'),
-            operationUuid: $operationUuid,
-            groupIdentity: $groupIdentity,
-            sequence: 1,
-            rowCount: 1,
-            bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
-            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
-            rowBytes: 3,
-            largestRowBytes: 3,
-        );
-        $otherFirst = TenantArchiveObjectHeader::create(
-            group: TenantArchiveGroup::table('tenants'),
-            operationUuid: $operationUuid,
-            groupIdentity: $groupIdentity,
-            sequence: 1,
-            rowCount: 2,
-            bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n{\"id\":\"two\"}\n"),
-            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 26,
-            rowBytes: 6,
-            largestRowBytes: 3,
-        );
+        $first = static function (string $id, int $count) use ($operationUuid, $groupIdentity): TenantArchiveObjectHeader {
+            $contents = str_repeat("{\"id\":\"{$id}\"}\n", $count);
+
+            return TenantArchiveObjectHeader::create(
+                group: TenantArchiveGroup::table('tenants'),
+                operationUuid: $operationUuid,
+                groupIdentity: $groupIdentity,
+                sequence: 1,
+                rowCount: $count,
+                bodyChecksum: hash('xxh128', $contents),
+                objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($contents),
+                rowBytes: strlen($id) * $count,
+                largestRowBytes: strlen($id),
+            );
+        };
         $second = TenantArchiveObjectHeader::create(
             group: TenantArchiveGroup::table('tenants'),
             operationUuid: $operationUuid,
@@ -268,7 +263,7 @@ class TenantArchiveObjectReaderTest extends TestCase
             objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
             rowBytes: 3,
             largestRowBytes: 3,
-            previous: $first,
+            previous: $first($original, 1),
         );
         $object = TenantArchiveObject::create(TenantArchiveGroup::table('tenants'), 2);
         $remote = $this->stream($second->encode() . $body);
@@ -288,7 +283,7 @@ class TenantArchiveObjectReaderTest extends TestCase
                 $operationUuid,
                 $groupIdentity,
                 static fn (): null => null,
-                $otherFirst,
+                $first($replacement, $rows),
             );
         } finally {
             $this->assertFalse(is_resource($remote));
