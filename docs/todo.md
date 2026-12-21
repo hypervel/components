@@ -57,7 +57,7 @@
 
 ## Database
 
-- Investigate Eloquent strictness defaults across `Model` and the application skeletons (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, `preventAccessingMissingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide what Hypervel's defaults should be—for example, enabling strict mode in non-production (or logging violations in production) in the skeletons/starter kits versus changing defaults on `Model`—and whether any of the three checks should be hardcoded rather than configurable, weighing Laravel API parity, ported packages, `$fillable`-as-whitelist usage, optional `withCount()`/`selectRaw()` attributes, conflicts with automatic eager loading, and production failure modes.
+- Investigate Eloquent strictness defaults across `Model` and the application skeletons (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide whether to make either check mandatory. For configurable checks, consider framework defaults, enabling strict mode in development in the skeletons and starter kits, and logging violations in production. Weigh Laravel API parity, ported packages, `$fillable` as a whitelist, automatic eager loading, and production failure modes.
 
 ## Performance audit
 

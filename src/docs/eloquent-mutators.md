@@ -837,7 +837,11 @@ Hypervel has a variety of built-in, helpful cast types; however, you may occasio
 php artisan make:cast AsJson
 ```
 
-All custom cast classes implement the `CastsAttributes` interface. Classes that implement this interface must define a `get` and `set` method. The `get` method is responsible for transforming a raw value from the database into a cast value, while the `set` method should transform a cast value into a raw value that can be stored in the database. As an example, we will re-implement the built-in `json` cast type as a custom cast type:
+A custom cast that reads and writes values implements `CastsAttributes`. Its `get` method transforms a raw database value into a cast value, while its `set` method prepares the value for storage.
+
+If your cast reads the column named by its key, also implement `RequiresRetrievedAttribute`. Eloquent will throw a [missing attribute exception](/docs/{{version}}/eloquent#missing-attributes) before calling `get` if the query omitted that column. Leave this interface off casts that build a [value object](#value-object-casting) from other columns.
+
+For example, let's implement a JSON cast that reads a single column:
 
 ```php
 <?php
@@ -845,23 +849,24 @@ All custom cast classes implement the `CastsAttributes` interface. Classes that 
 namespace App\Casts;
 
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Database\Eloquent\Model;
 
-class AsJson implements CastsAttributes
+class AsJson implements CastsAttributes, RequiresRetrievedAttribute
 {
     /**
      * Cast the given value.
      *
      * @param  array<string, mixed>  $attributes
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
     public function get(
         Model $model,
         string $key,
         mixed $value,
         array $attributes,
-    ): array {
-        return json_decode($value, true);
+    ): ?array {
+        return $value === null ? null : json_decode($value, true, flags: JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -875,7 +880,7 @@ class AsJson implements CastsAttributes
         mixed $value,
         array $attributes,
     ): string {
-        return json_encode($value);
+        return json_encode($value, JSON_THROW_ON_ERROR);
     }
 }
 ```

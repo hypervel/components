@@ -31,6 +31,14 @@ $names = User::all()->reject(function (User $user) {
 });
 ```
 
+When you pass an attribute name to a method like `pluck`, `whereNull`, or `sum`, the collection treats a [missing attribute](/docs/{{version}}/eloquent#missing-attributes) as `null`. For example, if a user's `points` column wasn't selected, `pluck('points')` includes a `null` entry, `whereNull('points')` matches that user, and `sum('points')` adds nothing for them.
+
+To require the attribute, read it directly in a closure.
+
+```php
+$points = $users->sum(fn (User $user) => $user->points);
+```
+
 <a name="eloquent-collection-conversion"></a>
 #### Eloquent Collection Conversion
 

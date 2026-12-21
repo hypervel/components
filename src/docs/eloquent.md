@@ -11,6 +11,7 @@
     - [Default Attribute Values](#default-attribute-values)
     - [Refreshing Attributes After Writes](#refreshing-attributes-after-writes)
     - [Configuring Eloquent Strictness](#configuring-eloquent-strictness)
+    - [Missing Attributes](#missing-attributes)
 - [Retrieving Models](#retrieving-models)
     - [Collections](#collections)
     - [Retrieving Arrays](#retrieving-arrays)
@@ -507,22 +508,31 @@ Also, you may instruct Hypervel to throw an exception when attempting to fill an
 Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 ```
 
-You may also instruct Hypervel to throw an exception when attempting to access an attribute that was not retrieved from the database by invoking the `preventAccessingMissingAttributes` method:
-
-```php
-Model::preventAccessingMissingAttributes(! $this->app->isProduction());
-```
-
-If you would like to enable all three strictness behaviors, you may invoke the `shouldBeStrict` method:
+You may enable both checks using the `shouldBeStrict` method:
 
 ```php
 Model::shouldBeStrict(! $this->app->isProduction());
 ```
 
-Hypervel also allows you to customize how lazy loading violations, discarded attributes, and missing attributes are handled using the `handleLazyLoadingViolationUsing`, `handleDiscardedAttributeViolationUsing`, and `handleMissingAttributeViolationUsing` methods. Each callback receives the corresponding violation exception as its third argument.
+You may customize how Eloquent handles lazy loading and discarded attributes using the `handleLazyLoadingViolationUsing` and `handleDiscardedAttributeViolationUsing` methods. Each callback receives the corresponding exception as its third argument.
 
 > [!WARNING]
 > Eloquent strictness methods configure worker-wide static state in Hypervel. These methods should be called while your application is booting, such as from a service provider, and not from request-specific code.
+
+<a name="missing-attributes"></a>
+### Missing Attributes
+
+When you retrieve a model, reading an attribute that wasn't selected throws a `MissingAttributeException`. This check is always enabled. If an attribute is optional, you may use `isset` or the `??` operator to check for it.
+
+```php
+$user = User::select('id', 'name')->firstOrFail();
+
+$nickname = $user->nickname ?? $user->name;
+```
+
+[Accessors](/docs/{{version}}/eloquent-mutators#defining-an-accessor) may still compute values that have no column of their own. If an accessor reads another missing attribute, that read will throw even when you use `isset` or `??` on the accessor.
+
+On unsaved and newly created models, unset attributes may have database defaults that Eloquent hasn't retrieved. Reading them returns `null` unless an accessor or cast supplies a value.
 
 <a name="retrieving-models"></a>
 ## Retrieving Models
@@ -1027,6 +1037,14 @@ $flight->decrementEach([
 
 These methods dispatch the model's `updating` and `updated` events. To perform the same updates without dispatching model events, use `incrementEachQuietly` or `decrementEachQuietly`.
 
+When calling `increment`, `decrement`, or their `Each` variants on a saved model, load the counter first. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`Refreshes` attribute](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
+
+To create a counter with an initial value or increment an existing one, you may use `incrementOrCreate`:
+
+```php
+$flight = Flight::incrementOrCreate(['number' => 'HV123'], 'seats_booked');
+```
+
 Occasionally, you may need to update an existing model or create a new model if no matching model exists. Like the `firstOrCreate` method, the `updateOrCreate` method persists the model, so there's no need to manually call the `save` method.
 
 In the example below, if a flight exists with a `departure` location of `Oakland` and a `destination` location of `San Diego`, its `price` and `discounted` columns will be updated. If no such flight exists, a new flight will be created which has the attributes resulting from merging the first argument array with the second argument array:
@@ -1244,6 +1262,8 @@ class Flight extends Model
     // ...
 }
 ```
+
+To update `options->enabled` on a saved model, first load the `options` column so Eloquent can preserve the other keys. The `enabled` key may be absent. If the column contains `null`, Eloquent starts a new JSON document.
 
 <a name="allowing-mass-assignment"></a>
 #### Allowing Mass Assignment
