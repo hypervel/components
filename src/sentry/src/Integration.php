@@ -228,16 +228,6 @@ class Integration implements IntegrationInterface
     }
 
     /**
-     * Return a callback for `Model::handleMissingAttributeViolationUsing` to report missing attribute violations to Sentry.
-     *
-     * @param null|callable $callback optional callback to be called after the violation is reported to Sentry
-     */
-    public static function missingAttributeViolationReporter(?callable $callback = null, bool $suppressDuplicateReports = true, bool $reportAfterResponse = true): callable
-    {
-        return new ModelViolationReports\MissingAttributeModelViolationReporter($callback, $suppressDuplicateReports, $reportAfterResponse);
-    }
-
-    /**
      * Return a callback for `Model::handleLazyLoadingViolationUsing` to report lazy loading violations to Sentry.
      *
      * @param null|callable $callback optional callback to be called after the violation is reported to Sentry

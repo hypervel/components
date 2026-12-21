@@ -19,7 +19,6 @@ class ModelViolationReportersTest extends TestCase
         $this->expectNotToPerformAssertions();
 
         Model::handleLazyLoadingViolationUsing(Integration::lazyLoadingViolationReporter());
-        Model::handleMissingAttributeViolationUsing(Integration::missingAttributeViolationReporter());
         Model::handleDiscardedAttributeViolationUsing(Integration::discardedAttributeViolationReporter());
     }
 
@@ -57,7 +56,7 @@ class ModelViolationReportersTest extends TestCase
     {
         $callbackCalled = false;
 
-        $reporter = Integration::missingAttributeViolationReporter(static function () use (&$callbackCalled) {
+        $reporter = Integration::discardedAttributeViolationReporter(static function () use (&$callbackCalled): void {
             $callbackCalled = true;
         }, false, false);
 
@@ -80,7 +79,7 @@ class ModelViolationReportersTest extends TestCase
             }
         };
 
-        $reporter = Integration::missingAttributeViolationReporter($callback, false, false);
+        $reporter = Integration::discardedAttributeViolationReporter($callback, false, false);
 
         $reporter(new ViolationReporterTestModel, 'attribute');
 
@@ -89,7 +88,7 @@ class ModelViolationReportersTest extends TestCase
 
     public function testViolationReporterIsNotReportingDuplicateEvents(): void
     {
-        $reporter = Integration::missingAttributeViolationReporter(null, true, false);
+        $reporter = Integration::discardedAttributeViolationReporter(null, true, false);
 
         $reporter(new ViolationReporterTestModel, 'attribute');
         $reporter(new ViolationReporterTestModel, 'attribute');
@@ -99,7 +98,7 @@ class ModelViolationReportersTest extends TestCase
 
     public function testViolationReporterIsReportingDuplicateEventsIfConfigured(): void
     {
-        $reporter = Integration::missingAttributeViolationReporter(null, false, false);
+        $reporter = Integration::discardedAttributeViolationReporter(null, false, false);
 
         $reporter(new ViolationReporterTestModel, 'attribute');
         $reporter(new ViolationReporterTestModel, 'attribute');

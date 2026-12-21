@@ -1,5 +1,6 @@
 # Differences from upstream
 
+- `Integration::missingAttributeViolationReporter()` is unavailable. Missing attributes always throw, so report them through the exception handler.
 - Events are sent asynchronously through a bounded, reusable transport pool. Telemetry is dropped when every transport is busy, and worker-exit delivery is best effort.
 - HTTP transactions have no `app.bootstrap` or `app.php.autoload` spans, and the `SENTRY_AUTOLOAD` constant has no effect. Workers boot once before serving requests, so no request includes application bootstrap.
 - `HttpClientIntegration` instruments every Guzzle client through global middleware instead of HTTP client events. Its spans use the `auto.http.guzzle` origin rather than `auto.http.client`. Trace headers still propagate when HTTP spans and breadcrumbs are disabled. See [performance monitoring](https://hypervel.org/docs/sentry#performance-monitoring).
