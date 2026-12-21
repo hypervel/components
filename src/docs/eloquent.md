@@ -140,82 +140,59 @@ class Flight extends Model
 
 After glancing at the example above, you may have noticed that we did not tell Eloquent which database table corresponds to our `Flight` model. By convention, the "snake case", plural name of the class will be used as the table name unless another name is explicitly specified. So, in this case, Eloquent will assume the `Flight` model stores records in the `flights` table, while an `AirTrafficController` model would store records in an `air_traffic_controllers` table.
 
-If your model's corresponding database table does not fit this convention, you may manually specify the model's table name using the `Table` attribute:
+To use a different table, define the `$table` property on your model.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model;
 
-#[Table('my_flights')]
 class Flight extends Model
 {
-    // ...
+    protected ?string $table = 'my_flights';
 }
 ```
-
-A child's `Table` attribute replaces its parent's entire `Table` attribute. For example, if the parent specifies `#[Table('flights')]`, repeat the name in `#[Table('flights', timestamps: false)]` or use `#[WithoutTimestamps]` to keep the inherited table name.
 
 <a name="primary-keys"></a>
 ### Primary Keys
 
-Eloquent will also assume that each model's corresponding database table has a primary key column named `id`. If necessary, you may specify a different column that serves as your model's primary key using the `key` argument on the `Table` attribute:
+Eloquent assumes each table has a primary key column named `id`. To use a different column, define the `$primaryKey` property on your model.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model;
 
-#[Table(key: 'flight_id')]
 class Flight extends Model
 {
-    // ...
+    protected ?string $primaryKey = 'flight_id';
 }
 ```
 
-In addition, Eloquent assumes that the primary key is an incrementing integer value, which means that Eloquent will automatically cast the primary key to an integer. If you wish to use a non-incrementing or a non-numeric primary key, you should specify the `keyType` and `incrementing` arguments on the `Table` attribute:
+By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model;
 
-#[Table(key: 'uuid', keyType: 'string', incrementing: false)]
 class Flight extends Model
 {
-    // ...
+    protected ?string $primaryKey = 'uuid';
+
+    public bool $incrementing = false;
+
+    protected string $keyType = 'string';
 }
 ```
 
-If you only need to disable auto-incrementing IDs, you may use the `WithoutIncrementing` attribute:
-
-```php
-<?php
-
-namespace App\Models;
-
-use Hypervel\Database\Eloquent\Attributes\WithoutIncrementing;
-use Hypervel\Database\Eloquent\Model;
-
-#[WithoutIncrementing]
-class Flight extends Model
-{
-    // ...
-}
-```
-
-For tables without a primary key, use `#[Table(key: false)]`. These models support retrieval and insertion, but updating, refreshing, or deleting an instance throws an exception. Eloquent collection methods such as `merge()` and `unique()` also throw because they require primary keys. Use explicit query conditions for updates and deletes, `concat()` to combine collections, and `unique('column')` to remove duplicates.
-
-A custom `$primaryKey` inherited from a parent takes precedence over this attribute; declare `protected ?string $primaryKey = null` on the child instead.
+For tables without a primary key, declare `protected ?string $primaryKey = null;`. These models support retrieval and insertion, but updating, refreshing, or deleting an instance throws an exception. Eloquent collection methods such as `merge()` and `unique()` also throw because they require primary keys. Use explicit query conditions for updates and deletes, `concat()` to combine collections, and `unique('column')` to remove duplicates.
 
 <a name="composite-primary-keys"></a>
 #### "Composite" Primary Keys
@@ -292,71 +269,33 @@ $article->id; // "01gd4d3tgrrfqeda94gdbtdk5c"
 <a name="timestamps"></a>
 ### Timestamps
 
-By default, Eloquent expects `created_at` and `updated_at` columns to exist on your model's corresponding database table. Eloquent will automatically set these column's values when models are created or updated. If you do not want these columns to be automatically managed by Eloquent, you may set `timestamps` to `false` on your model's `Table` attribute:
+By default, Eloquent manages the `created_at` and `updated_at` columns when models are created or updated. To disable this behavior, set the `$timestamps` property to `false`.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Model;
 
-#[Table(timestamps: false)]
 class Flight extends Model
 {
-    // ...
+    public bool $timestamps = false;
 }
 ```
 
-If you only need to disable timestamps, you may use the `WithoutTimestamps` attribute:
+To customize how Eloquent stores dates in the database, define the `$dateFormat` property on your model.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Model;
 
-#[WithoutTimestamps]
 class Flight extends Model
 {
-    // ...
-}
-```
-
-If you need to customize the format of your model's timestamps, you may use the `dateFormat` argument on the `Table` attribute. This determines how date attributes are stored in the database:
-
-```php
-<?php
-
-namespace App\Models;
-
-use Hypervel\Database\Eloquent\Attributes\Table;
-use Hypervel\Database\Eloquent\Model;
-
-#[Table(dateFormat: 'U')]
-class Flight extends Model
-{
-    // ...
-}
-```
-
-If you only need to define a date format, you may use the `DateFormat` attribute:
-
-```php
-<?php
-
-namespace App\Models;
-
-use Hypervel\Database\Eloquent\Attributes\DateFormat;
-use Hypervel\Database\Eloquent\Model;
-
-#[DateFormat('U')]
-class Flight extends Model
-{
-    // ...
+    protected ?string $dateFormat = 'U';
 }
 ```
 
@@ -394,24 +333,23 @@ $post->touch(['published_at', 'verified_at']);
 <a name="database-connections"></a>
 ### Database Connections
 
-By default, all Eloquent models will use the default database connection that is configured for your application. If you would like to specify a different connection that should be used when interacting with a particular model, you may use the `Connection` attribute:
+By default, Eloquent models use your application's default database connection. To use another connection for a model, define its `$connection` property.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Connection;
 use Hypervel\Database\Eloquent\Model;
+use UnitEnum;
 
-#[Connection('mysql')]
 class Flight extends Model
 {
-    // ...
+    protected UnitEnum|string|null $connection = 'mysql';
 }
 ```
 
-The `Connection` attribute also accepts enum cases. Backed enums use their value, while unit enums use their case name.
+The `$connection` property also accepts enum cases. Backed enums use their value, while unit enums use their case name.
 
 <a name="default-attribute-values"></a>
 ### Default Attribute Values
@@ -461,27 +399,16 @@ Eloquent still calls the `defaults` method when it hydrates models from query re
 <a name="refreshing-attributes-after-writes"></a>
 ### Refreshing Attributes After Writes
 
-If your database contains generated columns, you may configure Eloquent to refresh specific attributes after a model is inserted or updated. To do so, define the `Refreshes` attribute on your model:
+If your table contains generated columns, list them in the `$refreshes` property to reload their values after each insert or update.
 
 ```php
-use Hypervel\Database\Eloquent\Attributes\Refreshes;
-
-#[Refreshes('name')]
 class User extends Model
 {
-    // ...
+    protected array $refreshes = ['name', 'slug'];
 }
 ```
 
-You may specify multiple attributes as an array:
-
-```php
-#[Refreshes(['name', 'slug'])]
-```
-
-After the model is written, the configured attributes will be refreshed from the database.
-
-`Refreshes` reads the row back using the primary key, so models without one must override `setKeysForSelectQuery`.
+Eloquent reads the row back using its primary key. Models without a primary key must override `setKeysForSelectQuery`.
 
 <a name="configuring-eloquent-strictness"></a>
 ### Configuring Eloquent Strictness
@@ -998,7 +925,7 @@ $flight = Flight::create([
 ]);
 ```
 
-However, before using the `create` method, you will need to specify either a `Fillable` or `Guarded` attribute on your model class. These attributes are required because all Eloquent models are protected against mass assignment vulnerabilities by default. To learn more about mass assignment, please consult the [mass assignment documentation](#mass-assignment).
+Eloquent protects models against mass assignment by default. Before using `create`, define either the `$fillable` or `$guarded` property on your model. To learn more about mass assignment, please consult the [mass assignment documentation](#mass-assignment).
 
 <a name="updates"></a>
 ### Updates
@@ -1037,7 +964,7 @@ $flight->decrementEach([
 
 These methods dispatch the model's `updating` and `updated` events. To perform the same updates without dispatching model events, use `incrementEachQuietly` or `decrementEachQuietly`.
 
-When calling `increment`, `decrement`, or their `Each` variants on a saved model, load the counter first. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`Refreshes` attribute](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
+When calling `increment`, `decrement`, or their `Each` variants on a saved model, load the counter first. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`$refreshes` property](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
 
 To create a counter with an initial value or increment an existing one, you may use `incrementOrCreate`:
 
@@ -1215,24 +1142,22 @@ $flight = Flight::create([
 ]);
 ```
 
-However, before using the `create` method, you will need to specify either a `Fillable` or `Guarded` attribute on your model class. These attributes are required because all Eloquent models are protected against mass assignment vulnerabilities by default.
+Eloquent protects models against mass assignment by default. Before using `create`, define either the `$fillable` or `$guarded` property on your model.
 
 A mass assignment vulnerability occurs when a user passes an unexpected HTTP request field and that field changes a column in your database that you did not expect. For example, a malicious user might send an `is_admin` parameter through an HTTP request, which is then passed to your model's `create` method, allowing the user to escalate themselves to an administrator.
 
-So, to get started, you should define which model attributes you want to make mass assignable. You may do this using the `Fillable` attribute on the model. For example, let's make the `name` attribute of our `Flight` model mass assignable:
+Define the attributes you want to make mass assignable in the model's `$fillable` property. For example, let's make the `name` attribute of our `Flight` model mass assignable.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Fillable;
 use Hypervel\Database\Eloquent\Model;
 
-#[Fillable(['name'])]
 class Flight extends Model
 {
-    // ...
+    protected array $fillable = ['name'];
 }
 ```
 
@@ -1251,15 +1176,12 @@ $flight->fill(['name' => 'Amsterdam to Frankfurt']);
 <a name="mass-assignment-json-columns"></a>
 #### Mass Assignment and JSON Columns
 
-When assigning JSON columns, each column's mass assignable key must be specified in your model's `Fillable` attribute. For security, Hypervel does not support updating nested JSON attributes when using the `Guarded` attribute:
+To allow mass assignment of a nested JSON key, list its full path in `$fillable`.
 
 ```php
-use Hypervel\Database\Eloquent\Attributes\Fillable;
-
-#[Fillable(['options->enabled'])]
 class Flight extends Model
 {
-    // ...
+    protected array $fillable = ['options->enabled'];
 }
 ```
 
@@ -1268,29 +1190,27 @@ To update `options->enabled` on a saved model, first load the `options` column s
 <a name="allowing-mass-assignment"></a>
 #### Allowing Mass Assignment
 
-If you would like to make all of your attributes mass assignable, you may use the `Unguarded` attribute on your model. If you choose to unguard your model, you should take special care to always hand-craft the arrays passed to Eloquent's `fill`, `create`, and `update` methods:
+To allow mass assignment of all attributes, define an empty `$guarded` array. When you do this, take care to hand-craft the arrays passed to Eloquent's `fill`, `create`, and `update` methods.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Unguarded;
 use Hypervel\Database\Eloquent\Model;
 
-#[Unguarded]
 class Flight extends Model
 {
-    // ...
+    protected array $guarded = [];
 }
 ```
 
-To restore the default guard on a subclass of an unguarded model, declare `#[Guarded(['*'])]` on the child. If the guard depends on runtime settings, override `getGuarded()`. The model constructor fills the supplied attributes, so changing the guard after `parent::__construct()` is too late for those values.
+To restore the default guard on a subclass of an unguarded model, declare `protected array $guarded = ['*'];` on the child. If the guard depends on runtime settings, override `getGuarded()`. The model constructor fills the supplied attributes, so changing the guard after `parent::__construct()` is too late for those values.
 
 <a name="mass-assignment-exceptions"></a>
 #### Mass Assignment Exceptions
 
-By default, attributes that are not included in the `Fillable` attribute are silently discarded when performing mass-assignment operations. In production, this is expected behavior; however, during local development it can lead to confusion as to why model changes are not taking effect.
+By default, Eloquent silently discards attributes missing from a model's `$fillable` list during mass assignment. During local development, this can make it difficult to tell why a change has no effect.
 
 If you wish, you may instruct Hypervel to throw an exception when attempting to fill an unfillable attribute by invoking the `preventSilentlyDiscardingAttributes` method. Typically, this method should be invoked in the `boot` method of your application's `AppServiceProvider` class:
 

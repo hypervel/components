@@ -240,24 +240,22 @@ When invoking the `toResourceCollection` method, Hypervel will attempt to locate
 <a name="preserving-collection-keys"></a>
 #### Preserving Collection Keys
 
-When returning a resource collection from a route, Hypervel resets the collection's keys so that they are in numerical order. However, you may use the `PreserveKeys` attribute on your resource class indicating whether a collection's original keys should be preserved:
+By default, Hypervel resets the numeric keys of a resource collection. To keep the original keys, set the `$preserveKeys` property to `true` on the resource.
 
 ```php
 <?php
 
 namespace App\Http\Resources;
 
-use Hypervel\Http\Resources\Attributes\PreserveKeys;
 use Hypervel\Http\Resources\Json\JsonResource;
 
-#[PreserveKeys]
 class UserResource extends JsonResource
 {
-    // ...
+    protected bool $preserveKeys = true;
 }
 ```
 
-When the `PreserveKeys` attribute is present, collection keys will be preserved when the collection is returned from a route or controller:
+The `collection` method reads the property's default value, including a default inherited from a parent resource. The following route will return the users keyed by their IDs.
 
 ```php
 use App\Http\Resources\UserResource;
@@ -279,20 +277,18 @@ return UserResource::collection(User::all()->keyBy->id)->preserveKeys();
 
 Typically, the `$this->collection` property of a resource collection is automatically populated with the result of mapping each item of the collection to its singular resource class. The singular resource class is assumed to be the collection's class name without the trailing `Collection` portion of the class name. In addition, depending on your personal preference, the singular resource class may or may not be suffixed with `Resource`.
 
-For example, `UserCollection` will attempt to map the given user instances into the `UserResource` resource. To customize this behavior, you may use the `Collects` attribute on your resource collection:
+For example, `UserCollection` will attempt to map each user to a `UserResource`. To use a different resource, define the `$collects` property on the collection.
 
 ```php
 <?php
 
 namespace App\Http\Resources;
 
-use Hypervel\Http\Resources\Attributes\Collects;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 
-#[Collects(MemberResource::class)]
 class UserCollection extends ResourceCollection
 {
-    // ...
+    public ?string $collects = MemberResource::class;
 }
 ```
 
