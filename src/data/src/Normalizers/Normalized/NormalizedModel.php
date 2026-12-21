@@ -75,7 +75,7 @@ class NormalizedModel implements Normalized
             return $this->properties[$name] = UnknownProperty::create();
         }
 
-        // Unsaved and recently created models can return null for an unset attribute.
+        // Treat null as missing unless it came from a loaded column or an accessor.
         if ($value === null
             && ! array_key_exists($name, $this->model->getAttributes())
             && ! $this->model->hasAnyGetMutator($name)
