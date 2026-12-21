@@ -15,6 +15,8 @@ use Hypervel\Contracts\Filesystem\Filesystem as FilesystemContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Events\QueryExecuted;
@@ -40,6 +42,8 @@ use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
@@ -65,6 +69,7 @@ use Hypervel\Tenancy\Events\TenantImported;
 use Hypervel\Tenancy\Events\TenantImporting;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenancyException;
+use Hypervel\Tenancy\Exceptions\TenantArchiveSourceException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
@@ -79,22 +84,27 @@ use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Tenancy\Fixtures\RunsTenantDataOperations;
+use Hypervel\Tests\Tenancy\Fixtures\UploadTransformer;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Coroutine\Channel;
 use Throwable;
 
 use function array_find;
+use function array_shift;
 use function array_unique;
 use function array_values;
 use function count;
 use function json_decode;
 use function json_encode;
+use function sort;
 use function str_contains;
 use function str_repeat;
 use function str_starts_with;
@@ -369,6 +379,175 @@ class TenantImporterTest extends TestCase
         $this->assertSame(1, $notifications);
     }
 
+    public function testRestoresOnlyMissingFilesInDeclarationOrderAndRollsBackFailedAttachments(): void
+    {
+        $uploads = $this->configureUploads();
+        config()->set(['tenancy.data_operations.chunk_size' => 10, 'tenancy.data_operations.file_concurrency' => 2]);
+        $tenant = $this->createArchivedTenant();
+        $key = $tenant->getTenantKey();
+        $path = TenantArchivePath::from('imports/uploads');
+        $ids = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+        sort($ids);
+        [$first, $second, $third, $expired] = $ids;
+        $this->disk()->put('source', "\0\xffbody");
+        DB::table('uploads')->insert([
+            ['tenant_id' => $key, 'id' => $first, 'row' => 'keep', 'files' => 'source'],
+            ['tenant_id' => $key, 'id' => $second, 'row' => 'keep', 'files' => 'source'],
+            ['tenant_id' => $key, 'id' => $third, 'row' => 'keep', 'files' => 'source'],
+            ['tenant_id' => $key, 'id' => $expired, 'row' => 'expired', 'files' => 'source'],
+        ]);
+        DB::table('uploads')->where('id', $second)->update(['parent_id' => $first]);
+        $manifest = $this->export($tenant, $path);
+        $this->assertSame(8, $manifest->tableOrFail('uploads')['file_count']);
+        $this->assertSame(24, $manifest->tableOrFail('uploads')['file_bytes']);
+        $this->disk()->delete(['source', 'empty']);
+        DB::table('uploads')->delete();
+        DB::table('tenant_domains')->where('tenant_id', $key)->delete();
+        DB::table('tenants')->where('id', $key)->delete();
+
+        $body = $path->file($manifest->operationUuid, TenantArchiveGroup::table('uploads'), ['id' => $first], 'body');
+        $this->disk()->put($body, 'broken');
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), TenantArchiveSourceException::class, 'checksum');
+        $this->assertSame(TenantStatus::Provisioning, Tenant::findOrFail($key)->status);
+        $this->disk()->put($body, "\0\xffbody");
+
+        $writes = [];
+        $ready = new Channel(1);
+        $uploads->onWrite = function (TenantArchiveFile $file) use (&$writes, $ready): void {
+            if ($file->name === 'body') {
+                $this->assertTrue($ready->pop(2));
+            }
+            $writes[] = $file->name;
+            if ($file->name === 'preview') {
+                $this->assertTrue($ready->push(true, 2));
+            }
+        };
+        $attachments = [];
+        $uploads->onAttach = function (array $row, TenantArchiveFile $file, ?string $target, ConnectionInterface $connection) use (&$attachments, &$writes, $first, $second): void {
+            $this->assertCount(6, $writes);
+            $this->assertSame(DB::connection(), $connection);
+            $attachments[] = [$file->name, $target];
+            if (count($attachments) === 1) {
+                $connection->table('tenants')->where('id', $row['tenant_id'])->update(['name' => 'Reserved']);
+            }
+            if ($file->name === 'preview') {
+                $this->assertSame($row['id'], $row['files']);
+            }
+            if ($row['id'] === $second) {
+                $this->assertSame($first, $row['parent_id']);
+            }
+            if (count($attachments) === 6) {
+                $this->assertTrue($connection->table('uploads')->where('id', $first)->exists());
+                throw new RuntimeException('Interrupted attachment');
+            }
+        };
+        config()->set('tenancy.data_operations.chunk_bytes', 1);
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), RuntimeException::class, 'Interrupted attachment');
+        $this->assertSame('Acme', Tenant::findOrFail($key)->name);
+        $this->assertSame(0, DB::table('uploads')->count());
+        $this->assertSame([['body', null], ['preview', ''], ['body', null], ['preview', ''], ['body', null], ['preview', '']], $attachments);
+        $this->assertSame('preview', $writes[0]);
+        $uploads->onAttach = null;
+        $this->importTenant($manifest, $path);
+        $this->assertCount(12, $writes);
+        $this->assertSame(3, DB::table('uploads')->count());
+        $this->assertSame($first, DB::table('uploads')->where('id', $second)->value('parent_id'));
+        foreach ([$first, $second, $third] as $id) {
+            $this->assertSame("\0\xffbody", $this->disk()->get("{$key}/{$id}"));
+        }
+        $this->assertNull(Tenant::findOrFail($key)->import_finalization);
+    }
+
+    public function testReplansOnlyTheUnfinishedObjectWhenRetentionRemovesAFile(): void
+    {
+        $uploads = $this->configureUploads();
+        config()->set(['tenancy.data_operations.chunk_size' => 5, 'tenancy.data_operations.chunk_bytes' => 512, 'tenancy.data_operations.chunks_per_delivery' => 10]);
+        $tenant = $this->createArchivedTenant();
+        $sizes = ['first' => 550, 'removed' => 300, 'last' => 300];
+        $ids = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+        sort($ids);
+        foreach ($sizes as $name => $size) {
+            $this->disk()->put($name, str_repeat('a', $size));
+            DB::table('uploads')->insert(['tenant_id' => $tenant->getTenantKey(), 'id' => array_shift($ids), 'row' => $name, 'files' => $name]);
+        }
+        // The replica has reached the export position, but still includes the removed row.
+        $replica = new class(DB::connection()->getPdo(), tablePrefix: 'replica_') extends SQLiteConnection {
+            public function hasCommitId(string $value, int $wait = 0): bool
+            {
+                return true;
+            }
+        };
+        foreach ($this->app->make(TenantTableGraph::class)->archiveTables() as $node) {
+            if (! $node->exportExcluded) {
+                $source = DB::connection()->getQueryGrammar()->wrapTable($node->table);
+                $copy = $replica->getQueryGrammar()->wrapTable($node->table);
+                DB::statement("create temp table {$copy} as select * from {$source}");
+            }
+        }
+        $database = Double::for(DatabaseManager::class)->strict();
+        $database->expects('connection')->with(DB::connection()->getName() . '::read')->returns($replica);
+        $declarations = [];
+        $uploads->onDeclaration = function (array $row) use (&$declarations, &$sizes): int {
+            $declarations[] = $row['row'];
+            if ($row['row'] === 'removed') {
+                DB::table('uploads')->where('id', $row['id'])->delete();
+                $this->disk()->delete('removed');
+                $this->disk()->put('last', 'new');
+                $sizes['last'] = 3;
+            }
+
+            return $sizes[$row['row']];
+        };
+        $result = $this->app->make(TenantExporter::class, ['database' => $database])->export(
+            $tenant->getTenantKey(),
+            (string) Str::uuid7(),
+            'tenancy-export',
+            TenantArchivePath::from('imports/retention'),
+            CarbonImmutable::now(),
+            initial: true,
+            commitId: 'committed',
+        );
+        $entry = $result->manifest->tableOrFail('uploads');
+        $this->assertSame(2, $entry['row_count']);
+        $this->assertSame(2, $entry['object_count']);
+        $this->assertSame(553, $entry['file_bytes']);
+        $this->assertSame(['first', 'removed', 'last', 'last'], $declarations);
+    }
+
+    public function testMissingFileStillRequiredOnTheWriterStopsBeforePublication(): void
+    {
+        $uploads = $this->configureUploads();
+        $tenant = $this->createArchivedTenant();
+        DB::table('uploads')->insert(['tenant_id' => $tenant->getTenantKey(), 'id' => (string) Str::uuid7(), 'row' => 'keep', 'files' => 'missing']);
+        $attempts = 0;
+        $uploads->onDeclaration = static function () use (&$attempts): void {
+            ++$attempts;
+        };
+        $path = TenantArchivePath::from('imports/missing');
+        $this->assertThrows(fn () => $this->export($tenant, $path), TenantArchiveSourceException::class, 'missing');
+        $this->assertSame(2, $attempts);
+        $this->assertFalse($this->disk()->exists($path->manifest()));
+    }
+
+    /**
+     * Register an upload projection with row and files columns on a tenant disk.
+     */
+    private function configureUploads(): UploadTransformer
+    {
+        config()->set('filesystems.disks.uploads', ['driver' => 'tenant', 'disk' => 'tenancy-export']);
+        $this->createOwnedTable('uploads', static function (Blueprint $table): void {
+            $table->string('row');
+            $table->string('files');
+            $table->binary('preview')->nullable();
+            $table->uuid('parent_id')->nullable();
+            $table->foreign(['tenant_id', 'parent_id'])->references(['tenant_id', 'id'])->on('uploads');
+        });
+        $this->app->make(TenantTablePolicyRegistrar::class)->register('tests', new TenantTablePolicy(table: 'uploads', transformer: UploadTransformer::class));
+        $this->app->make(FilesystemManager::class)->disk('tenancy-export')->put('empty', '');
+
+        return $this->app->make(UploadTransformer::class);
+    }
+
     /**
      * Export and import through a pooled disk, whose one slot stalls any operation after a borrow that outlived its own.
      */
@@ -384,10 +563,17 @@ class TenantImporterTest extends TestCase
             'root' => $this->tempDir,
             'pool' => ['max_objects' => 1, 'wait_timeout' => 1],
         ]);
+        // The source, archive and destination all borrow the same single client.
+        config()->set('tenancy.data_operations.file_concurrency', 1);
+        $this->configureUploads();
         $this->createOwnedTable('pooled_items', static function (Blueprint $table): void {
             $table->string('label');
         });
         $tenant = $this->createArchivedTenant();
+        $upload = (string) Str::uuid7();
+        $storage = $this->app->make(FilesystemManager::class)->disk('tenancy-export');
+        $storage->put('body', 'leased');
+        DB::table('uploads')->insert(['tenant_id' => $tenant->getTenantKey(), 'id' => $upload, 'row' => 'keep', 'files' => 'body']);
         DB::table('pooled_items')->insert([
             ['id' => (string) Str::uuid7(), 'tenant_id' => $tenant->getTenantKey(), 'label' => 'First'],
             ['id' => (string) Str::uuid7(), 'tenant_id' => $tenant->getTenantKey(), 'label' => 'Second'],
@@ -398,6 +584,7 @@ class TenantImporterTest extends TestCase
 
         $this->assertInstanceOf(FilesystemPoolProxy::class, $this->app->make(FilesystemManager::class)->disk('tenancy-export'));
         DB::table('pooled_items')->delete();
+        DB::table('uploads')->delete();
         DB::table('tenant_domains')->where('tenant_id', $tenant->getTenantKey())->delete();
         DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
         $cursor = new TenantImportCursor;
@@ -419,6 +606,7 @@ class TenantImporterTest extends TestCase
 
         $this->assertSame(TenantStatus::Active, Tenant::query()->findOrFail($tenant->getTenantKey())->status);
         $this->assertSame(['First', 'Second'], DB::table('pooled_items')->where('tenant_id', $tenant->getTenantKey())->orderBy('label')->pluck('label')->all());
+        $this->assertSame('leased', $storage->get($tenant->getTenantKey() . '/' . $upload));
     }
 
     /**
@@ -1579,6 +1767,36 @@ class TenantImporterTest extends TestCase
             path: $path,
             cursor: new TenantImportCursor,
         );
+    }
+
+    #[TestWith([0, 0, 0], 'undeclared files in the first object')]
+    #[TestWith([4, 3, 1], 'excess bytes declared at the tail')]
+    public function testImportRejectsInconsistentFileTotalsBeforeApplyingTheObject(int $files, int $bytes, int $committed): void
+    {
+        $this->configureUploads();
+        $tenant = $this->createArchivedTenant();
+        $key = $tenant->getTenantKey();
+        $path = TenantArchivePath::from('imports/file-totals');
+        $this->disk()->put('source', 'x');
+        for ($index = 0; $index < 2; ++$index) {
+            DB::table('uploads')->insert(['tenant_id' => $key, 'id' => (string) Str::uuid7(), 'row' => 'keep', 'files' => 'source']);
+        }
+        $payload = json_decode($this->export($tenant, $path)->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($payload['tables'] as $index => $table) {
+            if ($table['name'] === 'uploads') {
+                $payload['tables'][$index]['file_count'] = $files;
+                $payload['tables'][$index]['file_bytes'] = $bytes;
+            }
+        }
+        $manifest = TenantArchiveManifest::fromJson(json_encode($payload, JSON_THROW_ON_ERROR));
+        $this->assertTrue($this->disk()->put($path->manifest(), $manifest->toJson()));
+        DB::table('uploads')->delete();
+        DB::table('tenant_domains')->where('tenant_id', $key)->delete();
+        DB::table('tenants')->where('id', $key)->delete();
+
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), TenantImportException::class, 'does not match its declared file totals');
+        $this->assertSame($committed, DB::table('uploads')->count());
+        $this->assertCount($committed, $this->disk()->files($key));
     }
 
     public function testChecksTheDeclaredMaximumAgainstTheFinalHeaderBeforePreparingTheTenant(): void

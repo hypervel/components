@@ -19,6 +19,8 @@ use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
@@ -27,6 +29,7 @@ use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Tenancy\Fixtures\InteractsWithTenancyDatabases;
 use Hypervel\Tests\Tenancy\Fixtures\RunsTenantDataOperations;
+use Hypervel\Tests\Tenancy\Fixtures\UploadTransformer;
 use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -89,6 +92,51 @@ class TenantArchiveBatchDatabaseTest extends TestCase
         (new Filesystem)->deleteDirectory($this->tempDir);
 
         parent::tearDown();
+    }
+
+    public function testStagesFilesOutsideTransactionsAndReplaysBinaryPreviews(): void
+    {
+        config()->set([
+            'tenancy.schema.global_references' => [],
+            'tenancy.schema.global_morphs' => [],
+            'tenancy.schema.global_tables' => [],
+            'filesystems.disks.uploads' => ['driver' => 'tenant', 'disk' => 'tenancy-export'],
+        ]);
+        $this->app->make(TenantTablePolicyRegistrar::class)->register('tests', new TenantTablePolicy(table: 'uploads', transformer: UploadTransformer::class));
+        $this->withIsolatedTenantSchema(function (): void {
+            try {
+                Schema::create('uploads', static function (Blueprint $table): void {
+                    $table->uuid('id')->primary();
+                    $table->tenantUuid();
+                    $table->unique(['tenant_id', 'id']);
+                    $table->string('row');
+                    $table->string('files');
+                    $table->binary('preview')->nullable();
+                });
+                $tenant = $this->app->make(CreateTenant::class)->handle(['name' => 'Files', 'slug' => 'files']);
+                $key = $tenant->getTenantKey();
+                $id = (string) Str::uuid7();
+                DB::table('uploads')->insert(['id' => $id, 'tenant_id' => $key, 'row' => 'kept', 'files' => 'source']);
+                $disk = Storage::disk('tenancy-export');
+                $disk->put('empty', '');
+                $disk->put('source', "\0\xff");
+                $this->archiveTenant($tenant);
+                $path = TenantArchivePath::from('exports/attachments');
+                $manifest = $this->exportTenant($tenant, $path);
+                DB::table('uploads')->delete();
+                DB::table('tenant_domains')->where('tenant_id', $key)->delete();
+                DB::table('tenants')->where('id', $key)->delete();
+                $this->app->make(UploadTransformer::class)->onWrite = function (): void {
+                    $this->assertSame(0, DB::transactionLevel());
+                };
+
+                $this->importTenant($manifest, $path);
+                $this->assertSame($id, DB::table('uploads')->value('files'));
+                $this->assertSame("\0\xff", $disk->get("{$key}/{$id}"));
+            } finally {
+                Schema::dropIfExists('uploads');
+            }
+        });
     }
 
     public function testImportsAndReplaysCompositePagesAndDistinctGlobalDependencies(): void
