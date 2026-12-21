@@ -9,6 +9,8 @@ use Hypervel\Support\Fluent;
 
 /**
  * @extends Fluent<string, mixed>
+ *
+ * @phpstan-type DictionaryDefault null|array<array-key, DictionaryDefault>|bool|Expression|float|int|string
  */
 class DictionaryAttributeDefinition extends Fluent
 {
@@ -22,6 +24,8 @@ class DictionaryAttributeDefinition extends Fluent
 
     /**
      * Set the literal fallback returned for a missing dictionary key.
+     *
+     * @param DictionaryDefault $value
      */
     public function default(array|Expression|bool|float|int|string|null $value): static
     {
@@ -30,6 +34,8 @@ class DictionaryAttributeDefinition extends Fluent
 
     /**
      * Compute the source attribute independently of its missing-key fallback.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function expression(Expression|string $expression, array $bindings = []): static
     {

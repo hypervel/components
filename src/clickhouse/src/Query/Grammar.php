@@ -393,6 +393,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an explicit heavyweight update with optional partition targeting.
+     *
+     * @param array<string, mixed> $values
      */
     public function compileUpdateMutation(Builder $query, array $values): string
     {
@@ -432,6 +434,9 @@ class Grammar extends BaseGrammar
 
     /**
      * Bind SET values, then the partition, then the mutation predicates.
+     *
+     * @param array<string, mixed> $values
+     * @return list<mixed>
      */
     public function prepareBindingsForMutation(Builder $query, array $values = []): array
     {
@@ -532,6 +537,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile a native Array or Map function predicate.
+     *
+     * @param array{function: string, column: ExpressionContract|string, value: mixed, not: bool, ...} $where
      */
     protected function whereFunction(BaseBuilder $query, array $where): string
     {
@@ -737,6 +744,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile predicates evaluated after window functions.
+     *
+     * @param array<int, array<string, mixed>> $qualifies
      */
     protected function compileQualifies(Builder $query, array $qualifies): string
     {
@@ -745,6 +754,8 @@ class Grammar extends BaseGrammar
 
     /**
      * Compile an alternate clause through the native predicate compilers.
+     *
+     * @param array<int, array<string, mixed>> $predicates
      */
     protected function compilePredicates(Builder $query, array $predicates, string $clause): string
     {

@@ -59,6 +59,8 @@ class RequestCompiler
 
     /**
      * Compile one bound operation without interpolating its values into SQL.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function compile(string $sql, array $bindings = []): Request
     {
@@ -88,6 +90,7 @@ class RequestCompiler
     /**
      * Resolve matched placeholders once for execution or tolerant diagnostics.
      *
+     * @param array<array-key, mixed> $bindings
      * @return list<ResolvedBinding>
      */
     public function resolve(string $sql, array $bindings = [], bool $strict = true): array

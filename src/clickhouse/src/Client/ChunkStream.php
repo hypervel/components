@@ -28,6 +28,8 @@ use function swoole_last_error;
  * application's source runs with the consumer's context and database connections.
  *
  * @implements IteratorAggregate<int, string>
+ *
+ * @phpstan-type UploadReply Channel<array{bool}|string|Throwable>
  */
 class ChunkStream implements IteratorAggregate, Transient
 {
@@ -39,7 +41,7 @@ class ChunkStream implements IteratorAggregate, Transient
     /**
      * Response chunks, or the reply channel of a demand for the next upload chunk.
      *
-     * @var null|Channel<Channel|string>
+     * @var null|Channel<string|UploadReply>
      */
     protected ?Channel $channel = null;
 
@@ -289,6 +291,8 @@ class ChunkStream implements IteratorAggregate, Transient
      * The first demand prepares the reader, which settles compression before
      * request headers are sent. A source failure is handed to the producer,
      * whose transfer rethrows that same exception.
+     *
+     * @param UploadReply $reply
      */
     protected function supplyUpload(Channel $reply): void
     {
@@ -359,6 +363,8 @@ class ChunkStream implements IteratorAggregate, Transient
 
     /**
      * Create the producer's reader over upload chunks the consumer prepares on demand.
+     *
+     * @param Channel<string|UploadReply> $channel
      */
     protected static function demandedUpload(Channel $channel): UploadReader
     {
@@ -374,6 +380,7 @@ class ChunkStream implements IteratorAggregate, Transient
     /**
      * Ask the consumer for the next upload answer and wait for it.
      *
+     * @param Channel<string|UploadReply> $channel
      * @return array{bool}|string
      */
     protected static function demand(Channel $channel): array|string

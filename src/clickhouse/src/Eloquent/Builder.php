@@ -44,6 +44,7 @@ class Builder extends BaseBuilder
     /**
      * Hydrate model rows and relationships while retaining query metadata.
      *
+     * @param array<array-key, Expression|string>|Expression|string $columns
      * @return Result<int, TModel>
      */
     public function result(Expression|array|string $columns = ['*']): Result
@@ -66,6 +67,7 @@ class Builder extends BaseBuilder
     /**
      * Stream hydrated models without eager-loading relationships.
      *
+     * @param array<array-key, Expression|string>|Expression|string $columns
      * @return ResultStream<int, TModel>
      */
     public function stream(Expression|array|string $columns = ['*']): ResultStream
@@ -115,6 +117,8 @@ class Builder extends BaseBuilder
 
     /**
      * Stream raw output without model hydration or after-query callbacks.
+     *
+     * @param array<array-key, Expression|string>|Expression|string $columns
      */
     public function streamFormat(string $format, Expression|array|string $columns = ['*']): RawStream
     {
@@ -123,6 +127,8 @@ class Builder extends BaseBuilder
 
     /**
      * Insert uncast rows into the model's insert destination.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function insert(array $values): bool
     {
@@ -165,6 +171,7 @@ class Builder extends BaseBuilder
     /**
      * Insert query results into the model's insert destination.
      *
+     * @param array<array-key, Expression|string> $columns
      * @param Closure|BaseQueryBuilder|BaseBuilder<*>|Relation<*, *, *>|string $query
      */
     public function insertUsing(array $columns, Closure|BaseQueryBuilder|BaseBuilder|Relation|string $query): int
@@ -188,6 +195,8 @@ class Builder extends BaseBuilder
 
     /**
      * Run a heavyweight update with model timestamps and query scopes.
+     *
+     * @param array<string, mixed> $values
      */
     public function updateMutation(array $values, MutationSync $sync = MutationSync::AllReplicas): MutationResult
     {

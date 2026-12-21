@@ -93,6 +93,8 @@ class BinaryJsonDecoder
 
     /**
      * Read a JSON array with its original value order.
+     *
+     * @return list<mixed>
      */
     protected function readArray(string $json, int &$offset, int $depth, bool $preserveNumbers = false): array
     {

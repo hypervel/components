@@ -41,6 +41,8 @@ class ClickHouseManager
 
     /**
      * Forward calls to the default ClickHouse connection.
+     *
+     * @param array<array-key, mixed> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {

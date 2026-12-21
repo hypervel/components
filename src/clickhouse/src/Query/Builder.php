@@ -121,6 +121,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * The predicates applied after window functions.
+     *
+     * @var array<int, array<string, mixed>>
      */
     public array $qualifies = [];
 
@@ -425,6 +427,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Require an explicit result boundary for a union's generated rows.
+     *
+     * @param list<array<string, mixed>> $orders
      */
     protected function ensureUnionFillIsNotPaged(array $orders): void
     {
@@ -455,6 +459,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Determine whether an order uses WITH FILL to generate rows.
+     *
+     * @param list<array<string, mixed>> $orders
      */
     private function hasFill(array $orders): bool
     {
@@ -882,6 +888,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Rewrite matching data parts with explicit replica synchronization.
+     *
+     * @param array<string, mixed> $values
      */
     public function updateMutation(array $values, MutationSync $sync = MutationSync::AllReplicas): MutationResult
     {
@@ -898,7 +906,8 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Normalize update operands while retaining subquery binding lists.
      *
-     * @return array{array<array-key, mixed>, array<array-key, mixed>} The values to compile, then their bindings
+     * @param array<string, mixed> $values
+     * @return array{array<string, mixed>, array<string, mixed>} The values to compile, then their bindings
      */
     protected function prepareUpdateValues(array $values): array
     {
@@ -986,6 +995,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Execute a non-retryable mutation through the normal statement lifecycle.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     protected function runMutation(string $sql, array $bindings, MutationSync $sync): MutationResult
     {
@@ -1102,7 +1113,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Add a PREWHERE NULL clause to the query.
      *
-     * @param string|string[] $columns
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function prewhereNull(ExpressionContract|string|array $columns, string $boolean = 'and', bool $not = false): static
     {
@@ -1112,7 +1123,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Add a PREWHERE NOT NULL clause to the query.
      *
-     * @param string|string[] $columns
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function prewhereNotNull(ExpressionContract|string|array $columns, string $boolean = 'and'): static
     {
@@ -1137,6 +1148,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR PREWHERE NULL predicate.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function orPrewhereNull(ExpressionContract|string|array $columns): static
     {
@@ -1145,6 +1158,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR PREWHERE NOT NULL predicate.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function orPrewhereNotNull(ExpressionContract|string|array $columns): static
     {
@@ -1173,6 +1188,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Compare columns before reading the remaining columns.
+     *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      */
     public function prewhereColumn(ExpressionContract|string|array $first, ?string $operator = null, ?string $second = null, string $boolean = 'and'): static
     {
@@ -1181,6 +1198,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR PREWHERE column comparison.
+     *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      */
     public function orPrewhereColumn(ExpressionContract|string|array $first, ?string $operator = null, ?string $second = null): static
     {
@@ -1189,6 +1208,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add a PREWHERE range predicate.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function prewhereBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and', bool $not = false): static
     {
@@ -1197,6 +1219,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Exclude a range in PREWHERE.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function prewhereNotBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and'): static
     {
@@ -1205,6 +1230,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR PREWHERE range predicate.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function orPrewhereBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
     {
@@ -1213,6 +1241,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Exclude a range in an OR PREWHERE predicate.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function orPrewhereNotBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
     {
@@ -1341,6 +1372,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add a raw QUALIFY predicate.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function qualifyRaw(ExpressionContract|string $sql, array $bindings = [], string $boolean = 'and'): static
     {
@@ -1349,6 +1382,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add a raw OR QUALIFY predicate.
+     *
+     * @param array<array-key, mixed> $bindings
      */
     public function orQualifyRaw(ExpressionContract|string $sql, array $bindings = []): static
     {
@@ -1365,6 +1400,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Compare columns after window functions.
+     *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      */
     public function qualifyColumn(ExpressionContract|string|array $first, ?string $operator = null, ?string $second = null, string $boolean = 'and'): static
     {
@@ -1373,6 +1410,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR QUALIFY column comparison.
+     *
+     * @param array<array-key, mixed>|ExpressionContract|string $first
      */
     public function orQualifyColumn(ExpressionContract|string|array $first, ?string $operator = null, ?string $second = null): static
     {
@@ -1413,6 +1452,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Test for null after window functions.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function qualifyNull(ExpressionContract|string|array $columns, string $boolean = 'and', bool $not = false): static
     {
@@ -1421,6 +1462,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Test for non-null values after window functions.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function qualifyNotNull(ExpressionContract|string|array $columns, string $boolean = 'and'): static
     {
@@ -1429,6 +1472,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR QUALIFY NULL predicate.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function orQualifyNull(ExpressionContract|string|array $columns): static
     {
@@ -1437,6 +1482,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR QUALIFY NOT NULL predicate.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string $columns
      */
     public function orQualifyNotNull(ExpressionContract|string|array $columns): static
     {
@@ -1445,6 +1492,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add a QUALIFY range predicate.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function qualifyBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and', bool $not = false): static
     {
@@ -1453,6 +1503,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Exclude a range after window functions.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function qualifyNotBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and'): static
     {
@@ -1461,6 +1514,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Add an OR QUALIFY range predicate.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function orQualifyBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
     {
@@ -1469,6 +1525,9 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Exclude a range in an OR QUALIFY predicate.
+     *
+     * @param BaseBuilder|EloquentBuilder<*>|ExpressionContract|Relation<*, *, *>|string $column
+     * @param iterable<array-key, mixed> $values
      */
     public function orQualifyNotBetween(BaseBuilder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values): static
     {
@@ -1697,6 +1756,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Include subtotals for successive grouping-key prefixes.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string ...$groups
      */
     public function groupByWithRollup(array|ExpressionContract|string ...$groups): static
     {
@@ -1708,6 +1769,8 @@ class Builder extends BaseBuilder implements Transient
 
     /**
      * Include subtotals for every grouping-key combination.
+     *
+     * @param array<array-key, ExpressionContract|string>|ExpressionContract|string ...$groups
      */
     public function groupByWithCube(array|ExpressionContract|string ...$groups): static
     {

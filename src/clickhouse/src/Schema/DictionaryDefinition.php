@@ -146,6 +146,8 @@ class DictionaryDefinition implements Transient
 
     /**
      * Gather expression bindings without overwriting another attribute's named value.
+     *
+     * @return array<array-key, mixed>
      */
     public function getBindings(): array
     {

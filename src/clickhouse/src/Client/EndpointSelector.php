@@ -39,6 +39,8 @@ readonly class EndpointSelector
 
     /**
      * Prepare each role's complete endpoint records without opening transports.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(#[SensitiveParameter] array $config, ConfigurationUrlParser $urlParser)
     {
@@ -106,6 +108,8 @@ readonly class EndpointSelector
     /**
      * Merge and expand role records, randomizing candidates once per connection.
      *
+     * @param array<string, mixed> $base
+     * @param array<string, mixed>|list<array<string, mixed>> $role
      * @return non-empty-list<Endpoint>
      */
     protected function endpoints(#[SensitiveParameter] array $base, #[SensitiveParameter] array $role, ConfigurationUrlParser $urlParser): array

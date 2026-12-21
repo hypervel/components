@@ -15,6 +15,9 @@ use function count;
 use function is_array;
 use function str_starts_with;
 
+/**
+ * @phpstan-type Coordinates<T> array<int, T|Coordinates<T>>
+ */
 readonly class ValueDecoder
 {
     /**
@@ -142,6 +145,9 @@ readonly class ValueDecoder
 
     /**
      * Decode Float64 coordinates without guessing a geo subtype from its array nesting.
+     *
+     * @param Coordinates<float|int|string> $values
+     * @return Coordinates<float>
      */
     protected function decodeCoordinates(array $values): array
     {

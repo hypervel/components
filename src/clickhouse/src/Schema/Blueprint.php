@@ -147,6 +147,7 @@ class Blueprint extends BaseBlueprint implements Transient
     /**
      * Describe only the modifier presence needed by subsequent commands.
      *
+     * @param Fluent<string, *> $column
      * @return array{defaultKind: string, comment: bool, codec: bool, ttl: bool}
      */
     protected function columnModifiers(Fluent $column): array
@@ -192,6 +193,7 @@ class Blueprint extends BaseBlueprint implements Transient
      * Set the sorting key, with an empty list explicitly choosing tuple().
      *
      * @param array<Expression|string>|Expression|string ...$columns
+     * @return Fluent<string, mixed>
      */
     public function orderBy(array|Expression|string ...$columns): Fluent
     {
@@ -204,6 +206,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Set the native partition expression for a new table.
+     *
+     * @return Fluent<string, mixed>
      */
     public function partitionBy(Expression|string $expression): Fluent
     {
@@ -221,6 +225,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Set the native sampling expression.
+     *
+     * @return Fluent<string, mixed>
      */
     public function sampleBy(Expression|string $expression): Fluent
     {
@@ -229,6 +235,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Set the native table expiration expression.
+     *
+     * @return Fluent<string, mixed>
      */
     public function ttl(Expression|string $expression): Fluent
     {
@@ -239,6 +247,7 @@ class Blueprint extends BaseBlueprint implements Transient
      * Set storage-engine settings without changing connection request settings.
      *
      * @param array<string, bool|float|int|string> $settings
+     * @return Fluent<string, mixed>
      */
     public function settings(array $settings): Fluent
     {
@@ -247,6 +256,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Enable the table columns required by native lightweight updates.
+     *
+     * @return Fluent<string, mixed>
      */
     public function lightweightUpdates(): Fluent
     {
@@ -255,6 +266,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a column's default expression.
+     *
+     * @return Fluent<string, mixed>
      */
     public function removeDefault(string $column): Fluent
     {
@@ -263,6 +276,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a column's stored generated expression.
+     *
+     * @return Fluent<string, mixed>
      */
     public function removeMaterialized(string $column): Fluent
     {
@@ -271,6 +286,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a column's generated alias expression.
+     *
+     * @return Fluent<string, mixed>
      */
     public function removeAlias(string $column): Fluent
     {
@@ -279,6 +296,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a column's comment.
+     *
+     * @return Fluent<string, mixed>
      */
     public function removeComment(string $column): Fluent
     {
@@ -287,6 +306,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a column's explicit compression codec.
+     *
+     * @return Fluent<string, mixed>
      */
     public function removeCodec(string $column): Fluent
     {
@@ -295,6 +316,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a column's expiration expression.
+     *
+     * @return Fluent<string, mixed>
      */
     public function removeTtl(string $column): Fluent
     {
@@ -318,6 +341,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a data-skipping index and its stored data.
+     *
+     * @return Fluent<string, mixed>
      */
     public function dropSkipIndex(string $name): Fluent
     {
@@ -328,6 +353,7 @@ class Blueprint extends BaseBlueprint implements Transient
      * Capture a projection body with its values rendered as typed SQL literals.
      *
      * @param (Closure(QueryBuilder): mixed)|QueryBuilder $query
+     * @return Fluent<string, mixed>
      */
     public function projection(string $name, Closure|QueryBuilder $query): Fluent
     {
@@ -342,6 +368,8 @@ class Blueprint extends BaseBlueprint implements Transient
 
     /**
      * Remove a projection and its materialized data.
+     *
+     * @return Fluent<string, mixed>
      */
     public function dropProjection(string $name): Fluent
     {
