@@ -100,6 +100,7 @@ class PasskeyRegistrationTest extends TestCase
         $firstUser = User::create([
             'name' => 'First User',
             'email' => 'first@example.com',
+            'remember_token' => null,
         ]);
         $secondUser = User::create([
             'name' => 'Second User',
