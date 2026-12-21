@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
+use InvalidArgumentException;
+
 final readonly class TenantArchiveResult
 {
     /**
@@ -22,6 +24,10 @@ final readonly class TenantArchiveResult
      */
     public static function complete(array $metadata = []): self
     {
+        if ($metadata !== [] && ! TenantArchiveDatasetChunk::isMap($metadata)) {
+            throw new InvalidArgumentException('Dataset completion metadata must round-trip as a JSON map.');
+        }
+
         return new self(true, false, $metadata);
     }
 

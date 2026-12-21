@@ -51,6 +51,7 @@ use Hypervel\Tenancy\Models\TenantPurgeRecord;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -224,6 +225,12 @@ class TenantExporterTest extends TestCase
         $this->assertSame(strlen('first') + strlen('replacement'), $table['file_bytes']);
         $this->assertSame('first', $disk->get($path->file($operation, $group, ['id' => $first], 'body')));
         $this->assertSame('replacement', $disk->get($path->file($operation, $group, ['id' => $last], 'body')));
+    }
+
+    public function testRejectsLossyDatasetMetadataAtCompletion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        TenantArchiveResult::complete(['through' => 1.0]);
     }
 
     public function testDatasetResumesAfterTheLastVerifiedPayloadAndRepairsItsTail(): void
