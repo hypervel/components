@@ -92,7 +92,7 @@ return TenantArchiveResult::complete(['through' => $frozenEnd]);
 
 ### Source identity in related SQL rows
 
-A SQL checkpoint may refer to a position in the external stream. Both representations need the same export UUID, including after repair. `TenantTableTransformer::export(array $row)` receives no operation. `TenantExporting` fires only on the initial path and cannot safely provide worker state. Keep the existing interface. Add an optional `Contracts/UsesTenantExportOperation` extending `TenantTableTransformer` with `forExport(string $operationUuid): static`. A transformer that needs this returns an operation-bound copy. Resolve it once per affected table production pass, including writer restart, and use it for the existing projection and any file declarations. Never mutate a shared transformer. Pass that instance through `transformForExport()` without a container lookup per row. Other transformers keep the current route. Do not change key, ownership or global-reference matching.
+A SQL checkpoint may refer to a position in the external stream. Both representations need the same export UUID, including after repair. `TenantExporting` fires only on the initial path. Add an optional `Contracts/UsesTenantExportOperation` extending `TenantTableTransformer` with `forExport(string $operationUuid): static`. Resolve an operation-bound copy once per table pass, including writer restart. Use it for row filters, projection and file declarations. Apply the same bound filter to dependency validation and ledger reads. Never mutate a shared transformer or resolve one per page or row. Preserve key, ownership and global-reference matching.
 
 ## Import and replacement
 

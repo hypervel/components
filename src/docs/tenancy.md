@@ -2242,7 +2242,9 @@ return the same completion metadata.
 Use the export UUID to keep the cutoff stable across retries. If a row
 refers to that export, implement `UsesTenantExportOperation` on its
 [transformer](#archive-transformers). Return a copy bound to the UUID from
-`forExport`. Keep original expiry dates when moving retained data.
+`forExport`. Tenancy uses it to filter rows and their global dependencies,
+transform rows and declare files. Keep original expiry dates when moving
+retained data.
 
 Tenancy calls `validateImport` before creating a tenant or replacing an
 unfinished import. Check the source format and summary using
