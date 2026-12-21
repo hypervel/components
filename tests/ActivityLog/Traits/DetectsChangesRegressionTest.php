@@ -19,6 +19,7 @@ use Hypervel\Database\Eloquent\Casts\AsEnumArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsEnumCollection;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
+use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
@@ -955,7 +956,6 @@ class DetectsChangesRegressionTest extends TestCase
 
     public function testPartialUpdateRefreshDocumentsUnavailableOldValues(): void
     {
-        Model::preventAccessingMissingAttributes();
         $articleClass = new class extends Article {
             use LogsActivity;
 
@@ -1181,7 +1181,6 @@ class DetectsChangesRegressionTest extends TestCase
 
     public function testPartialSnapshotWithAnUnselectedForeignKeyRecordsAnUnknownRelation(): void
     {
-        Model::preventAccessingMissingAttributes();
         $subject = new class extends Article {
             use LogsActivity;
 
@@ -1207,7 +1206,6 @@ class DetectsChangesRegressionTest extends TestCase
 
     public function testProjectedMorphRelationNeedsItsTypeToRecordARelatedValue(): void
     {
-        Model::preventAccessingMissingAttributes();
         $article = new class extends Article {
             public function target(): MorphTo
             {
@@ -1229,8 +1227,28 @@ class DetectsChangesRegressionTest extends TestCase
         $expected = ['target.name' => $user->name];
         $this->assertSame($expected, ChangeDetector::resolveRelatedAttribute($complete, 'target.name'));
         $this->assertSame(['target.name' => null], ChangeDetector::resolveRelatedAttribute($projected, 'target.name'));
+        $this->assertFalse($projected->relationLoaded('target'));
         $projected->setRelation('target', $user);
         $this->assertSame($expected, ChangeDetector::resolveRelatedAttribute($projected, 'target.name'));
+    }
+
+    public function testResolvingARelationSurfacesMissingAttributesOfOtherModels(): void
+    {
+        $article = new class extends Article {
+            public User $owner;
+
+            /**
+             * Limit the relation to the owner's name.
+             */
+            public function author(): BelongsTo
+            {
+                return $this->user()->where('name', $this->owner->name);
+            }
+        };
+        $article->owner = User::query()->select('id')->firstOrFail();
+
+        $this->expectExceptionObject(new MissingAttributeException($article->owner, 'name'));
+        ChangeDetector::resolveRelatedAttribute($article, 'author.name');
     }
 
     public function testNullableDirectRelationRetainsConfiguredKey(): void
