@@ -489,16 +489,24 @@ class SQLiteGrammar extends Grammar
     {
         [$schema, $table] = $this->connection->getSchemaBuilder()->parseSchemaAndTable($query->from);
 
-        // SQLite creates sqlite_sequence only after the schema's first AUTOINCREMENT table.
-        $hasSequence = $this->connection->withoutPretending(
-            fn () => $this->connection->scalar("select exists(select 1 from pragma_table_info('sqlite_sequence', ?))", [$schema ?? 'main'], false)
+        $table = $this->connection->getTablePrefix() . $table;
+
+        // An unqualified sqlite_sequence can resolve to a different schema than the table.
+        $sequenceSchema = $this->connection->withoutPretending(
+            fn () => $this->connection->scalar(
+                "select case when exists (select 1 from pragma_table_info('sqlite_sequence', db.name)) then db.name end "
+                . 'from pragma_database_list db where db.name = coalesce(?, db.name) collate nocase '
+                . 'and exists (select 1 from pragma_table_info(?, db.name)) '
+                . "order by db.name = 'temp' desc, db.seq limit 1",
+                [$schema, $table],
+                false
+            )
         );
 
         $statements = [];
 
-        if ($hasSequence) {
-            $prefix = $schema !== null ? $this->wrapValue($schema) . '.' : '';
-            $statements['delete from ' . $prefix . 'sqlite_sequence where name = ?'] = [$this->connection->getTablePrefix() . $table];
+        if ($sequenceSchema !== null) {
+            $statements['delete from ' . $this->wrapValue($sequenceSchema) . '.sqlite_sequence where name = ? collate nocase'] = [$table];
         }
 
         $statements['delete from ' . $this->wrapTable($query->from)] = [];

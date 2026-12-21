@@ -6972,7 +6972,7 @@ class DatabaseQueryBuilderTest extends TestCase
 
         $builder = $this->getSQLiteTruncateBuilder();
         $this->assertEquals([
-            'delete from sqlite_sequence where name = ?' => ['users'],
+            'delete from "main".sqlite_sequence where name = ? collate nocase' => ['users'],
             'delete from "users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
     }
@@ -6986,7 +6986,7 @@ class DatabaseQueryBuilderTest extends TestCase
 
         $builder = $this->getSQLiteTruncateBuilder(prefix: 'prefix_');
         $this->assertEquals([
-            'delete from sqlite_sequence where name = ?' => ['prefix_users'],
+            'delete from "main".sqlite_sequence where name = ? collate nocase' => ['prefix_users'],
             'delete from "prefix_users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
     }
@@ -7000,13 +7000,13 @@ class DatabaseQueryBuilderTest extends TestCase
 
         $builder = $this->getSQLiteTruncateBuilder(schema: 'my_schema', prefix: 'prefix_');
         $this->assertEquals([
-            'delete from "my_schema".sqlite_sequence where name = ?' => ['prefix_users'],
+            'delete from "my_schema".sqlite_sequence where name = ? collate nocase' => ['prefix_users'],
             'delete from "my_schema"."prefix_users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
 
         $builder = $this->getSQLiteTruncateBuilder(schema: '0');
         $this->assertSame([
-            'delete from "0".sqlite_sequence where name = ?' => ['users'],
+            'delete from "0".sqlite_sequence where name = ? collate nocase' => ['users'],
             'delete from "0"."users"' => [],
         ], $builder->getGrammar()->compileTruncate($builder));
     }
@@ -10433,7 +10433,7 @@ SQL, ['"John"'])->returns(1);
         $schemaBuilder->expects('parseSchemaAndTable')->returns([$schema, 'users']);
         $connection->expects('getSchemaBuilder')->returns($schemaBuilder);
         $connection->expects('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
-        $connection->expects('scalar')->with("select exists(select 1 from pragma_table_info('sqlite_sequence', ?))", [$schema ?? 'main'], false)->returns(1);
+        $connection->expects('scalar')->with(Argument::any(), [$schema, $prefix . 'users'], false)->returns($schema ?? 'main');
 
         return $builder->from($schema === null ? 'users' : $schema . '.users');
     }

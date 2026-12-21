@@ -44,6 +44,12 @@ class DatabaseSQLiteQueryGrammarTest extends TestCase
     public function testTruncationChecksForSequencesInTheTargetSchema(): void
     {
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $connection->statement('create temporary table staging (id integer primary key autoincrement)');
+        $connection->table('staging')->insert(['id' => 5]);
+        $connection->table('staging')->truncate();
+        $this->assertSame(1, $connection->table('staging')->insertGetId(['id' => null]));
+        $connection->statement('drop table staging');
+
         $connection->statement('create table records (id integer primary key autoincrement)');
         $connection->statement("attach database ':memory:' as archive");
         $connection->statement('create table archive.records (id text primary key)');
@@ -53,10 +59,14 @@ class DatabaseSQLiteQueryGrammarTest extends TestCase
         $connection->table('archive.records')->truncate();
 
         $this->assertSame(0, $connection->table('archive.records')->count());
+
         $preview = $connection->pretend(fn () => $connection->table('records')->truncate());
-        $this->assertContains("delete from sqlite_sequence where name = 'records'", array_column($preview, 'query'));
+        $this->assertContains("delete from \"main\".sqlite_sequence where name = 'records' collate nocase", array_column($preview, 'query'));
         $this->assertSame(1, $connection->table('records')->count());
         $this->assertSame(6, $connection->table('records')->insertGetId(['id' => null]));
+
+        $connection->table('records')->truncate();
+        $this->assertSame(1, $connection->table('records')->insertGetId(['id' => null]));
     }
 
     public function testToRawSql(): void
