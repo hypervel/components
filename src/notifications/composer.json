@@ -45,7 +45,6 @@
         "laravel/serializable-closure": "^2.0.11",
         "nesbot/carbon": "^3.16.0",
         "psr/http-message": "^2.0",
-        "symfony/console": "^8.2.2",
         "symfony/mailer": "^8.2.2"
     },
     "autoload": {

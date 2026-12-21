@@ -45,7 +45,6 @@
         "hypervel/validation": "^0.4",
         "nesbot/carbon": "^3.16.0",
         "paragonie/constant_time_encoding": "^3.1",
-        "symfony/console": "^8.2.2",
         "symfony/http-foundation": "^8.2.2",
         "symfony/serializer": "^8.2.2",
         "web-auth/cose-lib": "^4.8.1",

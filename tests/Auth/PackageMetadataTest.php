@@ -57,7 +57,6 @@ class PackageMetadataTest extends TestCase
             'hypervel/queue',
             'hypervel/session',
             'hypervel/support',
-            'symfony/console',
             'symfony/http-foundation',
             'symfony/http-kernel',
         ] as $dependency) {
