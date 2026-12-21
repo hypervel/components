@@ -1654,8 +1654,9 @@ The `activated_at` timestamp records when a tenant most recently became
 active. The package sets it during active tenant creation, activation, and
 import completion. Applications should not change it directly.
 
-A provisioning tenant created by an import is also read-only. It cannot be
-activated manually; resume the import or purge the failed import instead.
+An imported tenant remains read-only to ordinary callers while provisioning.
+Only the importer can activate it. If [destination setup](#import-finalizers)
+fails, resume the import or purge the failed tenant.
 
 Before archiving for export, run `php artisan tenants:maintenance <tenant>`
 and let existing tenant requests and jobs finish. They keep the tenant state
@@ -1701,6 +1702,10 @@ listener throws, the queue may retry the operation. Completion events are
 dispatched only after the result has been saved; an exception from a completion
 listener is reported without changing that result. These listeners should be
 idempotent because a queued operation may be delivered more than once.
+
+Use an [import finalizer](#import-finalizers) for work that must succeed
+before activation. `TenantImported` runs after activation and is not sent
+again if a worker retries the completed import.
 
 <a name="data-operations"></a>
 ## Data Operations
@@ -1961,9 +1966,13 @@ requires another bounded pass. Return `blocked()` when the pass could not make
 progress. Tenancy continues retrying. Prolonged blocked cleanup produces its
 first warning after at least the configured data-operation timeout. The warning
 names the first blocking cleaner, then repeats at exponentially wider intervals
-rather than every pass. Throw an exception only when automatic purge should
-stop, such as for invalid configuration. Cleaners run for ordinary purge only;
-discarding an incomplete import does not invoke them.
+rather than every pass. Throw an exception only when automatic cleanup should
+stop, such as for invalid configuration.
+
+When an import replaces an unfinished tenant, Tenancy runs cleaners only if
+destination setup began. Cleanup resumes from the saved cursors even when
+you restart the command. Delete only resources your integration owns.
+Replacing an import never removes the tenant's entire file directory.
 
 <a name="export-and-import"></a>
 ### Export and Import
@@ -2018,11 +2027,11 @@ Import the finalized archive with:
 php artisan tenants:import archives/acme-2026-08-04
 ```
 
-Import creates a new tenant in the `provisioning` state, verifies that the
-archive is compatible with the current schema and global references, maps its
-portable identifiers, and inserts rows in dependency order. The tenant is not
-activated until every stage succeeds, so a partial import cannot serve
-traffic. Retrying the command resumes from its saved state.
+Tenancy checks the archive against the destination schema and global
+references, then creates a `provisioning` tenant and restores rows in
+dependency order. The tenant can serve traffic only after restoration and
+destination setup succeed. Retry the same command to resume a failed
+import. Once the tenant has been activated, a new import cannot replace it.
 
 Export and import support restore and migration, not a live clone. Do not
 activate the source and imported copies at the same time when integrations own
@@ -2041,6 +2050,45 @@ Rebuild search indexes and other derived stores after import. For a shared
 Scout index, run one explicit global `scout:flush`, then use non-fresh
 `scout:import` inside `tenants:run`. Do not use `scout:import --fresh` on a
 tenant-scoped model because it would erase the shared index.
+
+<a name="import-finalizers"></a>
+#### Import Finalizers
+
+If your application needs to set up the destination before serving requests,
+implement `TenantImportFinalizer`. For example, you may need to record the
+region where you restored the tenant using your application's `app.region`
+setting:
+
+```php
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
+use Hypervel\Tenancy\TenantSettings;
+
+class SetTenantRegion implements TenantImportFinalizer
+{
+    public function __construct(private TenantSettings $settings) {}
+
+    public function finalize(TenantArchiveManifest $manifest, array $skippedRows): void
+    {
+        $this->settings->set($manifest->tenantKey, 'region', config()->string('app.region'));
+    }
+}
+```
+
+Tag the finalizer in your service provider's `boot` method:
+
+```php
+$this->app->tag(SetTenantRegion::class, TenantImportFinalizer::TAG);
+```
+
+Finalizers run in registration order with the restored tenant in scope.
+The `$skippedRows` array contains the number of rows skipped per table.
+Keep each step bounded and finish it before returning. A queued job or
+child coroutine does not inherit permission to write during setup.
+
+If a step throws, the tenant remains unavailable. Retrying the same archive
+runs all finalizers again without replaying the restored rows. Make each step
+safe to repeat and register a [cleaner](#purge) for external resources.
 
 <a name="postgresql-row-level-security"></a>
 ### PostgreSQL Row-Level Security
@@ -2718,12 +2766,11 @@ revocation is observed when cached tenant snapshots refresh; it is not an
 instantaneous cross-worker notification. OAuth code/refresh encryption and
 browser cookies continue to use the application's encryption key.
 
-New and imported tenants queue key provisioning. Run a real tenant-aware queue
-worker: the synchronous driver generates RSA keys in the calling process.
-Create new tenants in `provisioning` when OAuth must be ready before they become
-accessible, and activate them after all application setup finishes. Provisioning
-does not activate tenants automatically. Imported tenants become active before
-the key job runs, so keep OAuth traffic away until key provisioning completes.
+For separate servers, Passport queues key creation when you create a tenant.
+Run a tenant-aware queue worker. If OAuth must be ready before the tenant
+can serve traffic, create it in `provisioning` and activate it after setup.
+During import, Passport creates the destination key before activation and
+reuses it if setup needs to run again.
 
 For a shared server, initialize its global keys with ordinary `passport:keys`.
 For separate servers, initialize the landlord and any existing tenants:
@@ -3092,7 +3139,8 @@ global, activity records are tenant-owned automatically:
   cannot write after a purge write fence. When PostgreSQL RLS is enabled on the
   activity connection, the buffer flushes each consecutive owner group in its
   own restricted RLS session inside a single database transaction without
-  bypassing RLS.
+  bypassing RLS. During import setup, tenant-owned activities are saved
+  immediately while the finalizer has permission to write.
 - **Cleanup (`activity-log:clean`):** Running `activity-log:clean` under a
   selected tenant (such as through `tenants:run`) cleans only that tenant and
   enforces its write freeze. Running it centrally without a tenant cleans
