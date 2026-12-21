@@ -176,8 +176,7 @@ if ($this->hasCast($key)) {
     if (! array_key_exists($key, $this->attributes)
         && $this->exists
         && ! $this->wasRecentlyCreated
-        && ($this->castMetadataCache['requiresAttribute'][$key]
-            ??= $this->isEnumCastable($key) || ! $this->isClassCastable($key))) {
+        && ($this->isEnumCastable($key) || ! $this->isClassCastable($key))) {
         return $this->throwMissingAttributeExceptionIfApplicable($key);
     }
 
@@ -189,9 +188,9 @@ if ($value === null && ! array_key_exists($key, $this->attributes)) {
 }
 ```
 
-- `isEnumCastable() || ! isClassCastable()` equals the old "enum or primitive" test for every key that has a cast (`isClassCastable()` is false only for primitives and true for enums and classes, and throws `InvalidCastException` for an unknown class exactly where `castAttribute()` would). Both results are cached per instance, so the check adds two cached lookups that `castAttribute()` then repeats; section 13 decides whether the extra cache entry earns its place.
-- `castMetadataCache` is cleared by `flushCastCaches()`, which `mergeCasts()` and the other cast writers already call.
-- The checks at the `null` exits inside `castAttribute()` and `getEnumCastableAttributeValue()` were tried and are wrong: a model that overrides `castAttribute()` (supported, see `ModelAttributeShortcutsTest::testAModelsOwnCastMethodReceivesEveryCastAttribute`) never reaches them.
+- Use the existing per-model enum and class checks. They distinguish primitives and enums from custom casters and reject invalid cast classes. The check belongs before `castAttribute()` so an override cannot supply a default for an omitted primitive or enum.
+- In `castAttribute()`, skip the primitive conversions only for `null` on an omitted retrieved key. Only a custom class cast can reach that point from `transformModelValue()`. Keep enum and class dispatch shared. Check the conditions inline to avoid extra calls on loaded values.
+- In `castAttributeForArray()`, resolve the cast type just after calling `castAttribute()`, then return immediately for a `null` result. Type resolution still validates decimal scales even if an override returns `null` directly.
 - The plain check covers `getAttributeValue()` on a name with no cast or accessor, including the empty name: nothing calls it that way, and `getAttribute('')` returns before reaching it. `getOriginal()` runs on a new instance and stays lenient.
 
 ## 4. Class casts
@@ -354,6 +353,10 @@ No trait change. `Authenticatable` reads `remember_token` on logout and the pass
 - A model whose table has no `remember_token` column overrides `getRememberTokenName(): string` to return `''` (the trait already returns `null` for an empty name). Redeclaring `$rememberTokenName` is a PHP fatal in a class that uses the trait directly.
 - A model with no password column overrides `getAuthPassword()` to return `null`.
 
+`SessionGuard::login()` reads the identifier and password and, when requested, ensures the remember token is set before updating the session. A missing column must leave the session identity and ID unchanged. Queue the cookie after rotation.
+
+In `logout()` and `logoutCurrentDevice()`, clear storage first, then use `try`/`finally` around token rotation and event dispatch to forget the user and mark the guard logged out even on failure. Otherwise response middleware can issue a fresh Passport cookie for the cleared user. Cover both missing login credentials, a missing logout token and a throwing current-device listener in `AuthGuardTest`.
+
 ## 9. Nested set
 
 The package documents and tests its own `LogicException` contract for projections (relations, tree building, node helpers) and supports key-only structural writes that reload from the write connection. Keep that contract. Change only the places that detected an omitted column by reading it. Do not rewrite its presence checks into base exceptions: that would change four documented behaviors and about thirty tests for no gain.
@@ -511,8 +514,8 @@ Unrelated fixture bug found while testing: `InteractsWithTestCaseLifecycleTest::
 Get the owner's confirmation that the machine is idle first.
 
 - Add scenarios to `tests/Benchmarks/Eloquent/benchmark.php` and its README table. Probes: `model-isset`, `model-isset-relation`, `model-isset-accessor`, `model-isset-missing`, `model-data-get-missing`. Cast scenarios: `model-isset-missing-cast` (a primitive and an enum cast), `model-isset-virtual-cast` and `model-read-virtual-cast`, each in a repeated form (one instance) and a `-first` form (a fresh instance per call), on a plain model and on one that overrides `castAttribute()`.
-- Compare `e8eeeb5db` with the final code using the method in `results.md` (alternating fresh processes, pinned core). Also run `model-read`, `model-read-uuid`, `model-read-casts-first`, `model-read-casts-repeat` and `hydrate-100`; they must not move.
-- Run every cast scenario with and without the `requiresAttribute` cache entry. A first miss pays to fill the entry, so the `-first` missing-cast probes count as much as the repeated ones. Keep the entry only for an overall gain outside the ranges; otherwise use the bare `isEnumCastable() || ! isClassCastable()` condition.
+- Compare `e8eeeb5db` with the final code using the method in `results.md` (alternating fresh processes, pinned core). Include `toArray()` with loaded null columns on a model that overrides `castAttribute()`. Check `model-read`, `model-read-uuid`, `model-read-casts-first`, `model-read-casts-repeat` and `hydrate-100` for regressions.
+- Compare each cast scenario with and without a separate `requiresAttribute` cache entry. Give first reads and repeated reads equal weight and include the memory cost per instance.
 - Record a "Missing attribute checks" section in `results.md` with the rejected designs and their figures from this plan.
 
 ## Order of work and verification
@@ -521,7 +524,7 @@ Get the owner's confirmation that the machine is idle first.
 2. Sections 6 to 8, one package at a time with its tests (`composer test:parallel -- --processes=4 tests/<Package>`). Run checks one after another, never overlapping.
 3. Section 9 with `tests/NestedSet`.
 4. Section 10's remaining expectation and fixture changes, then section 11.
-5. Section 13, which settles the cache entry in section 3.
+5. Section 13, including the cast and serialization controls.
 6. `composer analyse`, then one full `composer test:parallel` (the rule reaches every package that reads a model, so focused runs cannot show nothing else broke), `composer lint:fix`, then request code review.
 7. Section 12, with its own review before committing to `main`.
 
