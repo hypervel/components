@@ -42,10 +42,17 @@ use function strlen;
 use function substr;
 use function trim;
 
+/**
+ * @phpstan-type RoleValue int|(Model&Role)|string|UnitEnum
+ * @phpstan-type RoleSelection RoleValue|array<array-key, RoleValue>|Collection<array-key, RoleValue>
+ * @phpstan-type RoleInput RoleValue|array<array-key, RoleInput>|Collection<array-key, RoleInput>
+ * @phpstan-type TeamSelection int|Model|string|array<array-key, int|Model|string>|Collection<array-key, int|Model|string>
+ */
 trait HasRoles
 {
     use HasPermissions;
 
+    /** @var null|class-string<Model&Role> */
     private ?string $roleClass = null;
 
     /**
@@ -131,6 +138,8 @@ trait HasRoles
 
     /**
      * Get the role model class.
+     *
+     * @return class-string<Model&Role>
      */
     public function getRoleClass(): string
     {
@@ -143,6 +152,8 @@ trait HasRoles
 
     /**
      * A model may have multiple roles.
+     *
+     * @return BelongsToMany<Model&Role, $this, *, *>
      */
     public function roles(): BelongsToMany
     {
@@ -151,6 +162,8 @@ trait HasRoles
 
     /**
      * Build the role assignment relation for a captured context.
+     *
+     * @return BelongsToMany<Model&Role, $this, *, *>
      */
     protected function roleAssignmentRelation(
         ?PermissionRelationContext $context = null,
@@ -184,6 +197,8 @@ trait HasRoles
 
     /**
      * Get cached role assignments for this model.
+     *
+     * @return Collection<int, Model&Role>
      */
     protected function getCachedRoles(): Collection
     {
@@ -220,6 +235,7 @@ trait HasRoles
      * Scope the model query to certain roles only.
      *
      * @param Builder<static> $query
+     * @param RoleSelection $roles
      * @return Builder<static>
      */
     // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
@@ -230,6 +246,7 @@ trait HasRoles
         bool $without = false,
     ): Builder {
         if ($roles instanceof Collection) {
+            /** @var array<array-key, RoleValue> $roles */
             $roles = $roles->all();
         }
 
@@ -272,6 +289,7 @@ trait HasRoles
      * Scope the model query to only those without certain roles.
      *
      * @param Builder<static> $query
+     * @param RoleSelection $roles
      * @return Builder<static>
      */
     // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
@@ -287,6 +305,8 @@ trait HasRoles
      * tooling that introspects model relations (e.g. ide-helper:models) does not
      * break. Querying it is a no-op and produces no rows, and attaching, detaching,
      * syncing, saving or creating through it throws.
+     *
+     * @return BelongsToMany<covariant Model, $this, *, *>
      */
     public function teams(): BelongsToMany
     {
@@ -329,6 +349,7 @@ trait HasRoles
      * Scope the model query to certain teams only.
      *
      * @param Builder<static> $query
+     * @param TeamSelection $teams
      * @return Builder<static>
      */
     // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
@@ -370,6 +391,7 @@ trait HasRoles
      * Scope the model query to those without certain teams.
      *
      * @param Builder<static> $query
+     * @param TeamSelection $teams
      * @return Builder<static>
      */
     // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
@@ -381,7 +403,8 @@ trait HasRoles
     /**
      * Returns array of role ids.
      *
-     * @param array|Collection|int|Role|string|UnitEnum $roles
+     * @param RoleInput $roles
+     * @return list<int|string>
      */
     private function collectRoles(
         mixed $roles,
@@ -409,6 +432,7 @@ trait HasRoles
     /**
      * Assign the given role to the model.
      *
+     * @param null|RoleInput ...$roles
      * @return $this
      */
     public function assignRole(array|Collection|int|Role|string|UnitEnum|null ...$roles): static
@@ -628,6 +652,7 @@ trait HasRoles
     /**
      * Revoke the given role from the model.
      *
+     * @param null|RoleInput ...$role
      * @return $this
      */
     public function removeRole(array|Collection|int|Role|string|UnitEnum|null ...$role): static
@@ -690,6 +715,7 @@ trait HasRoles
     /**
      * Remove all current roles and set the given ones.
      *
+     * @param null|RoleInput ...$roles
      * @return $this
      */
     public function syncRoles(array|Collection|int|Role|string|UnitEnum|null ...$roles): static
@@ -751,6 +777,8 @@ trait HasRoles
 
     /**
      * Determine if the model has (one of) the given role(s).
+     *
+     * @param RoleInput $roles
      */
     public function hasRole(array|Collection|int|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
@@ -821,6 +849,8 @@ trait HasRoles
      * Determine if the model has any of the given role(s).
      *
      * Alias to hasRole() but without Guard controls
+     *
+     * @param RoleInput ...$roles
      */
     public function hasAnyRole(array|Collection|int|Role|string|UnitEnum ...$roles): bool
     {
@@ -829,6 +859,8 @@ trait HasRoles
 
     /**
      * Determine if the model has all of the given role(s).
+     *
+     * @param array<array-key, Role|string|UnitEnum>|Collection<array-key, Role|string|UnitEnum>|Role|string|UnitEnum $roles
      */
     public function hasAllRoles(array|Collection|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
@@ -880,6 +912,8 @@ trait HasRoles
 
     /**
      * Determine if the model has exactly all of the given role(s).
+     *
+     * @param array<array-key, Role|string|UnitEnum>|Collection<array-key, Role|string|UnitEnum>|Role|string|UnitEnum $roles
      */
     public function hasExactRoles(array|Collection|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
@@ -946,6 +980,8 @@ trait HasRoles
 
     /**
      * Return allowed permissions directly assigned to the model.
+     *
+     * @return Collection<int, Model&Permission>
      */
     public function getDirectPermissions(): Collection
     {
@@ -956,6 +992,8 @@ trait HasRoles
 
     /**
      * Get the role names.
+     *
+     * @return Collection<int, string|UnitEnum>
      */
     public function getRoleNames(): Collection
     {
@@ -1036,6 +1074,8 @@ trait HasRoles
 
     /**
      * Ensure supplied Role models belong to the current permission partition.
+     *
+     * @param array<array-key, RoleValue>|Collection<array-key, RoleValue> $roles
      */
     private function ensureRoleCollectionMatchesPartition(array|Collection $roles): void
     {
@@ -1053,6 +1093,8 @@ trait HasRoles
 
     /**
      * Convert a pipe-delimited role string to an array.
+     *
+     * @return list<string>
      */
     protected function convertPipeToArray(string $pipeString): array
     {

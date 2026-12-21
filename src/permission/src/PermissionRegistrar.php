@@ -174,7 +174,7 @@ class PermissionRegistrar
     protected array $catalogPrototypes = [];
 
     /**
-     * @var WeakMap<Model, array<string, array{collection: WeakReference, context: PermissionRelationContext}>>
+     * @var WeakMap<Model, array<string, array{collection: WeakReference<BaseCollection<array-key, mixed>>, context: PermissionRelationContext}>>
      */
     protected WeakMap $loadedRelationProvenance;
 
@@ -352,9 +352,9 @@ class PermissionRegistrar
     #[BootOrTestsOnly(whenShared: true)]
     public function initializeCache(): void
     {
-        /** @var class-string<Permission> $permissionClass */
+        /** @var class-string<Model&PermissionContract> $permissionClass */
         $permissionClass = $this->config->string('permission.models.permission');
-        /** @var class-string<Role> $roleClass */
+        /** @var class-string<Model&RoleContract> $roleClass */
         $roleClass = $this->config->string('permission.models.role');
         /** @var null|class-string<Model> $teamClass */
         $teamClass = $this->config->nullableString('permission.models.team', null);
@@ -1142,7 +1142,8 @@ class PermissionRegistrar
     /**
      * Remember a model's permissions granted through roles.
      *
-     * @param Closure(): BaseCollection $callback
+     * @param Closure(): BaseCollection<int, Model&PermissionContract> $callback
+     * @return BaseCollection<int, Model&PermissionContract>
      */
     public function rememberModelViaRolePermissions(Model $model, Closure $callback): BaseCollection
     {
@@ -1152,7 +1153,8 @@ class PermissionRegistrar
     /**
      * Remember a model's hydrated direct permissions.
      *
-     * @param Closure(): BaseCollection $callback
+     * @param Closure(): BaseCollection<int, Model&PermissionContract> $callback
+     * @return BaseCollection<int, Model&PermissionContract>
      */
     public function rememberModelDirectPermissions(Model $model, Closure $callback): BaseCollection
     {
@@ -1567,6 +1569,8 @@ class PermissionRegistrar
 
     /**
      * Mark the context that produced a loaded permission relation.
+     *
+     * @param BaseCollection<array-key, mixed> $collection
      */
     public function markLoadedRelation(
         Model $model,
@@ -1689,6 +1693,7 @@ class PermissionRegistrar
      * Get the permissions based on the passed params.
      *
      * @param array<string, mixed> $params
+     * @return Collection<int, Model>
      */
     public function getPermissions(array $params = [], bool $onlyOne = false, ?string $permissionClass = null): Collection
     {
@@ -1731,6 +1736,7 @@ class PermissionRegistrar
      * @internal
      *
      * @param array<int, int|string|Stringable> $roleKeys
+     * @return Collection<int, Model>
      */
     public function getPermissionsForRoles(array $roleKeys, ?string $permissionClass = null): Collection
     {
@@ -1773,6 +1779,7 @@ class PermissionRegistrar
      * Get the roles based on the passed params.
      *
      * @param array<string, mixed> $params
+     * @return Collection<int, Model>
      */
     public function getRoles(array $params = [], bool $onlyOne = false, ?string $roleClass = null): Collection
     {
@@ -1816,7 +1823,8 @@ class PermissionRegistrar
     /**
      * Get a class-specific catalog for the current coroutine and partition.
      *
-     * @param Closure(): Collection $load
+     * @param Closure(): Collection<int, Model> $load
+     * @return Collection<int, Model>
      */
     private function modelClassCatalog(string $type, string $modelClass, Closure $load): Collection
     {
@@ -1857,6 +1865,9 @@ class PermissionRegistrar
 
     /**
      * Filter roles to the current team boundary.
+     *
+     * @param Collection<int, Model> $roles
+     * @return Collection<int, Model>
      */
     private function teamScopedRoles(Collection $roles): Collection
     {
@@ -1874,6 +1885,7 @@ class PermissionRegistrar
      * lookups, which refreshes the catalog, so lookups stay O(1) without rescanning returned models.
      *
      * @param array<string, mixed> $params
+     * @return null|Collection<int, Model>
      */
     protected function indexedModels(array $params, bool $onlyOne, string $modelType): ?Collection
     {
@@ -1983,6 +1995,7 @@ class PermissionRegistrar
      * Build a collection from indexed models in catalog order.
      *
      * @param array<int, Model> $models
+     * @return Collection<int, Model>
      */
     private function collectionFromIndexedModels(array $models, bool $onlyOne): Collection
     {
@@ -1996,7 +2009,9 @@ class PermissionRegistrar
     /**
      * Filter a model collection by attributes.
      *
+     * @param Collection<int, Model> $models
      * @param array<string, mixed> $params
+     * @return Collection<int, Model>
      */
     protected function filterModels(Collection $models, array $params, bool $onlyOne): Collection
     {
@@ -2041,7 +2056,7 @@ class PermissionRegistrar
     /**
      * Get the permission model class.
      *
-     * @return class-string<Permission>
+     * @return class-string<Model&PermissionContract>
      */
     public function getPermissionClass(): string
     {
@@ -2128,7 +2143,7 @@ class PermissionRegistrar
      * The model class is stored on the singleton registrar and affects every
      * later permission lookup in this worker.
      *
-     * @param class-string<Permission> $permissionClass
+     * @param class-string<Model&PermissionContract> $permissionClass
      */
     #[BootOrTestsOnly]
     public function setPermissionClass(string $permissionClass): static
@@ -2146,7 +2161,7 @@ class PermissionRegistrar
     /**
      * Get the role model class.
      *
-     * @return class-string<Role>
+     * @return class-string<Model&RoleContract>
      */
     public function getRoleClass(): string
     {
@@ -2159,7 +2174,7 @@ class PermissionRegistrar
      * The model class is stored on the singleton registrar and affects every
      * later role lookup in this worker.
      *
-     * @param class-string<Role> $roleClass
+     * @param class-string<Model&RoleContract> $roleClass
      */
     #[BootOrTestsOnly]
     public function setRoleClass(string $roleClass): static
@@ -2197,7 +2212,7 @@ class PermissionRegistrar
             return $this->assignmentPivotClasses[$modelClass][$relation];
         }
 
-        /** @var BelongsToMany $assignmentRelation */
+        /** @var BelongsToMany<*, *, *, *> $assignmentRelation */
         $assignmentRelation = $model->{$relation}();
 
         return $this->assignmentPivotClasses[$modelClass][$relation] = $assignmentRelation->getPivotClass();
@@ -2261,6 +2276,8 @@ class PermissionRegistrar
 
     /**
      * Get permissions with their roles.
+     *
+     * @return Collection<int, Model>
      */
     protected function getPermissionsWithRoles(?string $permissionClass = null): Collection
     {
@@ -2271,6 +2288,8 @@ class PermissionRegistrar
 
     /**
      * Get roles for cache.
+     *
+     * @return Collection<int, Model>
      */
     protected function getRolesForCache(): Collection
     {
@@ -2426,6 +2445,8 @@ class PermissionRegistrar
 
     /**
      * Get every role or permission of a catalog in cached order.
+     *
+     * @return Collection<int, Model>
      */
     private function allCatalogModels(PermissionCatalog $catalog, bool $roles): Collection
     {
@@ -2627,6 +2648,7 @@ class PermissionRegistrar
      *
      * @param array<int, int|string|Stringable> $roleKeys
      * @param array<int, int|string|Stringable> $deniedRoleKeys
+     * @return Collection<int, Model>
      */
     private function getHydratedPermissionRoleCollection(
         PermissionCatalog $catalog,

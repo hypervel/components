@@ -8,6 +8,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Permission\Contracts\Permission;
+use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Contracts\Wildcard;
 use Hypervel\Permission\Exceptions\TeamModelNotConfigured;
 use Hypervel\Permission\Exceptions\TeamsNotEnabled;
@@ -150,7 +152,7 @@ class Config
     /**
      * Get the role model class.
      *
-     * @return class-string<Model>
+     * @return class-string<Model&Role>
      */
     public static function roleModel(): string
     {
@@ -160,7 +162,7 @@ class Config
     /**
      * Get the permission model class.
      *
-     * @return class-string<Model>
+     * @return class-string<Model&Permission>
      */
     public static function permissionModel(): string
     {

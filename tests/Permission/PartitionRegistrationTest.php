@@ -16,9 +16,12 @@ use Hypervel\Permission\Exceptions\PermissionPartitionNotResolved;
 use Hypervel\Permission\Models\Permission;
 use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
+use Hypervel\Support\Facades\Artisan;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use UnitEnum;
+
+use function Hypervel\Support\enum_value;
 
 class PartitionRegistrationTest extends TestCase
 {
@@ -209,6 +212,9 @@ class PartitionRegistrationTest extends TestCase
 
         $this->assertSame(ContractOnlyRole::class, $registrar->getRoleClass());
         $this->assertSame(ContractOnlyPermission::class, $registrar->getPermissionClass());
+
+        $this->assertSame(0, Artisan::call('permission:create-role', ['name' => 'writer']));
+        $this->assertDatabaseHas('roles', ['name' => 'writer']);
     }
 
     /**
@@ -223,6 +229,10 @@ class PartitionRegistrationTest extends TestCase
 
 class ContractOnlyRole extends Model implements RoleContract
 {
+    protected ?string $table = 'roles';
+
+    protected array $guarded = [];
+
     public function permissions(): BelongsToMany
     {
         throw new BadMethodCallException;
@@ -238,9 +248,12 @@ class ContractOnlyRole extends Model implements RoleContract
         throw new BadMethodCallException;
     }
 
+    /**
+     * Find or create a standalone role.
+     */
     public static function findOrCreate(UnitEnum|string $name, ?string $guardName): self
     {
-        throw new BadMethodCallException;
+        return static::query()->firstOrCreate(['name' => enum_value($name), 'guard_name' => $guardName ?? 'web']);
     }
 
     public function hasPermissionTo(UnitEnum|int|string|PermissionContract $permission, ?string $guardName = null): bool

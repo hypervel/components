@@ -49,6 +49,8 @@ class Guard
     /**
      * Return a collection of guard names suitable for the model,
      * as indicated by the presence of a $guard_name property or a guardName() method on the model.
+     *
+     * @return Collection<array-key, string>
      */
     public static function getNames(string|Model $model): Collection
     {
@@ -178,6 +180,8 @@ class Guard
      * - filter for provider models matching the model $class being checked
      * - keys() gives just the names of the matched guards
      * - return collection of guard names
+     *
+     * @return Collection<int, string>
      */
     protected static function getConfigAuthGuards(string $class): Collection
     {

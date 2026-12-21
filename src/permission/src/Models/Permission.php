@@ -12,6 +12,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Permission\Contracts\Permission as PermissionContract;
+use Hypervel\Permission\Contracts\Role as RoleContract;
 use Hypervel\Permission\Exceptions\PermissionAlreadyExists;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
 use Hypervel\Permission\Guard;
@@ -32,7 +33,7 @@ use function Hypervel\Support\enum_value;
  * @property string $guard_name
  * @property null|CarbonInterface $created_at
  * @property null|CarbonInterface $updated_at
- * @property-read Collection<int, Role> $roles
+ * @property-read Collection<int, Model&RoleContract> $roles
  * @property-read Collection<int, Model> $users
  */
 class Permission extends Model implements PermissionContract
@@ -77,6 +78,7 @@ class Permission extends Model implements PermissionContract
     /**
      * Create a new permission.
      *
+     * @param array<string, mixed> $attributes
      * @return Permission|PermissionContract
      *
      * @throws PermissionAlreadyExists
@@ -115,6 +117,8 @@ class Permission extends Model implements PermissionContract
 
     /**
      * Build the permission-role relation for a captured context.
+     *
+     * @return BelongsToMany<Model&RoleContract, $this>
      */
     protected function roleAssignmentRelation(
         ?PermissionRelationContext $context = null,
@@ -133,6 +137,8 @@ class Permission extends Model implements PermissionContract
 
     /**
      * A permission belongs to some users of the model associated with its guard.
+     *
+     * @return BelongsToMany<Model, $this, *, *>
      */
     public function users(): BelongsToMany
     {
@@ -214,6 +220,7 @@ class Permission extends Model implements PermissionContract
     /**
      * Find a permission based on an array of parameters.
      *
+     * @param array<string, mixed> $params
      * @return null|Permission|PermissionContract
      */
     protected static function findByParam(array $params = []): ?PermissionContract
@@ -229,6 +236,9 @@ class Permission extends Model implements PermissionContract
 
     /**
      * Get the current cached permissions.
+     *
+     * @param array<string, mixed> $params
+     * @return Collection<int, Model>
      */
     protected static function getPermissions(array $params = [], bool $onlyOne = false): Collection
     {
@@ -239,6 +249,7 @@ class Permission extends Model implements PermissionContract
     /**
      * Get the current cached first permission.
      *
+     * @param array<string, mixed> $params
      * @return null|Permission|PermissionContract
      */
     protected static function getPermission(array $params = []): ?PermissionContract

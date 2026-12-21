@@ -161,6 +161,8 @@ trait EnforcesPermissionPartition
 
     /**
      * Reject conflicting caller-supplied partition attributes.
+     *
+     * @param array<string, mixed> $attributes
      */
     protected function ensurePivotMatchesPermissionPartition(array $attributes): void
     {

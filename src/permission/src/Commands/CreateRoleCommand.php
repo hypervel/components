@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Permission\Commands;
 
 use Hypervel\Console\Command;
+use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -56,7 +57,11 @@ class CreateRoleCommand extends Command
             $this->warn("Role `{$role->name}` already exists on the global team; argument --team-id has no effect");
         }
 
-        $role->givePermissionTo($this->makePermissions($permissionRegistrar, $this->argument('permissions')));
+        $permissions = $this->makePermissions($permissionRegistrar, $this->argument('permissions'));
+
+        if ($permissions !== null) {
+            $role->givePermissionTo($permissions);
+        }
 
         $this->info("Role `{$role->name}` " . ($role->wasRecentlyCreated ? 'created' : 'updated'));
 
@@ -65,6 +70,8 @@ class CreateRoleCommand extends Command
 
     /**
      * Make the given permission models.
+     *
+     * @return null|Collection<int, Permission>
      */
     protected function makePermissions(PermissionRegistrar $permissionRegistrar, mixed $permissions): ?Collection
     {
