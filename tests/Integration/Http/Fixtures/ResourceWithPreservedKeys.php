@@ -8,7 +8,7 @@ use Hypervel\Http\Request;
 
 class ResourceWithPreservedKeys extends PostResource
 {
-    protected bool $preserveKeys = true;
+    public bool $preserveKeys = true;
 
     public function toArray(Request $request): array
     {

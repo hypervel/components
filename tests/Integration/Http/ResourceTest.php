@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Http;
 
+use Closure;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Http\Exceptions\PostTooLargeException;
 use Hypervel\Http\Middleware\ValidatePostSize;
 use Hypervel\Http\Request;
+use Hypervel\Http\Resources\Attributes\Collects;
+use Hypervel\Http\Resources\Attributes\PreserveKeys;
 use Hypervel\Http\Resources\ConditionallyLoadsAttributes;
+use Hypervel\Http\Resources\Json\AnonymousResourceCollection as JsonAnonymousResourceCollection;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Http\Resources\Json\ResourceCollection;
 use Hypervel\Http\Resources\JsonApi\AnonymousResourceCollection;
@@ -52,6 +56,7 @@ use Hypervel\Tests\Integration\Http\Fixtures\ResourceWithPreservedKeys;
 use Hypervel\Tests\Integration\Http\Fixtures\SerializablePostResource;
 use Hypervel\Tests\Integration\Http\Fixtures\Subscription;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 use function json_decode;
@@ -1523,15 +1528,57 @@ class ResourceTest extends TestCase
         new PostModelCollectionResource($posts);
     }
 
-    public function testUninitializedPreserveKeysDefaultsToReindexing(): void
+    #[DataProvider('unsupportedResourceAttributes')]
+    public function testUnsupportedResourceAttributesPointToTheirProperties(Closure $resolve, string $property): void
     {
-        $resource = new class([7 => 'value']) extends JsonResource {
-            protected bool $preserveKeys;
-        };
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($property);
+
+        $resolve();
+    }
+
+    /**
+     * Provide unsupported resource declarations and their replacements.
+     */
+    public static function unsupportedResourceAttributes(): iterable
+    {
+        yield 'collects' => [fn () => new #[Collects(PostResource::class)] class([]) extends ResourceCollection {}, '$collects'];
+        yield 'preserve keys on a collection' => [fn () => AttributedKeysResource::collection([]), '$preserveKeys'];
+        yield 'preserve keys on a resource' => [fn () => (new AttributedKeysResource([7 => 'value']))->resolve(Request::create('/')), '$preserveKeys'];
+    }
+
+    public function testCollectionInheritsKeyPreservationWithoutConstructingAnEmptyResource(): void
+    {
+        $collection = TypedPostResource::collection([7 => new Post(['id' => 5])]);
+
+        $this->assertSame([7 => ['id' => 5]], $collection->resolve(Request::create('/')));
+    }
+
+    public function testResourcesCanOverrideKeyPreservationPerInstance(): void
+    {
+        $resource = new ResourceWithPreservedKeys([7 => 'value']);
         $request = Request::create('/');
 
+        $this->assertSame([7 => 'value'], $resource->resolve($request));
+
+        $resource->preserveKeys = false;
+
         $this->assertSame(['value'], $resource->resolve($request));
-        $this->assertSame([['id' => 5]], $resource::collection([5 => ['id' => 5]])->resolve($request));
+    }
+
+    public function testCollectionKeepsAnExplicitChoiceToPreserveKeys(): void
+    {
+        $resource = new class([]) extends JsonResource {
+            /**
+             * Preserve keys on the collection only.
+             */
+            protected static function newCollection(mixed $resource): JsonAnonymousResourceCollection
+            {
+                return parent::newCollection($resource)->preserveKeys();
+            }
+        };
+
+        $this->assertSame([7 => ['id' => 5]], $resource::collection([7 => ['id' => 5]])->resolve(Request::create('/')));
     }
 
     public function testKeysArePreservedIfTheResourceIsFlaggedToPreserveKeys(): void
@@ -2158,5 +2205,21 @@ class ResourceTest extends TestCase
             ->get('/', ['Accept' => 'application/json'])
             ->assertStatus(200)
             ->assertExactJson($expectedJson);
+    }
+}
+
+#[PreserveKeys]
+class AttributedKeysResource extends JsonResource
+{
+}
+
+class TypedPostResource extends ResourceWithPreservedKeys
+{
+    /**
+     * Accept only posts.
+     */
+    public function __construct(Post $post)
+    {
+        parent::__construct($post->toArray());
     }
 }

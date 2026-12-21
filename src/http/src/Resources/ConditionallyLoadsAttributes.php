@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Resources;
 
-use Hypervel\Http\Resources\Attributes\PreserveKeys;
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
+use LogicException;
 use ReflectionClass;
 
 use function array_all;
@@ -22,16 +22,21 @@ use function func_num_args;
 use function is_array;
 use function is_null;
 use function is_numeric;
-use function property_exists;
+use function sprintf;
 
 trait ConditionallyLoadsAttributes
 {
     /**
-     * The cached preserve keys attribute values.
+     * Indicates if numeric keys should be preserved.
+     */
+    protected bool $preserveKeys = false;
+
+    /**
+     * The default key preservation setting for each resource class.
      *
      * @var array<class-string, bool>
      */
-    protected static array $cachedPreserveKeysAttributes = [];
+    protected static array $preserveKeysDefaults = [];
 
     /**
      * Filter the given data, removing any optional values.
@@ -132,25 +137,31 @@ trait ConditionallyLoadsAttributes
      */
     private function reindexNumericKeys(array $data): array
     {
-        if (self::hasPreserveKeysAttribute()) {
-            return $data;
-        }
+        // Reject #[PreserveKeys] even when filtering a resource outside a collection.
+        self::preservesKeysByDefault();
 
-        // Without the declaration check, the resource can forward preserveKeys to a model attribute.
-        if (property_exists($this, 'preserveKeys') && ($this->preserveKeys ?? false) === true) {
-            return $data;
-        }
-
-        return array_values($data);
+        return $this->preserveKeys ? $data : array_values($data);
     }
 
     /**
-     * Determine whether the resource class declares the PreserveKeys attribute.
+     * Determine if the resource class preserves numeric keys by default.
      */
-    private static function hasPreserveKeysAttribute(): bool
+    private static function preservesKeysByDefault(): bool
     {
-        return static::$cachedPreserveKeysAttributes[static::class] ??= (new ReflectionClass(static::class))
-            ->getAttributes(PreserveKeys::class) !== [];
+        if (! isset(static::$preserveKeysDefaults[static::class])) {
+            $resource = new ReflectionClass(static::class);
+
+            if ($resource->getAttributes('Hypervel\Http\Resources\Attributes\PreserveKeys') !== []) {
+                throw new LogicException(sprintf(
+                    'The #[PreserveKeys] attribute on [%s] is not supported in Hypervel. Declare the resource\'s $preserveKeys property instead.',
+                    static::class,
+                ));
+            }
+
+            static::$preserveKeysDefaults[static::class] = $resource->getProperty('preserveKeys')->getDefaultValue() === true;
+        }
+
+        return static::$preserveKeysDefaults[static::class];
     }
 
     /**
