@@ -694,7 +694,7 @@ $descendantCount = $category->getDescendantCount();
 
 Node state helpers use the columns already loaded on the model. Select `parent_id` for `isRoot`, `isChildOf`, and `isSiblingOf`, and both `_lft` and `_rgt` for `isLeaf`, `getNodeHeight`, and `getDescendantCount`. Include the scope columns when comparing nodes in scoped trees.
 
-If a query omits a required column, the predicates throw a `MissingAttributeException`. The numeric helpers throw a `LogicException` when the bounds are missing. The mutating `up` and `down` methods reread the node before selecting its current siblings.
+If a query omits a required column, the predicates and `getBounds` throw a `MissingAttributeException`. `getNodeHeight` and `getDescendantCount` throw a `LogicException` when the bounds are missing. The mutating `up` and `down` methods reread the node before selecting its current siblings.
 
 <a name="querying-trees"></a>
 ## Querying Trees

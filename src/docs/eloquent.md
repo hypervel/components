@@ -522,7 +522,7 @@ You may customize how Eloquent handles lazy loading and discarded attributes usi
 <a name="missing-attributes"></a>
 ### Missing Attributes
 
-When you retrieve a model, reading an attribute that wasn't selected throws a `MissingAttributeException`. This check is always enabled. If an attribute is optional, you may use `isset` or the `??` operator to check for it.
+When you retrieve a model, reading an attribute that wasn't selected throws a `MissingAttributeException`. This check is always enabled. For optional attributes, you may use `isset`, `empty`, or the `??` operator.
 
 ```php
 $user = User::select('id', 'name')->firstOrFail();
