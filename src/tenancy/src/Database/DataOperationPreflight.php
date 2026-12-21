@@ -14,6 +14,7 @@ use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -104,6 +105,28 @@ class DataOperationPreflight
         $this->validateQueue();
 
         return $tables;
+    }
+
+    /**
+     * Resolve all required setup steps before running any of them.
+     *
+     * @internal
+     * @return list<TenantImportFinalizer>
+     */
+    public function importFinalizers(): array
+    {
+        $finalizers = [];
+        foreach ($this->container->tagged(TenantImportFinalizer::TAG) as $finalizer) {
+            if (! $finalizer instanceof TenantImportFinalizer) {
+                throw MisconfigurationException::because(
+                    'Every service tagged as a tenant import finalizer must implement [' . TenantImportFinalizer::class . '].',
+                );
+            }
+
+            $finalizers[] = $finalizer;
+        }
+
+        return $finalizers;
     }
 
     /**

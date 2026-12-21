@@ -17,6 +17,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -413,6 +414,15 @@ class DataOperationPreflightTest extends TestCase
         $this->preflight()->validateSchemaAndQueue();
     }
 
+    public function testRejectsAnInvalidImportFinalizer(): void
+    {
+        $this->app->tag(stdClass::class, TenantImportFinalizer::TAG);
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('must implement [' . TenantImportFinalizer::class . ']');
+
+        $this->preflight()->importFinalizers();
+    }
+
     /**
      * Assert purge preflight validates every external-state cleaner.
      */
@@ -462,7 +472,7 @@ class DataOperationPreflightTest extends TestCase
     }
 
     /**
-     * Assert non-purge data operations do not validate external state.
+     * Assert schema and queue checks alone do not validate external state.
      */
     public function testSchemaAndQueueValidationDoesNotInspectExternalState(): void
     {
