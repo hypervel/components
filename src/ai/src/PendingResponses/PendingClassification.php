@@ -91,6 +91,8 @@ class PendingClassification
     /**
      * Answer the questions about the state.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     *
      * @throws InvalidArgumentException if no questions were added
      * @throws FailoverableException if every configured provider fails to classify the state
      */

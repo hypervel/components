@@ -23,7 +23,9 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
+use function array_map;
 use function array_merge;
+use function array_values;
 use function base64_encode;
 use function in_array;
 use function mb_check_encoding;
@@ -38,10 +40,13 @@ trait MapsAttachments
 {
     /**
      * Map the given Hypervel attachments to Anthropic content blocks.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>
      */
     protected function mapAttachments(Collection $attachments): array
     {
-        return $attachments->map(function (File|UploadedFile $attachment): array {
+        return array_map(function (File|UploadedFile $attachment): array {
             $mapped = match (true) {
                 $attachment instanceof ProviderImage => [
                     'type' => 'image',
@@ -144,7 +149,7 @@ trait MapsAttachments
             return $attachment instanceof HasProviderOptions
                 ? array_merge($attachment->providerOptions(Lab::Anthropic), $mapped)
                 : $mapped;
-        })->all();
+        }, array_values($attachments->all()));
     }
 
     /**

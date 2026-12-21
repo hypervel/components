@@ -13,9 +13,9 @@ use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Tools\ToolNameResolver;
 
 use function array_filter;
-use function array_values;
 use function get_object_vars;
 use function in_array;
+use function iterator_to_array;
 
 /**
  * A generation step handed to agent middleware before the model is called.
@@ -79,7 +79,7 @@ class PendingStep
      */
     public function withMessages(iterable $messages): self
     {
-        return $this->with(['messages' => array_values([...$messages])]);
+        return $this->with(['messages' => iterator_to_array($messages, false)]);
     }
 
     /**
@@ -89,7 +89,7 @@ class PendingStep
      */
     public function withTools(iterable $tools): self
     {
-        return $this->with(['tools' => array_values([...$tools])]);
+        return $this->with(['tools' => iterator_to_array($tools, false)]);
     }
 
     /**

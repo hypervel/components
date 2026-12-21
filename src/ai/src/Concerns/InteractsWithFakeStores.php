@@ -10,6 +10,7 @@ use Hypervel\Ai\Contracts\Files\HasProviderId;
 use Hypervel\Ai\Contracts\Files\StorableFile;
 use Hypervel\Ai\Files;
 use Hypervel\Ai\Gateway\FakeStoreGateway;
+use Hypervel\Ai\Store;
 use Hypervel\Ai\Stores;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -27,21 +28,29 @@ trait InteractsWithFakeStores
 
     /**
      * All of the recorded store creations.
+     *
+     * @var list<array{name: string, description: ?string, fileIds: null|Collection<array-key, string>, expiresWhenIdleFor: ?DateInterval}>
      */
     protected array $recordedStoreCreations = [];
 
     /**
      * All of the recorded store deletions.
+     *
+     * @var list<string>
      */
     protected array $recordedStoreDeletions = [];
 
     /**
      * All of the recorded file additions.
+     *
+     * @var list<array{storeId: string, fileId: string, file: HasProviderId|StorableFile|string|UploadedFile}>
      */
     protected array $recordedFileAdditions = [];
 
     /**
      * All of the recorded file removals.
+     *
+     * @var list<array{storeId: string, fileId: string}>
      */
     protected array $recordedFileRemovals = [];
 
@@ -49,6 +58,8 @@ trait InteractsWithFakeStores
      * Fake store operations.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|Closure|Store|string>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeStores(Closure|array $responses = []): FakeStoreGateway
@@ -60,6 +71,8 @@ trait InteractsWithFakeStores
      * Record a store creation.
      *
      * Recorded creations remain on the worker-shared manager.
+     *
+     * @param null|Collection<array-key, string> $fileIds
      */
     #[TestsOnly(whenShared: true)]
     public function recordStoreCreation(

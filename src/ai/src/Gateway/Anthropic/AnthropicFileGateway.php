@@ -100,6 +100,8 @@ class AnthropicFileGateway implements FileGateway
 
     /**
      * Get the status codes that indicate a provider is transiently unavailable and the request should fail over.
+     *
+     * @return list<int>
      */
     protected function overloadedStatusCodes(): array
     {

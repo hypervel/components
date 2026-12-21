@@ -9,14 +9,15 @@ use Hypervel\Ai\Approvals\ApprovalClaim;
 use Hypervel\Ai\Approvals\Decisions;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\Conversational;
+use Hypervel\Ai\Contracts\HasTools;
 use Hypervel\Ai\Contracts\Providers\TextProvider;
-use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Exceptions\FailoverableException;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Gateway\RunContext;
 use Hypervel\Ai\Messages\Message;
-use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Support\ConversationSelection;
 use Hypervel\Ai\Support\PendingConversationTitle;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
@@ -24,11 +25,16 @@ use Throwable;
 
 use function get_mangled_object_vars;
 use function is_array;
+use function iterator_to_array;
 
+/**
+ * @phpstan-import-type AgentToolInput from HasTools
+ */
 class AgentPrompt extends Prompt
 {
     public readonly Agent $agent;
 
+    /** @var Collection<array-key, File|UploadedFile> */
     public readonly Collection $attachments;
 
     /**
@@ -41,7 +47,7 @@ class AgentPrompt extends Prompt
     /**
      * The tools available for this run, or null to use the tools the agent declares.
      *
-     * @var null|array<int, Agent|ProviderTool|Tool>
+     * @var null|array<array-key, AgentToolInput>
      */
     public readonly ?array $tools;
 
@@ -81,7 +87,10 @@ class AgentPrompt extends Prompt
     /**
      * Create an agent prompt.
      *
+     * @param array<array-key, File|UploadedFile>|Collection<array-key, File|UploadedFile> $attachments
      * @param bool $isFinalAttempt whether the caller has run out of providers to retry this prompt against
+     * @param null|list<Message> $messages
+     * @param null|array<array-key, AgentToolInput> $tools
      * @param null|Closure(Closure): mixed $contextRunner
      * @param array<int, object|string> $middleware
      * @param null|list<Message> $conversationMessages
@@ -155,6 +164,8 @@ class AgentPrompt extends Prompt
 
     /**
      * Revise the prompt and return a new prompt instance.
+     *
+     * @param null|array<array-key, File|UploadedFile>|Collection<array-key, File|UploadedFile> $attachments
      */
     public function revise(string $prompt, Collection|array|null $attachments = null): AgentPrompt
     {
@@ -194,7 +205,7 @@ class AgentPrompt extends Prompt
     /**
      * Replace the tools for this run, returning a new prompt instance.
      *
-     * @param iterable<int, Agent|ProviderTool|Tool> $tools
+     * @param iterable<array-key, AgentToolInput> $tools
      */
     public function withTools(iterable $tools): AgentPrompt
     {
@@ -229,6 +240,8 @@ class AgentPrompt extends Prompt
 
     /**
      * Add new attachment to the prompt, returning a new prompt instance.
+     *
+     * @param array<array-key, File|UploadedFile>|Collection<array-key, File|UploadedFile> $attachments
      */
     public function withAttachments(Collection|array $attachments): AgentPrompt
     {
@@ -301,7 +314,7 @@ class AgentPrompt extends Prompt
     public function captureConversation(): void
     {
         $this->conversationSelection ??= ConversationSelection::forAgent($this->agent);
-        $this->conversationMessages ??= $this->agent instanceof Conversational ? [...$this->agent->messages()] : [];
+        $this->conversationMessages ??= $this->agent instanceof Conversational ? iterator_to_array($this->agent->messages(), false) : [];
     }
 
     /**

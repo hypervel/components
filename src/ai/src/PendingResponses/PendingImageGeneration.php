@@ -17,6 +17,7 @@ use Hypervel\Ai\Prompts\QueuedImagePrompt;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\ImageResponse;
 use Hypervel\Ai\Responses\QueuedImageResponse;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Traits\Conditionable;
@@ -28,6 +29,7 @@ class PendingImageGeneration
     use Conditionable;
     use ResolvesProviderOptions;
 
+    /** @var array<array-key, Image|UploadedFile> */
     public array $attachments = [];
 
     public ?string $size = null;
@@ -49,7 +51,7 @@ class PendingImageGeneration
     /**
      * Provide the reference images that should be sent with the request.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      */
     public function attachments(array $attachments): self
     {
@@ -123,6 +125,8 @@ class PendingImageGeneration
     /**
      * Generate the image.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     *
      * @throws FailoverableException if every configured provider fails to generate the image
      */
     public function generate(Provider|Lab|array|string|null $provider = null, ?string $model = null): ImageResponse
@@ -168,6 +172,8 @@ class PendingImageGeneration
 
     /**
      * Queue the generation of an image.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      *
      * @throws LogicException if any attachment is not a local image or an image stored on a filesystem disk
      */

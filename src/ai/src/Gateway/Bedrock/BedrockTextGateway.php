@@ -56,6 +56,7 @@ use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Hypervel\Ai\ToolChoice;
 use Hypervel\Ai\Tools\ToolNameResolver;
 use Hypervel\JsonSchema\JsonSchemaTypeFactory;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
@@ -184,6 +185,11 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Build the Converse request parameters for the current text generation step.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildStepBody(
         TextProvider $provider,
@@ -217,6 +223,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Extract usage data from a Converse response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -234,6 +242,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Parse a single Converse response into a step response.
+     *
+     * @param array<string, mixed> $result
      */
     protected function parseTextResponse(array $result, TextProvider $provider, string $model, bool $structured): StepResponse
     {
@@ -299,6 +309,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Extract the reasoning text from Converse content blocks.
+     *
+     * @param array<int, array<string, mixed>> $content
      */
     protected function extractReasoning(array $content): string
     {
@@ -311,6 +323,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Stream a single Converse step, returning the parsed step response.
      *
+     * @param iterable<mixed, array<string, mixed>> $stream
      * @return Generator<int, StreamEvent, mixed, null|StepResponse>
      */
     protected function processTextStream(
@@ -710,6 +723,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      * Generate embeddings using a Cohere Bedrock model in a single batched call.
      *
      * @param array<string> $inputs
+     * @param array<string, mixed> $providerOptions
      */
     protected function generateCohereEmbeddings(
         EmbeddingProvider $provider,
@@ -773,6 +787,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Extract and map the finish reason from the Bedrock Converse response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractFinishReason(array $data): FinishReason
     {
@@ -788,10 +804,12 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Build the request parameters for the Bedrock Converse API.
      *
-     * @param null|array<string, mixed> $schemaTools
-     * @param null|array<string, mixed> $formattedTools pre-formatted real tools (used when no schema is active)
+     * @param array<int, array<string, mixed>> $conversationMessages
+     * @param null|list<array<string, mixed>> $schemaTools
+     * @param null|list<array<string, mixed>> $formattedTools pre-formatted real tools (used when no schema is active)
      * @param bool $toolsEmpty whether the caller passed any real tools at all
-     * @param null|array<string, mixed> $jsonSchema
+     * @param null|array<string, Type> $jsonSchema
+     * @return array<string, mixed>
      */
     protected function buildConverseParameters(
         string $model,
@@ -948,6 +966,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Build a Bedrock cache point for the requested TTL.
+     *
+     * @return array<string, mixed>
      */
     protected function cachePoint(?string $ttl): array
     {
@@ -956,6 +976,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Build the inferenceConfig block for Bedrock's Converse API.
+     *
+     * @return array<string, mixed>
      */
     protected function buildInferenceConfig(?TextGenerationOptions $options): array
     {
@@ -975,6 +997,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      *
      * @param array<ToolCall> $toolCalls
      * @param array<int, array<string, mixed>> $replayBlocks
+     * @return array<string, mixed>
      */
     protected function buildAssistantConversationMessage(string $text, array $toolCalls, array $replayBlocks = []): array
     {
@@ -1004,6 +1027,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      * Build the user conversation message block carrying tool results.
      *
      * @param array<ToolResult> $toolResults
+     * @return array<string, mixed>
      */
     protected function buildToolResultConversationMessage(array $toolResults): array
     {
@@ -1042,6 +1066,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Determine whether the request enables manual extended thinking.
+     *
+     * @param array<string, mixed> $providerOptions
      */
     protected function usesManualThinking(array $providerOptions): bool
     {
@@ -1050,6 +1076,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Build the system instruction that asks for the final answer as JSON matching the schema.
+     *
+     * @param array<string, Type> $schema
      */
     protected function jsonInstruction(array $schema): string
     {
@@ -1059,6 +1087,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Build the synthetic structured-output tool plus any real tools.
+     *
+     * @param array<string, Type> $schema
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function buildSchemaTools(array $schema, array $tools): array
     {
@@ -1082,6 +1114,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      *
      * When a schema is present, toolChoice is only forced to the synthetic tool on the
      * final step so real tools can be invoked on earlier iterations.
+     *
+     * @param null|array<int, array<string, mixed>> $schemaTools
+     * @param null|array<int, array<string, mixed>> $formattedTools
+     * @return null|array<string, mixed>
      */
     protected function buildToolConfig(?array $schemaTools, ?array $formattedTools, bool $toolsEmpty, bool $isFinalStep): ?array
     {
@@ -1103,6 +1139,9 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Format Hypervel AI messages for Bedrock's Converse API.
+     *
+     * @param array<int, array{role: string, content: string, ...}|Message> $messages
+     * @return array<int, array<string, mixed>>
      */
     protected function formatMessages(array $messages): array
     {
@@ -1117,6 +1156,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Format an AssistantMessage for the Converse API.
+     *
+     * @return array<string, mixed>
      */
     protected function formatAssistantMessage(AssistantMessage $message): array
     {
@@ -1148,6 +1189,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Format a ToolResultMessage for the Converse API.
+     *
+     * @return array<string, mixed>
      */
     protected function formatToolResultMessage(ToolResultMessage $message): array
     {
@@ -1169,6 +1212,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Format a UserMessage and its attachments for the Converse API.
+     *
+     * @return array<string, mixed>
      */
     protected function formatUserMessage(UserMessage $message): array
     {
@@ -1183,6 +1228,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Format a generic Message (system/user/assistant) for the Converse API.
+     *
+     * @return array<string, mixed>
      */
     protected function formatGenericMessage(Message $message): array
     {
@@ -1195,7 +1242,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Format a raw array-shaped message for the Converse API.
      *
-     * @param array{role: string, content: string} $message
+     * @param array{role: string, content: string, ...} $message
+     * @return array<string, mixed>
      */
     protected function formatArrayMessage(array $message): array
     {
@@ -1209,6 +1257,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      * Format tools for the Converse API.
      *
      * @param array<ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function formatTools(array $tools): array
     {

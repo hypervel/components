@@ -32,6 +32,7 @@ use Hypervel\Ai\Responses\ImageResponse;
 use Hypervel\Ai\Tools\ToolNameResolver;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\Client\Response;
+use Hypervel\Http\UploadedFile;
 use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
@@ -94,7 +95,7 @@ class AzureOpenAiGateway implements EmbeddingGateway, ImageGateway, StepTextGate
     /**
      * Generate an image.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'1:1'|'2:3'|'3:2' $size
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
@@ -144,6 +145,7 @@ class AzureOpenAiGateway implements EmbeddingGateway, ImageGateway, StepTextGate
     /**
      * Send an image edit request with attachments.
      *
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param array<string, mixed> $providerOptions
      */
     protected function sendImageEditRequest(
@@ -177,6 +179,8 @@ class AzureOpenAiGateway implements EmbeddingGateway, ImageGateway, StepTextGate
 
     /**
      * Map a regular tool to an Azure OpenAI function definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool, bool $defer = false): array
     {

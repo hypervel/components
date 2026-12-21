@@ -7,9 +7,13 @@ namespace Hypervel\Ai;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\Conversational;
 use Hypervel\Ai\Contracts\HasTools;
+use Hypervel\Ai\Messages\Message;
+
+use function iterator_to_array;
 
 /**
  * @phpstan-consistent-constructor
+ * @phpstan-import-type AgentToolInput from HasTools
  */
 class AnonymousAgent implements Agent, Conversational, HasTools
 {
@@ -17,10 +21,13 @@ class AnonymousAgent implements Agent, Conversational, HasTools
 
     /**
      * Create an ad-hoc agent with instructions, messages and tools.
+     *
+     * @param iterable<array-key, Message> $messages
+     * @param iterable<array-key, AgentToolInput> $tools
      */
     public function __construct(public string $instructions, public iterable $messages, public iterable $tools)
     {
-        $this->messages = [...$messages];
+        $this->messages = iterator_to_array($messages, false);
         $this->tools = [...$tools];
     }
 

@@ -48,6 +48,8 @@ class ImageResponse implements Stringable, Countable, Htmlable
 
     /**
      * Store the image on a filesystem disk.
+     *
+     * @param array<string, mixed> $options
      */
     public function store(string $path = '', UnitEnum|string|null $disk = null, array $options = []): string|false
     {
@@ -56,6 +58,8 @@ class ImageResponse implements Stringable, Countable, Htmlable
 
     /**
      * Store the image on a filesystem disk with public visibility.
+     *
+     * @param array<string, mixed> $options
      */
     public function storePublicly(string $path = '', UnitEnum|string|null $disk = null, array $options = []): string|false
     {
@@ -64,6 +68,8 @@ class ImageResponse implements Stringable, Countable, Htmlable
 
     /**
      * Store the image on a filesystem disk with public visibility.
+     *
+     * @param array<string, mixed> $options
      */
     public function storePubliclyAs(string $path, ?string $name = null, UnitEnum|string|null $disk = null, array $options = []): string|false
     {
@@ -72,6 +78,8 @@ class ImageResponse implements Stringable, Countable, Htmlable
 
     /**
      * Store the image on a filesystem disk.
+     *
+     * @param array<string, mixed> $options
      */
     public function storeAs(string $path, ?string $name = null, UnitEnum|string|null $disk = null, array $options = []): string|false
     {

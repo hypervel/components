@@ -54,6 +54,8 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
 
     /**
      * Map a provider tool to a Groq built-in tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -66,6 +68,8 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
 
     /**
      * Map a code execution tool to a Groq code interpreter definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapCodeExecutionTool(CodeExecution $tool, Provider $provider): array
     {
@@ -81,6 +85,8 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
 
     /**
      * Map a web search tool to a Groq browser search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebSearchTool(WebSearch $tool, Provider $provider): array
     {

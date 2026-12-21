@@ -19,6 +19,8 @@ class OpenResponsesProvider extends Provider implements TextProvider
 
     /**
      * Create an Open Responses provider.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {

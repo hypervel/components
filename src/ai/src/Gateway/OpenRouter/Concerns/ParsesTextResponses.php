@@ -36,6 +36,8 @@ trait ParsesTextResponses
     /**
      * Validate the OpenRouter response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws AiException
      */
     protected function validateTextResponse(array $data): void
@@ -68,6 +70,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the OpenRouter response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -109,6 +113,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the reasoning text from an assistant message.
+     *
+     * @param array<string, mixed> $message
      */
     protected function extractReasoning(array $message): string
     {
@@ -125,6 +131,7 @@ trait ParsesTextResponses
     /**
      * Extract the reasoning details to replay with the message's tool calls.
      *
+     * @param array<string, mixed> $message
      * @return array<int, array<string, mixed>>
      */
     protected function extractReasoningDetails(array $message): array
@@ -136,6 +143,9 @@ trait ParsesTextResponses
 
     /**
      * Extract URL citations from the message annotations array.
+     *
+     * @param array<string, mixed> $message
+     * @return Collection<int, UrlCitation>
      */
     protected function extractCitations(array $message): Collection
     {
@@ -159,6 +169,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -175,6 +187,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the response.
+     *
+     * @param array<string, mixed> $choice
      */
     protected function extractFinishReason(array $choice): FinishReason
     {

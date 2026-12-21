@@ -26,6 +26,8 @@ trait ParsesTextResponses
     /**
      * Validate the Ollama response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -40,6 +42,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the Ollama response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -86,6 +90,8 @@ trait ParsesTextResponses
 
     /**
      * Parse tool call arguments, handling both array and JSON string formats.
+     *
+     * @return array<array-key, mixed>
      */
     protected function parseToolArguments(mixed $arguments): array
     {
@@ -98,6 +104,8 @@ trait ParsesTextResponses
 
     /**
      * Map an Ollama tool call to a tool call.
+     *
+     * @param array<string, mixed> $toolCall
      */
     protected function mapToolCall(array $toolCall): ToolCall
     {
@@ -113,6 +121,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the Ollama response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -125,6 +135,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the Ollama response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractFinishReason(array $data): FinishReason
     {

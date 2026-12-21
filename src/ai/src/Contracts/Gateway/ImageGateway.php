@@ -7,13 +7,14 @@ namespace Hypervel\Ai\Contracts\Gateway;
 use Hypervel\Ai\Contracts\Providers\ImageProvider;
 use Hypervel\Ai\Files\Image;
 use Hypervel\Ai\Responses\ImageResponse;
+use Hypervel\Http\UploadedFile;
 
 interface ImageGateway
 {
     /**
      * Generate an image.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */

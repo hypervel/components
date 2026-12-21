@@ -37,6 +37,8 @@ class Store
 
     /**
      * Add a file to the store.
+     *
+     * @param array<string, mixed> $metadata
      */
     public function add(
         StorableFile|UploadedFile|HasProviderId|string $file,

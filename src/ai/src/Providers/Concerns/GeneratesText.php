@@ -26,6 +26,7 @@ use Hypervel\Ai\Gateway\TextGenerationOptions;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Middleware\RememberConversation;
 use Hypervel\Ai\Prompts\AgentPrompt;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Providers\Tools\ToolSearch;
 use Hypervel\Ai\Responses\AgentResponse;
 use Hypervel\Ai\Responses\StreamableAgentResponse;
@@ -44,6 +45,9 @@ use Throwable;
 use function array_map;
 use function Hypervel\Ai\pipeline;
 
+/**
+ * @phpstan-import-type AgentToolInput from HasTools
+ */
 trait GeneratesText
 {
     use ResumesToolApprovals;
@@ -172,6 +176,8 @@ trait GeneratesText
 
     /**
      * Gather the internal run middleware for the given agent.
+     *
+     * @return list<Closure|RememberConversation>
      */
     protected function gatherMiddlewareFor(Agent $agent): array
     {
@@ -190,6 +196,8 @@ trait GeneratesText
 
     /**
      * Resolve the tools for the given prompt, wrapping any agent instances as tools.
+     *
+     * @return array<array-key, ProviderTool|Tool>
      */
     protected function resolveTools(AgentPrompt $prompt): array
     {
@@ -201,6 +209,8 @@ trait GeneratesText
 
     /**
      * Get the tools the agent declares, including the tool that loads its skills.
+     *
+     * @return array<array-key, AgentToolInput>
      */
     protected function declaredTools(Agent $agent): array
     {

@@ -17,6 +17,9 @@ use function array_intersect_key;
 use function func_get_args;
 use function is_array;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class Request implements Arrayable, ArrayAccess
 {
     use Conditionable;
@@ -25,6 +28,8 @@ class Request implements Arrayable, ArrayAccess
 
     /**
      * Create a tool request with its arguments and execution identifiers.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __construct(
         protected array $arguments = [],

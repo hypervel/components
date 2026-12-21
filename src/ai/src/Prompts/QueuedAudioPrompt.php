@@ -13,6 +13,7 @@ class QueuedAudioPrompt
     /**
      * Create a queued audio prompt.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      * @param array<string, mixed> $providerOptions
      */
     public function __construct(

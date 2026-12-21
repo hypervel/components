@@ -7,6 +7,7 @@ namespace Hypervel\Ai\Contracts\Providers;
 use Hypervel\Ai\Contracts\Gateway\ImageGateway;
 use Hypervel\Ai\Files\Image;
 use Hypervel\Ai\Responses\ImageResponse;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
 interface ImageProvider extends Provider
@@ -14,7 +15,7 @@ interface ImageProvider extends Provider
     /**
      * Generate an image.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */

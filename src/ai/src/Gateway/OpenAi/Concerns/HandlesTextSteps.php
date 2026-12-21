@@ -6,10 +6,14 @@ namespace Hypervel\Ai\Gateway\OpenAi\Concerns;
 
 use Generator;
 use Hypervel\Ai\Contracts\Providers\TextProvider;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\StepResponse;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
+use Hypervel\JsonSchema\Types\Type;
 
 trait HandlesTextSteps
 {
@@ -73,6 +77,11 @@ trait HandlesTextSteps
 
     /**
      * Build the request body for the current text generation step.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildStepBody(
         TextProvider $provider,

@@ -286,6 +286,8 @@ trait HandlesTextStreaming
 
     /**
      * Append streamed text to the step being accumulated at the given index.
+     *
+     * @param array<array-key, array<string, mixed>> $steps
      */
     protected function appendStepText(array &$steps, int|string $index, string $type, string $text, string $key = 'content'): void
     {

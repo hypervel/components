@@ -34,6 +34,9 @@ trait MapsTools
 
     /**
      * Map the given tools to Anthropic tool definitions.
+     *
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function mapTools(array $tools, Provider $provider): array
     {
@@ -68,6 +71,8 @@ trait MapsTools
 
     /**
      * Map a regular tool to an Anthropic tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool, Provider $provider, bool $defer = false): array
     {
@@ -108,6 +113,8 @@ trait MapsTools
 
     /**
      * Map a provider tool to an Anthropic provider tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -121,6 +128,8 @@ trait MapsTools
 
     /**
      * Map a code execution tool to an Anthropic server-side tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapCodeExecutionTool(CodeExecution $tool, Provider $provider): array
     {
@@ -137,6 +146,8 @@ trait MapsTools
 
     /**
      * Map a web fetch tool to an Anthropic server-side tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebFetchTool(WebFetch $tool, Provider $provider): array
     {
@@ -153,6 +164,8 @@ trait MapsTools
 
     /**
      * Map a web search tool to an Anthropic server-side tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebSearchTool(WebSearch $tool, Provider $provider): array
     {

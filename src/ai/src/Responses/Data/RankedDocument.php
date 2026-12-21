@@ -34,6 +34,8 @@ class RankedDocument implements Arrayable, JsonSerializable, Stringable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

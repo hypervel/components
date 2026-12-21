@@ -15,7 +15,7 @@ class AssistantMessage extends Message
     /**
      * Raw provider replay state populated by the SDK's response parser.
      *
-     * @var array<array-key, mixed>
+     * @var array<int, array<string, mixed>>
      */
     public array $replayBlocks = [];
 
@@ -28,7 +28,7 @@ class AssistantMessage extends Message
      * Create a new text conversation message instance.
      *
      * @param null|Collection<int, ToolCall> $toolCalls
-     * @param array<array-key, mixed> $replayBlocks
+     * @param array<int, array<string, mixed>> $replayBlocks
      */
     public function __construct(string $content, ?Collection $toolCalls = null, array $replayBlocks = [], ?string $replayBlocksProvider = null)
     {

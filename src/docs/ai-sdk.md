@@ -623,7 +623,7 @@ Conversation history is read once when you call `prompt` or `stream`, and reused
 
 > **Warning:** Before using the `RemembersConversations` trait, you should publish and run the AI SDK migrations using the `vendor:publish` Artisan command. These migrations will create the necessary database tables to store conversations.
 
-If you would like Hypervel to automatically store and retrieve conversation history for your agent, you may use the `RemembersConversations` trait. This trait provides a simple way to persist conversation messages to the database without manually implementing the `Conversational` interface:
+To automatically store and retrieve conversation history, implement the `Conversational` interface and use the `RemembersConversations` trait. The trait supplies the `messages` method for you.
 
 ```php
 <?php
@@ -1822,8 +1822,6 @@ use Hypervel\Mcp\Client;
 
 /**
  * Get the tools available to the agent.
- *
- * @return Tool[]
  */
 public function tools(): iterable
 {

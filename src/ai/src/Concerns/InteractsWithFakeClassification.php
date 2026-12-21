@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Concerns;
 use Closure;
 use Hypervel\Ai\Gateway\FakeClassificationGateway;
 use Hypervel\Ai\Prompts\ClassificationPrompt;
+use Hypervel\Ai\Responses\ClassificationResponse;
+use Hypervel\Ai\Responses\Data\Answer;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -20,6 +22,8 @@ trait InteractsWithFakeClassification
 
     /**
      * All of the recorded classifications.
+     *
+     * @var list<ClassificationPrompt>
      */
     protected array $recordedClassifications = [];
 
@@ -27,6 +31,8 @@ trait InteractsWithFakeClassification
      * Fake classification operations.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|array<array-key, Answer>|ClassificationResponse|Closure>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeClassification(Closure|array $responses = []): FakeClassificationGateway

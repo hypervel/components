@@ -44,6 +44,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the Cohere response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -84,6 +86,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from a Cohere usage object.
+     *
+     * @param array<string, mixed> $usage
      */
     protected function extractUsage(array $usage): TextUsage
     {

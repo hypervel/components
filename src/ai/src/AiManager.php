@@ -81,7 +81,7 @@ class AiManager extends MultipleInstanceManager
 
     public const string ON_DEMAND_PROVIDERS_CONTEXT_KEY = '__ai.on_demand_providers';
 
-    /** @var null|Closure(string, array): array */
+    /** @var null|Closure(string, array<string, mixed>): array<string, mixed> */
     protected ?Closure $providerConfigResolver = null;
 
     protected ?string $conversationPartitionColumn = null;
@@ -111,6 +111,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Build an on-demand provider instance from the given configuration.
+     *
+     * @param array<string, mixed> $config
      *
      * @throws InvalidArgumentException
      */
@@ -447,6 +449,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an Anthropic powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createAnthropicDriver(array $config): AnthropicProvider
     {
@@ -459,6 +463,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an Azure OpenAI powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createAzureDriver(array $config): AzureOpenAiProvider
     {
@@ -470,6 +476,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an AWS Bedrock powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createBedrockDriver(array $config): BedrockProvider
     {
@@ -481,6 +489,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a Cohere powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createCohereDriver(array $config): CohereProvider
     {
@@ -492,6 +502,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a DeepSeek powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createDeepseekDriver(array $config): DeepSeekProvider
     {
@@ -503,6 +515,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an ElevenLabs powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createElevenDriver(array $config): ElevenLabsProvider
     {
@@ -514,6 +528,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a Gemini powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createGeminiDriver(array $config): GeminiProvider
     {
@@ -526,6 +542,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a Groq powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createGroqDriver(array $config): GroqProvider
     {
@@ -537,6 +555,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a Jina powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createJinaDriver(array $config): JinaProvider
     {
@@ -548,6 +568,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a Mistral AI powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createMistralDriver(array $config): MistralProvider
     {
@@ -559,6 +581,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a Laravel Cloud AI gateway powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createLaravelCloudDriver(array $config): LaravelCloudProvider
     {
@@ -570,6 +594,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an Ollama powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createOllamaDriver(array $config): OllamaProvider
     {
@@ -581,6 +607,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an OpenAI powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createOpenaiDriver(array $config): OpenAiProvider
     {
@@ -593,6 +621,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an OpenAI-compatible powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createOpenaiCompatibleDriver(array $config): OpenAiCompatibleProvider
     {
@@ -604,6 +634,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an Open Responses powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createOpenResponsesDriver(array $config): OpenResponsesProvider
     {
@@ -612,6 +644,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an OpenRouter powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createOpenrouterDriver(array $config): OpenRouterProvider
     {
@@ -623,6 +657,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a TypeSafe powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createTypesafeDriver(array $config): TypeSafeProvider
     {
@@ -634,6 +670,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create a VoyageAI powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createVoyageaiDriver(array $config): VoyageAiProvider
     {
@@ -645,6 +683,8 @@ class AiManager extends MultipleInstanceManager
 
     /**
      * Create an xAI powered instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function createXaiDriver(array $config): XaiProvider
     {
@@ -740,7 +780,7 @@ class AiManager extends MultipleInstanceManager
      *
      * On the shared manager, the callback applies to every later AI operation.
      *
-     * @param Closure(string, array): array $resolver
+     * @param Closure(string, array<string, mixed>): array<string, mixed> $resolver
      */
     #[BootOnly(whenShared: true)]
     public function resolveProviderConfigUsing(Closure $resolver): void

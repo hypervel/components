@@ -15,6 +15,9 @@ use Traversable;
 
 use function count;
 
+/**
+ * @implements IteratorAggregate<int, array<float>>
+ */
 class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, JsonSerializable
 {
     use HasRawResponse;
@@ -52,6 +55,8 @@ class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, Jso
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

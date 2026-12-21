@@ -19,6 +19,8 @@ class GenerateTranscription implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function __construct(
         public PendingTranscriptionGeneration $pendingTranscription,

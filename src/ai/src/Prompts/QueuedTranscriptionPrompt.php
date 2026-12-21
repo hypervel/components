@@ -13,6 +13,7 @@ class QueuedTranscriptionPrompt
     /**
      * Create a queued transcription prompt.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      * @param array<string, mixed> $providerOptions
      */
     public function __construct(

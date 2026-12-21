@@ -7,11 +7,13 @@ namespace Hypervel\Ai\Jobs;
 use Hypervel\Ai\Approvals\Decisions;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Jobs\Concerns\InvokesQueuedResponseCallbacks;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\AgentResponse;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Queue\Queueable;
+use Hypervel\Http\UploadedFile;
 
 class InvokeAgent implements ShouldQueue
 {
@@ -20,6 +22,9 @@ class InvokeAgent implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function __construct(
         public Agent $agent,

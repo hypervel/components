@@ -27,6 +27,8 @@ abstract class Provider implements Stringable, ProviderContract
 {
     /**
      * Create a provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected Gateway $gateway,
@@ -117,6 +119,9 @@ abstract class Provider implements Stringable, ProviderContract
 
     /**
      * Format the given provider / model list.
+     *
+     * @param array<array-key, null|Lab|self|string>|Lab|self|string $providers
+     * @return array<array-key, null|string>
      */
     public static function formatProviderAndModelList(self|Lab|array|string $providers, ?string $model = null): array
     {
@@ -134,6 +139,7 @@ abstract class Provider implements Stringable, ProviderContract
      *
      * @internal
      *
+     * @param array<array-key, null|Lab|self|string>|Lab|self|string $providers
      * @return list<array{self|string, ?string}>
      */
     public static function providerAndModelPairs(self|Lab|array|string $providers, ?string $model = null): array
@@ -177,6 +183,8 @@ abstract class Provider implements Stringable, ProviderContract
 
     /**
      * Restore the provider from its serialized representation.
+     *
+     * @param array{config: string}|array{name: string} $data
      */
     public function __unserialize(array $data): void
     {

@@ -37,6 +37,8 @@ class XaiProvider extends Provider implements ImageProvider, SupportsCodeExecuti
 
     /**
      * Create an xAI provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,

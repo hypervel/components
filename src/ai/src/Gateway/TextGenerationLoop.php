@@ -139,6 +139,7 @@ class TextGenerationLoop
     /**
      * Generate a response through model and tool steps.
      *
+     * @param list<Message> $messages
      * @param array<ProviderTool|Tool> $tools
      * @param null|array<string, mixed> $schema
      * @param null|array<string, Decision> $approval
@@ -282,6 +283,7 @@ class TextGenerationLoop
     /**
      * Stream a response through model and tool steps.
      *
+     * @param list<Message> $messages
      * @param array<ProviderTool|Tool> $tools
      * @param null|array<string, mixed> $schema
      * @param null|array<string, Decision> $approval
@@ -965,6 +967,7 @@ class TextGenerationLoop
     /**
      * Execute a sub-agent tool, streaming its activity while reporting through the run context.
      *
+     * @param array<array-key, mixed> $arguments
      * @return Generator<int, StreamEvent, mixed, string>
      */
     protected function executeAgentToolStreaming(AgentTool $tool, array $arguments, ?string $toolCallId = null, ?RunContext $context = null): Generator
@@ -1497,6 +1500,9 @@ class TextGenerationLoop
 
     /**
      * Build the final text response from all generated steps.
+     *
+     * @param Collection<int, Step> $steps
+     * @param array<int, Message> $newMessages
      */
     protected function buildFinalResponse(
         Collection $steps,

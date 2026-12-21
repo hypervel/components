@@ -93,6 +93,8 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
 
     /**
      * Map a provider tool to an OpenRouter tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -105,6 +107,8 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
 
     /**
      * Map a web fetch tool to an OpenRouter server tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebFetchTool(WebFetch $tool, Provider $provider): array
     {
@@ -120,6 +124,8 @@ class OpenRouterGateway implements Gateway, RerankingGateway, StepTextGateway
 
     /**
      * Map a web search tool to an OpenRouter server tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebSearchTool(WebSearch $tool, Provider $provider): array
     {

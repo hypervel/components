@@ -6,17 +6,26 @@ namespace Hypervel\Ai;
 
 use Closure;
 use Hypervel\Ai\Contracts\HasStructuredOutput;
+use Hypervel\Ai\Contracts\HasTools;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Laravel\SerializableClosure\SerializableClosure;
 
 use function call_user_func;
+use function iterator_to_array;
 
+/**
+ * @phpstan-import-type AgentToolInput from HasTools
+ */
 class StructuredAnonymousAgent extends AnonymousAgent implements HasStructuredOutput
 {
     public ?SerializableClosure $schema;
 
     /**
      * Create an ad-hoc agent with a structured output schema.
+     *
+     * @param iterable<array-key, Message> $messages
+     * @param iterable<array-key, AgentToolInput> $tools
      */
     public function __construct(
         public string $instructions,
@@ -24,7 +33,7 @@ class StructuredAnonymousAgent extends AnonymousAgent implements HasStructuredOu
         public iterable $tools,
         ?Closure $schema = null,
     ) {
-        $this->messages = [...$messages];
+        $this->messages = iterator_to_array($messages, false);
         $this->tools = [...$tools];
         $this->schema = $schema instanceof Closure ? new SerializableClosure($schema) : null;
     }

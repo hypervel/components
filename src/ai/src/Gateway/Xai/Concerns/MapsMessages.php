@@ -18,6 +18,9 @@ trait MapsMessages
 {
     /**
      * Map the given Hypervel messages to xAI Responses API input format.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function mapMessagesToInput(array $messages, ?string $instructions = null): array
     {
@@ -45,6 +48,8 @@ trait MapsMessages
 
     /**
      * Map a user message to xAI format.
+     *
+     * @param array<int, array<string, mixed>> $input
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$input): void
     {
@@ -64,6 +69,8 @@ trait MapsMessages
 
     /**
      * Map an assistant message to xAI format.
+     *
+     * @param array<int, array<string, mixed>> $input
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$input): void
     {
@@ -119,6 +126,8 @@ trait MapsMessages
 
     /**
      * Map a tool result message to xAI format.
+     *
+     * @param array<int, array<string, mixed>> $input
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input): void
     {

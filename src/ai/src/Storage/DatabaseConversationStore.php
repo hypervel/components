@@ -60,6 +60,9 @@ use function json_decode;
 use function json_encode;
 use function sort;
 
+/**
+ * @phpstan-type StoredStep array{content: string, tool_calls: list<array<string, mixed>>, reasoning: string, replay_blocks: array<int, array<string, mixed>>, provider_tool_calls: array<int, array<string, mixed>>}
+ */
 class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationStore, PaginatesConversations, ResolvesPendingApprovals, StoresConversationTurns, VerifiesConversationOwnership
 {
     protected const string TURN_CONTEXT_KEY = '__ai.conversation_turn';
@@ -401,7 +404,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Serialize the turn's steps, one entry per model round-trip.
      *
-     * @return Collection<int, array{content: string, tool_calls: array, reasoning: string, replay_blocks: array, provider_tool_calls: array}>
+     * @return Collection<int, StoredStep>
      */
     protected function stepsFor(AgentPrompt $prompt, AgentResponse $response): Collection
     {
@@ -464,7 +467,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Join the text of the turn's steps the way TextDelta::combine() joins a stream.
      *
-     * @param Collection<int, array{content: string, tool_calls: array}> $steps
+     * @param Collection<int, StoredStep> $steps
      */
     protected function contentFor(AgentResponse $response, Collection $steps): string
     {
@@ -716,7 +719,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Decode a stored row's steps.
      *
-     * @return Collection<int, array{content: string, tool_calls: array, reasoning: string, replay_blocks: array, provider_tool_calls: array}>
+     * @return Collection<int, StoredStep>
      */
     protected function decodedSteps(object $record): Collection
     {

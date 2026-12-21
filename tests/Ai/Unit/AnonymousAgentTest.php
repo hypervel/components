@@ -21,20 +21,24 @@ class AnonymousAgentTest extends TestCase
     public function testGeneratorInputsCanBeReusedAndSerialized(string $class): void
     {
         $message = new UserMessage('Earlier question');
+        $followUp = new UserMessage('Follow-up');
         $tool = new NamedTool;
         $agent = new $class(
             'Be helpful',
-            (static fn (): Generator => yield $message)(),
+            (static function () use ($message, $followUp): Generator {
+                yield 'user' => $message;
+                yield 'user' => $followUp;
+            })(),
             (static fn (): Generator => yield $tool)(),
         );
 
         for ($iteration = 0; $iteration < 2; ++$iteration) {
-            $this->assertSame([$message], [...$agent->messages()]);
+            $this->assertSame([$message, $followUp], [...$agent->messages()]);
             $this->assertSame([$tool], [...$agent->tools()]);
         }
 
         $restored = unserialize(serialize($agent));
-        $this->assertEquals([$message], [...$restored->messages()]);
+        $this->assertEquals([$message, $followUp], [...$restored->messages()]);
         $this->assertEquals([$tool], [...$restored->tools()]);
     }
 

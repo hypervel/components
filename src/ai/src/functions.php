@@ -6,6 +6,8 @@ namespace Hypervel\Ai;
 
 use Closure;
 use Hypervel\Ai\Contracts\Agent;
+use Hypervel\Ai\Contracts\HasTools;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Container\Container;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Pipeline\Pipeline;
@@ -27,6 +29,10 @@ use function strtolower;
 /**
  * Get an ad-hoc agent instance.
  *
+ * @phpstan-import-type AgentToolInput from HasTools
+ *
+ * @param iterable<array-key, Message> $messages
+ * @param iterable<array-key, AgentToolInput> $tools
  * @return ($schema is null ? AnonymousAgent : StructuredAnonymousAgent)
  */
 function agent(

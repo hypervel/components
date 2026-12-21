@@ -239,6 +239,7 @@ trait HandlesTextStreaming
     /**
      * Map raw streaming tool call data to ToolCall DTOs.
      *
+     * @param array<int, array{id: string, name: string, arguments: string}> $toolCalls
      * @return array<ToolCall>
      */
     protected function mapStreamToolCalls(array $toolCalls): array

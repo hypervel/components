@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ai\Feature;
 
+use Generator;
 use Hypervel\Ai\Approvals\Decision;
 use Hypervel\Ai\Approvals\Decisions;
 use Hypervel\Ai\Contracts\AgentInput;
@@ -109,6 +110,16 @@ class AgentInputTest extends TestCase
 
         AssistantAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->messages === $history
             && $prompt->prompt === 'What is Hypervel?');
+
+        $pages = (static function () use ($history): Generator {
+            yield from [$history[0]];
+            yield from [$history[1]];
+        })();
+
+        (new AssistantAgent)->withMessages($pages)->prompt('Continue');
+
+        AssistantAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Continue'
+            && $prompt->messages === $history);
     }
 
     public function testAdHocMessageHistoryMayBeGivenAsRawArrays(): void

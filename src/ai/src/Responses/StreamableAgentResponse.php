@@ -29,6 +29,9 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Traversable;
 
+/**
+ * @implements IteratorAggregate<int, StreamEvent>
+ */
 class StreamableAgentResponse implements IteratorAggregate, Responsable
 {
     public ?string $text = null;
@@ -51,8 +54,10 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
 
     public string $reasoning = '';
 
+    /** @var list<callable> */
     protected array $thenCallbacks = [];
 
+    /** @var list<callable> */
     protected array $catchCallbacks = [];
 
     protected ?StreamProtocol $protocol = null;
@@ -101,6 +106,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     /**
      * Consume the stream and broadcast its events, batching deltas when enabled.
      *
+     * @param array<array-key, Channel|string>|Channel $channels
      * @param array<int, class-string<StreamEvent>> $except
      *
      * @internal

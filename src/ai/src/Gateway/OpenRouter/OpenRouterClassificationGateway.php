@@ -68,6 +68,7 @@ class OpenRouterClassificationGateway implements ClassificationGateway
      *
      * @param array<array-key, mixed>|string $state
      * @param array<int|string, File|UploadedFile> $attachments
+     * @return array<array-key, mixed>
      */
     protected function stateWithImages(string|array $state, array $attachments): array
     {
@@ -86,6 +87,8 @@ class OpenRouterClassificationGateway implements ClassificationGateway
 
     /**
      * Map an image to a data URL image part.
+     *
+     * @return array<string, mixed>
      *
      * @throws InvalidArgumentException if the attachment is not a JPEG, PNG, or WebP image with inline content
      */
