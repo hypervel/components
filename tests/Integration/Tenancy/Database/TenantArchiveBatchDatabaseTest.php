@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Tenancy\Database;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\BinaryParameter;
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
@@ -15,9 +16,11 @@ use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
+use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -35,6 +38,7 @@ use function intdiv;
 use function iterator_to_array;
 use function json_decode;
 use function json_encode;
+use function str_contains;
 use function str_repeat;
 use function strlen;
 use function strtolower;
@@ -92,6 +96,16 @@ class TenantArchiveBatchDatabaseTest extends TestCase
         $this->withIsolatedTenantSchema(function (string $connectionName, string $driver): void {
             try {
                 $this->createTables($driver);
+                $connection = DB::connection();
+                if ($connection instanceof MySqlConnection) {
+                    $packetReads = 0;
+                    $connection->listen(static function (QueryExecuted $query) use (&$packetReads): void {
+                        if (str_contains($query->sql, 'max_allowed_packet')) {
+                            ++$packetReads;
+                        }
+                    });
+                }
+
                 $create = $this->app->make(CreateTenant::class);
                 $tenant = $create->handle(['name' => 'First', 'slug' => 'first']);
                 $other = $create->handle(['name' => 'Second', 'slug' => 'second']);
@@ -107,21 +121,41 @@ class TenantArchiveBatchDatabaseTest extends TestCase
 
                 DB::table('items')->where('tenant_id', $tenant->getTenantKey())->delete();
                 DB::table('tenant_domains')->where('tenant_id', $tenant->getTenantKey())->delete();
-                DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();
+                $root = DB::table('tenants')->where('id', $tenant->getTenantKey());
 
-                if (DB::connection() instanceof MySqlConnection) {
+                if ($connection instanceof MySqlConnection) {
+                    $this->assertSame(0, $packetReads, 'Ordinary creation and export need no packet lookup.');
+
                     // Exercise the manifest check without changing the server's packet limit.
                     $data = json_decode($manifest->toJson(), true, flags: JSON_THROW_ON_ERROR);
                     $index = array_search('items', array_column($data['tables'], 'name'), true);
                     $data['tables'][$index]['largest_row_bytes'] = (int) DB::scalar('select @@SESSION.max_allowed_packet');
                     $disk = Storage::disk('tenancy-export');
-                    $disk->put($path->manifest(), json_encode($data, JSON_THROW_ON_ERROR));
-                    $this->assertThrows(
-                        fn () => $this->app->make(TenantImporter::class)->preflightImport('tenancy-export', $path),
-                        TenantImportException::class,
-                        'insert for [items]',
-                    );
+                    $oversized = TenantArchiveManifest::fromJson(json_encode($data, JSON_THROW_ON_ERROR));
+                    $disk->put($path->manifest(), $oversized->toJson());
+                    $preflight = fn () => $this->app->make(TenantImporter::class)->preflightImport('tenancy-export', $path);
+                    $root->update([
+                        'status' => TenantStatus::Provisioning->value,
+                        'activated_at' => null,
+                        'archived_at' => null,
+                        'purge_eligible_at' => null,
+                        'imported_manifest_hash' => $manifest->hash(),
+                    ]);
+                    $this->assertThrows($preflight, TenantImportException::class, 'insert for [items]');
+                    $root->update(['imported_manifest_hash' => $oversized->hash()]);
+                    $this->assertSame($oversized->hash(), $preflight()->hash());
+                    $root->delete();
+                    $this->assertThrows($preflight, TenantImportException::class, 'insert for [items]');
                     $disk->put($path->manifest(), $manifest->toJson());
+
+                    Tenant::creating(static function () use (&$packetReads): void {
+                        $packetReads = 0;
+                    });
+                    Tenant::created(function () use (&$packetReads): void {
+                        $this->assertSame(1, $packetReads, 'Check the final shell bindings after creating listeners run.');
+                    });
+                } else {
+                    $root->delete();
                 }
 
                 $setup = Double::for(TenantImportFinalizer::class)->strict();
