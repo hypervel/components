@@ -15,6 +15,7 @@ use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsInboundAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
@@ -1274,19 +1275,24 @@ trait HasAttributes
         }
 
         $value = $this->castAttribute($key, $value);
+        $castType = $this->getCastType($key);
+
+        if ($value === null) {
+            return null;
+        }
 
         // If the attribute cast was a date or a datetime, we will serialize the date as
         // a string. This allows the developers to customize how dates are serialized
         // into an array without affecting how they are persisted into the storage.
-        if ($value !== null && in_array($cast, ['date', 'datetime', 'immutable_date', 'immutable_datetime'])) {
+        if (in_array($cast, ['date', 'datetime', 'immutable_date', 'immutable_datetime'])) {
             $value = $this->serializeDate($value);
         }
 
-        if ($value !== null && ($this->isCustomDateTimeCast($cast) || $this->isImmutableCustomDateTimeCast($cast))) {
+        if ($this->isCustomDateTimeCast($cast) || $this->isImmutableCustomDateTimeCast($cast)) {
             $value = $value->format(explode(':', $cast, 2)[1]);
         }
 
-        if (in_array($this->getCastType($key), static::$primitiveCastTypes, true)) {
+        if (in_array($castType, static::$primitiveCastTypes, true)) {
             return $value instanceof Arrayable ? $value->toArray() : $value;
         }
 
@@ -1294,12 +1300,12 @@ trait HasAttributes
             $value = $this->serializeDate($value);
         }
 
-        if ($value !== null && $this->isClassSerializable($key)) {
+        if ($this->isClassSerializable($key)) {
             $value = $this->serializeClassCastableAttribute($key, $value);
         }
 
         if ($this->isEnumCastable($key) && ! $value instanceof Arrayable) {
-            $value = $value !== null ? $this->getStorableEnumValue($cast, $value) : null;
+            $value = $this->getStorableEnumValue($cast, $value);
         }
 
         return $value instanceof Arrayable ? $value->toArray() : $value;
@@ -1621,23 +1627,18 @@ trait HasAttributes
     }
 
     /**
-     * Either throw a missing attribute exception or return null depending on Eloquent's configuration.
+     * Reject missing attributes on retrieved models unless this attribute is being checked for existence.
      *
      * @throws MissingAttributeException
      */
     protected function throwMissingAttributeExceptionIfApplicable(string $key): mixed
     {
-        if ($this->exists
-            && ! $this->wasRecentlyCreated
-            && static::preventsAccessingMissingAttributes()
-            && ! CoroutineContext::get(self::MISSING_ATTRIBUTE_ACCESS_SUPPRESSED_CONTEXT_KEY, false)) {
-            $exception = new MissingAttributeException($this, $key);
+        if ($this->exists && ! $this->wasRecentlyCreated) {
+            $check = CoroutineContext::get(self::EXISTENCE_CHECK_CONTEXT_KEY);
 
-            if (isset(static::$missingAttributeViolationCallback)) {
-                return call_user_func(static::$missingAttributeViolationCallback, $this, $key, $exception);
+            if ($check === null || $check->model !== $this || $check->key !== $key) {
+                throw new MissingAttributeException($this, $key);
             }
-
-            throw $exception;
         }
 
         return null;
@@ -1961,56 +1962,62 @@ trait HasAttributes
      */
     protected function castAttribute(string $key, mixed $value): mixed
     {
-        $castType = $this->getCastType($key);
+        // For a column omitted from a query, transformModelValue() only lets custom class casts through.
+        if ($value !== null
+            || array_key_exists($key, $this->attributes)
+            || ! $this->exists
+            || $this->wasRecentlyCreated) {
+            $castType = $this->getCastType($key);
 
-        if (is_null($value) && in_array($castType, static::$primitiveCastTypes)) {
-            return $value;
-        }
+            if (is_null($value) && in_array($castType, static::$primitiveCastTypes)) {
+                return $value;
+            }
 
-        // If the key is one of the encrypted castable types, we'll first decrypt
-        // the value and update the cast type so we may leverage the following
-        // logic for casting this value to any additionally specified types.
-        if ($this->isEncryptedCastable($key)) {
-            $value = $this->fromEncryptedString($value);
+            // If the key is one of the encrypted castable types, we'll first decrypt
+            // the value and update the cast type so we may leverage the following
+            // logic for casting this value to any additionally specified types.
+            if ($this->isEncryptedCastable($key)) {
+                $value = $this->fromEncryptedString($value);
 
-            $castType = Str::after($castType, 'encrypted:');
-        }
+                $castType = Str::after($castType, 'encrypted:');
+            }
 
-        switch ($castType) {
-            case 'int':
-            case 'integer':
-                return (int) $value;
-            case 'real':
-            case 'float':
-            case 'double':
-                return $this->fromFloat($value);
-            case 'decimal':
-                return $this->asDecimal($value, (int) explode(':', $this->getCasts()[$key], 2)[1]);
-            case 'string':
-                return (string) $value;
-            case 'bool':
-            case 'boolean':
-                return (bool) $value;
-            case 'object':
-                return $this->fromJson($value, true);
-            case 'array':
-            case 'json':
-            case 'json:unicode':
-                return $this->fromJson($value);
-            case 'collection':
-                return new BaseCollection($this->fromJson($value));
-            case 'date':
-                return $this->asDate($value);
-            case 'datetime':
-            case 'custom_datetime':
-                return $this->asDateTime($value);
-            case 'immutable_date':
-                return $this->asDate($value)->toImmutable();
-            case 'immutable_custom_datetime':
-            case 'immutable_datetime':
-                return $this->asDateTime($value)->toImmutable();
-            case 'timestamp':
-                return $this->asTimestamp($value);
+            switch ($castType) {
+                case 'int':
+                case 'integer':
+                    return (int) $value;
+                case 'real':
+                case 'float':
+                case 'double':
+                    return $this->fromFloat($value);
+                case 'decimal':
+                    return $this->asDecimal($value, (int) explode(':', $this->getCasts()[$key], 2)[1]);
+                case 'string':
+                    return (string) $value;
+                case 'bool':
+                case 'boolean':
+                    return (bool) $value;
+                case 'object':
+                    return $this->fromJson($value, true);
+                case 'array':
+                case 'json':
+                case 'json:unicode':
+                    return $this->fromJson($value);
+                case 'collection':
+                    return new BaseCollection($this->fromJson($value));
+                case 'date':
+                    return $this->asDate($value);
+                case 'datetime':
+                case 'custom_datetime':
+                    return $this->asDateTime($value);
+                case 'immutable_date':
+                    return $this->asDate($value)->toImmutable();
+                case 'immutable_custom_datetime':
+                case 'immutable_datetime':
+                    return $this->asDateTime($value)->toImmutable();
+                case 'timestamp':
+                    return $this->asTimestamp($value);
+            }
         }
 
         if ($this->isEnumCastable($key)) {
@@ -2030,6 +2037,13 @@ trait HasAttributes
     protected function getClassCastableAttributeValue(string $key, mixed $value): mixed
     {
         $caster = $this->resolveCasterClass($key);
+
+        if (! array_key_exists($key, $this->attributes)
+            && $this->exists
+            && ! $this->wasRecentlyCreated
+            && ($caster instanceof CastsInboundAttributes || $caster instanceof RequiresRetrievedAttribute)) {
+            return $this->throwMissingAttributeExceptionIfApplicable($key);
+        }
 
         $objectCachingDisabled = $caster->withoutObjectCaching ?? false;
 
@@ -2421,6 +2435,10 @@ trait HasAttributes
         [$key, $path] = explode('->', $key, 2);
 
         $this->mergeAttributeFromCachedCasts($key);
+
+        if ($this->exists && ! array_key_exists($key, $this->attributes)) {
+            throw new MissingAttributeException($this, $key);
+        }
 
         $value = $this->castAttributeAsJson($key, $this->getArrayAttributeWithValue(
             $path,
@@ -3869,14 +3887,19 @@ trait HasAttributes
         // an appropriate native PHP type dependent upon the associated value
         // given with the key in the pair. Dayle made this comment line up.
         if ($this->hasCast($key)) {
-            if (static::preventsAccessingMissingAttributes()
-                && ! array_key_exists($key, $this->attributes)
-                && ($this->isEnumCastable($key)
-                 || in_array($this->getCastType($key), static::$primitiveCastTypes))) {
-                $this->throwMissingAttributeExceptionIfApplicable($key);
+            // Check before castAttribute() so a custom conversion cannot supply a default for an omitted column.
+            if (! array_key_exists($key, $this->attributes)
+                && $this->exists
+                && ! $this->wasRecentlyCreated
+                && ($this->isEnumCastable($key) || ! $this->isClassCastable($key))) {
+                return $this->throwMissingAttributeExceptionIfApplicable($key);
             }
 
             return $this->castAttribute($key, $value);
+        }
+
+        if ($value === null && ! array_key_exists($key, $this->attributes)) {
+            return $this->throwMissingAttributeExceptionIfApplicable($key);
         }
 
         // If the attribute is listed as a date, we will convert it to a DateTime

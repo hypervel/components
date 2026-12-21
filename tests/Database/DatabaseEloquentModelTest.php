@@ -13,12 +13,12 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Exception;
 use Foo\Bar\EloquentModelNamespacedStub;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
@@ -67,7 +67,9 @@ use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Encryption\Encrypter as ConcreteEncrypter;
+use Hypervel\Engine\Channel;
 use Hypervel\Events\Dispatcher as EventDispatcher;
+use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Support\Collection as BaseCollection;
@@ -567,8 +569,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('zero', $model[0]);
         $this->assertSame(['one' => 'zero'], (new Collection([$model]))->pluck([0], [1])->all());
 
-        Model::preventAccessingMissingAttributes();
-
+        $model->exists = true;
         $this->assertFalse(isset($model[2]));
     }
 
@@ -1712,6 +1713,28 @@ class DatabaseEloquentModelTest extends TestCase
             ['meta' => json_encode(['name' => 'foo', 'price' => 'bar', 'size' => ['width' => 'baz']])],
             $model->toArray()
         );
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testJsonPathWritesRequireTheStoredDocument(bool $recent): void
+    {
+        $model = new ModelStub;
+        $model->exists = true;
+        $model->wasRecentlyCreated = $recent;
+
+        $this->expectExceptionObject(new MissingAttributeException($model, 'meta'));
+        $model['meta->theme'] = 'dark';
+    }
+
+    public function testJsonPathWritesCanBuildOnALoadedNullDocument(): void
+    {
+        $model = (new ModelStub)->mergeCasts(['meta' => 'array'])->setRawAttributes(['meta' => null]);
+        $model->exists = true;
+        $model['meta->theme'] = 'dark';
+        $model['meta->size->width'] = 5;
+
+        $this->assertSame(['theme' => 'dark', 'size' => ['width' => 5]], $model->meta);
     }
 
     public function testFillingJSONAttributesKeepsUnsavedChangesOnCastObjects(): void
@@ -4112,18 +4135,11 @@ class DatabaseEloquentModelTest extends TestCase
 
     public function testIsWithNullDoesNotReadAMissingLocalKey(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
+        $model = new ModelStub;
+        $model->exists = true;
 
-        try {
-            $model = new ModelStub;
-            $model->exists = true;
-
-            $this->assertFalse($model->is(null));
-            $this->assertTrue($model->isNot(null));
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+        $this->assertFalse($model->is(null));
+        $this->assertTrue($model->isNot(null));
     }
 
     public function testKeylessModelsDoNotHaveTheSameStoredIdentity(): void
@@ -4247,9 +4263,6 @@ class DatabaseEloquentModelTest extends TestCase
         Model::preventSilentlyDiscardingAttributes();
         Model::handleDiscardedAttributeViolationUsing(static function () {
         });
-        Model::preventAccessingMissingAttributes();
-        Model::handleMissingAttributeViolationUsing(static function () {
-        });
         Model::$snakeAttributes = false;
         Model::encryptUsing(Double::for(Encrypter::class)->strict());
 
@@ -4296,8 +4309,6 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertNull($reflection->getStaticPropertyValue('lazyLoadingViolationCallback'));
         $this->assertFalse(Model::preventsSilentlyDiscardingAttributes());
         $this->assertNull($reflection->getStaticPropertyValue('discardedAttributeViolationCallback'));
-        $this->assertFalse(Model::preventsAccessingMissingAttributes());
-        $this->assertNull($reflection->getStaticPropertyValue('missingAttributeViolationCallback'));
         $this->assertSame(Builder::class, $reflection->getStaticPropertyValue('builder'));
         $this->assertSame(Collection::class, $reflection->getStaticPropertyValue('collectionClass'));
         $this->assertSame([], $reflection->getStaticPropertyValue('resolvedBuilderClasses'));
@@ -4343,268 +4354,228 @@ class DatabaseEloquentModelTest extends TestCase
 
     public function testThrowsWhenAccessingMissingAttributes(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
+        $model = new ModelStub(['id' => 1]);
+        $model->exists = true;
 
-        try {
-            $model = new ModelStub(['id' => 1]);
-            $model->exists = true;
+        $this->assertSame(1, $model->id);
+        $this->assertNull($model->getOriginal('missing'));
 
-            $this->assertEquals(1, $model->id);
-            $this->expectException(MissingAttributeException::class);
-
-            $model->this_attribute_does_not_exist;
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
+        foreach ([
+            fn () => $model->missing,
+            fn () => $model['missing'],
+            fn () => $model->getAttribute('missing'),
+            fn () => $model->getAttributeValue('missing'),
+        ] as $read) {
+            try {
+                $read();
+                $this->fail('The missing attribute was read.');
+            } catch (MissingAttributeException $exception) {
+                $this->assertStringContainsString('[missing]', $exception->getMessage());
+            }
         }
     }
 
     public function testThrowsWhenAccessingMissingAttributesWhichArePrimitiveCasts(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-
         $model = new ModelWithPrimitiveCasts(['id' => 1]);
         $model->exists = true;
 
-        $exceptionCount = 0;
-        $primitiveCasts = ModelWithPrimitiveCasts::makePrimitiveCastsArray();
-        try {
+        foreach (['backed_enum', 'items', 'inbound', ...array_keys(ModelWithPrimitiveCasts::makePrimitiveCastsArray())] as $key) {
             try {
-                $this->assertEquals(null, $model->backed_enum);
-            } catch (MissingAttributeException) {
-                ++$exceptionCount;
+                $model->{$key};
+                $this->fail("The missing attribute [{$key}] was read.");
+            } catch (MissingAttributeException $exception) {
+                $this->assertStringContainsString("[{$key}]", $exception->getMessage());
             }
-
-            foreach ($primitiveCasts as $key => $type) {
-                try {
-                    $v = $model->{$key};
-                } catch (MissingAttributeException) {
-                    ++$exceptionCount;
-                }
-            }
-
-            $this->assertInstanceOf(Address::class, $model->address);
-
-            $this->assertEquals(1, $model->id);
-            $this->assertSame('ok', $model->this_is_fine);
-            $this->assertSame('ok', $model->this_is_also_fine);
-
-            // Primitive castables, enum castable
-            $expectedExceptionCount = count($primitiveCasts) + 1;
-            $this->assertEquals($expectedExceptionCount, $exceptionCount);
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
         }
+
+        $this->assertInstanceOf(Address::class, $model->address);
+        $this->assertSame(1, $model->id);
+        $this->assertSame('ok', $model->this_is_fine);
+        $this->assertSame('ok', $model->this_is_also_fine);
     }
 
-    public function testUsesOverriddenHandlerWhenAccessingMissingAttributes(): void
+    public function testChangingACastChangesWhetherItsColumnIsRequired(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-
-        $callbackModel = null;
-        $callbackKey = null;
-
-        $callbackException = null;
-
-        Model::handleMissingAttributeViolationUsing(function (Model $model, string $key, MissingAttributeException $exception) use (&$callbackModel, &$callbackKey, &$callbackException): void {
-            $callbackModel = $model;
-            $callbackKey = $key;
-            $callbackException = $exception;
-        });
-
-        $model = new ModelStub(['id' => 1]);
+        $model = new ModelWithPrimitiveCasts;
         $model->exists = true;
+        $this->assertInstanceOf(Address::class, $model->address);
 
-        $this->assertEquals(1, $model->id);
+        $model->mergeCasts(['address' => 'string']);
 
-        $model->this_attribute_does_not_exist;
+        $this->expectExceptionObject(new MissingAttributeException($model, 'address'));
+        $model->address;
+    }
 
-        $this->assertInstanceOf(ModelStub::class, $callbackModel);
-        $this->assertSame('this_attribute_does_not_exist', $callbackKey);
-        $this->assertInstanceOf(MissingAttributeException::class, $callbackException);
+    // REMOVED: testUsesOverriddenHandlerWhenAccessingMissingAttributes requires a configurable missing attribute handler.
 
-        Model::preventAccessingMissingAttributes($originalMode);
-        Model::handleMissingAttributeViolationUsing(null);
+    #[TestWith(['preventAccessingMissingAttributes', [false], 'remove this call'])]
+    #[TestWith(['preventsAccessingMissingAttributes', [], 'remove this check'])]
+    #[TestWith(['handleMissingAttributeViolationUsing', [null], 'exception handler'])]
+    public function testMissingAttributeChecksCannotBeConfigured(string $method, array $arguments, string $guidance): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($guidance);
+
+        Model::{$method}(...$arguments);
     }
 
     public function testDoesntThrowWhenAccessingMissingAttributesOnModelThatIsNotSaved(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-
-        try {
-            $model = new ModelStub(['id' => 1]);
-            $model->exists = false;
-
-            $this->assertEquals(1, $model->id);
-            $this->assertNull($model->this_attribute_does_not_exist);
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+        $this->assertUnsetAttributesAreReadable(new ModelWithPrimitiveCasts(['id' => 1]));
     }
 
     public function testDoesntThrowWhenAccessingMissingAttributesOnModelThatWasRecentlyCreated(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
+        $model = new ModelWithPrimitiveCasts(['id' => 1]);
+        $model->exists = true;
+        $model->wasRecentlyCreated = true;
 
-        try {
-            $model = new ModelStub(['id' => 1]);
-            $model->exists = true;
-            $model->wasRecentlyCreated = true;
+        $this->assertUnsetAttributesAreReadable($model);
+    }
 
-            $this->assertEquals(1, $model->id);
-            $this->assertNull($model->this_attribute_does_not_exist);
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+    /**
+     * Check that unset attributes still reach their casts and accessors.
+     */
+    private function assertUnsetAttributesAreReadable(ModelWithPrimitiveCasts $model): void
+    {
+        $this->assertSame(1, $model->id);
+        $this->assertNull($model->missing);
+        $this->assertNull($model->getAttributeValue('missing'));
+        $this->assertNull($model->primitive_cast_0);
+        $this->assertNull($model->backed_enum);
+        $this->assertNull($model->items);
+        $this->assertNull($model->inbound);
+        $this->assertInstanceOf(Address::class, $model->address);
+        $this->assertSame('ok', $model->this_is_fine);
     }
 
     public function testDoesntThrowWhenAssigningMissingAttributes(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
+        $model = new ModelStub(['id' => 1]);
+        $model->exists = true;
 
-        try {
-            $model = new ModelStub(['id' => 1]);
-            $model->exists = true;
-
-            $model->this_attribute_does_not_exist = 'now it does';
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+        $model->this_attribute_does_not_exist = 'now it does';
+        $this->assertSame('now it does', $model->this_attribute_does_not_exist);
     }
 
     public function testDoesntThrowWhenTestingMissingAttributes(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-
-        try {
-            $model = new ModelStub(['id' => 1]);
-            $model->exists = true;
-
-            $this->assertTrue(isset($model->id));
-            $this->assertFalse(isset($model->this_attribute_does_not_exist));
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
-    }
-
-    public function testDisabledMissingAttributeStrictnessDoesNotTouchCoroutineContext(): void
-    {
-        Model::preventAccessingMissingAttributes(false);
-        $contextKey = (new ReflectionClass(Model::class))
-            ->getReflectionConstant('MISSING_ATTRIBUTE_ACCESS_SUPPRESSED_CONTEXT_KEY')
-            ->getValue();
-        CoroutineContext::forget($contextKey);
-        $model = new ModelStub(['id' => 1]);
+        $model = new ModelWithPrimitiveCasts(['id' => 1]);
         $model->exists = true;
 
+        $this->assertTrue(isset($model->id));
+        foreach (['missing', 'primitive_cast_0', 'items'] as $key) {
+            $this->assertFalse(isset($model->{$key}));
+            $this->assertTrue(empty($model->{$key}));
+            $this->assertSame('default', $model->{$key} ?? 'default');
+            $this->assertSame('default', Arr::get($model, $key, 'default'));
+            $this->assertSame('default', data_get($model, $key, 'default'));
+        }
+    }
+
+    public function testCheckingAnAccessorRequiresTheAttributesItReads(): void
+    {
+        $model = new ExistenceCheckModel;
+        $model->exists = true;
+
+        $this->expectExceptionObject(new MissingAttributeException($model, 'source'));
+        isset($model->virtual);
+    }
+
+    public function testAnExistenceCheckAppliesOnlyToTheModelBeingChecked(): void
+    {
+        $model = new ExistenceCheckModel;
+        $model->exists = true;
+        $other = clone $model;
+        $model->duringExistenceCheck = fn () => $other->missing;
+
+        $this->expectExceptionObject(new MissingAttributeException($other, 'missing'));
+        isset($model->missing);
+    }
+
+    public function testNestedExistenceChecksRestoreTheOuterCheck(): void
+    {
+        $model = new ExistenceCheckModel;
+        $model->exists = true;
+        $model->duringExistenceCheck = function () use ($model): void {
+            $this->assertFalse(isset($model->other));
+        };
+
         $this->assertFalse(isset($model->missing));
-        $this->assertFalse(CoroutineContext::has($contextKey));
+        $this->expectExceptionObject(new MissingAttributeException($model, 'missing'));
+        $model->missing;
     }
 
-    public function testMissingAttributeSuppressionIsIsolatedBetweenConcurrentAccessors(): void
+    public function testThrowingExistenceCheckRestoresMissingAttributeChecks(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
+        $model = new ExistenceCheckModel;
+        $model->exists = true;
+        $failure = new RuntimeException('Failed to read the attribute.');
+        $model->duringExistenceCheck = fn () => throw $failure;
 
         try {
-            $yielding = new MissingAttributeSuppressionModel(['yielding' => 'value']);
-            $yielding->exists = true;
-            $missing = new ModelStub;
-            $missing->exists = true;
-
-            [$exists, $siblingThrew] = parallel([
-                fn () => isset($yielding->yielding),
-                function () use ($missing): bool {
-                    usleep(5_000);
-
-                    try {
-                        $missing->missing;
-                    } catch (MissingAttributeException) {
-                        return true;
-                    }
-
-                    return false;
-                },
-            ]);
-
-            $this->assertTrue($exists);
-            $this->assertTrue($siblingThrew);
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
+            isset($model->missing);
+            $this->fail('The read failure did not propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
         }
+
+        $this->expectExceptionObject(new MissingAttributeException($model, 'missing'));
+        $model->missing;
     }
 
-    public function testNestedMissingAttributeChecksRestoreSuppression(): void
+    public function testAnExistenceCheckIsIsolatedFromOtherCoroutines(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
+        $model = new ExistenceCheckModel;
+        $model->exists = true;
+        $started = new Channel;
+        $resume = new Channel;
+        $model->duringExistenceCheck = function () use ($started, $resume): void {
+            $started->push(true);
+            $this->assertTrue($resume->pop(2));
+        };
 
-        try {
-            $model = new MissingAttributeSuppressionModel(['nested' => 'value']);
-            $model->exists = true;
+        [$exists, $exception] = parallel([
+            fn () => isset($model->missing),
+            function () use ($model, $started, $resume): ?MissingAttributeException {
+                $this->assertTrue($started->pop(2));
 
-            $this->assertTrue(isset($model->nested));
-            $this->assertFalse($model->nestedCheckFoundMissingAttribute);
-            $this->expectException(MissingAttributeException::class);
+                try {
+                    $model->missing;
 
-            $model->missing;
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+                    return null;
+                } catch (MissingAttributeException $exception) {
+                    return $exception;
+                } finally {
+                    $resume->push(true);
+                }
+            },
+        ]);
+
+        $this->assertFalse($exists);
+        $this->assertInstanceOf(MissingAttributeException::class, $exception);
     }
 
-    public function testThrowingExistenceAccessorRestoresMissingAttributeChecks(): void
+    public function testAChildCoroutineDoesNotInheritAnExistenceCheck(): void
     {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-        $failure = new RuntimeException('accessor failed');
+        $model = new ExistenceCheckModel;
+        $model->exists = true;
+        $model->duringExistenceCheck = function () use ($model): void {
+            $failure = null;
+            $child = Coroutine::fork(function () use ($model, &$failure): void {
+                try {
+                    $model->missing;
+                } catch (MissingAttributeException $exception) {
+                    $failure = $exception;
+                }
+            });
 
-        try {
-            $model = new MissingAttributeSuppressionModel(['exploding' => 'value']);
-            $model->exists = true;
-            $model->attributeFailure = $failure;
+            Coroutine::join([$child], 2);
+            $this->assertInstanceOf(MissingAttributeException::class, $failure);
+        };
 
-            try {
-                isset($model->exploding);
-                $this->fail('The accessor exception was not propagated.');
-            } catch (RuntimeException $exception) {
-                $this->assertSame($failure, $exception);
-            }
-
-            $this->expectException(MissingAttributeException::class);
-            $model->missing;
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
-    }
-
-    public function testExistenceCheckSuppressesCustomMissingAttributeCallbackOnlyLocally(): void
-    {
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
-        $callbackKeys = [];
-        Model::handleMissingAttributeViolationUsing(function (Model $model, string $key) use (&$callbackKeys): void {
-            $callbackKeys[] = $key;
-        });
-
-        try {
-            $model = new ModelStub;
-            $model->exists = true;
-
-            $this->assertFalse(isset($model->checked));
-            $model->reported;
-
-            $this->assertSame(['reported'], $callbackKeys);
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-            Model::handleMissingAttributeViolationUsing(null);
-        }
+        $this->assertFalse(isset($model->missing));
     }
 
     /**
@@ -4910,10 +4881,6 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model->setRawAttributes(['' => 'stored']);
         $model->exists = true;
-
-        $this->assertNull($model->getAttribute(''));
-
-        Model::preventAccessingMissingAttributes();
 
         $this->assertNull($model->getAttribute(''));
     }
@@ -5600,29 +5567,29 @@ class ModelStub extends Model
     }
 }
 
-class MissingAttributeSuppressionModel extends ModelStub
+class ExistenceCheckModel extends ModelStub
 {
-    public bool $nestedCheckFoundMissingAttribute = false;
+    public ?Closure $duringExistenceCheck = null;
 
-    public RuntimeException $attributeFailure;
-
-    public function getYieldingAttribute(mixed $value): mixed
+    /**
+     * Run the hook once, before resolving the probed attribute.
+     */
+    public function getAttribute(string $key): mixed
     {
-        usleep(20_000);
+        if ($hook = $this->duringExistenceCheck) {
+            $this->duringExistenceCheck = null;
+            $hook();
+        }
 
-        return $value;
+        return parent::getAttribute($key);
     }
 
-    public function getNestedAttribute(mixed $value): mixed
+    /**
+     * Read a virtual attribute backed by another column.
+     */
+    public function getVirtualAttribute(): mixed
     {
-        $this->nestedCheckFoundMissingAttribute = isset($this->missing);
-
-        return $value;
-    }
-
-    public function getExplodingAttribute(): never
-    {
-        throw $this->attributeFailure;
+        return $this->source;
     }
 }
 
@@ -6198,6 +6165,8 @@ class ModelWithPrimitiveCasts extends Model
 
     public array $casts = [
         'backed_enum' => CastableBackedEnum::class,
+        'items' => AsCollection::class,
+        'inbound' => Uppercase::class,
         'address' => Address::class,
     ];
 

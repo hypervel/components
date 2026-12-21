@@ -6,6 +6,7 @@ namespace Hypervel\Database\Eloquent\Casts;
 
 use Hypervel\Contracts\Database\Eloquent\Castable;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Contracts\Database\Eloquent\SerializesCastableAttributes;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\HtmlString;
@@ -19,7 +20,7 @@ class AsHtmlString implements Castable
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
-        return new class implements CastsAttributes, SerializesCastableAttributes {
+        return new class implements CastsAttributes, RequiresRetrievedAttribute, SerializesCastableAttributes {
             /**
              * Cast the stored value to an HTML string.
              */

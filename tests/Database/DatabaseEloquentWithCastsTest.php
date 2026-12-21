@@ -9,7 +9,6 @@ use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\MissingAttributeException;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Query\Expression;
@@ -164,18 +163,12 @@ class DatabaseEloquentWithCastsTest extends TestCase
         $this->assertInstanceOf(CarbonInterface::class, $relation->make(['time' => '08:30'])->time);
     }
 
-    public function testThrowsExceptionIfCastableAttributeWasNotRetrievedAndPreventMissingAttributesIsEnabled(): void
+    public function testThrowsExceptionIfCastableAttributeWasNotRetrieved(): void
     {
         Time::create(['time' => now()]);
-        $originalMode = Model::preventsAccessingMissingAttributes();
-        Model::preventAccessingMissingAttributes();
 
         $this->expectException(MissingAttributeException::class);
-        try {
-            Time::query()->select('id')->first()->time;
-        } finally {
-            Model::preventAccessingMissingAttributes($originalMode);
-        }
+        Time::query()->select('id')->first()->time;
     }
 
     /**
