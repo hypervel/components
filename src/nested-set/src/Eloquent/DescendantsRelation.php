@@ -241,7 +241,7 @@ class DescendantsRelation extends BaseRelation
      */
     protected function scopeColumns(Model $model): array
     {
-        return array_fill_keys(array_keys($this->scopeValues($model)), false);
+        return array_fill_keys($this->scopeAttributes($model), false);
     }
 
     /**

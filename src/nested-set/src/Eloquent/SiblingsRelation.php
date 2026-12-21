@@ -9,7 +9,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 
 use function array_fill_keys;
-use function array_keys;
 use function array_values;
 use function count;
 use function spl_object_id;
@@ -221,7 +220,7 @@ class SiblingsRelation extends BaseRelation
      */
     protected function siblingColumns(Model $model): array
     {
-        $columns = array_fill_keys(array_keys($this->scopeValues($model)), false);
+        $columns = array_fill_keys($this->scopeAttributes($model), false);
         $columns[$model->getParentIdName()] = false; /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
         if (! $this->andSelf) {
