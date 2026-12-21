@@ -29,6 +29,8 @@ use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
+use function array_map;
+use function array_values;
 use function base64_encode;
 use function get_debug_type;
 use function in_array;
@@ -40,14 +42,19 @@ trait MapsAttachments
 {
     /**
      * Map the given Hypervel attachments to Gemini content blocks.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>
      */
     protected function mapAttachments(Collection $attachments): array
     {
-        return $attachments->map(fn (mixed $attachment): array => $this->mapAttachment($attachment))->all();
+        return array_map(fn (mixed $attachment): array => $this->mapAttachment($attachment), array_values($attachments->all()));
     }
 
     /**
      * Map a Hypervel attachment to a Gemini content block.
+     *
+     * @return array<string, mixed>
      */
     protected function mapAttachment(mixed $attachment): array
     {

@@ -23,6 +23,7 @@ class QueuedEmbeddingsPrompt implements Countable
      * Create a queued embeddings prompt.
      *
      * @param array<int, Audio|Document|Image|string|Video> $inputs
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      * @param array<string, mixed> $providerOptions
      */
     public function __construct(

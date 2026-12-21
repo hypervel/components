@@ -103,6 +103,7 @@ class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, Tran
     /**
      * Parse the embedding vectors on an OpenAI-compatible response.
      *
+     * @param array<string, mixed> $data
      * @return array<int, array<int, float>>
      */
     protected function parseEmbeddings(array $data, int $expectedCount): array
@@ -161,6 +162,8 @@ class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, Tran
 
     /**
      * Get the stream options sent with a streaming Chat Completions request.
+     *
+     * @return null|array<string, mixed>
      */
     protected function streamOptions(Provider $provider): ?array
     {

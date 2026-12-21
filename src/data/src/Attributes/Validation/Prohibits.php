@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Prohibits extends StringValidationAttribute
 {
+    /** @var list<FieldReference> */
     protected array $fields = [];
 
     /**
      * Create a prohibits rule attribute.
+     *
+     * @param array<array-key, FieldReference|string>|FieldReference|string ...$fields
      */
     public function __construct(array|string|FieldReference ...$fields)
     {

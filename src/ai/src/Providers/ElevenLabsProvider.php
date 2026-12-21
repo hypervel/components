@@ -24,6 +24,8 @@ class ElevenLabsProvider extends Provider implements AudioProvider, Transcriptio
 
     /**
      * Create an ElevenLabs provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,

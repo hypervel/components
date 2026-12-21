@@ -24,6 +24,8 @@ abstract class StreamEvent implements Stringable
 
     /**
      * Broadcast the stream event immediately or using the queue.
+     *
+     * @param array<array-key, Channel|string>|Channel $channels
      */
     public function broadcast(Channel|array $channels, bool $now = true): void
     {
@@ -39,6 +41,8 @@ abstract class StreamEvent implements Stringable
 
     /**
      * Broadcast the stream event immediately.
+     *
+     * @param array<array-key, Channel|string>|Channel $channels
      */
     public function broadcastNow(Channel|array $channels): void
     {

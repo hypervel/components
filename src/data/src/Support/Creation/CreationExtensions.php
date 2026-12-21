@@ -14,6 +14,7 @@ use Hypervel\Data\Casts\Castable;
 use Hypervel\Data\Casts\CastableCast;
 use Hypervel\Data\Casts\DateTimeInterfaceCast;
 use Hypervel\Data\Casts\EnumCast;
+use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Normalizers\Normalizer;
 use Hypervel\Data\Support\DataClass;
 use Hypervel\Data\Support\DataConfig;
@@ -71,6 +72,7 @@ class CreationExtensions implements Transient
     /**
      * Get the ordered custom casts applicable to a property.
      *
+     * @param CreationContext<BaseData> $context
      * @return list<Cast>
      */
     public function propertyCasts(DataProperty $property, CreationContext $context): array
@@ -105,6 +107,7 @@ class CreationExtensions implements Transient
     /**
      * Get the factory and configured casts for one plain iterable type's items.
      *
+     * @param CreationContext<BaseData> $context
      * @return list<Cast>
      */
     public function itemCasts(DataProperty $property, NamedType $type, CreationContext $context): array
@@ -127,6 +130,7 @@ class CreationExtensions implements Transient
     /**
      * Get the custom normalizers for one data class.
      *
+     * @param CreationContext<BaseData> $context
      * @return list<Normalizer>
      */
     public function normalizers(DataClass $dataClass, CreationContext $context): array

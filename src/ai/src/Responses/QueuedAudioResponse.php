@@ -23,6 +23,8 @@ class QueuedAudioResponse
 
     /**
      * Proxy missing method calls to the pending dispatch instance.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $method, array $arguments): mixed
     {

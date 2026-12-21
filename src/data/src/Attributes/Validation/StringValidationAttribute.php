@@ -13,6 +13,8 @@ abstract class StringValidationAttribute extends ValidationAttribute
 {
     /**
      * Get the rule parameters.
+     *
+     * @return array<array-key, mixed>
      */
     abstract public function parameters(): array;
 

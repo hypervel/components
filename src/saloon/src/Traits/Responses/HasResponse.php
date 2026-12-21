@@ -15,7 +15,7 @@ trait HasResponse
     /**
      * The original response.
      *
-     * @var Response<*>
+     * @var Response<mixed>
      */
     protected Response $response;
 

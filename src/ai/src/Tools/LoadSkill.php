@@ -6,6 +6,7 @@ namespace Hypervel\Ai\Tools;
 
 use Closure;
 use Hypervel\Ai\Contracts\HasSkills;
+use Hypervel\Ai\Contracts\HasTools;
 use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Skills\Skill;
 use Hypervel\Contracts\Container\Transient;
@@ -28,12 +29,16 @@ use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function is_dir;
 use function is_file;
+use function iterator_to_array;
 use function mb_check_encoding;
 use function realpath;
 use function rtrim;
 use function str_starts_with;
 use function strlen;
 
+/**
+ * @phpstan-import-type AgentToolInput from HasTools
+ */
 class LoadSkill implements Tool, Transient
 {
     /**
@@ -67,12 +72,12 @@ class LoadSkill implements Tool, Transient
     /**
      * Add the agent's skills to the tools, merging them into a skill loading tool the agent already declares.
      *
-     * @param array<int, mixed> $tools
-     * @return array<int, mixed>
+     * @param list<AgentToolInput> $tools
+     * @return list<AgentToolInput>
      */
     public static function mergeInto(array $tools, HasSkills $agent): array
     {
-        if (($skills = [...$agent->skills()]) === []) {
+        if (($skills = iterator_to_array($agent->skills(), false)) === []) {
             return $tools;
         }
 
@@ -217,7 +222,7 @@ class LoadSkill implements Tool, Transient
         return $this->skills ??= collect($this->sources ?: [resource_path('skills')])
             ->flatMap(fn (Closure|Skill|string $source): iterable => match (true) {
                 $source instanceof Skill => [$source],
-                $source instanceof Closure => collect($source())->values(),
+                $source instanceof Closure => iterator_to_array($source(), false),
                 default => $this->discover($source),
             })
             ->reverse()

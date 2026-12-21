@@ -13,6 +13,7 @@ use Hypervel\Ai\Responses\Data\GeneratedImage;
 use Hypervel\Ai\Responses\Data\ImageUsage;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\ImageResponse;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use RuntimeException;
@@ -31,6 +32,8 @@ class FakeImageGateway implements ImageGateway
 
     /**
      * Create an image gateway with fake responses.
+     *
+     * @param array<int, null|Closure|ImageResponse|string>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],
@@ -40,7 +43,7 @@ class FakeImageGateway implements ImageGateway
     /**
      * Generate an image.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */

@@ -168,6 +168,9 @@ abstract class AbstractDataEloquentCast
 
     /**
      * Determine if two decoded payloads contain the same values.
+     *
+     * @param array<array-key, mixed> $firstPayload
+     * @param array<array-key, mixed> $secondPayload
      */
     private function payloadsAreEquivalent(array $firstPayload, array $secondPayload): bool
     {

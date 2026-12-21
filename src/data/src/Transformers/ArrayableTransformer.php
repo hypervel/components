@@ -11,6 +11,8 @@ class ArrayableTransformer implements Transformer
 {
     /**
      * Transform an arrayable value.
+     *
+     * @return array<array-key, mixed>
      */
     public function transform(DataProperty $property, mixed $value, TransformationContext $context): array
     {

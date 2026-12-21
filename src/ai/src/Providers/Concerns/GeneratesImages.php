@@ -11,6 +11,7 @@ use Hypervel\Ai\Events\ImageGenerated;
 use Hypervel\Ai\Files\Image;
 use Hypervel\Ai\Prompts\ImagePrompt;
 use Hypervel\Ai\Responses\ImageResponse;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Str;
 use Throwable;
 
@@ -19,7 +20,7 @@ trait GeneratesImages
     /**
      * Generate an image.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */

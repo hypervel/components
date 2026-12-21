@@ -12,10 +12,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class RequiredWithoutAll extends StringValidationAttribute implements RequiringRule
 {
+    /** @var list<FieldReference> */
     protected array $fields = [];
 
     /**
      * Create a required-without-all rule attribute.
+     *
+     * @param array<array-key, FieldReference|string>|FieldReference|string ...$fields
      */
     public function __construct(array|string|FieldReference ...$fields)
     {

@@ -46,6 +46,8 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
 
     /**
      * Create a Bedrock provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,

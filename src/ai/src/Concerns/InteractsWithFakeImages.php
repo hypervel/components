@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Ai\Gateway\FakeImageGateway;
 use Hypervel\Ai\Prompts\ImagePrompt;
 use Hypervel\Ai\Prompts\QueuedImagePrompt;
+use Hypervel\Ai\Responses\ImageResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -21,11 +22,15 @@ trait InteractsWithFakeImages
 
     /**
      * All of the recorded image generations.
+     *
+     * @var list<ImagePrompt>
      */
     protected array $recordedImageGenerations = [];
 
     /**
      * All of the recorded image generations that were queued.
+     *
+     * @var list<QueuedImagePrompt>
      */
     protected array $recordedQueuedImageGenerations = [];
 
@@ -33,6 +38,8 @@ trait InteractsWithFakeImages
      * Fake image generation.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|Closure|ImageResponse|string>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeImages(Closure|array $responses = []): FakeImageGateway

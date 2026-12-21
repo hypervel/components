@@ -44,6 +44,8 @@ class BedrockHttpHandler
     /**
      * Send a signed request and return the settled AWS HTTP result.
      *
+     * @param array<string, mixed> $options
+     *
      * @throws CanceledException
      */
     public function __invoke(RequestInterface $request, array $options = []): PromiseInterface

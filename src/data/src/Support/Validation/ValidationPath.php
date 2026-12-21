@@ -219,6 +219,7 @@ class ValidationPath implements Stringable
     /**
      * Get the concrete paths matching this wildcard path.
      *
+     * @param array<array-key, mixed> $fullPayload
      * @return array<array-key, self>
      */
     public function matchingWildcardPayloadValidationPaths(array $fullPayload): array

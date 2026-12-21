@@ -87,6 +87,8 @@ abstract class Lazy
 
     /**
      * Restore serialized lazy state.
+     *
+     * @param array<string, mixed> $data
      */
     abstract public function __unserialize(array $data): void;
 
@@ -134,6 +136,8 @@ abstract class Lazy
 
     /**
      * Run a registered macro or forward the call to the resolved value.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {

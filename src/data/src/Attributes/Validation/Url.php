@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Url extends StringValidationAttribute
 {
+    /** @var list<ExternalReference|string> */
     protected array $protocols;
 
     /**
      * Create a URL rule attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$protocols
      */
     public function __construct(
         string|array|ExternalReference ...$protocols,

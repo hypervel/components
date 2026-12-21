@@ -24,6 +24,8 @@ trait ParsesTextResponses
     /**
      * Validate the DeepSeek response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -43,6 +45,8 @@ trait ParsesTextResponses
      * DeepSeek thinking-mode responses can include `reasoning_content` on each
      * choice's message. We capture it into `replayBlocks`; the message
      * mapper only replays it for assistant messages that include tool calls.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -81,6 +85,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -96,6 +102,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the response.
+     *
+     * @param array<string, mixed> $choice
      */
     protected function extractFinishReason(array $choice): FinishReason
     {

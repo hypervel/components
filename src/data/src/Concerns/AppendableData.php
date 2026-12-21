@@ -7,13 +7,14 @@ namespace Hypervel\Data\Concerns;
 use Closure;
 use Hypervel\Data\Contracts\AppendableData as AppendableDataContract;
 
-use function array_merge;
+use function array_replace;
 
 /**
  * @phpstan-require-implements AppendableDataContract
  */
 trait AppendableData
 {
+    /** @var array<array-key, mixed> */
     protected array $_additional = [];
 
     /**
@@ -29,7 +30,8 @@ trait AppendableData
      */
     public function additional(array $additional): static
     {
-        $this->_additional = array_merge($this->_additional, $additional);
+        // Integer field names must survive repeated calls to additional().
+        $this->_additional = array_replace($this->_additional, $additional);
 
         return $this;
     }

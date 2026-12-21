@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\OpenAi\Concerns;
 
 use Hypervel\Ai\Attributes\Strict;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 
+use function array_map;
 use function array_merge;
 use function array_unique;
 use function array_values;
@@ -24,6 +29,11 @@ trait BuildsTextRequests
 {
     /**
      * Build the request body for the OpenAI Responses API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,
@@ -44,6 +54,11 @@ trait BuildsTextRequests
 
     /**
      * Build the request body for a stateful Responses API continuation.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildContinuationBody(
         Provider $provider,
@@ -65,6 +80,9 @@ trait BuildsTextRequests
 
     /**
      * Extract the latest tool results for a stateful continuation request.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function extractToolResultsInput(array $messages): array
     {
@@ -74,17 +92,20 @@ trait BuildsTextRequests
             return [];
         }
 
-        return collect($lastMessage->toolResults)
-            ->map(fn (ToolResult $toolResult): array => [
-                'type' => 'function_call_output',
-                'call_id' => $toolResult->resultId ?? $toolResult->id,
-                'output' => $toolResult->text(),
-            ])
-            ->all();
+        return array_map(fn (ToolResult $toolResult): array => [
+            'type' => 'function_call_output',
+            'call_id' => $toolResult->resultId ?? $toolResult->id,
+            'output' => $toolResult->text(),
+        ], array_values($lastMessage->toolResults->all()));
     }
 
     /**
      * Merge shared Responses API options onto the given request body.
+     *
+     * @param array<string, mixed> $body
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function mergeSharedResponsesRequestOptions(
         array $body,
@@ -201,6 +222,9 @@ trait BuildsTextRequests
 
     /**
      * Build the text format options for structured output.
+     *
+     * @param array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildSchemaFormat(array $schema, bool $strict): array
     {

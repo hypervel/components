@@ -22,6 +22,20 @@ use function array_slice;
 use function count;
 use function is_array;
 
+/**
+ * @phpstan-type StructureNode array{
+ *     class: null|class-string<BaseData>,
+ *     mappings: array<string, array-key>,
+ *     children: array<string, StructureNode>,
+ *     selectedTypes?: array<string, ?NamedType>,
+ *     autoLazy?: array<string, array{source: mixed, replay?: AutoLazyReplayMode}>,
+ *     paginatorSource?: AbstractCursorPaginator<array-key, mixed>|AbstractPaginator<array-key, mixed>,
+ *     namedFactory?: array{DataClass, DataMethod, DataMethodMatch},
+ *     contextualPrepared?: true,
+ *     uniform?: false,
+ *     items?: array<array-key, StructureNode>
+ * }
+ */
 final class ConstructionState
 {
     /** @var array<array-key, mixed> */
@@ -47,20 +61,7 @@ final class ConstructionState
      */
     private bool $hasNamedFactories = false;
 
-    /**
-     * @var array{
-     *     class: null|class-string<BaseData>,
-     *     mappings: array<string, array-key>,
-     *     children: array<string, array>,
-     *     selectedTypes?: array<string, ?NamedType>,
-     *     autoLazy?: array<string, array{source: mixed, replay?: AutoLazyReplayMode}>,
-     *     paginatorSource?: AbstractCursorPaginator|AbstractPaginator,
-     *     namedFactory?: array{DataClass, DataMethod, DataMethodMatch},
-     *     contextualPrepared?: true,
-     *     uniform?: false,
-     *     items?: array<array-key, array>
-     * }
-     */
+    /** @var StructureNode */
     private array $structure;
 
     /** @var list<array{payloadPath: non-empty-list<array-key>, structureKey: ?string, itemKey: null|array-key}> */
@@ -69,6 +70,7 @@ final class ConstructionState
     /**
      * Create construction state for one root operation.
      *
+     * @param CreationContext<BaseData> $context
      * @param class-string<BaseData> $class
      */
     private function __construct(
@@ -81,6 +83,7 @@ final class ConstructionState
     /**
      * Create construction state for one root operation.
      *
+     * @param CreationContext<BaseData> $context
      * @param class-string<BaseData> $class
      */
     public static function create(CreationContext $context, string $class): self
@@ -711,6 +714,8 @@ final class ConstructionState
 
     /**
      * Record the paginator source for the current node.
+     *
+     * @param AbstractCursorPaginator<array-key, mixed>|AbstractPaginator<array-key, mixed> $source
      */
     public function recordPaginatorSource(AbstractPaginator|AbstractCursorPaginator $source): void
     {
@@ -728,6 +733,8 @@ final class ConstructionState
      *
      * Item reads never fall back to the collection template because paginator
      * metadata belongs to one concrete source value.
+     *
+     * @return null|AbstractCursorPaginator<array-key, mixed>|AbstractPaginator<array-key, mixed>
      */
     public function paginatorSource(): AbstractPaginator|AbstractCursorPaginator|null
     {
@@ -800,6 +807,8 @@ final class ConstructionState
 
     /**
      * Get the compiled structure tree.
+     *
+     * @return StructureNode
      */
     public function structure(): array
     {
@@ -937,6 +946,7 @@ final class ConstructionState
      * Build a root-shaped payload skeleton ending in one complete node payload.
      *
      * @param list<array-key> $path
+     * @param array<array-key, mixed> $payload
      * @return array<array-key, mixed>
      */
     private static function payloadSkeleton(array $path, array $payload): array
@@ -955,7 +965,9 @@ final class ConstructionState
     /**
      * Retain only the template and exact structure spines for one property.
      *
+     * @param StructureNode $node
      * @param list<list<array{0: 'children'|'items', 1: array-key}>> $paths
+     * @return StructureNode
      */
     private function pruneStructureNode(array $node, array $paths, string $property): array
     {
@@ -1007,6 +1019,8 @@ final class ConstructionState
 
     /**
      * Get the structure node at the current traversal path.
+     *
+     * @return null|StructureNode
      */
     private function structureNodeAtCurrentPath(): ?array
     {
@@ -1031,6 +1045,8 @@ final class ConstructionState
 
     /**
      * Get the sparse item override at the current traversal path.
+     *
+     * @return null|StructureNode
      */
     private function overrideNodeAtCurrentPath(): ?array
     {
@@ -1065,6 +1081,8 @@ final class ConstructionState
 
     /**
      * Get or create the structure node at the current traversal path.
+     *
+     * @return StructureNode
      */
     private function &ensureStructureNodeAtCurrentPath(): array
     {
@@ -1089,6 +1107,8 @@ final class ConstructionState
 
     /**
      * Get or create the sparse item override at the current traversal path.
+     *
+     * @return StructureNode
      */
     private function &ensureOverrideNodeAtCurrentPath(): array
     {
@@ -1149,18 +1169,7 @@ final class ConstructionState
      * Create an empty structure node.
      *
      * @param null|class-string<BaseData> $class
-     * @return array{
-     *     class: null|class-string<BaseData>,
-     *     mappings: array<string, array-key>,
-     *     children: array<string, array>,
-     *     selectedTypes?: array<string, ?NamedType>,
-     *     autoLazy?: array<string, array{source: mixed, replay?: AutoLazyReplayMode}>,
-     *     paginatorSource?: AbstractCursorPaginator|AbstractPaginator,
-     *     namedFactory?: array{DataClass, DataMethod, DataMethodMatch},
-     *     contextualPrepared?: true,
-     *     uniform?: false,
-     *     items?: array<array-key, array>
-     * }
+     * @return StructureNode
      */
     private static function newStructureNode(?string $class = null): array
     {

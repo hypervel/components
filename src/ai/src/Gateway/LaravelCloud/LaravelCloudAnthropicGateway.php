@@ -167,6 +167,8 @@ class LaravelCloudAnthropicGateway extends AnthropicGateway
 
     /**
      * Map an assistant message, replaying only the state an Anthropic model produced.
+     *
+     * @param array<int, array<string, mixed>> $mapped
      */
     #[Override]
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$mapped): void

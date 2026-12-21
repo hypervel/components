@@ -20,6 +20,8 @@ trait Storable
 
     /**
      * Store the file on a filesystem disk.
+     *
+     * @param array<string, mixed> $options
      */
     public function store(string $path = '', UnitEnum|string|null $disk = null, array $options = []): string|false
     {
@@ -28,6 +30,8 @@ trait Storable
 
     /**
      * Store the file on a filesystem disk with public visibility.
+     *
+     * @param array<string, mixed> $options
      */
     public function storePublicly(string $path = '', UnitEnum|string|null $disk = null, array $options = []): string|false
     {
@@ -38,6 +42,8 @@ trait Storable
 
     /**
      * Store the file on a filesystem disk with public visibility.
+     *
+     * @param array<string, mixed> $options
      */
     public function storePubliclyAs(string $path, ?string $name = null, UnitEnum|string|null $disk = null, array $options = []): string|false
     {
@@ -52,6 +58,8 @@ trait Storable
 
     /**
      * Store the file on a filesystem disk.
+     *
+     * @param array<string, mixed> $options
      */
     public function storeAs(string $path, ?string $name = null, UnitEnum|string|null $disk = null, array $options = []): string|false
     {

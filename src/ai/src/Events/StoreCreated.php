@@ -13,6 +13,8 @@ class StoreCreated
 {
     /**
      * Create an event for a created store.
+     *
+     * @param Collection<array-key, string> $fileIds
      */
     public function __construct(
         public string $invocationId,

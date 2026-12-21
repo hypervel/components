@@ -44,10 +44,10 @@ interface BaseData extends RequestCastable, SelfBuilding
      *
      * Contract-typed sources retain every possible rebuildable runtime shape.
      *
-     * @template TKey of array-key
      * @template TValue
      * @template TCollectValue of BaseData
      * @template TModelValue of Model
+     * @template TKey of array-key = array-key
      *
      * @param null|AbstractCursorPaginator<TKey, TValue>|AbstractPaginator<TKey, TValue>|array<TKey, TValue>|Collection<TKey, TValue>|CursorPaginatedDataCollection<TKey, TCollectValue>|CursorPaginatorContract<TKey, TValue>|DataCollection<TKey, TCollectValue>|EloquentCollection<TKey, TModelValue>|Enumerable<TKey, TValue>|LazyCollection<TKey, TValue>|LengthAwarePaginatorContract<TKey, TValue>|PaginatedDataCollection<TKey, TCollectValue>|PaginatorContract<TKey, TValue>|Traversable<TKey, TValue> $items null collects an empty `$into` target
      * @param null|'array'|class-string $into

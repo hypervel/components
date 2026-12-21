@@ -8,6 +8,8 @@ class ReasoningEnd extends StreamEvent
 {
     /**
      * Create a reasoning end event.
+     *
+     * @param null|array<array-key, mixed> $summary
      */
     public function __construct(
         public string $id,

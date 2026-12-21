@@ -36,6 +36,8 @@ class UrlCitation extends Citation implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, null|int|string>
      */
     public function jsonSerialize(): array
     {

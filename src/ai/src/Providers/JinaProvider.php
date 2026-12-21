@@ -24,6 +24,8 @@ class JinaProvider extends Provider implements EmbeddingProvider, RerankingProvi
 
     /**
      * Create a Jina provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,

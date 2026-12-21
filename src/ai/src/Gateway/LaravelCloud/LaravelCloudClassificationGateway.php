@@ -44,6 +44,7 @@ class LaravelCloudClassificationGateway implements ClassificationGateway
      * @param array<array-key, mixed>|string $state
      * @param array<string, Question> $questions
      * @param array<int|string, File|UploadedFile> $attachments
+     * @return array<string, mixed>
      */
     protected function payload(string $model, string|array $state, array $questions, array $attachments): array
     {
@@ -71,6 +72,8 @@ class LaravelCloudClassificationGateway implements ClassificationGateway
 
     /**
      * Map an image to a base64 Clef image.
+     *
+     * @return array<string, mixed>
      */
     protected function mapImage(File|UploadedFile $attachment): array
     {

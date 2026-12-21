@@ -10,8 +10,10 @@ use Throwable;
 
 trait InvokesQueuedResponseCallbacks
 {
+    /** @var list<SerializableClosure> */
     protected array $thenCallbacks = [];
 
+    /** @var list<SerializableClosure> */
     protected array $catchCallbacks = [];
 
     /**

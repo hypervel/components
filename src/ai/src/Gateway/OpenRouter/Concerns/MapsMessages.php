@@ -18,6 +18,8 @@ trait MapsMessages
 
     /**
      * Map an assistant message, replaying its reasoning details with its tool calls.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$chatMessages): void
     {

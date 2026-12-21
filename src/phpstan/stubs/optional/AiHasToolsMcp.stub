@@ -1,0 +1,28 @@
+<?php
+
+namespace Hypervel\Ai\Contracts;
+
+use Hypervel\Ai\Providers\Tools\ProviderTool;
+use Hypervel\Mcp\Client\Primitives\Tool as ClientTool;
+use Hypervel\Mcp\Server\Tool as ServerTool;
+
+/**
+ * @phpstan-type AgentToolInput Agent|ClientTool|ProviderTool|ServerTool|Tool
+ */
+interface HasTools {}
+
+interface Agent {}
+
+interface Tool {}
+
+namespace Hypervel\Ai\Providers\Tools;
+
+abstract class ProviderTool {}
+
+namespace Hypervel\Mcp\Client\Primitives;
+
+class Tool {}
+
+namespace Hypervel\Mcp\Server;
+
+abstract class Tool {}

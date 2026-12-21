@@ -26,6 +26,7 @@ class SourceResolver
      * Null and already-normalized values never reach custom normalizers.
      *
      * @param list<Normalizer> $normalizers
+     * @return null|array<array-key, mixed>|Normalized
      */
     public static function normalize(mixed $value, array $normalizers): array|Normalized|null
     {
@@ -46,6 +47,8 @@ class SourceResolver
 
     /**
      * Resolve a value through the fixed source handling, or return null when nothing can read it.
+     *
+     * @return null|array<array-key, mixed>|Normalized
      */
     public static function resolve(mixed $value): array|Normalized|null
     {

@@ -8,6 +8,7 @@ use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Exceptions\ToolExecutionException;
 use Hypervel\Ai\Gateway\ParentInvocation;
 use Hypervel\Ai\Gateway\RunContext;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Providers\Tools\ToolSearch;
 use Hypervel\Ai\Tools\AgentTool;
 use Hypervel\Ai\Tools\Request;
@@ -66,6 +67,8 @@ trait InvokesTools
 
     /**
      * Find a tool by its name from the given tools array.
+     *
+     * @param array<array-key, ProviderTool|Tool> $tools
      */
     protected function findTool(string $name, array $tools): ?Tool
     {

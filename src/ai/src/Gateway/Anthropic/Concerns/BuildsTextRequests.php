@@ -7,13 +7,17 @@ namespace Hypervel\Ai\Gateway\Anthropic\Concerns;
 use Hypervel\Ai\Attributes\CacheInstructions;
 use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\Anthropic\AnthropicSchemaSanitizer;
 use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\StepResponse;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
@@ -32,6 +36,11 @@ trait BuildsTextRequests
 {
     /**
      * Build the request body for the Anthropic Messages API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,
@@ -107,6 +116,9 @@ trait BuildsTextRequests
 
     /**
      * Run the step in the code execution container the previous step used.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
      */
     protected function withContainer(array $body, StepContext $stepContext): array
     {
@@ -128,6 +140,8 @@ trait BuildsTextRequests
      *
      * Anthropic only returns the container when the step runs code, so a step that only calls local tools would
      * otherwise drop it, and the next code step would start in a new container without the earlier files.
+     *
+     * @param array<string, mixed> $body
      */
     protected function withRequestContainer(StepResponse $step, array $body): StepResponse
     {
@@ -140,6 +154,9 @@ trait BuildsTextRequests
 
     /**
      * Stream each function tool's input as Claude writes it, rather than once each parameter is complete.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
      */
     protected function withEagerInputStreaming(array $body): array
     {
@@ -155,6 +172,9 @@ trait BuildsTextRequests
 
     /**
      * Stamp the requested cache breakpoints onto the final request body.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
      */
     protected function applyPromptCacheBreakpoints(array $body, ?TextGenerationOptions $options): array
     {
@@ -190,6 +210,8 @@ trait BuildsTextRequests
 
     /**
      * Ensure longer-lived cache breakpoints precede shorter-lived breakpoints.
+     *
+     * @param array<string, mixed> $body
      */
     protected function ensureValidPromptCacheOrder(array $body, ?TextGenerationOptions $options): void
     {
@@ -246,6 +268,11 @@ trait BuildsTextRequests
 
     /**
      * Determine the tool_choice strategy for the request.
+     *
+     * @param null|array<string, Type> $schema
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param array<string, mixed> $providerOptions
+     * @return array<string, mixed>
      */
     protected function resolveToolChoice(?array $schema, array $tools, array $providerOptions, ?ToolChoice $toolChoice = null): array
     {
@@ -295,6 +322,9 @@ trait BuildsTextRequests
 
     /**
      * Build the synthetic tool definition for structured output.
+     *
+     * @param array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildStructuredOutputTool(array $schema): array
     {

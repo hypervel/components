@@ -8,10 +8,8 @@ use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\Conversational;
 use Hypervel\Ai\Contracts\HasStructuredOutput;
 use Hypervel\Ai\Contracts\HasTools;
-use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Promptable;
-use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Stringable;
 
@@ -39,8 +37,6 @@ class {{ class }} implements Agent, Conversational, HasStructuredOutput, HasTool
 
     /**
      * Get the tools available to the agent.
-     *
-     * @return list<Agent|Tool|ProviderTool>
      */
     public function tools(): iterable
     {

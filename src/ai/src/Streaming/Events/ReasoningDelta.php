@@ -13,6 +13,8 @@ class ReasoningDelta extends StreamEvent
 
     /**
      * Create a reasoning delta event.
+     *
+     * @param null|array<array-key, mixed> $summary
      */
     public function __construct(
         public string $id,
@@ -25,6 +27,8 @@ class ReasoningDelta extends StreamEvent
 
     /**
      * Combine reasoning deltas by block, separating each block with a blank line.
+     *
+     * @param array<array-key, StreamEvent>|Collection<array-key, StreamEvent> $events
      */
     public static function combine(Collection|array $events): string
     {

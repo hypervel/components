@@ -49,6 +49,8 @@ trait ParsesTextResponses
     /**
      * Validate the Gemini response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -78,6 +80,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the Gemini response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -107,6 +111,8 @@ trait ParsesTextResponses
 
     /**
      * Get the interaction id the next step may continue from, which only a stored interaction offers.
+     *
+     * @param array<string, mixed> $data
      */
     protected function continuationToken(array $data, bool $stored): ?string
     {
@@ -115,6 +121,9 @@ trait ParsesTextResponses
 
     /**
      * Get the steps that must be replayed verbatim on the next request.
+     *
+     * @param array<int, array<string, mixed>> $steps
+     * @return list<array<string, mixed>>
      */
     protected function replayableSteps(array $steps): array
     {
@@ -127,6 +136,7 @@ trait ParsesTextResponses
     /**
      * Extract the provider-executed tool steps, such as search and code execution.
      *
+     * @param array<int, array<string, mixed>> $steps
      * @return array<int, ProviderToolCall>
      */
     protected function extractProviderToolCalls(array $steps): array
@@ -143,6 +153,8 @@ trait ParsesTextResponses
 
     /**
      * Determine if the given step was executed by Gemini rather than by us.
+     *
+     * @param array<string, mixed> $step
      */
     protected function isProviderToolStep(array $step): bool
     {
@@ -154,6 +166,8 @@ trait ParsesTextResponses
 
     /**
      * Determine if a step carries the model's reasoning.
+     *
+     * @param array<string, mixed> $step
      */
     protected function isThinkingStep(array $step): bool
     {
@@ -162,6 +176,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the reasoning text from the response steps.
+     *
+     * @param array<int, array<string, mixed>> $steps
      */
     protected function extractReasoning(array $steps): string
     {
@@ -173,6 +189,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the answer text from the model output steps.
+     *
+     * @param array<int, array<string, mixed>> $steps
      */
     protected function extractText(array $steps): string
     {
@@ -184,6 +202,8 @@ trait ParsesTextResponses
 
     /**
      * Concatenate the text blocks of the given step, which thought steps carry as a summary.
+     *
+     * @param array<string, mixed> $step
      */
     protected function textOf(array $step): string
     {
@@ -198,6 +218,9 @@ trait ParsesTextResponses
 
     /**
      * Extract the steps carrying function calls.
+     *
+     * @param array<int, array<string, mixed>> $steps
+     * @return list<array<string, mixed>>
      */
     protected function extractFunctionCallSteps(array $steps): array
     {
@@ -209,6 +232,7 @@ trait ParsesTextResponses
     /**
      * Map function call steps to ToolCall DTOs.
      *
+     * @param array<int, array<string, mixed>> $functionCallSteps
      * @return array<ToolCall>
      */
     protected function mapToolCalls(array $functionCallSteps, ?string $thoughtSignature = null): array
@@ -228,6 +252,8 @@ trait ParsesTextResponses
 
     /**
      * Get the signature of the turn's last thought step, which the next request must replay beside its calls.
+     *
+     * @param array<int, array<string, mixed>> $steps
      */
     protected function thoughtSignature(array $steps): ?string
     {
@@ -241,6 +267,8 @@ trait ParsesTextResponses
 
     /**
      * Normalize function call arguments, which stream as a partial JSON string.
+     *
+     * @return array<array-key, mixed>
      */
     protected function decodeArguments(mixed $arguments): array
     {
@@ -255,6 +283,9 @@ trait ParsesTextResponses
 
     /**
      * Extract citations from the annotations Gemini attaches to its text blocks.
+     *
+     * @param array<int, array<string, mixed>> $steps
+     * @return Collection<int, UrlCitation>
      */
     protected function extractCitations(array $steps): Collection
     {
@@ -282,6 +313,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -300,6 +333,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from an image generation response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractImageUsage(array $data): ImageUsage
     {
@@ -320,6 +355,8 @@ trait ParsesTextResponses
 
     /**
      * Get the token count Gemini reported for the given modality.
+     *
+     * @param array<int, array<string, mixed>> $details
      */
     protected function modalityTokens(array $details, string $modality): ?int
     {
@@ -334,6 +371,9 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the Gemini response.
+     *
+     * @param array<string, mixed> $data
+     * @param array<int, array<string, mixed>> $functionCallSteps
      */
     protected function extractFinishReason(array $data, array $functionCallSteps): FinishReason
     {
@@ -358,6 +398,8 @@ trait ParsesTextResponses
 
     /**
      * Determine if the interaction failed because Gemini withheld the content.
+     *
+     * @param array<int, array<string, mixed>> $errors
      */
     protected function wasBlocked(array $errors): bool
     {

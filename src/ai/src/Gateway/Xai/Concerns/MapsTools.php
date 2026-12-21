@@ -23,6 +23,9 @@ trait MapsTools
 {
     /**
      * Map the given tools to xAI function definitions.
+     *
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function mapTools(array $tools, Provider $provider): array
     {
@@ -41,6 +44,8 @@ trait MapsTools
 
     /**
      * Map a provider tool to an xAI provider tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -54,6 +59,8 @@ trait MapsTools
 
     /**
      * Map a code execution tool to an xAI code interpreter definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapCodeExecutionTool(CodeExecution $tool, Provider $provider): array
     {
@@ -69,6 +76,8 @@ trait MapsTools
 
     /**
      * Map a file search tool to an xAI file search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapFileSearchTool(FileSearch $tool, Provider $provider): array
     {
@@ -84,6 +93,8 @@ trait MapsTools
 
     /**
      * Map a web search tool to an xAI web search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebSearchTool(WebSearch $tool, Provider $provider): array
     {
@@ -99,6 +110,8 @@ trait MapsTools
 
     /**
      * Map a regular tool to an xAI function definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool): array
     {

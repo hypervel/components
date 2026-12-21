@@ -11,6 +11,7 @@ use Hypervel\Ai\Files\Image;
 use Hypervel\Ai\Files\Video;
 use Hypervel\Ai\Gateway\FakeEmbeddingGateway;
 use Hypervel\Ai\PendingResponses\PendingEmbeddingsGeneration;
+use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 use RuntimeException;
@@ -40,6 +41,8 @@ class Embeddings
      * Fake embeddings generation.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|array<int, array<float>>|Closure|EmbeddingsResponse>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeEmbeddingGateway

@@ -12,6 +12,8 @@ class CreatingStore
 {
     /**
      * Create an event for a store being created.
+     *
+     * @param Collection<array-key, string> $fileIds
      */
     public function __construct(
         public string $invocationId,

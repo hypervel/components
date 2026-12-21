@@ -8,6 +8,8 @@ class StreamStart extends StreamEvent
 {
     /**
      * Create a stream start event.
+     *
+     * @param null|array<string, mixed> $metadata
      */
     public function __construct(
         public string $id,

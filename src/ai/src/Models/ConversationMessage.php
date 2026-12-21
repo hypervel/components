@@ -23,11 +23,11 @@ use function array_values;
  * @property string $id
  * @property string $role
  * @property ?string $content
- * @property ?array $attachments
- * @property ?array $steps
- * @property-read array $tool_calls
- * @property-read array $provider_tool_calls
- * @property-read array $tool_results
+ * @property null|array<array-key, array<string, mixed>> $attachments
+ * @property null|list<array<string, mixed>> $steps
+ * @property-read list<array<string, mixed>> $tool_calls
+ * @property-read list<array<string, mixed>> $provider_tool_calls
+ * @property-read list<array<string, mixed>> $tool_results
  * @property MessageStatus $status
  */
 class ConversationMessage extends Model
@@ -70,7 +70,7 @@ class ConversationMessage extends Model
     /**
      * The tool calls made across every step of the turn, in step order.
      *
-     * @return Attribute<array, never>
+     * @return Attribute<list<array<string, mixed>>, never>
      */
     protected function toolCalls(): Attribute
     {
@@ -80,7 +80,7 @@ class ConversationMessage extends Model
     /**
      * The provider-hosted tool calls made across every step of the turn, in step order.
      *
-     * @return Attribute<array, never>
+     * @return Attribute<list<array<string, mixed>>, never>
      */
     protected function providerToolCalls(): Attribute
     {
@@ -90,7 +90,7 @@ class ConversationMessage extends Model
     /**
      * The tool results recorded across every step of the turn, in step order.
      *
-     * @return Attribute<list<array>, never>
+     * @return Attribute<list<array<string, mixed>>, never>
      */
     protected function toolResults(): Attribute
     {

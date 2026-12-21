@@ -45,6 +45,8 @@ class FakeClassificationGateway implements ClassificationGateway
 
     /**
      * Create a classification gateway with fake responses.
+     *
+     * @param array<int, null|array<array-key, Answer>|ClassificationResponse|Closure>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],

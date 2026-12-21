@@ -24,6 +24,8 @@ use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
+use function array_map;
+use function array_values;
 use function pathinfo;
 use function preg_replace;
 use function rtrim;
@@ -39,10 +41,13 @@ trait MapsAttachments
 
     /**
      * Map the given Hypervel attachments to Bedrock content blocks.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>
      */
     protected function mapAttachments(Collection $attachments): array
     {
-        return $attachments->map(fn (File|UploadedFile $attachment): array => match (true) {
+        return array_map(fn (File|UploadedFile $attachment): array => match (true) {
             $attachment instanceof Base64Document,
             $attachment instanceof LocalDocument,
             $attachment instanceof S3Document,
@@ -62,11 +67,13 @@ trait MapsAttachments
                 'Provider-stored attachments are not supported by Bedrock.'
             ),
             default => throw new InvalidArgumentException('Unsupported attachment type [' . $attachment::class . '].'),
-        })->all();
+        }, array_values($attachments->all()));
     }
 
     /**
      * Build a Bedrock document content block.
+     *
+     * @return array<string, mixed>
      */
     protected function buildDocumentBlock(Document $document): array
     {
@@ -91,6 +98,8 @@ trait MapsAttachments
 
     /**
      * Build a Bedrock image content block.
+     *
+     * @return array<string, mixed>
      */
     protected function buildImageBlock(Image $image, string $bytes): array
     {
@@ -147,8 +156,8 @@ trait MapsAttachments
     /**
      * Number every repeat of a document name in message order ("report", "report (2)"), as Converse rejects duplicates anywhere in a request.
      *
-     * @param array<int, array<string, mixed>> $messages
-     * @return array<int, array<string, mixed>>
+     * @param list<array<string, mixed>> $messages
+     * @return list<array<string, mixed>>
      */
     protected function ensureUniqueDocumentNames(array $messages): array
     {

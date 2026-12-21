@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ai;
 
 use Hypervel\JsonSchema\Types\ObjectType;
+use Hypervel\JsonSchema\Types\Type;
 use Override;
 
 use function in_array;
@@ -14,6 +15,8 @@ class ObjectSchema extends Schema
 {
     /**
      * Create a new output schema.
+     *
+     * @param array<string, Type> $schema
      */
     public function __construct(
         array $schema,

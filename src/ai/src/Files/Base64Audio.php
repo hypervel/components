@@ -70,6 +70,8 @@ class Base64Audio extends Audio implements Arrayable, JsonSerializable, Storable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, null|string>
      */
     public function jsonSerialize(): array
     {

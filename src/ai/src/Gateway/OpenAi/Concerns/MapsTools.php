@@ -28,6 +28,9 @@ trait MapsTools
 {
     /**
      * Map the given tools to OpenAI function definitions.
+     *
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function mapTools(array $tools, Provider $provider, bool $stateless = false): array
     {
@@ -73,6 +76,8 @@ trait MapsTools
 
     /**
      * Map a regular tool to an OpenAI function definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool, bool $defer = false): array
     {
@@ -106,6 +111,8 @@ trait MapsTools
 
     /**
      * Map a provider tool to an OpenAI provider tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -119,6 +126,8 @@ trait MapsTools
 
     /**
      * Map a code execution tool to an OpenAI code interpreter definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapCodeExecutionTool(CodeExecution $tool, Provider $provider): array
     {
@@ -134,6 +143,8 @@ trait MapsTools
 
     /**
      * Map a file search tool to an OpenAI file search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapFileSearchTool(FileSearch $tool, Provider $provider): array
     {
@@ -149,6 +160,8 @@ trait MapsTools
 
     /**
      * Map a web search tool to an OpenAI web search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebSearchTool(WebSearch $tool, Provider $provider): array
     {

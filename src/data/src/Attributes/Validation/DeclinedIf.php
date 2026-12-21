@@ -14,6 +14,7 @@ class DeclinedIf extends StringValidationAttribute
 {
     protected FieldReference $field;
 
+    /** @var array<array-key, BackedEnum|bool|ExternalReference|float|int|string> */
     protected array $values;
 
     /**

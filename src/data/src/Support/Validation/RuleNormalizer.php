@@ -49,6 +49,7 @@ use function explode;
 use function is_array;
 use function is_string;
 
+/** @phpstan-import-type RuleDeclaration from Rule */
 class RuleNormalizer
 {
     /**
@@ -63,6 +64,7 @@ class RuleNormalizer
      *
      * Validation attributes pass through unevaluated, so their references resolve only when the rules compile.
      *
+     * @param RuleDeclaration $rule
      * @return list<ValidationRule>
      */
     public function execute(
@@ -125,6 +127,7 @@ class RuleNormalizer
     /**
      * Normalize each individual rule in an explicit list.
      *
+     * @param array<array-key, array<int, mixed>|object|string> $rules
      * @return list<ValidationRule>
      */
     protected function resolveArrayRule(array $rules): array

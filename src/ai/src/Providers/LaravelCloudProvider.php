@@ -28,6 +28,8 @@ class LaravelCloudProvider extends Provider implements ClassificationProvider, E
 
     /**
      * Create a Laravel Cloud AI gateway provider.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {

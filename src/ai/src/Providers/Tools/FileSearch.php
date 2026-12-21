@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Ai\Store;
 use Hypervel\Support\Collection;
 
+use function array_map;
+use function array_values;
 use function is_array;
 
 class FileSearch extends ProviderTool
@@ -22,7 +24,8 @@ class FileSearch extends ProviderTool
     /**
      * Create a new file search tool instance.
      *
-     * @param null|array|(Closure(FileSearchQuery): mixed) $where
+     * @param array<int, Store|string> $stores
+     * @param null|array<array-key, mixed>|(Closure(FileSearchQuery): mixed) $where
      */
     public function __construct(
         public array $stores,
@@ -33,19 +36,21 @@ class FileSearch extends ProviderTool
 
     /**
      * Get the string store IDs assigned to the tool.
+     *
+     * @return list<string>
      */
     public function ids(): array
     {
-        return (new Collection($this->stores))
-            ->map(fn (mixed $store): mixed => $store instanceof Store
-                ? $store->id
-                : $store)->all();
+        return array_map(
+            fn (Store|string $store): string => $store instanceof Store ? $store->id : $store,
+            array_values($this->stores),
+        );
     }
 
     /**
      * Resolve the filters from the given value.
      *
-     * @param null|array|(Closure(FileSearchQuery): mixed) $where
+     * @param null|array<array-key, mixed>|(Closure(FileSearchQuery): mixed) $where
      * @return array<int, array{type: 'eq'|'in'|'ne'|'nin', key: string, value: mixed}>
      */
     protected function resolveFilters(Closure|array|null $where): array

@@ -13,6 +13,8 @@ class CreatingStoreFailed
 {
     /**
      * Create an event for a failed store creation.
+     *
+     * @param Collection<array-key, string> $fileIds
      */
     public function __construct(
         public string $invocationId,

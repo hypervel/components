@@ -78,6 +78,7 @@ use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Coroutine\WaitConcurrent;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
@@ -139,8 +140,9 @@ class TextGenerationLoop
     /**
      * Generate a response through model and tool steps.
      *
+     * @param list<Message> $messages
      * @param array<ProviderTool|Tool> $tools
-     * @param null|array<string, mixed> $schema
+     * @param null|array<string, Type> $schema
      * @param null|array<string, Decision> $approval
      */
     public function generate(
@@ -282,8 +284,9 @@ class TextGenerationLoop
     /**
      * Stream a response through model and tool steps.
      *
+     * @param list<Message> $messages
      * @param array<ProviderTool|Tool> $tools
-     * @param null|array<string, mixed> $schema
+     * @param null|array<string, Type> $schema
      * @param null|array<string, Decision> $approval
      * @param null|array{Collection<int, ToolCall>, Collection<string, ?Tool>} $validatedApproval the caller's own eager validateApproval() result, reused instead of re-validating
      */
@@ -965,6 +968,7 @@ class TextGenerationLoop
     /**
      * Execute a sub-agent tool, streaming its activity while reporting through the run context.
      *
+     * @param array<array-key, mixed> $arguments
      * @return Generator<int, StreamEvent, mixed, string>
      */
     protected function executeAgentToolStreaming(AgentTool $tool, array $arguments, ?string $toolCallId = null, ?RunContext $context = null): Generator
@@ -1497,6 +1501,9 @@ class TextGenerationLoop
 
     /**
      * Build the final text response from all generated steps.
+     *
+     * @param Collection<int, Step> $steps
+     * @param array<int, Message> $newMessages
      */
     protected function buildFinalResponse(
         Collection $steps,

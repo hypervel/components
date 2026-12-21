@@ -35,6 +35,8 @@ class TranscriptionSegment implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, float|string>
      */
     public function jsonSerialize(): array
     {

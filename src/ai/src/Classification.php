@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Gateway\FakeClassificationGateway;
 use Hypervel\Ai\PendingResponses\PendingClassification;
+use Hypervel\Ai\Responses\ClassificationResponse;
+use Hypervel\Ai\Responses\Data\Answer;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
@@ -31,6 +33,8 @@ class Classification
      * Fake classification operations.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|array<array-key, Answer>|ClassificationResponse|Closure>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeClassificationGateway

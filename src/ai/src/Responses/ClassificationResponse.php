@@ -20,6 +20,10 @@ use Traversable;
 
 use function count;
 
+/**
+ * @implements ArrayAccess<array-key, Answer>
+ * @implements IteratorAggregate<array-key, Answer>
+ */
 class ClassificationResponse implements Arrayable, ArrayAccess, Countable, IteratorAggregate, JsonSerializable
 {
     use HasRawResponse;
@@ -78,6 +82,8 @@ class ClassificationResponse implements Arrayable, ArrayAccess, Countable, Itera
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

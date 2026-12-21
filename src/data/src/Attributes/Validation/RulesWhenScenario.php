@@ -19,19 +19,21 @@ use function array_map;
 use function in_array;
 use function is_array;
 
+/** @phpstan-import-type RuleDeclaration from Rule */
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER | Attribute::IS_REPEATABLE)]
 class RulesWhenScenario extends ValidationRule
 {
     /** @var array<string> */
     public array $scenarios;
 
-    /** @var array<array|Closure|CompilableRules|ConditionalRules|RuleContract|string|Stringable|ValidationRule|ValidationRuleContract> */
+    /** @var array<array-key, RuleDeclaration> */
     public array $rules;
 
     /**
      * Create a scenario-scoped validation rule attribute.
      *
      * @param array<string|UnitEnum>|string|UnitEnum $scenarios
+     * @param RuleDeclaration ...$rules
      */
     public function __construct(
         string|UnitEnum|array $scenarios,

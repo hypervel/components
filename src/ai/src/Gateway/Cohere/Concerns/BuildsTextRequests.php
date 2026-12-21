@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\Cohere\Concerns;
 
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\Concerns\ComposesSchemaInstructions;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
@@ -22,6 +26,11 @@ trait BuildsTextRequests
 
     /**
      * Build the request body for the Cohere Chat API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,

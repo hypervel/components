@@ -20,6 +20,7 @@ class SourceReader
     /**
      * Read one property from a normalized source.
      *
+     * @param array<array-key, mixed>|Normalized $source
      * @param non-empty-list<array-key> $path
      */
     public static function read(

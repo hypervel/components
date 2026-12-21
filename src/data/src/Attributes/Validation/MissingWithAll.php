@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class MissingWithAll extends StringValidationAttribute
 {
+    /** @var list<FieldReference> */
     protected array $fields = [];
 
     /**
      * Create a missing-with-all rule attribute.
+     *
+     * @param array<array-key, FieldReference|string>|FieldReference|string ...$fields
      */
     public function __construct(array|string|FieldReference ...$fields)
     {

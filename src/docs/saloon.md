@@ -1099,7 +1099,7 @@ $pendingRequest->middleware()->onResponse(
 );
 ```
 
-A response middleware callback may return another Saloon response to replace the current response.
+A response middleware callback may return another Saloon response to replace the current response. If the original request declares a data object type, the replacement must produce that same type because `dto` uses the replacement's request.
 
 Invokable response middleware classes may implement `ResponseMiddleware`. Their `__invoke` method returns a replacement response or `null`:
 

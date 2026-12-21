@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Data\Support;
 
+use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Enums\CustomCreationMethodType;
 use Hypervel\Data\Support\Creation\CreationContext;
 use ReflectionMethod;
@@ -34,6 +35,8 @@ class DataMethod
 
     /**
      * Match creation payloads to this method's parameters.
+     *
+     * @param CreationContext<BaseData> $context
      */
     public function matchPayloads(CreationContext $context, mixed ...$payloads): ?DataMethodMatch
     {

@@ -42,6 +42,8 @@ class ProviderImage extends Image implements Arrayable, HasProviderId, JsonSeria
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, null|string>
      */
     public function jsonSerialize(): array
     {

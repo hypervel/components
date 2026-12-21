@@ -32,6 +32,8 @@ class FakeRerankingGateway implements RerankingGateway
 
     /**
      * Create a reranking gateway with fake responses.
+     *
+     * @param array<int, null|array<int, RankedDocument>|Closure|RerankingResponse>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],

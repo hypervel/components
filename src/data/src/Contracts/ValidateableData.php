@@ -13,9 +13,9 @@ interface ValidateableData
      * Validate the given payload.
      *
      * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $payload
-     * @return array<array-key, mixed>|Arrayable<array<array-key, mixed>>
+     * @return array<array-key, mixed>
      */
-    public static function validate(Arrayable|array $payload): Arrayable|array;
+    public static function validate(Arrayable|array $payload): array;
 
     /**
      * Validate the payload and create the data object.
@@ -28,7 +28,7 @@ interface ValidateableData
      * Get validation rules for the given payload.
      *
      * @param array<array-key, mixed> $payload
-     * @return array<array-key, list<array<array-key, mixed>|object|string>>
+     * @return array<array-key, list<array<int, mixed>|object|string>>
      */
     public static function getValidationRules(array $payload): array;
 

@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Prompts;
 
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\Image;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
 class QueuedImagePrompt
 {
+    /** @var Collection<array-key, Image|UploadedFile> */
     public readonly Collection $attachments;
 
     /**
      * Create a queued image prompt.
      *
+     * @param array<array-key, Image|UploadedFile>|Collection<array-key, Image|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      * @param array<string, mixed> $providerOptions
      */
     public function __construct(

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Concerns;
 
 use Hypervel\Ai\Contracts\ConversationStore;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Models\Conversation;
 
 trait RemembersConversations
@@ -68,6 +69,8 @@ trait RemembersConversations
 
     /**
      * Get the list of messages comprising the conversation so far.
+     *
+     * @return iterable<int, Message>
      */
     public function messages(): iterable
     {

@@ -12,6 +12,7 @@ use Hypervel\Ai\Files\RemoteAudio;
 use Hypervel\Ai\Files\StoredAudio;
 use Hypervel\Ai\Gateway\FakeTranscriptionGateway;
 use Hypervel\Ai\PendingResponses\PendingTranscriptionGeneration;
+use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
@@ -82,6 +83,8 @@ class Transcription
      * Fake transcription generation.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|Closure|string|TranscriptionResponse>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeTranscriptionGateway

@@ -29,6 +29,8 @@ class OllamaProvider extends Provider implements EmbeddingProvider, TextProvider
 
     /**
      * Create an Ollama provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {
