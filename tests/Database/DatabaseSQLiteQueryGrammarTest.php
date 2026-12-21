@@ -14,6 +14,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PDO;
 
+use function array_column;
+
 class DatabaseSQLiteQueryGrammarTest extends TestCase
 {
     use VerifiesDoubles;
@@ -37,6 +39,24 @@ class DatabaseSQLiteQueryGrammarTest extends TestCase
         $query->from('entries', 'e')->identifiedBy('e.token')->join('owners', 'owners.id', '=', 'e.owner_id');
 
         $this->assertSame('update "entries" as "e" set "used" = ? where "e"."token" in (select "e"."token" from "entries" as "e" inner join "owners" on "owners"."id" = "e"."owner_id" limit 2)', $grammar->compileUpdate($query, ['used' => true]));
+    }
+
+    public function testTruncationChecksForSequencesInTheTargetSchema(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $connection->statement('create table records (id integer primary key autoincrement)');
+        $connection->statement("attach database ':memory:' as archive");
+        $connection->statement('create table archive.records (id text primary key)');
+        $connection->table('records')->insert(['id' => 5]);
+        $connection->table('archive.records')->insert(['id' => 'abc']);
+
+        $connection->table('archive.records')->truncate();
+
+        $this->assertSame(0, $connection->table('archive.records')->count());
+        $preview = $connection->pretend(fn () => $connection->table('records')->truncate());
+        $this->assertContains("delete from sqlite_sequence where name = 'records'", array_column($preview, 'query'));
+        $this->assertSame(1, $connection->table('records')->count());
+        $this->assertSame(6, $connection->table('records')->insertGetId(['id' => null]));
     }
 
     public function testToRawSql(): void

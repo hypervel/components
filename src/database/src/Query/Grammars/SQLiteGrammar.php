@@ -487,14 +487,23 @@ class SQLiteGrammar extends Grammar
      */
     public function compileTruncate(Builder $query): array
     {
-        [$schema, $table] = $query->getConnection()->getSchemaBuilder()->parseSchemaAndTable($query->from);
+        [$schema, $table] = $this->connection->getSchemaBuilder()->parseSchemaAndTable($query->from);
 
-        $schema = $schema !== null ? $this->wrapValue($schema) . '.' : '';
+        // SQLite creates sqlite_sequence only after the schema's first AUTOINCREMENT table.
+        $hasSequence = $this->connection->withoutPretending(
+            fn () => $this->connection->scalar("select exists(select 1 from pragma_table_info('sqlite_sequence', ?))", [$schema ?? 'main'], false)
+        );
 
-        return [
-            'delete from ' . $schema . 'sqlite_sequence where name = ?' => [$query->getConnection()->getTablePrefix() . $table],
-            'delete from ' . $this->wrapTable($query->from) => [],
-        ];
+        $statements = [];
+
+        if ($hasSequence) {
+            $prefix = $schema !== null ? $this->wrapValue($schema) . '.' : '';
+            $statements['delete from ' . $prefix . 'sqlite_sequence where name = ?'] = [$this->connection->getTablePrefix() . $table];
+        }
+
+        $statements['delete from ' . $this->wrapTable($query->from)] = [];
+
+        return $statements;
     }
 
     /**
