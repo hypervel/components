@@ -11,6 +11,7 @@ use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\Step;
 use Hypervel\Ai\Responses\Data\TextUsage;
 use Hypervel\Ai\Tools\ToolNameResolver;
+use Hypervel\JsonSchema\Types\Type;
 
 use function array_filter;
 use function get_object_vars;
@@ -27,7 +28,7 @@ class PendingStep
      *
      * @param Message[] $messages
      * @param array<ProviderTool|Tool> $tools
-     * @param null|array<string, mixed> $schema
+     * @param null|array<string, Type> $schema
      * @param Step[] $steps the steps completed so far in this run
      * @param TextUsage $usage the usage accumulated by the completed steps
      */

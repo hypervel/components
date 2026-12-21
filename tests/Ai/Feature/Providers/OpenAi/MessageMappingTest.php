@@ -196,6 +196,8 @@ class MessageMappingTest extends TestCase
                 && $input->firstWhere('type', 'function_call_output')['call_id'] === 'weather-1';
         });
 
+        $history[1] = new ToolResultMessage(collect([2 => $history[1]->toolResults->first()]));
+
         $this->app->make(OpenAiGateway::class)->generateTextStep(
             Ai::textProvider('openai'),
             'gpt-4.1',

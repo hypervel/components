@@ -34,7 +34,7 @@ class StructuredAnonymousAgent extends AnonymousAgent implements HasStructuredOu
         ?Closure $schema = null,
     ) {
         $this->messages = iterator_to_array($messages, false);
-        $this->tools = [...$tools];
+        $this->tools = iterator_to_array($tools, false);
         $this->schema = $schema instanceof Closure ? new SerializableClosure($schema) : null;
     }
 

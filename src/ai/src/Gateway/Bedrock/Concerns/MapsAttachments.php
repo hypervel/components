@@ -156,8 +156,8 @@ trait MapsAttachments
     /**
      * Number every repeat of a document name in message order ("report", "report (2)"), as Converse rejects duplicates anywhere in a request.
      *
-     * @param array<int, array<string, mixed>> $messages
-     * @return array<int, array<string, mixed>>
+     * @param list<array<string, mixed>> $messages
+     * @return list<array<string, mixed>>
      */
     protected function ensureUniqueDocumentNames(array $messages): array
     {

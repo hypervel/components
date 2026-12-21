@@ -222,7 +222,7 @@ trait BuildsTextRequests
     /**
      * Map a tool choice to the Gemini tool choice configuration.
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed>|string
      */
     protected function toolChoiceConfig(ToolChoice $choice): string|array
     {

@@ -44,6 +44,7 @@ use Throwable;
 
 use function array_map;
 use function Hypervel\Ai\pipeline;
+use function iterator_to_array;
 
 /**
  * @phpstan-import-type AgentToolInput from HasTools
@@ -197,7 +198,7 @@ trait GeneratesText
     /**
      * Resolve the tools for the given prompt, wrapping any agent instances as tools.
      *
-     * @return array<array-key, ProviderTool|Tool>
+     * @return array<int, ProviderTool|Tool>
      */
     protected function resolveTools(AgentPrompt $prompt): array
     {
@@ -210,11 +211,11 @@ trait GeneratesText
     /**
      * Get the tools the agent declares, including the tool that loads its skills.
      *
-     * @return array<array-key, AgentToolInput>
+     * @return list<AgentToolInput>
      */
     protected function declaredTools(Agent $agent): array
     {
-        $tools = $agent instanceof HasTools ? [...$agent->tools()] : [];
+        $tools = $agent instanceof HasTools ? iterator_to_array($agent->tools(), false) : [];
 
         return $agent instanceof HasSkills ? LoadSkill::mergeInto($tools, $agent) : $tools;
     }

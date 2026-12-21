@@ -17,6 +17,7 @@ use Hypervel\Ai\ToolChoice;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 
+use function array_map;
 use function array_merge;
 use function array_unique;
 use function array_values;
@@ -81,7 +82,7 @@ trait BuildsTextRequests
      * Extract the latest tool results for a stateful continuation request.
      *
      * @param array<int, Message> $messages
-     * @return array<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
     protected function extractToolResultsInput(array $messages): array
     {
@@ -91,13 +92,11 @@ trait BuildsTextRequests
             return [];
         }
 
-        return collect($lastMessage->toolResults)
-            ->map(fn (ToolResult $toolResult): array => [
-                'type' => 'function_call_output',
-                'call_id' => $toolResult->resultId ?? $toolResult->id,
-                'output' => $toolResult->text(),
-            ])
-            ->all();
+        return array_map(fn (ToolResult $toolResult): array => [
+            'type' => 'function_call_output',
+            'call_id' => $toolResult->resultId ?? $toolResult->id,
+            'output' => $toolResult->text(),
+        ], array_values($lastMessage->toolResults->all()));
     }
 
     /**

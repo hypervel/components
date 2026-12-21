@@ -449,12 +449,12 @@ trait Promptable
     /**
      * Replace the agent's declared tools for this instance.
      *
-     * @param (Closure(array<array-key, AgentToolInput>): iterable<array-key, AgentToolInput>)|iterable<array-key, AgentToolInput> $tools
+     * @param (Closure(list<AgentToolInput>): iterable<array-key, AgentToolInput>)|iterable<array-key, AgentToolInput> $tools
      */
     public function withTools(Closure|iterable $tools): static
     {
         if (! $tools instanceof Closure) {
-            $replacements = [...$tools];
+            $replacements = iterator_to_array($tools, false);
 
             $tools = fn (): array => $replacements;
         }
@@ -481,23 +481,23 @@ trait Promptable
     /**
      * Resolve the runtime tools for the next invocation, or null when the agent's declared tools apply.
      *
-     * @return null|array<array-key, AgentToolInput>
+     * @return null|list<AgentToolInput>
      */
     protected function resolveAgentTools(): ?array
     {
         return $this->runtimeTools !== null
-            ? [...($this->runtimeTools)($this->declaredTools())]
+            ? iterator_to_array(($this->runtimeTools)($this->declaredTools()), false)
             : null;
     }
 
     /**
      * Get the tools the agent declares via its own tools method.
      *
-     * @return array<array-key, AgentToolInput>
+     * @return list<AgentToolInput>
      */
     private function declaredTools(): array
     {
-        $tools = $this instanceof HasTools ? [...$this->tools()] : [];
+        $tools = $this instanceof HasTools ? iterator_to_array($this->tools(), false) : [];
 
         return $this instanceof HasSkills ? LoadSkill::mergeInto($tools, $this) : $tools;
     }

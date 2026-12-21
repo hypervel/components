@@ -1141,17 +1141,19 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      * Format Hypervel AI messages for Bedrock's Converse API.
      *
      * @param array<int, array{role: string, content: string, ...}|Message> $messages
-     * @return array<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
     protected function formatMessages(array $messages): array
     {
-        return $this->ensureUniqueDocumentNames((new Collection($messages))->map(fn (AssistantMessage|ToolResultMessage|UserMessage|Message|array $message): array => match (true) {
+        $formatted = array_map(fn (Message|array $message): array => match (true) {
             $message instanceof AssistantMessage => $this->formatAssistantMessage($message),
             $message instanceof ToolResultMessage => $this->formatToolResultMessage($message),
             $message instanceof UserMessage => $this->formatUserMessage($message),
             $message instanceof Message => $this->formatGenericMessage($message),
             default => $this->formatArrayMessage($message),
-        })->all());
+        }, array_values($messages));
+
+        return $this->ensureUniqueDocumentNames($formatted);
     }
 
     /**

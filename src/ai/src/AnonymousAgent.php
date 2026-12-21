@@ -28,7 +28,7 @@ class AnonymousAgent implements Agent, Conversational, HasTools
     public function __construct(public string $instructions, public iterable $messages, public iterable $tools)
     {
         $this->messages = iterator_to_array($messages, false);
-        $this->tools = [...$tools];
+        $this->tools = iterator_to_array($tools, false);
     }
 
     /**

@@ -78,6 +78,7 @@ use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Coroutine\WaitConcurrent;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
@@ -141,7 +142,7 @@ class TextGenerationLoop
      *
      * @param list<Message> $messages
      * @param array<ProviderTool|Tool> $tools
-     * @param null|array<string, mixed> $schema
+     * @param null|array<string, Type> $schema
      * @param null|array<string, Decision> $approval
      */
     public function generate(
@@ -285,7 +286,7 @@ class TextGenerationLoop
      *
      * @param list<Message> $messages
      * @param array<ProviderTool|Tool> $tools
-     * @param null|array<string, mixed> $schema
+     * @param null|array<string, Type> $schema
      * @param null|array<string, Decision> $approval
      * @param null|array{Collection<int, ToolCall>, Collection<string, ?Tool>} $validatedApproval the caller's own eager validateApproval() result, reused instead of re-validating
      */

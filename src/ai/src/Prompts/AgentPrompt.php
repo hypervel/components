@@ -47,7 +47,7 @@ class AgentPrompt extends Prompt
     /**
      * The tools available for this run, or null to use the tools the agent declares.
      *
-     * @var null|array<array-key, AgentToolInput>
+     * @var null|array<int, AgentToolInput>
      */
     public readonly ?array $tools;
 
@@ -90,7 +90,7 @@ class AgentPrompt extends Prompt
      * @param array<array-key, File|UploadedFile>|Collection<array-key, File|UploadedFile> $attachments
      * @param bool $isFinalAttempt whether the caller has run out of providers to retry this prompt against
      * @param null|list<Message> $messages
-     * @param null|array<array-key, AgentToolInput> $tools
+     * @param null|array<int, AgentToolInput> $tools
      * @param null|Closure(Closure): mixed $contextRunner
      * @param array<int, object|string> $middleware
      * @param null|list<Message> $conversationMessages
@@ -226,7 +226,7 @@ class AgentPrompt extends Prompt
             $this->parentToolInvocationId,
             $this->isFinalAttempt,
             $this->messages,
-            [...$tools],
+            iterator_to_array($tools, false),
             $this->contextRunner,
             $this->middleware,
             $this->conversationSelection,
