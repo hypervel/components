@@ -72,6 +72,7 @@ use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\TenantBoundCredential;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\HasTenantAccess;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Contracts\TokenTenantSource;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
@@ -282,7 +283,8 @@ class TenancyIntegration
         if ($this->serverMode() === TenancyMode::Tenant) {
             $this->app->singletonIf(ServerSettingsResolver::class, TenantPassportServerSettings::class);
             $this->app->singletonIf(SigningKeyRepository::class, TenantSigningKeyRepository::class);
-            $this->events->listen([TenantCreated::class, TenantImported::class], function (TenantCreated|TenantImported $event): void {
+            $this->app->tag(FinalizePassportKeys::class, TenantImportFinalizer::TAG);
+            $this->events->listen(TenantCreated::class, function (TenantCreated $event): void {
                 $this->app->make(self::class)->provisionKeys($event);
             });
         }
@@ -309,7 +311,9 @@ class TenancyIntegration
     }
 
     /**
-     * Queue key generation after a tenant is created or imported.
+     * Queue key generation for the event's tenant.
+     *
+     * Only creation uses the queue automatically. Imports need their keys before activation.
      */
     public function provisionKeys(TenantCreated|TenantImported $event): void
     {
