@@ -43,6 +43,7 @@ use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
+use Hypervel\Tenancy\Contracts\UsesTenantExportOperation;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDatasetChunk;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
@@ -854,6 +855,7 @@ class TenantImporterTest extends TestCase
             'retained_items',
             static function (Blueprint $table): void {
                 $table->string('state');
+                $table->uuid('export_id')->nullable();
                 $table->timestamp('expires_at');
                 $table->uuid('target_id');
                 $table->uuid('catalog_id')->storedAs('target_id');
@@ -871,10 +873,12 @@ class TenantImporterTest extends TestCase
         );
         $tenant = $this->createArchivedTenant();
 
+        $exportId = (string) Str::uuid7();
         $other = $this->createArchivedTenant();
         DB::table('retained_items')->insert([
             'id' => (string) Str::uuid7(),
             'tenant_id' => $other->getTenantKey(),
+            'export_id' => $exportId,
             'state' => 'kept',
             'expires_at' => '2026-07-28 11:59:00',
             'target_id' => $keptTarget,
@@ -887,6 +891,7 @@ class TenantImporterTest extends TestCase
                 'id' => (string) Str::uuid7(),
                 'tenant_id' => $tenant->getTenantKey(),
                 'state' => $state,
+                'export_id' => $state === 'kept' ? $exportId : null,
                 'expires_at' => $state === 'stale' ? '2026-07-28 12:01:00' : '2026-07-28 11:59:00',
                 'target_id' => $state === 'expired' ? $expiredTarget : $keptTarget,
                 'actor_type' => $state === 'expired' ? 'unregistered' : 'catalog',
@@ -895,10 +900,10 @@ class TenantImporterTest extends TestCase
 
         $path = TenantArchivePath::from('imports/retained');
         $tenancy = $this->app->make(TenancyManager::class);
-        $manifest = $tenancy->forTenant($other, function () use ($tenancy, $other, $tenant, $path): TenantArchiveManifest {
+        $manifest = $tenancy->forTenant($other, function () use ($tenancy, $other, $tenant, $path, $exportId): TenantArchiveManifest {
             $manifest = $this->export($tenant, $path, static function (): void {
                 CarbonImmutable::setTestNow('2026-07-28 12:02:00');
-            });
+            }, $exportId);
             $this->assertSame($other->getTenantKey(), $tenancy->tenantKey());
             $this->assertFalse($tenancy->isBypassed());
 
@@ -2751,8 +2756,9 @@ class TenantImporterTest extends TestCase
         Tenant $tenant,
         TenantArchivePath $path,
         ?Closure $betweenDeliveries = null,
+        ?string $operationUuid = null,
     ): TenantArchiveManifest {
-        $operationUuid = (string) Str::uuid7();
+        $operationUuid ??= (string) Str::uuid7();
         $asOf = CarbonImmutable::now();
         $candidate = null;
         $deliveries = 0;
@@ -2844,8 +2850,21 @@ class TenantImporterTest extends TestCase
     }
 }
 
-class RetainingImportTransformer implements ConstrainsTenantExport, TenantTableTransformer
+class RetainingImportTransformer implements ConstrainsTenantExport, UsesTenantExportOperation
 {
+    private string $operationUuid;
+
+    /**
+     * Tie the retention filter to this export.
+     */
+    public function forExport(string $operationUuid): static
+    {
+        $copy = clone $this;
+        $copy->operationUuid = $operationUuid;
+
+        return $copy;
+    }
+
     /**
      * Return the archive projection version.
      */
@@ -2859,7 +2878,7 @@ class RetainingImportTransformer implements ConstrainsTenantExport, TenantTableT
      */
     public function exportable(Builder $query, CarbonImmutable $asOf): Builder
     {
-        return $query->where('expires_at', '>', $asOf)->orWhere('state', 'kept');
+        return $query->where('expires_at', '>', $asOf)->orWhere('export_id', $this->operationUuid);
     }
 
     /**

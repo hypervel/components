@@ -266,7 +266,7 @@ class TenantExporter
         $source = new TenantExportSource($asOf, $writer, $replica, $commitId);
         $archive = $this->archiveFacts($tenantKey, $nodes);
 
-        foreach ($this->groups($nodes, $tenantKey, $source) as [$group, $node, $dependency]) {
+        foreach ($this->groups($nodes, $tenantKey, $source, $operationUuid) as [$group, $node, $dependency, $transformer]) {
             $identity = TenantArchiveIdentity::group(
                 $archive['identity'],
                 $group,
@@ -274,7 +274,7 @@ class TenantExporter
                 $dependency === null ? $node->transformerVersion : null,
             );
 
-            $this->produceGroup($disk, $path, $operationUuid, $identity, $group, $tenant, $source, $node, $dependency, $budget);
+            $this->produceGroup($disk, $path, $operationUuid, $identity, $group, $tenant, $source, $node, $dependency, $transformer, $budget);
             if ($budget->exhausted()) {
                 return new ExportDeliveryResult(false);
             }
@@ -324,17 +324,25 @@ class TenantExporter
      * Visit table and ledger groups in archive order.
      *
      * @param list<TenantTableNode> $nodes
-     * @return iterable<array{string, TenantTableNode, null|TenantGlobalMorph|TenantGlobalReference}>
+     * @return iterable<array{string, TenantTableNode, null|TenantGlobalMorph|TenantGlobalReference, ?TenantTableTransformer}>
      */
-    protected function groups(array $nodes, string $tenantKey, TenantExportSource $source): iterable
+    protected function groups(array $nodes, string $tenantKey, TenantExportSource $source, string $operationUuid): iterable
     {
+        $filters = [];
         foreach ($nodes as $node) {
-            if (! $node->exportExcluded) {
-                yield [TenantArchiveGroup::table($node->table), $node, null];
+            if ($node->exportExcluded) {
+                continue;
             }
+
+            $transformer = $this->transformer($node, $operationUuid);
+            if ($transformer instanceof ConstrainsTenantExport && ($node->globalReferences !== [] || $node->globalMorphs !== [])) {
+                $filters[$node->table] = $transformer;
+            }
+
+            yield [TenantArchiveGroup::table($node->table), $node, null, $transformer];
         }
 
-        $this->validateMorphRows($tenantKey, $source, $nodes);
+        $this->validateMorphRows($tenantKey, $source, $nodes, $filters);
 
         foreach ($nodes as $node) {
             if ($node->exportExcluded) {
@@ -342,14 +350,15 @@ class TenantExporter
             }
 
             foreach ($node->globalReferences as $reference) {
-                $this->ensureReferenceTargetsExist($node, $reference, $tenantKey, $source);
+                $filter = $filters[$node->table] ?? null;
+                $this->ensureReferenceTargetsExist($node, $reference, $tenantKey, $source, $filter);
                 $group = TenantArchiveGroup::globalReference(
                     $reference->table,
                     $reference->columns,
                     $reference->foreignTable,
                     $reference->foreignColumns,
                 );
-                yield [$group, $node, $reference];
+                yield [$group, $node, $reference, $filter];
             }
         }
 
@@ -359,8 +368,9 @@ class TenantExporter
             }
 
             foreach ($node->globalMorphs as $morph) {
-                $this->ensureMorphTargetsExist($node, $morph, $tenantKey, $source);
-                yield [TenantArchiveGroup::globalMorph($morph->table, $morph->morph, $morph->alias), $node, $morph];
+                $filter = $filters[$node->table] ?? null;
+                $this->ensureMorphTargetsExist($node, $morph, $tenantKey, $source, $filter);
+                yield [TenantArchiveGroup::globalMorph($morph->table, $morph->morph, $morph->alias), $node, $morph, $filter];
             }
         }
     }
@@ -480,6 +490,7 @@ class TenantExporter
         TenantExportSource $source,
         TenantTableNode $node,
         TenantGlobalReference|TenantGlobalMorph|null $dependency,
+        ?TenantTableTransformer $transformer,
         TenantArchiveDeliveryBudget $budget,
     ): void {
         $prefix = $path->temporaryPrefix($operationUuid);
@@ -504,13 +515,9 @@ class TenantExporter
         $chunkBytes = $this->config->integer('tenancy.data_operations.chunk_bytes');
         $restarted = false;
         while (true) {
-            $transformer = $dependency === null ? $this->transformer($node) : null;
-            if ($transformer instanceof UsesTenantExportOperation) {
-                $transformer = $transformer->forExport($operationUuid);
-            }
             $rows = $this->groupRows($node, $dependency, $tenant->getTenantKey(), $source, $chunkSize, $chunkBytes, $cursor, $transformer);
             $chunks = $this->chunks($rows, $chunkSize, $chunkBytes);
-            if ($transformer instanceof ArchivesTenantFiles) {
+            if ($dependency === null && $transformer instanceof ArchivesTenantFiles) {
                 $chunks = $this->fileChunks($chunks, $tenant, $transformer, $node, $disk, $path, $operationUuid, $chunkBytes);
             }
 
@@ -538,6 +545,7 @@ class TenantExporter
                 unset($chunks, $rows, $exception);
                 $restarted = true;
                 $source = new TenantExportSource($source->asOf, $this->connection(), null, null);
+                $transformer = $this->transformer($node, $operationUuid);
             }
         }
 
@@ -682,7 +690,7 @@ class TenantExporter
             $columns = array_keys($node->columns);
             $keys = $node->table === $this->rootTable() ? [] : array_values(array_diff($node->effectivePortableKey(), ['tenant_id']));
             $query = new TenantExportQuery(
-                fn (Connection $connection): Builder => $this->exportQuery($connection, $node, $tenantKey, $source, $columns),
+                fn (Connection $connection): Builder => $this->exportQuery($connection, $node, $tenantKey, $source, $transformer, $columns),
                 $keys,
                 $chunkSize,
                 $chunkBytes,
@@ -706,8 +714,8 @@ class TenantExporter
         $label = $dependency->label();
         $query = new TenantExportQuery(
             fn (Connection $connection): Builder => $dependency instanceof TenantGlobalReference
-                ? $this->referenceQuery($connection, $node, $dependency, $tenantKey, $source)
-                : $this->morphQuery($connection, $node, $dependency, $tenantKey, $source),
+                ? $this->referenceQuery($connection, $node, $dependency, $tenantKey, $source, $transformer)
+                : $this->morphQuery($connection, $node, $dependency, $tenantKey, $source, $transformer),
             array_map(static fn (string $key): string => "target.{$key}", $keys),
             $chunkSize,
             $chunkBytes,
@@ -744,11 +752,10 @@ class TenantExporter
         TenantTableNode $node,
         string $tenantKey,
         TenantExportSource $source,
+        ?TenantTableTransformer $transformer,
         array $columns,
         ?string $alias = null,
     ): Builder {
-        $transformer = $this->transformer($node);
-
         if ($alias !== null && ! $transformer instanceof ConstrainsTenantExport) {
             $query = $connection->table($node->table, $alias);
             $this->constrainTenant($query, $node->table, $tenantKey, $alias);
@@ -783,9 +790,10 @@ class TenantExporter
         TenantGlobalReference $reference,
         string $tenantKey,
         TenantExportSource $source,
+        ?TenantTableTransformer $filter,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->exportQuery($connection, $node, $tenantKey, $source, $reference->columns, 'source');
+        $query = $this->exportQuery($connection, $node, $tenantKey, $source, $filter, $reference->columns, 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$reference->foreignTable} as target",
@@ -844,9 +852,10 @@ class TenantExporter
         TenantGlobalMorph $morph,
         string $tenantKey,
         TenantExportSource $source,
+        ?TenantTableTransformer $filter,
         bool $leftJoin = false,
     ): Builder {
-        $query = $this->exportQuery($connection, $node, $tenantKey, $source, [$morph->typeColumn(), $morph->idColumn()], 'source');
+        $query = $this->exportQuery($connection, $node, $tenantKey, $source, $filter, [$morph->typeColumn(), $morph->idColumn()], 'source');
         $join = $leftJoin ? 'leftJoin' : 'join';
         $query->{$join}(
             "{$morph->targetTable} as target",
@@ -886,6 +895,7 @@ class TenantExporter
         TenantGlobalReference $reference,
         string $tenantKey,
         TenantExportSource $source,
+        ?TenantTableTransformer $filter,
     ): void {
         $first = array_key_first($reference->targetIdentityColumns);
         $missing = $source->read(fn (Connection $connection) => $this->referenceQuery(
@@ -894,6 +904,7 @@ class TenantExporter
             $reference,
             $tenantKey,
             $source,
+            $filter,
             true,
         )
             ->whereNull("target.{$first}")
@@ -926,6 +937,7 @@ class TenantExporter
         TenantGlobalMorph $morph,
         string $tenantKey,
         TenantExportSource $source,
+        ?TenantTableTransformer $filter,
     ): void {
         $missing = $source->read(fn (Connection $connection) => $this->morphQuery(
             $connection,
@@ -933,6 +945,7 @@ class TenantExporter
             $morph,
             $tenantKey,
             $source,
+            $filter,
             true,
         )
             ->whereNull("target.{$morph->targetKey}")
@@ -961,11 +974,13 @@ class TenantExporter
      * Validate stored global morphs before producing their ledgers.
      *
      * @param list<TenantTableNode> $nodes
+     * @param array<string, ConstrainsTenantExport&TenantTableTransformer> $filters
      */
     protected function validateMorphRows(
         string $tenantKey,
         TenantExportSource $source,
         array $nodes,
+        array $filters,
     ): void {
         $declarations = [];
 
@@ -991,8 +1006,9 @@ class TenantExporter
             $aliases = array_values(array_unique(
                 $declaration['aliases'],
             ));
-            $source->read(function (Connection $connection) use ($node, $tenantKey, $source, $morph, $aliases): void {
-                $query = $this->exportQuery($connection, $node, $tenantKey, $source, [$morph->typeColumn()]);
+            $filter = $filters[$node->table] ?? null;
+            $source->read(function (Connection $connection) use ($node, $tenantKey, $source, $morph, $aliases, $filter): void {
+                $query = $this->exportQuery($connection, $node, $tenantKey, $source, $filter, [$morph->typeColumn()]);
                 $halfNull = (clone $query)->where(
                     function (Builder $query) use ($morph): void {
                         $query
@@ -1605,16 +1621,19 @@ class TenantExporter
     }
 
     /**
-     * Resolve one table transformer.
+     * Resolve a table transformer for this export without changing the shared instance.
      */
     protected function transformer(
         TenantTableNode $node,
+        string $operationUuid,
     ): ?TenantTableTransformer {
         if ($node->transformer === null) {
             return null;
         }
 
-        return $this->container->make($node->transformer);
+        $transformer = $this->container->make($node->transformer);
+
+        return $transformer instanceof UsesTenantExportOperation ? $transformer->forExport($operationUuid) : $transformer;
     }
 
     /**
