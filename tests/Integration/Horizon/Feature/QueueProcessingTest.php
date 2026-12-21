@@ -169,7 +169,7 @@ class QueueProcessingTest extends IntegrationTestCase
         $this->assertSame(0, Redis::connection('default')->lLen($queueKey));
         $this->assertSame(0, Redis::connection('default')->zCard($queueKey . ':delayed'));
 
-        $publishedAfter = microtime(true);
+        $publishedAfter = (float) (string) microtime(true);
         $transactions->commit('horizon-test', 1, 0);
 
         $immediate = json_decode(Redis::connection('default')->lIndex($queueKey, 0), true);
