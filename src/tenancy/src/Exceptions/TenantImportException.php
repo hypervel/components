@@ -15,6 +15,14 @@ class TenantImportException extends TenancyException
     }
 
     /**
+     * Report a statement that cannot fit even in a batch of one.
+     */
+    public static function packetTooLarge(string $table, string $operation, int $bytes, int $limit): self
+    {
+        return new self("Tenant import {$operation} for [{$table}] requires at least {$bytes} bytes. The destination packet must be smaller than {$limit} bytes. Raise max_allowed_packet, reconnect the workers and retry the same archive.");
+    }
+
+    /**
      * Create an exception for an unknown platform-domain key.
      */
     public static function unknownPlatformDomain(string $key): self
