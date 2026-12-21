@@ -89,10 +89,13 @@ class TenantSettings
         (Model&TenantContract)|string $tenant,
         Closure $mutator,
     ): Model&TenantContract {
-        $target = is_string($tenant)
-            ? $this->tenants->findByKey($tenant)
-                ?? throw TenantNotFoundException::forKey($tenant)
-            : $tenant;
+        $target = $tenant;
+        if (is_string($tenant)) {
+            $state = $this->tenancy->captureState();
+            $target = $state?->finalizingManifestHash !== null && $state->tenantKey === $tenant
+                ? $this->tenancy->tenantOrFail()
+                : $this->tenants->findByKey($tenant) ?? throw TenantNotFoundException::forKey($tenant);
+        }
         $connection = $target->getConnection();
 
         return $connection->transaction(function () use (
@@ -112,17 +115,15 @@ class TenantSettings
                 'imported_manifest_hash',
             );
 
-            if (Tenant::isWriteFrozenState(
-                $status,
-                $manifestHash,
-            )) {
+            $finalizing = Tenant::isWriteFrozenState($status, $manifestHash);
+            if ($finalizing) {
                 if ($status === TenantStatus::Archived) {
                     throw TenantArchivedException::forWrite($locked::class);
                 }
 
-                throw TenantLifecycleException::importShellWrite(
-                    $locked::class,
-                );
+                if (! $locked instanceof Tenant || ! $this->tenancy->captureState()?->isFinalizingImport($locked)) {
+                    throw TenantLifecycleException::importShellWrite($locked::class);
+                }
             }
 
             /** @var array<string, mixed> $settings */
@@ -135,7 +136,11 @@ class TenantSettings
                 'settings',
                 $mutator($settings),
             );
-            ModelPersistence::save($locked);
+            if ($finalizing) {
+                $locked->withLifecycleMutation(static fn () => ModelPersistence::save($locked));
+            } else {
+                ModelPersistence::save($locked);
+            }
 
             $connection->afterCommit(function () use (
                 $locked,

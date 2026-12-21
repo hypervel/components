@@ -7,6 +7,8 @@ namespace Hypervel\Tenancy;
 use Hypervel\Context\ReplicableContext;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tenancy\Contracts\Tenant;
+use Hypervel\Tenancy\Enums\TenantStatus;
+use Hypervel\Tenancy\Models\Tenant as TenantModel;
 use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 
@@ -24,6 +26,7 @@ final class TenancyState implements ReplicableContext
         public readonly ?ResolutionOutcome $resolution = null,
         public readonly bool $externalStateCleanup = false,
         private readonly (Tenant&Model)|null $tenant = null,
+        public readonly ?string $finalizingManifestHash = null,
     ) {
     }
 
@@ -47,7 +50,34 @@ final class TenancyState implements ReplicableContext
             resolution: $this->resolution,
             externalStateCleanup: $this->externalStateCleanup,
             tenant: $tenant,
+            finalizingManifestHash: $this->finalizingManifestHash,
         );
+    }
+
+    /**
+     * Determine whether this frame may finish setup on the exact restored shell.
+     *
+     * @internal
+     */
+    public function isFinalizingImport(TenantModel $target): bool
+    {
+        $current = $this->tenant;
+
+        return $this->finalizingManifestHash !== null
+            && $current instanceof TenantModel
+            && $this->matchesImportShell($current)
+            && ($current === $target || $this->matchesImportShell($target));
+    }
+
+    /**
+     * Match both the current tenant and any freshly locked copy against this restore.
+     */
+    private function matchesImportShell(TenantModel $tenant): bool
+    {
+        return $tenant->getTenantKey() === $this->tenantKey
+            && $tenant->status === TenantStatus::Provisioning
+            && $tenant->imported_manifest_hash === $this->finalizingManifestHash
+            && $tenant->import_finalization !== null;
     }
 
     /**
