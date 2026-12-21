@@ -81,9 +81,7 @@ trait HasNode
             ??= $this->resolveCustomBuilderClass();
 
         if ($builderClass === false) {
-            $builderClass = static::$builder === EloquentBuilder::class
-                ? QueryBuilder::class
-                : static::$builder;
+            $builderClass = QueryBuilder::class;
         }
 
         if (! is_a($builderClass, QueryBuilder::class, true)) {

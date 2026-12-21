@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Attributes\UseResource;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
@@ -256,11 +257,10 @@ class ModelInspectorTest extends DatabaseTestCase
 #[ObservedBy(ModelInspectorTestModelObserver::class)]
 #[CollectedBy(ModelInspectorTestModelEloquentCollection::class)]
 #[UseResource(ModelInspectorTestModelResource::class)]
+#[UseEloquentBuilder(ModelInspectorTestModelBuilder::class)]
 class ModelInspectorTestModel extends Model
 {
     use HasUuids;
-
-    protected static string $builder = ModelInspectorTestModelBuilder::class;
 
     public ?string $table = 'model_info_extractor_test_model';
 

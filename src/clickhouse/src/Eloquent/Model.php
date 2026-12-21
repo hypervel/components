@@ -9,6 +9,7 @@ use Hypervel\ClickHouse\Query\Builder as QueryBuilder;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Database\Query\Expression;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder as BaseBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model as BaseModel;
@@ -23,20 +24,17 @@ use function str_contains;
 use function str_ends_with;
 use function substr;
 
+#[UseEloquentBuilder(Builder::class)]
 class Model extends BaseModel
 {
     /** @use HasBuilder<Builder<static>> */
     use HasBuilder;
 
-    // @phpstan-ignore hypervel.legacyModelProperty (#[WithoutIncrementing] would override a subclass's $incrementing = true)
     public bool $incrementing = false;
 
-    // @phpstan-ignore hypervel.legacyModelProperty (#[Table] would override a subclass's $keyType = 'int')
     protected string $keyType = 'string';
 
     protected ?string $insertTable = null;
-
-    protected static string $builder = Builder::class;
 
     /**
      * Use the configured ClickHouse connection unless the model selects another.

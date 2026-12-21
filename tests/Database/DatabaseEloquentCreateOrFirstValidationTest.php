@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
@@ -75,9 +76,9 @@ class CreationValidationParent extends Model
     protected array $guarded = [];
 }
 
+#[UseEloquentBuilder(CreationValidationBuilder::class)]
 class CreationValidationModel extends CreationValidationParent
 {
-    protected static string $builder = CreationValidationBuilder::class;
 }
 
 class CreationValidationBuilder extends Builder

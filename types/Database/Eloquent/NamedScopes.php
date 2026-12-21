@@ -6,6 +6,7 @@ namespace Hypervel\Types\NamedScopes;
 
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Hypervel\Database\Eloquent\Attributes\Scope;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\HasBuilder;
@@ -156,14 +157,13 @@ class BasePost extends Model
     }
 }
 
+#[UseEloquentBuilder(PostBuilder::class)]
 class Post extends BasePost
 {
     use HasArchivedScope;
 
     /** @use HasBuilder<PostBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = PostBuilder::class;
 
     #[Scope]
     protected function published(BuilderContract $query, bool $active = true): void

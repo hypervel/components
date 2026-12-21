@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\CustomBuilderForwarding;
 
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
@@ -70,12 +71,11 @@ function test(User $user, ScopedUser $scoped, FixedUser $fixed): void
     assertType('Hypervel\Types\CustomBuilderForwarding\UserBuilder<Hypervel\Types\CustomBuilderForwarding\ReplacedQueryUser>', (new ReplacedQueryUser)->newQuery());
 }
 
+#[UseEloquentBuilder(UserBuilder::class)]
 class ReplacedQueryUser extends Model
 {
     /** @use HasBuilder<UserBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = UserBuilder::class;
 
     public function newQuery(): Builder
     {
@@ -83,12 +83,11 @@ class ReplacedQueryUser extends Model
     }
 }
 
+#[UseEloquentBuilder(UserBuilder::class)]
 class User extends Model
 {
     /** @use HasBuilder<UserBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = UserBuilder::class;
 
     /**
      * Build a relationship retaining the concrete model type.
@@ -275,12 +274,11 @@ class FixedBuilder extends UserBuilder
     }
 }
 
+#[UseEloquentBuilder(FixedBuilder::class)]
 class FixedUser extends Model
 {
     /** @use HasBuilder<FixedBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = FixedBuilder::class;
 
     /**
      * Create the fixed raw query used by this model.

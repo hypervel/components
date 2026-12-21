@@ -11,7 +11,6 @@ use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
-use Hypervel\Database\Eloquent\Attributes\Unguarded;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
@@ -164,10 +163,11 @@ class ActivityLogRefreshLockingTest extends TestCase
     }
 }
 
-#[Unguarded]
 class RefreshLockingArticle extends Model
 {
     use LogsActivity;
+
+    protected array $guarded = [];
 
     public bool $timestamps = false;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database\DatabaseEloquentModelAttributesTest;
 
-use ErrorException;
+use Closure;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Database\Eloquent\Attributes\Connection;
@@ -20,6 +20,7 @@ use Hypervel\Database\Eloquent\Attributes\Visible;
 use Hypervel\Database\Eloquent\Attributes\WithoutIncrementing;
 use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -31,9 +32,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use UnitEnum;
 
-use function restore_error_handler;
 use function serialize;
-use function set_error_handler;
 use function unserialize;
 
 class DatabaseEloquentModelAttributesTest extends TestCase
@@ -49,113 +48,59 @@ class DatabaseEloquentModelAttributesTest extends TestCase
             'database' => ':memory:',
         ]);
 
-        $db->addConnection([
-            'driver' => 'sqlite',
-            'database' => ':memory:',
-        ], 'secondary');
-
         $db->bootEloquent();
         $db->setAsGlobal();
 
         Model::clearBootedModels();
     }
 
-    public function testTableAttribute(): void
-    {
-        $model = new ModelWithTableAttribute;
+    // REMOVED: Table and primary key attributes. Model settings are inherited independently as properties.
 
-        $this->assertSame('custom_table_name', $model->getTable());
+    #[DataProvider('unsupportedModelSettings')]
+    public function testUnsupportedModelSettingsNameTheirReplacement(Closure $create, string $replacement): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($replacement);
+
+        $create();
     }
 
-    public function testTablePropertyTakesPrecedence(): void
+    /**
+     * Provide model declarations that would otherwise be silently ignored.
+     */
+    public static function unsupportedModelSettings(): array
     {
-        $model = new ModelWithTableAttributeAndProperty;
-
-        $this->assertSame('property_table', $model->getTable());
-    }
-
-    public function testChildTableAttributeOverridesInheritedTableProperty(): void
-    {
-        $model = new ChildModelWithTableAttribute;
-
-        $this->assertSame('child_attr', $model->getTable());
-    }
-
-    public function testChildInheritsParentTableAttribute(): void
-    {
-        $model = new ChildModelWithNoTable;
-
-        $this->assertSame('parent_attr', $model->getTable());
-    }
-
-    public function testGrandchildKeepsTableAttributeOverride(): void
-    {
-        $this->assertSame('child_attr', (new GrandchildModelWithTableAttribute)->getTable());
-    }
-
-    public function testTableAttributeWithoutNamePreservesInheritedTable(): void
-    {
-        $model = new ChildModelWithNamelessTableAttribute;
-
-        $this->assertSame('parent_prop', $model->getTable());
-        $this->assertFalse($model->usesTimestamps());
-    }
-
-    public function testTableAttributeIsResolvedFromATrait(): void
-    {
-        $model = new ModelWithTableAttributeTrait;
-
-        $this->assertSame('trait_table', $model->getTable());
-    }
-
-    public function testChildInheritsTableAttributeFromAParentTrait(): void
-    {
-        $model = new ChildModelWithParentTableAttributeTrait;
-
-        $this->assertSame('parent_trait_table', $model->getTable());
-    }
-
-    public function testClassTableAttributeTakesPrecedenceOverTraitAttribute(): void
-    {
-        $model = new ModelWithClassAndTraitTableAttributes;
-
-        $this->assertSame('class_table', $model->getTable());
-    }
-
-    public function testChildTablePropertyOverridesParentTableAttribute(): void
-    {
-        $model = new ChildModelWithTableProperty;
-
-        $this->assertSame('child_prop', $model->getTable());
-    }
-
-    public function testPrimaryKeyAttribute(): void
-    {
-        $model = new ModelWithPrimaryKeyAttribute;
-
-        $this->assertSame('custom_id', $model->getKeyName());
-    }
-
-    public function testPrimaryKeyAttributeCanDisablePrimaryKey(): void
-    {
-        $model = new ModelWithoutPrimaryKeyAttribute;
-
-        $this->assertNull($model->getKeyName());
-    }
-
-    public function testDisabledPrimaryKeyIsNotIncrementing(): void
-    {
-        $model = new ModelWithoutPrimaryKeyAttribute;
-
-        $this->assertFalse($model->getIncrementing());
+        return [
+            'Table' => [static fn () => new class extends ModelWithTableDeclaration {}, '$table'],
+            'Connection' => [static fn () => new #[Connection] class extends Model {}, '$connection'],
+            'DateFormat' => [static fn () => new #[DateFormat] class extends Model {}, '$dateFormat'],
+            'WithoutIncrementing' => [static fn () => new #[WithoutIncrementing] class extends Model {}, '$incrementing'],
+            'WithoutTimestamps' => [static fn () => new #[WithoutTimestamps] class extends Model {}, '$timestamps'],
+            'Fillable' => [static fn () => new #[Fillable] class extends Model {}, '$fillable'],
+            'Guarded' => [static fn () => new #[Guarded] class extends Model {}, '$guarded'],
+            'Unguarded' => [static fn () => new #[Unguarded] class extends Model {}, '$guarded'],
+            'Hidden' => [static fn () => new class extends Model {
+                use HidesPassword;
+            }, '$hidden'],
+            'Visible' => [static fn () => new #[Visible] class extends Model {}, '$visible'],
+            'Appends' => [static fn () => new #[Appends] class extends Model {}, '$appends'],
+            'Touches' => [static fn () => new #[Touches] class extends Model {}, '$touches'],
+            'Refreshes' => [static fn () => new #[Refreshes] class extends Model {}, '$refreshes'],
+            'builder' => [static fn () => new class extends Model {
+                protected static string $builder = Builder::class;
+            }, '#[UseEloquentBuilder]'],
+            'collection' => [static fn () => new class extends Model {
+                protected static string $collectionClass = Collection::class;
+            }, '#[CollectedBy]'],
+        ];
     }
 
     public function testPrimaryKeyCanBeDisabledByPropertyOrSetter(): void
     {
-        $model = new class extends Model {
-            protected ?string $primaryKey = null;
-        };
+        $model = new ModelWithoutPrimaryKey;
 
+        $this->assertNull($model->getKeyName());
+        $this->assertFalse($model->getIncrementing());
         $this->assertNull($model->getKey());
         $this->assertSame([], $model->getCasts());
 
@@ -204,7 +149,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
             $table->string('name');
         });
 
-        $model = new ModelWithoutPrimaryKeyAttribute;
+        $model = new ModelWithoutPrimaryKey;
         $model->setTable('keyless_records');
         $model->timestamps = false;
         $model->name = 'Taylor';
@@ -229,7 +174,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
     #[TestWith(['delete'])]
     public function testKeylessModelsRejectOperationsRequiringAnIdentity(string $operation): void
     {
-        $model = new ModelWithoutPrimaryKeyAttribute;
+        $model = new ModelWithoutPrimaryKey;
         $model->timestamps = false;
         $model->exists = true;
         $model->name = 'Taylor';
@@ -253,7 +198,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
             ['tenant' => 'second', 'name' => 'Taylor', 'visits' => 1],
         ]);
 
-        $model = new class extends ModelWithoutPrimaryKeyAttribute {
+        $model = new class extends ModelWithoutPrimaryKey {
             protected ?string $table = 'keyless_records';
 
             public bool $timestamps = false;
@@ -274,116 +219,55 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame(['first' => 2, 'second' => 1], DB::table('keyless_records')->pluck('visits', 'tenant')->all());
     }
 
-    public function testPrimaryKeyPropertyTakesPrecedence(): void
-    {
-        $model = new ModelWithPrimaryKeyAttributeAndProperty;
+    // REMOVED: Primary key and incrementing attribute precedence.
 
-        $this->assertSame('property_id', $model->getKeyName());
-    }
-
-    public function testPrimaryKeyAttributeWithType(): void
-    {
-        $model = new ModelWithPrimaryKeyTypeAttribute;
-
-        $this->assertSame('uuid', $model->getKeyName());
-        $this->assertSame('string', $model->getKeyType());
-    }
-
-    public function testPrimaryKeyAttributeWithIncrementing(): void
-    {
-        $model = new ModelWithPrimaryKeyIncrementingAttribute;
-
-        $this->assertSame('uuid', $model->getKeyName());
-        $this->assertFalse($model->getIncrementing());
-    }
-
-    public function testPrimaryKeyAttributeWithAllOptions(): void
-    {
-        $model = new ModelWithFullPrimaryKeyAttribute;
-
-        $this->assertSame('uuid', $model->getKeyName());
-        $this->assertSame('string', $model->getKeyType());
-        $this->assertFalse($model->getIncrementing());
-    }
-
-    public function testDedicatedWithoutIncrementingAttribute(): void
-    {
-        $model = new ModelWithDedicatedWithoutIncrementingAttribute;
-
-        $this->assertFalse($model->getIncrementing());
-    }
-
-    public function testDedicatedWithoutIncrementingAttributeOverridesTableIncrementing(): void
-    {
-        $model = new ModelWithWithoutIncrementingAttributeOverride;
-
-        $this->assertFalse($model->getIncrementing());
-    }
-
-    public function testTableAttributeIncrementingAppliesToPivotModels(): void
+    public function testPivotCanEnableIncrementing(): void
     {
         $model = new PivotWithIncrementing;
 
         $this->assertTrue($model->getIncrementing());
     }
 
-    public function testConnectionAttribute(): void
+    public function testConnection(): void
     {
-        $model = new ModelWithConnectionAttribute;
+        $model = new ModelWithConnection;
 
         $this->assertSame('secondary', $model->getConnectionName());
     }
 
-    public function testConnectionAttributeWithUnitEnum(): void
+    public function testConnectionPropertyWithUnitEnum(): void
     {
-        $model = new ModelWithUnitEnumConnectionAttribute;
+        $model = new ModelWithUnitEnumConnection;
 
         $this->assertSame('secondary', $model->getConnectionName());
     }
 
-    public function testConnectionAttributeWithBackedEnum(): void
+    public function testConnectionPropertyWithBackedEnum(): void
     {
-        $model = new ModelWithBackedEnumConnectionAttribute;
+        $model = new ModelWithBackedEnumConnection;
 
         $this->assertSame('secondary', $model->getConnectionName());
     }
 
-    public function testConnectionAttributeWithIntegerBackedEnum(): void
+    public function testConnectionPropertyWithIntegerBackedEnum(): void
     {
-        $model = new ModelWithIntegerBackedEnumConnectionAttribute;
+        $model = new ModelWithIntegerBackedEnumConnection;
 
         $this->assertSame('0', $model->getConnectionName());
     }
 
-    public function testChildConnectionAttributeOverridesInheritedConnectionProperty(): void
+    // REMOVED: Connection attribute precedence across model classes.
+
+    public function testInheritedLocationPropertiesPreserveValuesAssignedDuringConstruction(): void
     {
-        $model = new ChildModelWithConnectionAttribute;
-
-        $this->assertSame('secondary', $model->getConnectionName());
-    }
-
-    public function testChildInheritsParentConnectionAttribute(): void
-    {
-        $model = new ChildModelWithNoConnection;
-
-        $this->assertSame('secondary', $model->getConnectionName());
-    }
-
-    public function testGrandchildKeepsConnectionAttributeOverride(): void
-    {
-        $this->assertSame('secondary', (new GrandchildModelWithConnectionAttribute)->getConnectionName());
-    }
-
-    public function testInheritedLocationAttributesPreserveValuesAssignedDuringConstruction(): void
-    {
-        $inherited = new class extends ModelWithLocationAttributes {
+        $initializedByTrait = new class extends ModelWithLocationProperties {
             use SetsRuntimeModelLocation;
         };
 
-        $this->assertSame('runtime_table', $inherited->getTable());
-        $this->assertSame('runtime_connection', $inherited->getConnectionName());
+        $this->assertSame('runtime_table', $initializedByTrait->getTable());
+        $this->assertSame('runtime_connection', $initializedByTrait->getConnectionName());
 
-        $grandchild = new class extends ModelWithLocationAttributeOverrides {
+        $initializedByConstructor = new class extends ModelWithLocationProperties {
             /**
              * Set runtime configuration before initializing the model.
              */
@@ -396,183 +280,38 @@ class DatabaseEloquentModelAttributesTest extends TestCase
             }
         };
 
-        $this->assertSame('runtime_table', $grandchild->getTable());
-        $this->assertSame('runtime_connection', $grandchild->getConnectionName());
-
-        $direct = new #[Table('attribute_table')] #[Connection('secondary')] class extends Model {
-            use SetsRuntimeModelLocation;
-        };
-
-        $this->assertSame('attribute_table', $direct->getTable());
-        $this->assertSame('secondary', $direct->getConnectionName());
+        $this->assertSame('runtime_table', $initializedByConstructor->getTable());
+        $this->assertSame('runtime_connection', $initializedByConstructor->getConnectionName());
     }
 
-    public function testChildConnectionPropertyOverridesParentConnectionAttribute(): void
-    {
-        $model = new ChildModelWithConnectionProperty;
+    // REMOVED: Timestamp, date format and mass assignment attributes.
 
-        $this->assertSame('default', $model->getConnectionName());
-    }
-
-    public function testLocationAttributesInitializePropertiesWithoutDefaults(): void
-    {
-        $model = new #[Table('attribute_table')] #[Connection('secondary')] class extends Model {
-            protected ?string $table;
-
-            protected UnitEnum|string|null $connection;
-        };
-
-        $this->assertSame('attribute_table', $model->getTable());
-        $this->assertSame('secondary', $model->getConnectionName());
-    }
-
-    public function testTimestampsAttribute(): void
-    {
-        $model = new ModelWithTimestampsFalseAttribute;
-
-        $this->assertFalse($model->usesTimestamps());
-    }
-
-    public function testWithoutTimestampsAttribute(): void
-    {
-        $model = new ModelWithoutTimestampsAttribute;
-
-        $this->assertFalse($model->usesTimestamps());
-    }
-
-    public function testTimestampsPropertyTakesPrecedence(): void
-    {
-        $model = new ModelWithTimestampsAttributeAndProperty;
-
-        $this->assertFalse($model->usesTimestamps());
-        $this->assertTrue($model::isIgnoringTouch());
-    }
-
-    public function testDateFormatAttribute(): void
-    {
-        $model = new ModelWithDateFormatAttribute;
-
-        $this->assertSame('U', $model->getDateFormat());
-    }
-
-    public function testDedicatedDateFormatAttribute(): void
-    {
-        $model = new ModelWithDedicatedDateFormatAttribute;
-
-        $this->assertSame('Y-m-d', $model->getDateFormat());
-    }
-
-    public function testDedicatedDateFormatAttributeOverridesTableDateFormat(): void
-    {
-        $model = new ModelWithDateFormatAttributeOverride;
-
-        $this->assertSame('Y-m-d', $model->getDateFormat());
-    }
-
-    public function testDedicatedWithoutTimestampsAttribute(): void
-    {
-        $model = new ModelWithDedicatedWithoutTimestampsAttribute;
-
-        $this->assertFalse($model->usesTimestamps());
-    }
-
-    public function testDedicatedWithoutTimestampsAttributeOverridesTableTimestamps(): void
-    {
-        $model = new ModelWithWithoutTimestampsAttributeOverride;
-
-        $this->assertFalse($model->usesTimestamps());
-        $this->assertTrue($model::isIgnoringTouch());
-    }
-
-    public function testFillableAttribute(): void
-    {
-        $model = new ModelWithFillableAttribute;
-
-        $this->assertSame(['name', 'email'], $model->getFillable());
-    }
-
-    public function testFillableAttributeVariadic(): void
-    {
-        $model = new ModelWithFillableAttributeVariadic;
-
-        $this->assertSame(['name', 'email'], $model->getFillable());
-    }
-
-    public function testFillablePropertyMergesWithAttribute(): void
-    {
-        $model = new ModelWithFillableAttributeAndProperty;
-
-        $this->assertEqualsCanonicalizing(['title', 'name', 'email'], $model->getFillable());
-    }
-
-    public function testGuardedAttribute(): void
-    {
-        $model = new ModelWithGuardedAttribute;
-
-        $this->assertSame(['id', 'secret'], $model->getGuarded());
-    }
-
-    public function testGuardedAttributeVariadic(): void
-    {
-        $model = new ModelWithGuardedAttributeVariadic;
-
-        $this->assertSame(['id', 'secret'], $model->getGuarded());
-    }
-
-    public function testGuardedPropertyTakesPrecedence(): void
-    {
-        $model = new ModelWithGuardedAttributeAndProperty;
-
-        $this->assertSame(['token'], $model->getGuarded());
-    }
-
-    public function testUnguardedAttribute(): void
-    {
-        $model = new ModelWithUnguardedAttribute;
-
-        $this->assertSame([], $model->getGuarded());
-        $this->assertFalse($model->isGuarded('anything'));
-    }
-
-    public function testGuardedAttributeIsInherited(): void
+    public function testGuardedPropertyIsInherited(): void
     {
         $model = new ModelExtendingGuardedParent;
 
         $this->assertSame(['id', 'secret'], $model->getGuarded());
     }
 
-    public function testGuardedAttributeOnPivot(): void
+    public function testGuardedPropertyOnPivot(): void
     {
-        $model = new PivotWithGuardedAttribute;
+        $model = new GuardedPivot;
 
         $this->assertSame(['id', 'secret'], $model->getGuarded());
     }
 
-    public function testGuardedAttributeOnMorphPivot(): void
+    public function testGuardedPropertyOnMorphPivot(): void
     {
-        $model = new MorphPivotWithGuardedAttribute;
+        $model = new GuardedMorphPivot;
 
         $this->assertSame(['id', 'secret'], $model->getGuarded());
     }
 
-    public function testUnguardedAttributeOnPivot(): void
+    // REMOVED: Guarded and Unguarded attributes on pivots.
+
+    public function testPivotStaysUnguarded(): void
     {
-        $model = new PivotWithUnguardedAttribute;
-
-        $this->assertSame([], $model->getGuarded());
-        $this->assertFalse($model->isGuarded('anything'));
-    }
-
-    public function testGuardedPropertyTakesPrecedenceOnPivot(): void
-    {
-        $model = new PivotWithGuardedAttributeAndProperty;
-
-        $this->assertSame(['token'], $model->getGuarded());
-    }
-
-    public function testPivotWithoutGuardedAttributeStaysUnguarded(): void
-    {
-        $model = new PivotWithoutGuardedAttribute;
+        $model = new Pivot;
 
         $this->assertSame([], $model->getGuarded());
         $this->assertFalse($model->isGuarded('anything'));
@@ -581,10 +320,9 @@ class DatabaseEloquentModelAttributesTest extends TestCase
     public function testEmptyGuardedPropertyIsNotTreatedAsUnset(): void
     {
         $this->assertSame([], (new ModelWithEmptyGuardedProperty)->getGuarded());
-        $this->assertSame([], (new ModelWithEmptyGuardedPropertyAndAttribute)->getGuarded());
     }
 
-    public function testChildGuardedPropertyOverridesInheritedUnguardedAttribute(): void
+    public function testChildGuardedPropertyOverridesInheritedUnguardedProperty(): void
     {
         $model = new ModelWithGuardedPropertyExtendingUnguardedParent;
         $anonymousModel = new class extends UnguardedBaseModel {
@@ -595,170 +333,23 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame(['*'], $anonymousModel->getGuarded());
     }
 
-    public function testChildUnguardedPropertyOverridesInheritedGuardedAttribute(): void
+    public function testChildUnguardedPropertyOverridesInheritedGuardedProperty(): void
     {
         $model = new ModelWithUnguardedPropertyExtendingGuardedParent;
 
         $this->assertSame([], $model->getGuarded());
     }
 
-    public function testChildGuardedAttributeOverridesInheritedUnguardedAttribute(): void
-    {
-        $model = new ModelWithGuardedAttributeExtendingUnguardedParent;
-
-        $this->assertSame(['*'], $model->getGuarded());
-        $this->assertSame(['*'], (new ModelExtendingGuardedAttributeChild)->getGuarded());
-    }
-
-    public function testChildUnguardedAttributeOverridesInheritedGuardedConfiguration(): void
-    {
-        $this->assertSame([], (new ModelWithUnguardedAttributeExtendingGuardedParent)->getGuarded());
-        $this->assertSame([], (new ModelWithUnguardedAttributeExtendingGuardedPropertyParent)->getGuarded());
-    }
-
-    public function testClassGuardConfigurationOverridesTraitConfiguration(): void
-    {
-        $this->assertSame(['*'], (new ModelWithGuardedClassAndUnguardedTrait)->getGuarded());
-        $this->assertSame([], (new ModelWithUnguardedClassAndGuardedTrait)->getGuarded());
-    }
-
-    public function testGuardedWinsAcrossContradictoryTraitConfiguration(): void
-    {
-        $this->assertSame(['*'], (new ModelWithContradictoryGuardTraits)->getGuarded());
-    }
-
-    public function testGuardedWinsWhenClassDeclaresContradictoryGuardAttributes(): void
-    {
-        $this->assertSame(['*'], (new ModelWithContradictoryGuardAttributes)->getGuarded());
-    }
-
-    public function testGuardMetadataDoesNotReplaceConfigurationSetBeforeParentConstruction(): void
+    public function testGuardSetBeforeParentConstructionOverridesTheDefault(): void
     {
         $this->assertSame(['runtime'], (new ModelWithPreParentGuardConfiguration)->getGuarded());
     }
 
-    public function testGuardAndTableMetadataCachesAreUsedAndCleared(): void
+    // REMOVED: Visibility, appended attributes and relationship settings from class attributes.
+
+    public function testMergeFillableWorksWithProperty(): void
     {
-        new ModelWithUnguardedAttribute;
-        new ChildModelWithTableAttribute;
-
-        $reflection = new ReflectionClass(Model::class);
-        $guardConfigurationsProperty = $reflection->getProperty('guardConfigurations');
-        $classAttributeOverridesProperty = $reflection->getProperty('classAttributeOverrides');
-        $classPropertyDeclarersProperty = $reflection->getProperty('classPropertyDeclarers');
-
-        $guardConfigurations = $guardConfigurationsProperty->getValue();
-        $classAttributeOverrides = $classAttributeOverridesProperty->getValue();
-        $classPropertyDeclarers = $classPropertyDeclarersProperty->getValue();
-
-        $guardConfigurations[ModelWithUnguardedAttribute::class] = [
-            'guarded' => ['cached'],
-            'propertyDefault' => ['*'],
-        ];
-        $classAttributeOverrides[ChildModelWithTableAttribute::class][Table::class]['table'] = false;
-
-        $guardConfigurationsProperty->setValue(null, $guardConfigurations);
-        $classAttributeOverridesProperty->setValue(null, $classAttributeOverrides);
-
-        $this->assertSame(['cached'], (new ModelWithUnguardedAttribute)->getGuarded());
-        $this->assertSame('parent_prop', (new ChildModelWithTableAttribute)->getTable());
-
-        unset($classAttributeOverrides[ChildModelWithTableAttribute::class][Table::class]['table']);
-        $classPropertyDeclarers[ChildModelWithTableAttribute::class . '@table'] = ChildModelWithTableAttribute::class;
-        $classAttributeOverridesProperty->setValue(null, $classAttributeOverrides);
-        $classPropertyDeclarersProperty->setValue(null, $classPropertyDeclarers);
-
-        $this->assertSame('parent_prop', (new ChildModelWithTableAttribute)->getTable());
-
-        Model::clearBootedModels();
-
-        $this->assertSame([], $guardConfigurationsProperty->getValue());
-        $this->assertSame([], $classAttributeOverridesProperty->getValue());
-        $this->assertSame([], $classPropertyDeclarersProperty->getValue());
-        $this->assertSame([], (new ModelWithUnguardedAttribute)->getGuarded());
-        $this->assertSame('child_attr', (new ChildModelWithTableAttribute)->getTable());
-    }
-
-    public function testHiddenAttribute(): void
-    {
-        $model = new ModelWithHiddenAttribute;
-
-        $this->assertSame(['password', 'secret'], $model->getHidden());
-    }
-
-    public function testHiddenAttributeVariadic(): void
-    {
-        $model = new ModelWithHiddenAttributeVariadic;
-
-        $this->assertSame(['password', 'secret'], $model->getHidden());
-    }
-
-    public function testVisibleAttribute(): void
-    {
-        $model = new ModelWithVisibleAttribute;
-
-        $this->assertSame(['id', 'name'], $model->getVisible());
-    }
-
-    public function testVisibleAttributeVariadic(): void
-    {
-        $model = new ModelWithVisibleAttributeVariadic;
-
-        $this->assertSame(['id', 'name'], $model->getVisible());
-    }
-
-    public function testAppendsAttribute(): void
-    {
-        $model = new ModelWithAppendsAttribute;
-
-        $this->assertSame(['full_name', 'is_admin'], $model->getAppends());
-    }
-
-    public function testAppendsAttributeVariadic(): void
-    {
-        $model = new ModelWithAppendsAttributeVariadic;
-
-        $this->assertSame(['full_name', 'is_admin'], $model->getAppends());
-    }
-
-    public function testTouchesAttribute(): void
-    {
-        $model = new ModelWithTouchesAttribute;
-
-        $this->assertSame(['post', 'author'], $model->getTouchedRelations());
-    }
-
-    public function testTouchesAttributeVariadic(): void
-    {
-        $model = new ModelWithTouchesAttributeVariadic;
-
-        $this->assertSame(['post', 'author'], $model->getTouchedRelations());
-    }
-
-    public function testRefreshesAttribute(): void
-    {
-        $model = new ModelWithRefreshesAttribute;
-
-        $this->assertSame(['name', 'slug'], $model->getRefreshes());
-    }
-
-    public function testRefreshesAttributeVariadic(): void
-    {
-        $model = new ModelWithRefreshesAttributeVariadic;
-
-        $this->assertSame(['name', 'slug'], $model->getRefreshes());
-    }
-
-    public function testRefreshesPropertyTakesPrecedence(): void
-    {
-        $model = new ModelWithRefreshesAttributeAndProperty;
-
-        $this->assertSame(['email'], $model->getRefreshes());
-    }
-
-    public function testMergeFillableWorksWithAttribute(): void
-    {
-        $model = new ModelWithFillableAttribute;
+        $model = new ModelWithFillableProperty;
 
         $this->assertSame(['name', 'email'], $model->getFillable());
 
@@ -767,9 +358,9 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame(['name', 'email', 'phone'], $model->getFillable());
     }
 
-    public function testMergeHiddenWorksWithAttribute(): void
+    public function testMergeHiddenWorksWithProperty(): void
     {
-        $model = new ModelWithHiddenAttribute;
+        $model = new ModelWithHiddenProperty;
 
         $this->assertSame(['password', 'secret'], $model->getHidden());
 
@@ -780,7 +371,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
 
     public function testMergeFillableWithEmptyArrayIsNoop(): void
     {
-        $model = new ModelWithFillableAttribute;
+        $model = new ModelWithFillableProperty;
         $original = $model->getFillable();
 
         $result = $model->mergeFillable([]);
@@ -791,7 +382,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
 
     public function testMergeHiddenWithEmptyArrayIsNoop(): void
     {
-        $model = new ModelWithHiddenAttribute;
+        $model = new ModelWithHiddenProperty;
         $original = $model->getHidden();
 
         $result = $model->mergeHidden([]);
@@ -802,7 +393,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
 
     public function testMergeVisibleWithEmptyArrayIsNoop(): void
     {
-        $model = new ModelWithVisibleAttribute;
+        $model = new ModelWithVisibleProperty;
         $original = $model->getVisible();
 
         $result = $model->mergeVisible([]);
@@ -813,7 +404,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
 
     public function testMergeAppendsWithEmptyArrayIsNoop(): void
     {
-        $model = new ModelWithAppendsAttribute;
+        $model = new ModelWithAppendsProperty;
         $original = $model->getAppends();
 
         $result = $model->mergeAppends([]);
@@ -822,9 +413,9 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame($original, $model->getAppends());
     }
 
-    public function testSetFillableOverridesAttribute(): void
+    public function testSetFillableOverridesProperty(): void
     {
-        $model = new ModelWithFillableAttribute;
+        $model = new ModelWithFillableProperty;
 
         $this->assertSame(['name', 'email'], $model->getFillable());
 
@@ -833,9 +424,9 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame(['only_this'], $model->getFillable());
     }
 
-    public function testSetHiddenOverridesAttribute(): void
+    public function testSetHiddenOverridesProperty(): void
     {
-        $model = new ModelWithHiddenAttribute;
+        $model = new ModelWithHiddenProperty;
 
         $this->assertSame(['password', 'secret'], $model->getHidden());
 
@@ -844,82 +435,40 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame(['only_this'], $model->getHidden());
     }
 
-    public function testIsIgnoringTouchWithTimestampsAttribute(): void
-    {
-        $this->assertTrue(ModelWithoutTimestampsAttribute::isIgnoringTouch());
-        $this->assertTrue(ModelWithTimestampsFalseAttribute::isIgnoringTouch());
-        $this->assertFalse(ModelWithFillableAttribute::isIgnoringTouch());
-    }
+    // REMOVED: Timestamp attribute lookup when deciding whether to touch a model.
 
     public function testIsIgnoringTouchAfterModelIsConstructed(): void
     {
-        new ModelWithTableAndTimestampsFalseAttribute;
+        new ModelWithTableAndTimestampsDisabled;
 
-        $this->assertTrue(ModelWithTableAndTimestampsFalseAttribute::isIgnoringTouch());
+        $this->assertTrue(ModelWithTableAndTimestampsDisabled::isIgnoringTouch());
     }
 
-    public function testTableAndTimestampsAttributesApplyAfterIsIgnoringTouch(): void
+    public function testCheckingForIgnoredTouchesPreservesTheTableAndTimestamps(): void
     {
-        ModelWithTableAndTimestampsFalseAttribute::isIgnoringTouch();
+        ModelWithTableAndTimestampsDisabled::isIgnoringTouch();
 
-        $model = new ModelWithTableAndTimestampsFalseAttribute;
+        $model = new ModelWithTableAndTimestampsDisabled;
 
         $this->assertSame('collision_table', $model->getTable());
         $this->assertFalse($model->usesTimestamps());
     }
 
-    public function testVariadicAttributeWithNoArgumentsDoesNotWarn(): void
+    public function testCastsAreInitializedWhenAConstructorlessModelIsUnserialized(): void
     {
-        set_error_handler(static function (int $severity, string $message): never {
-            throw new ErrorException($message, 0, $severity);
-        });
-
-        try {
-            $model = new ModelWithEmptyFillableAttribute;
-
-            $this->assertSame([], $model->getFillable());
-        } finally {
-            restore_error_handler();
-        }
-    }
-
-    #[DataProvider('namedAttributeArguments')]
-    public function testVariadicAttributeAcceptsANamedArgument(string $model, string $getter, array $expected): void
-    {
-        $this->assertSame($expected, (new $model)->{$getter}());
-    }
-
-    /**
-     * Supply models whose attributes pass their list as a named argument.
-     */
-    public static function namedAttributeArguments(): array
-    {
-        return [
-            'fillable' => [ModelWithNamedFillableAttribute::class, 'getFillable', ['name', 'email']],
-            'guarded' => [ModelWithNamedGuardedAttribute::class, 'getGuarded', ['id', 'secret']],
-            'hidden' => [ModelWithNamedHiddenAttribute::class, 'getHidden', ['password', 'secret']],
-            'visible' => [ModelWithNamedVisibleAttribute::class, 'getVisible', ['id', 'name']],
-            'appends' => [ModelWithNamedAppendsAttribute::class, 'getAppends', ['full_name', 'is_admin']],
-            'touches' => [ModelWithNamedTouchesAttribute::class, 'getTouchedRelations', ['post', 'author']],
-            'refreshes' => [ModelWithNamedRefreshesAttribute::class, 'getRefreshes', ['name', 'email']],
-        ];
-    }
-
-    public function testClassAttributesAreInitializedWhenModelIsUnserialized(): void
-    {
-        $model = (new ReflectionClass(ModelWithTableAttribute::class))->newInstanceWithoutConstructor();
+        $model = (new ReflectionClass(SerializableConfiguredModel::class))->newInstanceWithoutConstructor();
 
         $unserialized = unserialize(serialize($model));
 
-        $this->assertInstanceOf(ModelWithTableAttribute::class, $unserialized);
-        $this->assertSame('custom_table_name', $unserialized->getTable());
+        $this->assertInstanceOf(SerializableConfiguredModel::class, $unserialized);
+        $this->assertSame('string', $unserialized->getCasts()['payload']);
     }
 
     public function testRuntimeModelConfigurationSurvivesSerialization(): void
     {
-        SerializableModelWithAttributes::$initializerRuns = 0;
+        SerializableConfiguredModel::$initializerRuns = 0;
 
-        $model = new SerializableModelWithAttributes;
+        $model = new SerializableConfiguredModel;
         $model->guard(['*']);
         $model->fillable(['runtime_fillable']);
         $model->setHidden(['runtime_hidden']);
@@ -938,7 +487,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
 
         $unserialized = unserialize(serialize($model));
 
-        $this->assertInstanceOf(SerializableModelWithAttributes::class, $unserialized);
+        $this->assertInstanceOf(SerializableConfiguredModel::class, $unserialized);
         $this->assertSame(['*'], $unserialized->getGuarded());
         $this->assertSame(['runtime_fillable'], $unserialized->getFillable());
         $this->assertSame(['runtime_hidden'], $unserialized->getHidden());
@@ -954,50 +503,38 @@ class DatabaseEloquentModelAttributesTest extends TestCase
         $this->assertSame('int', $unserialized->getKeyType());
         $this->assertTrue($unserialized->getIncrementing());
         $this->assertSame('Y-m-d', $unserialized->getDateFormat());
-        $this->assertSame(2, SerializableModelWithAttributes::$initializerRuns);
+        $this->assertSame(2, SerializableConfiguredModel::$initializerRuns);
     }
 
-    public function testTraitInitializerMergesAppendsWithAttribute(): void
+    public function testTraitInitializerMergesAppendsWithProperty(): void
     {
-        $model = new ModelWithAppendsAttributeAndTrait;
+        $model = new ModelWithAppendsPropertyAndTrait;
 
         $this->assertEqualsCanonicalizing(['full_name', 'is_admin', 'url'], $model->getAppends());
     }
 
-    public function testTraitInitializerMergesHiddenWithAttribute(): void
+    public function testTraitInitializerMergesHiddenWithProperty(): void
     {
-        $model = new ModelWithHiddenAttributeAndTrait;
+        $model = new ModelWithHiddenPropertyAndTrait;
 
         $this->assertEqualsCanonicalizing(['password', 'secret', 'api_token'], $model->getHidden());
     }
 
-    public function testTraitInitializerMergesVisibleWithAttribute(): void
+    public function testTraitInitializerMergesVisibleWithProperty(): void
     {
-        $model = new ModelWithVisibleAttributeAndTrait;
+        $model = new ModelWithVisiblePropertyAndTrait;
 
         $this->assertEqualsCanonicalizing(['id', 'name', 'email'], $model->getVisible());
     }
 
-    public function testTraitInitializerMergesFillableWithAttribute(): void
+    public function testTraitInitializerMergesFillableWithProperty(): void
     {
-        $model = new ModelWithFillableAttributeAndTrait;
+        $model = new ModelWithFillablePropertyAndTrait;
 
         $this->assertEqualsCanonicalizing(['name', 'email', 'phone'], $model->getFillable());
     }
 
-    public function testTraitWithAttributeAppliesToClass(): void
-    {
-        $model = new ModelUsingWithoutIncrementingTraitWithAttribute;
-
-        $this->assertFalse($model->getIncrementing());
-    }
-
-    public function testClassAttributeTakesPrecedenceOverTrait(): void
-    {
-        $model = new ModelOverridingTraitConnectionAttribute;
-
-        $this->assertSame('primary', $model->getConnectionName());
-    }
+    // REMOVED: Model configuration attributes on traits and their precedence over properties.
 }
 
 enum ConnectionUnitEnum
@@ -1015,157 +552,44 @@ enum ConnectionIntegerBackedEnum: int
     case Zero = 0;
 }
 
-#[Table('custom_table_name')]
-class ModelWithTableAttribute extends Model
+#[Table('orders')]
+class ModelWithTableDeclaration extends Model
 {
 }
 
-#[Table('attribute_table')]
-class ModelWithTableAttributeAndProperty extends Model
-{
-    protected ?string $table = 'property_table';
-}
-
-class ParentModelWithTableProperty extends Model
-{
-    protected ?string $table = 'parent_prop';
-}
-
-#[Table(name: 'child_attr')]
-class ChildModelWithTableAttribute extends ParentModelWithTableProperty
+#[Hidden('password')]
+trait HidesPassword
 {
 }
 
-class GrandchildModelWithTableAttribute extends ChildModelWithTableAttribute
+class ModelWithoutPrimaryKey extends Model
 {
+    protected ?string $primaryKey = null;
 }
 
-#[Table(timestamps: false)]
-class ChildModelWithNamelessTableAttribute extends ParentModelWithTableProperty
+class PivotWithIncrementing extends Pivot
 {
+    public bool $incrementing = true;
 }
 
-#[Table(name: 'parent_attr')]
-class ParentModelWithTableAttribute extends Model
+class ModelWithConnection extends Model
 {
+    protected UnitEnum|string|null $connection = 'secondary';
 }
 
-class ChildModelWithNoTable extends ParentModelWithTableAttribute
+class ModelWithUnitEnumConnection extends Model
 {
+    protected UnitEnum|string|null $connection = ConnectionUnitEnum::secondary;
 }
 
-#[Table(name: 'trait_table')]
-trait ModelTableAttributeTrait
+class ModelWithBackedEnumConnection extends Model
 {
+    protected UnitEnum|string|null $connection = ConnectionBackedEnum::Secondary;
 }
 
-class ModelWithTableAttributeTrait extends Model
+class ModelWithIntegerBackedEnumConnection extends Model
 {
-    use ModelTableAttributeTrait;
-}
-
-#[Table(name: 'parent_trait_table')]
-trait ParentModelTableAttributeTrait
-{
-}
-
-class ParentModelWithTableAttributeTrait extends Model
-{
-    use ParentModelTableAttributeTrait;
-}
-
-class ChildModelWithParentTableAttributeTrait extends ParentModelWithTableAttributeTrait
-{
-}
-
-#[Table(name: 'class_table')]
-class ModelWithClassAndTraitTableAttributes extends Model
-{
-    use ModelTableAttributeTrait;
-}
-
-class ChildModelWithTableProperty extends ParentModelWithTableAttribute
-{
-    protected ?string $table = 'child_prop';
-}
-
-#[Table(key: 'custom_id')]
-class ModelWithPrimaryKeyAttribute extends Model
-{
-}
-
-#[Table(key: false)]
-class ModelWithoutPrimaryKeyAttribute extends Model
-{
-}
-
-#[Table(key: 'attribute_id')]
-class ModelWithPrimaryKeyAttributeAndProperty extends Model
-{
-    protected ?string $primaryKey = 'property_id';
-}
-
-#[Table(key: 'uuid', keyType: 'string')]
-class ModelWithPrimaryKeyTypeAttribute extends Model
-{
-}
-
-#[Table(key: 'uuid', incrementing: false)]
-class ModelWithPrimaryKeyIncrementingAttribute extends Model
-{
-}
-
-#[Table(key: 'uuid', keyType: 'string', incrementing: false)]
-class ModelWithFullPrimaryKeyAttribute extends Model
-{
-}
-
-#[Connection('secondary')]
-class ModelWithConnectionAttribute extends Model
-{
-}
-
-#[Connection(ConnectionUnitEnum::secondary)]
-class ModelWithUnitEnumConnectionAttribute extends Model
-{
-}
-
-#[Connection(ConnectionBackedEnum::Secondary)]
-class ModelWithBackedEnumConnectionAttribute extends Model
-{
-}
-
-#[Connection(ConnectionIntegerBackedEnum::Zero)]
-class ModelWithIntegerBackedEnumConnectionAttribute extends Model
-{
-}
-
-class ParentModelWithConnectionProperty extends Model
-{
-    protected UnitEnum|string|null $connection = 'default';
-}
-
-#[Connection('secondary')]
-class ChildModelWithConnectionAttribute extends ParentModelWithConnectionProperty
-{
-}
-
-class GrandchildModelWithConnectionAttribute extends ChildModelWithConnectionAttribute
-{
-}
-
-#[Connection('secondary')]
-class ParentModelWithConnectionAttribute extends Model
-{
-}
-
-class ChildModelWithNoConnection extends ParentModelWithConnectionAttribute
-{
-}
-
-class ChildModelWithConnectionProperty extends ParentModelWithConnectionAttribute
-{
-    protected UnitEnum|string|null $connection = 'default';
+    protected UnitEnum|string|null $connection = ConnectionIntegerBackedEnum::Zero;
 }
 
 trait SetsRuntimeModelLocation
@@ -1180,94 +604,46 @@ trait SetsRuntimeModelLocation
     }
 }
 
-#[Table('attribute_table')]
-#[Connection('secondary')]
-class ModelWithLocationAttributes extends Model
-{
-}
-
 class ModelWithLocationProperties extends Model
 {
     protected ?string $table = 'parent_table';
 
-    protected UnitEnum|string|null $connection = 'default';
+    protected UnitEnum|string|null $connection = 'secondary';
 }
 
-#[Table('attribute_table')]
-#[Connection('secondary')]
-class ModelWithLocationAttributeOverrides extends ModelWithLocationProperties
+class ModelWithTableAndTimestampsDisabled extends Model
 {
-}
+    protected ?string $table = 'collision_table';
 
-#[Table(timestamps: false)]
-class ModelWithTimestampsFalseAttribute extends Model
-{
-}
-
-#[Table(timestamps: false)]
-class ModelWithoutTimestampsAttribute extends Model
-{
-}
-
-#[Table(timestamps: true)]
-class ModelWithTimestampsAttributeAndProperty extends Model
-{
     public bool $timestamps = false;
 }
 
-#[Table(name: 'collision_table', timestamps: false)]
-class ModelWithTableAndTimestampsFalseAttribute extends Model
+class ModelWithFillableProperty extends Model
 {
+    protected array $fillable = ['name', 'email'];
 }
 
-#[Table(dateFormat: 'U')]
-class ModelWithDateFormatAttribute extends Model
+class ModelWithHiddenProperty extends Model
 {
+    protected array $hidden = ['password', 'secret'];
 }
 
-#[Fillable(['name', 'email'])]
-class ModelWithFillableAttribute extends Model
+class ModelWithVisibleProperty extends Model
 {
+    protected array $visible = ['id', 'name'];
 }
 
-#[Fillable('name', 'email')]
-class ModelWithFillableAttributeVariadic extends Model
+class ModelWithAppendsProperty extends Model
 {
+    protected array $appends = ['full_name', 'is_admin'];
 }
 
-#[Fillable(['name', 'email'])]
-class ModelWithFillableAttributeAndProperty extends Model
-{
-    protected array $fillable = ['title'];
-}
-
-#[Guarded(['id', 'secret'])]
-class ModelWithGuardedAttribute extends Model
-{
-}
-
-#[Guarded('id', 'secret')]
-class ModelWithGuardedAttributeVariadic extends Model
-{
-}
-
-#[Guarded(['id', 'secret'])]
-class ModelWithGuardedAttributeAndProperty extends Model
-{
-    protected array $guarded = ['token'];
-}
-
-#[Guarded(['id', 'secret'])]
 class GuardedBaseModel extends Model
 {
+    protected array $guarded = ['id', 'secret'];
 }
 
 class ModelExtendingGuardedParent extends GuardedBaseModel
-{
-}
-
-#[Unguarded]
-class ModelWithUnguardedAttribute extends Model
 {
 }
 
@@ -1276,40 +652,19 @@ class ModelWithEmptyGuardedProperty extends Model
     protected array $guarded = [];
 }
 
-#[Guarded(['id', 'secret'])]
-class ModelWithEmptyGuardedPropertyAndAttribute extends Model
+class GuardedPivot extends Pivot
 {
-    protected array $guarded = [];
+    protected array $guarded = ['id', 'secret'];
 }
 
-#[Guarded(['id', 'secret'])]
-class PivotWithGuardedAttribute extends Pivot
+class GuardedMorphPivot extends MorphPivot
 {
+    protected array $guarded = ['id', 'secret'];
 }
 
-#[Guarded(['id', 'secret'])]
-class MorphPivotWithGuardedAttribute extends MorphPivot
-{
-}
-
-#[Unguarded]
-class PivotWithUnguardedAttribute extends Pivot
-{
-}
-
-#[Guarded(['id', 'secret'])]
-class PivotWithGuardedAttributeAndProperty extends Pivot
-{
-    protected array $guarded = ['token'];
-}
-
-class PivotWithoutGuardedAttribute extends Pivot
-{
-}
-
-#[Unguarded]
 class UnguardedBaseModel extends Model
 {
+    protected array $guarded = [];
 }
 
 class ModelWithGuardedPropertyExtendingUnguardedParent extends UnguardedBaseModel
@@ -1322,66 +677,7 @@ class ModelWithUnguardedPropertyExtendingGuardedParent extends GuardedBaseModel
     protected array $guarded = [];
 }
 
-#[Guarded('*')]
-class ModelWithGuardedAttributeExtendingUnguardedParent extends UnguardedBaseModel
-{
-}
-
-class ModelExtendingGuardedAttributeChild extends ModelWithGuardedAttributeExtendingUnguardedParent
-{
-}
-
-#[Unguarded]
-class ModelWithUnguardedAttributeExtendingGuardedParent extends GuardedBaseModel
-{
-}
-
-class GuardedPropertyBaseModel extends Model
-{
-    protected array $guarded = ['secret'];
-}
-
-#[Unguarded]
-class ModelWithUnguardedAttributeExtendingGuardedPropertyParent extends GuardedPropertyBaseModel
-{
-}
-
-#[Unguarded]
-trait UnguardedModelTrait
-{
-}
-
-#[Guarded('*')]
-trait GuardedModelTrait
-{
-}
-
-class ModelWithContradictoryGuardTraits extends Model
-{
-    use GuardedModelTrait;
-    use UnguardedModelTrait;
-}
-
-#[Guarded('*')]
-class ModelWithGuardedClassAndUnguardedTrait extends Model
-{
-    use UnguardedModelTrait;
-}
-
-#[Unguarded]
-class ModelWithUnguardedClassAndGuardedTrait extends Model
-{
-    use GuardedModelTrait;
-}
-
-#[Guarded('*')]
-#[Unguarded]
-class ModelWithContradictoryGuardAttributes extends Model
-{
-}
-
-#[Unguarded]
-class ModelWithPreParentGuardConfiguration extends Model
+class ModelWithPreParentGuardConfiguration extends UnguardedBaseModel
 {
     /**
      * Create a new model instance.
@@ -1395,109 +691,6 @@ class ModelWithPreParentGuardConfiguration extends Model
         parent::__construct($attributes);
     }
 }
-
-#[Hidden(['password', 'secret'])]
-class ModelWithHiddenAttribute extends Model
-{
-}
-
-#[Hidden('password', 'secret')]
-class ModelWithHiddenAttributeVariadic extends Model
-{
-}
-
-#[Visible(['id', 'name'])]
-class ModelWithVisibleAttribute extends Model
-{
-}
-
-#[Visible('id', 'name')]
-class ModelWithVisibleAttributeVariadic extends Model
-{
-}
-
-#[Appends(['full_name', 'is_admin'])]
-class ModelWithAppendsAttribute extends Model
-{
-}
-
-#[Appends('full_name', 'is_admin')]
-class ModelWithAppendsAttributeVariadic extends Model
-{
-}
-
-#[Touches(['post', 'author'])]
-class ModelWithTouchesAttribute extends Model
-{
-}
-
-#[Touches('post', 'author')]
-class ModelWithTouchesAttributeVariadic extends Model
-{
-}
-
-#[Refreshes(['name', 'slug'])]
-class ModelWithRefreshesAttribute extends Model
-{
-    /**
-     * Get the attributes refreshed after writes.
-     */
-    public function getRefreshes(): array
-    {
-        return $this->refreshes;
-    }
-}
-
-#[Refreshes('name', 'slug')]
-class ModelWithRefreshesAttributeVariadic extends ModelWithRefreshesAttribute
-{
-}
-
-#[Refreshes(['name', 'slug'])]
-class ModelWithRefreshesAttributeAndProperty extends ModelWithRefreshesAttribute
-{
-    protected array $refreshes = ['email'];
-}
-
-#[DateFormat('Y-m-d')]
-class ModelWithDedicatedDateFormatAttribute extends Model
-{
-}
-
-#[Table(dateFormat: 'U')]
-#[DateFormat('Y-m-d')]
-class ModelWithDateFormatAttributeOverride extends Model
-{
-}
-
-#[WithoutTimestamps]
-class ModelWithDedicatedWithoutTimestampsAttribute extends Model
-{
-}
-
-#[Table(timestamps: true)]
-#[WithoutTimestamps]
-class ModelWithWithoutTimestampsAttributeOverride extends Model
-{
-}
-
-#[WithoutIncrementing]
-class ModelWithDedicatedWithoutIncrementingAttribute extends Model
-{
-}
-
-#[Table(incrementing: true)]
-#[WithoutIncrementing]
-class ModelWithWithoutIncrementingAttributeOverride extends Model
-{
-}
-
-#[Table(incrementing: true)]
-class PivotWithIncrementing extends Pivot
-{
-}
-
-// Traits for testing trait initializer + Attribute collision
 
 trait AddsUrlAppend
 {
@@ -1543,89 +736,24 @@ trait AddsPhoneFillable
     }
 }
 
-#[Appends(['full_name', 'is_admin'])]
-class ModelWithAppendsAttributeAndTrait extends Model
+class ModelWithAppendsPropertyAndTrait extends ModelWithAppendsProperty
 {
     use AddsUrlAppend;
 }
 
-#[Hidden(['password', 'secret'])]
-class ModelWithHiddenAttributeAndTrait extends Model
+class ModelWithHiddenPropertyAndTrait extends ModelWithHiddenProperty
 {
     use AddsApiTokenHidden;
 }
 
-#[Visible(['id', 'name'])]
-class ModelWithVisibleAttributeAndTrait extends Model
+class ModelWithVisiblePropertyAndTrait extends ModelWithVisibleProperty
 {
     use AddsEmailVisible;
 }
 
-#[Fillable(['name', 'email'])]
-class ModelWithFillableAttributeAndTrait extends Model
+class ModelWithFillablePropertyAndTrait extends ModelWithFillableProperty
 {
     use AddsPhoneFillable;
-}
-
-#[WithoutIncrementing]
-trait TraitUsingWithoutIncrementingAttribute
-{
-}
-
-class ModelUsingWithoutIncrementingTraitWithAttribute extends Model
-{
-    use TraitUsingWithoutIncrementingAttribute;
-}
-
-#[Connection('secondary')]
-trait TraitUsingConnectionAttribute
-{
-}
-
-#[Connection('primary')]
-class ModelOverridingTraitConnectionAttribute extends Model
-{
-    use TraitUsingConnectionAttribute;
-}
-
-#[Fillable]
-class ModelWithEmptyFillableAttribute extends Model
-{
-}
-
-#[Fillable(columns: ['name', 'email'])]
-class ModelWithNamedFillableAttribute extends Model
-{
-}
-
-#[Guarded(columns: ['id', 'secret'])]
-class ModelWithNamedGuardedAttribute extends Model
-{
-}
-
-#[Hidden(columns: ['password', 'secret'])]
-class ModelWithNamedHiddenAttribute extends Model
-{
-}
-
-#[Visible(columns: ['id', 'name'])]
-class ModelWithNamedVisibleAttribute extends Model
-{
-}
-
-#[Appends(columns: ['full_name', 'is_admin'])]
-class ModelWithNamedAppendsAttribute extends Model
-{
-}
-
-#[Touches(relations: ['post', 'author'])]
-class ModelWithNamedTouchesAttribute extends Model
-{
-}
-
-#[Refreshes(columns: ['name', 'email'])]
-class ModelWithNamedRefreshesAttribute extends ModelWithRefreshesAttribute
-{
 }
 
 trait CountsModelInitializations
@@ -1636,27 +764,37 @@ trait CountsModelInitializations
     }
 }
 
-#[Table(
-    name: 'attribute_table',
-    key: 'uuid',
-    keyType: 'string',
-    incrementing: false,
-    timestamps: false,
-)]
-#[Connection('secondary')]
-#[DateFormat('U')]
-#[Fillable('class_fillable')]
-#[Unguarded]
-#[Hidden('class_hidden')]
-#[Visible('class_visible')]
-#[Appends('class_append')]
-#[Touches('class_touch')]
-#[WithoutTimestamps]
-class SerializableModelWithAttributes extends Model
+class SerializableConfiguredModel extends Model
 {
     use CountsModelInitializations;
 
     public static int $initializerRuns = 0;
+
+    protected ?string $table = 'configured_table';
+
+    protected ?string $primaryKey = 'uuid';
+
+    protected string $keyType = 'string';
+
+    public bool $incrementing = false;
+
+    public bool $timestamps = false;
+
+    protected UnitEnum|string|null $connection = 'secondary';
+
+    protected ?string $dateFormat = 'U';
+
+    protected array $fillable = ['class_fillable'];
+
+    protected array $guarded = [];
+
+    protected array $hidden = ['class_hidden'];
+
+    protected array $visible = ['class_visible'];
+
+    protected array $appends = ['class_append'];
+
+    protected array $touches = ['class_touch'];
 
     /**
      * Replace the touched relationships.

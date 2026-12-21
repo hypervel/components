@@ -6,8 +6,6 @@ namespace Hypervel\Database\Eloquent\Concerns;
 
 use Closure;
 use Hypervel\Database\ClassMorphViolationException;
-use Hypervel\Database\Eloquent\Attributes\Initialize;
-use Hypervel\Database\Eloquent\Attributes\Touches;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -94,20 +92,7 @@ trait HasRelationships
      */
     protected static array $defaultRelationResolvers = [];
 
-    /**
-     * Initialize the HasRelationships trait.
-     */
-    #[Initialize]
-    public function initializeHasRelationships(): void
-    {
-        if ($this->modelClassAttributesInitialized) {
-            return;
-        }
-
-        if (empty($this->touches)) {
-            $this->touches = static::resolveClassAttribute(Touches::class, 'relations') ?? [];
-        }
-    }
+    // Without Laravel's initializeHasRelationships(), an empty $touches list stays empty.
 
     /**
      * Get the dynamic relation resolver if defined or inherited, or return null.
