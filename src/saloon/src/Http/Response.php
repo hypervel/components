@@ -41,7 +41,7 @@ use function mb_strtolower;
 use function simplexml_load_string;
 use function str_contains;
 
-/** @template TDto */
+/** @template TDto = mixed */
 class Response extends HttpResponse
 {
     /**
@@ -74,7 +74,9 @@ class Response extends HttpResponse
     /**
      * Create a Saloon response from a framework response.
      *
-     * @param PendingRequest<TDto> $pendingRequest
+     * @template TRequestDto
+     * @param PendingRequest<TRequestDto> $pendingRequest
+     * @return static<TRequestDto>
      */
     public static function fromResponse(
         HttpResponse $response,

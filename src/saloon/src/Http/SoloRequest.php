@@ -8,7 +8,7 @@ use Hypervel\Saloon\Http\Connectors\NullConnector;
 use Hypervel\Saloon\Traits\Request\HasConnector;
 
 /**
- * @template TDto
+ * @template TDto = mixed
  * @extends Request<TDto>
  */
 abstract class SoloRequest extends Request

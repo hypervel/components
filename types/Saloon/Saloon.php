@@ -110,6 +110,7 @@ assertType('Hypervel\Saloon\Http\Response<SaloonTypeUserData>', $response);
 assertType(SaloonTypeUserData::class, $response->dto());
 assertType(SaloonTypeUserData::class, $response->dtoOrFail());
 assertType('Hypervel\Saloon\Http\Request<SaloonTypeUserData>', $response->request());
+assertType(SaloonTypeUserData::class, Response::fromResponse($response, $response->pendingRequest(), $response->toPsrRequest())->dto());
 
 $soloRequest = new SaloonTypeGetUserSoloRequest;
 assertType(SaloonTypeUserData::class, $soloRequest->send()->dto());
