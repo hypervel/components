@@ -55,6 +55,7 @@ use function method_exists;
  * @phpstan-type PermissionValue int|(Model&Permission)|string|UnitEnum
  * @phpstan-type PermissionSelection PermissionValue|array<array-key, PermissionValue>|Collection<array-key, PermissionValue>
  * @phpstan-type PermissionInput PermissionValue|array<array-key, PermissionInput>|Collection<array-key, PermissionInput>
+ * @phpstan-type PermissionAssignment null|PermissionValue|array<array-key, PermissionAssignment>|Collection<array-key, PermissionAssignment>
  */
 trait HasPermissions
 {
@@ -947,7 +948,7 @@ trait HasPermissions
     /**
      * Returns array of permissions ids.
      *
-     * @param PermissionInput $permissions
+     * @param PermissionAssignment $permissions
      * @return list<int|string>
      */
     private function collectPermissions(
@@ -1006,7 +1007,7 @@ trait HasPermissions
     /**
      * Grant the given permission(s) to the model.
      *
-     * @param null|PermissionInput ...$permissions
+     * @param PermissionAssignment ...$permissions
      */
     public function givePermissionTo(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
     {
@@ -1016,7 +1017,7 @@ trait HasPermissions
     /**
      * Deny the given permission(s) for the model.
      *
-     * @param null|PermissionInput ...$permissions
+     * @param PermissionAssignment ...$permissions
      */
     public function denyPermissionTo(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
     {
@@ -1026,7 +1027,7 @@ trait HasPermissions
     /**
      * Attach permissions with the given denied flag.
      *
-     * @param array<array-key, null|PermissionInput> $permissions
+     * @param array<array-key, PermissionAssignment> $permissions
      */
     private function attachPermissions(array $permissions, bool $isDenied): static
     {
@@ -1516,7 +1517,7 @@ trait HasPermissions
     /**
      * Remove all current permissions and set the given ones.
      *
-     * @param null|PermissionInput ...$permissions
+     * @param PermissionAssignment ...$permissions
      */
     public function syncPermissions(array|Collection|int|Permission|string|UnitEnum|null ...$permissions): static
     {

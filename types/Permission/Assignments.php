@@ -15,6 +15,8 @@ function test(User $user): void
     Permission::findOrCreate('edit articles')->assignRole('writer');
     $user->roles()->first()?->givePermissionTo('publish articles');
     $user->getAllPermissions()->first()?->assignRole('editor');
+    $user->syncPermissions(collect(['edit articles', null]));
+    $user->assignRole(['writer', null]);
 }
 
 class User extends Model

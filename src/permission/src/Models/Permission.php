@@ -109,6 +109,8 @@ class Permission extends Model implements PermissionContract
 
     /**
      * A permission can be applied to roles.
+     *
+     * @return BelongsToMany<Model&RoleContract, $this>
      */
     public function roles(): BelongsToMany
     {

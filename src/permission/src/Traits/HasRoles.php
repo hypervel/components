@@ -46,6 +46,7 @@ use function trim;
  * @phpstan-type RoleValue int|(Model&Role)|string|UnitEnum
  * @phpstan-type RoleSelection RoleValue|array<array-key, RoleValue>|Collection<array-key, RoleValue>
  * @phpstan-type RoleInput RoleValue|array<array-key, RoleInput>|Collection<array-key, RoleInput>
+ * @phpstan-type RoleAssignment null|RoleValue|array<array-key, RoleAssignment>|Collection<array-key, RoleAssignment>
  * @phpstan-type TeamSelection int|Model|string|array<array-key, int|Model|string>|Collection<array-key, int|Model|string>
  */
 trait HasRoles
@@ -403,7 +404,7 @@ trait HasRoles
     /**
      * Returns array of role ids.
      *
-     * @param RoleInput $roles
+     * @param RoleAssignment $roles
      * @return list<int|string>
      */
     private function collectRoles(
@@ -432,7 +433,7 @@ trait HasRoles
     /**
      * Assign the given role to the model.
      *
-     * @param null|RoleInput ...$roles
+     * @param RoleAssignment ...$roles
      * @return $this
      */
     public function assignRole(array|Collection|int|Role|string|UnitEnum|null ...$roles): static
@@ -652,7 +653,7 @@ trait HasRoles
     /**
      * Revoke the given role from the model.
      *
-     * @param null|RoleInput ...$role
+     * @param RoleAssignment ...$role
      * @return $this
      */
     public function removeRole(array|Collection|int|Role|string|UnitEnum|null ...$role): static
@@ -715,7 +716,7 @@ trait HasRoles
     /**
      * Remove all current roles and set the given ones.
      *
-     * @param null|RoleInput ...$roles
+     * @param RoleAssignment ...$roles
      * @return $this
      */
     public function syncRoles(array|Collection|int|Role|string|UnitEnum|null ...$roles): static
