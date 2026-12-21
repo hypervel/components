@@ -1636,6 +1636,11 @@ add the tenant's root path. Store any non-secret settings used by the resolver
 through `TenantSettings` so cached disks are refreshed correctly. Keep
 credentials in their encrypted store rather than tenant settings.
 
+For [imports with files](#archiving-files), resolve the same disk from the
+supplied tenant's identity, storage settings and base configuration throughout
+the import. The tenant's lifecycle status and progress will change. During
+setup, `TenantSettings` rejects changes that would alter the resolved disk.
+
 <a name="lifecycle-and-maintenance"></a>
 ## Lifecycle and Maintenance
 
@@ -1721,6 +1726,7 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 'data_operations' => [
     'chunk_size' => 1000,
     'chunk_bytes' => 8_388_608,
+    'file_concurrency' => 8,
     'chunks_per_delivery' => 100,
     'connection' => 'tenancy-data',
     'queue' => 'tenancy-data',
@@ -1879,6 +1885,93 @@ treats them as done. The counts, by table, are available on the
 `TenantImported` event's `skippedRows` property. Never skip a row that other
 imported rows reference through a foreign key.
 
+<a name="archiving-files"></a>
+#### Archiving Files
+
+To include files referenced by a table, implement `ArchivesTenantFiles` on
+its [transformer](#archive-transformers). For example, register an upload
+transformer in your service provider's `boot` method:
+
+```php
+use App\Tenancy\UploadTransformer;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+
+$this->app->make(TenantTablePolicyRegistrar::class)->register(
+    self::class,
+    new TenantTablePolicy(table: 'uploads', transformer: UploadTransformer::class),
+);
+```
+
+The `files` method receives each exported row with its tenant in scope.
+Give each file a stable name unique within that row. Tenancy measures the
+file and calculates its checksum unless you supply them for verification.
+
+```php
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Support\Facades\Storage;
+use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
+use RuntimeException;
+
+/** @implements ArchivesTenantFiles<string> */
+class UploadTransformer implements ArchivesTenantFiles
+{
+    // Other table transformer methods...
+
+    public function files(array $row): array
+    {
+        return [new TenantArchiveFile('original', 'tenant', $row['path'])];
+    }
+
+    public function restoreFile(array $row, TenantArchiveFile $file, mixed $contents): string
+    {
+        $disk = Storage::disk('tenant');
+        $path = 'uploads/'.$row['id'];
+
+        if (! $disk->writeStream($path, $contents, ['visibility' => 'private'])
+            || $disk->size($path) !== $file->size) {
+            throw new RuntimeException("Could not restore upload [{$row['id']}].");
+        }
+
+        return $path;
+    }
+
+    public function destinationOwnedFields(array $row): array
+    {
+        return ['path'];
+    }
+
+    public function restored(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array
+    {
+        $row['path'] = $target;
+
+        return $row;
+    }
+}
+```
+
+Increment the transformer version when file declarations or reconstruction
+change. Store relative paths only. Keep credentials and temporary URLs out of
+the archive.
+
+Tenancy skips file transfers for skipped and previously inserted rows.
+For missing rows, `restoreFile` receives the result of `import` and a
+verified, rewound stream. Consume it before returning. Transfers run
+concurrently in tenant scope. Tenancy then passes each result to `restored`
+in declaration order, carrying the updated row from one call to the next.
+Only change destination-owned fields. Use the supplied connection to attach
+reservations in the insert transaction and keep remote calls outside it.
+
+To store a file in a binary column, inject
+`Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec` into your transformer.
+Use `encodeBinary($contents)` to set the column in `restored`
+and `decodeBinary($value)` to verify its bytes in `ensureDestinationStateIsValid`.
+
+Storage writes can survive a rollback. Use repeatable paths or reserve
+objects before writing them. Outside tenant disks, check ownership before
+writing and register a [cleaner](#purge) for abandoned reservations.
+
 <a name="schema-checks"></a>
 ### Schema Checks
 
@@ -1969,10 +2062,11 @@ names the first blocking cleaner, then repeats at exponentially wider intervals
 rather than every pass. Throw an exception only when automatic cleanup should
 stop, such as for invalid configuration.
 
-When an import replaces an unfinished tenant, Tenancy runs cleaners only if
-destination setup began. Cleanup resumes from the saved cursors even when
-you restart the command. Delete only resources your integration owns.
-Replacing an import never removes the tenant's entire file directory.
+When an import replaces an unfinished tenant, Tenancy runs cleaners if the
+import claimed storage or began setup. Cleanup resumes from the saved
+cursors even when you restart the command. Delete only resources your
+integration owns. After cleanup, Tenancy removes just the tenant disk roots
+claimed by that import. An explicit purge removes all current tenant roots.
 
 <a name="export-and-import"></a>
 ### Export and Import
@@ -1986,8 +2080,8 @@ php artisan tenants:export acme archives/acme-2026-08-04
 
 The archive is append-only and includes checksums, a manifest, and a schema
 fingerprint. It contains tenant-owned database rows and the identifiers needed
-for import. Sessions, single-use credentials, cache entries, files, and search
-documents are not included.
+for import. Only [declared files](#archiving-files) are included. Sessions,
+single-use credentials, cache entries and search documents are excluded.
 
 Exports read from the primary database by default. To offload the table scans,
 set `TENANCY_EXPORT_USE_READ_REPLICA=true` when every configured read host
@@ -2004,12 +2098,13 @@ Each archive object holds up to `chunk_size` rows. Tenancy also targets
 `chunk_bytes` of decoded values per object, 8 MiB by default. A larger row
 gets its own object. Lower either setting before exporting to reduce memory
 use. Lowering `chunk_bytes` on import can split database statements, but the
-worker still reads and verifies each original object as a whole.
+worker still reads and verifies each original object as a whole. Attached
+files have a separate `chunk_bytes` target. A row and its files stay together.
 
 A delivery finishes after `chunks_per_delivery` objects or when their total
 size reaches `chunks_per_delivery × chunk_bytes`. Publishing counts the bytes
-copied to storage. Export and import count decoded values, including rows
-skipped or already present on import. Allow enough time to finish the last
+copied to storage. Export and insertion count decoded values and file bytes,
+including rows skipped or already present on import. Allow time to finish the last
 object and verify it, even if it exceeds the target. A timed-out job repeats
 the delivery and may never advance. Keep the queue visibility timeout and
 overlap lock longer than the job timeout.
@@ -2032,6 +2127,18 @@ references, then creates a `provisioning` tenant and restores rows in
 dependency order. The tenant can serve traffic only after restoration and
 destination setup succeed. Retry the same command to resume a failed
 import. Once the tenant has been activated, a new import cannot replace it.
+
+For archives with files, the tenant's UUID path must be absent on every
+destination tenant disk, including fallback storage. Even an empty directory
+belongs to the existing installation. Use Flysystem-backed disks and stop
+other file writers. Keep all disk names and backing locations stable across
+workers until activation or cleanup finishes.
+
+Allow temporary space for concurrent transfers. Set `file_concurrency` to
+fit the smallest shared storage pool, allowing for other jobs and requests.
+Configure your storage provider to expire incomplete multipart uploads.
+When retiring an archive, delete the entire archive prefix, including files
+left by interrupted exports.
 
 Export and import support restore and migration, not a live clone. Do not
 activate the source and imported copies at the same time when integrations own
