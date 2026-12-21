@@ -15,14 +15,14 @@ use function method_exists;
  */
 trait WrappableData
 {
-    protected ?Wrap $wrap = null;
+    protected ?Wrap $_wrap = null;
 
     /**
      * Disable wrapping for the data object.
      */
     public function withoutWrapping(): static
     {
-        $this->wrap = new Wrap(WrapType::Disabled);
+        $this->_wrap = new Wrap(WrapType::Disabled);
 
         return $this;
     }
@@ -32,7 +32,7 @@ trait WrappableData
      */
     public function wrap(string $key): static
     {
-        $this->wrap = new Wrap(WrapType::Defined, $key);
+        $this->_wrap = new Wrap(WrapType::Defined, $key);
 
         return $this;
     }
@@ -42,7 +42,7 @@ trait WrappableData
      */
     public function getWrap(): Wrap
     {
-        return $this->wrap ?? (method_exists($this, 'defaultWrap')
+        return $this->_wrap ?? (method_exists($this, 'defaultWrap')
             ? new Wrap(WrapType::Defined, $this->defaultWrap())
             : new Wrap(WrapType::UseGlobal));
     }

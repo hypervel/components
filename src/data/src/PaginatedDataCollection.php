@@ -59,7 +59,7 @@ class PaginatedDataCollection implements BaseDataCollectableContract, Transforma
         $this->items = (clone $items)->setCollection(
             new Collection($normalized->all()),
         );
-        $this->wrap = new Wrap(WrapType::Defined, 'data');
+        $this->_wrap = new Wrap(WrapType::Defined, 'data');
     }
 
     /**

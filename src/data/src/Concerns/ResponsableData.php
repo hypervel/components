@@ -30,14 +30,14 @@ use function iterator_to_array;
  */
 trait ResponsableData
 {
-    protected ?int $responseStatus = null;
+    protected ?int $_responseStatus = null;
 
     /**
      * Set the HTTP status code for the outgoing response.
      */
     public function withResponseStatus(int $statusCode): static
     {
-        $this->responseStatus = $statusCode;
+        $this->_responseStatus = $statusCode;
 
         return $this;
     }
@@ -73,7 +73,7 @@ trait ResponsableData
                 $transformed,
                 $wrapper,
                 $transformer,
-                $this->responseStatus,
+                $this->_responseStatus,
             ))->toResponse($request);
         }
 
@@ -81,7 +81,7 @@ trait ResponsableData
             $data,
             $transformer->transformForResourceResponse($data, $context),
             $wrapper,
-            $this->responseStatus,
+            $this->_responseStatus,
         ))->toResponse($request);
     }
 
@@ -135,6 +135,7 @@ trait ResponsableData
     /**
      * Get original collection items without transforming or enumerating them twice.
      *
+     * @param BaseDataCollectable<array-key, *> $data
      * @return Collection<array-key, BaseData>
      */
     protected function responseItems(BaseDataCollectable $data): Collection
