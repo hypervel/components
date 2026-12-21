@@ -24,6 +24,7 @@ class DataCollectionResource extends ResourceCollection implements ProvidesResou
     /**
      * Create a data collection resource adapter.
      *
+     * @param BaseDataCollectable<array-key, *>&ResponsableData $data
      * @param Collection<array-key, mixed> $originalItems
      * @param array<array-key, mixed> $transformed
      */

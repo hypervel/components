@@ -9,6 +9,7 @@ use Hypervel\Data\Exceptions\CannotBuildValidationRule;
 use Hypervel\Data\Support\Validation\References\ExternalReference;
 use Hypervel\Data\Support\Validation\ValidationPath;
 use Hypervel\Validation\Rules\Enum as EnumRule;
+use UnitEnum;
 
 use function get_debug_type;
 use function is_string;
@@ -19,6 +20,9 @@ class Enum extends ObjectValidationAttribute
 {
     /**
      * Create a new enum validation attribute.
+     *
+     * @param null|array<array-key, UnitEnum> $only
+     * @param null|array<array-key, UnitEnum> $except
      */
     public function __construct(
         protected string|EnumRule|ExternalReference $enum,

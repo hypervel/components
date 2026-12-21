@@ -22,6 +22,7 @@ use Hypervel\Tests\Data\Fixtures\DataWithMapper;
 use Hypervel\Tests\Data\Fixtures\SimpleData;
 use Hypervel\Tests\Data\Fixtures\SimpleDataWithMappedProperty;
 use Hypervel\Tests\Data\TestCase;
+use Hypervel\Validation\ValidationException;
 
 use function array_map;
 
@@ -187,6 +188,49 @@ class MappingTest extends TestCase
         ]);
 
         $this->assertSame('Bring us a, shrubbery!', $data->mapped);
+    }
+
+    public function testValidationPreservesIntegerInputNamesAndTheirCustomMessages(): void
+    {
+        $data = new class extends Data {
+            #[MapInputName(3)]
+            public string $name;
+
+            /**
+             * Get the validation messages.
+             */
+            public static function messages(): array
+            {
+                return [3 => ['required' => 'Missing :attribute.']];
+            }
+
+            /**
+             * Get the validation attribute names.
+             */
+            public static function attributes(): array
+            {
+                return [3 => 'fourth column'];
+            }
+        };
+
+        $this->assertSame([3 => 'Taylor'], $data::validate([3 => 'Taylor']));
+
+        try {
+            $data::validate([]);
+            $this->fail('Expected the fourth column to be required.');
+        } catch (ValidationException $exception) {
+            $this->assertSame([3 => ['Missing fourth column.']], $exception->errors());
+        }
+    }
+
+    public function testAdditionalDataPreservesIntegerOutputNames(): void
+    {
+        $data = new class extends Data {
+            #[MapOutputName(2024)]
+            public int $total = 10;
+        };
+
+        $this->assertSame([2024 => 10, 2025 => 20], $data->additional([2025 => 20])->toArray());
     }
 
     public function testCanUseIntegersToMapPropertiesInNestedDataWhenCreating(): void

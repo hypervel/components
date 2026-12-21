@@ -17,6 +17,9 @@ readonly class Wrap
 
     /**
      * Wrap transformed data with the effective key.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
      */
     public function wrap(array $data, ?string $globalKey): array
     {

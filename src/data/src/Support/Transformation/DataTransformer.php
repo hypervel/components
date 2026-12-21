@@ -45,7 +45,6 @@ use Hypervel\Support\Collection;
 
 use function array_intersect_key;
 use function array_key_exists;
-use function array_merge;
 use function array_replace;
 use function count;
 use function get_debug_type;
@@ -132,6 +131,9 @@ class DataTransformer
 
     /**
      * Transform one data object through the fixed metadata path.
+     *
+     * @param (BaseData&TransformableData)|(BaseDataCollectable<array-key, *>&TransformableData) $data
+     * @return array<array-key, mixed>
      */
     public function transform(
         (BaseData&TransformableData)|(BaseDataCollectable&TransformableData) $data,
@@ -148,6 +150,10 @@ class DataTransformer
      * Transform the root payload for Hypervel's resource response pipeline.
      *
      * The resource wraps the root and adds its additional and pagination data, so the root leaves them out.
+     *
+     * @param (BaseData&TransformableData)|(BaseDataCollectable<array-key, *>&TransformableData) $data
+     * @param null|Collection<array-key, BaseData> $rootItems
+     * @return array<array-key, mixed>
      */
     public function transformForResourceResponse(
         (BaseData&TransformableData)|(BaseDataCollectable&TransformableData) $data,
@@ -172,6 +178,7 @@ class DataTransformer
      *
      * @param array<string, object> $extensions
      * @param-out array<string, object> $extensions
+     * @return array<array-key, mixed>
      */
     protected function transformData(
         BaseData&TransformableData $data,
@@ -282,7 +289,10 @@ class DataTransformer
     /**
      * Transform a data collection within the current root operation.
      *
+     * @param BaseDataCollectable<array-key, *>&TransformableData $data
      * @param array<string, object> $extensions
+     * @param null|Collection<array-key, BaseData> $rootItems
+     * @return array<array-key, mixed>
      */
     protected function transformCollectable(
         BaseDataCollectable&TransformableData $data,
@@ -353,8 +363,9 @@ class DataTransformer
     /**
      * Transform a reached data value within the current root operation.
      *
+     * @param BaseData|BaseDataCollectable<array-key, *> $value
      * @param array<string, object> $extensions
-     * @return array<array-key, mixed>|BaseData|BaseDataCollectable
+     * @return array<array-key, mixed>|BaseData|BaseDataCollectable<array-key, *>
      */
     protected function transformNested(
         BaseData|BaseDataCollectable $value,
@@ -375,6 +386,7 @@ class DataTransformer
     /**
      * Transform a paginated data collection with its pagination links and metadata.
      *
+     * @param CursorPaginatedDataCollection<array-key, *>|PaginatedDataCollection<array-key, *> $data
      * @param array<array-key, mixed> $items
      * @return array<string, mixed>
      */
@@ -392,6 +404,7 @@ class DataTransformer
     /**
      * Transform a paginator into its wrapped items, links, and metadata.
      *
+     * @param AbstractCursorPaginator<array-key, mixed>|AbstractPaginator<array-key, mixed> $paginator
      * @param array<array-key, mixed> $items
      * @return array<string, mixed>
      */
@@ -409,6 +422,7 @@ class DataTransformer
     /**
      * Get the links and metadata describing a paginator's current page.
      *
+     * @param AbstractCursorPaginator<array-key, mixed>|AbstractPaginator<array-key, mixed> $paginator
      * @param array<array-key, mixed> $items the transformed items of the current page
      * @return array{links: array<array-key, mixed>, meta: array<string, mixed>}
      */
@@ -456,6 +470,7 @@ class DataTransformer
     /**
      * Get collection items without triggering public transformation behavior.
      *
+     * @param BaseDataCollectable<array-key, *> $data
      * @return iterable<array-key, BaseData>
      */
     protected function collectableItems(BaseDataCollectable $data): iterable
@@ -470,6 +485,9 @@ class DataTransformer
 
     /**
      * Apply wrapping and resolved top-level data.
+     *
+     * @param array<array-key, mixed> $transformed
+     * @return array<array-key, mixed>
      */
     protected function finalizeTransformation(
         BaseData $data,
@@ -493,9 +511,10 @@ class DataTransformer
 
         $additional = $data->getAdditionalData();
 
+        // array_merge() would renumber integer output names declared by the data class.
         return $additional === []
             ? $transformed
-            : array_merge($transformed, $additional);
+            : array_replace($transformed, $additional);
     }
 
     /**
@@ -694,6 +713,8 @@ class DataTransformer
 
     /**
      * Resolve wrapping behavior for a nested transformable value.
+     *
+     * @param BaseData|BaseDataCollectable<array-key, *> $value
      */
     protected function resolveWrapExecutionType(
         BaseData|BaseDataCollectable $value,
@@ -739,6 +760,8 @@ class DataTransformer
 
     /**
      * Merge a reached data instance's partials into its local context.
+     *
+     * @param BaseData|BaseDataCollectable<array-key, *> $value
      */
     protected function mergeInstancePartials(
         BaseData|BaseDataCollectable $value,
@@ -864,7 +887,9 @@ class DataTransformer
     /**
      * Transform typed iterable items while preserving supported containers.
      *
+     * @param iterable<array-key, mixed> $items
      * @param array<string, object> $extensions
+     * @return array<array-key, mixed>
      */
     protected function transformIterable(
         DataProperty $property,
@@ -962,6 +987,8 @@ class DataTransformer
 
     /**
      * Apply resolved partials to an unchanged nested data value.
+     *
+     * @param BaseData|BaseDataCollectable<array-key, *> $value
      */
     protected function propagatePartials(
         BaseData|BaseDataCollectable $value,
@@ -983,6 +1010,8 @@ class DataTransformer
 
     /**
      * Apply resolved partials to unchanged data items in a typed iterable.
+     *
+     * @param iterable<mixed, mixed> $items
      */
     protected function propagateIterablePartials(
         iterable $items,

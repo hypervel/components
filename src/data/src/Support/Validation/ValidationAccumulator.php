@@ -19,16 +19,16 @@ use function is_object;
 
 class ValidationAccumulator
 {
-    /** @var array<string, list<array|object|string>> */
+    /** @var array<array-key, list<array<int, mixed>|object|string>> */
     public array $rules = [];
 
-    /** @var array<string, true> */
+    /** @var array<array-key, true> */
     public array $inferredRequiredPaths = [];
 
-    /** @var array<string, array<string, string>|string> */
+    /** @var array<array-key, array<string, string>|string> */
     public array $messages = [];
 
-    /** @var array<string, string> */
+    /** @var array<array-key, string> */
     public array $attributes = [];
 
     /** @var list<ValidationPath> */
@@ -54,7 +54,7 @@ class ValidationAccumulator
     /** @var list<string> */
     public array $allowedSubtrees = [];
 
-    /** @var array<string, true> */
+    /** @var array<array-key, true> */
     public array $finishedStructuralPaths = [];
 
     /** @var array<string, array<string, true>> */
@@ -154,6 +154,9 @@ class ValidationAccumulator
 
     /**
      * Determine if two ordered rule maps compile to the same Validator input.
+     *
+     * @param array<array-key, mixed> $rules
+     * @param array<array-key, mixed> $otherRules
      */
     protected function rulesEqual(array $rules, array $otherRules): bool
     {

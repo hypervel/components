@@ -84,6 +84,7 @@ class CreationContextFactory
      * Create a fresh data construction factory.
      *
      * @param class-string<TData> $dataClass
+     * @param null|CreationContext<TData> $createContext
      */
     public function __construct(
         protected readonly DataCreator $creator,
@@ -416,6 +417,9 @@ class CreationContextFactory
 
     /**
      * Validate a payload without casting or construction.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $payload
+     * @return array<array-key, mixed>
      */
     public function validate(Arrayable|array $payload): Arrayable|array
     {
@@ -429,7 +433,8 @@ class CreationContextFactory
     /**
      * Get validation rules for a payload.
      *
-     * @return array<string, list<array|object|string>>
+     * @param array<array-key, mixed> $payload
+     * @return array<array-key, list<array<int, mixed>|object|string>>
      */
     public function getValidationRules(array $payload): array
     {
@@ -445,10 +450,10 @@ class CreationContextFactory
      *
      * Contract-typed sources retain every possible rebuildable runtime shape.
      *
-     * @template TCollectKey of array-key
      * @template TCollectValue
      * @template TDataCollectionValue of BaseData
      * @template TModelValue of Model
+     * @template TCollectKey of array-key = array-key
      *
      * @param null|AbstractCursorPaginator<TCollectKey, TCollectValue>|AbstractPaginator<TCollectKey, TCollectValue>|array<TCollectKey, TCollectValue>|Collection<TCollectKey, TCollectValue>|CursorPaginatedDataCollection<TCollectKey, TDataCollectionValue>|CursorPaginatorContract<TCollectKey, TCollectValue>|DataCollection<TCollectKey, TDataCollectionValue>|EloquentCollection<TCollectKey, TModelValue>|Enumerable<TCollectKey, TCollectValue>|LazyCollection<TCollectKey, TCollectValue>|LengthAwarePaginatorContract<TCollectKey, TCollectValue>|PaginatedDataCollection<TCollectKey, TDataCollectionValue>|PaginatorContract<TCollectKey, TCollectValue>|Traversable<TCollectKey, TCollectValue> $items null collects an empty `$into` target
      * @param null|'array'|class-string $into

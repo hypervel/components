@@ -48,6 +48,7 @@ use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_push;
+use function array_replace;
 use function array_slice;
 use function array_values;
 use function count;
@@ -66,6 +67,11 @@ use function str_starts_with;
 use function strcasecmp;
 use function trim;
 
+/**
+ * @phpstan-type Messages array<array-key, array<string, string>|string>
+ * @phpstan-type Attributes array<array-key, string>
+ * @phpstan-type LifecycleDeclarations array{messages: array<class-string<BaseData>, Messages>, attributes: array<class-string<BaseData>, Attributes>}
+ */
 class DataValidationCompiler
 {
     /** @var list<string> */
@@ -243,8 +249,8 @@ class DataValidationCompiler
      * Compile one data node into the root rule graph.
      *
      * @param class-string<BaseData> $class
-     * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
-     * @param array<string, true> $overwrittenCollections
+     * @param LifecycleDeclarations $lifecycleDeclarations
+     * @param array<array-key, true> $overwrittenCollections
      */
     protected function compileNode(
         string $class,
@@ -515,8 +521,8 @@ class DataValidationCompiler
      *
      * @param class-string<BaseData> $dataClass
      * @param array<array-key, mixed> $values
-     * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
-     * @param array<string, true> $overwrittenCollections
+     * @param LifecycleDeclarations $lifecycleDeclarations
+     * @param array<array-key, true> $overwrittenCollections
      */
     protected function compileDataIterable(
         DataProperty $property,
@@ -560,7 +566,7 @@ class DataValidationCompiler
     /**
      * Determine if a collection's item inference is replaced by an ancestor's wildcard rule.
      *
-     * @param array<string, true> $overwrittenCollections
+     * @param array<array-key, true> $overwrittenCollections
      */
     protected function isOverwrittenCollection(
         ValidationPath $path,
@@ -582,8 +588,8 @@ class DataValidationCompiler
      *
      * @param class-string<BaseData> $dataClass
      * @param array<array-key, mixed> $values
-     * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
-     * @param array<string, true> $overwrittenCollections
+     * @param LifecycleDeclarations $lifecycleDeclarations
+     * @param array<array-key, true> $overwrittenCollections
      */
     protected function compileDataIterableValues(
         string $dataClass,
@@ -717,8 +723,8 @@ class DataValidationCompiler
      *
      * @param class-string<BaseData> $dataClass
      * @param array<array-key, mixed> $values
-     * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
-     * @param array<string, true> $overwrittenCollections
+     * @param LifecycleDeclarations $lifecycleDeclarations
+     * @param array<array-key, true> $overwrittenCollections
      */
     protected function compileUniformDynamicIterable(
         string $dataClass,
@@ -773,7 +779,7 @@ class DataValidationCompiler
      * @param null|ValidationContext $context the node's context, present when class rules or configured inferrers use it
      * @param null|'array'|'boolean'|'integer'|'numeric'|'string'|Enum $typeRule
      * @param Closure(FieldReference, ValidationPath): string $resolveField
-     * @return list<array|object|string>
+     * @return list<array<int, mixed>|object|string>
      */
     protected function propertyRules(
         DataProperty $property,
@@ -1058,8 +1064,8 @@ class DataValidationCompiler
      * Record collection paths whose item inference is replaced by non-merge wildcard class rules.
      *
      * @param array<array-key, mixed> $classRules
-     * @param array<string, true> $overwrittenCollections
-     * @return array<string, true>
+     * @param array<array-key, true> $overwrittenCollections
+     * @return array<array-key, true>
      */
     protected function registerOverwrittenCollections(
         array $classRules,
@@ -1227,7 +1233,7 @@ class DataValidationCompiler
     /**
      * Apply class-owned messages and attribute labels in PHP property-name space.
      *
-     * @param array{messages: array<class-string<BaseData>, array>, attributes: array<class-string<BaseData>, array>} $lifecycleDeclarations
+     * @param LifecycleDeclarations $lifecycleDeclarations
      */
     protected function applyClassMessagesAndAttributes(
         DataClass $dataClass,
@@ -1248,10 +1254,9 @@ class DataValidationCompiler
                 );
             }
 
-            /** @var array<string, array<string, string>|string> $declarations */
-            $declarations = $lifecycleDeclarations['messages'][$class];
+            foreach ($lifecycleDeclarations['messages'][$class] as $key => $message) {
+                $key = (string) $key;
 
-            foreach ($declarations as $key => $message) {
                 if (is_string($message) && ! str_contains($key, '.')) {
                     $messagePath = $path->wildcard()->property($key);
                     $paths = [new TranslatedValidationPath($messagePath, $messagePath)];
@@ -1289,12 +1294,9 @@ class DataValidationCompiler
             );
         }
 
-        /** @var array<string, string> $declarations */
-        $declarations = $lifecycleDeclarations['attributes'][$class];
-
-        foreach ($declarations as $key => $attribute) {
+        foreach ($lifecycleDeclarations['attributes'][$class] as $key => $attribute) {
             foreach ($this->translateRulePaths(
-                $key,
+                (string) $key,
                 $dataClass,
                 $state,
                 $path,
@@ -1312,6 +1314,9 @@ class DataValidationCompiler
 
     /**
      * Invoke one array-returning validation lifecycle method.
+     *
+     * @param array<array-key, mixed> $parameters
+     * @return ($method is 'messages' ? Messages : ($method is 'attributes' ? Attributes : array<array-key, mixed>))
      */
     protected function callArrayLifecycleMethod(
         DataClass $dataClass,
@@ -1693,6 +1698,8 @@ class DataValidationCompiler
 
     /**
      * Append wildcard identity markers after every rule replacement is complete.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function appendStructuralMarkers(
         ValidationAccumulator $accumulator,
@@ -1766,11 +1773,15 @@ class DataValidationCompiler
             $markers[$candidate] = [];
         }
 
-        $accumulator->rules = [...$markers, ...$accumulator->rules];
+        if ($markers !== []) {
+            $accumulator->rules = array_replace($markers, $accumulator->rules);
+        }
     }
 
     /**
      * Determine if a rule list contains a distinct rule.
+     *
+     * @param list<array<int, mixed>|object|string> $rules
      */
     protected function hasDistinctRule(array $rules): bool
     {
@@ -1786,9 +1797,9 @@ class DataValidationCompiler
     /**
      * Merge rule lists without duplicating identical string rules.
      *
-     * @param list<array|object|string> $rules
-     * @param list<array|object|string> $additionalRules
-     * @return list<array|object|string>
+     * @param list<array<int, mixed>|object|string> $rules
+     * @param list<array<int, mixed>|object|string> $additionalRules
+     * @return list<array<int, mixed>|object|string>
      */
     protected function mergeRules(array $rules, array $additionalRules): array
     {
@@ -1806,7 +1817,7 @@ class DataValidationCompiler
     /**
      * Determine if a rule list explicitly controls field presence.
      *
-     * @param list<array|object|string> $rules
+     * @param list<array<int, mixed>|object|string> $rules
      */
     protected function hasPresenceRule(array $rules): bool
     {

@@ -14,9 +14,9 @@ use Hypervel\Validation\Validator;
  * @phpstan-require-implements BaseDataContract
  * @phpstan-require-implements ValidateableDataContract
  *
- * @method static array rules(?ValidationContext $context = null)
- * @method static array messages(...$args)
- * @method static array attributes(...$args)
+ * @method static array<array-key, array<int, mixed>|object|string> rules(?ValidationContext $context = null)
+ * @method static array<array-key, array<string, string>|string> messages(...$args)
+ * @method static array<array-key, string> attributes(...$args)
  * @method static bool stopOnFirstFailure()
  * @method static string redirect()
  * @method static string redirectRoute()

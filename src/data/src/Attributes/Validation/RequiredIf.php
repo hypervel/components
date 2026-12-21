@@ -16,10 +16,13 @@ class RequiredIf extends StringValidationAttribute implements RequiringRule
 {
     protected FieldReference $field;
 
+    /** @var list<null|BackedEnum|bool|ExternalReference|float|int|string> */
     protected array $values;
 
     /**
      * Create a required-if rule attribute.
+     *
+     * @param null|array<array-key, mixed>|BackedEnum|bool|ExternalReference|float|int|string ...$values
      */
     public function __construct(
         string|FieldReference $field,

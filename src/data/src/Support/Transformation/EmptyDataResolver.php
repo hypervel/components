@@ -36,6 +36,8 @@ class EmptyDataResolver
      * Resolve the empty representation of a data class.
      *
      * @param class-string<BaseData> $class
+     * @param array<string, mixed> $extra
+     * @return array<array-key, mixed>
      */
     public function execute(
         string $class,

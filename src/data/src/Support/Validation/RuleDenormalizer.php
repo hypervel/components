@@ -36,7 +36,7 @@ class RuleDenormalizer
      * Convert one declaration into Validator rules.
      *
      * @param null|Closure(FieldReference, ValidationPath): string $resolveField
-     * @return list<array|object|string>
+     * @return array<int, array<int, mixed>|object|string>
      */
     public function execute(mixed $rule, ValidationPath $path, ?Closure $resolveField = null): array
     {

@@ -17,10 +17,13 @@ use function count;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class DoesntContain extends ObjectValidationAttribute
 {
+    /** @var list<null|BackedEnum|BaseDoesntContain|bool|ExternalReference|float|int|string> */
     protected array $values;
 
     /**
      * Create a doesn't-contain rule attribute.
+     *
+     * @param null|array<array-key, mixed>|BackedEnum|BaseDoesntContain|bool|ExternalReference|float|int|string ...$values
      */
     public function __construct(array|int|string|float|bool|BackedEnum|BaseDoesntContain|ExternalReference|null ...$values)
     {
@@ -52,6 +55,8 @@ class DoesntContain extends ObjectValidationAttribute
 
     /**
      * Get the rule parameters.
+     *
+     * @return array{list<null|BackedEnum|BaseDoesntContain|bool|ExternalReference|float|int|string>}
      */
     public function parameters(): array
     {

@@ -16,6 +16,8 @@ class ArrayType extends StringValidationAttribute
 
     /**
      * Create an array rule attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$keys
      */
     public function __construct(array|string|ExternalReference ...$keys)
     {

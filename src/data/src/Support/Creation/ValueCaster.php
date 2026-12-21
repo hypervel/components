@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use Hypervel\Data\Casts\Uncastable;
+use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Exceptions\CannotCastDate;
 use Hypervel\Data\Exceptions\CannotCastEnum;
 use Hypervel\Data\Support\DataProperty;
@@ -74,6 +75,7 @@ class ValueCaster
      * Cast one value to a declared date type.
      *
      * @param null|class-string<DateTimeInterface> $type
+     * @param CreationContext<BaseData> $context
      * @param null|non-empty-list<string>|string $format
      */
     public static function castDate(
