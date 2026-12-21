@@ -1715,6 +1715,7 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 ```php
 'data_operations' => [
     'chunk_size' => 1000,
+    'chunk_bytes' => 8_388_608,
     'chunks_per_delivery' => 100,
     'connection' => 'tenancy-data',
     'queue' => 'tenancy-data',
@@ -1835,7 +1836,8 @@ When a table needs a portable archive projection, set its policy's
 `import` rebuilds it for the destination. Use `destinationOwnedFields` to list
 rebuilt fields that are excluded from archive equality, and
 `ensureDestinationStateIsValid` to verify those fields on the candidate row
-before insertion and on the existing row during a replayed delivery.
+before insertion and on the existing row during a replayed delivery. Preserve
+the tenant ID and every column of the portable key in both directions.
 
 Archives identify the projection by the transformer class name and its
 `version`. If the class moves, set the table policy's `archiveName` to its
@@ -1989,8 +1991,23 @@ a chunk, it checks whether its replica has reached that position. If the
 replica is behind, the primary serves that chunk. If the checked connection
 drops, the queue retries the delivery. Import checks use the primary.
 
-For very wide rows, lower `tenancy.data_operations.chunk_size` before export
-to reduce memory use per object.
+Each archive object holds up to `chunk_size` rows. Tenancy also targets
+`chunk_bytes` of decoded values per object, 8 MiB by default. A larger row
+gets its own object. Lower either setting before exporting to reduce memory
+use. Lowering `chunk_bytes` on import can split database statements, but the
+worker still reads and verifies each original object as a whole.
+
+A delivery finishes after `chunks_per_delivery` objects or when their total
+size reaches `chunks_per_delivery × chunk_bytes`. Publishing counts the bytes
+copied to storage. Export and import count decoded values, including rows
+skipped or already present on import. Allow enough time to finish the last
+object and verify it, even if it exceeds the target. A timed-out job repeats
+the delivery and may never advance. Keep the queue visibility timeout and
+overlap lock longer than the job timeout.
+
+If a single row exceeds the destination's MySQL or MariaDB packet limit,
+increase `max_allowed_packet`, reconnect your workers and retry the import
+with the same archive.
 
 Treat archives as trusted administrator files. Their checksums detect
 corruption, but the files are not signed for untrusted input.
