@@ -6,6 +6,8 @@ namespace Hypervel\Tenancy\Exceptions;
 
 use Throwable;
 
+use function json_encode;
+
 class TenantImportException extends TenancyException
 {
     /**
@@ -13,7 +15,29 @@ class TenantImportException extends TenancyException
      */
     public static function invalidArchive(string $reason, ?Throwable $previous = null): self
     {
-        return new self("The tenant archive cannot be imported: {$reason}. Re-export it with a compatible package and schema, then retry.", previous: $previous);
+        return new self("The tenant archive cannot be imported: {$reason}.", previous: $previous);
+    }
+
+    /**
+     * Report a missing or incompatible dataset implementation.
+     */
+    public static function incompatibleDestination(string $reason): self
+    {
+        return new self("The destination cannot import this archive: {$reason}. Register compatible dataset participants and retry.");
+    }
+
+    /**
+     * Explain how to resume an import with the same destination owners.
+     *
+     * @param list<string> $recorded
+     * @param list<string> $registered
+     */
+    public static function participantsChanged(array $recorded, array $registered): self
+    {
+        $before = json_encode($recorded, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $after = json_encode($registered, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return new self("Tenant dataset participants changed from {$before} to {$after}. Restore the original registrations and retry, or purge the unfinished tenant before starting a new import.");
     }
 
     /**

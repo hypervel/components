@@ -9,12 +9,14 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use stdClass;
 
 class SchemaCheckCommandTest extends TestCase
 {
@@ -52,14 +54,16 @@ class SchemaCheckCommandTest extends TestCase
             ->assertSuccessful();
     }
 
-    /**
-     * Assert an unconfigured export disk remains valid.
-     */
-    public function testAcceptsAnUnconfiguredExportDisk(): void
+    public function testChecksImportFinalizersOnlyWhenExportStorageIsConfigured(): void
     {
         config()->set('tenancy.export.disk');
-
+        $this->app->tag(stdClass::class, TenantImportFinalizer::TAG);
         $this->artisan('tenancy:schema:check')->assertSuccessful();
+
+        config()->set('tenancy.export.disk', 'local');
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage(TenantImportFinalizer::class);
+        $this->artisan('tenancy:schema:check')->run();
     }
 
     /**

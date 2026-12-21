@@ -13,6 +13,7 @@ use Hypervel\Doctor\Results\Status;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Doctor\Diagnostics\TenantDataOperationQueueIsValid;
 use Hypervel\Tenancy\Doctor\Diagnostics\TenantExportStorageIsValid;
@@ -21,6 +22,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\TenancyServiceProvider;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use stdClass;
 
 class DoctorDiagnosticsTest extends TestCase
 {
@@ -175,7 +177,7 @@ class DoctorDiagnosticsTest extends TestCase
         $this->assertStringContainsString('cleaner is misconfigured.', (string) $outcome->result->details);
     }
 
-    public function testExportStorageDiagnosticValidatesConfiguredDiskAndRejectsInvalidValues(): void
+    public function testExportStorageDiagnosticChecksTheDiskAndDatasetRegistrations(): void
     {
         $doctor = $this->app->make(Doctor::class);
 
@@ -192,5 +194,11 @@ class DoctorDiagnosticsTest extends TestCase
         $outcome = $doctor->only(TenantExportStorageIsValid::class)->run()->diagnostics()[0];
         $this->assertSame(Status::Fail, $outcome->result->status);
         $this->assertSame('tenant-export-storage-is-valid.invalid', $outcome->result->code);
+
+        config()->set('tenancy.export.disk', 'local');
+        $this->app->tag(stdClass::class, TenantArchiveParticipant::TAG);
+        $outcome = $doctor->only(TenantExportStorageIsValid::class)->run()->diagnostics()[0];
+        $this->assertSame(Status::Fail, $outcome->result->status);
+        $this->assertStringContainsString(TenantArchiveParticipant::class, (string) $outcome->result->details);
     }
 }
