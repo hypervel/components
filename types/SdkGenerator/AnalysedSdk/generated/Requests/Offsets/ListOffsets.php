@@ -30,8 +30,6 @@ class ListOffsets extends Request implements Paginatable, HasRequestPagination
     protected Method $method = Method::GET;
     private ?int $paginationOffset = null;
     private ?int $paginationLimit = null;
-
-    /** @var class-string<Response<mixed>> */
     protected ?string $response = ProviderResponse::class;
 
     /**

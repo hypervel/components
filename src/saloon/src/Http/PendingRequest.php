@@ -105,7 +105,7 @@ class PendingRequest
     /**
      * The final PSR request observers.
      *
-     * @var list<Closure(RequestInterface, PendingRequest): void>
+     * @var list<Closure(RequestInterface, PendingRequest<TDto>): void>
      */
     protected array $psrRequestObservers = [];
 
@@ -151,6 +151,7 @@ class PendingRequest
     /**
      * Create a side-effect-free pending request.
      *
+     * @param Connector<mixed> $connector
      * @param Request<TDto> $request
      */
     public function __construct(
@@ -202,6 +203,8 @@ class PendingRequest
 
     /**
      * Get the connector.
+     *
+     * @return Connector<mixed>
      */
     public function connector(): Connector
     {
@@ -596,7 +599,7 @@ class PendingRequest
     /**
      * Observe the final application-owned PSR request.
      *
-     * @param callable(RequestInterface, PendingRequest): void $observer
+     * @param callable(RequestInterface, PendingRequest<TDto>): void $observer
      * @return $this
      * @internal
      */
@@ -845,7 +848,7 @@ class PendingRequest
     /**
      * Resolve the request or connector that owns cache duration and storage.
      *
-     * @return null|(Cacheable&Connector)|(Cacheable&Request<TDto>)
+     * @return null|(Cacheable&Connector<mixed>)|(Cacheable&Request<TDto>)
      */
     protected function cacheableResource(): ?Cacheable
     {
@@ -875,7 +878,8 @@ class PendingRequest
     /**
      * Resolve the custom response class.
      *
-     * @return null|class-string<Response>
+     * @param Response<*> $response
+     * @return null|class-string<Response<*>>
      */
     public function resolveResponseClass(Response $response): ?string
     {
