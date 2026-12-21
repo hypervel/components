@@ -223,7 +223,6 @@ class SaloonManager
                     $this->events->dispatch(new SentSaloonRequest($pendingRequest, $response));
                 }
 
-                /** @var Response<TDto> $response Replacement responses must preserve the request's DTO type. */
                 $response = $pendingRequest->executeResponsePipeline($response);
                 $exception = $response->toException();
 
