@@ -26,7 +26,7 @@ use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
-use Hypervel\Tenancy\Database\Archive\TenantArchiveFiles;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFileTransfer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
@@ -102,7 +102,7 @@ class TenantImporter
         protected TenantArchiveSchemaFingerprint $fingerprint,
         protected TenantArchiveRowCodec $codec,
         protected TenantArchiveObjectReader $reader,
-        protected TenantArchiveFiles $files,
+        protected TenantArchiveFileTransfer $files,
         protected TenantFilesystemDriver $filesystems,
         protected TenantPurger $purger,
         protected TenancyManager $tenancy,
@@ -1287,7 +1287,7 @@ class TenantImporter
             $transformer = $row['transformer'];
             if ($transformer instanceof ArchivesTenantFiles && ! empty($row['files'])) {
                 foreach ($row['files'] as $file) {
-                    $canonical = $transformer->restored($canonical, $file, $targets[$offset++], $connection);
+                    $canonical = $transformer->attachFile($canonical, $file, $targets[$offset++], $connection);
                 }
 
                 $owned = array_flip(array_diff($row['destination_owned'], $node->effectivePortableKey(), $deferred, ['tenant_id']));

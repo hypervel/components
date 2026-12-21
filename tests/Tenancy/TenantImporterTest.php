@@ -69,7 +69,7 @@ use Hypervel\Tenancy\Events\TenantImported;
 use Hypervel\Tenancy\Events\TenantImporting;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenancyException;
-use Hypervel\Tenancy\Exceptions\TenantArchiveSourceException;
+use Hypervel\Tenancy\Exceptions\TenantArchiveFileReadException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
@@ -407,7 +407,14 @@ class TenantImporterTest extends TestCase
 
         $body = $path->file($manifest->operationUuid, TenantArchiveGroup::table('uploads'), ['id' => $first], 'body');
         $this->disk()->put($body, 'broken');
-        $this->assertThrows(fn () => $this->importTenant($manifest, $path), TenantArchiveSourceException::class, 'checksum');
+        $this->assertThrows(
+            fn () => $this->importTenant($manifest, $path),
+            static fn (TenantArchiveFileReadException $exception): bool => str_contains(
+                $exception->getMessage(),
+                "Archived attachment [body] at [{$body}], originally on disk [tenancy-export] at [source]",
+            ),
+            'checksum',
+        );
         $this->assertSame(TenantStatus::Provisioning, Tenant::findOrFail($key)->status);
         $this->disk()->put($body, "\0\xffbody");
 
@@ -524,7 +531,7 @@ class TenantImporterTest extends TestCase
             ++$attempts;
         };
         $path = TenantArchivePath::from('imports/missing');
-        $this->assertThrows(fn () => $this->export($tenant, $path), TenantArchiveSourceException::class, 'missing');
+        $this->assertThrows(fn () => $this->export($tenant, $path), TenantArchiveFileReadException::class, '[body] on disk [tenancy-export] at [missing]');
         $this->assertSame(2, $attempts);
         $this->assertFalse($this->disk()->exists($path->manifest()));
     }

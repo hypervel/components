@@ -9,8 +9,8 @@ use Hypervel\Contracts\Filesystem\Factory;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
-use Hypervel\Tenancy\Database\Archive\TenantArchiveFiles;
-use Hypervel\Tenancy\Exceptions\TenantArchiveSourceException;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFileTransfer;
+use Hypervel\Tenancy\Exceptions\TenantArchiveFileReadException;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -22,7 +22,7 @@ use function fwrite;
 use function is_resource;
 use function rewind;
 
-class TenantArchiveFilesTest extends TestCase
+class TenantArchiveFileTransferTest extends TestCase
 {
     use VerifiesDoubles;
 
@@ -42,7 +42,7 @@ class TenantArchiveFilesTest extends TestCase
             $disk->expects('size')->with('archive')->returns(3);
         }
 
-        $files = new TenantArchiveFiles($storage, new Repository);
+        $files = new TenantArchiveFileTransfer($storage, new Repository);
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unable to store tenant archive file');
         try {
@@ -54,11 +54,11 @@ class TenantArchiveFilesTest extends TestCase
 
     public function testStaleFileCannotHideChildCancellationDuringCleanup(): void
     {
-        $files = new TenantArchiveFiles(Double::for(Factory::class)->strict(), new Repository(['tenancy' => ['data_operations' => ['file_concurrency' => 2]]]));
+        $files = new TenantArchiveFileTransfer(Double::for(Factory::class)->strict(), new Repository(['tenancy' => ['data_operations' => ['file_concurrency' => 2]]]));
         $canceled = new CanceledException;
         try {
             $files->transfer([
-                static fn () => throw new TenantArchiveSourceException('stale'),
+                static fn () => throw new TenantArchiveFileReadException('stale'),
                 static function () use ($canceled): void {
                     try {
                         throw $canceled;

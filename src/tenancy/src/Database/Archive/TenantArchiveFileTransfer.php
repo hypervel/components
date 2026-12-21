@@ -11,7 +11,7 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Parallel;
 use Hypervel\Database\ConnectionResolver;
-use Hypervel\Tenancy\Exceptions\TenantArchiveSourceException;
+use Hypervel\Tenancy\Exceptions\TenantArchiveFileReadException;
 use Hypervel\Tenancy\TenancyState;
 use League\Flysystem\UnableToCheckExistence;
 use League\Flysystem\UnableToReadFile;
@@ -35,7 +35,7 @@ use function strlen;
 use function substr;
 
 /** @internal */
-class TenantArchiveFiles
+class TenantArchiveFileTransfer
 {
     /**
      * Create the archive file transfer service.
@@ -67,7 +67,7 @@ class TenantArchiveFiles
         $failures = $parallel->getThrowables();
         foreach ($failures as $failure) {
             // A stale source must never hide an archive write failure or a canceled child.
-            if (! $failure instanceof TenantArchiveSourceException) {
+            if (! $failure instanceof TenantArchiveFileReadException) {
                 throw $failure;
             }
         }
@@ -129,7 +129,7 @@ class TenantArchiveFiles
                 throw $exception;
             }
 
-            throw new TenantArchiveSourceException("Unable to measure tenant file [{$file->path}].", previous: $exception);
+            throw TenantArchiveFileReadException::forFile($file, $file->path, 'could not be measured', $exception);
         }
 
         return new TenantArchiveFile($file->name, $file->disk, $file->path, $size, $file->checksum, $file->checksumAlgorithm);
@@ -164,7 +164,7 @@ class TenantArchiveFiles
             try {
                 $source = $disk->readStream($path);
                 if (! is_resource($source)) {
-                    throw new TenantArchiveSourceException("Unable to read tenant file [{$path}].");
+                    throw TenantArchiveFileReadException::forFile($file, $path, 'could not be read');
                 }
 
                 $metadata = stream_get_meta_data($source);
@@ -181,11 +181,11 @@ class TenantArchiveFiles
                 while (! feof($source)) {
                     $chunk = fread($source, 65536);
                     if ($chunk === false || ($chunk === '' && ! feof($source))) {
-                        throw new TenantArchiveSourceException("Incomplete read of tenant file [{$path}].");
+                        throw TenantArchiveFileReadException::forFile($file, $path, 'could not be read completely');
                     }
                     $length = strlen($chunk);
                     if ($length > $file->size - $size) {
-                        throw new TenantArchiveSourceException("Tenant file [{$path}] exceeds its declared size.");
+                        throw TenantArchiveFileReadException::forFile($file, $path, 'exceeds its declared size');
                     }
 
                     $size += $length;
@@ -204,12 +204,12 @@ class TenantArchiveFiles
                     throw $exception;
                 }
 
-                throw new TenantArchiveSourceException("Unable to read tenant file [{$path}].", previous: $exception);
+                throw TenantArchiveFileReadException::forFile($file, $path, 'could not be read', $exception);
             }
 
             $checksum = hash_final($hash);
             if ($size !== $file->size || ($file->checksum !== null && ! hash_equals($file->checksum, $checksum))) {
-                throw new TenantArchiveSourceException("Tenant file [{$path}] does not match its declared size or checksum.");
+                throw TenantArchiveFileReadException::forFile($file, $path, 'does not match its declared size or checksum');
             }
 
             // Even seekable source streams can own the only client in the destination pool.

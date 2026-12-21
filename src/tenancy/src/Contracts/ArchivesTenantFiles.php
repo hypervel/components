@@ -36,5 +36,5 @@ interface ArchivesTenantFiles extends TenantTableTransformer
      * @param TTarget $target
      * @return array<string, mixed>
      */
-    public function restored(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array;
+    public function attachFile(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array;
 }

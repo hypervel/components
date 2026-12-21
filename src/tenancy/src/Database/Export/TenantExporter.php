@@ -19,7 +19,7 @@ use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
-use Hypervel\Tenancy\Database\Archive\TenantArchiveFiles;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFileTransfer;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveIdentity;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
@@ -39,7 +39,7 @@ use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Events\TenantExporting;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
-use Hypervel\Tenancy\Exceptions\TenantArchiveSourceException;
+use Hypervel\Tenancy\Exceptions\TenantArchiveFileReadException;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Exceptions\TenantNotFoundException;
@@ -78,7 +78,7 @@ class TenantExporter
         protected TenantArchiveObjectWriter $writer,
         protected TenantArchiveTailFinder $tails,
         protected TenantArchivePublisher $publisher,
-        protected TenantArchiveFiles $files,
+        protected TenantArchiveFileTransfer $files,
         protected TenancyManager $tenancy,
         protected Dispatcher $events,
     ) {
@@ -376,7 +376,7 @@ class TenantExporter
                     }
                 }
                 break;
-            } catch (TenantArchiveSourceException $exception) {
+            } catch (TenantArchiveFileReadException $exception) {
                 if ($restarted) {
                     throw $exception;
                 }

@@ -99,7 +99,7 @@ class UploadTransformer implements ArchivesTenantFiles
     /**
      * Attach the file to the destination row.
      */
-    public function restored(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array
+    public function attachFile(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array
     {
         if ($this->tenancy->tenantKey() !== $row['tenant_id'] || $this->tenancy->isBypassed() || ! $connection->transactionLevel()) {
             throw new RuntimeException('Missing tenant transaction.');
