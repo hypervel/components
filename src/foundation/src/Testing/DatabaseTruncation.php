@@ -37,7 +37,7 @@ trait DatabaseTruncation
     /**
      * The cached names of the database tables for each connection.
      *
-     * @var array<string, list<TruncationTable>>
+     * @var array<array-key, list<TruncationTable>>
      */
     protected static array $allTables;
 
@@ -120,11 +120,10 @@ trait DatabaseTruncation
         }
 
         $database = $this->app->make('db');
-        $defaultConnection = $this->app->make('config')->string('database.default');
         $resolver = $this->app->bound('db.resolver') ? $this->app->make('db.resolver') : null;
 
         foreach ($this->connectionsToTruncate() as $name) {
-            $connectionName = $name ?? $defaultConnection;
+            $connectionName = $this->resolveRefreshConnection($name);
 
             if (isset(RefreshDatabaseState::$inMemoryConnections[$connectionName])) {
                 // A lease loses setPdo() on release; restore the pool's shared database instead.
@@ -154,11 +153,11 @@ trait DatabaseTruncation
     {
         $database = $this->app->make('db');
         $config = $this->app->make('config');
-        $defaultConnection = $config->string('database.default');
 
         foreach ($this->connectionsToTruncate() as $name) {
-            if ($this->usingInMemoryDatabaseForTruncation($name)) {
-                $connectionName = $name ?? $defaultConnection;
+            $connectionName = $this->resolveRefreshConnection($name);
+
+            if ($this->usingInMemoryDatabaseForTruncation($connectionName)) {
                 $connection = $database->connection($name);
 
                 if (! $connection instanceof PdoConnection) {
@@ -190,13 +189,11 @@ trait DatabaseTruncation
      */
     protected function hasMissingInMemoryDatabaseForTruncation(): bool
     {
-        $defaultConnection = $this->app->make('config')->string('database.default');
-
         foreach ($this->connectionsToTruncate() as $name) {
-            $connectionName = $name ?? $defaultConnection;
+            $connectionName = $this->resolveRefreshConnection($name);
 
             if (
-                $this->usingInMemoryDatabaseForTruncation($name)
+                $this->usingInMemoryDatabaseForTruncation($connectionName)
                 && ! isset(RefreshDatabaseState::$inMemoryConnections[$connectionName])
             ) {
                 return true;
@@ -212,7 +209,7 @@ trait DatabaseTruncation
     protected function usingInMemoryDatabaseForTruncation(?string $name): bool
     {
         $config = $this->app->make('config');
-        $name ??= $config->string('database.default');
+        $name = $this->resolveRefreshConnection($name);
         $configuration = $config->nullableArray("database.connections.{$name}", null);
 
         return $configuration !== null
@@ -225,13 +222,12 @@ trait DatabaseTruncation
     protected function truncateTablesForAllConnections(): void
     {
         $database = $this->app->make('db');
-        $defaultConnection = $this->app->make('config')->string('database.default');
 
         (new Collection($this->connectionsToTruncate()))
-            ->each(function ($name) use ($database, $defaultConnection) {
+            ->each(function ($name) use ($database) {
+                // The table cache and table lists must follow the effective default selected by setup hooks.
+                $connectionName = $this->resolveRefreshConnection($name);
                 $connection = $database->connection($name);
-                // Resolve the default name: PHP 8.5 deprecates null array offsets, and keyed table lists name the connection.
-                $connectionName = $name ?? $defaultConnection;
 
                 $connection->getSchemaBuilder()->withoutForeignKeyConstraints(
                     fn () => $this->truncateTablesForConnection($connection, $connectionName)

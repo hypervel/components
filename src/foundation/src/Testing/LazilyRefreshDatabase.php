@@ -7,7 +7,6 @@ namespace Hypervel\Foundation\Testing;
 use Throwable;
 
 use function method_exists;
-use function property_exists;
 
 trait LazilyRefreshDatabase
 {
@@ -52,14 +51,10 @@ trait LazilyRefreshDatabase
 
             $refreshed = true;
             RefreshDatabaseState::$lazilyRefreshed = true;
-            $hasMockConsoleOutput = property_exists($this, 'mockConsoleOutput');
-            $shouldMockOutput = $hasMockConsoleOutput ? $this->mockConsoleOutput : null;
+            $shouldMockOutput = $this->mockConsoleOutput;
+            $this->mockConsoleOutput = false;
 
             try {
-                if ($hasMockConsoleOutput) {
-                    $this->mockConsoleOutput = false;
-                }
-
                 $this->baseRefreshDatabase();
 
                 if ($this->runsTestsInCoroutine()) {
@@ -71,9 +66,7 @@ trait LazilyRefreshDatabase
 
                 throw $throwable;
             } finally {
-                if ($hasMockConsoleOutput) {
-                    $this->mockConsoleOutput = $shouldMockOutput;
-                }
+                $this->mockConsoleOutput = $shouldMockOutput;
             }
         };
 

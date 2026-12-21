@@ -192,7 +192,9 @@ trait HandlesDatabases
         /** @var Repository $config */
         $config = $app->make('config');
 
-        $connection ??= $config->nullableString('database.default', null);
+        if ($connection === null || $connection === '') {
+            $connection = $app->make('db')->getDefaultConnection();
+        }
 
         $configuration = $config->nullableArray("database.connections.{$connection}", null);
 

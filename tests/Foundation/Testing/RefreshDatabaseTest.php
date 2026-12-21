@@ -345,6 +345,18 @@ class RefreshDatabaseTest extends TestCase
         );
     }
 
+    public function testRefreshRetainsThePdoUnderTheEffectiveDefaultConnection(): void
+    {
+        $database = $this->app->make('db');
+        config(['database.connections.secondary' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+
+        $database->usingConnection('secondary', function () use ($database): void {
+            $this->updateLocalCacheOfInMemoryDatabases();
+
+            $this->assertSame($database->connection()->getPdo(), RefreshDatabaseState::$inMemoryConnections['secondary']);
+        });
+    }
+
     public function testRestoreInMemoryDatabaseUsesResolvedDefaultConnectionName(): void
     {
         $pdo = Double::for(PDO::class)->strict();
