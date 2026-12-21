@@ -61,6 +61,7 @@ use LogicException;
 use Throwable;
 
 use function array_all;
+use function array_any;
 use function array_column;
 use function array_diff;
 use function array_diff_key;
@@ -1291,8 +1292,8 @@ class TenantImporter
                 }
 
                 $owned = array_flip(array_diff($row['destination_owned'], $node->effectivePortableKey(), $deferred, ['tenant_id']));
-                foreach ($row['canonical'] as $column => $value) {
-                    if (! isset($owned[$column]) && (! array_key_exists($column, $canonical) || $canonical[$column] !== $value)) {
+                foreach ($node->columns as $column => $_column) {
+                    if (! isset($owned[$column]) && (! array_key_exists($column, $canonical) || $canonical[$column] !== $row['canonical'][$column])) {
                         throw MisconfigurationException::because("the file transformer for [{$node->table}] changed protected column [{$column}].");
                     }
                 }
@@ -1637,12 +1638,20 @@ class TenantImporter
         }
 
         foreach ($node->columns as $field => $_column) {
-            if (
-                ! in_array($field, $destinationOwned, true)
-                && ! array_key_exists($field, $canonical)
-            ) {
+            if (array_key_exists($field, $canonical)) {
+                continue;
+            }
+
+            if (! in_array($field, $destinationOwned, true)) {
                 throw TenantImportException::invalidArchive(
                     "transformed row for [{$node->table}] is missing archive-owned column [{$field}]",
+                );
+            }
+
+            // Restore rebuilds cyclic references from import() alone, after file attachment.
+            if (array_any($node->deferredReferences, static fn (array $columns): bool => in_array($field, $columns, true))) {
+                throw MisconfigurationException::because(
+                    "table transformer [{$node->transformer}] for [{$node->table}] must return deferred column [{$field}] during import, even when null.",
                 );
             }
         }

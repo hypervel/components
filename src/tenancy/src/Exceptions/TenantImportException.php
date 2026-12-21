@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Exceptions;
 
+use Throwable;
+
 class TenantImportException extends TenancyException
 {
     /**
      * Create an exception for an invalid archive.
      */
-    public static function invalidArchive(string $reason): self
+    public static function invalidArchive(string $reason, ?Throwable $previous = null): self
     {
-        return new self("The tenant archive cannot be imported: {$reason}. Re-export it with a compatible package and schema, then retry.");
+        return new self("The tenant archive cannot be imported: {$reason}. Re-export it with a compatible package and schema, then retry.", previous: $previous);
     }
 
     /**

@@ -12,11 +12,13 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Parallel;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Tenancy\Exceptions\TenantArchiveFileReadException;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\TenancyState;
 use League\Flysystem\UnableToCheckExistence;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use RuntimeException;
+use Throwable;
 
 use function array_values;
 use function feof;
@@ -129,7 +131,7 @@ class TenantArchiveFileTransfer
                 throw $exception;
             }
 
-            throw TenantArchiveFileReadException::forFile($file, $file->path, 'could not be measured', $exception);
+            throw $this->readFailure($file, null, 'could not be measured', $exception);
         }
 
         return new TenantArchiveFile($file->name, $file->disk, $file->path, $size, $file->checksum, $file->checksumAlgorithm);
@@ -140,7 +142,7 @@ class TenantArchiveFileTransfer
      */
     public function capture(TenantArchiveFile $file, Filesystem $archive, string $path): TenantArchiveFile
     {
-        return $this->read($file, $this->filesystems->disk($file->disk), $file->path, static function (mixed $stream, string $checksum) use ($file, $archive, $path): TenantArchiveFile {
+        return $this->read($file, $this->filesystems->disk($file->disk), null, static function (mixed $stream, string $checksum) use ($file, $archive, $path): TenantArchiveFile {
             if (! $archive->writeStream($path, $stream) || $archive->size($path) !== $file->size) {
                 throw new RuntimeException("Unable to store tenant archive file [{$path}] completely.");
             }
@@ -156,15 +158,15 @@ class TenantArchiveFileTransfer
      * @param Closure(resource, string): TResult $consume
      * @return TResult
      */
-    public function read(TenantArchiveFile $file, Filesystem $disk, string $path, Closure $consume): mixed
+    public function read(TenantArchiveFile $file, Filesystem $disk, ?string $archivePath, Closure $consume): mixed
     {
         ConnectionResolver::releaseIdleConnections();
         $source = $spool = null;
         try {
             try {
-                $source = $disk->readStream($path);
+                $source = $disk->readStream($archivePath ?? $file->path);
                 if (! is_resource($source)) {
-                    throw TenantArchiveFileReadException::forFile($file, $path, 'could not be read');
+                    throw $this->readFailure($file, $archivePath, 'could not be read');
                 }
 
                 $metadata = stream_get_meta_data($source);
@@ -181,11 +183,11 @@ class TenantArchiveFileTransfer
                 while (! feof($source)) {
                     $chunk = fread($source, 65536);
                     if ($chunk === false || ($chunk === '' && ! feof($source))) {
-                        throw TenantArchiveFileReadException::forFile($file, $path, 'could not be read completely');
+                        throw $this->readFailure($file, $archivePath, 'could not be read completely');
                     }
                     $length = strlen($chunk);
                     if ($length > $file->size - $size) {
-                        throw TenantArchiveFileReadException::forFile($file, $path, 'exceeds its declared size');
+                        throw $this->readFailure($file, $archivePath, 'exceeds its declared size');
                     }
 
                     $size += $length;
@@ -204,12 +206,12 @@ class TenantArchiveFileTransfer
                     throw $exception;
                 }
 
-                throw TenantArchiveFileReadException::forFile($file, $path, 'could not be read', $exception);
+                throw $this->readFailure($file, $archivePath, 'could not be read', $exception);
             }
 
             $checksum = hash_final($hash);
             if ($size !== $file->size || ($file->checksum !== null && ! hash_equals($file->checksum, $checksum))) {
-                throw TenantArchiveFileReadException::forFile($file, $path, 'does not match its declared size or checksum');
+                throw $this->readFailure($file, $archivePath, 'does not match its declared size or checksum');
             }
 
             // Even seekable source streams can own the only client in the destination pool.
@@ -234,5 +236,25 @@ class TenantArchiveFileTransfer
                 }
             }
         }
+    }
+
+    /**
+     * Distinguish a stale source reference from a broken archived copy.
+     */
+    private function readFailure(
+        TenantArchiveFile $file,
+        ?string $archivePath,
+        string $reason,
+        ?Throwable $previous = null,
+    ): TenantArchiveFileReadException|TenantImportException {
+        $source = "on disk [{$file->disk}] at [{$file->path}]";
+        if ($archivePath === null) {
+            return new TenantArchiveFileReadException("Attachment [{$file->name}] {$source} {$reason}.", previous: $previous);
+        }
+
+        return TenantImportException::invalidArchive(
+            "archived attachment [{$file->name}] at [{$archivePath}], originally {$source}, {$reason}",
+            $previous,
+        );
     }
 }

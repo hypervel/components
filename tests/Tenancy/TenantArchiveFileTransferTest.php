@@ -11,9 +11,12 @@ use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveFileTransfer;
 use Hypervel\Tenancy\Exceptions\TenantArchiveFileReadException;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -25,6 +28,40 @@ use function rewind;
 class TenantArchiveFileTransferTest extends TestCase
 {
     use VerifiesDoubles;
+
+    #[TestWith([['name' => '']])]
+    #[TestWith([['disk' => ' ']])]
+    #[TestWith([['path' => '']])]
+    #[TestWith([['path' => '/photo']])]
+    #[TestWith([['path' => 'C:\photo']])]
+    #[TestWith([['path' => 'https://example.com/photo']])]
+    #[TestWith([['path' => 'photos/../photo']])]
+    #[TestWith([['path' => "photo\0"]])]
+    #[TestWith([['size' => -1]])]
+    #[TestWith([['checksumAlgorithm' => 'unknown']])]
+    #[TestWith([['checksum' => 'abc']])]
+    #[TestWith([['checksum' => '0123456789abcdef0123456789abcdeg']])]
+    public function testRejectsInvalidFileDeclarations(array $attributes): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new TenantArchiveFile(...($attributes + ['name' => 'body', 'disk' => 'uploads', 'path' => 'photos/item']));
+    }
+
+    public function testArchiveReadPreservesTheCauseEvenWhenTheSourcePathMatches(): void
+    {
+        $disk = Double::for(Filesystem::class)->strict();
+        $failure = UnableToReadFile::fromLocation('photo');
+        $disk->expects('readStream')->with('photo')->throws($failure);
+        $files = new TenantArchiveFileTransfer(Double::for(Factory::class)->strict(), new Repository);
+
+        try {
+            $files->read(new TenantArchiveFile('body', 'uploads', 'photo', 4), $disk, 'photo', static fn () => null);
+            $this->fail('An unreadable archive file must stop the import.');
+        } catch (TenantImportException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+            $this->assertStringContainsString('archived attachment [body] at [photo]', $exception->getMessage());
+        }
+    }
 
     #[TestWith([false])]
     #[TestWith([true])]

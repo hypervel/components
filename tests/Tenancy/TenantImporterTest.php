@@ -409,9 +409,9 @@ class TenantImporterTest extends TestCase
         $this->disk()->put($body, 'broken');
         $this->assertThrows(
             fn () => $this->importTenant($manifest, $path),
-            static fn (TenantArchiveFileReadException $exception): bool => str_contains(
+            static fn (TenantImportException $exception): bool => str_contains(
                 $exception->getMessage(),
-                "Archived attachment [body] at [{$body}], originally on disk [tenancy-export] at [source]",
+                "archived attachment [body] at [{$body}], originally on disk [tenancy-export] at [source]",
             ),
             'checksum',
         );
@@ -463,6 +463,44 @@ class TenantImporterTest extends TestCase
             $this->assertSame("\0\xffbody", $this->disk()->get("{$key}/{$id}"));
         }
         $this->assertNull(Tenant::findOrFail($key)->import_finalization);
+    }
+
+    #[TestWith([true], 'omitted by import')]
+    #[TestWith([false], 'changed by attachFile')]
+    public function testFileTransformersMustSupplyAndPreserveDeferredReferences(bool $omit): void
+    {
+        $uploads = $this->configureUploads();
+        $tenant = $this->createArchivedTenant();
+        $key = $tenant->getTenantKey();
+        $id = (string) Str::uuid7();
+        $path = TenantArchivePath::from('imports/protected');
+        $this->disk()->put('source', 'x');
+        DB::table('uploads')->insert(['tenant_id' => $key, 'id' => $id, 'row' => 'keep', 'files' => 'source']);
+        $manifest = $this->export($tenant, $path);
+        DB::table('uploads')->delete();
+        DB::table('tenant_domains')->where('tenant_id', $key)->delete();
+        DB::table('tenants')->where('id', $key)->delete();
+
+        $transformer = Double::for($uploads)->passthru();
+        $transformer->allows('destinationOwnedFields')->returns(['files', 'preview', 'parent_id']);
+        if ($omit) {
+            $transformer->expects('import')->resolves(static function (array $row): array {
+                unset($row['parent_id']);
+
+                return $row;
+            });
+            $transformer->expects('restoreFile')->never();
+        } else {
+            $transformer->expects('attachFile')->times(2)->resolves(static function (array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection) use ($uploads): array {
+                $row = $uploads->attachFile($row, $file, $target, $connection);
+                $row['parent_id'] = $row['id'];
+
+                return $row;
+            });
+        }
+        $this->app->instance(UploadTransformer::class, $transformer->instance());
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), MisconfigurationException::class, '[parent_id]');
+        $this->assertSame(0, DB::table('uploads')->count());
     }
 
     public function testReplansOnlyTheUnfinishedObjectWhenRetentionRemovesAFile(): void
