@@ -10,6 +10,8 @@ use function array_key_last;
 use function explode;
 use function implode;
 use function preg_match;
+use function rawurlencode;
+use function sprintf;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
@@ -93,6 +95,14 @@ final readonly class TenantArchivePath
     public function file(string $exportUuid, string $group, array $portableKey, string $name): string
     {
         return "{$this->prefix}/files/{$exportUuid}/" . TenantArchiveIdentity::file($group, $portableKey, $name);
+    }
+
+    /**
+     * Return the dataset path relative to the archive prefix.
+     */
+    public static function dataset(string $exportUuid, string $key, int $sequence): string
+    {
+        return sprintf('datasets/%s/p-%s/%019d', $exportUuid, rawurlencode($key), $sequence);
     }
 
     /**

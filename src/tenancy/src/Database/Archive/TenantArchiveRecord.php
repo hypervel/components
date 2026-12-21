@@ -40,7 +40,7 @@ final readonly class TenantArchiveRecord implements JsonSerializable
     }
 
     /**
-     * Reconstruct a record only for tables with a file transformer.
+     * Reconstruct an attachment or dataset record.
      *
      * @param array<string, mixed> $record
      */

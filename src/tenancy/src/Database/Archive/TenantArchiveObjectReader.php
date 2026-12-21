@@ -21,7 +21,9 @@ use function hash_final;
 use function hash_init;
 use function hash_update;
 use function is_array;
+use function is_int;
 use function is_resource;
+use function iterator_to_array;
 use function json_decode;
 use function max;
 use function str_ends_with;
@@ -250,6 +252,31 @@ class TenantArchiveObjectReader
         if ($bytes !== 0 || $count !== 0) {
             throw TenantImportException::invalidArchive("archive object [{$path}] does not match its declared file totals");
         }
+    }
+
+    /**
+     * Decode the single descriptor at a dataset position, including on export resume.
+     *
+     * @param resource $stream
+     */
+    public function datasetRecord(mixed $stream, string $path, TenantArchiveObjectHeader $header): TenantArchiveRecord
+    {
+        if ($header->rowCount !== 1 || $header->fileCount !== 1
+            || $header->cumulativeRowCount !== $header->sequence || $header->cumulativeFileCount !== $header->sequence) {
+            throw TenantImportException::invalidArchive("expected one file and one row at each dataset position in [{$path}]");
+        }
+
+        [$record] = iterator_to_array($this->records($stream, $path, $header), false);
+        $row = $record->row;
+        $largest = $row['largest_file_bytes'] ?? null;
+        if (count($row) !== 3 || ! TenantArchiveDatasetChunk::isMap($row['cursor'] ?? null) || $row['cursor'] === []
+            || ! TenantArchiveDatasetChunk::isMap($row['metadata'] ?? null) || ! is_int($largest)
+            || $largest < $header->fileBytes || $largest > $header->cumulativeFileBytes
+            || ($header->sequence === 1 && $largest !== $header->fileBytes)) {
+            throw TenantImportException::invalidArchive("invalid dataset descriptor in [{$path}]");
+        }
+
+        return $record;
     }
 
     /**

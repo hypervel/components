@@ -153,6 +153,24 @@ class TenantArchiveManifestTest extends TestCase
         ], $decoded->expectedGroups());
     }
 
+    #[TestWith([['object_count' => 0]])]
+    #[TestWith([['largest_file_bytes' => 2]])]
+    #[TestWith([['largest_file_bytes' => 6]])]
+    #[TestWith([['metadata' => ['invalid list']]])]
+    #[TestWith([['version' => 0]])]
+    #[TestWith([['key' => '']])]
+    public function testRejectsInvalidParticipantSummaries(array $changes): void
+    {
+        $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        $manifest['participants'] = [$changes + [
+            'key' => 'audit', 'version' => 1, 'metadata' => [],
+            'object_count' => 2, 'file_bytes' => 5, 'largest_file_bytes' => 3,
+        ]];
+
+        $this->expectException(TenantImportException::class);
+        TenantArchiveManifest::fromJson(json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
     public function testRejectsAnUnclaimedFileOnTheRootEvenWhenEmpty(): void
     {
         $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
