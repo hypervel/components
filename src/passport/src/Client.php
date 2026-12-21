@@ -196,7 +196,7 @@ class Client extends Model
     public function firstParty(): bool
     {
         // Dynamically registered clients have no owner but are not trusted application clients.
-        return $this->owner_id === null && ! ($this->third_party ?? false);
+        return $this->owner_id === null && ! $this->third_party;
     }
 
     /**
@@ -212,7 +212,7 @@ class Client extends Model
      */
     public function stateless(): bool
     {
-        return isset($this->attributes['registration_id']);
+        return $this->registration_id !== null;
     }
 
     /**
@@ -238,7 +238,9 @@ class Client extends Model
      */
     public function hasScope(string $scope): bool
     {
-        return ! isset($this->attributes['scopes']) || $this->scopeExistsIn($scope, $this->scopes);
+        $scopes = $this->scopes;
+
+        return $scopes === null || $this->scopeExistsIn($scope, $scopes);
     }
 
     /**
@@ -254,11 +256,11 @@ class Client extends Model
      */
     public function confidential(): bool
     {
-        if (($method = $this->getAttributes()['token_endpoint_auth_method'] ?? null) !== null) {
+        if (($method = $this->token_endpoint_auth_method) !== null) {
             return $method !== 'none';
         }
 
-        return ! empty($this->getAttributes()['secret'] ?? null);
+        return (bool) $this->secret;
     }
 
     /**
