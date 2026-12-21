@@ -1113,6 +1113,14 @@ class SupportTestingBusFakeTest extends TestCase
         $this->fake->assertDispatchedAfterResponse(BusJobStub::class);
     }
 
+    public function testAssertBatchedAcceptsACallableArray(): void
+    {
+        $batch = $this->fake->batch([new BusJobStub]);
+        $batch->dispatch();
+
+        $this->fake->assertBatched([collect([$batch]), 'containsStrict']);
+    }
+
     public function testCanAssertJobsOnPendingBatchFake(): void
     {
         $this->fake->batch([

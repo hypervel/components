@@ -631,6 +631,10 @@ class BusPendingBatchTest extends TestCase
         $this->assertSame($batch, $result);
         $this->assertTrue($batch->options['allowFailures']);
         $this->assertCount(1, $batch->failureCallbacks());
+
+        $batch->allowFailures([$batch, 'failureCallbacks']);
+
+        $this->assertSame(['strlen', [$batch, 'failureCallbacks']], $batch->failureCallbacks());
     }
 
     public function testAllowFailuresWithArrayOfCallablesRegistersMultipleCallbacks(): void

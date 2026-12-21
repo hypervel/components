@@ -20,7 +20,7 @@ use UnitEnum;
 
 use function function_exists;
 use function Hypervel\Support\enum_value;
-use function is_bool;
+use function is_array;
 use function is_callable;
 use function is_iterable;
 use function sprintf;
@@ -225,9 +225,10 @@ class PendingBatch
      */
     public function allowFailures(mixed $param = true): static
     {
-        if (! is_bool($param)) {
-            $param = Arr::wrap($param);
-
+        // Arr::wrap() would split a callable array into two entries.
+        if (is_callable($param)) {
+            $this->registerCallback('failure', $param);
+        } elseif (is_array($param)) {
             foreach ($param as $callback) {
                 if (is_callable($callback)) {
                     $this->registerCallback('failure', $callback);
@@ -235,7 +236,7 @@ class PendingBatch
             }
         }
 
-        $this->options['allowFailures'] = ! ($param === false);
+        $this->options['allowFailures'] = $param !== false;
 
         return $this;
     }
