@@ -209,7 +209,7 @@ class TenantArchiveObjectTest extends TestCase
         );
         $encoded = $header->encode();
 
-        $this->assertSame(448, TenantArchiveObjectHeader::BYTE_LENGTH);
+        $this->assertSame(610, TenantArchiveObjectHeader::BYTE_LENGTH);
         $this->assertSame(TenantArchiveObjectHeader::BYTE_LENGTH, strlen($encoded));
         $this->assertStringContainsString('"body_xxh128":', $encoded);
         $this->assertStringContainsString('"header_xxh128":', $encoded);

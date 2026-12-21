@@ -10,6 +10,7 @@ use RuntimeException;
 use UnexpectedValueException;
 
 use function array_is_list;
+use function count;
 use function fseek;
 use function ftell;
 use function fwrite;
@@ -38,7 +39,7 @@ class TenantArchiveObjectWriter
     /**
      * Write and verify one deterministic archive object.
      *
-     * @param iterable<array<string, mixed>> $rows
+     * @param iterable<array<string, mixed>|TenantArchiveRecord> $rows
      */
     public function write(
         Filesystem $disk,
@@ -67,16 +68,27 @@ class TenantArchiveObjectWriter
             $rowCount = 0;
             $rowBytes = 0;
             $largestRowBytes = 0;
+            $fileCount = 0;
+            $fileBytes = 0;
 
             foreach ($rows as $row) {
-                if (! is_array($row) || array_is_list($row)) {
+                if ($row instanceof TenantArchiveRecord) {
+                    $size = TenantArchiveRowCodec::rowBytes($row->row);
+                    $bytes = $row->fileBytes();
+                    if ($bytes > PHP_INT_MAX - $fileBytes) {
+                        throw new UnexpectedValueException('Tenant archive file sizes exceed the supported integer range.');
+                    }
+                    $fileBytes += $bytes;
+                    $fileCount += count($row->files);
+                } elseif (is_array($row) && ! array_is_list($row)) {
+                    ksort($row, SORT_STRING);
+                    $size = TenantArchiveRowCodec::rowBytes($row);
+                } else {
                     throw new UnexpectedValueException(
                         'Tenant archive rows must be associative arrays.',
                     );
                 }
 
-                ksort($row, SORT_STRING);
-                $size = TenantArchiveRowCodec::rowBytes($row);
                 $rowBytes += $size;
                 $largestRowBytes = max($largestRowBytes, $size);
 
@@ -107,6 +119,8 @@ class TenantArchiveObjectWriter
                 rowBytes: $rowBytes,
                 largestRowBytes: $largestRowBytes,
                 previous: $previous,
+                fileBytes: $fileBytes,
+                fileCount: $fileCount,
             );
 
             if (fseek($stream, 0) !== 0) {

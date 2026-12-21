@@ -33,7 +33,7 @@ final readonly class TenantArchiveObjectHeader
 {
     public const int FORMAT_VERSION = TenantArchiveManifest::FORMAT_VERSION;
 
-    public const int BYTE_LENGTH = 448;
+    public const int BYTE_LENGTH = 610;
 
     private const int INTEGER_WIDTH = 19;
 
@@ -48,6 +48,10 @@ final readonly class TenantArchiveObjectHeader
         'object_bytes',
         'row_bytes',
         'largest_row_bytes',
+        'file_bytes',
+        'cumulative_file_bytes',
+        'file_count',
+        'cumulative_file_count',
         'header_xxh128',
     ];
 
@@ -65,6 +69,10 @@ final readonly class TenantArchiveObjectHeader
         public int $objectBytes,
         public int $rowBytes,
         public int $largestRowBytes,
+        public int $fileBytes,
+        public int $cumulativeFileBytes,
+        public int $fileCount,
+        public int $cumulativeFileCount,
         public string $headerChecksum,
     ) {
     }
@@ -83,6 +91,8 @@ final readonly class TenantArchiveObjectHeader
         int $rowBytes,
         int $largestRowBytes,
         ?self $previous = null,
+        int $fileBytes = 0,
+        int $fileCount = 0,
     ): self {
         TenantArchiveObject::ensureGroupIsValid($group);
         self::ensureOperationUuidIsValid($operationUuid);
@@ -95,6 +105,9 @@ final readonly class TenantArchiveObjectHeader
             || $objectBytes <= self::BYTE_LENGTH
             || $largestRowBytes < 0
             || $largestRowBytes > $rowBytes
+            || $fileBytes < 0 || $fileCount < 0
+            || ($fileCount === 0 && $fileBytes !== 0)
+            || $fileBytes > PHP_INT_MAX - $rowBytes
             || ($sequence === 1) !== ($previous === null)
             || (
                 $previous !== null
@@ -111,6 +124,8 @@ final readonly class TenantArchiveObjectHeader
                     || $previous->sequence === PHP_INT_MAX
                     || $previous->sequence + 1 !== $sequence
                     || $previous->cumulativeRowCount > PHP_INT_MAX - $rowCount
+                    || $previous->cumulativeFileBytes > PHP_INT_MAX - $fileBytes
+                    || $previous->cumulativeFileCount > PHP_INT_MAX - $fileCount
                 )
             )
         ) {
@@ -120,6 +135,8 @@ final readonly class TenantArchiveObjectHeader
         }
 
         $cumulativeRowCount = ($previous->cumulativeRowCount ?? 0) + $rowCount;
+        $cumulativeFileBytes = ($previous->cumulativeFileBytes ?? 0) + $fileBytes;
+        $cumulativeFileCount = ($previous->cumulativeFileCount ?? 0) + $fileCount;
         $largestRowBytes = max($largestRowBytes, $previous->largestRowBytes ?? 0);
         $headerChecksum = self::headerChecksum(
             $operationUuid,
@@ -131,6 +148,10 @@ final readonly class TenantArchiveObjectHeader
             $objectBytes,
             $rowBytes,
             $largestRowBytes,
+            $fileBytes,
+            $cumulativeFileBytes,
+            $fileCount,
+            $cumulativeFileCount,
         );
 
         return new self(
@@ -144,6 +165,10 @@ final readonly class TenantArchiveObjectHeader
             objectBytes: $objectBytes,
             rowBytes: $rowBytes,
             largestRowBytes: $largestRowBytes,
+            fileBytes: $fileBytes,
+            cumulativeFileBytes: $cumulativeFileBytes,
+            fileCount: $fileCount,
+            cumulativeFileCount: $cumulativeFileCount,
             headerChecksum: $headerChecksum,
         );
     }
@@ -196,6 +221,10 @@ final readonly class TenantArchiveObjectHeader
             || ! is_string($facts['object_bytes'])
             || ! is_string($facts['row_bytes'])
             || ! is_string($facts['largest_row_bytes'])
+            || ! is_string($facts['file_bytes'])
+            || ! is_string($facts['cumulative_file_bytes'])
+            || ! is_string($facts['file_count'])
+            || ! is_string($facts['cumulative_file_count'])
             || ! is_string($facts['header_xxh128'])
         ) {
             throw TenantImportException::invalidArchive(
@@ -213,6 +242,10 @@ final readonly class TenantArchiveObjectHeader
         $objectBytes = self::parseInteger($facts['object_bytes'], 'object bytes');
         $rowBytes = self::parseInteger($facts['row_bytes'], 'row bytes', allowZero: true);
         $largestRowBytes = self::parseInteger($facts['largest_row_bytes'], 'largest row bytes', allowZero: true);
+        $fileBytes = self::parseInteger($facts['file_bytes'], 'file bytes', allowZero: true);
+        $cumulativeFileBytes = self::parseInteger($facts['cumulative_file_bytes'], 'cumulative file bytes', allowZero: true);
+        $fileCount = self::parseInteger($facts['file_count'], 'file count', allowZero: true);
+        $cumulativeFileCount = self::parseInteger($facts['cumulative_file_count'], 'cumulative file count', allowZero: true);
 
         self::ensureOperationUuidIsValid($facts['operation_uuid']);
         self::ensureChecksumIsValid($facts['group_identity'], 'group identity');
@@ -221,6 +254,10 @@ final readonly class TenantArchiveObjectHeader
 
         if (
             $cumulativeRowCount < $rowCount
+            || $fileBytes > PHP_INT_MAX - $rowBytes
+            || ($fileCount === 0 && $fileBytes !== 0)
+            || $cumulativeFileBytes < $fileBytes || $cumulativeFileCount < $fileCount
+            || ($cumulativeFileCount === $fileCount && $cumulativeFileBytes !== $fileBytes)
             || $objectBytes <= self::BYTE_LENGTH
             || ($sequence === 1 && $largestRowBytes > $rowBytes)
             || ! hash_equals(
@@ -233,7 +270,7 @@ final readonly class TenantArchiveObjectHeader
             )
             || (
                 $sequence === 1
-                && $cumulativeRowCount !== $rowCount
+                && ($cumulativeRowCount !== $rowCount || $cumulativeFileBytes !== $fileBytes || $cumulativeFileCount !== $fileCount)
             )
             || ! hash_equals(
                 self::headerChecksum(
@@ -246,6 +283,10 @@ final readonly class TenantArchiveObjectHeader
                     $objectBytes,
                     $rowBytes,
                     $largestRowBytes,
+                    $fileBytes,
+                    $cumulativeFileBytes,
+                    $fileCount,
+                    $cumulativeFileCount,
                 ),
                 $facts['header_xxh128'],
             )
@@ -266,6 +307,10 @@ final readonly class TenantArchiveObjectHeader
             objectBytes: $objectBytes,
             rowBytes: $rowBytes,
             largestRowBytes: $largestRowBytes,
+            fileBytes: $fileBytes,
+            cumulativeFileBytes: $cumulativeFileBytes,
+            fileCount: $fileCount,
+            cumulativeFileCount: $cumulativeFileCount,
             headerChecksum: $facts['header_xxh128'],
         );
     }
@@ -288,6 +333,10 @@ final readonly class TenantArchiveObjectHeader
             'object_bytes' => self::formatInteger($this->objectBytes),
             'row_bytes' => self::formatInteger($this->rowBytes),
             'largest_row_bytes' => self::formatInteger($this->largestRowBytes),
+            'file_bytes' => self::formatInteger($this->fileBytes),
+            'cumulative_file_bytes' => self::formatInteger($this->cumulativeFileBytes),
+            'file_count' => self::formatInteger($this->fileCount),
+            'cumulative_file_count' => self::formatInteger($this->cumulativeFileCount),
             'header_xxh128' => $this->headerChecksum,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . "\n";
 
@@ -329,6 +378,10 @@ final readonly class TenantArchiveObjectHeader
         int $objectBytes,
         int $rowBytes,
         int $largestRowBytes,
+        int $fileBytes,
+        int $cumulativeFileBytes,
+        int $fileCount,
+        int $cumulativeFileCount,
     ): string {
         return self::hashParts(
             'tenant-archive-object-header',
@@ -342,6 +395,10 @@ final readonly class TenantArchiveObjectHeader
             (string) $objectBytes,
             (string) $rowBytes,
             (string) $largestRowBytes,
+            (string) $fileBytes,
+            (string) $cumulativeFileBytes,
+            (string) $fileCount,
+            (string) $cumulativeFileCount,
         );
     }
 

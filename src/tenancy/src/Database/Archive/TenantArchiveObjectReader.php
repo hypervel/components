@@ -10,6 +10,7 @@ use Hypervel\Tenancy\Exceptions\TenantImportException;
 use JsonException;
 use RuntimeException;
 
+use function count;
 use function feof;
 use function fgets;
 use function fread;
@@ -226,6 +227,32 @@ class TenantArchiveObjectReader
     }
 
     /**
+     * Validate all file descriptors against the object before its rows are applied.
+     *
+     * @param resource $stream
+     * @return iterable<TenantArchiveRecord>
+     */
+    public function records(mixed $stream, string $path, TenantArchiveObjectHeader $header): iterable
+    {
+        $bytes = $header->fileBytes;
+        $count = $header->fileCount;
+        foreach ($this->rows($stream, $path) as $line) {
+            $record = TenantArchiveRecord::fromArray($line);
+            $bytes -= $record->fileBytes();
+            $count -= count($record->files);
+            if ($bytes < 0 || $count < 0) {
+                throw TenantImportException::invalidArchive("archive object [{$path}] exceeds its declared file totals");
+            }
+
+            yield $record;
+        }
+
+        if ($bytes !== 0 || $count !== 0) {
+            throw TenantImportException::invalidArchive("archive object [{$path}] does not match its declared file totals");
+        }
+    }
+
+    /**
      * Decode a header against its expected archive identity.
      */
     protected function decodeHeader(
@@ -268,6 +295,8 @@ class TenantArchiveObjectReader
                     || $previous->sequence + 1 !== $header->sequence
                     || $header->largestRowBytes < $previous->largestRowBytes
                     || $header->largestRowBytes > max($previous->largestRowBytes, $header->rowBytes)
+                    || $header->cumulativeFileCount - $header->fileCount !== $previous->cumulativeFileCount
+                    || $header->cumulativeFileBytes - $header->fileBytes !== $previous->cumulativeFileBytes
                     || $previous->cumulativeRowCount
                         > PHP_INT_MAX - $header->rowCount
                     || $previous->cumulativeRowCount + $header->rowCount
