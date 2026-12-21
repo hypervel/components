@@ -2874,7 +2874,7 @@ class Builder implements BuilderContract
     public function __call(string $method, array $parameters): mixed
     {
         if ($method === 'macro') {
-            $this->localMacros[$parameters[0] ?? $parameters['name']] = $parameters[1] ?? $parameters['macro'];
+            self::registerMacro($this->localMacros, ...$parameters);
 
             return null;
         }
@@ -2920,14 +2920,14 @@ class Builder implements BuilderContract
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {
-        // Named arguments keep their parameter names, including an explicit replace: false.
         if ($method === 'macro') {
-            static::$macros[$parameters[0] ?? $parameters['name']] = $parameters[1] ?? $parameters['macro'];
+            self::registerMacro(static::$macros, ...$parameters);
 
             return null;
         }
 
         if ($method === 'mixin') {
+            // Preserve a named replace: false without changing the protected hook's signature.
             static::registerMixin($parameters[0] ?? $parameters['mixin'], $parameters[1] ?? $parameters['replace'] ?? true);
 
             return null;
@@ -2944,6 +2944,16 @@ class Builder implements BuilderContract
         }
 
         return $callable(...$parameters);
+    }
+
+    /**
+     * Register a local or global macro.
+     *
+     * @param array<string, callable> $macros
+     */
+    private static function registerMacro(array &$macros, string $name, callable $macro): void
+    {
+        $macros[$name] = $macro;
     }
 
     /**

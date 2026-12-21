@@ -43,6 +43,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use Stringable;
+use TypeError;
 use WeakReference;
 
 use function array_column;
@@ -928,6 +929,7 @@ class DatabaseEloquentBuilderTest extends TestCase
 
         Builder::macro('length', strlen(...));
         $this->assertSame(6, Builder::length('Taylor'));
+        $this->assertSame(6, $builder->length('Taylor'));
     }
 
     public function testMixinPreservesExistingGlobalMacroWhenReplacementIsDisabled(): void
@@ -945,6 +947,28 @@ class DatabaseEloquentBuilderTest extends TestCase
         }, replace: false);
 
         $this->assertSame('original', $this->getBuilder()->label());
+    }
+
+    public function testLocalMacroRejectsNonCallableObjectsAtRegistration(): void
+    {
+        $this->expectException(TypeError::class);
+
+        $this->getBuilder()->macro('invalid', new stdClass);
+    }
+
+    public function testMixinRejectsNonCallableGlobalMacrosAtRegistration(): void
+    {
+        $this->expectException(TypeError::class);
+
+        Builder::mixin(new class {
+            /**
+             * Return an invalid macro.
+             */
+            public function invalid(): object
+            {
+                return new stdClass;
+            }
+        });
     }
 
     public function testMissingStaticMacrosThrowsProperException(): void
