@@ -86,6 +86,16 @@ final readonly class TenantArchivePath
     }
 
     /**
+     * Address an attachment independently of the source disk and import operation.
+     *
+     * @param array<string, mixed> $portableKey
+     */
+    public function file(string $exportUuid, string $group, array $portableKey, string $name): string
+    {
+        return "{$this->prefix}/files/{$exportUuid}/" . TenantArchiveIdentity::file($group, $portableKey, $name);
+    }
+
+    /**
      * Return a final archive-object path.
      */
     public function finalObject(string $path): string

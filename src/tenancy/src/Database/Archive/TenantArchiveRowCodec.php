@@ -663,11 +663,7 @@ class TenantArchiveRowCodec
                 $column,
                 $value,
             ),
-            'binary' => $this->validateBinaryWrapper(
-                $label,
-                $column,
-                $value,
-            ),
+            'binary' => $this->decodeBinary($value, $label, $column['name']),
             'string' => $this->importString($label, $column, $value),
         };
 
@@ -1220,7 +1216,7 @@ class TenantArchiveRowCodec
         array $column,
         mixed $value,
     ): BinaryParameter|string {
-        $decoded = $this->validateBinaryWrapper($label, $column, $value);
+        $decoded = $this->decodeBinary($value, $label, $column['name']);
 
         if ($driver === 'sqlite') {
             return new BinaryParameter($decoded);
@@ -1234,19 +1230,14 @@ class TenantArchiveRowCodec
     }
 
     /**
-     * Validate and decode one versioned binary wrapper.
-     *
-     * @param array{name: string, type: string, type_name: string, nullable: bool} $column
+     * Return the exact bytes encoded by encodeBinary().
      */
-    protected function validateBinaryWrapper(
-        string $label,
-        array $column,
-        mixed $value,
-    ): string {
+    public function decodeBinary(mixed $value, string $label = 'archive', string $column = 'binary'): string
+    {
         if (! self::isBinaryWrapper($value)) {
             $this->invalidValueFor(
                 $label,
-                $column['name'],
+                $column,
                 'archive binary value has an invalid wrapper',
                 archive: true,
             );
@@ -1258,7 +1249,7 @@ class TenantArchiveRowCodec
         if ($decoded === false || base64_encode($decoded) !== $encoded) {
             $this->invalidValueFor(
                 $label,
-                $column['name'],
+                $column,
                 'archive binary value is not canonical base64',
                 archive: true,
             );
