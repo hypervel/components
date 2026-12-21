@@ -24,7 +24,6 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithTestCaseLifecycle;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithTime;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
-use Hypervel\Foundation\Testing\Concerns\MocksApplicationServices;
 use Hypervel\Foundation\Testing\Concerns\RunTestsInCoroutine;
 use Hypervel\Testing\Concerns\InteractsWithMockery;
 use ReflectionMethod;
@@ -45,7 +44,6 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     use InteractsWithTime;
     use InteractsWithTestCaseLifecycle;
     use InteractsWithViews;
-    use MocksApplicationServices;
     use RunTestsInCoroutine;
     use InteractsWithMockery;
     use WithFaker;
@@ -53,7 +51,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     /**
      * The traits used by the test case, including inherited traits.
      *
-     * @var array<string, string>
+     * @var array<class-string, class-string>
      */
     protected array $traitsUsedByTest;
 

@@ -141,6 +141,8 @@ class MigrationHelper
 
     /**
      * Get the live Blueprint registrations and return categories that decide migration facts.
+     *
+     * @return array{blueprintMacros: array<string, array{class-string, class-string<BlueprintMacroExtension>, 'column'|'command'|'unknown', array{classes?: list<class-string>, configuration?: array<string, null|scalar>}}>}
      */
     public function getSchemaConfiguration(): array
     {

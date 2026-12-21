@@ -19,6 +19,8 @@ class NotSoftDeletedInDatabase extends Constraint
 
     /**
      * Create a new constraint instance.
+     *
+     * @param array<string, mixed> $data
      */
     public function __construct(
         protected Connection $database,

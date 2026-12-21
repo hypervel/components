@@ -32,7 +32,7 @@ class SeeInOrder extends Constraint
     /**
      * Determine if the rule passes validation.
      *
-     * @param array $values
+     * @param array<int, string> $values
      */
     public function matches($values): bool
     {
@@ -64,7 +64,7 @@ class SeeInOrder extends Constraint
     /**
      * Get the description of the failure.
      *
-     * @param array $values
+     * @param array<int, string> $values
      */
     public function failureDescription($values): string
     {

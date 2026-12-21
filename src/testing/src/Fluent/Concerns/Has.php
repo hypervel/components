@@ -126,6 +126,7 @@ trait Has
     /**
      * Assert that all of the given props exist.
      *
+     * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function hasAll(array|string $key): static
@@ -146,6 +147,7 @@ trait Has
     /**
      * Assert that at least one of the given props exists.
      *
+     * @param array<int, int|string>|string $key
      * @return $this
      */
     public function hasAny(array|string $key): static
@@ -167,6 +169,7 @@ trait Has
     /**
      * Assert that none of the given props exist.
      *
+     * @param array<int, string>|string $key
      * @return $this
      */
     public function missingAll(array|string $key): static

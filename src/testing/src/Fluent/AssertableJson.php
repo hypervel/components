@@ -19,6 +19,9 @@ use function is_null;
 use function rtrim;
 use function sprintf;
 
+/**
+ * @implements Arrayable<array<array-key, mixed>>
+ */
 class AssertableJson implements Arrayable
 {
     use Concerns\Has;
@@ -31,6 +34,8 @@ class AssertableJson implements Arrayable
 
     /**
      * The properties in the current scope.
+     *
+     * @var array<array-key, mixed>
      */
     private array $props;
 
@@ -41,6 +46,8 @@ class AssertableJson implements Arrayable
 
     /**
      * Create a new fluent, assertable JSON data instance.
+     *
+     * @param array<array-key, mixed> $props
      */
     protected function __construct(array $props, ?string $path = null)
     {
@@ -141,6 +148,8 @@ class AssertableJson implements Arrayable
 
     /**
      * Create a new instance from an array.
+     *
+     * @param array<array-key, mixed> $data
      */
     public static function fromArray(array $data): static
     {
@@ -157,6 +166,8 @@ class AssertableJson implements Arrayable
 
     /**
      * Get the instance as an array.
+     *
+     * @return array<array-key, mixed>
      */
     public function toArray(): array
     {

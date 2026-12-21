@@ -11,6 +11,8 @@ use Hypervel\Support\Collection;
  * Collection for deferred testing feature callbacks.
  *
  * @internal
+ *
+ * @extends Collection<int, mixed>
  */
 final class FeaturesCollection extends Collection
 {

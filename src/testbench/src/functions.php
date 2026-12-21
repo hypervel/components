@@ -92,17 +92,10 @@ function after_resolving(ApplicationContract $app, string $name, ?Closure $callb
  *
  * @api
  *
+ * @phpstan-import-type TConfig from Foundation\Application
+ *
  * @param null|callable(ApplicationContract):void $resolvingCallback
- * @param array{
- *   extra?: array{
- *     env?: array,
- *     providers?: array<int, class-string>,
- *     dont-discover?: array<int, string>,
- *     bootstrappers?: null|array<int, class-string>|class-string
- *   },
- *   load_environment_variables?: bool,
- *   enables_package_discoveries?: bool
- * } $options
+ * @param TConfig $options
  */
 function container(
     ?string $basePath = null,

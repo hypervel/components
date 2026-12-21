@@ -144,6 +144,7 @@ trait InteractsWithParallelDatabase
      * Get the configured server address without opening a database connection.
      *
      * @param array<string, mixed> $configuration
+     * @return array{host: array<int, mixed>, port: string, database: mixed}|array{socket: mixed}
      */
     private function parallelDatabaseAddress(array $configuration): array
     {

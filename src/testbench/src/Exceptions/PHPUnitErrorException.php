@@ -23,6 +23,8 @@ class PHPUnitErrorException extends \PHPUnit\Framework\Exception
      * Get serializable trace for PHPUnit.
      *
      * @codeCoverageIgnore
+     *
+     * @return list<array{function: string, line?: int, file?: string, class?: class-string, type?: '->'|'::', args?: list<mixed>, object?: object}>
      */
     public function getPHPUnitExceptionTrace(): array
     {

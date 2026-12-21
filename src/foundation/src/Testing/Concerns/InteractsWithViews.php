@@ -25,6 +25,8 @@ trait InteractsWithViews
 {
     /**
      * Create a new TestView from the given view.
+     *
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
      */
     protected function view(string $view, Arrayable|array $data = []): TestView
     {
@@ -33,6 +35,8 @@ trait InteractsWithViews
 
     /**
      * Render the contents of the given Blade template string.
+     *
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
      */
     protected function blade(string $template, Arrayable|array $data = []): TestView
     {
@@ -79,10 +83,13 @@ trait InteractsWithViews
      * @template TComponent of Component
      *
      * @param class-string<TComponent> $componentClass
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
      * @return TestComponent<TComponent>
      */
     protected function component(string $componentClass, Arrayable|array $data = []): TestComponent
     {
+        $data = $data instanceof Arrayable ? $data->toArray() : $data;
+
         $component = $this->app->make($componentClass, $data);
 
         $view = value($component->resolveView(), $data);
@@ -97,6 +104,7 @@ trait InteractsWithViews
     /**
      * Populate the shared view error bag with the given errors.
      *
+     * @param array<array-key, array<array-key, string>|Arrayable<array<array-key, string>>|string> $errors
      * @return $this
      */
     protected function withViewErrors(array $errors, string $key = 'default'): static

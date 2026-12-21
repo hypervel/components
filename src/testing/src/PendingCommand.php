@@ -24,6 +24,7 @@ use PHPUnit\Framework\AssertionFailedError;
 use Stringable;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
+use Symfony\Component\Console\Helper\TableStyle;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
@@ -70,7 +71,7 @@ class PendingCommand
      * @param TestCase $test the test being run
      * @param Container $app the application instance
      * @param string $command the command to run
-     * @param array $parameters the parameters to pass to the command
+     * @param array<array-key, mixed> $parameters the parameters to pass to the command
      */
     public function __construct(
         public TestCase $test,
@@ -105,6 +106,8 @@ class PendingCommand
     /**
      * Specify an expected choice question with expected answers that will be asked/shown when the command runs.
      *
+     * @param null|array<array-key, mixed>|bool|float|int|string|Stringable $answer
+     * @param array<array-key, mixed> $answers
      * @return $this
      */
     public function expectsChoice(string $question, array|bool|float|int|string|Stringable|null $answer, array $answers, bool $strict = false): static
@@ -120,6 +123,8 @@ class PendingCommand
     /**
      * Specify an expected search question with an expected search string, followed by an expected choice question with expected answers.
      *
+     * @param null|array<array-key, mixed>|bool|float|int|string|Stringable $answer
+     * @param array<array-key, mixed> $answers
      * @return $this
      */
     public function expectsSearch(string $question, array|bool|float|int|string|Stringable|null $answer, string $search, array $answers): static
@@ -192,12 +197,15 @@ class PendingCommand
     /**
      * Specify a table that should be printed when the command runs.
      *
+     * @param array<int, mixed> $headers
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $rows
+     * @param array<int, string|TableStyle> $columnStyles
      * @return $this
      */
     public function expectsTable(array $headers, array|Arrayable $rows, string $tableStyle = 'default', array $columnStyles = []): static
     {
         $table = (new Table($output = new BufferedOutput))
-            ->setHeaders((array) $headers)
+            ->setHeaders($headers)
             ->setRows($rows instanceof Arrayable ? $rows->toArray() : $rows)
             ->setStyle($tableStyle);
 

@@ -44,7 +44,7 @@ class FakeOutputStyle extends OutputStyle
      * Create a new fake output style instance.
      *
      * @param array<int, array{0: string, 1: mixed}> $questions
-     * @param array<string, array{expected: array, strict: bool}> $choices
+     * @param array<string, array{expected: array<array-key, mixed>, strict: bool, actual?: null|iterable<array-key, mixed>}> $choices
      */
     public function __construct(
         InputInterface $input,
@@ -122,7 +122,7 @@ class FakeOutputStyle extends OutputStyle
     /**
      * Get the expected choices with the choices that were actually offered.
      *
-     * @return array<string, array{expected: array, strict: bool, actual: null|iterable}>
+     * @return array<string, array{expected: array<array-key, mixed>, strict: bool, actual: null|iterable<array-key, mixed>}>
      */
     public function choices(): array
     {

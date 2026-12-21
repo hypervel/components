@@ -316,6 +316,8 @@ trait InteractsWithDatabase
 
     /**
      * Cast a JSON string to a database compatible type.
+     *
+     * @param array<array-key, mixed>|object|string $value
      */
     public function castAsJson(array|object|string $value, UnitEnum|string|null $connection = null): Expression
     {

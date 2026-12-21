@@ -52,7 +52,7 @@ trait InteractsWithAop
      *
      * @param object $instance The object instance to call the method on
      * @param string $method The method name to intercept
-     * @param array $arguments Method arguments as key => value pairs (parameter names as keys)
+     * @param array<string, mixed> $arguments Method arguments as key => value pairs (parameter names as keys)
      */
     protected function callWithAspects(object $instance, string $method, array $arguments = []): mixed
     {
@@ -84,6 +84,9 @@ trait InteractsWithAop
      *
      * Fills in default values for omitted optional parameters and identifies
      * variadic parameters so ProceedingJoinPoint::getArguments() can unpack them.
+     *
+     * @param array<string, mixed> $provided
+     * @return array{order: list<string>, keys: array<string, mixed>, variadic: string}
      */
     private function buildAopArguments(ReflectionMethod $method, array $provided): array
     {

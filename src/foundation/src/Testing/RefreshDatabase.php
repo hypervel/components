@@ -317,6 +317,8 @@ trait RefreshDatabase
 
     /**
      * The database connections that should have transactions.
+     *
+     * @return array<int, null|string>
      */
     protected function connectionsToTransact(): array
     {

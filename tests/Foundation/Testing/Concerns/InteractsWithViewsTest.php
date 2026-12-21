@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
+use Closure;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
+use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestComponent;
 use Hypervel\View\Component;
@@ -90,5 +92,24 @@ class InteractsWithViewsTest extends TestCase
         $component = $this->component(get_class($exampleComponent));
 
         $this->assertSame('bar', $component->foo());
+    }
+
+    public function testComponentAcceptsArrayableData(): void
+    {
+        $exampleComponent = new class extends Component {
+            public function __construct(public string $name = '')
+            {
+            }
+
+            public function render(): Closure
+            {
+                return static fn (array $data): string => "hello {$data['name']}";
+            }
+        };
+
+        $component = $this->component(get_class($exampleComponent), new Collection(['name' => 'Hypervel']));
+
+        $this->assertSame('Hypervel', $component->name);
+        $component->assertSee('hello Hypervel');
     }
 }

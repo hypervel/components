@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench\Concerns;
 
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
 use RuntimeException;
@@ -348,7 +349,7 @@ trait InteractsWithPublishedFiles
         try {
             $this->cleanUpPublishedMigrationFiles();
         } catch (Throwable $throwable) {
-            $failure ??= $throwable;
+            $failure = Coroutine::preferCancellation($failure, $throwable);
         }
 
         if ($failure !== null) {

@@ -55,7 +55,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Whether each collection class inherits the methods its conversions do without when they convert the models together.
      *
-     * @var array<class-string<self>, bool>
+     * @var array<class-string<self<*, *>>, bool>
      */
     protected static array $defaultSerialization = [];
 

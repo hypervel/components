@@ -1386,6 +1386,8 @@ class WorkerLifetimes
 
     /**
      * Get the parameter's first contextual attribute, which supplies its value.
+     *
+     * @return null|ReflectionAttribute<object>
      */
     private function getContextualAttribute(ReflectionParameter $parameter): ?ReflectionAttribute
     {

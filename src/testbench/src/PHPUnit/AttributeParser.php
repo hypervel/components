@@ -99,6 +99,7 @@ class AttributeParser
     /**
      * Resolve the given attribute.
      *
+     * @param ReflectionAttribute<object> $attribute
      * @return array{0: null|class-string, 1: null|object}
      */
     protected static function resolveAttribute(ReflectionAttribute $attribute): array

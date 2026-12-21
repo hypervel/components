@@ -22,6 +22,8 @@ class TestResponseAssert
 {
     /**
      * Create a new TestResponse assertion helper.
+     *
+     * @param TestResponse<*> $response
      */
     private function __construct(protected TestResponse $response)
     {
@@ -29,6 +31,8 @@ class TestResponseAssert
 
     /**
      * Create a new TestResponse assertion helper.
+     *
+     * @param TestResponse<*> $response
      */
     public static function withResponse(TestResponse $response): self
     {
@@ -37,6 +41,8 @@ class TestResponseAssert
 
     /**
      * Pass method calls to the Assert class and decorate the exception message.
+     *
+     * @param array<array-key, mixed> $arguments
      *
      * @throws ExpectationFailedException
      */
@@ -51,6 +57,8 @@ class TestResponseAssert
 
     /**
      * Pass static method calls to the Assert class.
+     *
+     * @param array<array-key, mixed> $arguments
      *
      * @throws ExpectationFailedException
      */
@@ -115,6 +123,8 @@ class TestResponseAssert
 
     /**
      * Append errors to an exception message.
+     *
+     * @param array<array-key, mixed> $errors
      */
     protected function appendErrorsToException(array $errors, ExpectationFailedException $exception, bool $json = false): ExpectationFailedException
     {

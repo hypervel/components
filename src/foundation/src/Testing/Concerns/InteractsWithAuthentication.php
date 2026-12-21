@@ -117,6 +117,7 @@ trait InteractsWithAuthentication
     /**
      * Assert that the given credentials are valid.
      *
+     * @param array<array-key, mixed> $credentials
      * @return $this
      */
     public function assertCredentials(array $credentials, ?string $guard = null): static
@@ -132,6 +133,7 @@ trait InteractsWithAuthentication
     /**
      * Assert that the given credentials are invalid.
      *
+     * @param array<array-key, mixed> $credentials
      * @return $this
      */
     public function assertInvalidCredentials(array $credentials, ?string $guard = null): static
@@ -146,6 +148,8 @@ trait InteractsWithAuthentication
 
     /**
      * Return true if the credentials are valid, false otherwise.
+     *
+     * @param array<array-key, mixed> $credentials
      */
     protected function hasCredentials(array $credentials, ?string $guard = null): bool
     {

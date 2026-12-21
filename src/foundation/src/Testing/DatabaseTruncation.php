@@ -6,6 +6,7 @@ namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
@@ -25,6 +26,8 @@ use function property_exists;
  * This concern may be combined with RefreshDatabase or DatabaseTransactions;
  * each trait should manage its own connections. It cannot be combined with
  * DatabaseMigrations or LazilyRefreshDatabase.
+ *
+ * @phpstan-type TruncationTable array{name: string, schema: null|string, schema_qualified_name: string, partition_of: null|string, ...}
  */
 trait DatabaseTruncation
 {
@@ -33,6 +36,8 @@ trait DatabaseTruncation
 
     /**
      * The cached names of the database tables for each connection.
+     *
+     * @var array<string, list<TruncationTable>>
      */
     protected static array $allTables;
 
@@ -216,13 +221,16 @@ trait DatabaseTruncation
     protected function truncateTablesForAllConnections(): void
     {
         $database = $this->app->make('db');
+        $defaultConnection = $this->app->make('config')->string('database.default');
 
         (new Collection($this->connectionsToTruncate()))
-            ->each(function ($name) use ($database) {
+            ->each(function ($name) use ($database, $defaultConnection) {
                 $connection = $database->connection($name);
+                // Resolve the default name: PHP 8.5 deprecates null array offsets, and keyed table lists name the connection.
+                $connectionName = $name ?? $defaultConnection;
 
                 $connection->getSchemaBuilder()->withoutForeignKeyConstraints(
-                    fn () => $this->truncateTablesForConnection($connection, $name)
+                    fn () => $this->truncateTablesForConnection($connection, $connectionName)
                 );
             });
     }
@@ -230,7 +238,7 @@ trait DatabaseTruncation
     /**
      * Truncate the database tables for the given database connection.
      */
-    protected function truncateTablesForConnection(ConnectionInterface $connection, ?string $name): void
+    protected function truncateTablesForConnection(Connection $connection, ?string $name): void
     {
         $dispatcher = $connection->getEventDispatcher();
 
@@ -265,6 +273,8 @@ trait DatabaseTruncation
 
     /**
      * Get all the tables that belong to the connection.
+     *
+     * @return list<TruncationTable>
      */
     protected function getAllTablesForConnection(ConnectionInterface $connection, ?string $name): array
     {
@@ -281,6 +291,9 @@ trait DatabaseTruncation
 
     /**
      * Determine if a table exists in the given list, with or without its schema.
+     *
+     * @param TruncationTable $table
+     * @param array<int, string> $tables
      */
     protected function tableExistsIn(array $table, array $tables): bool
     {
@@ -291,6 +304,8 @@ trait DatabaseTruncation
 
     /**
      * The database connections that should have their tables truncated.
+     *
+     * @return array<int, null|string>
      */
     protected function connectionsToTruncate(): array
     {
@@ -301,6 +316,8 @@ trait DatabaseTruncation
 
     /**
      * Get the tables that should be truncated.
+     *
+     * @return null|array<int, string>
      */
     protected function tablesToTruncate(ConnectionInterface $connection, ?string $connectionName): ?array
     {
@@ -311,6 +328,8 @@ trait DatabaseTruncation
 
     /**
      * Get the tables that should not be truncated.
+     *
+     * @return list<string>
      */
     protected function exceptTables(ConnectionInterface $connection, ?string $connectionName): array
     {
