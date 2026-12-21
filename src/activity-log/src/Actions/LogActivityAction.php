@@ -125,13 +125,14 @@ class LogActivityAction
         // REMOVED: Spatie defers to the subject's transaction across connections.
         // Only the activity connection owns this write. Atomic audits share the
         // subject's transaction; durable delivery to another database needs an outbox.
-        if ($this->shouldBuffer()) {
+        $tenancy = $this->configuration->tenancyIntegration();
+
+        // A later flush cannot write on behalf of the import finalizer.
+        if ($this->shouldBuffer() && ! $tenancy?->requiresImmediateWrite($activity)) {
             $this->container->make(ActivityBuffer::class)->add($activity);
 
             return;
         }
-
-        $tenancy = $this->configuration->tenancyIntegration();
 
         // Ordinary saves rely on TenantScopedObserver; bypassed calls still require an explicit owner.
         if ($tenancy !== null && $tenancy->isBypassed()) {

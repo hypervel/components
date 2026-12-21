@@ -446,6 +446,24 @@ class ActivityLogTenancyTest extends TestCase
         }
     }
 
+    public function testBufferedTenantActivityIsSavedBeforeImportSetupReturns(): void
+    {
+        config()->set('activity-log.buffer.enabled', true);
+        $shell = Tenant::create(['name' => 'Import', 'status' => TenantStatus::Provisioning]);
+        $hash = str_repeat('a', 32);
+        $shell->withLifecycleMutation(static fn () => $shell->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['skipped_rows' => []],
+        ])->save());
+
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->withImportFinalization($shell, $hash, function () use ($shell): void {
+            $entry = activity()->log('setup');
+            $this->assertSame($shell->id, Activity::findOrFail($entry->id)->tenant_id);
+        });
+        $this->app->make(ActivityBuffer::class)->flush();
+    }
+
     public function testBufferedMultiOwnerFlushRollbackRestorationAndPurgeFence(): void
     {
         config()->set([
