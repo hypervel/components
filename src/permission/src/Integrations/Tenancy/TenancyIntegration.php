@@ -155,6 +155,7 @@ class TenancyIntegration implements TenantCacheInvalidator
             $state !== null
             && ! $state->bypassed
             && ! $state->externalStateCleanup
+            && $state->finalizingManifestHash === null
             && $partition->matches($state->tenantKey)
         ) {
             $callback();

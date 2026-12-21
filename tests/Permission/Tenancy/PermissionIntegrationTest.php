@@ -508,8 +508,18 @@ class PermissionIntegrationTest extends TestCase
         $shell = Tenant::factory()->create(['slug' => 'shell', 'status' => TenantStatus::Provisioning]);
         DB::table('tenants')->where('id', $shell->id)->update([
             'imported_manifest_hash' => str_repeat('a', 32),
+            'import_finalization' => '{"skipped_rows":[]}',
         ]);
         $shell = Tenant::query()->findOrFail($shell->id);
+        $tenancy->withImportFinalization($shell, $shell->imported_manifest_hash, function () use ($shell, $tenancy): void {
+            $this->assertThrows(
+                fn () => $this->app->make(TenancyIntegration::class)->runForPartition(
+                    new PermissionPartition('tenant_id', $shell->id),
+                    fn () => $tenancy->ensureTenantWriteAllowed('role'),
+                ),
+                TenantLifecycleException::class,
+            );
+        });
         $tenancy->setTenant($shell);
         try {
             Role::create(['name' => 'shell-role']);

@@ -99,11 +99,11 @@ class TenancyIntegration
             $state = $this->tenancy->captureState();
 
             if ($state !== null && $state->tenantKey === $capturedKey) {
-                if (! $state->bypassed && ! $state->externalStateCleanup) {
+                if (! $state->bypassed && ! $state->externalStateCleanup && $state->finalizingManifestHash === null) {
                     return $this->runPreservingState($callback);
                 }
 
-                // Drop bypass or cleanup privileges while keeping the current frame's refreshed tenant model.
+                // Drop elevated privileges while keeping the current frame's refreshed tenant model.
                 return $this->tenancy->forTenant($state->tenant() ?? $resolveTenant(), $callback);
             }
 
