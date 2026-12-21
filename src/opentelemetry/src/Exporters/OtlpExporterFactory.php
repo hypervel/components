@@ -34,6 +34,19 @@ use function strtolower;
 
 /**
  * Create OTLP/HTTP exporters with coroutine-compatible Guzzle transports.
+ *
+ * @phpstan-type SignalConfig array{
+ *     endpoint: string,
+ *     protocol: string,
+ *     headers: array<string, string|array<array-key, string>>,
+ *     compression: string,
+ *     timeout: int,
+ *     certificate: ?string,
+ *     client_certificate: ?string,
+ *     client_key: ?string,
+ *     max_retries: int
+ * }
+ * @phpstan-type ClientConfig array{timeout: int, certificate: ?string, client_certificate: ?string, client_key: ?string, ...}
  */
 class OtlpExporterFactory implements ExporterFactory
 {
@@ -86,6 +99,9 @@ class OtlpExporterFactory implements ExporterFactory
 
     /**
      * Create an OTLP transport for one signal.
+     *
+     * @param array<string, mixed> $config
+     * @return TransportInterface<ContentTypes::JSON|ContentTypes::PROTOBUF>
      */
     protected function transport(array $config, string $signal): TransportInterface
     {
@@ -107,17 +123,7 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Validate final signal settings before constructing an exporter transport.
      *
-     * @param array{
-     *     endpoint: string,
-     *     protocol: string,
-     *     headers: array,
-     *     compression: string,
-     *     timeout: int,
-     *     certificate: ?string,
-     *     client_certificate: ?string,
-     *     client_key: ?string,
-     *     max_retries: int
-     * } $config
+     * @param SignalConfig $config
      */
     protected function validateSignalConfig(array $config, string $signalPrefix): void
     {
@@ -178,17 +184,8 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Resolve the final per-signal OTLP settings.
      *
-     * @return array{
-     *     endpoint: string,
-     *     protocol: string,
-     *     headers: array,
-     *     compression: string,
-     *     timeout: int,
-     *     certificate: ?string,
-     *     client_certificate: ?string,
-     *     client_key: ?string,
-     *     max_retries: int
-     * }
+     * @param array<string, mixed> $config
+     * @return SignalConfig
      */
     protected function signalConfig(array $config, string $signal): array
     {
@@ -210,6 +207,8 @@ class OtlpExporterFactory implements ExporterFactory
 
     /**
      * Return the OTLP content type for an HTTP protocol.
+     *
+     * @return ContentTypes::JSON|ContentTypes::PROTOBUF
      */
     protected function contentType(string $protocol, string $signalPrefix): string
     {
@@ -225,12 +224,7 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Return a client shared by signals with the same network settings.
      *
-     * @param array{
-     *     timeout: int,
-     *     certificate: ?string,
-     *     client_certificate: ?string,
-     *     client_key: ?string
-     * } $config
+     * @param ClientConfig $config
      */
     protected function client(array $config): ClientInterface
     {
@@ -246,6 +240,8 @@ class OtlpExporterFactory implements ExporterFactory
 
     /**
      * Create the PSR-18 client used by an OTLP transport.
+     *
+     * @param array<string, mixed> $options
      */
     protected function createClient(array $options): ClientInterface
     {
@@ -255,12 +251,8 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Build Guzzle options for the normalized TLS and timeout settings.
      *
-     * @param array{
-     *     timeout: int,
-     *     certificate: ?string,
-     *     client_certificate: ?string,
-     *     client_key: ?string
-     * } $config
+     * @param ClientConfig $config
+     * @return array{timeout: float|int, verify: string|true, cert?: string, ssl_key?: null|string}
      */
     protected function clientOptions(array $config): array
     {

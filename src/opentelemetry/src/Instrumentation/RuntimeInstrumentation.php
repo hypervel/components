@@ -452,7 +452,6 @@ class RuntimeInstrumentation extends AbstractInstrumentation
      */
     protected function observeOpcache(array $observers): void
     {
-        /** @var array $status OPcache was active at registration and cannot be disabled at runtime. */
         $status = opcache_get_status(false);
 
         $statusPaths = [

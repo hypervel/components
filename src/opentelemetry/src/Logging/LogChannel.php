@@ -28,6 +28,8 @@ class LogChannel
 
     /**
      * Create the configured Monolog instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __invoke(array $config = []): Monolog
     {

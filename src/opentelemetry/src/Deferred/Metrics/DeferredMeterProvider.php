@@ -21,6 +21,8 @@ class DeferredMeterProvider implements MeterProviderInterface
 
     /**
      * Return a meter for the given instrumentation scope.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     #[Override]
     public function getMeter(

@@ -24,6 +24,7 @@ class TenancyIntegration
 {
     public const string TENANT_ID_ATTRIBUTE = 'hypervel.tenant.id';
 
+    /** @var ContextKeyInterface<SpanInterface> */
     protected readonly ContextKeyInterface $grpcServerSpanKey;
 
     /**

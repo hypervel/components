@@ -21,6 +21,7 @@ class DeferredObservableCounter implements ObservableCounterInterface
     /**
      * Create a deferred observable counter.
      *
+     * @param array<string, mixed> $advisory
      * @param list<callable> $callbacks
      */
     public function __construct(

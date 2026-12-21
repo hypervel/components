@@ -19,13 +19,13 @@ class RequestTelemetryState implements NonCopyableContext
 
     public bool $userResolved = false;
 
-    /** @var array<string, null|array|bool|float|int|string> */
+    /** @var array<string, null|array<array-key, mixed>|bool|float|int|string> */
     public array $userAttributes = [];
 
     /**
      * Create request-scoped telemetry state.
      *
-     * @param array<string, null|array|bool|float|int|string> $activeRequestAttributes
+     * @param array<string, string> $activeRequestAttributes
      */
     public function __construct(
         public Request $request,

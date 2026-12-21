@@ -857,6 +857,8 @@ class ConfigurationNormalizer
 
     /**
      * Read a required boolean value.
+     *
+     * @param array<string, mixed> $configuration
      */
     protected function boolean(array $configuration, string $key, string $path): bool
     {
@@ -871,6 +873,8 @@ class ConfigurationNormalizer
 
     /**
      * Read a required string value.
+     *
+     * @param array<string, mixed> $configuration
      */
     protected function string(array $configuration, string $key, string $path): string
     {
@@ -885,6 +889,8 @@ class ConfigurationNormalizer
 
     /**
      * Read a nullable string value.
+     *
+     * @param array<string, mixed> $configuration
      */
     protected function nullableString(array $configuration, string $key, string $path): ?string
     {
@@ -899,6 +905,8 @@ class ConfigurationNormalizer
 
     /**
      * Read a nullable class string.
+     *
+     * @param array<string, mixed> $configuration
      */
     protected function nullableClass(array $configuration, string $key, string $path): ?string
     {
@@ -907,6 +915,8 @@ class ConfigurationNormalizer
 
     /**
      * Read a required integer value.
+     *
+     * @param array<string, mixed> $configuration
      */
     protected function integer(array $configuration, string $key, string $path): int
     {

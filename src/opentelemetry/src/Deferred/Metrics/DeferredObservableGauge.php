@@ -21,6 +21,7 @@ class DeferredObservableGauge implements ObservableGaugeInterface
     /**
      * Create a deferred observable gauge.
      *
+     * @param array<string, mixed> $advisory
      * @param list<callable> $callbacks
      */
     public function __construct(
