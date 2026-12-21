@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Database\Archive;
 
-use Hypervel\Contracts\Container\Transient;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\MySqlConnection;
@@ -28,7 +27,7 @@ use function strlen;
  *
  * @internal
  */
-class TenantArchiveStatementLimits implements Transient
+class TenantArchiveStatementLimits
 {
     /** @var WeakMap<PDO, int> */
     private WeakMap $packets;
