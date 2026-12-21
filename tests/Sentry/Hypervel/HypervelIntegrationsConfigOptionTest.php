@@ -167,10 +167,30 @@ class HypervelIntegrationsConfigOptionTest extends TestCase
         $this->assertNotNull($client->getIntegration(IntegrationsOptionTestIntegrationStub::class));
         $this->assertNull($client->getIntegration(Integration::class));
     }
+
+    public function testStaticMethodCanConfigureIntegrations(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.integrations' => [IntegrationsOptionTestIntegrationStub::class, 'addTo'],
+        ]);
+
+        $this->assertNotNull($this->getSentryClientFromContainer()->getIntegration(IntegrationsOptionTestIntegrationStub::class));
+    }
 }
 
 class IntegrationsOptionTestIntegrationStub implements IntegrationInterface
 {
+    /**
+     * Add this integration to the resolved list.
+     *
+     * @param list<IntegrationInterface> $integrations
+     * @return list<IntegrationInterface>
+     */
+    public static function addTo(array $integrations): array
+    {
+        return [...$integrations, new self];
+    }
+
     /**
      * Set up the integration.
      */
