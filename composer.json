@@ -87,7 +87,7 @@
         "open-telemetry/sem-conv": "^1.45",
         "paragonie/constant_time_encoding": "^3.1",
         "phpoption/phpoption": "^1.9",
-        "phpseclib/phpseclib": "^3.0.59",
+        "phpseclib/phpseclib": "^3.0.60",
         "phpstan/phpdoc-parser": "^2.3",
         "psr/clock": "^1.0",
         "psr/container": "^2.0.1",
