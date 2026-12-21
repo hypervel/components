@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Database\Archive;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Container\Transient;
 
-class TenantArchiveDeliveryBudget
+/** @internal */
+class TenantArchiveDeliveryBudget implements Transient
 {
     private int $objects;
 
