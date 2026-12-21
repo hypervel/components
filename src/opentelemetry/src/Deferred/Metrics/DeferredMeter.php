@@ -129,6 +129,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create a counter.
+     *
+     * @param array<string, mixed> $advisory
      */
     #[Override]
     public function createCounter(
@@ -146,6 +148,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create an observable counter.
+     *
+     * @param array<string, mixed>|callable $advisory
      */
     #[Override]
     public function createObservableCounter(
@@ -173,6 +177,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create a histogram.
+     *
+     * @param array<string, mixed> $advisory
      */
     #[Override]
     public function createHistogram(
@@ -190,6 +196,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create a gauge.
+     *
+     * @param array<string, mixed> $advisory
      */
     #[Override]
     public function createGauge(
@@ -207,6 +215,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create an observable gauge.
+     *
+     * @param array<string, mixed>|callable $advisory
      */
     #[Override]
     public function createObservableGauge(
@@ -234,6 +244,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create an up-down counter.
+     *
+     * @param array<string, mixed> $advisory
      */
     #[Override]
     public function createUpDownCounter(
@@ -251,6 +263,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Create an observable up-down counter.
+     *
+     * @param array<string, mixed>|callable $advisory
      */
     #[Override]
     public function createObservableUpDownCounter(
@@ -312,6 +326,8 @@ class DeferredMeter implements MeterInterface
 
     /**
      * Forget a detached observable callback.
+     *
+     * @param null|WeakReference<object> $target
      *
      * @internal
      */
@@ -379,8 +395,9 @@ class DeferredMeter implements MeterInterface
     /**
      * Normalize the observable advisory and creation callbacks.
      *
-     * @param list<callable> $callbacks
-     * @return array{array, list<callable>}
+     * @param array<string, mixed>|callable $advisory
+     * @param array<array-key, callable> $callbacks
+     * @return array{array<string, mixed>, list<callable>}
      */
     protected function normalizeObservableArguments(array|callable $advisory, array $callbacks): array
     {

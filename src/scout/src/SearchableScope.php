@@ -30,6 +30,8 @@ class SearchableScope implements Scope
 
     /**
      * Extend the query builder with the needed functions.
+     *
+     * @param EloquentBuilder<*> $builder
      */
     public function extend(EloquentBuilder $builder): void
     {
@@ -73,7 +75,10 @@ class SearchableScope implements Scope
     /**
      * Dispatch an event when the dispatcher has listeners for it.
      *
-     * @param class-string<ModelsFlushed|ModelsImported> $event
+     * @template TModel of Model
+     *
+     * @param class-string<ModelsFlushed<TModel>|ModelsImported<TModel>> $event
+     * @param EloquentCollection<int, TModel> $models
      */
     protected static function dispatchEvent(string $event, Collection $models): void
     {

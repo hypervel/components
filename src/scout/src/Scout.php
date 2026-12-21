@@ -78,7 +78,7 @@ class Scout
     /**
      * The callback that prepares a Builder before terminal execution.
      *
-     * @var null|(Closure(Builder, Engine): void)
+     * @var null|(Closure(Builder<*>, Engine): void)
      */
     protected static ?Closure $prepareBuilderCallback = null;
 
@@ -150,7 +150,7 @@ class Scout
      * The callback persists for the worker lifetime, so registering it per
      * request would leak captured request state into later requests.
      *
-     * @param callable(Builder, Engine): void $callback
+     * @param callable(Builder<*>, Engine): void $callback
      */
     #[BootOnly]
     public static function prepareBuilderUsing(callable $callback): void
@@ -160,6 +160,8 @@ class Scout
 
     /**
      * Prepare a Builder before terminal execution.
+     *
+     * @param Builder<*> $builder
      */
     public static function prepareBuilder(Builder $builder, Engine $engine): void
     {

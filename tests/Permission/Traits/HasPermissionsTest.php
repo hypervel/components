@@ -251,6 +251,10 @@ class HasPermissionsTest extends TestCase
         $this->assertCount(2, User::permission(collect(['edit-articles', 'edit-news']))->get());
         $this->assertCount(1, User::permission(collect(['edit-news']))->get());
         $this->assertCount(2, User::withoutPermission(collect(['edit-news']))->get());
+
+        $permissions = collect(['edit-articles', 'edit-news'])->reverse();
+        $this->assertCount(2, User::permission($permissions)->get());
+        $this->assertCount(1, User::withoutPermission($permissions)->get());
     }
 
     public function testItCanScopeUsersUsingAnObject(): void

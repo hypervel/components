@@ -94,7 +94,9 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Perform a search against the engine.
      *
-     * @return array{results: EloquentCollection<int, Model&SearchableInterface>, total: int}
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return array{results: EloquentCollection<int, covariant TModel>, total: int}
      */
     public function search(Builder $builder): array
     {
@@ -196,12 +198,13 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the Eloquent models for the given builder.
      *
-     * @return EloquentCollection<int, Model&SearchableInterface>
+     * @template TModel of Model
+     * @param Builder<TModel> $builder
+     * @return EloquentCollection<int, TModel>
      */
     protected function searchModels(Builder $builder, ?int $page = null, ?int $perPage = null): EloquentCollection
     {
         if ($builder->semanticSearch) {
-            /** @var EloquentCollection<int, Model&SearchableInterface> */
             return $this->buildSemanticSearchQuery($builder)
                 ->when($page !== null && $perPage !== null, function (EloquentBuilder $query) use ($page, $perPage): void {
                     $query->forPage($page, $perPage);
@@ -209,7 +212,6 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                 ->get();
         }
 
-        /** @var EloquentCollection<int, Model&SearchableInterface> */
         return $this->searchWithTrigramFallback(
             $builder,
             fn (Builder $builder, array $columns, ?Closure $onTrigramFallback): EloquentCollection => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder, $columns, $onTrigramFallback))
@@ -484,6 +486,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the non-relation trigram columns configured for the given search.
      *
+     * @param Builder<*> $builder
      * @return list<string>
      */
     protected function configuredTrigramColumns(Builder $builder): array
@@ -507,6 +510,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the columns that should be matched using trigram similarity for the current search.
      *
+     * @param Builder<*> $builder
      * @return list<string>
      */
     protected function getTrigramColumns(Builder $builder): array
@@ -527,6 +531,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Ensure the pg_trgm functions are reachable on the model's connection search path.
      *
+     * @param Builder<*> $builder
      * @throws RuntimeException
      */
     protected function ensureTrigramExtensionIsInstalled(Builder $builder): void
@@ -552,6 +557,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Determine if the full-text columns are stored tsvector columns (Postgres only).
+     *
+     * @param Builder<*> $builder
      */
     protected function searchesStoredVectors(Builder $builder): bool
     {
@@ -560,6 +567,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Get the tsvector SQL expression for the given full-text column.
+     *
+     * @param Builder<*> $builder
      */
     protected function tsVectorExpression(Builder $builder, string $column): string
     {
@@ -576,6 +585,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Get the tsquery SQL expression for the search.
+     *
+     * @param Builder<*> $builder
      */
     protected function tsQueryExpression(Builder $builder): string
     {
@@ -592,6 +603,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the bindings for the tsquery SQL expression.
      *
+     * @param Builder<*> $builder
      * @return array{string, string}
      */
     protected function tsQueryBindings(Builder $builder): array
@@ -601,6 +613,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Qualify and wrap the given column for use in raw SQL.
+     *
+     * @param Builder<*> $builder
      */
     protected function wrapColumn(Builder $builder, string $column): string
     {
@@ -635,6 +649,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Determine if the query should be ordered by relevance.
+     *
+     * @param Builder<*> $builder
      */
     protected function shouldOrderByRelevance(Builder $builder): bool
     {
@@ -647,6 +663,12 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Add an "order by" clause that orders by relevance (Postgres only).
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<*> $builder
+     * @param EloquentBuilder<TModel> $query
+     * @return EloquentBuilder<TModel>
      */
     protected function orderByRelevance(Builder $builder, EloquentBuilder $query): EloquentBuilder
     {
@@ -791,6 +813,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the columns to search: the model's searchable fields, or the keys of its searchable array.
      *
+     * @param Builder<*> $builder
      * @return array<int, string>
      */
     protected function getSearchableColumns(Builder $builder): array
@@ -802,6 +825,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Determine if the column is on a related model, such as "author.name", rather than a qualified column.
+     *
+     * @param Builder<*> $builder
      */
     protected function isRelationColumn(Builder $builder, string $column): bool
     {
@@ -813,6 +838,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the full-text columns for the query.
      *
+     * @param Builder<*> $builder
      * @return array<string>
      */
     protected function getFullTextColumns(Builder $builder): array
@@ -826,6 +852,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the prefix search columns for the query.
      *
+     * @param Builder<*> $builder
      * @return array<string>
      */
     protected function getPrefixColumns(Builder $builder): array
@@ -836,6 +863,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the columns marked with a given attribute.
      *
+     * @param Builder<*> $builder
      * @param class-string<SearchUsingFullText|SearchUsingPrefix> $attributeClass
      * @return array<string>
      */
@@ -876,6 +904,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
      *
      * @template TAttribute of object
      *
+     * @param Builder<*> $builder
      * @param class-string<TAttribute> $attributeClass
      * @return array<int, TAttribute>
      */
@@ -903,6 +932,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the qualified integer key columns that must use exact matching instead of text predicates.
      *
+     * @param Builder<*> $builder
      * @return array<int, string>
      */
     protected function integerKeyColumns(Builder $builder): array
@@ -935,6 +965,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * Get the full-text search options for the query.
      *
+     * @param Builder<*> $builder
      * @return array<string, mixed>
      */
     protected function getFullTextOptions(Builder $builder): array
@@ -1030,8 +1061,6 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Map the given results to instances of the given model.
-     *
-     * @return EloquentCollection<int, Model&SearchableInterface>
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {

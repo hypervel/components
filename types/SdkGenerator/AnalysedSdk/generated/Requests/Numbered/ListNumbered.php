@@ -29,8 +29,6 @@ class ListNumbered extends Request implements Paginatable, HasRequestPagination
 
     protected Method $method = Method::POST;
     private ?int $paginationPage = null;
-
-    /** @var class-string<Response<mixed>> */
     protected ?string $response = ProviderResponse::class;
 
     /**

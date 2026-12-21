@@ -20,6 +20,8 @@ class DeferredCounter implements CounterInterface
 
     /**
      * Create a deferred counter.
+     *
+     * @param array<string, mixed> $advisory
      */
     public function __construct(
         protected readonly string $name,
@@ -52,6 +54,8 @@ class DeferredCounter implements CounterInterface
 
     /**
      * Add a value to the current counter.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     #[Override]
     public function add(

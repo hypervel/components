@@ -14,13 +14,13 @@ use function iterator_to_array;
  */
 class InstrumentationScope
 {
-    /** @var array<non-empty-string, null|array|bool|float|int|string> */
+    /** @var array<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> */
     public readonly array $attributes;
 
     /**
      * Create an instrumentation-scope descriptor.
      *
-     * @param iterable<non-empty-string, null|array|bool|float|int|string> $attributes
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     public function __construct(
         public readonly string $name,

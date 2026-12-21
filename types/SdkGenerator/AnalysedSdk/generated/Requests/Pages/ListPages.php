@@ -29,8 +29,6 @@ class ListPages extends Request implements Paginatable, HasRequestPagination
 
     protected Method $method = Method::GET;
     private ?int $paginationPage = null;
-
-    /** @var class-string<Response<mixed>> */
     protected ?string $response = ProviderResponse::class;
 
     /**

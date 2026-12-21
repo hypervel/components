@@ -18,10 +18,17 @@ class SaloonTypeUserData
 {
 }
 
+/** @extends Response<SaloonTypeUserData> */
+class SaloonTypeUserResponse extends Response
+{
+}
+
 /** @extends Request<SaloonTypeUserData> */
 class SaloonTypeGetUserRequest extends Request
 {
     protected Method $method = Method::GET;
+
+    protected ?string $response = SaloonTypeUserResponse::class;
 
     public function resolveEndpoint(): string
     {
@@ -118,5 +125,6 @@ function assertSaloonContractTypes(
 
     assertType('Hypervel\Saloon\Contracts\FakeResponse|null', $requestMiddleware($pendingRequest));
     assertType('Hypervel\Saloon\Http\Response<*>|null', $responseMiddleware($response));
+    assertType('class-string<Hypervel\Saloon\Http\Response<*>>|null', $pendingRequest->resolveResponseClass($response));
     assertType('Hypervel\Saloon\Http\Response<*>', $dto->setResponse($response)->getResponse());
 }

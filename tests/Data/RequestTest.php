@@ -89,6 +89,20 @@ class RequestTest extends TestCase
             ->assertJson(['string' => 'Hello']);
     }
 
+    public function testPayloadFieldsAreIndependentOfResponseSettings(): void
+    {
+        $payload = ['responseStatus' => 418, 'wrap' => true, 'partialDefinitions' => 'draft'];
+        $data = ResponseFieldsData::from($payload);
+        $request = Request::create('/');
+
+        $this->assertSame(200, $data->toResponse($request)->getStatusCode());
+
+        $response = $data->withResponseStatus(202)->wrap('result')->toResponse($request);
+
+        $this->assertSame(202, $response->getStatusCode());
+        $this->assertSame(['result' => $payload], $response->getData(true));
+    }
+
     public function testCanSetTheResponseStatusCodeOfADataCollection(): void
     {
         Route::post('/example-route', function (): DataCollection {
@@ -171,6 +185,15 @@ class RequestTest extends TestCase
             ->assertOk()
             ->assertJson(['name' => 'Rick Astley', 'street' => 'Sesame']);
     }
+}
+
+class ResponseFieldsData extends Data
+{
+    public ?int $responseStatus;
+
+    public bool $wrap;
+
+    public string $partialDefinitions;
 }
 
 class TestDataWithAuthorizationFailure extends Data

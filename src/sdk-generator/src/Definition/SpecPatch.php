@@ -22,10 +22,16 @@ use function strtr;
 use function substr;
 use function trim;
 
+/**
+ * @phpstan-import-type SourceValue from SourceNode
+ */
 class SpecPatch
 {
     /**
      * Describe an asserted correction to one source document.
+     *
+     * @param SourceValue $value
+     * @param SourceValue $expected
      */
     private function __construct(
         private readonly PatchOperation $operation,
@@ -39,6 +45,8 @@ class SpecPatch
 
     /**
      * Add a value only when its target does not already exist.
+     *
+     * @param SourceValue $value
      */
     public static function add(string $pointer, array|stdClass|BigInteger|string|int|float|bool|null $value, string $description): self
     {
@@ -47,6 +55,9 @@ class SpecPatch
 
     /**
      * Replace a value only while the provider still supplies the expected value.
+     *
+     * @param SourceValue $expected
+     * @param SourceValue $value
      */
     public static function replace(string $pointer, array|stdClass|BigInteger|string|int|float|bool|null $expected, array|stdClass|BigInteger|string|int|float|bool|null $value, string $description): self
     {
@@ -55,6 +66,8 @@ class SpecPatch
 
     /**
      * Remove a value only while the provider still supplies the expected value.
+     *
+     * @param SourceValue $expected
      */
     public static function remove(string $pointer, array|stdClass|BigInteger|string|int|float|bool|null $expected, string $description): self
     {

@@ -29,7 +29,7 @@ use Hypervel\Tenancy\TenancyManager;
  * @method static void refreshTenant(\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model $tenant)
  * @method static \Hypervel\Tenancy\Resolution\ResolutionOutcome|null resolution()
  * @method static void routes(null|array<string, mixed> $attributes = null)
- * @method static \Hypervel\Tenancy\TenantBatchResult runForEach(\Hypervel\Database\Eloquent\Builder|\Traversable|array|null $tenants, Closure $callback, bool $includeLandlord = false)
+ * @method static \Hypervel\Tenancy\TenantBatchResult runForEach(null|\Hypervel\Database\Eloquent\Builder<covariant \Hypervel\Database\Eloquent\Model&\Hypervel\Tenancy\Contracts\Tenant>|iterable<mixed, \Hypervel\Database\Eloquent\Model&\Hypervel\Tenancy\Contracts\Tenant> $tenants, Closure $callback, bool $includeLandlord = false)
  * @method static void setRole(\Hypervel\Tenancy\Resolution\DomainRole|null $role)
  * @method static void setTenant((\Hypervel\Tenancy\Contracts\Tenant&\Hypervel\Database\Eloquent\Model)|null $tenant)
  * @method static void setTenantByKey(string $key)

@@ -20,6 +20,8 @@ class DeferredGauge implements GaugeInterface
 
     /**
      * Create a deferred gauge.
+     *
+     * @param array<string, mixed> $advisory
      */
     public function __construct(
         protected readonly string $name,
@@ -52,6 +54,8 @@ class DeferredGauge implements GaugeInterface
 
     /**
      * Record a value in the current gauge.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     #[Override]
     public function record(

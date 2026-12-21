@@ -35,6 +35,7 @@ class OperationOrigin
 
     public const string PROCESS = 'process';
 
+    /** @var ContextKeyInterface<string> */
     protected readonly ContextKeyInterface $key;
 
     /**

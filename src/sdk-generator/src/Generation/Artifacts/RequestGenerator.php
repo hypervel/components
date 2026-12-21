@@ -9,7 +9,6 @@ use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Auth\NullAuthenticator;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Request;
-use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\Traits\Auth\RequiresAuth;
 use Hypervel\SdkGenerator\Definition\AuthRequirement;
 use Hypervel\SdkGenerator\Definition\Transport;
@@ -160,9 +159,7 @@ class RequestGenerator
 
         if ($operation->responsePolicy?->responseClass !== null) {
             $response = Imports::add($scope, $operation->responsePolicy->responseClass);
-            $scope->addUse(Response::class);
-            $class->addProperty('response', new Literal($response . '::class'))->setProtected()->setType('?string')
-                ->addComment('@var class-string<' . Imports::add($scope, Response::class) . '<mixed>>');
+            $class->addProperty('response', new Literal($response . '::class'))->setProtected()->setType('?string');
             $properties[] = 'response';
         }
 

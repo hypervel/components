@@ -97,6 +97,7 @@ class Activity extends Model implements ActivityContract
     /**
      * Scope activities to the given log names.
      *
+     * @param Builder<static> $query
      * @param array<BackedEnum|string>|BackedEnum|string ...$logNames
      */
     #[Scope]
@@ -115,6 +116,8 @@ class Activity extends Model implements ActivityContract
 
     /**
      * Scope activities to the given causer.
+     *
+     * @param Builder<static> $query
      */
     #[Scope]
     protected function causedBy(Builder $query, Model $causer): void
@@ -126,6 +129,8 @@ class Activity extends Model implements ActivityContract
 
     /**
      * Scope activities to the given subject.
+     *
+     * @param Builder<static> $query
      */
     #[Scope]
     protected function forSubject(Builder $query, Model $subject): void
@@ -137,6 +142,8 @@ class Activity extends Model implements ActivityContract
 
     /**
      * Scope activities to the given event.
+     *
+     * @param Builder<static> $query
      */
     #[Scope]
     protected function forEvent(Builder $query, string|ActivityEvent $event): void

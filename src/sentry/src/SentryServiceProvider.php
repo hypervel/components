@@ -314,16 +314,18 @@ class SentryServiceProvider extends ServiceProvider
 
             $options = $clientBuilder->getOptions();
 
-            $userConfig = $this->getUserConfig();
+            $integrationOption = $this->getUserConfig()['integrations'];
+            $configureIntegrations = null;
+            $userIntegrations = [];
 
-            /** @var array<array-key, class-string>|callable $userIntegrationOption */
-            $userIntegrationOption = $userConfig['integrations'];
+            // A cacheable callback like [AppIntegrations::class, 'configure'] is also an array.
+            if (is_callable($integrationOption)) {
+                $configureIntegrations = $integrationOption;
+            } elseif (is_array($integrationOption)) {
+                $userIntegrations = $this->resolveIntegrationsFromUserConfig($integrationOption);
+            }
 
-            $userIntegrations = $this->resolveIntegrationsFromUserConfig(
-                is_array($userIntegrationOption) ? $userIntegrationOption : [],
-            );
-
-            $options->setIntegrations(static function (array $integrations) use ($options, $userIntegrations, $userIntegrationOption): array {
+            $options->setIntegrations(static function (array $integrations) use ($options, $userIntegrations, $configureIntegrations): array {
                 if ($options->hasDefaultIntegrations()) {
                     // Remove the default error and fatal exception listeners to let Hypervel handle those
                     // itself. These events still bubble up through the documented changes in the user's
@@ -377,11 +379,7 @@ class SentryServiceProvider extends ServiceProvider
                     $integrations[] = new SdkIntegration\TransactionIntegration;
                 }
 
-                if (is_callable($userIntegrationOption)) {
-                    return $userIntegrationOption($integrations);
-                }
-
-                return $integrations;
+                return $configureIntegrations !== null ? $configureIntegrations($integrations) : $integrations;
             });
 
             // Exception handler configuration through withExceptions(..) might run before the real Sentry hub
@@ -488,6 +486,8 @@ class SentryServiceProvider extends ServiceProvider
 
     /**
      * Normalize the options supported by Sentry's standalone transport pool.
+     *
+     * @param array<string, mixed> $config
      */
     protected function sentryPoolOptions(array $config): PoolOptions
     {
@@ -883,18 +883,17 @@ class SentryServiceProvider extends ServiceProvider
     /**
      * Resolve the integrations from the user configuration with the container.
      *
-     * @return IntegrationInterface[]
+     * @param array<array-key, IntegrationInterface|string> $userIntegrations
+     * @return list<IntegrationInterface>
      */
     private function resolveIntegrationsFromUserConfig(array $userIntegrations): array
     {
-        $integrationsToResolve = $userIntegrations;
-
         // sentry-laravel merges DEFAULT_INTEGRATIONS from Tracing\ServiceProvider here.
         // We have no default tracing integrations (LighthouseIntegration is not applicable).
 
         $integrations = [];
 
-        foreach ($integrationsToResolve as $userIntegration) {
+        foreach ($userIntegrations as $userIntegration) {
             if ($userIntegration instanceof IntegrationInterface) {
                 $integrations[] = $userIntegration;
             } elseif (is_string($userIntegration)) {
@@ -950,6 +949,8 @@ class SentryServiceProvider extends ServiceProvider
 
     /**
      * Retrieve the user configuration.
+     *
+     * @return array<string, mixed>
      */
     protected function getUserConfig(): array
     {

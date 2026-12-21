@@ -6,7 +6,6 @@ namespace Hypervel\Scout\Engines\Concerns;
 
 use Closure;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Builder;
 use Hypervel\Support\Str;
 
@@ -18,9 +17,8 @@ trait ConstrainsSearchableFields
     /**
      * Apply the "where" constraints of the search to the query, translating any aliased searchable fields.
      *
-     * @template TModel of Model
-     * @param EloquentBuilder<TModel> $query
-     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<*> $query
+     * @param Builder<*> $builder
      */
     protected function applySearchableFieldConstraints(EloquentBuilder $query, Builder $builder): void
     {
@@ -65,9 +63,8 @@ trait ConstrainsSearchableFields
      *
      * A negated constraint on a related column excludes the models with any related row that matches, as engines do for arrays.
      *
-     * @template TModel of Model
-     * @param EloquentBuilder<TModel> $query
-     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<*> $query
+     * @param Builder<*> $builder
      * @param Closure(EloquentBuilder<*>, string): mixed $constraint
      * @param null|Closure(EloquentBuilder<*>, string): mixed $positive
      */

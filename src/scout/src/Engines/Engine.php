@@ -49,26 +49,48 @@ abstract class Engine
 
     /**
      * Perform a search against the engine.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
      */
     abstract public function search(Builder $builder): mixed;
 
     /**
      * Perform a paginated search against the engine.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
      */
     abstract public function paginate(Builder $builder, int $perPage, int $page): mixed;
 
     /**
      * Pluck and return the primary keys of the given results.
+     *
+     * @return Collection<int, mixed>
      */
     abstract public function mapIds(mixed $results): Collection;
 
     /**
      * Map the given results to instances of the given model.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return EloquentCollection<int, TModel>
      */
     abstract public function map(Builder $builder, mixed $results, Model $model): EloquentCollection;
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     abstract public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection;
 
@@ -84,6 +106,8 @@ abstract class Engine
 
     /**
      * Create a search index.
+     *
+     * @param array<string, mixed> $options
      */
     abstract public function createIndex(string $name, array $options = []): mixed;
 
@@ -191,6 +215,10 @@ abstract class Engine
 
     /**
      * Search through the operation runner.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
      */
     public function runSearch(Builder $builder): mixed
     {
@@ -211,6 +239,10 @@ abstract class Engine
 
     /**
      * Paginate through the operation runner.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
      */
     public function runPaginate(Builder $builder, int $perPage, int $page): mixed
     {
@@ -259,6 +291,7 @@ abstract class Engine
      * an explicit index when the operation targets another dataset.
      *
      * @template TResult
+     * @param Builder<*> $builder
      * @param Closure(): TResult $callback
      * @return TResult
      */
@@ -287,6 +320,8 @@ abstract class Engine
 
     /**
      * Pluck and return the primary keys of the given results using the given key name.
+     *
+     * @return Collection<int, mixed>
      */
     public function mapIdsFrom(mixed $results, string $key): Collection
     {
@@ -295,6 +330,11 @@ abstract class Engine
 
     /**
      * Get the results of the query as a Collection of primary keys.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @return Collection<int, int|string>
      */
     public function keys(Builder $builder): Collection
     {
@@ -303,6 +343,11 @@ abstract class Engine
 
     /**
      * Get the results of the given query mapped onto models.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @return EloquentCollection<int, TModel>
      */
     public function get(Builder $builder): EloquentCollection
     {
@@ -315,6 +360,11 @@ abstract class Engine
 
     /**
      * Get a lazy collection for the given query mapped onto models.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @return LazyCollection<int, TModel>
      */
     public function cursor(Builder $builder): LazyCollection
     {

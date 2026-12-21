@@ -118,7 +118,7 @@ class PhpRendererTest extends TestCase
      */
     public static function memberCollisions(): iterable
     {
-        yield 'parent property' => [static fn (GeneratedType $artifact) => $artifact->type()->addMethod('__construct')->addPromotedParameter('wrap')->setType('string')->setPublic(), '$wrap'];
+        yield 'parent property' => [static fn (GeneratedType $artifact) => $artifact->type()->addMethod('__construct')->addPromotedParameter('_additional')->setType('string')->setPublic(), '$_additional'];
         yield 'parent method' => [static fn (GeneratedType $artifact) => $artifact->type()->addMethod('from')->setStatic(), 'from'];
         yield 'trait property' => [static function (GeneratedType $artifact): void {
             $artifact->type()->addTrait(HasResponse::class);

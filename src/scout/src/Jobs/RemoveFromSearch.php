@@ -26,6 +26,8 @@ class RemoveFromSearch implements ShouldQueue
 
     /**
      * The models to be removed from the search index.
+     *
+     * @var RemoveableScoutCollection<int, Model>
      */
     public RemoveableScoutCollection $models;
 
@@ -59,6 +61,8 @@ class RemoveFromSearch implements ShouldQueue
 
     /**
      * Restore a queueable collection instance.
+     *
+     * @return RemoveableScoutCollection<int, Model&SearchableInterface>
      */
     protected function restoreCollection(ModelIdentifier $value): RemoveableScoutCollection
     {

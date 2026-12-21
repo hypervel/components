@@ -108,6 +108,11 @@ class CollectionEngine extends Engine
 
     /**
      * Get the Eloquent models for the given builder.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @return EloquentCollection<int, Model>
      */
     protected function searchModels(Builder $builder): EloquentCollection
     {
@@ -199,6 +204,12 @@ class CollectionEngine extends Engine
      * The withTrashed/onlyTrashed/withoutTrashed methods are added dynamically
      * by SoftDeletingScope. We guard these calls with runtime checks for SoftDeletes
      * usage, making them safe but not statically analyzable.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param EloquentBuilder<TModel> $query
+     * @return EloquentBuilder<TModel>
      */
     protected function ensureSoftDeletesAreHandled(Builder $builder, EloquentBuilder $query): EloquentBuilder
     {
@@ -241,6 +252,12 @@ class CollectionEngine extends Engine
 
     /**
      * Map the given results to instances of the given model.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return EloquentCollection<int, TModel>
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {
@@ -262,6 +279,7 @@ class CollectionEngine extends Engine
         $scoutModels = $model->getScoutModelsByIds($builder, $objectIds);
 
         // Scout keys may be cast differently between results and hydrated models.
+        /** @var EloquentCollection<int, TModel> */
         return $scoutModels
             ->filter(fn ($m) => in_array($m->getScoutKey(), $objectIds, false))
             ->sortBy(fn ($m) => $objectIdPositions[$m->getScoutKey()])

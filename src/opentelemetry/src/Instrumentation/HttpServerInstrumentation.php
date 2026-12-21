@@ -412,7 +412,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
      * Return attributes available when request processing starts.
      *
      * @param array<string, string> $methodAttributes
-     * @return array<string, null|array|bool|float|int|string>
+     * @return array<string, string>
      */
     protected function activeRequestAttributes(Request $request, array $methodAttributes): array
     {
@@ -426,7 +426,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
      * Return recording-only request attributes.
      *
      * @param array<string, string> $methodAttributes
-     * @return array<string, null|array|bool|float|int|string>
+     * @return array<string, int|list<string>|string>
      */
     protected function requestTraceAttributes(Request $request, array $methodAttributes): array
     {
@@ -469,8 +469,8 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return attributes available when request processing completes.
      *
-     * @param array<string, null|array|bool|float|int|string> $startAttributes
-     * @return array<string, null|array|bool|float|int|string>
+     * @param array<string, string> $startAttributes
+     * @return array<string, int|string>
      */
     protected function completionAttributes(
         Request $request,
@@ -503,7 +503,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return recording-only response attributes.
      *
-     * @return array<string, null|array|bool|float|int|string>
+     * @return array<string, int|list<string>>
      */
     protected function responseTraceAttributes(Response $response): array
     {

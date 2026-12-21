@@ -21,6 +21,7 @@ class DeferredObservableUpDownCounter implements ObservableUpDownCounterInterfac
     /**
      * Create a deferred observable up-down counter.
      *
+     * @param array<string, mixed> $advisory
      * @param list<callable> $callbacks
      */
     public function __construct(

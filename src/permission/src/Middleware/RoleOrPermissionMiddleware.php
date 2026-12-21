@@ -33,6 +33,8 @@ class RoleOrPermissionMiddleware
 
     /**
      * Handle an incoming request.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $roleOrPermission
      */
     public function handle(Request $request, Closure $next, array|string|UnitEnum $roleOrPermission, ?string $guard = null): Response
     {
@@ -71,6 +73,8 @@ class RoleOrPermissionMiddleware
 
     /**
      * Specify the role or permission and guard for the middleware.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $roleOrPermission
      */
     public static function using(array|string|UnitEnum $roleOrPermission, ?string $guard = null): string
     {
@@ -82,6 +86,8 @@ class RoleOrPermissionMiddleware
 
     /**
      * Parse the roles or permissions into a pipe-delimited string.
+     *
+     * @param array<array-key, string|UnitEnum>|string|UnitEnum $roleOrPermission
      */
     protected static function parseRoleOrPermissionToString(array|string|UnitEnum $roleOrPermission): string
     {

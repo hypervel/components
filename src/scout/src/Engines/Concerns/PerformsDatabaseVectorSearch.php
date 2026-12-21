@@ -225,6 +225,8 @@ trait PerformsDatabaseVectorSearch
 
     /**
      * Get the minimum similarity for a semantic search.
+     *
+     * @param Builder<*> $builder
      */
     protected function minimumSimilarity(Builder $builder): float
     {
@@ -291,6 +293,8 @@ trait PerformsDatabaseVectorSearch
 
     /**
      * Determine if a hybrid search should use vector search.
+     *
+     * @param Builder<*> $builder
      */
     protected function shouldPerformHybridSearch(Builder $builder): bool
     {
@@ -309,6 +313,8 @@ trait PerformsDatabaseVectorSearch
 
     /**
      * Ensure semantic search is supported by the model's database.
+     *
+     * @param Builder<*> $builder
      */
     protected function ensureSemanticSearchIsSupported(Builder $builder): void
     {

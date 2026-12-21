@@ -11,6 +11,8 @@ class GuardDoesNotMatch extends InvalidArgumentException
 {
     /**
      * Create a new guard mismatch exception.
+     *
+     * @param Collection<array-key, string> $expectedGuards
      */
     public static function create(string $givenGuard, Collection $expectedGuards): static
     {

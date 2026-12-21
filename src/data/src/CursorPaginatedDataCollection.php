@@ -59,7 +59,7 @@ class CursorPaginatedDataCollection implements BaseDataCollectableContract, Tran
         $this->items = (clone $items)->setCollection(
             new Collection($normalized->all()),
         );
-        $this->wrap = new Wrap(WrapType::Defined, 'data');
+        $this->_wrap = new Wrap(WrapType::Defined, 'data');
     }
 
     /**

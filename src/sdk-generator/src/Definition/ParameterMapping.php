@@ -13,9 +13,13 @@ use function in_array;
 use function serialize;
 use function strtolower;
 
+/**
+ * @phpstan-import-type SourceValue from SourceNode
+ * @phpstan-type ParameterValue null|array<array-key, SourceValue>|scalar|stdClass
+ */
 class ParameterMapping
 {
-    /** @var list<array{name: string, in: ?string, action: 'exclude'|'fixed'|'required', value?: null|array|bool|float|int|stdClass|string}> */
+    /** @var list<array{name: string, in: ?string, action: 'exclude'|'fixed'|'required', value?: ParameterValue}> */
     private array $parameters = [];
 
     /**
@@ -28,6 +32,8 @@ class ParameterMapping
 
     /**
      * Fix a wire parameter, qualifying its location when its name is ambiguous.
+     *
+     * @param ParameterValue $value
      */
     public function fixed(string $name, array|stdClass|string|int|float|bool|null $value, ?string $in = null): static
     {

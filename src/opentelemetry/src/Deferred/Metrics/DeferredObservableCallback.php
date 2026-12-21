@@ -31,6 +31,7 @@ class DeferredObservableCallback implements ObservableCallbackInterface
      * Create a deferred observable callback.
      *
      * @param non-empty-list<AsynchronousInstrument> $instruments
+     * @param null|WeakReference<object> $target
      */
     public function __construct(
         protected readonly DeferredMeter $meter,

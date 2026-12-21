@@ -9,6 +9,7 @@ use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
@@ -34,6 +35,8 @@ trait GuardsTenantWrites
 {
     /**
      * Insert tenant-owned rows.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function insert(array $values): bool
     {
@@ -42,6 +45,8 @@ trait GuardsTenantWrites
 
     /**
      * Insert tenant-owned rows while ignoring errors.
+     *
+     * @param array<array-key, mixed> $values
      */
     public function insertOrIgnore(array $values): int
     {
@@ -51,6 +56,7 @@ trait GuardsTenantWrites
     /**
      * Insert tenant-owned rows while ignoring conflicts and return inserted rows.
      *
+     * @param array<array-key, mixed> $values
      * @param non-empty-array<non-empty-string> $returning
      * @param null|non-empty-array<non-empty-string>|non-empty-string $uniqueBy
      * @return Collection<int, object>
@@ -69,6 +75,8 @@ trait GuardsTenantWrites
 
     /**
      * Insert a tenant-owned row and return its key.
+     *
+     * @param array<string, mixed> $values
      */
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
@@ -80,7 +88,11 @@ trait GuardsTenantWrites
 
     /**
      * Reject an insert sourced from an arbitrary query.
+     *
+     * @param array<array-key, Expression|string> $columns
+     * @param Closure|QueryBuilder|Builder<*>|string $query
      */
+    #[Unsupported('Materialize and validate the source rows before insert().')]
     public function insertUsing(
         array $columns,
         Closure|QueryBuilder|Builder|string $query,
@@ -93,14 +105,18 @@ trait GuardsTenantWrites
 
     /**
      * Reject an ignored insert sourced from an arbitrary query.
+     *
+     * @param array<array-key, Expression|string> $columns
+     * @param Closure|QueryBuilder|Builder<*>|string $query
      */
+    #[Unsupported('Materialize and validate the source rows before insertOrIgnore().')]
     public function insertOrIgnoreUsing(
         array $columns,
         Closure|QueryBuilder|Builder|string $query,
     ): int {
         throw $this->unsupported(
             'insertOrIgnoreUsing',
-            'Materialize and validate the source rows before insert(), or use a deliberate raw DB::table() operation.',
+            'Materialize and validate the source rows before insertOrIgnore(), or use a deliberate raw DB::table() operation.',
         );
     }
 
@@ -162,6 +178,9 @@ trait GuardsTenantWrites
 
     /**
      * Insert or update one tenant-owned row.
+     *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed>|(callable(bool): array<string, mixed>) $values
      */
     public function updateOrInsert(
         array $attributes,
@@ -325,6 +344,7 @@ trait GuardsTenantWrites
     /**
      * Reject whole-table truncation.
      */
+    #[Unsupported('Use a tenant-scoped delete() or a raw DB::table() operation for whole-table maintenance.')]
     public function truncate(): void
     {
         throw $this->unsupported(
@@ -335,6 +355,9 @@ trait GuardsTenantWrites
 
     /**
      * Add current ownership to an insert payload.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
      */
     protected function ownedRow(array $values): array
     {
@@ -367,6 +390,9 @@ trait GuardsTenantWrites
 
     /**
      * Add current ownership to every insert payload.
+     *
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
      */
     protected function ownedRows(array $values): array
     {
@@ -421,6 +447,8 @@ trait GuardsTenantWrites
 
     /**
      * Reject ownership changes in update payloads.
+     *
+     * @param array<array-key, mixed> $values
      */
     protected function rejectOwnershipColumnPayload(array $values): void
     {
@@ -433,6 +461,8 @@ trait GuardsTenantWrites
 
     /**
      * Reject assignments to the physical ownership column, including qualified names.
+     *
+     * @param null|array<int, array-key>|Expression|string $column
      */
     protected function rejectOwnershipColumnName(array|Expression|string|null $column): void
     {

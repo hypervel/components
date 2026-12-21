@@ -81,6 +81,7 @@ class OpenTelemetryManager
 
     protected bool $closing = false;
 
+    /** @var null|Channel<never> */
     protected ?Channel $flushCompletion = null;
 
     /**
@@ -107,6 +108,8 @@ class OpenTelemetryManager
 
     /**
      * Return a meter for an instrumentation scope.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     public function meter(
         string $name = 'hypervel.application',
@@ -119,6 +122,8 @@ class OpenTelemetryManager
 
     /**
      * Return a tracer for an instrumentation scope.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     public function tracer(
         string $name = 'hypervel.application',
@@ -131,6 +136,8 @@ class OpenTelemetryManager
 
     /**
      * Return a logger for an instrumentation scope.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     public function logger(
         string $name = 'hypervel.application',
@@ -143,6 +150,8 @@ class OpenTelemetryManager
 
     /**
      * Run a callback inside an internal span.
+     *
+     * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     public function trace(string $name, Closure $callback, iterable $attributes = []): mixed
     {

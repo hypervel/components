@@ -17,6 +17,9 @@ use function is_int;
 use function is_string;
 use function json_encode;
 
+/**
+ * @phpstan-type SourceValue null|array<array-key, SourceValue>|BigInteger|scalar|stdClass
+ */
 readonly class SourceNode
 {
     /**
@@ -35,7 +38,7 @@ readonly class SourceNode
     /**
      * Snapshot decoded values or explicitly typed patch values.
      *
-     * @param null|array<int|string, mixed>|BigInteger|bool|float|int|stdClass|string $value
+     * @param SourceValue $value
      */
     public static function from(array|stdClass|BigInteger|string|int|float|bool|null $value, SourcePointer $location): self
     {
@@ -129,6 +132,8 @@ readonly class SourceNode
 
     /**
      * Materialize editable PHP values while preserving mapping and list kinds.
+     *
+     * @return SourceValue
      */
     public function toNative(): array|stdClass|BigInteger|string|int|float|bool|null
     {

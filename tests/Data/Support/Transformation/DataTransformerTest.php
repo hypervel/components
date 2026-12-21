@@ -1159,7 +1159,7 @@ class DataTransformerTest extends TestCase
     private function partialDefinitionsState(object $data): PartialsDefinition|false|null
     {
         /** @var null|false|PartialsDefinition $state */
-        $state = (new ReflectionProperty($data, 'partialDefinitions'))->getValue($data);
+        $state = (new ReflectionProperty($data, '_partialDefinitions'))->getValue($data);
 
         return $state;
     }
