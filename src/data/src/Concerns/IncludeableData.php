@@ -18,7 +18,7 @@ trait IncludeableData
     /**
      * Null before defaults are inspected, false when they are empty, or the mutable definition store.
      */
-    protected PartialsDefinition|false|null $partialDefinitions = null;
+    protected PartialsDefinition|false|null $_partialDefinitions = null;
 
     /**
      * Determine whether this object has partial definitions.
@@ -27,11 +27,11 @@ trait IncludeableData
      */
     public function hasPartialsDefinition(): bool
     {
-        if ($this->partialDefinitions instanceof PartialsDefinition) {
-            return ! $this->partialDefinitions->isEmpty();
+        if ($this->_partialDefinitions instanceof PartialsDefinition) {
+            return ! $this->_partialDefinitions->isEmpty();
         }
 
-        if ($this->partialDefinitions === false) {
+        if ($this->_partialDefinitions === false) {
             return false;
         }
 
@@ -41,7 +41,7 @@ trait IncludeableData
         $except = $this->exceptProperties();
 
         if ($includes === [] && $excludes === [] && $only === [] && $except === []) {
-            $this->partialDefinitions = false;
+            $this->_partialDefinitions = false;
 
             return false;
         }
@@ -53,12 +53,12 @@ trait IncludeableData
         $partialDefinitions->addDefaults('except', $except);
 
         if ($partialDefinitions->isEmpty()) {
-            $this->partialDefinitions = false;
+            $this->_partialDefinitions = false;
 
             return false;
         }
 
-        $this->partialDefinitions = $partialDefinitions;
+        $this->_partialDefinitions = $partialDefinitions;
 
         return true;
     }
@@ -68,22 +68,22 @@ trait IncludeableData
      */
     public function getPartialsDefinition(): PartialsDefinition
     {
-        if ($this->partialDefinitions instanceof PartialsDefinition) {
-            return $this->partialDefinitions;
+        if ($this->_partialDefinitions instanceof PartialsDefinition) {
+            return $this->_partialDefinitions;
         }
 
-        if ($this->partialDefinitions === null) {
+        if ($this->_partialDefinitions === null) {
             // Initialize class-owned defaults before creating an empty store for explicit writes.
             $this->hasPartialsDefinition();
 
-            if ($this->partialDefinitions instanceof PartialsDefinition) {
-                return $this->partialDefinitions;
+            if ($this->_partialDefinitions instanceof PartialsDefinition) {
+                return $this->_partialDefinitions;
             }
         }
 
-        $this->partialDefinitions = new PartialsDefinition;
+        $this->_partialDefinitions = new PartialsDefinition;
 
-        return $this->partialDefinitions;
+        return $this->_partialDefinitions;
     }
 
     /**

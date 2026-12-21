@@ -80,13 +80,25 @@ class RequestTest extends TestCase
 
     public function testCanSetTheResponseStatusCode(): void
     {
-        Route::post('/example-route', function (): SimpleData {
-            return SimpleData::from('Hello')->withResponseStatus(202);
+        Route::post('/example-route', function (): Data {
+            $data = new class('Internal error', true, 3) extends Data {
+                /**
+                 * Create a payload with its own response metadata.
+                 */
+                public function __construct(
+                    public readonly string $responseStatus,
+                    public readonly bool $wrap,
+                    public readonly int $partialDefinitions,
+                ) {
+                }
+            };
+
+            return $data->withResponseStatus(202);
         });
 
         $this->postJson('/example-route')
             ->assertStatus(202)
-            ->assertJson(['string' => 'Hello']);
+            ->assertExactJson(['responseStatus' => 'Internal error', 'wrap' => true, 'partialDefinitions' => 3]);
     }
 
     public function testCanSetTheResponseStatusCodeOfADataCollection(): void

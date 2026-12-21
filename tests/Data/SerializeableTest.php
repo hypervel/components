@@ -30,7 +30,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:11:"Hello world";}',
+            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:0:{}s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;s:6:"string";s:11:"Hello world";}',
             $this->readable($serialized),
         );
 
@@ -49,7 +49,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:1:{s:3:"int";i:69;}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:11:"Hello world";}',
+            'O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:1:{s:3:"int";i:69;}s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;s:6:"string";s:11:"Hello world";}',
             $this->readable($serialized),
         );
 
@@ -67,7 +67,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":6:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"backed";s:7:"default";s:22:"~*~constructorProperty";s:7:"default";}',
+            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":5:{s:14:"~*~_additional";a:0:{}s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;s:6:"backed";s:7:"default";s:22:"~*~constructorProperty";s:7:"default";}',
             $this->readable($serialized),
         );
 
@@ -85,7 +85,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($object);
 
         $this->assertSame(
-            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":6:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"backed";s:11:"Hello world";s:22:"~*~constructorProperty";s:7:"default";}',
+            'O:56:"Hypervel\Tests\Data\Fixtures\SimpleDataWithPropertyHooks":5:{s:14:"~*~_additional";a:0:{}s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;s:6:"backed";s:11:"Hello world";s:22:"~*~constructorProperty";s:7:"default";}',
             $this->readable($serialized),
         );
 
@@ -102,7 +102,7 @@ class SerializeableTest extends TestCase
         $serialized = serialize($collection);
 
         $this->assertSame(
-            'O:28:"Hypervel\Data\DataCollection":5:{s:8:"~*~items";O:27:"Hypervel\Support\Collection":2:{s:8:"~*~items";a:2:{i:0;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:1:"A";}i:1;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":5:{s:14:"~*~_additional";a:0:{}s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;s:6:"string";s:1:"B";}}s:28:"~*~escapeWhenCastingToString";b:0;}s:9:"dataClass";s:39:"Hypervel\Tests\Data\Fixtures\SimpleData";s:21:"~*~partialDefinitions";N;s:17:"~*~responseStatus";N;s:7:"~*~wrap";N;}',
+            'O:28:"Hypervel\Data\DataCollection":4:{s:8:"~*~items";O:27:"Hypervel\Support\Collection":2:{s:8:"~*~items";a:2:{i:0;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:0:{}s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;s:6:"string";s:1:"A";}i:1;O:39:"Hypervel\Tests\Data\Fixtures\SimpleData":4:{s:14:"~*~_additional";a:0:{}s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;s:6:"string";s:1:"B";}}s:28:"~*~escapeWhenCastingToString";b:0;}s:9:"dataClass";s:39:"Hypervel\Tests\Data\Fixtures\SimpleData";s:22:"~*~_partialDefinitions";N;s:8:"~*~_wrap";N;}',
             $this->readable($serialized),
         );
 
