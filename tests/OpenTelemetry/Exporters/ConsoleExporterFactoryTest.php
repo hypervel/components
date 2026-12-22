@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\OpenTelemetry\Exporters;
 
 use BadMethodCallException;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\OpenTelemetry\Exporters\ConsoleExporterFactory;
 use Hypervel\OpenTelemetry\Exporters\ConsoleTransport;
 use Hypervel\Tests\TestCase;
@@ -13,6 +15,7 @@ use OpenTelemetry\SDK\Metrics\MetricExporter\ConsoleMetricExporter;
 use OpenTelemetry\SDK\Trace\SpanExporter\ConsoleSpanExporter;
 use ReflectionProperty;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 use function get_error_handler;
 use function Hypervel\Coroutine\parallel;
@@ -67,6 +70,28 @@ class ConsoleExporterFactoryTest extends TestCase
         $this->assertFalse($transport->forceFlush());
         $this->expectException(BadMethodCallException::class);
         $transport->send('closed')->await();
+    }
+
+    public function testConsoleWritePropagatesCancellationBeforeReturningAFuture(): void
+    {
+        $transport = new ConsoleTransport;
+        (new ReflectionProperty($transport, 'stream'))->setValue($transport, tmpfile());
+        $canceled = false;
+        $writer = Coroutine::create(static function () use ($transport, &$canceled): void {
+            try {
+                $transport->send('record');
+            } catch (CanceledException) {
+                $canceled = true;
+            }
+        });
+
+        try {
+            $this->assertTrue(EngineCoroutine::cancelById($writer, throwException: true));
+        } finally {
+            $this->assertTrue(Coroutine::joinUninterruptibly([$writer], 2));
+        }
+
+        $this->assertTrue($canceled);
     }
 
     public function testWriteFailureIsReportedWhenAwaitingTheResult(): void

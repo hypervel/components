@@ -6,6 +6,7 @@ namespace Hypervel\OpenTelemetry\Exporters;
 
 use BadMethodCallException;
 use ErrorException;
+use Hypervel\Coroutine\Coroutine;
 use OpenTelemetry\SDK\Common\Export\TransportInterface;
 use OpenTelemetry\SDK\Common\Future\CancellationInterface;
 use OpenTelemetry\SDK\Common\Future\CompletedFuture;
@@ -66,6 +67,11 @@ class ConsoleTransport implements TransportInterface
         try {
             $written = @fwrite($this->stream, $payload);
         } catch (Throwable $exception) {
+            // Console exporters can discard a failed future or turn it into false.
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return new ErrorFuture($exception);
         }
 
