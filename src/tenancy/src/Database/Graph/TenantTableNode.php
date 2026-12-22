@@ -5,21 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Database\Graph;
 
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 
 use function array_merge;
 use function array_unique;
 use function array_values;
-use function is_a;
 use function sort;
 
 final readonly class TenantTableNode
 {
     public ?string $archiveName;
-
-    public bool $archivesFiles;
 
     /**
      * Create a tenant-owned table node.
@@ -49,9 +45,9 @@ final readonly class TenantTableNode
         public array $globalReferences,
         public array $globalMorphs,
         ?string $archiveName = null,
+        public bool $archivesFiles = false,
     ) {
         $this->archiveName = $archiveName ?? $transformer;
-        $this->archivesFiles = $transformer !== null && is_a($transformer, ArchivesTenantFiles::class, true);
     }
 
     /**
@@ -77,6 +73,7 @@ final readonly class TenantTableNode
             globalReferences: $this->globalReferences,
             globalMorphs: $this->globalMorphs,
             archiveName: $this->archiveName,
+            archivesFiles: $this->archivesFiles,
         );
     }
 
