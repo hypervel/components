@@ -57,7 +57,8 @@ class HtmlDumper extends BaseHtmlDumper
 
         $dumper = new static($basePath, $compiledViewPath);
 
-        VarDumper::setHandler(fn ($value) => $dumper->dumpWithSource($cloner->cloneVar($value)));
+        // @TODO: Drop the clone when Symfony preserves the previous error handler across nested and concurrent dumps.
+        VarDumper::setHandler(static fn ($value) => $dumper->dumpWithSource((clone $cloner)->cloneVar($value)));
     }
 
     /**
