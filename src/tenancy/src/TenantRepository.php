@@ -47,11 +47,44 @@ class TenantRepository
         }
 
         $cacheKey = $this->tenantCacheKey($key);
-        $read = fn (): ?array => $this->newTenantQuery()->useWritePdo()
-            ->whereKey($key)->first()?->getRawOriginal();
+        $read = fn (): ?array => $this->findFreshByKey($key)?->getRawOriginal();
         $attributes = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
 
         return $attributes === null ? null : $this->hydrate($attributes);
+    }
+
+    /**
+     * Check the writer when the cached tenant is missing or would block work.
+     *
+     * Another server may have created or activated the tenant since this
+     * server cached it. An import can also leave a stale read-only shell.
+     */
+    public function findConfirmedByKey(string $key): (TenantContract&Model)|null
+    {
+        $tenant = $this->findByKey($key);
+
+        if ($tenant !== null) {
+            $status = $tenant->getTenantStatus();
+
+            if ($status->processesBackgroundWork()
+                && ! Tenant::isWriteFrozenState($status, $tenant->getRawOriginal('imported_manifest_hash'))) {
+                return $tenant;
+            }
+        }
+
+        return $this->findFreshByKey($key);
+    }
+
+    /**
+     * Find a tenant by its stable key directly on the writer.
+     */
+    public function findFreshByKey(string $key): (TenantContract&Model)|null
+    {
+        if (! Tenant::isCanonicalKey($key)) {
+            return null;
+        }
+
+        return $this->newTenantQuery()->useWritePdo()->whereKey($key)->first();
     }
 
     /**

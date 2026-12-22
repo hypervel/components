@@ -153,20 +153,18 @@ class TenantRepositoryTest extends TestCase
     #[Group('tenancy-security-invariant-canonical-binding-spelling')]
     public function testRejectsNonCanonicalKeysBeforeQuerying(): void
     {
-        $tenant = $this->tenant('acme', 'acme-code', 1);
+        $tenant = $this->tenant('acme', 'acme-code', 1, '019c1234-5678-7abc-8def-0123456789ab');
         $repository = $this->repository();
         $repository->findByKey($tenant->id);
         $connection = DB::connection();
         $connection->flushQueryLog();
         $connection->enableQueryLog();
 
-        $this->assertNull($repository->findByKey(strtoupper($tenant->id)));
-        $this->assertNull(
-            $repository->findByKey(str_replace('-', '', $tenant->id)),
-        );
-        $this->assertNull(
-            $repository->findByKey((string) Str::uuid()),
-        );
+        foreach ([strtoupper($tenant->id), str_replace('-', '', $tenant->id), (string) Str::uuid()] as $key) {
+            $this->assertNull($repository->findByKey($key));
+            $this->assertNull($repository->findFreshByKey($key));
+        }
+
         $this->assertSame([], $connection->getQueryLog());
     }
 
