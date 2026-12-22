@@ -383,6 +383,7 @@ class TenantQueueTest extends TestCase
         }
 
         $this->assertSame([$key, $activated->id], TenantQueueObservation::$handled);
+        $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 

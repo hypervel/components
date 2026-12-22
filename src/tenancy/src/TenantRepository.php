@@ -42,26 +42,42 @@ class TenantRepository
      */
     public function findByKey(string $key): (TenantContract&Model)|null
     {
-        if (! Tenant::isCanonicalKey($key)) {
-            return null;
-        }
-
-        $cacheKey = $this->tenantCacheKey($key);
-        $read = fn (): ?array => $this->findFreshByKey($key)?->getRawOriginal();
-        $attributes = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
-
-        return $attributes === null ? null : $this->hydrate($attributes);
+        return $this->readByKey($key, confirm: false);
     }
 
     /**
-     * Check the writer when the cached tenant is missing or would block work.
+     * Find a tenant by its stable key, checking the writer if the cached result would block work.
      *
      * Another server may have created or activated the tenant since this
      * server cached it. An import can also leave a stale read-only shell.
      */
     public function findConfirmedByKey(string $key): (TenantContract&Model)|null
     {
-        $tenant = $this->findByKey($key);
+        return $this->readByKey($key, confirm: true);
+    }
+
+    /**
+     * Read a tenant snapshot and optionally confirm a cached refusal.
+     */
+    protected function readByKey(string $key, bool $confirm): (TenantContract&Model)|null
+    {
+        if (! Tenant::isCanonicalKey($key)) {
+            return null;
+        }
+
+        $queried = false;
+        $read = function () use ($key, &$queried): ?array {
+            $queried = true;
+
+            return $this->findFreshByKey($key)?->getRawOriginal();
+        };
+
+        $attributes = $this->cache->remember($this->tenantCacheKey($key), $this->tenantModel(...), $read);
+        $tenant = $attributes === null ? null : $this->hydrate($attributes);
+
+        if (! $confirm || $queried) {
+            return $tenant;
+        }
 
         if ($tenant !== null) {
             $status = $tenant->getTenantStatus();
