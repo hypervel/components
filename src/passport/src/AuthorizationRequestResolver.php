@@ -14,7 +14,7 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
-use function array_filter;
+use function array_diff;
 use function array_key_exists;
 use function array_unique;
 use function count;
@@ -98,7 +98,7 @@ class AuthorizationRequestResolver
             throw OAuthServerException::invalidRequest('dpop_jkt');
         }
 
-        $prompts = array_unique(array_filter(explode(' ', trim($parameters['prompt'] ?? ''))));
+        $prompts = array_unique(array_diff(explode(' ', trim($parameters['prompt'] ?? '')), ['']));
 
         if (in_array('none', $prompts, true) && count($prompts) > 1) {
             throw OAuthServerException::invalidRequest('prompt');

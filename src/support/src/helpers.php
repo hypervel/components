@@ -343,8 +343,12 @@ if (! function_exists('preg_replace_array')) {
      */
     function preg_replace_array(string $pattern, array $replacements, string $subject): string
     {
-        return preg_replace_callback($pattern, function () use (&$replacements): mixed {
-            return array_shift($replacements);
+        // Shifting the array on each match repeatedly renumbers all remaining values.
+        $replacements = array_values($replacements);
+        $index = 0;
+
+        return preg_replace_callback($pattern, static function () use ($replacements, &$index): string {
+            return (string) ($replacements[$index++] ?? '');
         }, $subject);
     }
 }
@@ -393,7 +397,9 @@ if (! function_exists('retry')) {
                 $sleepMilliseconds = $backoff[$attempts - 1] ?? $sleepMilliseconds;
 
                 if ($sleepMilliseconds) {
-                    $duration = value($sleepMilliseconds, $attempts, $e);
+                    $duration = $sleepMilliseconds instanceof Closure
+                        ? $sleepMilliseconds($attempts, $e)
+                        : $sleepMilliseconds;
                     $microseconds = (int) ($duration instanceof CarbonInterval
                         ? $duration->totalMicroseconds
                         : $duration * 1000);
@@ -490,7 +496,7 @@ if (! function_exists('throw_if')) {
                 $exception = $exception(...$parameters);
             }
 
-            if (is_string($exception) && class_exists($exception)) {
+            if (is_string($exception) && class_exists($exception) && is_a($exception, Throwable::class, true)) {
                 $exception = new $exception(...$parameters);
             }
 

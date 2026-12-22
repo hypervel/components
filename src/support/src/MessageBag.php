@@ -17,6 +17,7 @@ use Stringable;
 use function array_first;
 use function array_key_exists;
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function count;
 use function func_get_args;
@@ -26,7 +27,7 @@ use function is_int;
 use function is_null;
 use function json_encode;
 use function str_contains;
-use function str_replace;
+use function strtr;
 
 class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagContract, MessageProvider, Stringable, Transient
 {
@@ -186,9 +187,13 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
     {
         $messages = is_null($key) ? $this->all($format) : $this->get($key, $format);
 
-        $firstMessage = Arr::first($messages, null, '');
+        foreach ($messages as $message) {
+            if ($message !== []) {
+                return is_array($message) ? array_first($message) : $message;
+            }
+        }
 
-        return is_array($firstMessage) ? array_first($firstMessage) : $firstMessage;
+        return '';
     }
 
     /**
@@ -281,13 +286,14 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
             return $messages;
         }
 
-        return (new Collection($messages))
-            ->map(function ($message) use ($format, $messageKey) {
-                // We will simply spin through the given messages and transform each one
-                // replacing the :message place holder with the real message allowing
-                // the messages to be easily formatted to each developer's desires.
-                return str_replace([':message', ':key'], [$message, $messageKey], $format);
-            })->all();
+        // We will simply spin through the given messages and transform each one
+        // replacing the :message place holder with the real message allowing
+        // the messages to be easily formatted to each developer's desires.
+        // Replace both placeholders at once to preserve literal :key text.
+        return array_map(
+            static fn (string $message): string => strtr($format, [':message' => $message, ':key' => $messageKey]),
+            $messages
+        );
     }
 
     /**

@@ -336,7 +336,7 @@ class CoroutinePreparationCountingDispatcher extends Dispatcher
 {
     public int $listenerPreparationCount = 0;
 
-    public function makeListener(array|object|string $listener, bool $wildcard = false): Closure
+    public function makeListener(array|callable|string $listener, bool $wildcard = false): Closure
     {
         ++$this->listenerPreparationCount;
 

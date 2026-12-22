@@ -20,12 +20,10 @@ use function extension_loaded;
 use function floor;
 use function is_finite;
 use function is_float;
-use function is_infinite;
+use function is_int;
 use function is_nan;
 use function is_null;
 use function is_numeric;
-use function json_decode;
-use function json_encode;
 use function log10;
 use function max;
 use function min;
@@ -178,7 +176,7 @@ class Number
 
         $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::DECIMAL);
 
-        return $formatter->parse($string, $type);
+        return $formatter->parse($string, $type ?? NumberFormatter::TYPE_DOUBLE);
     }
 
     /**
@@ -186,7 +184,10 @@ class Number
      */
     public static function parseInt(string $string, ?string $locale = null): int|false
     {
-        return self::parse($string, NumberFormatter::TYPE_INT64, $locale);
+        $parsed = self::parse($string, NumberFormatter::TYPE_INT64, $locale);
+
+        // On 32-bit PHP, intl returns a float for values outside the native integer range.
+        return is_int($parsed) ? $parsed : false;
     }
 
     /**
@@ -334,8 +335,6 @@ class Number
      * Convert the number to its human-readable equivalent.
      *
      * @param array<int, string> $units
-     *
-     * @phpstan-return non-empty-string|false
      */
     protected static function summarize(float|int $number, int $precision = 0, ?int $maxPrecision = null, array $units = []): false|string
     {
@@ -361,11 +360,13 @@ class Number
 
                 // Compare with zero at the same precision and locale so a magnitude
                 // that rounds to zero does not retain its minus sign.
-                return $summary === static::summarize(0, $precision, $maxPrecision, $units)
+                return $summary === false || $summary === static::summarize(0, $precision, $maxPrecision, $units)
                     ? $summary
-                    : sprintf('-%s', $summary);
+                    : '-' . $summary;
             case $number >= 1e15:
-                return sprintf('%s' . end($units), static::summarize($number / 1e15, $precision, $maxPrecision, $units));
+                $summary = static::summarize($number / 1e15, $precision, $maxPrecision, $units);
+
+                return $summary === false ? false : $summary . end($units);
         }
 
         $numberExponent = (int) floor(log10($number));
@@ -374,13 +375,13 @@ class Number
 
         $formatted = static::format($number, $precision, $maxPrecision);
 
-        if (static::parseFloat($formatted) >= 1000 && isset($units[$displayExponent + 3])) {
+        if ($formatted !== false && isset($units[$displayExponent + 3]) && static::parseFloat($formatted) >= 1000) {
             $number /= 1000;
             $displayExponent += 3;
             $formatted = static::format($number, $precision, $maxPrecision);
         }
 
-        return trim(sprintf('%s%s', $formatted, $units[$displayExponent] ?? ''));
+        return $formatted === false ? false : trim($formatted . ($units[$displayExponent] ?? ''));
     }
 
     /**
@@ -428,11 +429,12 @@ class Number
      */
     public static function trim(float|int $number): float|int
     {
-        if (is_infinite($number) || is_nan($number)) {
+        if (is_int($number)) {
             return $number;
         }
 
-        return json_decode(json_encode($number));
+        // A JSON round trip can round away digits according to serialize_precision.
+        return self::tryConvertFloatToInteger($number) ?? $number;
     }
 
     /**

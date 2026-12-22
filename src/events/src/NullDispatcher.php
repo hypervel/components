@@ -53,7 +53,7 @@ class NullDispatcher implements DispatcherContract
      *
      * This changes the wrapped dispatcher, which is usually the application's worker-shared dispatcher.
      */
-    public function listen(array|Closure|QueuedClosure|string $events, array|object|string|null $listener = null): void
+    public function listen(array|Closure|QueuedClosure|string $events, array|callable|QueuedClosure|string|null $listener = null): void
     {
         $this->dispatcher->listen($events, $listener);
     }
@@ -63,7 +63,7 @@ class NullDispatcher implements DispatcherContract
      *
      * This changes the wrapped dispatcher, which is usually the application's worker-shared dispatcher.
      */
-    public function observe(array|string $events, array|object|string $observer): void
+    public function observe(array|string $events, array|callable|string $observer): void
     {
         $this->dispatcher->observe($events, $observer);
     }

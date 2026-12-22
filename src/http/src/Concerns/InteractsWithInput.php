@@ -112,6 +112,7 @@ trait InteractsWithInput
             Arr::set($results, $key, Arr::get($input, $key));
         }
 
+        // @phpstan-ignore return.type (A null key copies the entire input array, so the result stays an array.)
         return $results;
     }
 

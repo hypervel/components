@@ -12,6 +12,7 @@ use Hypervel\Bus\UpdatedBatchJobCounts;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 
+use function array_values;
 use function count;
 use function in_array;
 
@@ -47,7 +48,7 @@ class BatchRepositoryFake implements BatchRepository
      */
     public function getFailedJobIds(string $batchId): array
     {
-        return $this->batches[$batchId]->failedJobIds ?? [];
+        return array_values($this->batches[$batchId]->failedJobIds ?? []);
     }
 
     /**

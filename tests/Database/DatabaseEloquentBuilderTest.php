@@ -44,6 +44,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use Stringable;
+use TypeError;
 use WeakReference;
 
 use function array_column;
@@ -903,6 +904,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEquals($builder, $result);
         $this->assertEquals($builder, $_SERVER['__test.builder']);
         unset($_SERVER['__test.builder']);
+
+        $builder->macro(name: 'className', macro: 'get_class');
+        $this->assertSame(Builder::class, $builder->getMacro('className')($builder));
     }
 
     public function testGlobalMacrosAreCalledOnBuilder(): void
@@ -920,6 +924,52 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertTrue(Builder::hasGlobalMacro('foo'));
         $this->assertSame('bar', $builder->foo('bar'));
         $this->assertEquals($builder->bam(), $builder->getQuery());
+
+        Builder::macro(name: 'uppercase', macro: 'strtoupper');
+        $this->assertSame('TAYLOR', Builder::getGlobalMacro('uppercase')('Taylor'));
+
+        Builder::macro('length', strlen(...));
+        $this->assertSame(6, Builder::length('Taylor'));
+        $this->assertSame(6, $builder->length('Taylor'));
+    }
+
+    public function testMixinPreservesExistingGlobalMacroWhenReplacementIsDisabled(): void
+    {
+        Builder::macro('label', static fn () => 'original');
+
+        Builder::mixin(new class {
+            /**
+             * Get the label macro.
+             */
+            public function label(): Closure
+            {
+                return static fn () => 'replacement';
+            }
+        }, replace: false);
+
+        $this->assertSame('original', $this->getBuilder()->label());
+    }
+
+    public function testLocalMacroRejectsNonCallableObjectsAtRegistration(): void
+    {
+        $this->expectException(TypeError::class);
+
+        $this->getBuilder()->macro('invalid', new stdClass);
+    }
+
+    public function testMixinRejectsNonCallableGlobalMacrosAtRegistration(): void
+    {
+        $this->expectException(TypeError::class);
+
+        Builder::mixin(new class {
+            /**
+             * Return an invalid macro.
+             */
+            public function invalid(): object
+            {
+                return new stdClass;
+            }
+        });
     }
 
     public function testMissingStaticMacrosThrowsProperException(): void

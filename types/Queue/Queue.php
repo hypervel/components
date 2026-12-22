@@ -6,10 +6,18 @@ namespace Hypervel\Types\Queue;
 
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
+use Hypervel\Contracts\Queue\Monitor;
 use Hypervel\Contracts\Queue\Queue;
+use Hypervel\Support\Facades\Queue as QueueFacade;
 use UnitEnum;
 
 use function PHPStan\Testing\assertType;
+
+function registerQueueListeners(Monitor $monitor, callable $listener): void
+{
+    $monitor->before($listener);
+    QueueFacade::after($listener);
+}
 
 /**
  * Verify enum names through the public queue contracts.

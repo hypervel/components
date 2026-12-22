@@ -19,7 +19,6 @@ use InvalidArgumentException;
 use Override;
 use ReflectionMethod;
 use SortDirection;
-use stdClass;
 use Stringable as BaseStringable;
 use Traversable;
 use UnitEnum;
@@ -98,6 +97,8 @@ use function uksort;
  *
  * @implements ArrayAccess<TKey, TValue>
  * @implements Enumerable<TKey, TValue>
+ *
+ * @phpstan-import-type SortComparison from Enumerable
  */
 class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerable, Transient
 {
@@ -222,7 +223,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * Get the mode of a given key.
      *
      * @param null|array<array-key, int|string>|int|string $key
-     * @return null|array<int, float|int>
+     * @return null|array<int, float|int|string>
      */
     public function mode(string|int|array|null $key = null): ?array
     {
@@ -233,11 +234,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return null;
         }
 
-        $counts = $this->newInstance();
-
+        $counts = [];
         $floats = [];
 
-        $collection->each(function ($value) use ($counts, &$floats) {
+        foreach ($collection as $value) {
             if (is_float($value)) {
                 // A string cast rounds to the precision setting, so key floats by their exact value.
                 // Adding zero turns -0.0, which equals 0.0, into 0.0.
@@ -246,11 +246,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
                 $key = $value;
             }
 
-            // @phpstan-ignore offsetAssign.valueType (PHPStan infers empty collection as Collection<*NEVER*, *NEVER*>)
-            $counts[$key] = isset($counts[$key]) ? $counts[$key] + 1 : 1;
-        });
+            $counts[$key] = ($counts[$key] ?? 0) + 1;
+        }
 
-        $sorted = $counts->sort();
+        $sorted = $this->newInstance($counts)->sort();
 
         $highestValue = $sorted->last();
 
@@ -308,6 +307,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     {
         if (func_num_args() === 1) {
             if ($this->useAsCallable($key)) {
+                /** @var callable(TValue, TKey): bool $key */
                 return array_any($this->items, $key);
             }
 
@@ -320,16 +320,17 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine if an item exists, using strict comparison.
      *
-     * @param array-key|(callable(TValue): bool)|TValue $key
-     * @param null|TValue $value
+     * @param array-key|(callable(TValue, TKey): bool)|TValue $key
      */
     public function containsStrict(mixed $key, mixed $value = null): bool
     {
         if (func_num_args() === 2) {
+            /** @var null|array<array-key, null|int|string>|int|string $key */
             return $this->contains(fn ($item) => data_get($item, $key) === $value);
         }
 
         if ($this->useAsCallable($key)) {
+            /** @var callable(TValue, TKey): bool $key */
             return array_any($this->items, $key);
         }
 
@@ -345,20 +346,12 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
-     * Determine if an item is not contained in the enumerable, using strict comparison.
-     */
-    public function doesntContainStrict(mixed $key, mixed $operator = null, mixed $value = null): bool
-    {
-        return ! $this->containsStrict(...func_get_args());
-    }
-
-    /**
      * Cross join with the given lists, returning all possible permutations.
      *
      * @template TCrossJoinValue
      *
      * @param Arrayable<array<array-key, TCrossJoinValue>>|iterable<array-key, TCrossJoinValue> ...$lists
-     * @return static<int, array<int, TCrossJoinValue|TValue>>
+     * @return static<int, array<array-key, TCrossJoinValue|TValue>>
      */
     public function crossJoin(mixed ...$lists): static
     {
@@ -701,6 +694,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         $results = [];
 
         foreach ($this->items as $key => $item) {
+            /** @var null|array-key|BaseStringable|UnitEnum $resolvedKey */
             $resolvedKey = $keyBy($item, $key);
 
             if (is_object($resolvedKey)) {
@@ -931,7 +925,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @template TMapToDictionaryKey of array-key
      * @template TMapToDictionaryValue
      *
-     * @param callable(TValue, TKey): array<TMapToDictionaryKey, TMapToDictionaryValue> $callback
+     * @param callable(TValue, TKey): non-empty-array<TMapToDictionaryKey, TMapToDictionaryValue> $callback
      * @return static<TMapToDictionaryKey, array<int, TMapToDictionaryValue>>
      */
     public function mapToDictionary(callable $callback): static
@@ -1238,7 +1232,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * Get one or a specified number of items randomly from the collection.
      *
      * @param null|(callable(self<TKey, TValue>): int)|int|string $number
-     * @return ($number is null ? TValue : static<($preserveKeys is true ? TKey : int), TValue>)
+     * @return ($number is null ? TValue : ($preserveKeys is true ? static<TKey, TValue> : static<int, TValue>))
      *
      * @throws InvalidArgumentException
      */
@@ -1252,6 +1246,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance(Arr::random($this->items, $number($this), $preserveKeys));
         }
 
+        /** @var int|string $number */
         return $this->newInstance(Arr::random($this->items, $number, $preserveKeys));
     }
 
@@ -1295,6 +1290,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return array_search($value, $this->items, $strict);
         }
 
+        /** @var callable(TValue, TKey): bool $value */
         return array_find_key($this->items, $value) ?? false;
     }
 
@@ -1312,13 +1308,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return null;
         }
 
-        $position = ($keys = $this->keys())->search($key);
+        $keys = array_keys($this->items);
+        $position = array_search($key, $keys, true);
 
         if ($position === 0) {
             return null;
         }
 
-        return $this->get($keys->get($position - 1));
+        return $this->get($keys[$position - 1]);
     }
 
     /**
@@ -1335,13 +1332,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return null;
         }
 
-        $position = ($keys = $this->keys())->search($key);
+        $keys = array_keys($this->items);
+        $position = array_search($key, $keys, true);
 
-        if ($position === $keys->count() - 1) {
+        if ($position === count($keys) - 1) {
             return null;
         }
 
-        return $this->get($keys->get($position + 1));
+        return $this->get($keys[$position + 1]);
     }
 
     /**
@@ -1464,30 +1462,21 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance();
         }
 
-        /** @var static<int, static<(array<TKey, mixed> is array<int, mixed> ? int : TKey), TValue>> $groups */
-        $groups = $this->newInstance(); // @phpstan-ignore varTag.nativeType (@TODO: Remove once PHPStan stops applying receiver generics to the factory's native static return type.)
-
-        $groupSize = (int) floor($this->count() / $numberOfGroups);
-
-        $remain = $this->count() % $numberOfGroups;
-
+        $groups = [];
+        $count = $this->count();
+        $numberOfGroups = min($numberOfGroups, $count);
+        $groupSize = intdiv($count, $numberOfGroups);
+        $remain = $count % $numberOfGroups;
         $start = 0;
 
         for ($i = 0; $i < $numberOfGroups; ++$i) {
-            $size = $groupSize;
-
-            if ($i < $remain) {
-                ++$size;
-            }
-
-            if ($size) {
-                $groups->push($this->newInstance(array_slice($this->items, $start, $size)));
-
-                $start += $size;
-            }
+            $size = $groupSize + ($i < $remain ? 1 : 0);
+            $groups[] = $this->newInstance(array_slice($this->items, $start, $size));
+            $start += $size;
         }
 
-        return $groups;
+        /** @var list<static<(array<TKey, mixed> is array<int, mixed> ? int : TKey), TValue>> $groups */
+        return $this->newInstance($groups);
     }
 
     /**
@@ -1517,6 +1506,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function sole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
@@ -1543,6 +1533,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function hasSole(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): bool
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
@@ -1563,19 +1554,12 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function firstOrFail(callable|int|string|null $key = null, mixed $operator = null, mixed $value = null): mixed
     {
+        /** @var null|callable(TValue, TKey): bool $filter */
         $filter = func_num_args() > 1
             ? $this->operatorForWhere(...func_get_args())
             : $key;
 
-        $placeholder = new stdClass;
-
-        $item = $this->first($filter, $placeholder);
-
-        if ($item === $placeholder) {
-            throw new ItemNotFoundException;
-        }
-
-        return $item;
+        return $this->first($filter, static fn () => throw new ItemNotFoundException);
     }
 
     /**
@@ -1606,15 +1590,14 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function chunkWhile(callable $callback): static
     {
-        /** @var static<int, static<TKey, TValue>> $chunks */
-        $chunks = $this->newInstance(); // @phpstan-ignore varTag.nativeType (@TODO: Remove once PHPStan stops applying receiver generics to the factory's native static return type.)
+        $chunks = [];
 
         /** @var static<TKey, TValue> $chunk */
         $chunk = $this->newInstance();
 
         foreach ($this->items as $key => $value) {
             if ($chunk->isNotEmpty() && ! $callback($value, $key, $chunk)) {
-                $chunks->push($chunk);
+                $chunks[] = $chunk;
 
                 /** @var static<TKey, TValue> $chunk */
                 $chunk = $this->newInstance();
@@ -1625,10 +1608,10 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         }
 
         if ($chunk->isNotEmpty()) {
-            $chunks->push($chunk);
+            $chunks[] = $chunk;
         }
 
-        return $chunks;
+        return $this->newInstance($chunks);
     }
 
     /**
@@ -1664,24 +1647,26 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Sort the collection using the given callback.
      *
-     * @param array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string>|(callable(TValue, TKey): mixed)|int|string $callback
+     * @param array<array-key, SortComparison<TValue>>|(callable(TValue, TKey): mixed)|int|string $callback
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
      */
     public function sortBy(callable|array|int|string $callback, int $options = SORT_REGULAR, SortDirection|bool $descending = false): static
     {
         if (is_array($callback) && ! is_callable($callback)) {
+            /** @var array<array-key, SortComparison<TValue>> $callback */
             return $this->sortByMany($callback, $options);
         }
 
         $results = [];
 
-        $callback = $this->valueRetriever($callback);
+        /** @var callable|int|string $callback */
+        $retriever = $this->valueRetriever($callback);
 
         // First we will loop through the items and get the comparator from a callback
         // function which we were given. Then, we will sort the returned values and
         // grab all the corresponding values for the sorted keys from this array.
         foreach ($this->items as $key => $value) {
-            $results[$key] = $callback($value, $key);
+            $results[$key] = $retriever($value, $key);
         }
 
         match ($descending) {
@@ -1702,26 +1687,17 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Sort the collection using multiple comparisons.
      *
-     * @param array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string> $comparisons
+     * @param array<array-key, SortComparison<TValue>> $comparisons
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
      */
     protected function sortByMany(array $comparisons = [], int $options = SORT_REGULAR): static
     {
         $items = $this->items;
         $collator = null;
+        $comparisons = array_map($this->sortComparison(...), $comparisons);
 
         uasort($items, function ($a, $b) use ($comparisons, $options, &$collator) {
-            foreach ($comparisons as $comparison) {
-                $comparison = Arr::wrap($comparison);
-
-                $prop = $comparison[0];
-
-                $direction = match (Arr::get($comparison, 1, true)) {
-                    true, 'asc', SortDirection::Ascending => SortDirection::Ascending,
-                    false, 'desc', SortDirection::Descending => SortDirection::Descending,
-                    default => SortDirection::Descending, // for backwards compatibility
-                };
-
+            foreach ($comparisons as [$prop, $direction]) {
                 if (! is_string($prop) && is_callable($prop)) {
                     $result = $prop($a, $b);
 
@@ -1773,23 +1749,54 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     }
 
     /**
+     * Distinguish a callable array from a field and direction pair.
+     *
+     * @param SortComparison<TValue> $comparison
+     * @return array{(callable(TValue, TValue): mixed)|int|string, SortDirection}
+     */
+    private function sortComparison(array|callable|int|string $comparison): array
+    {
+        $direction = SortDirection::Ascending;
+
+        if (is_array($comparison)) {
+            $order = $comparison[1] ?? true;
+
+            // Checking a field and direction with is_callable() can autoload the field as a class.
+            $fieldSort = is_string($comparison[0]) && in_array($order, ['asc', 'desc'], true);
+
+            if ($fieldSort || ! is_callable($comparison)) {
+                $direction = match ($order) {
+                    true, 'asc', SortDirection::Ascending => SortDirection::Ascending,
+                    default => SortDirection::Descending,
+                };
+                $comparison = $comparison[0];
+            }
+        }
+
+        /** @var (callable(TValue, TValue): mixed)|int|string $comparison */
+        return [$comparison, $direction];
+    }
+
+    /**
      * Sort the collection in descending order using the given callback.
      *
-     * @param array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string>|(callable(TValue, TKey): mixed)|int|string $callback
+     * @param array<array-key, SortComparison<TValue>>|(callable(TValue, TKey): mixed)|int|string $callback
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
      */
     public function sortByDesc(callable|array|int|string $callback, int $options = SORT_REGULAR): static
     {
         if (is_array($callback) && ! is_callable($callback)) {
+            $comparisons = [];
+
+            /** @var array<array-key, SortComparison<TValue>> $callback */
             foreach ($callback as $index => $key) {
-                $comparison = Arr::wrap($key);
-
-                $comparison[1] = SortDirection::Descending;
-
-                $callback[$index] = $comparison;
+                $comparisons[$index] = [$this->sortComparison($key)[0], SortDirection::Descending];
             }
+
+            return $this->sortBy($comparisons, $options, true);
         }
 
+        /** @var (callable(TValue, TKey): mixed)|int|string $callback */
         return $this->sortBy($callback, $options, true);
     }
 
@@ -2016,15 +2023,20 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      * @template TZipValue
      *
      * @param Arrayable<array<array-key, TZipValue>>|iterable<array-key, TZipValue> ...$items
-     * @return static<int, static<int, TValue|TZipValue>>
+     * @return static<int, static<int, null|TValue|TZipValue>>
      */
     public function zip(Arrayable|iterable ...$items): Collection
     {
-        $arrayableItems = array_map(fn ($items) => $this->getArrayableValues($items), $items);
+        $arrays = [];
 
-        $params = array_merge([fn () => $this->newInstance(func_get_args()), $this->items], $arrayableItems);
+        foreach ($items as $input) {
+            $arrays[] = $this->getArrayableValues($input);
+        }
 
-        return $this->newInstance(array_map(...$params));
+        /** @var array<int, static<int, null|TValue|TZipValue>> $rows */
+        $rows = array_map(fn (...$values) => $this->newInstance($values), $this->items, ...$arrays);
+
+        return $this->newInstance($rows);
     }
 
     /**

@@ -10,6 +10,8 @@ trait StaticInstance
 {
     /**
      * Get or create a coroutine-scoped singleton instance.
+     *
+     * @param array<array-key, mixed> $params
      */
     public static function instance(array $params = [], bool $refresh = false, string $suffix = ''): static
     {

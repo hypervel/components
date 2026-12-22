@@ -630,10 +630,7 @@ For the inverse of `contains`, see the [doesntContain](#method-doesntcontain) me
 <a name="method-containsstrict"></a>
 #### `containsStrict()` {.collection-method}
 
-This method has the same signature as the [contains](#method-contains) method; however, all values are compared using "strict" comparisons.
-
-> [!NOTE]
-> This method's behavior is modified when using [Eloquent Collections](/docs/{{version}}/eloquent-collections#method-contains).
+The `containsStrict` method accepts a value, a closure, or a key / value pair like [contains](#method-contains). It compares values using strict equality, so the integer `1` and the string `'1'` are different. To use a comparison operator, pass a closure.
 
 <a name="method-count"></a>
 #### `count()` {.collection-method}
@@ -919,7 +916,7 @@ The `doesntContain` method uses "loose" comparisons when checking item values, m
 <a name="method-doesntcontainstrict"></a>
 #### `doesntContainStrict()` {.collection-method}
 
-This method has the same signature as the [doesntContain](#method-doesntcontain) method; however, all values are compared using "strict" comparisons.
+The `doesntContainStrict` method accepts the same arguments as [doesntContain](#method-doesntcontain), but compares values using strict equality or inequality.
 
 <a name="method-dot"></a>
 #### `dot()` {.collection-method}
@@ -4312,6 +4309,8 @@ $zipped->all();
 
 // [['Chair', 100], ['Desk', 200]]
 ```
+
+If the inputs have different lengths, `zip` fills the missing positions with `null`.
 
 <a name="higher-order-messages"></a>
 ## Higher Order Messages

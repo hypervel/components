@@ -11,7 +11,7 @@ use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Filesystem\Filesystem;
 
-use function array_filter;
+use function array_diff;
 use function explode;
 
 class ClearCommand extends Command
@@ -138,6 +138,6 @@ class ClearCommand extends Command
      */
     protected function tags(): array
     {
-        return array_filter(explode(',', $this->option('tags') ?? ''));
+        return array_diff(explode(',', $this->option('tags') ?? ''), ['']);
     }
 }

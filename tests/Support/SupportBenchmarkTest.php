@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Support;
 
 use Hypervel\Support\Benchmark;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 
 class SupportBenchmarkTest extends TestCase
 {
@@ -17,6 +18,13 @@ class SupportBenchmarkTest extends TestCase
             'first' => fn () => 1 + 1,
             'second' => fn () => 2 + 2,
         ], 3));
+    }
+
+    public function testMeasureRejectsZeroIterationsBeforeRunningTheCallback(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Benchmark::measure(fn () => $this->fail('Unexpected callback invocation.'), 0);
     }
 
     public function testValue(): void

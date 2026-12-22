@@ -66,7 +66,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static void listen((\Closure(\Hypervel\Database\Events\QueryExecuted): mixed) $callback)
  * @method static bool logging()
  * @method static void logQuery(string $query, array<array-key, mixed> $bindings, float|null $time = null)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static string mergeCommitIds(string[] $values)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static \Hypervel\ClickHouse\Connection newLeasedConnection((\Closure(): \Hypervel\ClickHouse\Connection) $physical)

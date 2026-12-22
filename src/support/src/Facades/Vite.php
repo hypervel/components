@@ -18,7 +18,7 @@ use Hypervel\Foundation\Vite as FoundationVite;
  * @method static bool hasMacro(string $name)
  * @method static string hotFile()
  * @method static bool isRunningHot()
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static string|null manifestHash(string|null $buildDirectory = null)
  * @method static \Hypervel\Foundation\Vite mergeEntryPoints(array<int, string> $entryPoints)
  * @method static void mixin(object $mixin, bool $replace = true)

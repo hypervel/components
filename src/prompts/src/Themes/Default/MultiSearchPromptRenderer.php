@@ -7,6 +7,7 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\MultiSearchPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
+use function array_diff;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -179,7 +180,7 @@ class MultiSearchPromptRenderer extends Renderer implements Scrolling
             $selected .= " ({$hiddenCount} hidden)";
         }
 
-        $parts = array_filter([$prompt->infoText(), $selected]);
+        $parts = array_diff([$prompt->infoText(), $selected], ['']);
 
         return implode(' · ', $parts);
     }

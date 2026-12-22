@@ -139,7 +139,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool isXmlHttpRequest()
  * @method static ($key is null ? \Symfony\Component\HttpFoundation\InputBag<*> : mixed) json(string|null $key = null, mixed $default = null)
  * @method static array<int, int|string> keys()
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static bool matchesType(string $actual, string $type)
  * @method static \Hypervel\Http\Request merge(array<array-key, mixed> $input)
  * @method static \Hypervel\Http\Request mergeIfMissing(array<array-key, mixed> $input)

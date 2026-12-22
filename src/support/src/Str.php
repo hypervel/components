@@ -19,6 +19,7 @@ use League\CommonMark\Extension\InlinesOnly\InlinesOnlyExtension;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
 use League\CommonMark\MarkdownConverter;
 use LogicException;
+use RuntimeException;
 use Stringable as BaseStringable;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
@@ -29,8 +30,8 @@ use voku\helper\ASCII;
 
 use function array_all;
 use function array_any;
+use function array_diff;
 use function array_fill;
-use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -71,6 +72,7 @@ use function mb_strwidth;
 use function mb_substr;
 use function mb_ucfirst;
 use function ord;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
 use function preg_quote;
@@ -1096,7 +1098,7 @@ class Str
      */
     public static function pluralStudly(string $value, int|array|Countable $count = 2): string
     {
-        $parts = preg_split('/(.)(?=[A-Z])/u', $value, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $parts = self::splitWords($value, '/(.)(?=[A-Z])/u', PREG_SPLIT_DELIM_CAPTURE);
 
         $lastWord = array_pop($parts);
 
@@ -1267,16 +1269,13 @@ class Str
     /**
      * Replace a given value in the string sequentially with an array.
      *
-     * @param iterable<string> $replace
+     * @param non-empty-string $search
+     * @param iterable<mixed> $replace
      */
     public static function replaceArray(string $search, iterable $replace, string $subject): string
     {
-        if ($replace instanceof Traversable) {
-            $replace = iterator_to_array($replace);
-        }
-
         // Indexing avoids repeatedly renumbering large binding lists while formatting query errors.
-        $replace = array_values($replace);
+        $replace = is_array($replace) ? array_values($replace) : iterator_to_array($replace, false);
         $segments = explode($search, $subject);
 
         $result = array_shift($segments);
@@ -1317,11 +1316,11 @@ class Str
     public static function replace(string|iterable $search, string|iterable $replace, string|iterable $subject, bool $caseSensitive = true): string|array
     {
         if ($search instanceof Traversable) {
-            $search = iterator_to_array($search);
+            $search = iterator_to_array($search, false);
         }
 
         if ($replace instanceof Traversable) {
-            $replace = iterator_to_array($replace);
+            $replace = iterator_to_array($replace, false);
         }
 
         if ($subject instanceof Traversable) {
@@ -1487,7 +1486,7 @@ class Str
     public static function remove(string|iterable $search, string|iterable $subject, bool $caseSensitive = true): string|array
     {
         if ($search instanceof Traversable) {
-            $search = iterator_to_array($search);
+            $search = iterator_to_array($search, false);
         }
 
         if ($subject instanceof Traversable) {
@@ -1550,11 +1549,28 @@ class Str
     }
 
     /**
+     * Split a Unicode string into words.
+     *
+     * @param PREG_SPLIT_DELIM_CAPTURE|PREG_SPLIT_NO_EMPTY $flags
+     * @return list<string>
+     */
+    private static function splitWords(string $value, string $pattern = '/\s+/u', int $flags = PREG_SPLIT_NO_EMPTY): array
+    {
+        $words = preg_split($pattern, $value, -1, $flags);
+
+        if ($words === false) {
+            throw new RuntimeException(preg_last_error_msg());
+        }
+
+        return $words;
+    }
+
+    /**
      * Convert the given string to proper case for each word.
      */
     public static function headline(string $value): string
     {
-        $parts = preg_split('/\s+/u', $value, -1, PREG_SPLIT_NO_EMPTY);
+        $parts = self::splitWords($value);
 
         $parts = count($parts) > 1
             ? array_map(static::title(...), $parts)
@@ -1562,7 +1578,7 @@ class Str
 
         $collapsed = static::replace(['-', '_', ' '], '_', implode('_', $parts));
 
-        return implode(' ', array_filter(explode('_', $collapsed)));
+        return implode(' ', array_diff(explode('_', $collapsed), ['']));
     }
 
     /**
@@ -1570,7 +1586,7 @@ class Str
      */
     public static function initials(string $value, bool $capitalize = false): string
     {
-        $parts = preg_split('/\s+/u', $value, -1, PREG_SPLIT_NO_EMPTY);
+        $parts = self::splitWords($value);
 
         $parts = array_map(fn ($part) => mb_substr($part, 0, 1), $parts);
 
@@ -1598,7 +1614,7 @@ class Str
 
         $endPunctuation = ['.', '!', '?', ':', '—', ','];
 
-        $words = preg_split('/\s+/u', $value, -1, PREG_SPLIT_NO_EMPTY);
+        $words = self::splitWords($value);
         $wordCount = count($words);
 
         for ($i = 0; $i < $wordCount; ++$i) {
@@ -1836,8 +1852,8 @@ class Str
         }
 
         $words = static::class === self::class
-            ? preg_split('/[-_\s]+/u', $value, -1, PREG_SPLIT_NO_EMPTY)
-            : preg_split('/\s+/u', static::replace(['-', '_'], ' ', $value), -1, PREG_SPLIT_NO_EMPTY);
+            ? self::splitWords($value, '/[-_\s]+/u')
+            : self::splitWords(static::replace(['-', '_'], ' ', $value));
 
         $result = implode('', array_map(static::ucfirst(...), $words));
 
@@ -2012,7 +2028,7 @@ class Str
      */
     public static function ucsplit(string $string): array
     {
-        return preg_split('/(?=\p{Lu})/u', $string, -1, PREG_SPLIT_NO_EMPTY);
+        return self::splitWords($string, '/(?=\p{Lu})/u');
     }
 
     /**

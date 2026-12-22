@@ -6,7 +6,9 @@ namespace Hypervel\Support;
 
 use Closure;
 use Hypervel\Support\Traits\Macroable;
+use InvalidArgumentException;
 
+use function array_map;
 use function gc_collect_cycles;
 use function hrtime;
 use function number_format;
@@ -22,24 +24,34 @@ class Benchmark
      *
      * @param array<TKey, callable>|Closure $benchmarkables
      * @return ($benchmarkables is Closure ? float : array<TKey, float|int>)
+     *
+     * @throws InvalidArgumentException
      */
     public static function measure(Closure|array $benchmarkables, int $iterations = 1): array|float
     {
-        return Collection::wrap($benchmarkables)->map(function ($callback) use ($iterations) {
-            return Collection::range(1, $iterations)->map(function () use ($callback) {
+        if ($iterations < 1) {
+            throw new InvalidArgumentException('The number of iterations must be positive.');
+        }
+
+        $measure = static function (callable $callback) use ($iterations): float|int {
+            $total = 0;
+
+            for ($iteration = 0; $iteration < $iterations; ++$iteration) {
                 gc_collect_cycles();
 
                 $start = hrtime(true);
 
                 $callback();
 
-                return (hrtime(true) - $start) / 1_000_000;
-            })->average();
-        })->when(
-            $benchmarkables instanceof Closure,
-            fn ($c) => $c->first(),
-            fn ($c) => $c->all(),
-        );
+                $total += (hrtime(true) - $start) / 1_000_000;
+            }
+
+            return $total / $iterations;
+        };
+
+        return $benchmarkables instanceof Closure
+            ? $measure($benchmarkables)
+            : array_map($measure, $benchmarkables);
     }
 
     /**

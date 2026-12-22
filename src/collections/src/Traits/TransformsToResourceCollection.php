@@ -84,6 +84,7 @@ trait TransformsToResourceCollection
             $resourceCollection = $resourceClass . 'Collection';
 
             if (class_exists($resourceCollection)) {
+                /** @var class-string<ResourceCollection> $resourceCollection */
                 return new $resourceCollection($this);
             }
         }

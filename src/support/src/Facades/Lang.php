@@ -26,7 +26,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool hasMacro(string $name)
  * @method static void load(string $namespace, string $group, string $locale)
  * @method static string locale()
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static array{string, string, null|string} parseKey(string $key)
  * @method static void setBaseLocale(string $locale)

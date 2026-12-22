@@ -50,9 +50,9 @@ if (! function_exists('data_has')) {
         $key = is_array($key) ? $key : explode('.', (string) $key);
 
         foreach ($key as $segment) {
-            if (is_array($target)) {
-                $segment ??= '';
+            $segment ??= '';
 
+            if (is_array($target)) {
                 if (! array_key_exists($segment, $target)) {
                     return false;
                 }
@@ -60,7 +60,7 @@ if (! function_exists('data_has')) {
                 $target = $target[$segment];
             } elseif ($target instanceof ArrayAccess && Arr::exists($target, $segment)) {
                 $target = $target[$segment];
-            } elseif (is_object($target) && property_exists($target, $segment)) {
+            } elseif (is_object($target) && property_exists($target, (string) $segment)) {
                 $target = $target->{$segment};
             } else {
                 return false;
@@ -136,8 +136,12 @@ if (! function_exists('data_get')) {
                 default => $segment,
             };
 
+            if ($segment === null) {
+                return value($default);
+            }
+
             if (is_array($target)) {
-                if ($segment === null || ! array_key_exists($segment, $target)) {
+                if (! array_key_exists($segment, $target)) {
                     return value($default);
                 }
 
@@ -164,8 +168,9 @@ if (! function_exists('data_set')) {
     function data_set(mixed &$target, array|int|string $key, mixed $value, bool $overwrite = true): mixed
     {
         $segments = is_array($key) ? $key : explode('.', (string) $key);
+        $segment = array_shift($segments) ?? ($key === [] ? null : '');
 
-        if (($segment = array_shift($segments)) === '*') {
+        if ($segment === '*') {
             // Unlike upstream, wildcards also set stdClass properties instead of replacing the object with an array.
             if (! Arr::accessible($target) && ! $target instanceof stdClass) {
                 $target = [];
@@ -246,9 +251,10 @@ if (! function_exists('data_forget')) {
     function data_forget(mixed &$target, array|int|string|null $key): mixed
     {
         $segments = is_array($key) ? $key : explode('.', (string) $key);
+        $segment = array_shift($segments) ?? ($key === [] ? null : '');
 
         // Unlike upstream, wildcards also remove values from stdClass properties.
-        if (($segment = array_shift($segments)) === '*' && (Arr::accessible($target) || $target instanceof stdClass)) {
+        if ($segment === '*' && (Arr::accessible($target) || $target instanceof stdClass)) {
             if ($segments) {
                 // ArrayAccess reads and iterators may copy arrays; write changes back while objects mutate in place.
                 if ($target instanceof ArrayAccess && $target instanceof Traversable) {
@@ -358,10 +364,6 @@ if (! function_exists('when')) {
     {
         $condition = $condition instanceof Closure ? $condition() : $condition;
 
-        if ($condition) {
-            return value($value, $condition);
-        }
-
-        return value($default, $condition);
+        return value($condition ? $value : $default, $condition);
     }
 }

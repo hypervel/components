@@ -285,10 +285,12 @@ class Composer
      * Set the working path used by the class.
      *
      * @return $this
+     *
+     * @throws RuntimeException
      */
     public function setWorkingPath(string $path): static
     {
-        $this->workingPath = realpath($path);
+        $this->workingPath = realpath($path) ?: throw new RuntimeException("Unable to resolve the Composer working path [{$path}].");
 
         return $this;
     }

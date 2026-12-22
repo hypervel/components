@@ -27,6 +27,7 @@ class SupportJsTest extends TestCase
         $this->assertSame('[]', (string) Js::from(collect()));
         $this->assertSame('null', (string) Js::from(null));
         $this->assertSame("'Hello world'", (string) Js::from('Hello world'));
+        $this->assertSame('12345', (string) Js::from('12345', JSON_NUMERIC_CHECK));
         $this->assertSame("'Hèlló world'", (string) Js::from('Hèlló world'));
         $this->assertSame(
             "'\\u003Cdiv class=\\u0022foo\\u0022\\u003E\\u0027quoted html\\u0027\\u003C\\/div\\u003E'",

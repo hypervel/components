@@ -46,10 +46,12 @@ class XmlTest extends TestCase
         $xml = Xml::toXml([
             ['name' => 'first'],
             ['name' => 'second'],
+            ['name' => 'A & B'],
         ], root: 'items');
 
         $this->assertStringContainsString('<item0><name>first</name></item0>', $xml);
         $this->assertStringContainsString('<item1><name>second</name></item1>', $xml);
+        $this->assertSame('A & B', Xml::toArray($xml)['item2']['name']);
     }
 
     public function testXmlFailed(): void

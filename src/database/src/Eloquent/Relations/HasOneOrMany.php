@@ -154,7 +154,6 @@ abstract class HasOneOrMany extends Relation
 
         $localKeys = $this->takeEagerKeys($models, $this->localKey);
 
-        // @phpstan-ignore function.impossibleType (@TODO: Remove once PHPStan recognizes subclasses of generic classes in static::class comparisons. https://github.com/phpstan/phpstan/issues/10498)
         $builtIn = in_array(static::class, [HasMany::class, MorphMany::class], true);
 
         // Once we have the dictionary we can simply spin through the parent models to

@@ -26,7 +26,6 @@ use function array_slice;
 use function array_unique;
 use function array_values;
 use function implode;
-use function in_array;
 use function ltrim;
 use function max;
 use function realpath;
@@ -220,8 +219,6 @@ class ModuleRegistry
 
     /**
      * Get the class name that a module's autoloading gives the file at the given real path.
-     *
-     * @return null|class-string
      */
     public function classFromFile(string $path): ?string
     {
@@ -339,12 +336,12 @@ class ModuleRegistry
         $path = [];
         $name = array_key_first($modules);
 
-        while (! in_array($name, $path, true)) {
+        while (($start = array_search($name, $path, true)) === false) {
             $path[] = $name;
 
             $name = array_find($modules[$name]->requires, fn (string $requirement): bool => isset($modules[$requirement]));
         }
 
-        return [...array_slice($path, array_search($name, $path, true)), $name];
+        return [...array_slice($path, $start), $name];
     }
 }

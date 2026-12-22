@@ -11,6 +11,7 @@ use Hypervel\Contracts\Notifications\Factory as NotificationFactory;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Translation\HasLocalePreference;
 use Hypervel\Notifications\AnonymousNotifiable;
+use Hypervel\Notifications\Notification;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Conditionable;
@@ -313,6 +314,8 @@ class NotificationFake implements Fake, NotificationFactory
 
     /**
      * Send the given notification to the given notifiable entities.
+     *
+     * @param Notification $notification
      */
     public function send(mixed $notifiables, mixed $notification): void
     {
@@ -321,6 +324,8 @@ class NotificationFake implements Fake, NotificationFactory
 
     /**
      * Send the given notification immediately.
+     *
+     * @param Notification $notification
      */
     public function sendNow(mixed $notifiables, mixed $notification, ?array $channels = null): void
     {
@@ -336,6 +341,7 @@ class NotificationFake implements Fake, NotificationFactory
                 $notification->id = Str::uuid()->toString();
             }
 
+            // @phpstan-ignore method.notFound (Notifications without explicit channels define via().)
             $notifiableChannels = $channels ?: (array) ($notification->via($notifiable) ?: []);
 
             if (method_exists($notification, 'shouldSend')) {

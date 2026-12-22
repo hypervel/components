@@ -373,6 +373,12 @@ class SupportTestingQueueFakeTest extends TestCase
         $this->fake->push(new JobWithChainStub([]));
 
         $this->fake->assertPushedWithoutChain(JobWithChainStub::class);
+
+        $this->fake->push(new JobStub);
+        $this->fake->assertPushedWithoutChain(JobStub::class);
+
+        $this->fake->push(JobToFakeStub::class);
+        $this->fake->assertPushedWithoutChain(JobToFakeStub::class);
     }
 
     public function testAssertPushedWithChainSameJobDifferentChains(): void

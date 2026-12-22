@@ -207,7 +207,7 @@ class CollectionEngine extends Engine
      *
      * @template TModel of Model
      *
-     * @param Builder<TModel> $builder
+     * @param Builder<*> $builder
      * @param EloquentBuilder<TModel> $query
      * @return EloquentBuilder<TModel>
      */
@@ -261,13 +261,13 @@ class CollectionEngine extends Engine
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {
-        /** @var Model&SearchableInterface $model */
         $results = $results['results'];
 
         if (count($results) === 0) {
             return $model->newCollection();
         }
 
+        /** @var Model&SearchableInterface $model */
         $objectIds = collect($results)
             ->pluck($model->getScoutKeyName())
             ->values()

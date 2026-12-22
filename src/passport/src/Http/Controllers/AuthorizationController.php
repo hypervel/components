@@ -45,12 +45,11 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
-use function array_filter;
+use function array_diff;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_unique;
-use function array_values;
 use function explode;
 use function in_array;
 use function is_array;
@@ -237,7 +236,7 @@ class AuthorizationController
         ?string $authorization = null,
     ): Response|AuthorizationViewResponse {
         $parameters = $pending['parameters'];
-        $prompts = array_values(array_unique(array_filter(explode(' ', trim($parameters['prompt'] ?? '')))));
+        $prompts = array_unique(array_diff(explode(' ', trim($parameters['prompt'] ?? '')), ['']));
         $silent = in_array('none', $prompts, true);
 
         $guard = $this->getApprovingGuard();

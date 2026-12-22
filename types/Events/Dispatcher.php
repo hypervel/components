@@ -15,6 +15,7 @@ function assertEventDispatcherContractTypes(
     Dispatcher $concrete,
     NullDispatcher $nullDispatcher,
     EventFake $fake,
+    callable $listener,
 ): void {
     assertType('list<Closure>', $contract->getListeners('order.placed'));
     assertType('list<Closure>', $concrete->getListeners('order.placed'));
@@ -28,6 +29,9 @@ function assertEventDispatcherContractTypes(
     assertType('2', $fake->defer(static fn (): int => 2));
     assertType('3', Event::defer(static fn (): int => 3));
 
+    $contract->listen('order.placed', $listener);
+    $contract->observe('order.*', $listener);
+    Event::listen('order.placed', $listener);
     $contract->listen(['order.placed', 'order.cancelled'], [stdClass::class, 'handle']);
     $contract->listen('order.placed', static function (): void {
     });

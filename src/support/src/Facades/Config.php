@@ -18,7 +18,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool has(string $key)
  * @method static bool hasMacro(string $name)
  * @method static int integer(string $key, null|(\Closure(): (null|int))|int $default = null)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static null|array<array-key, mixed> nullableArray(string $key, null|array<array-key, mixed>|(\Closure(): (null|array<array-key, mixed>)) $default = null)
  * @method static bool|null nullableBoolean(string $key, null|bool|(\Closure(): (null|bool)) $default = null)

@@ -235,8 +235,8 @@ assertType('Hypervel\Support\Collection<string, int>', $collection->pluck(fn (Us
 
 assertType('Hypervel\Support\Collection<int, int>', $collection->keys());
 
-assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, int|User>>', $collection->zip([1]));
-assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, string|User>>', $collection->zip(['string']));
+assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, int|User|null>>', $collection->zip([1]));
+assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, string|User|null>>', $collection->zip(['string']));
 
 assertType('Hypervel\Support\Collection<int, mixed>', $collection->collapse());
 

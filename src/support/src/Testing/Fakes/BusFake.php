@@ -25,7 +25,7 @@ use function array_slice;
 use function count;
 use function get_class;
 use function implode;
-use function is_array;
+use function is_callable;
 use function is_int;
 use function is_numeric;
 use function is_string;
@@ -428,11 +428,14 @@ class BusFake implements Fake, QueueingDispatcher
 
         PHPUnit::assertTrue(
             $this->dispatched($command, $callback)->contains(function ($job) use ($chain) {
-                if (count($chain) !== count($job->chained)) {
+                // A job without the Queueable trait can still be dispatched without a chain.
+                $chained = $job->chained ?? [];
+
+                if (count($chain) !== count($chained)) {
                     return false;
                 }
 
-                foreach ($job->chained as $index => $serializedChainedJob) {
+                foreach ($chained as $index => $serializedChainedJob) {
                     if ($chain[$index] instanceof ChainedBatchTruthTest) {
                         $chainedBatch = unserialize($serializedChainedJob);
 
@@ -486,7 +489,10 @@ class BusFake implements Fake, QueueingDispatcher
      */
     public function assertBatched(callable|array $callback): void
     {
-        $callback = is_array($callback) ? fn (PendingBatchFake $batch) => $batch->hasJobs($callback) : $callback;
+        // An array can also be a single batch predicate.
+        if (! is_callable($callback)) {
+            $callback = fn (PendingBatchFake $batch) => $batch->hasJobs($callback);
+        }
 
         PHPUnit::assertTrue(
             $this->batched($callback)->isNotEmpty(),

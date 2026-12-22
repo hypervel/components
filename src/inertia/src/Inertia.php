@@ -28,7 +28,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static bool hasMacro(string $name)
  * @method static \Hypervel\Inertia\LiveProp live(mixed $value, null|array<int, string|object>|string|object $on = null, null|array<int, \Hypervel\Broadcasting\Channel|string>|\Hypervel\Broadcasting\Channel|string $channel = null, int|null $throttle = null)
  * @method static \Symfony\Component\HttpFoundation\Response location(\Symfony\Component\HttpFoundation\RedirectResponse|string $url)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static \Hypervel\Inertia\MergeProp merge(mixed $value)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static \Hypervel\Inertia\OnceProp once(callable $value)

@@ -50,7 +50,7 @@ namespace Hypervel\Support\Facades;
  * @method static void incrementRender()
  * @method static void inject(string $section, string $content)
  * @method static bool isStackEmpty(string $section)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static \Hypervel\Contracts\View\View make(string $view, array<string, mixed>|\Hypervel\Contracts\Support\Arrayable<array<array-key, mixed>> $data = [], array<string, mixed> $mergeData = [])
  * @method static void markAsRenderedOnce(string $id)
  * @method static array<string, mixed> mergeSharedData(array<string, mixed> $data)

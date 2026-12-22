@@ -179,6 +179,16 @@ class SupportComposerTest extends TestCase
         );
     }
 
+    public function testMissingWorkingPathIsIdentified(): void
+    {
+        $path = $this->tempDir . '/missing';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains($path);
+
+        (new Composer(new Filesystem))->setWorkingPath($path);
+    }
+
     public function testDumpAutoloadRunsTheCorrectCommand(): void
     {
         $composer = $this->mockComposer(['composer', 'dump-autoload']);

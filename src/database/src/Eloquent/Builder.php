@@ -2805,7 +2805,9 @@ class Builder implements BuilderContract
      */
     public function getMacro(string $name): ?Closure
     {
-        return Arr::get($this->localMacros, $name);
+        $macro = $this->localMacros[$name] ?? null;
+
+        return $macro === null ? null : $macro(...);
     }
 
     /**
@@ -2821,7 +2823,9 @@ class Builder implements BuilderContract
      */
     public static function getGlobalMacro(string $name): ?Closure
     {
-        return Arr::get(static::$macros, $name);
+        $macro = static::$macros[$name] ?? null;
+
+        return $macro === null ? null : $macro(...);
     }
 
     /**
@@ -2870,7 +2874,7 @@ class Builder implements BuilderContract
     public function __call(string $method, array $parameters): mixed
     {
         if ($method === 'macro') {
-            $this->localMacros[$parameters[0]] = $parameters[1];
+            self::registerMacro($this->localMacros, ...$parameters);
 
             return null;
         }
@@ -2885,7 +2889,10 @@ class Builder implements BuilderContract
             $callable = static::$macros[$method];
 
             if ($callable instanceof Closure) {
-                $callable = $callable->bindTo($this, static::class);
+                // PHP cannot bind static closures to an instance or change the scope of some first-class callables.
+                $callable = @$callable->bindTo($this, static::class)
+                    ?? @$callable->bindTo(null, static::class)
+                    ?? $callable;
             }
 
             return $callable(...$parameters);
@@ -2914,13 +2921,14 @@ class Builder implements BuilderContract
     public static function __callStatic(string $method, array $parameters): mixed
     {
         if ($method === 'macro') {
-            static::$macros[$parameters[0]] = $parameters[1];
+            self::registerMacro(static::$macros, ...$parameters);
 
             return null;
         }
 
         if ($method === 'mixin') {
-            static::registerMixin($parameters[0], $parameters[1] ?? true);
+            // Preserve a named replace: false without changing the protected hook's signature.
+            static::registerMixin($parameters[0] ?? $parameters['mixin'], $parameters[1] ?? $parameters['replace'] ?? true);
 
             return null;
         }
@@ -2932,10 +2940,20 @@ class Builder implements BuilderContract
         $callable = static::$macros[$method];
 
         if ($callable instanceof Closure) {
-            $callable = $callable->bindTo(null, static::class);
+            $callable = @$callable->bindTo(null, static::class) ?? $callable;
         }
 
         return $callable(...$parameters);
+    }
+
+    /**
+     * Register a local or global macro.
+     *
+     * @param array<string, callable> $macros
+     */
+    private static function registerMacro(array &$macros, string $name, callable $macro): void
+    {
+        $macros[$name] = $macro;
     }
 
     /**

@@ -33,7 +33,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool hasValidRelativeSignature(\Hypervel\Http\Request $request, array<int, string>|\Closure $ignoreQuery = [])
  * @method static bool hasValidSignature(\Hypervel\Http\Request $request, bool $absolute = true, array<int, string>|\Closure $ignoreQuery = [])
  * @method static bool isValidUrl(string $path)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static \Closure pathFormatter()
  * @method static string previous(string|bool $fallback = false)

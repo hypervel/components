@@ -214,6 +214,26 @@ class AuthGuardTest extends TestCase
         $events->assertDispatchedTimes(Failed::class, 2);
     }
 
+    public function testAttemptWhenAcceptsACallableArrayAndAListOfCallbacks(): void
+    {
+        [$guard, $provider] = $this->getRealGuard();
+        $provider->expects('retrieveByCredentials')->times(2)->returns(new GenericUser(['id' => 1]));
+        $provider->expects('validateCredentials')->times(2)->returns(true);
+
+        $policy = new class {
+            /**
+             * Restrict access to a specific user.
+             */
+            public function allows(Authenticatable $user): bool
+            {
+                return $user->getAuthIdentifier() === 2;
+            }
+        };
+
+        $this->assertFalse($guard->attemptWhen(['foo'], [$policy, 'allows']));
+        $this->assertFalse($guard->attemptWhen(['foo'], [fn () => true, [$policy, 'allows']]));
+    }
+
     public function testAttemptRehashesPasswordWhenRequired(): void
     {
         [$guard, $provider] = $this->getRealGuard();
@@ -1307,6 +1327,25 @@ class AuthGuardTest extends TestCase
 
         $guard->setDispatcher($dispatcher);
         $guard->attempting(function (): void {});
+    }
+
+    public function testAttemptingResolvesClassListeners(): void
+    {
+        $guard = $this->getGuard();
+        $guard->setDispatcher($events = new Dispatcher);
+        $listener = new class {
+            /**
+             * Return the guard that started the attempt.
+             */
+            public function handle(Attempting $event): string
+            {
+                return $event->guard;
+            }
+        };
+
+        $guard->attempting($listener::class);
+
+        $this->assertSame('web', $events->until(new Attempting('web', [], false)));
     }
 
     public function testAttemptSkipsEventDispatchWhenNoListenersAreRegistered(): void

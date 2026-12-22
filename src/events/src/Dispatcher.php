@@ -118,14 +118,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event listeners.
      *
-     * @var array<string, array<int, null|array{class-string|object, string}|object|string>>
+     * @var array<string, array<int, null|array{class-string|object, string}|callable|string>>
      */
     protected array $listeners = [];
 
     /**
      * The wildcard listeners.
      *
-     * @var array<string, array<int, array{class-string|object, string}|object|string>>
+     * @var array<string, array<int, array{class-string|object, string}|callable|string>>
      */
     protected array $wildcards = [];
 
@@ -153,14 +153,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event observers.
      *
-     * @var array<string, array<int, array{class-string|object, string}|object|string>>
+     * @var array<string, array<int, array{class-string|object, string}|callable|string>>
      */
     protected array $observers = [];
 
     /**
      * The wildcard observers.
      *
-     * @var array<string, array<int, array{class-string|object, string}|object|string>>
+     * @var array<string, array<int, array{class-string|object, string}|callable|string>>
      */
     protected array $observerWildcards = [];
 
@@ -224,7 +224,7 @@ class Dispatcher implements DispatcherContract
      * lifetime; per-request registration races across coroutines.
      */
     #[BootOnly(whenShared: true)]
-    public function listen(array|Closure|QueuedClosure|string $events, array|object|string|null $listener = null): void
+    public function listen(array|Closure|QueuedClosure|string $events, array|callable|QueuedClosure|string|null $listener = null): void
     {
         if ($events instanceof Closure) {
             (new Collection($this->firstClosureParameterTypes($events)))
@@ -273,9 +273,9 @@ class Dispatcher implements DispatcherContract
     /**
      * Set up a wildcard listener callback.
      *
-     * @param array{class-string|object, string}|object|string $listener
+     * @param array{class-string|object, string}|callable|string $listener
      */
-    protected function setupWildcardListen(string $event, array|object|string $listener): void
+    protected function setupWildcardListen(string $event, array|callable|string $listener): void
     {
         $this->wildcards[$event][] = $listener;
         $this->prepareWildcardPattern($event);
@@ -298,7 +298,7 @@ class Dispatcher implements DispatcherContract
      * not influence whether guarded events fire.
      */
     #[BootOnly(whenShared: true)]
-    public function observe(array|string $events, array|object|string $observer): void
+    public function observe(array|string $events, array|callable|string $observer): void
     {
         foreach ((array) $events as $event) {
             if (str_contains($event, '*')) {
@@ -313,9 +313,9 @@ class Dispatcher implements DispatcherContract
     /**
      * Set up a wildcard observer callback.
      *
-     * @param array{class-string|object, string}|object|string $observer
+     * @param array{class-string|object, string}|callable|string $observer
      */
-    protected function setupWildcardObserver(string $event, array|object|string $observer): void
+    protected function setupWildcardObserver(string $event, array|callable|string $observer): void
     {
         $this->observerWildcards[$event][] = $observer;
         $this->prepareWildcardPattern($event);
@@ -933,9 +933,9 @@ class Dispatcher implements DispatcherContract
     /**
      * Register an event listener with the dispatcher.
      *
-     * @param array{class-string|object, string}|object|string $listener
+     * @param array{class-string|object, string}|callable|string $listener
      */
-    public function makeListener(array|object|string $listener, bool $wildcard = false): Closure
+    public function makeListener(array|callable|string $listener, bool $wildcard = false): Closure
     {
         if (is_string($listener)) {
             return $this->createClassListener($listener, $wildcard);
@@ -961,9 +961,9 @@ class Dispatcher implements DispatcherContract
      * Observers are always invoked synchronously and always receive the
      * wildcard-style (string $event, array $payload) arguments.
      *
-     * @param array{class-string|object, string}|object|string $observer
+     * @param array{class-string|object, string}|callable|string $observer
      */
-    protected function makeObserver(array|object|string $observer): Closure
+    protected function makeObserver(array|callable|string $observer): Closure
     {
         if (static::class === self::class && is_string($observer)) {
             $observer = $this->parseClassCallable($observer);
@@ -1432,7 +1432,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Get the raw, unprepared listeners.
      *
-     * @return array<string, array<int, null|array{class-string|object, string}|object|string>>
+     * @return array<string, array<int, null|array{class-string|object, string}|callable|string>>
      */
     public function getRawListeners(): array
     {

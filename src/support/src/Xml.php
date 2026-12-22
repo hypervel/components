@@ -24,26 +24,33 @@ class Xml
         if ($data instanceof Xmlable) {
             return (string) $data;
         }
-        if ($data instanceof Arrayable) {
-            $data = $data->toArray();
-        } else {
-            $data = (array) $data;
-        }
-        if ($parentNode === null) {
-            $xml = new SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?>' . "<{$root}></{$root}>");
-        } else {
-            $xml = $parentNode;
-        }
+
+        $data = $data instanceof Arrayable ? $data->toArray() : (array) $data;
+        $xml = $parentNode ?? new SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?>' . "<{$root}></{$root}>");
+
+        self::appendChildren($xml, $data);
+
+        return trim($xml->asXML());
+    }
+
+    /**
+     * Append nested values as child elements.
+     *
+     * @param array<array-key, mixed> $data
+     */
+    private static function appendChildren(SimpleXMLElement $xml, array $data): void
+    {
         foreach ($data as $key => $value) {
             $key = is_numeric($key) ? 'item' . $key : $key;
+            $child = $xml->addChild($key);
 
             if (is_array($value)) {
-                self::toXml($value, $xml->addChild($key));
+                self::appendChildren($child, $value);
             } else {
-                $xml->addChild($key, (string) $value);
+                // addChild() treats ampersands in its value argument as entity references.
+                $child[0] = (string) $value;
             }
         }
-        return trim($xml->asXML());
     }
 
     /**
