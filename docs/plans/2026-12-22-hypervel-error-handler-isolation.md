@@ -96,8 +96,9 @@ This helper changes test-wide behavior and cannot promise isolation between conc
 
 ### Keep test helpers tied to the right application
 
-On teardown and after a successful refresh, discard saved exception handlers, Vite instances
-and deferred callback collections. Keep them on failed refresh. A plain refresh stacks PHP
+On teardown and before creating a replacement application, discard saved exception handlers,
+Vite instances and deferred callback collections. Boot callbacks can save the new application's
+handler. Failed refresh restores the container and facades for teardown. A plain refresh stacks PHP
 handlers, so clear the saved deprecation handler only on teardown or when restoring it.
 Check collection after `withoutDeprecationHandling()` and a Testbench reload. Cover a
 deprecation toggle in `defineEnvironment()` and clear default headers and server variables
@@ -115,9 +116,8 @@ for deferred callbacks. Calling `withDefer()` without a prior swap must leave qu
   a subclass of Egulias' `DNSGetRecordWrapper`, to `DNSCheckValidation` for real `email:dns`. Keep
   `FakeDnsGetRecordWrapper` intact. Give the adapter the validator's `getDnsRecords(...)`
   callable so both rules use the same resolver. Suppress warnings at the adapter call so
-  standalone validation also handles failures quietly. Map false, converted DNS warnings
-  and the existing runtime failure case (including ordinary Swoole RemoteObject errors) to
-  `new DNSRecords([], true)`. Preserve successful empty responses, record types and fallback rules.
+  standalone validation also handles failures quietly. Map false and non-cancellation lookup
+  exceptions to `new DNSRecords([], true)`. Preserve empty responses, record types and fallback rules.
 - Rethrow cancellation unchanged before translating either rule's failures. In particular,
   `validateActiveUrl()` catches `Exception` and currently returns false even on cancellation.
   Check `Coroutine::causedByCancellation($exception)` there. Override `getDnsRecords()` in
