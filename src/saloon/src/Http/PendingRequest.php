@@ -47,7 +47,7 @@ use function strcasecmp;
 use function stripos;
 use function strtolower;
 
-/** @template TDto */
+/** @template-covariant TDto = mixed */
 class PendingRequest
 {
     use AuthenticatesRequests {
@@ -452,6 +452,9 @@ class PendingRequest
 
     /**
      * Execute the response middleware pipeline.
+     *
+     * @param Response<mixed> $response
+     * @return Response<mixed>
      */
     public function executeResponsePipeline(Response $response): Response
     {
@@ -878,8 +881,8 @@ class PendingRequest
     /**
      * Resolve the custom response class.
      *
-     * @param Response<*> $response
-     * @return null|class-string<Response<*>>
+     * @param Response<mixed> $response
+     * @return null|class-string<Response>
      */
     public function resolveResponseClass(Response $response): ?string
     {

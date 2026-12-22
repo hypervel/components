@@ -231,6 +231,7 @@ class DataCollectableFactory
      *
      * @param class-string|literal-string $class
      * @param array<array-key, mixed> $items
+     * @return Enumerable<array-key, mixed>
      */
     protected function newEnumerable(string $class, array $items): Enumerable
     {
@@ -249,6 +250,7 @@ class DataCollectableFactory
      * Clone the retained paginator and replace only its items.
      *
      * @param array<array-key, mixed> $items
+     * @return AbstractPaginator<array-key, mixed>
      */
     protected function paginator(
         NamedType $type,
@@ -268,6 +270,7 @@ class DataCollectableFactory
      * Clone the retained cursor paginator and replace only its items.
      *
      * @param array<array-key, mixed> $items
+     * @return AbstractCursorPaginator<array-key, mixed>
      */
     protected function cursorPaginator(
         NamedType $type,
@@ -334,6 +337,7 @@ class DataCollectableFactory
      * Clone an offset paginator source with normalized items.
      *
      * @param array<array-key, BaseData>|Enumerable<array-key, BaseData> $items
+     * @return AbstractPaginator<array-key, BaseData>
      */
     protected function rebuildPaginator(
         mixed $source,
@@ -355,6 +359,7 @@ class DataCollectableFactory
      * Clone a cursor paginator source with normalized items.
      *
      * @param array<array-key, BaseData>|Enumerable<array-key, BaseData> $items
+     * @return AbstractCursorPaginator<array-key, BaseData>
      */
     protected function rebuildCursorPaginator(
         mixed $source,

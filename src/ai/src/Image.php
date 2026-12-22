@@ -7,6 +7,7 @@ namespace Hypervel\Ai;
 use Closure;
 use Hypervel\Ai\Gateway\FakeImageGateway;
 use Hypervel\Ai\PendingResponses\PendingImageGeneration;
+use Hypervel\Ai\Responses\ImageResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 
@@ -26,6 +27,8 @@ class Image
      * Fake image generation.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|Closure|ImageResponse|string>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeImageGateway

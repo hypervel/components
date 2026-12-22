@@ -85,6 +85,8 @@ class Files
      * Fake file operations.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|Closure|FileResponse|string>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeFileGateway

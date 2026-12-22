@@ -15,7 +15,7 @@ readonly class ResponseConfiguration
      * @param list<string> $statuses
      * @param list<MediaType> $media
      * @param list<int|string> $path
-     * @param null|class-string<Response<*>> $responseClass
+     * @param null|class-string<Response> $responseClass
      * @param list<MediaType> $servedAs
      */
     public function __construct(

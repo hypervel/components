@@ -12,6 +12,7 @@ use Hypervel\Ai\Messages\AssistantMessage;
 use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Prompts\AgentPrompt;
 use Hypervel\Ai\Providers\Tools\ProviderTool;
+use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Support\Collection;
 
 use function array_map;
@@ -74,6 +75,7 @@ trait ResumesToolApprovals
      * Get a callback that captures a resume's resolved approval results for its completion event.
      *
      * @param null|array<string, Decision> $approval
+     * @param null|Collection<int, ToolResult> $resolvedApprovalResults
      */
     protected function approvalResultRecorderFor(AgentPrompt $prompt, ?array $approval, ?Collection &$resolvedApprovalResults): ?Closure
     {

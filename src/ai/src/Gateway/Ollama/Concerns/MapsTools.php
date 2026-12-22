@@ -15,6 +15,9 @@ trait MapsTools
 {
     /**
      * Map the given tools to Ollama function definitions.
+     *
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function mapTools(array $tools): array
     {
@@ -35,6 +38,8 @@ trait MapsTools
 
     /**
      * Map a regular tool to an Ollama function definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool): array
     {

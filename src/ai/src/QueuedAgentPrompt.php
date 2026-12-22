@@ -7,7 +7,9 @@ namespace Hypervel\Ai;
 use Hypervel\Ai\Approvals\Decisions;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
@@ -19,8 +21,10 @@ class QueuedAgentPrompt
 
     public string $prompt;
 
+    /** @var array<array-key, File|UploadedFile>|Collection<array-key, File|UploadedFile> */
     public Collection|array $attachments;
 
+    /** @var null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string */
     public Provider|Lab|array|string|null $provider;
 
     public ?string $model;
@@ -29,6 +33,9 @@ class QueuedAgentPrompt
 
     /**
      * Create a new queued agent prompt instance.
+     *
+     * @param array<array-key, File|UploadedFile>|Collection<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function __construct(
         Agent $agent,

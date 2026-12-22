@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Ai\Gateway\FakeAudioGateway;
 use Hypervel\Ai\Prompts\AudioPrompt;
 use Hypervel\Ai\Prompts\QueuedAudioPrompt;
+use Hypervel\Ai\Responses\AudioResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -21,11 +22,15 @@ trait InteractsWithFakeAudio
 
     /**
      * All of the recorded audio generations.
+     *
+     * @var list<AudioPrompt>
      */
     protected array $recordedAudioGenerations = [];
 
     /**
      * All of the recorded audio generations that were queued.
+     *
+     * @var list<QueuedAudioPrompt>
      */
     protected array $recordedQueuedAudioGenerations = [];
 
@@ -33,6 +38,8 @@ trait InteractsWithFakeAudio
      * Fake audio generation.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|AudioResponse|Closure|string>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeAudio(Closure|array $responses = []): FakeAudioGateway

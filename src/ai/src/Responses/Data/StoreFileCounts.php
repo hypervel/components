@@ -33,6 +33,8 @@ class StoreFileCounts implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, int>
      */
     public function jsonSerialize(): array
     {

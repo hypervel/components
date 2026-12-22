@@ -11,6 +11,9 @@ class ToolCall implements Arrayable, JsonSerializable
 {
     /**
      * Create a tool call.
+     *
+     * @param array<array-key, mixed> $arguments
+     * @param null|array<array-key, mixed> $reasoningSummary
      */
     public function __construct(
         public string $id,
@@ -26,6 +29,8 @@ class ToolCall implements Arrayable, JsonSerializable
 
     /**
      * Reconstruct an instance from a previously serialized toArray() payload.
+     *
+     * @param array<string, mixed> $data
      */
     public static function fromArray(array $data): self
     {
@@ -60,6 +65,8 @@ class ToolCall implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

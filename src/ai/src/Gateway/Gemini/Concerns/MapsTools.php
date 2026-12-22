@@ -32,6 +32,9 @@ trait MapsTools
 {
     /**
      * Map the given tools to Gemini tool definitions.
+     *
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function mapTools(array $tools, Provider $provider): array
     {
@@ -50,6 +53,8 @@ trait MapsTools
 
     /**
      * Map a regular tool to a Gemini function declaration.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool): array
     {
@@ -109,6 +114,8 @@ trait MapsTools
 
     /**
      * Map a provider tool to a Gemini provider tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -123,6 +130,8 @@ trait MapsTools
 
     /**
      * Map a code execution tool to a Gemini code execution definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapCodeExecutionTool(CodeExecution $tool, Provider $provider): array
     {
@@ -135,6 +144,8 @@ trait MapsTools
 
     /**
      * Map a file search tool to a Gemini file search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapFileSearchTool(FileSearch $tool, Provider $provider): array
     {
@@ -147,6 +158,8 @@ trait MapsTools
 
     /**
      * Map a web fetch tool to a Gemini URL context definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebFetchTool(WebFetch $tool, Provider $provider): array
     {
@@ -159,6 +172,8 @@ trait MapsTools
 
     /**
      * Map a web search tool to a Gemini Google Search definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapWebSearchTool(WebSearch $tool, Provider $provider): array
     {

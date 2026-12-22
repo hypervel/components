@@ -13,6 +13,7 @@ use Hypervel\Validation\Rules\Can as BaseCan;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Can extends ObjectValidationAttribute
 {
+    /** @var array<array-key, mixed> */
     protected array $arguments;
 
     /**

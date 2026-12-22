@@ -97,7 +97,7 @@ class MessageMappingTest extends TestCase
         $call = new ToolCall($id, 'lookup', [], $resultId);
         $result = new ToolResult($id, 'lookup', [], 'Found', $resultId);
 
-        agent(messages: [new AssistantMessage('', collect([$call])), new ToolResultMessage(collect([$result]))])
+        agent(messages: [new AssistantMessage('', collect([2 => $call])), new ToolResultMessage(collect([$result]))])
             ->prompt('Continue', provider: 'mistral');
 
         $messages = Http::recorded()[0][0]->data()['messages'];

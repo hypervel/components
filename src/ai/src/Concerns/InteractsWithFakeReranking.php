@@ -7,6 +7,8 @@ namespace Hypervel\Ai\Concerns;
 use Closure;
 use Hypervel\Ai\Gateway\FakeRerankingGateway;
 use Hypervel\Ai\Prompts\RerankingPrompt;
+use Hypervel\Ai\Responses\Data\RankedDocument;
+use Hypervel\Ai\Responses\RerankingResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -20,6 +22,8 @@ trait InteractsWithFakeReranking
 
     /**
      * All of the recorded rerankings.
+     *
+     * @var list<RerankingPrompt>
      */
     protected array $recordedRerankings = [];
 
@@ -27,6 +31,8 @@ trait InteractsWithFakeReranking
      * Fake reranking operations.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|array<int, RankedDocument>|Closure|RerankingResponse>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeReranking(Closure|array $responses = []): FakeRerankingGateway

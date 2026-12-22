@@ -18,6 +18,8 @@ class TypeSafeProvider extends Provider implements ClassificationProvider
 
     /**
      * Create a TypeSafe provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,

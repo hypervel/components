@@ -86,6 +86,7 @@ class TenancyIntegration
                     return $this->runPreservingState($callback);
                 }
 
+                /** @var Closure(): mixed $callback */
                 return $this->tenancy->withoutTenant($callback);
             };
         }
@@ -96,6 +97,7 @@ class TenancyIntegration
         );
 
         return function (Closure $callback) use ($capturedKey, $resolveTenant): mixed {
+            /** @var Closure(): mixed $callback */
             $state = $this->tenancy->captureState();
 
             if ($state !== null && $state->tenantKey === $capturedKey) {

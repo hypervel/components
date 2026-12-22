@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Prompts;
 
 use Hypervel\Ai\Contracts\Providers\ImageProvider;
+use Hypervel\Ai\Files\Image;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 
 class ImagePrompt
 {
+    /** @var Collection<array-key, Image|UploadedFile> */
     public readonly Collection $attachments;
 
     /**
      * Create an image prompt.
      *
+     * @param array<array-key, Image|UploadedFile>|Collection<array-key, Image|UploadedFile> $attachments
      * @param array<string, mixed> $providerOptions
      */
     public function __construct(

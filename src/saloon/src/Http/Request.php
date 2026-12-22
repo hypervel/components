@@ -25,7 +25,7 @@ use Hypervel\Support\Traits\Macroable;
 use LogicException;
 use UnitEnum;
 
-/** @template-covariant TDto */
+/** @template-covariant TDto = mixed */
 abstract class Request implements Transient
 {
     /** @use CreatesDtoFromResponse<TDto> */

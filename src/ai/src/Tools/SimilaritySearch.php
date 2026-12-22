@@ -26,6 +26,7 @@ class SimilaritySearch implements Approvable, Tool, Transient
 
     protected bool $rerank = false;
 
+    /** @var null|array<array-key, int|string>|Closure|string */
     protected Closure|array|string|null $rerankBy = null;
 
     protected ?int $rerankLimit = null;
@@ -126,6 +127,8 @@ class SimilaritySearch implements Approvable, Tool, Transient
 
     /**
      * Indicate that the results should be reranked.
+     *
+     * @param array<array-key, int|string>|Closure|string $by
      */
     public function rerank(Closure|array|string $by, ?int $limit = null): self
     {

@@ -71,6 +71,8 @@ class OpenRouterProvider extends Provider implements AudioProvider, Classificati
 
     /**
      * Create an OpenRouter provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {
@@ -103,6 +105,9 @@ class OpenRouterProvider extends Provider implements AudioProvider, Classificati
 
     /**
      * Get the parameters for an OpenRouter server tool.
+     *
+     * @param array<string, mixed> $parameters
+     * @return array<string, mixed>
      */
     protected function serverToolOptions(WebFetch|WebSearch $tool, array $parameters = []): array
     {

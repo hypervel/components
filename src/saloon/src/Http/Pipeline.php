@@ -68,6 +68,9 @@ class Pipeline
 
     /**
      * Process the pipeline.
+     *
+     * @param TPayload $payload
+     * @return TPayload
      */
     public function process(mixed $payload): mixed
     {

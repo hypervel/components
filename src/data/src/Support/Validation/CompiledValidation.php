@@ -19,9 +19,9 @@ final readonly class CompiledValidation
     /**
      * Create a compiled validation result.
      *
-     * @param array<string, list<array|object|string>> $rules
-     * @param array<string, array<string, string>|string> $messages
-     * @param array<string, string> $attributes
+     * @param array<array-key, list<array<int, mixed>|object|string>> $rules
+     * @param array<array-key, array<string, array<string, string>|string>|string> $messages
+     * @param array<array-key, string> $attributes
      * @param list<ValidationPath> $preservedPaths
      * @param list<ValidationPath> $containerPaths
      * @param list<string> $additionalFields

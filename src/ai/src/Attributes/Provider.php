@@ -12,6 +12,8 @@ class Provider
 {
     /**
      * Create a provider selection attribute.
+     *
+     * @param array<array-key, null|Lab|string>|Lab|string $value
      */
     public function __construct(public Lab|array|string $value)
     {

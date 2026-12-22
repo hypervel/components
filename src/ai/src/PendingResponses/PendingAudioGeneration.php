@@ -95,6 +95,8 @@ class PendingAudioGeneration
     /**
      * Generate the audio.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     *
      * @throws FailoverableException if every configured provider fails to generate the audio
      */
     public function generate(Provider|Lab|array|string|null $provider = null, ?string $model = null): AudioResponse
@@ -139,6 +141,8 @@ class PendingAudioGeneration
 
     /**
      * Queue the generation of the audio.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function queue(Provider|Lab|array|string|null $provider = null, ?string $model = null): QueuedAudioResponse
     {

@@ -16,12 +16,17 @@ use Override;
 
 use function json_encode;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class StructuredAgentResponse extends AgentResponse implements Arrayable, ArrayAccess, Jsonable, JsonSerializable
 {
     use ProvidesStructuredResponse;
 
     /**
      * Create a structured agent response.
+     *
+     * @param array<array-key, mixed> $structured
      */
     public function __construct(string $invocationId, array $structured, string $text, TextUsage $usage, Meta $meta)
     {
@@ -52,6 +57,8 @@ class StructuredAgentResponse extends AgentResponse implements Arrayable, ArrayA
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<array-key, mixed>
      */
     public function jsonSerialize(): array
     {

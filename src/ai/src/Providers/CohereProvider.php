@@ -34,6 +34,8 @@ class CohereProvider extends Provider implements EmbeddingProvider, RerankingPro
 
     /**
      * Create a Cohere provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,

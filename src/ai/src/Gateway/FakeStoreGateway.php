@@ -41,6 +41,8 @@ class FakeStoreGateway implements StoreGateway, ListsStoreFiles
 
     /**
      * Create a store gateway with fake responses.
+     *
+     * @param array<int, null|Closure|Store|string>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],

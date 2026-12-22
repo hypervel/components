@@ -30,6 +30,7 @@ use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Ai\Responses\ImageResponse;
 use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use RuntimeException;
@@ -132,7 +133,7 @@ class GeminiGateway implements Gateway, StepTextGateway
     /**
      * Generate an image.
      *
-     * @param array<ImageFile> $attachments
+     * @param array<array-key, ImageFile|UploadedFile> $attachments
      * @param null|'1:1'|'2:3'|'3:2' $size
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
@@ -190,6 +191,9 @@ class GeminiGateway implements Gateway, StepTextGateway
 
     /**
      * Get the content blocks of the given type from an interaction response.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array<string, mixed>>
      */
     protected function outputBlocks(array $data, string $type): array
     {
@@ -332,6 +336,7 @@ class GeminiGateway implements Gateway, StepTextGateway
     /**
      * Transcribe the given audio using the Gemini transcription config.
      *
+     * @param array<string, mixed> $audioBlock
      * @param array<string, mixed> $providerOptions
      */
     protected function transcribeWithConfig(
@@ -386,6 +391,7 @@ class GeminiGateway implements Gateway, StepTextGateway
     /**
      * Group the word annotations Gemini returns into one segment per speaker turn.
      *
+     * @param array<int, array<string, mixed>> $steps
      * @return Collection<int, TranscriptionSegment>
      */
     protected function speakerSegments(array $steps): Collection
@@ -417,6 +423,9 @@ class GeminiGateway implements Gateway, StepTextGateway
 
     /**
      * Get the word annotations Gemini attached to the transcribed text.
+     *
+     * @param array<int, array<string, mixed>> $steps
+     * @return array<int, array<string, mixed>>
      */
     protected function wordAnnotations(array $steps): array
     {
@@ -438,6 +447,7 @@ class GeminiGateway implements Gateway, StepTextGateway
     /**
      * Transcribe the given audio by asking a general purpose model for the text.
      *
+     * @param array<string, mixed> $audioBlock
      * @param array<string, mixed> $providerOptions
      */
     protected function transcribeWithPrompt(

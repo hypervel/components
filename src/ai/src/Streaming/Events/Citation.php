@@ -25,6 +25,7 @@ class Citation extends StreamEvent
     /**
      * Combine citation events into the sources the run cited, in the order it cited them.
      *
+     * @param array<array-key, StreamEvent>|Collection<array-key, StreamEvent> $events
      * @return Collection<int, CitationData>
      */
     public static function combine(Collection|array $events): Collection

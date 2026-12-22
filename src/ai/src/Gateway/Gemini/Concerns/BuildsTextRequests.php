@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Gateway\Gemini\Concerns;
 
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 
@@ -36,6 +40,11 @@ trait BuildsTextRequests
 
     /**
      * Build the request body for the current text generation step.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildStepBody(
         Provider $provider,
@@ -59,6 +68,9 @@ trait BuildsTextRequests
 
     /**
      * Extract function result steps from the trailing tool result message for a continuation request.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function extractToolResultsInput(array $messages): array
     {
@@ -71,6 +83,8 @@ trait BuildsTextRequests
 
     /**
      * Determine if Gemini will retain the interaction described by the given request body.
+     *
+     * @param array<string, mixed> $body
      */
     protected function storesInteraction(array $body): bool
     {
@@ -79,6 +93,11 @@ trait BuildsTextRequests
 
     /**
      * Build the request body for the Gemini Interactions API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,
@@ -96,6 +115,11 @@ trait BuildsTextRequests
 
     /**
      * Assemble the Gemini request body from the given components.
+     *
+     * @param array<int, array<string, mixed>> $input
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     private function assembleRequestBody(
         string $model,
@@ -172,6 +196,7 @@ trait BuildsTextRequests
      * Build function result steps from tool results for the Gemini API.
      *
      * @param array<ToolResult> $toolResults
+     * @return list<array<string, mixed>>
      */
     protected function buildFunctionResultSteps(array $toolResults): array
     {
@@ -185,6 +210,9 @@ trait BuildsTextRequests
 
     /**
      * Build the response schema for structured output.
+     *
+     * @param array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildResponseSchema(array $schema): array
     {
@@ -193,6 +221,8 @@ trait BuildsTextRequests
 
     /**
      * Map a tool choice to the Gemini tool choice configuration.
+     *
+     * @return array<string, mixed>|string
      */
     protected function toolChoiceConfig(ToolChoice $choice): string|array
     {

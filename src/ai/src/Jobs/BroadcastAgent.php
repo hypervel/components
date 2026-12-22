@@ -8,6 +8,7 @@ use Hypervel\Ai\Approvals\Decisions;
 use Hypervel\Ai\Attributes\WithoutBroadcasting;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Jobs\Concerns\InvokesQueuedResponseCallbacks;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\StreamedAgentResponse;
@@ -15,6 +16,7 @@ use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Broadcasting\Channel;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Queue\Queueable;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Str;
 use Throwable;
 
@@ -35,6 +37,10 @@ class BroadcastAgent implements ShouldQueue
 
     /**
      * Create a new job instance.
+     *
+     * @param array<array-key, Channel|string>|Channel $channels
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function __construct(
         public Agent $agent,

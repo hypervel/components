@@ -12,12 +12,17 @@ use Override;
 
 use function json_encode;
 
+/**
+ * @implements ArrayAccess<array-key, mixed>
+ */
 class StructuredTextResponse extends TextResponse implements ArrayAccess
 {
     use ProvidesStructuredResponse;
 
     /**
      * Create a structured text response.
+     *
+     * @param array<array-key, mixed> $structured
      */
     public function __construct(array $structured, string $text, public TextUsage $usage, public Meta $meta)
     {

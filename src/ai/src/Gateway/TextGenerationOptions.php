@@ -32,6 +32,7 @@ class TextGenerationOptions
     /**
      * Create text generation options.
      *
+     * @param null|array<string, mixed> $providerOptions
      * @param array<int, object|string> $middleware
      */
     public function __construct(
@@ -160,6 +161,8 @@ class TextGenerationOptions
 
     /**
      * Resolve the tool choice from the agent's method, falling back to the attribute.
+     *
+     * @param ReflectionClass<object> $reflection
      */
     private static function resolveToolChoice(Agent $agent, ReflectionClass $reflection): ?ToolChoice
     {
@@ -177,6 +180,7 @@ class TextGenerationOptions
     /**
      * Resolve an option from the agent's method, falling back to the attribute.
      *
+     * @param ReflectionClass<object> $reflection
      * @param class-string $attribute
      */
     private static function resolve(Agent $agent, ReflectionClass $reflection, string $method, string $attribute): int|float|null

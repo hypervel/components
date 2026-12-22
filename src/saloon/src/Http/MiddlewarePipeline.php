@@ -15,14 +15,14 @@ class MiddlewarePipeline
     /**
      * The request pipeline.
      *
-     * @var Pipeline<PendingRequest>
+     * @var Pipeline<PendingRequest<mixed>>
      */
     protected Pipeline $requestPipeline;
 
     /**
      * The response pipeline.
      *
-     * @var Pipeline<Response>
+     * @var Pipeline<Response<mixed>>
      */
     protected Pipeline $responsePipeline;
 
@@ -46,7 +46,7 @@ class MiddlewarePipeline
     /**
      * Add middleware before the request is sent.
      *
-     * @param callable(PendingRequest): (FakeResponse|void) $callable
+     * @param callable(PendingRequest<mixed>): (FakeResponse|void) $callable
      * @return $this
      */
     public function onRequest(callable $callable, ?string $name = null, ?PipeOrder $order = null): static
@@ -69,7 +69,7 @@ class MiddlewarePipeline
     /**
      * Add middleware after the request is sent.
      *
-     * @param callable(Response): (Response|void) $callable
+     * @param callable(Response<mixed>): (Response<mixed>|void) $callable
      * @return $this
      */
     public function onResponse(callable $callable, ?string $name = null, ?PipeOrder $order = null): static
@@ -104,6 +104,8 @@ class MiddlewarePipeline
 
     /**
      * Process the request pipeline.
+     *
+     * @param PendingRequest<mixed> $pendingRequest
      */
     public function executeRequestPipeline(PendingRequest $pendingRequest): void
     {
@@ -112,6 +114,9 @@ class MiddlewarePipeline
 
     /**
      * Process the response pipeline.
+     *
+     * @param Response<mixed> $response
+     * @return Response<mixed>
      */
     public function executeResponsePipeline(Response $response): Response
     {
@@ -159,6 +164,8 @@ class MiddlewarePipeline
 
     /**
      * Get the request pipeline.
+     *
+     * @return Pipeline<PendingRequest<mixed>>
      */
     public function requestPipeline(): Pipeline
     {
@@ -167,6 +174,8 @@ class MiddlewarePipeline
 
     /**
      * Get the response pipeline.
+     *
+     * @return Pipeline<Response<mixed>>
      */
     public function responsePipeline(): Pipeline
     {
@@ -175,6 +184,8 @@ class MiddlewarePipeline
 
     /**
      * Get the fatal exception pipeline.
+     *
+     * @return Pipeline<FatalRequestException>
      */
     public function fatalPipeline(): Pipeline
     {

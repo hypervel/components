@@ -41,6 +41,8 @@ class OpenAiCompatibleProvider extends Provider implements ClassificationProvide
 
     /**
      * Create an OpenAI-compatible provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {

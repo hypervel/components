@@ -211,6 +211,8 @@ class BedrockTextGatewayTest extends TestCase
         $this->assertSame([
             ['role' => 'user', 'content' => [['text' => 'hello']]],
         ], $formatted);
+
+        $this->assertSame($formatted, textGateway()->callFormatMessages([2 => new UserMessage('hello')]));
     }
 
     #[DataProvider('assistantText')]

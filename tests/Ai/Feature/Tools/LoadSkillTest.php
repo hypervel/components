@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ai\Feature\Tools;
 
+use Generator;
 use Hypervel\Ai\Contracts\HasSkills;
 use Hypervel\Ai\Skills\Skill;
 use Hypervel\Ai\Tools\LoadSkill;
@@ -269,6 +270,26 @@ class LoadSkillTest extends TestCase
         };
 
         $this->assertSame([], LoadSkill::mergeInto([], $agent));
+    }
+
+    public function testRepeatedKeysPreserveEverySkillFromAgentsAndClosures(): void
+    {
+        $agent = new class implements HasSkills {
+            /**
+             * Get the agent's skills.
+             */
+            public function skills(): iterable
+            {
+                yield 'documents' => new Skill('csv', 'Read tables.', 'Read rows.');
+                yield 'documents' => static function (): Generator {
+                    yield from [new Skill('pdf', 'Read PDFs.', 'Read pages.')];
+                    yield from [new Skill('text', 'Read text.', 'Read lines.')];
+                };
+            }
+        };
+
+        [$tool] = LoadSkill::mergeInto([], $agent);
+        $this->assertSame(['csv', 'pdf', 'text'], $tool->schema(new JsonSchemaTypeFactory)['name']->toArray()['enum']);
     }
 
     public function testItCachesOnlyConfiguredDirectoriesUntilFlushed(): void

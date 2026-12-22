@@ -34,6 +34,8 @@ class FakeEmbeddingGateway implements EmbeddingGateway
 
     /**
      * Create an embedding gateway with fake responses.
+     *
+     * @param array<int, null|array<int, array<float>>|Closure|EmbeddingsResponse>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],

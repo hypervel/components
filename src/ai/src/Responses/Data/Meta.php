@@ -40,6 +40,8 @@ class Meta implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

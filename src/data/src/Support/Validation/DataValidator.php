@@ -51,6 +51,7 @@ class DataValidator
     /**
      * Determine whether validation applies to the root source list.
      *
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads
      */
     public function shouldValidate(CreationContext $context, array $payloads): bool

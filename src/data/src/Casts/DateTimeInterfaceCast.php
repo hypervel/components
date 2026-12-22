@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Data\Casts;
 
 use DateTimeInterface;
+use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Support\Creation\CreationContext;
 use Hypervel\Data\Support\Creation\ValueCaster;
 use Hypervel\Data\Support\DataProperty;
@@ -61,6 +62,7 @@ class DateTimeInterfaceCast implements Cast, IterableItemCast
      * Cast one value to a date.
      *
      * @param null|class-string<DateTimeInterface> $type
+     * @param CreationContext<BaseData> $context
      */
     protected function castValue(
         ?string $type,

@@ -57,6 +57,8 @@ class ProviderDocument extends Document implements Arrayable, HasProviderId, Jso
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, null|string>
      */
     public function jsonSerialize(): array
     {

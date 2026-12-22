@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Mimes extends StringValidationAttribute
 {
+    /** @var list<ExternalReference|string> */
     protected array $mimes;
 
     /**
      * Create a new MIME validation attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$mimes
      */
     public function __construct(string|array|ExternalReference ...$mimes)
     {

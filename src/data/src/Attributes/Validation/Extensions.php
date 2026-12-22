@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class Extensions extends StringValidationAttribute
 {
+    /** @var list<ExternalReference|string> */
     protected array $extensions;
 
     /**
      * Create an extensions rule attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$extensions
      */
     public function __construct(string|array|ExternalReference ...$extensions)
     {

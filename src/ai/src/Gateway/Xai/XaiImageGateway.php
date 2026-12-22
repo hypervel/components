@@ -34,7 +34,7 @@ class XaiImageGateway implements ImageGateway
     /**
      * Generate an image.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */
@@ -86,6 +86,8 @@ class XaiImageGateway implements ImageGateway
 
     /**
      * Map a reference image to an xAI image input.
+     *
+     * @return array<string, mixed>
      */
     protected function mapImageAttachment(mixed $attachment): array
     {

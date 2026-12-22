@@ -23,6 +23,8 @@ class TextDelta extends StreamEvent
 
     /**
      * Combine the text deltas, starting a new paragraph only after a step that ran tools.
+     *
+     * @param array<array-key, StreamEvent>|Collection<array-key, StreamEvent> $events
      */
     public static function combine(Collection|array $events): string
     {

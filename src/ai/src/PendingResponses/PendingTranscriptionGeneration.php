@@ -75,6 +75,8 @@ class PendingTranscriptionGeneration
     /**
      * Generate the transcription.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     *
      * @throws FailoverableException if every configured provider fails to generate the transcription
      */
     public function generate(Provider|Lab|array|string|null $provider = null, ?string $model = null): TranscriptionResponse
@@ -114,6 +116,8 @@ class PendingTranscriptionGeneration
 
     /**
      * Queue the generation of the transcription.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      *
      * @throws LogicException if the audio attachment is not a local, stored, or remote audio file
      */

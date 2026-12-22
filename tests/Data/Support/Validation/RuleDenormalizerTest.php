@@ -23,6 +23,7 @@ use Hypervel\Tests\Data\Fixtures\Concerns\BindsRouteParameters;
 use Hypervel\Tests\Data\Fixtures\Enums\DummyBackedEnum;
 use Hypervel\Tests\Data\Fixtures\Rules\CustomHypervelRule;
 use Hypervel\Tests\Data\Fixtures\Rules\CustomHypervelValidationRule;
+use Hypervel\Tests\Data\Fixtures\ValidationAttributes\PassThroughCustomValidationAttribute;
 use Hypervel\Validation\Rule as HypervelRule;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -57,6 +58,7 @@ class RuleDenormalizerTest extends TestCase
         yield 'string validation attribute rule with parameters' => [new Min(3), ['min:3']];
         yield 'string validation attribute rule with parameters to normalize' => [new AcceptedIf('field', DummyBackedEnum::BOO), ['accepted_if:field,boo']];
         yield 'object validation attribute rule' => [new In('a', 'b'), [HypervelRule::in('a', 'b')]];
+        yield 'filtered custom rules' => [new PassThroughCustomValidationAttribute([1 => 'string', 3 => 'min:4']), ['string', 'min:4']];
         yield 'rule attribute rule' => [new RuleAttribute('string|required', new Min(3)), ['string', 'required', 'min:3']];
         yield 'hypervel custom rule' => [new CustomHypervelRule, [new CustomHypervelRule]];
         // REMOVED: Laravel's deprecated InvokableRule contract is not included; ValidationRule replaces it.

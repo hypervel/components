@@ -18,6 +18,9 @@ use Traversable;
 use function array_first;
 use function count;
 
+/**
+ * @implements IteratorAggregate<int, RankedDocument>
+ */
 class RerankingResponse implements Arrayable, Countable, IteratorAggregate, JsonSerializable
 {
     use HasRawResponse;
@@ -84,6 +87,8 @@ class RerankingResponse implements Arrayable, Countable, IteratorAggregate, Json
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

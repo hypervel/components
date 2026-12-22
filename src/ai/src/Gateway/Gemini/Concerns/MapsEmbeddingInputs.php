@@ -21,6 +21,8 @@ trait MapsEmbeddingInputs
 
     /**
      * Map a Hypervel embeddings input to a Gemini content part.
+     *
+     * @return array<string, mixed>
      */
     protected function mapEmbeddingInput(mixed $input): array
     {

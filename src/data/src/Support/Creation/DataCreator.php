@@ -82,7 +82,7 @@ use function is_object;
  */
 class DataCreator
 {
-    /** @var array<class-string<BaseData>, CreationContext> */
+    /** @var class-string-map<T of BaseData, CreationContext<T>> */
     protected array $defaultContexts = [];
 
     /**
@@ -115,6 +115,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param null|CreationContext<BaseData> $creationContext
      * @return CreationContextFactory<TData>
      */
     public function factory(string $class, ?CreationContext $creationContext = null): CreationContextFactory
@@ -149,6 +150,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @return TData
      */
     public function create(
@@ -166,6 +168,7 @@ class DataCreator
      * Validate a payload without casting or construction.
      *
      * @param class-string<BaseData> $class
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads
      * @return array<array-key, mixed>
      */
@@ -184,15 +187,16 @@ class DataCreator
      * Get validation rules for a payload without running the Validator.
      *
      * @param class-string<BaseData> $class
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads
-     * @return array<string, list<array|object|string>>
+     * @return array<array-key, list<array<int, mixed>|object|string>>
      */
     public function getValidationRules(
         string $class,
         CreationContext $context,
         array $payloads,
     ): array {
-        /** @var array<string, list<array|object|string>> $rules */
+        /** @var array<array-key, list<array<int, mixed>|object|string>> $rules */
         $rules = $this->execute($class, $context, $payloads);
 
         return $rules;
@@ -201,6 +205,7 @@ class DataCreator
     /**
      * Resolve one deferred automatic lazy property.
      *
+     * @param null|array<string, mixed> $castInputs
      * @internal
      */
     public function resolveAutoLazyProperty(
@@ -236,13 +241,14 @@ class DataCreator
     /**
      * Collect data objects through one root operation.
      *
-     * @template TKey of array-key
      * @template TValue
      * @template TCollectValue of BaseData
      * @template TModelValue of Model
      * @template TData of BaseData
+     * @template TKey of array-key = array-key
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param null|AbstractCursorPaginator<TKey, TValue>|AbstractPaginator<TKey, TValue>|array<TKey, TValue>|Collection<TKey, TValue>|CursorPaginatedDataCollection<TKey, TCollectValue>|CursorPaginatorContract<TKey, TValue>|DataCollection<TKey, TCollectValue>|EloquentCollection<TKey, TModelValue>|Enumerable<TKey, TValue>|LazyCollection<TKey, TValue>|LengthAwarePaginatorContract<TKey, TValue>|PaginatedDataCollection<TKey, TCollectValue>|PaginatorContract<TKey, TValue>|Traversable<TKey, TValue> $items null collects an empty `$into` target
      * @param null|'array'|class-string $into
      * @return AbstractCursorPaginator<TKey, TData>|AbstractPaginator<TKey, TData>|array<TKey, TData>|CursorPaginatedDataCollection<TKey, TData>|CursorPaginatorContract<TKey, TData>|DataCollection<TKey, TData>|Enumerable<TKey, TData>|LengthAwarePaginatorContract<TKey, TData>|PaginatedDataCollection<TKey, TData>|PaginatorContract<TKey, TData>
@@ -290,6 +296,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param null|array<TKey, mixed>|DataCollection<TKey, BaseData>|Enumerable<TKey, mixed> $items
      * @return Enumerable<TKey, TData>
      */
@@ -333,6 +340,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param LazyCollection<TKey, mixed> $source
      * @return AbstractCursorPaginator<TKey, TData>|AbstractPaginator<TKey, TData>|array<TKey, TData>|CursorPaginatedDataCollection<TKey, TData>|CursorPaginatorContract<TKey, TData>|DataCollection<TKey, TData>|Enumerable<TKey, TData>|LengthAwarePaginatorContract<TKey, TData>|PaginatedDataCollection<TKey, TData>|PaginatorContract<TKey, TData>
      */
@@ -361,6 +369,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param LazyCollection<TKey, mixed> $source
      * @return LazyCollection<TKey, TData>
      */
@@ -390,6 +399,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads caller keys remain meaningful until named factory matching
      * @return TData
      */
@@ -451,6 +461,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param array<TKey, mixed> $values
      * @return AbstractCursorPaginator<TKey, TData>|AbstractPaginator<TKey, TData>|array<TKey, TData>|CursorPaginatedDataCollection<TKey, TData>|CursorPaginatorContract<TKey, TData>|DataCollection<TKey, TData>|Enumerable<TKey, TData>|LengthAwarePaginatorContract<TKey, TData>|PaginatedDataCollection<TKey, TData>|PaginatorContract<TKey, TData>
      */
@@ -487,6 +498,7 @@ class DataCreator
      * @template TData of BaseData
      *
      * @param class-string<TData> $class
+     * @param CreationContext<BaseData> $context
      * @param array<TKey, mixed> $values
      * @return array<TKey, TData>
      */
@@ -555,6 +567,7 @@ class DataCreator
      * Batch relations explicitly selected by data properties.
      *
      * @param class-string<BaseData> $class
+     * @param EloquentCollection<array-key, *> $models
      */
     protected function loadMissingRelations(string $class, EloquentCollection $models): void
     {
@@ -658,6 +671,7 @@ class DataCreator
      * Run the fixed operation through its selected exit point.
      *
      * @param class-string<BaseData> $class
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads
      * @return array<array-key, mixed>|BaseData
      */
@@ -932,6 +946,7 @@ class DataCreator
      * nested factory, hook, or constructor when the caller enters general Fill.
      *
      * @param array<array-key, mixed> $payloads
+     * @param CreationContext<BaseData> $context
      */
     protected function tryCreateDirectArrayNode(
         DataClass $dataClass,
@@ -1151,7 +1166,7 @@ class DataCreator
      * Write one resolved data node and recursively fill its declared children.
      *
      * @param array<string, array{array-key, mixed}> $resolvedProperties
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
      * @param list<mixed> $payloads
      */
     protected function fillResolvedProperties(
@@ -1717,6 +1732,8 @@ class DataCreator
 
     /**
      * Reconcile one changed property selection.
+     *
+     * @param array<array-key, mixed> $payload
      */
     protected function reconcileProperty(
         DataProperty $property,
@@ -2212,6 +2229,9 @@ class DataCreator
 
     /**
      * Build one automatic lazy property around the ordinary cast path.
+     *
+     * @param array<string, mixed> $properties
+     * @param null|array<string, mixed> $castInputs
      */
     protected function buildAutoLazy(
         DataProperty $property,
@@ -2265,6 +2285,9 @@ class DataCreator
 
     /**
      * Cast one supplied property value.
+     *
+     * @param array<string, mixed> $properties
+     * @param null|array<string, mixed> $castInputs
      */
     protected function castProperty(
         DataProperty $property,
@@ -2732,6 +2755,8 @@ class DataCreator
 
     /**
      * Determine if casting a property can reach a user cast that receives the declared values.
+     *
+     * @param CreationContext<BaseData> $context
      */
     protected function requiresCastInputs(
         DataProperty $property,
@@ -2778,6 +2803,8 @@ class DataCreator
      *
      * Casts receive such a value before any of its objects are built. Under validation it is prepared
      * and validated first, while its named factories and constructors wait until the casts decline it.
+     *
+     * @param CreationContext<BaseData> $context
      */
     protected function isCastOwned(DataProperty $property, CreationContext $context, CreationExtensions $extensions): bool
     {
@@ -2789,7 +2816,8 @@ class DataCreator
     /**
      * Resolve every declared property against the normalized sources.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
+     * @param CreationContext<BaseData> $context
      * @return array<string, array{array-key, mixed}>
      */
     protected function resolveProperties(
@@ -2810,7 +2838,8 @@ class DataCreator
     /**
      * Resolve one property from the last source that supplies it, with mapped-key precedence inside each source.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
+     * @param CreationContext<BaseData> $context
      * @return array{array-key, mixed}
      */
     protected function resolveProperty(
@@ -2845,8 +2874,9 @@ class DataCreator
     /**
      * Resolve the raw source aligned with one automatic lazy property.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
      * @param list<mixed> $payloads
+     * @param CreationContext<BaseData> $context
      */
     protected function resolveAutoLazySource(
         DataProperty $property,
@@ -2884,6 +2914,7 @@ class DataCreator
      * Validated input must use the mapped name, as its rules do. Otherwise, as upstream, the PHP
      * property name is read when the mapped name is missing.
      *
+     * @param array<array-key, mixed>|Normalized $source
      * @return null|array{array-key, mixed}
      */
     protected function matchPropertySource(
@@ -2911,6 +2942,8 @@ class DataCreator
 
     /**
      * Get the effective input key for one property.
+     *
+     * @param CreationContext<BaseData> $context
      */
     protected function propertyInputKey(
         DataProperty $property,
@@ -2926,7 +2959,8 @@ class DataCreator
      *
      * A model source is first projected to its declared properties, as upstream does.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
+     * @param CreationContext<BaseData> $context
      * @return list<array<array-key, mixed>>
      */
     protected function prepareSourcesForPipeline(
@@ -2953,8 +2987,9 @@ class DataCreator
      * Later array sources supply undeclared keys. Each declared property's selected value is written
      * under the spelling resolution reads first, so a hook that returns its input changes nothing.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
      * @param array<string, array{array-key, mixed}> $resolvedProperties
+     * @param CreationContext<BaseData> $context
      * @return array<array-key, mixed>
      */
     protected function prepareDataInput(
@@ -2999,7 +3034,7 @@ class DataCreator
     /**
      * Merge the array sources, with later sources taking precedence.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
      * @return array<array-key, mixed>
      */
     protected function mergeArraySources(array $sources): array
@@ -3018,7 +3053,8 @@ class DataCreator
     /**
      * Merge the keys of every normalized source for unknown-field detection.
      *
-     * @param list<array|Normalized> $sources
+     * @param list<array<array-key, mixed>|Normalized> $sources
+     * @param CreationContext<BaseData> $context
      * @return array<array-key, mixed>
      */
     protected function mergeSources(
@@ -3042,6 +3078,7 @@ class DataCreator
     /**
      * Project a non-enumerable normalized source into declared wire keys.
      *
+     * @param CreationContext<BaseData> $context
      * @return array<array-key, mixed>
      */
     protected function projectNormalizedSource(
@@ -3096,6 +3133,7 @@ class DataCreator
     /**
      * Find the first compatible named object factory.
      *
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads
      * @return null|array{DataMethod, DataMethodMatch}
      */
@@ -3130,6 +3168,7 @@ class DataCreator
      *
      * Caller keys remain meaningful through factory matching and are discarded afterwards.
      *
+     * @param CreationContext<BaseData> $context
      * @param array<array-key, mixed> $payloads
      * @return BaseData|list<mixed>
      */
@@ -3149,6 +3188,9 @@ class DataCreator
 
     /**
      * Find the first compatible named collection factory.
+     *
+     * @param CreationContext<BaseData> $context
+     * @return null|array{DataMethod, DataMethodMatch}
      */
     protected function matchNamedCollectionFactory(
         DataClass $dataClass,
@@ -3313,6 +3355,8 @@ class DataCreator
 
     /**
      * Determine if an automatic lazy property needs deferred Fill replay.
+     *
+     * @param CreationContext<BaseData> $context
      */
     protected function requiresAutoLazyReplay(
         DataProperty $property,

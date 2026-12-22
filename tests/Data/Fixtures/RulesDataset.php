@@ -964,6 +964,12 @@ function inAttributes(): Generator
         expected: new BaseIn(['key', 'other']),
         expectCreatedAttribute: new In(new BaseIn(['key', 'other']))
     );
+
+    yield fixature(
+        attribute: new In(values: ['key', 'other']),
+        expected: new BaseIn(['key', 'other']),
+        expectCreatedAttribute: new In(new BaseIn(['key', 'other']))
+    );
 }
 
 function mimesAttributes(): Generator
@@ -1020,6 +1026,12 @@ function notInAttributes(): Generator
         attribute: new NotIn('key', 'other'),
         expected: new BaseNotIn(['key', 'other']),
         expectCreatedAttribute: new NotIn(new BaseNotIn(['key', 'other']))
+    );
+
+    yield fixature(
+        attribute: new NotIn(values: new BaseNotIn(['key'])),
+        expected: new BaseNotIn(['key']),
+        expectCreatedAttribute: new NotIn(new BaseNotIn(['key']))
     );
 }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Providers\Tools;
 
+use function array_values;
+
 class WebSearch extends ProviderTool
 {
     public ?string $city = null;
@@ -14,11 +16,14 @@ class WebSearch extends ProviderTool
 
     /**
      * Create a web search tool with optional search limits and allowed domains.
+     *
+     * @param array<int, string> $allowedDomains
      */
     public function __construct(
         public ?int $maxSearches = null,
         public array $allowedDomains = [],
     ) {
+        $this->allowedDomains = array_values($allowedDomains);
     }
 
     /**
@@ -33,10 +38,12 @@ class WebSearch extends ProviderTool
 
     /**
      * Set the allowed domains.
+     *
+     * @param array<int, string> $domains
      */
     public function allow(array $domains): self
     {
-        $this->allowedDomains = $domains;
+        $this->allowedDomains = array_values($domains);
 
         return $this;
     }

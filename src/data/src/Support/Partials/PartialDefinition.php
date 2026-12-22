@@ -65,6 +65,8 @@ class PartialDefinition
 
     /**
      * Restore the serialized definition.
+     *
+     * @param array{path: string, permanent: bool, condition: ?SerializableClosure} $data
      */
     public function __unserialize(array $data): void
     {

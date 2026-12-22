@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class RequiredArrayKeys extends StringValidationAttribute
 {
+    /** @var list<ExternalReference|string> */
     protected array $values;
 
     /**
      * Create a required-array-keys rule attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$values
      */
     public function __construct(string|array|ExternalReference ...$values)
     {

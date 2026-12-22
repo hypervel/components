@@ -222,6 +222,8 @@ class AnthropicGateway implements Gateway, ReplaysFullHistory, StepTextGateway
 
     /**
      * Get the status codes that indicate a provider is transiently unavailable and the request should fail over.
+     *
+     * @return list<int>
      */
     protected function overloadedStatusCodes(): array
     {
@@ -231,6 +233,8 @@ class AnthropicGateway implements Gateway, ReplaysFullHistory, StepTextGateway
 
     /**
      * Get the patterns used to detect insufficient credits or quota errors.
+     *
+     * @return list<string>
      */
     protected function insufficientCreditPatterns(): array
     {

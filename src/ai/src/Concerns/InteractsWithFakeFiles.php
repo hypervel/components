@@ -7,6 +7,7 @@ namespace Hypervel\Ai\Concerns;
 use Closure;
 use Hypervel\Ai\Contracts\Files\StorableFile;
 use Hypervel\Ai\Gateway\FakeFileGateway;
+use Hypervel\Ai\Responses\FileResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -22,11 +23,15 @@ trait InteractsWithFakeFiles
 
     /**
      * All of the recorded file uploads.
+     *
+     * @var list<array{file: StorableFile}>
      */
     protected array $recordedFileUploads = [];
 
     /**
      * All of the recorded file deletions.
+     *
+     * @var list<string>
      */
     protected array $recordedFileDeletions = [];
 
@@ -34,6 +39,8 @@ trait InteractsWithFakeFiles
      * Fake file operations.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|Closure|FileResponse|string>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeFiles(Closure|array $responses = []): FakeFileGateway

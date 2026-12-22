@@ -155,6 +155,9 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
 
     /**
      * Format metadata for Gemini's custom_metadata format.
+     *
+     * @param array<string, mixed> $metadata
+     * @return list<array<string, mixed>>
      */
     protected function formatMetadata(array $metadata): array
     {
@@ -213,6 +216,7 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
     /**
      * Parse metadata from Gemini's custom_metadata format.
      *
+     * @param array<int, array<string, mixed>> $metadata
      * @return array<string, mixed>
      */
     protected function parseMetadata(array $metadata): array
