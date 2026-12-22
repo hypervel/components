@@ -114,17 +114,17 @@ for deferred callbacks. Calling `withDefer()` without a prior swap must leave qu
 
 - In `ValidatesAttributes::validateEmail()`, pass `Hypervel\Validation\DnsGetRecordWrapper`,
   a subclass of Egulias' `DNSGetRecordWrapper`, to `DNSCheckValidation` for real `email:dns`. Keep
-  `FakeDnsGetRecordWrapper` intact. Give the adapter the validator's `getDnsRecords(...)`
-  callable so both rules use the same resolver. Suppress warnings at the adapter call so
+  `FakeDnsGetRecordWrapper` intact. Pass `dns_get_record(...)` directly so an `active_url`
+  override cannot change email validation. Suppress warnings at the adapter call so
   standalone validation also handles failures quietly. Map false and non-cancellation lookup
   exceptions to `new DNSRecords([], true)`. Preserve empty responses, record types and fallback rules.
 - Rethrow cancellation unchanged before translating either rule's failures. In particular,
   `validateActiveUrl()` catches `Exception` and currently returns false even on cancellation.
   Check `Coroutine::causedByCancellation($exception)` there. Override `getDnsRecords()` in
-  the test to wait on a channel, then cancel the caller with exception delivery enabled. Test
-  the email adapter at the lookup inside its error handling. Keep false for ordinary URL failures.
-- Test the injected path, including a simultaneous unrelated suppressed file miss, true lookup
-  failures and valid results. Track [Egulias #378](https://github.com/egulias/EmailValidator/pull/378)
+  the URL test to wait on a channel, then cancel the caller with exception delivery enabled.
+  Keep false for ordinary URL failures.
+- Exercise the email adapter through Egulias with a simultaneous unrelated suppressed file miss.
+  Test lookup failures, cancellation and valid results. Track [Egulias #378](https://github.com/egulias/EmailValidator/pull/378)
   instead of duplicating it. Verify warning conversion and RPC failures before removing the adapter.
 
 ### PSR-7 requests and responses

@@ -14,7 +14,7 @@ use Hypervel\Coroutine\Coroutine;
 class DnsGetRecordWrapper extends BaseDnsGetRecordWrapper
 {
     /**
-     * Create an email DNS adapter for the validator's resolver.
+     * Create a new DNS record wrapper.
      *
      * @param Closure(string, int): (false|list<array<string, mixed>>) $lookup
      */

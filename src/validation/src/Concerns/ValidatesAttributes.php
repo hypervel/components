@@ -1453,8 +1453,9 @@ trait ValidatesAttributes
             ->map(fn ($validation) => match (true) {
                 $validation === 'rfc' => new RFCValidation,
                 $validation === 'strict' => new NoRFCWarningsValidation,
+                // Egulias' default wrapper replaces PHP's shared error handler while the lookup waits.
                 $validation === 'dns' => new DNSCheckValidation(
-                    static::$fakeDnsLookups ? new FakeDnsGetRecordWrapper : new DnsGetRecordWrapper($this->getDnsRecords(...))
+                    static::$fakeDnsLookups ? new FakeDnsGetRecordWrapper : new DnsGetRecordWrapper(dns_get_record(...))
                 ),
                 $validation === 'spoof' => new SpoofCheckValidation,
                 $validation === 'filter' => new FilterEmailValidation,

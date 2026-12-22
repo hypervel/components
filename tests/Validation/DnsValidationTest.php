@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Validation;
 
 use Closure;
+use Egulias\EmailValidator\EmailValidator;
+use Egulias\EmailValidator\Validation\DNSCheckValidation;
 use Exception;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -13,7 +15,6 @@ use Hypervel\Translation\ArrayLoader;
 use Hypervel\Translation\Translator;
 use Hypervel\Validation\DnsGetRecordWrapper;
 use Hypervel\Validation\Validator;
-use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
@@ -26,18 +27,17 @@ class DnsValidationTest extends TestCase
     public function testEmailLookupLeavesSiblingWarningsAlone(): void
     {
         $resume = new Channel;
-        $validator = new DnsLookupValidator(new Translator(new ArrayLoader, 'en'), ['email' => 'test@example.com'], ['email' => 'email:dns']);
-        $validator->lookup = static function (string $host, int $type) use ($resume): array {
+        $wrapper = new DnsGetRecordWrapper(static function (string $host, int $type) use ($resume): array {
             if ($host === 'example.com' && ($type & DNS_MX)) {
                 return $resume->pop(2);
             }
 
             return [];
-        };
+        });
 
         $handler = get_error_handler();
-        $lookup = Coroutine::create(static function () use ($validator, &$valid): void {
-            $valid = $validator->passes();
+        $lookup = Coroutine::create(static function () use ($wrapper, &$valid): void {
+            $valid = (new EmailValidator)->isValid('test@example.com', new DNSCheckValidation($wrapper));
         });
 
         try {
@@ -71,12 +71,21 @@ class DnsValidationTest extends TestCase
         $wrapper->getRecords('example.com', DNS_A);
     }
 
-    #[TestWith(['active_url', 'https://example.com'])]
-    #[TestWith(['email:dns', 'test@example.com'])]
-    public function testCancellationStopsValidation(string $rule, string $value): void
+    public function testCancellationStopsActiveUrlValidation(): void
     {
         $wait = new Channel;
-        $validator = new DnsLookupValidator(new Translator(new ArrayLoader, 'en'), ['value' => $value], ['value' => $rule]);
+        $validator = new class(new Translator(new ArrayLoader, 'en'), ['url' => 'https://example.com'], ['url' => 'active_url']) extends Validator {
+            public Closure $lookup;
+
+            /**
+             * Resolve records without querying a live DNS server.
+             */
+            protected function getDnsRecords(string $hostname, int $type): array|false
+            {
+                return ($this->lookup)($hostname, $type);
+            }
+        };
+
         $validator->lookup = static fn (): never => throw new RuntimeException('Lookup failed.');
         $this->assertFalse($validator->passes());
 
@@ -95,18 +104,5 @@ class DnsValidationTest extends TestCase
             $this->assertTrue(Coroutine::joinUninterruptibly([$lookup], 2));
         }
         $this->assertInstanceOf(CanceledException::class, $failure);
-    }
-}
-
-class DnsLookupValidator extends Validator
-{
-    public Closure $lookup;
-
-    /**
-     * Resolve records without querying a live DNS server.
-     */
-    protected function getDnsRecords(string $hostname, int $type): array|false
-    {
-        return ($this->lookup)($hostname, $type);
     }
 }
