@@ -212,7 +212,7 @@ class MorphTo extends BelongsTo
         $whereIn = $this->whereInMethod($instance, $ownerKey);
 
         return $query->{$whereIn}(
-            $instance->qualifyColumn($ownerKey),
+            $query->qualifyColumn($ownerKey),
             $this->gatherKeysByType($type, $instance->getKeyType())
         )->get();
     }

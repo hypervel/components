@@ -857,7 +857,7 @@ class AsJson implements CastsAttributes, RequiresRetrievedAttribute
     /**
      * Cast the given value.
      *
-     * @param  array<string, mixed>  $attributes
+     * @param  array<array-key, mixed>  $attributes
      * @return array<string, mixed>|null
      */
     public function get(
@@ -872,7 +872,7 @@ class AsJson implements CastsAttributes, RequiresRetrievedAttribute
     /**
      * Prepare the given value for storage.
      *
-     * @param  array<string, mixed>  $attributes
+     * @param  array<array-key, mixed>  $attributes
      */
     public function set(
         Model $model,
@@ -933,7 +933,7 @@ class AsAddress implements CastsAttributes
     /**
      * Cast the given value.
      *
-     * @param  array<string, mixed>  $attributes
+     * @param  array<array-key, mixed>  $attributes
      */
     public function get(
         Model $model,
@@ -950,7 +950,7 @@ class AsAddress implements CastsAttributes
     /**
      * Prepare the given value for storage.
      *
-     * @param  array<string, mixed>  $attributes
+     * @param  array<array-key, mixed>  $attributes
      * @return array<string, string>
      */
     public function set(
@@ -1025,7 +1025,7 @@ Therefore, you may specify that your custom cast class will be responsible for s
 /**
  * Get the serialized representation of the value.
  *
- * @param  array<string, mixed>  $attributes
+ * @param  array<array-key, mixed>  $attributes
  */
 public function serialize(
     Model $model,
@@ -1070,7 +1070,7 @@ class AsHash implements CastsInboundAttributes
     /**
      * Prepare the given value for storage.
      *
-     * @param  array<string, mixed>  $attributes
+     * @param  array<array-key, mixed>  $attributes
      */
     public function set(
         Model $model,

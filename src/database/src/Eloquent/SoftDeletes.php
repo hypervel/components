@@ -20,8 +20,8 @@ use function is_null;
  * @method static Builder<static> withTrashed(bool $withTrashed = true)
  * @method static Builder<static> onlyTrashed()
  * @method static Builder<static> withoutTrashed()
- * @method static static restoreOrCreate(array<string, mixed> $attributes = [], array<string, mixed> $values = [])
- * @method static static createOrRestore(array<string, mixed> $attributes = [], array<string, mixed> $values = [])
+ * @method static static restoreOrCreate(array<array-key, mixed> $attributes = [], array<array-key, mixed> $values = [])
+ * @method static static createOrRestore(array<array-key, mixed> $attributes = [], array<array-key, mixed> $values = [])
  */
 trait SoftDeletes
 {

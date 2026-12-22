@@ -382,7 +382,7 @@ class Builder
     /**
      * Create and return an un-saved model instance.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function make(array $attributes = []): Model;
@@ -390,7 +390,7 @@ class Builder
     /**
      * Save a new model and return the instance.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function create(array $attributes = []): Model;
@@ -398,7 +398,7 @@ class Builder
     /**
      * Save a new model and return the instance without raising model events.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function createQuietly(array $attributes = []): Model;
@@ -493,8 +493,8 @@ class Builder
     /**
      * Get the first record matching the attributes or instantiate it.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
-     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>|(Closure(): array<model-property-key<TModel>, mixed>)  $values
      * @return TModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model;
@@ -502,8 +502,8 @@ class Builder
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
-     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>|(Closure(): array<model-property-key<TModel>, mixed>)  $values
      * @return TModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model;
@@ -532,8 +532,8 @@ class Builder
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
-     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>|(Closure(): array<model-property-key<TModel>, mixed>)  $values
      * @return TModel
      *
      * @throws UniqueConstraintViolationException
@@ -543,8 +543,8 @@ class Builder
     /**
      * Create or update a record matching the attributes, and fill it with values.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
-     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>|(Closure(): array<model-property-key<TModel>, mixed>)  $values
      * @return TModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model;
@@ -552,9 +552,9 @@ class Builder
     /**
      * Create a record matching the attributes, or increment the existing record.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
      * @param  model-property<TModel>  $column
-     * @param  array<int|model-property<TModel>, mixed>  $extra
+     * @param  array<model-property-key<TModel>, mixed>  $extra
      * @return TModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model;
@@ -562,7 +562,7 @@ class Builder
     /**
      * Save a new model and return the instance. Allow mass-assignment.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function forceCreate(array $attributes): Model;
@@ -570,7 +570,7 @@ class Builder
     /**
      * Save a new model instance with mass assignment without raising model events.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function forceCreateQuietly(array $attributes = []): Model;
@@ -578,14 +578,14 @@ class Builder
     /**
      * Update records in the database.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $values
+     * @param  array<model-property-key<TModel>, mixed>  $values
      */
     public function update(array $values): int;
 
     /**
      * Insert new records or update the existing ones.
      *
-     * @param  array<int|model-property<TModel>, scalar|object|resource|null>|array<int, array<int|model-property<TModel>, mixed>>  $values
+     * @param  ($values is array<array<mixed>> ? array<array<model-property-key<TModel>, mixed>> : array<model-property-key<TModel>, scalar|object|resource|null>)  $values
      * @param  model-property<TModel>|array<int, model-property<TModel>>  $uniqueBy
      * @param  null|array<int|model-property<TModel>, mixed>  $update
      */
@@ -594,29 +594,29 @@ class Builder
     /**
      * Insert into the database after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param  array<int, array<int|model-property<TModel>, mixed>>  $values
+     * @param  ($values is array<array<mixed>> ? array<array<model-property-key<TModel>, mixed>> : array<model-property-key<TModel>, mixed>)  $values
      */
     public function fillAndInsert(array $values): bool;
 
     /**
      * Insert (ignoring errors) into the database after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param  array<int, array<int|model-property<TModel>, mixed>>  $values
+     * @param  ($values is array<array<mixed>> ? array<array<model-property-key<TModel>, mixed>> : array<model-property-key<TModel>, mixed>)  $values
      */
     public function fillAndInsertOrIgnore(array $values): int;
 
     /**
      * Insert a record into the database and get its ID after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param  array<int|model-property<TModel>, mixed>  $values
+     * @param  array<model-property-key<TModel>, mixed>  $values
      */
     public function fillAndInsertGetId(array $values): int|string;
 
     /**
      * Enrich the given values by merging in the model's default attributes, adding timestamps, and casting values.
      *
-     * @param  array<int, array<int|model-property<TModel>, mixed>>  $values
-     * @return array<int, array<array-key, mixed>>
+     * @param  ($values is array<array<mixed>> ? array<array<model-property-key<TModel>, mixed>> : array<model-property-key<TModel>, mixed>)  $values
+     * @return array<($values is array<int, mixed> ? int : ($values is array<array<mixed>> ? array-key : int)), array<array-key, mixed>>
      */
     public function fillForInsert(array $values): array;
 
@@ -679,7 +679,7 @@ class Builder
      *
      * The given key / value pairs will also be added as where conditions to the query.
      *
-     * @param  array<int|model-property<TModel>, mixed>|model-property<TModel>  $attributes
+     * @param  array<model-property-key<TModel>, mixed>|model-property<TModel>  $attributes
      * @return $this
      */
     public function withAttributes(array|string $attributes, mixed $value = null, bool $asConditions = true): static;
@@ -801,7 +801,7 @@ class Builder
      * Increment a column's value by a given amount.
      *
      * @param  model-property<TModel>  $column
-     * @param  array<int|model-property<TModel>, mixed>  $extra
+     * @param  array<model-property-key<TModel>, mixed>  $extra
      */
     public function increment(string $column, mixed $amount = 1, array $extra = []): int;
 
@@ -809,7 +809,7 @@ class Builder
      * Decrement a column's value by a given amount.
      *
      * @param  model-property<TModel>  $column
-     * @param  array<int|model-property<TModel>, mixed>  $extra
+     * @param  array<model-property-key<TModel>, mixed>  $extra
      */
     public function decrement(string $column, mixed $amount = 1, array $extra = []): int;
 
@@ -817,7 +817,7 @@ class Builder
      * Increment the given column's values by the given amounts.
      *
      * @param  array<model-property<TModel>, float|int|numeric-string>  $columns
-     * @param  array<int|model-property<TModel>, mixed>  $extra
+     * @param  array<model-property-key<TModel>, mixed>  $extra
      */
     public function incrementEach(array $columns, array $extra = []): int;
 
@@ -825,7 +825,7 @@ class Builder
      * Decrement the given column's values by the given amounts.
      *
      * @param  array<model-property<TModel>, float|int|numeric-string>  $columns
-     * @param  array<int|model-property<TModel>, mixed>  $extra
+     * @param  array<model-property-key<TModel>, mixed>  $extra
      */
     public function decrementEach(array $columns, array $extra = []): int;
 

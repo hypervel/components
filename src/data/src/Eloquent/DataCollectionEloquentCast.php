@@ -49,7 +49,7 @@ class DataCollectionEloquentCast extends AbstractDataEloquentCast implements Cas
     /**
      * Transform the stored attribute into a data collection.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return null|TDataCollection
      */
     public function get(Model $model, string $key, mixed $value, array $attributes): ?DataCollection
@@ -91,7 +91,7 @@ class DataCollectionEloquentCast extends AbstractDataEloquentCast implements Cas
      * Transform a data collection into its stored representation.
      *
      * @param null|array<array-key, array<array-key, mixed>|TData>|Arrayable<array<array-key, array<array-key, mixed>|TData>>|TDataCollection $value
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): ?string
     {

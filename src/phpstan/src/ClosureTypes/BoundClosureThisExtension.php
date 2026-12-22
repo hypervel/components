@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Filesystem\Concerns\InteractsWithPooledFilesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
+use Hypervel\PHPStan\ReturnTypes\ModelFactoryDynamicStaticMethodReturnTypeExtension;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\RebindsCallbacksToSelf;
@@ -39,6 +40,13 @@ use function str_starts_with;
 #[AutowiredService]
 class BoundClosureThisExtension implements MethodParameterClosureThisExtension, StaticMethodParameterClosureThisExtension
 {
+    /**
+     * Create the callback binding extension.
+     */
+    public function __construct(private ModelFactoryDynamicStaticMethodReturnTypeExtension $factories)
+    {
+    }
+
     /**
      * Determine whether the method can rebind this callback.
      */
@@ -115,12 +123,21 @@ class BoundClosureThisExtension implements MethodParameterClosureThisExtension, 
                 return new ObjectType(BladeCompiler::class);
             case 'buildTemporaryUrlsUsing':
             case 'buildTemporaryUploadUrlsUsing':
-                // Pooled disks bind the callback to the borrowed adapter.
+                $adapter = new ObjectType(FilesystemAdapter::class);
+
+                if ($call instanceof MethodCall && $class->getName() === FilesystemAdapter::class) {
+                    $receiver = $scope->getType($call->var);
+
+                    return $adapter->isSuperTypeOf($receiver)->yes() ? $receiver : $adapter;
+                }
+
+                // Pooled and decorated disks bind to the underlying adapter.
                 return $class->is(FilesystemAdapter::class) || $class->is(FilesystemManager::class)
                     || $class->is(Storage::class) || isset($class->getTraits(true)[InteractsWithPooledFilesystem::class])
-                    ? new ObjectType(FilesystemAdapter::class)
+                    ? $adapter
                     : null;
             case 'factory':
+                return $this->factories->getFactoryType($call instanceof StaticCall ? $call : $scope->getType($call->var), $scope);
             case 'new':
                 return $method->getVariants()[0]->getReturnType();
         }
@@ -146,12 +163,8 @@ class BoundClosureThisExtension implements MethodParameterClosureThisExtension, 
         $relation = $model->getMethod($relationship, $scope)->getVariants()[0]->getReturnType();
         $related = $relation->getTemplateType(Relation::class, 'TRelatedModel');
 
-        if (! $related->hasMethod('factory')->yes()) {
-            return null;
-        }
+        $host = $this->factories->getFactoryType($related, $scope);
 
-        $host = $related->getMethod('factory', $scope)->getVariants()[0]->getReturnType();
-
-        return (new ObjectType(Factory::class))->isSuperTypeOf($host)->yes() ? $host : null;
+        return $host !== null && (new ObjectType(Factory::class))->isSuperTypeOf($host)->yes() ? $host : null;
     }
 }

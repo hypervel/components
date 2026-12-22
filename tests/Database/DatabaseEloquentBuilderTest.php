@@ -381,6 +381,14 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertSame('foo_table.column', $builder->qualifyColumn('column'));
     }
 
+    public function testMergingConstraintsUsesBothSourceAliases(): void
+    {
+        $from = StubStringPrimaryKey::query()->fromSub('select * from foo_table', 'source')->where('source.id', 1);
+        $query = StubStringPrimaryKey::query()->from('foo_table', 'target')->mergeConstraintsFrom($from);
+
+        $this->assertSame('select * from "foo_table" as "target" where "target"."id" = ?', $query->toSql());
+    }
+
     public function testGetMethodLoadsModelsAndHydratesEagerRelations(): void
     {
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();

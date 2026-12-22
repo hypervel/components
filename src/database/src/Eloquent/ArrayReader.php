@@ -13,8 +13,8 @@ use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
-use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
 
 use function is_array;
@@ -113,11 +113,7 @@ class ArrayReader
             return self::convert($query->findMany($ids, (array) $columns));
         }
 
-        $ids = match (true) {
-            $ids instanceof Enumerable => $ids->all(),
-            $ids instanceof Arrayable => $ids->toArray(),
-            default => $ids,
-        };
+        $ids = $ids instanceof Model ? [$ids] : Arr::from($ids);
 
         return self::convert($ids === [] ? $query->getModel()->newCollection() : $query->whereKey($ids)->getForArrayReader($columns));
     }

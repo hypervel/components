@@ -22,6 +22,10 @@ function test(FilesystemManager $manager, TenantFilesystemManager $tenantManager
 {
     assertType('Hypervel\Filesystem\LocalFilesystemAdapter', Storage::disk('local'));
     assertType('Hypervel\Filesystem\LocalFilesystemAdapter', Storage::disk(''));
+    Storage::disk('local')->buildTemporaryUrlsUsing(function (string $path) {
+        assertType('Hypervel\Filesystem\LocalFilesystemAdapter', $this);
+        return $this->path($path);
+    });
     assertType('Hypervel\Filesystem\ClientPooledFilesystem', Storage::disk('s3'));
     Storage::disk('s3')->buildTemporaryUrlsUsing(function (string $path) {
         assertType('Hypervel\Filesystem\FilesystemAdapter', $this);

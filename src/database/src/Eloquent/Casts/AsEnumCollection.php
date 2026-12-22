@@ -80,7 +80,7 @@ class AsEnumCollection implements Castable
             /**
              * Transform the attribute to its underlying model values.
              *
-             * @return array<string, null|string>
+             * @return array<array-key, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {

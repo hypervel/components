@@ -93,6 +93,9 @@ function test(
     assertType('Hypervel\Types\Builder\User', $query->findOrNew(1));
     assertType('Hypervel\Types\Builder\User', $query->firstOrCreate(['id' => 1]));
     assertType('Hypervel\Types\Builder\User', $query->create(['name' => 'John']));
+    assertType('array<int, array<mixed>>', $query->fillForInsert(['name' => 'John']));
+    assertType('array<int, array<mixed>>', $query->fillForInsert([['name' => 'John']]));
+    assertType('array<array<mixed>>', $query->fillForInsert(['first' => ['name' => 'John']]));
     assertType('Hypervel\Types\Builder\User', $query->forceCreate(['name' => 'John']));
     assertType('Hypervel\Types\Builder\User', $query->forceCreateQuietly(['name' => 'John']));
     assertType('Hypervel\Types\Builder\User', $query->getModel());

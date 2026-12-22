@@ -29,6 +29,7 @@ use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 
+use function array_all;
 use function array_map;
 use function count;
 use function is_string;
@@ -70,24 +71,6 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
         StaticCall $methodCall,
         Scope $scope,
     ): ?Type {
-        $class = $methodCall->class;
-
-        // Unlike upstream, which gives never, a class-string receiver names its model.
-        $calledOnType = $class instanceof Name
-           ? new ObjectType($scope->resolveName($class))
-           : $scope->getType($class)->getObjectTypeOrClassStringObjectType();
-
-        if ($calledOnType->getObjectClassReflections() === []) {
-            return null;
-        }
-
-        // PHPStan reports a receiver union in which a model has no factory().
-        foreach ($calledOnType->getObjectClassReflections() as $classReflection) {
-            if (! $classReflection->hasMethod('factory')) {
-                return null;
-            }
-        }
-
         if (count($methodCall->getArgs()) === 0) {
             $isSingleModel = TrinaryLogic::createYes();
         } elseif ($methodCall->getArgs()[0]->unpack) {
@@ -106,6 +89,30 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
             );
 
             $isSingleModel = $numericType->isSuperTypeOf($argType)->negate()->result;
+        }
+
+        return $this->getFactoryType($methodCall, $scope, $isSingleModel);
+    }
+
+    /**
+     * Resolve the factory for a factory() call or a relationship's model.
+     *
+     * @internal
+     */
+    public function getFactoryType(StaticCall|Type $model, Scope $scope, ?TrinaryLogic $isSingleModel = null): ?Type
+    {
+        if ($model instanceof StaticCall) {
+            // Unlike upstream, which gives never, a class-string receiver names its model.
+            $model = $model->class instanceof Name
+                ? new ObjectType($scope->resolveName($model->class))
+                : $scope->getType($model->class)->getObjectTypeOrClassStringObjectType();
+        }
+
+        $classes = $model->getObjectClassReflections();
+
+        // PHPStan reports a receiver union in which a model has no factory().
+        if ($classes === [] || ! array_all($classes, static fn (ClassReflection $class): bool => $class->hasMethod('factory'))) {
+            return null;
         }
 
         return TypeCombinator::union(...array_map(
@@ -128,7 +135,7 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
 
                 return new ModelFactoryType($factoryReflection->getName(), null, $factoryReflection, $isSingleModel);
             },
-            $calledOnType->getObjectClassReflections(),
+            $classes,
         ));
     }
 

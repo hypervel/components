@@ -45,7 +45,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Get a node's structural values.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getNodeData(int|string $id, bool $required = false): array
     {
@@ -1424,8 +1424,8 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Shift stored bounds as the preceding gap update shifted the row.
      *
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected static function shiftRepairBoundsAfterGap(
         array $attributes,
@@ -1588,7 +1588,7 @@ class QueryBuilder extends EloquentBuilder
      * Rebuild the tree based on raw data.
      * If item data does not contain primary key, new node will be created.
      *
-     * @param array<int, array<string, mixed>> $data
+     * @param array<int, array<array-key, mixed>> $data
      * @param bool $delete whether to delete nodes that exists but not in the data array
      */
     public function rebuildTree(array $data, bool $delete = false, ?Model $root = null): int
@@ -1675,7 +1675,7 @@ class QueryBuilder extends EloquentBuilder
     /**
      * Rebuild a subtree from raw data.
      *
-     * @param array<int, array<string, mixed>> $data
+     * @param array<int, array<array-key, mixed>> $data
      */
     public function rebuildSubtree(Model $root, array $data, bool $delete = false): int
     {
@@ -1688,9 +1688,9 @@ class QueryBuilder extends EloquentBuilder
      * @param list<Model|stdClass> $roots
      * @param array<int|string, list<Model|stdClass>> $childrenByParent
      * @param list<null|int|string> $parentOrder
-     * @param array<int, array<string, mixed>> $data
+     * @param array<int, array<array-key, mixed>> $data
      * @param array<int|string, TModel> $existing
-     * @param array<string, mixed> $scopeAttributes
+     * @param array<array-key, mixed> $scopeAttributes
      */
     protected function buildRebuildDictionary(
         array &$roots,

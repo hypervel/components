@@ -1154,12 +1154,11 @@ trait QueriesRelationships
     {
         $whereBindings = $from->getQuery()->getRawBindings()['where'] ?? [];
 
-        $wheres = $from->getQuery()->from !== $this->getQuery()->from
-            ? $this->requalifyWhereTables(
-                $from->getQuery()->wheres,
-                $from->getQuery()->grammar->getValue($from->getQuery()->from),
-                $this->getModel()->getTable()
-            ) : $from->getQuery()->wheres;
+        $wheres = $from->getQuery()->wheres;
+
+        if ($wheres && ($source = $from->getSourceName()) !== ($target = $this->getSourceName())) {
+            $wheres = $this->requalifyWhereTables($wheres, $source, $target);
+        }
 
         // Here we have some other query that we want to merge the where constraints from. We will
         // copy over any where constraints on the query as well as remove any global scopes the

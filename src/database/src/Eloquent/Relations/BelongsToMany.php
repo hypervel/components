@@ -866,11 +866,7 @@ class BelongsToMany extends Relation
             return $this->findMany($id, $columns);
         }
 
-        return $this->where(
-            $this->getRelated()->getQualifiedKeyName(),
-            '=',
-            $id instanceof Model ? $id->getKeyForDatabase() : $id
-        )->first($columns);
+        return $this->whereKey($id)->first($columns);
     }
 
     /**
@@ -884,11 +880,7 @@ class BelongsToMany extends Relation
      */
     public function findSole(mixed $id, array $columns = ['*']): Model
     {
-        return $this->where(
-            $this->getRelated()->getQualifiedKeyName(),
-            '=',
-            $id instanceof Model ? $id->getKeyForDatabase() : $id
-        )->sole($columns);
+        return $this->whereKey($id)->sole($columns);
     }
 
     /**
@@ -900,7 +892,7 @@ class BelongsToMany extends Relation
      */
     public function findMany(Arrayable|array $ids, array $columns = ['*']): EloquentCollection
     {
-        $ids = $this->parseFindIds($ids);
+        $ids = $ids instanceof Model ? [$ids] : Arr::from($ids);
 
         if (empty($ids)) {
             return $this->getRelated()->newCollection();

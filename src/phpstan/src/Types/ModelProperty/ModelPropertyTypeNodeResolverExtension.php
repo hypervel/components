@@ -15,16 +15,15 @@ use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\IntegerType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 
 use function count;
 
-/**
- * Ensures a 'model-property' type in PHPDoc is recognized to be of type ModelPropertyType.
- */
 #[AutowiredService]
 class ModelPropertyTypeNodeResolverExtension implements TypeNodeResolverExtension
 {
@@ -41,7 +40,7 @@ class ModelPropertyTypeNodeResolverExtension implements TypeNodeResolverExtensio
     }
 
     /**
-     * Resolve a model-property<TModel> type node.
+     * Resolve a model property name or attribute map key.
      */
     public function resolve(TypeNode $typeNode, NameScope $nameScope): ?Type
     {
@@ -49,12 +48,15 @@ class ModelPropertyTypeNodeResolverExtension implements TypeNodeResolverExtensio
             return null;
         }
 
-        if ((string) $typeNode->type !== 'model-property') {
+        $name = (string) $typeNode->type;
+        $key = $name === 'model-property-key';
+
+        if (! $key && $name !== 'model-property') {
             return null;
         }
 
         if (! $this->active) {
-            return new StringType;
+            return $key ? TypeCombinator::union(new IntegerType, new StringType) : new StringType;
         }
 
         if (count($typeNode->genericTypes) !== 1) {
@@ -78,6 +80,10 @@ class ModelPropertyTypeNodeResolverExtension implements TypeNodeResolverExtensio
             $this->modelPropertyHelper->trackSchemaDependency($this->reflectionProvider->getClass($className));
         }
 
-        return new GenericModelPropertyType($genericType, $this->modelPropertyHelper);
+        $property = new GenericModelPropertyType($genericType, $this->modelPropertyHelper);
+
+        return $key
+            ? TypeCombinator::union($property, new GenericModelPropertyIntegerType($genericType, $this->modelPropertyHelper))
+            : $property;
     }
 }

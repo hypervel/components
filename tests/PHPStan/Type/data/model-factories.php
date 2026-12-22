@@ -82,15 +82,21 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('Database\Factories\UserFactory', User::factory()->forParent());
     assertType('Database\Factories\UserFactory', User::factory()->forParent(['meta' => ['foo']]));
     User::factory()->hasPosts('3', function (array $attributes, $parent) {
+        assertType('Database\Factories\Post\PostFactory', $this);
         assertType('App\User', $parent);
         return [];
     });
     User::factory()->forParent(function (array $attributes, $parent) {
+        assertType(UserFactory::class, $this);
         assertType('null', $parent);
         return [];
     });
 
     assertType('Database\Factories\UserFactory', User::factory()->unverified());
+    User::factory(function () {
+        assertType(UserFactory::class, $this);
+        return [];
+    });
     Video::factory()->hasTags(2, function () {
         assertType(TagFactory::class, $this);
         return [];

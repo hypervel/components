@@ -534,10 +534,11 @@ class Builder implements BuilderContract
      */
     protected function createSubExpression(Closure|self|EloquentBuilder|Relation $query, string $prefix = '', string $suffix = ''): array
     {
-        // Callers may reuse their own builders. Result callbacks never run on an embedded select.
         $query = $query instanceof Closure
             ? $this->prepareSubquery($this->buildSubquery($query))
-            : clone $this->prepareSubquery($query);
+            : $this->prepareSubquery($query, snapshot: true);
+
+        // Result callbacks never run on an embedded select.
         $query->afterQueryCallbacks = [];
 
         return [new SubqueryExpression($query, $prefix, $suffix), $query->getBindings()];
@@ -564,7 +565,7 @@ class Builder implements BuilderContract
     /**
      * Resolve and prepare a builder for use as a subquery.
      */
-    private function prepareSubquery(mixed $query): self
+    private function prepareSubquery(mixed $query, bool $snapshot = false): self
     {
         if ($query instanceof Relation) {
             $query = $query->getQuery();
@@ -575,7 +576,10 @@ class Builder implements BuilderContract
         }
 
         if ($query instanceof self) {
-            return $this->prependDatabaseNameIfCrossDatabaseQuery($this->prepareQueryForEmbedding($query));
+            // Consume one-shot callbacks on the original before isolating the captured query.
+            $prepared = $this->prependDatabaseNameIfCrossDatabaseQuery($this->prepareQueryForEmbedding($query));
+
+            return $snapshot && $prepared === $query ? clone $prepared : $prepared;
         }
 
         throw new InvalidArgumentException(
@@ -592,7 +596,7 @@ class Builder implements BuilderContract
 
         if ($databaseName !== $this->getConnection()->getDatabaseName()
             && $databaseName !== '' && is_string($query->from) && ! str_contains($query->from, '.')) {
-            $query->from($databaseName . '.' . $query->from);
+            return (clone $query)->from($databaseName . '.' . $query->from);
         }
 
         return $query;

@@ -42,3 +42,7 @@ function upsertResourceValue($name): void
 {
     User::query()->upsert(['email' => 'taylor@example.com', 'name' => $name], 'email');
 }
+
+User::query()->upsert(['2024' => 1], 'email');
+User::query()->upsert([['2024' => 1]], 'email');
+User::query()->upsert(['first' => ['email' => 'taylor@example.com']], 'email');

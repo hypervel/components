@@ -619,7 +619,7 @@ class Builder implements BuilderContract
     /**
      * Insert into the database after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param array<int, array<array-key, mixed>> $values
+     * @param array<array-key, mixed> $values
      */
     public function fillAndInsert(array $values): bool
     {
@@ -629,7 +629,7 @@ class Builder implements BuilderContract
     /**
      * Insert (ignoring errors) into the database after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param array<int, array<array-key, mixed>> $values
+     * @param array<array-key, mixed> $values
      */
     public function fillAndInsertOrIgnore(array $values): int
     {
@@ -664,8 +664,8 @@ class Builder implements BuilderContract
     /**
      * Enrich the given values by merging in the model's default attributes, adding timestamps, and casting values.
      *
-     * @param array<int, array<array-key, mixed>> $values
-     * @return array<int, array<array-key, mixed>>
+     * @param array<array-key, mixed> $values
+     * @return array<($values is array<int, mixed> ? int : ($values is array<array<mixed>> ? array-key : int)), array<array-key, mixed>>
      */
     public function fillForInsert(array $values): array
     {
@@ -740,12 +740,8 @@ class Builder implements BuilderContract
      */
     public function findMany(Arrayable|array $ids, array|string $columns = ['*']): Collection
     {
-        // Keep a collection's models so whereKey() queries their keys rather than their attributes.
-        $ids = match (true) {
-            $ids instanceof Enumerable => $ids->all(),
-            $ids instanceof Arrayable => $ids->toArray(),
-            default => $ids,
-        };
+        // Keep models intact so whereKey() queries their keys rather than their attributes.
+        $ids = $ids instanceof Model ? [$ids] : Arr::from($ids);
 
         if (empty($ids)) {
             return $this->model->newCollection();
@@ -1933,8 +1929,10 @@ class Builder implements BuilderContract
     /**
      * Add unique IDs to the inserted values.
      *
-     * @param array<int, array<array-key, mixed>> $values
-     * @return array<int, array<array-key, mixed>>
+     * @template TKey of array-key
+     *
+     * @param array<TKey, array<array-key, mixed>> $values
+     * @return array<TKey, array<array-key, mixed>>
      */
     protected function addUniqueIdsToUpsertValues(array $values): array
     {
@@ -1956,8 +1954,10 @@ class Builder implements BuilderContract
     /**
      * Add timestamps to the inserted values.
      *
-     * @param array<int, array<array-key, mixed>> $values
-     * @return array<int, array<array-key, mixed>>
+     * @template TKey of array-key
+     *
+     * @param array<TKey, array<array-key, mixed>> $values
+     * @return array<TKey, array<array-key, mixed>>
      */
     protected function addTimestampsToUpsertValues(array $values): array
     {
