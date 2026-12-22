@@ -143,7 +143,7 @@ class TenancyIntegration implements TenantCacheInvalidator
     }
 
     /**
-     * Run a callback under the target partition's ordinary tenant context.
+     * Apply queued assignments in the target tenant's context.
      *
      * @param Closure(): void $callback
      */
@@ -155,7 +155,6 @@ class TenancyIntegration implements TenantCacheInvalidator
             $state !== null
             && ! $state->bypassed
             && ! $state->externalStateCleanup
-            && $state->finalizingManifestHash === null
             && $partition->matches($state->tenantKey)
         ) {
             $callback();
