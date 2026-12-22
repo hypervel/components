@@ -14,6 +14,7 @@ use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
 use LogicException;
 use Redis;
+use RedisException;
 
 use function iterator_to_array;
 
@@ -130,17 +131,14 @@ class SafeScanTest extends TestCase
         $this->assertSame([], $keys);
     }
 
-    public function testScanHandlesFalseResult(): void
+    public function testScanThrowsWhenTheClientFailsWithoutAnErrorMessage(): void
     {
-        // FakeRedisClient returns false when no more results configured
-        $client = new FakeRedisClient(
-            scanResults: [],  // No results configured
-        );
+        $safeScan = new SafeScan($this->createConnection(new FakeRedisClient), '');
 
-        $safeScan = new SafeScan($this->createConnection($client), '');
-        $keys = iterator_to_array($safeScan->execute('cache:*'));
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('Redis SCAN failed.');
 
-        $this->assertSame([], $keys);
+        iterator_to_array($safeScan->execute('cache:*'));
     }
 
     public function testScanIteratesMultipleBatches(): void

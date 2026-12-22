@@ -589,7 +589,7 @@ $deleted = Redis::flushByPattern('users:*');
 
 When calling `flushByPattern` on an already-held connection, acquire the connection with `transform: false`.
 
-If Redis cannot delete a scanned batch, `flushByPattern` throws a `RedisException` instead of returning an incomplete count.
+If Redis cannot scan the keys or delete a batch, `flushByPattern` throws an exception. Earlier batches may already have been deleted.
 
 <a name="transactions"></a>
 ### Transactions

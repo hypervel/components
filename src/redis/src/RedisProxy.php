@@ -25,6 +25,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use LogicException;
 use Redis;
 use RedisCluster;
+use RedisClusterException;
 use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -1037,7 +1038,7 @@ class RedisProxy implements ConnectionContract
      *                        the pattern is preserved even when it starts with the same bytes as OPT_PREFIX.
      * @return int Number of keys deleted
      *
-     * @throws RedisException
+     * @throws RedisClusterException|RedisException
      */
     public function flushByPattern(string $pattern): int
     {

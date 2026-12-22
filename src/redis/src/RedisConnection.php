@@ -2205,6 +2205,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *                        the pattern is preserved even when it starts with the same bytes as OPT_PREFIX.
      * @param int $count The COUNT hint for SCAN (not a limit, just a hint to Redis)
      * @return Generator<string> Yields keys with OPT_PREFIX stripped
+     *
+     * @throws RedisClusterException|RedisException
      */
     public function safeScan(string $pattern, int $count = 1000): Generator
     {
@@ -2230,7 +2232,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *                        the pattern is preserved even when it starts with the same bytes as OPT_PREFIX.
      * @return int Number of keys deleted
      *
-     * @throws RedisException
+     * @throws RedisClusterException|RedisException
      */
     public function flushByPattern(string $pattern): int
     {
