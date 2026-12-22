@@ -14,6 +14,7 @@ use Hypervel\Log\Context\ResolvedContextLogProcessor;
 use Hypervel\Log\Handlers\FingersCrossedHandler;
 use Hypervel\Log\Handlers\RotatingFileHandler;
 use Hypervel\Log\Handlers\StreamHandler;
+use Hypervel\Log\Handlers\WhatFailureGroupHandler;
 use Hypervel\Log\Processors\UidProcessor;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -25,13 +26,14 @@ use InvalidArgumentException;
 use Monolog\Formatter\FormatterInterface;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\ErrorLogHandler;
+use Monolog\Handler\FingersCrossedHandler as MonologFingersCrossedHandler;
 use Monolog\Handler\FormattableHandlerInterface;
 use Monolog\Handler\HandlerInterface;
 use Monolog\Handler\RotatingFileHandler as MonologRotatingFileHandler;
 use Monolog\Handler\SlackWebhookHandler;
 use Monolog\Handler\StreamHandler as MonologStreamHandler;
 use Monolog\Handler\SyslogHandler;
-use Monolog\Handler\WhatFailureGroupHandler;
+use Monolog\Handler\WhatFailureGroupHandler as MonologWhatFailureGroupHandler;
 use Monolog\Logger as Monolog;
 use Monolog\Processor\ProcessorInterface;
 use Monolog\Processor\PsrLogMessageProcessor;
@@ -492,11 +494,17 @@ class LogManager implements LoggerInterface
             $config['handler_with'] ?? []
         );
 
-        $handlerClass = match ($config['handler']) {
-            MonologStreamHandler::class => StreamHandler::class,
-            MonologRotatingFileHandler::class => RotatingFileHandler::class,
-            default => $config['handler'],
-        };
+        // Use coroutine-safe handlers unless the application supplies its own implementation.
+        $handlerClass = $config['handler'];
+        if (! $this->app->bound($handlerClass)) {
+            $handlerClass = match ($handlerClass) {
+                MonologStreamHandler::class => StreamHandler::class,
+                MonologRotatingFileHandler::class => RotatingFileHandler::class,
+                MonologFingersCrossedHandler::class => FingersCrossedHandler::class,
+                MonologWhatFailureGroupHandler::class => WhatFailureGroupHandler::class,
+                default => $handlerClass,
+            };
+        }
 
         $handler = $this->prepareHandler(
             $this->app->make($handlerClass, $with),
