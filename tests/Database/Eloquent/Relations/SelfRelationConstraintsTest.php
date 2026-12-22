@@ -38,6 +38,8 @@ class SelfRelationConstraintsTest extends TestCase
     public function testAnInnerAliasCanHideTheOuterTableName(): void
     {
         $this->assertSame(['child.1', 'root'], Section::has('childrenWithProducts')->orderBy('code')->pluck('code')->all());
+        $this->assertSame(['child.1', 'root'], Section::has('childrenWithCatalogSection')->orderBy('code')->pluck('code')->all());
+        $this->assertSame(['child.1', 'root'], Section::has('childrenWithActiveCatalog')->orderBy('code')->pluck('code')->all());
     }
 
     public function testRawPredicatesKeepTheTablePrefixAndTheRestOfTheExpression(): void
@@ -94,6 +96,28 @@ class Section extends Model
     public function childrenWithProducts(): HasMany
     {
         return $this->children()->whereExists(fn ($query) => $query->from('products as sections')->where('sections.id', 1));
+    }
+
+    /**
+     * Get children when the catalog has products in the first child section.
+     */
+    public function childrenWithCatalogSection(): HasMany
+    {
+        return $this->children()->whereExists(fn ($query) => $query->from('products')
+            ->join('sections', 'sections.code', '=', 'products.section_code')
+            ->where('sections.code', 'child.1'));
+    }
+
+    /**
+     * Get children when the catalog has products in an active section.
+     */
+    public function childrenWithActiveCatalog(): HasMany
+    {
+        return $this->children()->whereExists(fn ($query) => $query->from('sections as parents')
+            ->join('products', fn ($join) => $join
+                ->joinSub(self::where('active', 1), 'sections', 'sections.code', '=', 'products.section_code')
+                ->on('parents.code', '=', 'sections.parent_code'))
+            ->where('sections.code', 'child.1'));
     }
 
     /**

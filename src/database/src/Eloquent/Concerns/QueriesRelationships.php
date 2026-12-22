@@ -1228,7 +1228,7 @@ trait QueriesRelationships
     private function requalifySubquery(QueryBuilder $query, string $from, string $to, bool $nested = false): QueryBuilder
     {
         $shadowed = ! $nested && ($query->getFromAlias() === $from
-            || array_any($query->joins ?? [], static fn (JoinClause $join) => $join->getTableAlias() === $from));
+            || array_any($query->joins ?? [], static fn (JoinClause $join) => $join->introducesTable($from)));
 
         // Union members each have their own sources.
         if ($shadowed && ! $query->unions) {

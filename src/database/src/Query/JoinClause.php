@@ -11,7 +11,9 @@ use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Processors\Processor;
 use InvalidArgumentException;
 
+use function array_any;
 use function is_string;
+use function str_ends_with;
 
 class JoinClause extends Builder
 {
@@ -124,13 +126,17 @@ class JoinClause extends Builder
     }
 
     /**
-     * Get the name this join introduces in the query.
+     * Determine whether this join or a nested join introduces the given table name.
      *
      * @internal
      */
-    public function getTableAlias(): ?string
+    public function introducesTable(string $name): bool
     {
-        return is_string($this->table) ? static::tableAlias($this->table) : null;
+        $matches = is_string($this->table)
+            ? static::tableAlias($this->table) === $name
+            : str_ends_with($this->grammar->getValue($this->table), ' as ' . $this->grammar->wrapTable($name));
+
+        return $matches || ($this->joins && array_any($this->joins, static fn (self $join) => $join->introducesTable($name)));
     }
 
     /**
