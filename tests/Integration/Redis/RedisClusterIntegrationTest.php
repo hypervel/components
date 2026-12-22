@@ -224,6 +224,17 @@ class RedisClusterIntegrationTest extends TestCase
         $this->assertSame('changed', $redis->get($key));
     }
 
+    public function testSortedSetIntersectionAndUnionReturnDistinctResults(): void
+    {
+        $redis = $this->redisClient();
+        $keys = ['{scores}:first', '{scores}:second'];
+        $redis->zadd($keys[0], 1, 'shared', 3, 'first');
+        $redis->zadd($keys[1], 1, 'shared', 4, 'second');
+
+        $this->assertSame(['shared'], $redis->zinter($keys));
+        $this->assertSame(['shared', 'first', 'second'], $redis->zunion($keys));
+    }
+
     public function testHashSetAndSortedSetScansUseNativeClusterSignatures(): void
     {
         $redis = Redis::connection($this->createRedisConnectionWithOptions(
