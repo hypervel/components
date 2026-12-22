@@ -621,7 +621,9 @@ Pair mode applies to the entire request: represent every Map column with `MapVal
 
 Ordinary inserts use awaited asynchronous insertion: the server buffers the insert, and the call waits for insertion to finish. `synchronous()` disables that buffering and is useful for already-batched uploads. Measure both modes with your actual batch sizes and latency needs.
 
-`insertRowsWithoutWaiting()` instead returns only the query ID once the server accepts its asynchronous input. It cannot report later insertion errors and never retries. Use it only when that weaker acknowledgement is intentional. An insert into a Kafka-engine table doesn't prove broker delivery, even when ClickHouse acknowledges it.
+`insertRowsWithoutWaiting()` instead returns only the query ID once the server accepts its asynchronous input. It cannot report later insertion errors and never retries. Use it only when that weaker acknowledgement is intentional. For Kafka tables, see [Kafka ingestion](#kafka-ingestion).
+
+Even an awaited insert can be lost on power failure. If you need to sync each new part to disk on a local MergeTree table, add `$table->settings(['fsync_after_insert' => 1, 'fsync_part_directory' => 1])` to its migration. These [MergeTree settings](https://clickhouse.com/docs/reference/settings/merge-tree-settings/fsync) slow down inserts, especially for wide parts.
 
 To allow one retry after a connection loss, give one logical insert a stable token and replayable input:
 
@@ -923,7 +925,9 @@ Streams emit success only after complete exhaustion. Their elapsed duration incl
 
 Database execution failures use the package's `Exceptions\QueryException`, which extends Hypervel's database exception. It exposes `queryId` and `endpoint`, plus the normal SQL/bindings and `getRawSql()`. Inspect its previous exception to distinguish `ClickHouseException` (native server code), `ConnectionException` (transport/protocol failure), and `AmbiguousWriteException` (the write may have applied). A lost acknowledgement can remain ambiguous even if a subsequent retry fails before sending anything. Reconcile using your application's insert identity rather than treating the exception as proof that nothing was written.
 
-Validation errors remain `InvalidArgumentException`; package-specific unsupported operations use `LogicException`, while inherited grammar rejections retain Hypervel's `RuntimeException`. Application callback failures and coroutine cancellation retain their original identity. HTTP 200 alone never establishes success; the driver checks late server errors too.
+Validation errors remain `InvalidArgumentException`; package-specific unsupported operations use `LogicException`, while inherited grammar rejections retain Hypervel's `RuntimeException`. HTTP 200 alone doesn't guarantee success. The driver also checks for late server errors.
+
+Progress callback failures and cancellation of the calling coroutine propagate unchanged. If the response producer is canceled independently, the caller receives a `Hypervel\Coroutine\Exceptions\ChildCancellationException`. Use `getPrevious()` to inspect the original failure. Before retrying a write, check whether ClickHouse already applied it.
 
 Avoid logging sensitive bound values; enable `mask_bindings_in_exception_messages` when needed. Explicit SQL, query logs, and `getRawSql()` can still contain application data or credentials written into DDL. Prefer deployment-managed named collections for secret-bearing engine/dictionary configuration. Package events are created only when listeners exist, and query logging should remain off unless needed for diagnostics.
 
@@ -1020,7 +1024,9 @@ Schema::connection('clickhouse')->create('events_queue', function (Blueprint $ta
 
 Attach a materialized view to move those rows into a suitably defined MergeTree destination. Configure broker authentication and malformed-message handling deliberately. `kafka_handle_error_mode='stream'` exposes `_error` and `_raw_message` so a view can retain rejected input instead of silently discarding it.
 
-This native path has important durability limits. ClickHouse can commit a consumed offset before the destination part is durable; power loss can then skip retained messages. `kafka_commit_every_batch=1` introduces an earlier commit window. In the other direction, an acknowledged INSERT into Kafka doesn't prove broker delivery. Use this path only when its failure model and reconciliation are acceptable. See the upstream [consumer durability report](https://github.com/ClickHouse/ClickHouse/issues/111799) and [producer acknowledgement report](https://github.com/ClickHouse/ClickHouse/issues/111825).
+The Kafka engine can commit offsets before the destination rows reach disk. To reduce the risk of losing rows on power failure, enable the [MergeTree sync settings](#acknowledgement-and-retries) on every local destination, including tables populated by chained materialized views. These settings cannot protect rows when the offset is committed before insertion, as can happen with `kafka_commit_every_batch=1` when Kafka stores the offsets. See [Kafka data durability](https://clickhouse.com/docs/reference/engines/table-engines/integrations/kafka#data-durability).
+
+When writing to a Kafka table, ClickHouse 26.11 can report success even if the broker never receives the messages. [ClickHouse 26.12 and later](https://github.com/ClickHouse/ClickHouse/issues/111825) report delivery failures. What a successful delivery confirms depends on the producer's `acks` setting.
 
 For standard ingestion without application-specific processing, choose an external service:
 
