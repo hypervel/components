@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
+use RedisClusterException;
 use RedisException;
 
 use function array_keys;
@@ -157,14 +157,14 @@ class Prune
         $failure = null;
 
         foreach ($orphaned as $key) {
-            // A writer may have republished a field before HDEL. If Redis refuses
-            // a recheck, keep the field and finish repairing this batch.
+            // A writer may have republished this entry before HDEL. After a failed recheck,
+            // restore the rest without waiting on an unreachable node for each key.
             try {
-                if (! $this->belongsToTag($connection, $key, $tag)) {
+                if ($failure === null && ! $this->belongsToTag($connection, $key, $tag)) {
                     continue;
                 }
-            } catch (RedisException $exception) {
-                $failure = Coroutine::preferCancellation($failure, $exception);
+            } catch (RedisException|RedisClusterException $exception) {
+                $failure = $exception;
             }
 
             $restored = $connection->hsetnx($tagHash, $key, StoreContext::TAG_FIELD_VALUE);

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Redis\Operations\AllTag;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\Operations\SafeScan;
 use Hypervel\Redis\RedisConnection;
+use RedisClusterException;
 use RedisException;
 
 use function array_keys;
@@ -151,14 +151,14 @@ class Prune
             $failure = null;
 
             foreach ($orphanedMembers as $key) {
-                // The value may have been rewritten before ZREM. If Redis refuses
-                // a recheck, keep the membership and finish repairing this batch.
+                // A writer may have republished this entry before ZREM. After a failed recheck,
+                // restore the rest without waiting on an unreachable node for each key.
                 try {
-                    if (! $this->keyExists($connection, $prefix . $key)) {
+                    if ($failure === null && ! $this->keyExists($connection, $prefix . $key)) {
                         continue;
                     }
-                } catch (RedisException $exception) {
-                    $failure = Coroutine::preferCancellation($failure, $exception);
+                } catch (RedisException|RedisClusterException $exception) {
+                    $failure = $exception;
                 }
 
                 // The value key encodes the tag set. Preserve any newer score.

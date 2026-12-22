@@ -13,10 +13,12 @@ use Hypervel\Tests\Redis\Fixtures\FakeRedisClusterClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use PHPUnit\Framework\Attributes\TestWith;
 use RedisCluster;
+use RedisClusterException;
 use RedisException;
 
 use function array_column;
 use function array_shift;
+use function array_slice;
 use function end;
 use function sha1;
 
@@ -178,6 +180,41 @@ class PruneTest extends RedisCacheTestCase
         }
     }
 
+    public function testFailedRecheckRestoresTheRestOfTheBatchWithoutFurtherReads(): void
+    {
+        $failure = new RedisClusterException('Node unavailable');
+        $client = new PruneRedisClusterClient(
+            ['lost' => '1', 'raced' => '1'],
+            ['prefix:lost' => [0, $failure], 'prefix:raced' => [0]],
+            removed: 2,
+        );
+        $store = $this->createStore((new PhpRedisClusterConnectionStub)->setActiveConnection($client), tagMode: 'any');
+
+        try {
+            $store->anyTagOps()->prune()->execute();
+            $this->fail('Expected the failed recheck to stop pruning.');
+        } catch (RedisClusterException $exception) {
+            $this->assertSame($failure, $exception);
+            $this->assertSame(['exists', 'hsetnx', 'hsetnx'], array_column(array_slice($client->commands, -3), 0));
+            $this->assertSame(['lost', 'raced'], array_column(array_slice($client->commands, -2), 2));
+        }
+    }
+
+    public function testFailedLengthRecheckRestoresTheRegistryEntry(): void
+    {
+        $failure = new RedisClusterException('Node unavailable');
+        $client = new PruneRedisClusterClient([], [], removed: 0, lengths: [0, $failure]);
+        $store = $this->createStore((new PhpRedisClusterConnectionStub)->setActiveConnection($client), tagMode: 'any');
+
+        try {
+            $store->anyTagOps()->prune()->execute();
+            $this->fail('Expected the failed length check to stop pruning.');
+        } catch (RedisClusterException $exception) {
+            $this->assertSame($failure, $exception);
+            $this->assertSame(['zadd', 'prefix:_any:tag:registry', ['NX'], StoreContext::MAX_EXPIRY, 'users'], end($client->commands));
+        }
+    }
+
     public function testClusterPruneRepairsARegistryEntryWithoutOverwritingAWriterScore(): void
     {
         $client = new PruneRedisClusterClient([], [], removed: 0, lengths: [0, 1]);
@@ -263,7 +300,9 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
     {
         $this->commands[] = ['exists', $key, ...$other_keys];
 
-        return array_shift($this->existence[$key]);
+        $result = array_shift($this->existence[$key]);
+
+        return $result instanceof RedisClusterException ? throw $result : $result;
     }
 
     /**
@@ -311,7 +350,9 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
     {
         $this->commands[] = ['hLen', $key];
 
-        return array_shift($this->lengths);
+        $result = array_shift($this->lengths);
+
+        return $result instanceof RedisClusterException ? throw $result : $result;
     }
 
     /**

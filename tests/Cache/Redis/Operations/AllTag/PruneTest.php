@@ -11,6 +11,7 @@ use Hypervel\Tests\Redis\Fixtures\FakeRedisClusterClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use PHPUnit\Framework\Attributes\TestWith;
 use RedisCluster;
+use RedisClusterException;
 use RedisException;
 
 use function array_column;
@@ -385,11 +386,14 @@ class PruneTest extends RedisCacheTestCase
         }
     }
 
-    public function testRefusedRecheckPreservesMembershipAndFinishesTheBatchBeforeThrowing(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedRecheckRestoresTheRestOfTheBatchWithoutFurtherReads(bool $throws): void
     {
+        $failure = $throws ? new RedisClusterException('Node unavailable') : false;
         $client = new PruneRedisClusterClient(
             ['unknown' => 1.0, 'raced' => 1.0],
-            ['prefix:unknown' => [0, false], 'prefix:raced' => [0, 1]],
+            ['prefix:unknown' => [0, $failure], 'prefix:raced' => [0]],
             removed: 2,
         );
         $store = $this->createStore((new PhpRedisClusterConnectionStub)->setActiveConnection($client));
@@ -397,8 +401,9 @@ class PruneTest extends RedisCacheTestCase
         try {
             $store->allTagOps()->prune()->execute();
             $this->fail('Expected a refused read to fail pruning.');
-        } catch (RedisException $exception) {
-            $this->assertSame('BUSY', $exception->getMessage());
+        } catch (RedisException|RedisClusterException $exception) {
+            $this->assertSame($throws ? 'Node unavailable' : 'BUSY', $exception->getMessage());
+            $this->assertCount(3, array_filter($client->commands, fn (array $call) => $call[0] === 'exists'));
             $repairs = array_filter($client->commands, fn (array $call) => $call[0] === 'zadd');
             $this->assertSame(['unknown', 'raced'], array_column($repairs, 4));
         }
@@ -472,7 +477,9 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
     {
         $this->commands[] = ['exists', $key, ...$other_keys];
 
-        return array_shift($this->existence[$key]);
+        $result = array_shift($this->existence[$key]);
+
+        return $result instanceof RedisClusterException ? throw $result : $result;
     }
 
     /**

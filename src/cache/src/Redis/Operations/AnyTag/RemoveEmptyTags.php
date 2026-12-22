@@ -6,10 +6,10 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
+use RedisClusterException;
 use RedisException;
 
 use function array_map;
-use function is_int;
 
 class RemoveEmptyTags
 {
@@ -49,32 +49,44 @@ class RemoveEmptyTags
         foreach ($tags as $index => $tag) {
             $tagKey = $tagKeys[$index];
 
-            if ($this->context->countReply($connection, $connection->hlen($tagKey)) !== 0) {
+            if (! $this->tagHashIsEmpty($connection, $tagKey)) {
                 continue;
             }
 
             $registryRemoved = $this->context->countReply($connection, $connection->zrem($registryKey, $tag));
 
-            // Keep revived hashes discoverable even when Redis refuses the
-            // second check. NX preserves a score already published by a writer.
-            $length = $connection->hlen($tagKey);
-            if ($length !== 0) {
-                $error = is_int($length) ? null : ($connection->getLastError() ?? 'Redis HLEN failed.');
-                $restored = $connection->zadd($registryKey, ['NX'], StoreContext::MAX_EXPIRY, $tag);
-                $this->context->countReply($connection, $restored);
-
-                if ($error !== null) {
-                    throw new RedisException($error);
+            // A writer may have revived the hash before ZREM. Keep it discoverable
+            // if the recheck fails, without replacing a newer registration.
+            $failure = null;
+            try {
+                if ($this->tagHashIsEmpty($connection, $tagKey)) {
+                    ++$empty;
+                    $removed += $registryRemoved;
+                    continue;
                 }
-
-                continue;
+            } catch (RedisException|RedisClusterException $exception) {
+                $failure = $exception;
             }
 
-            ++$empty;
-            $removed += $registryRemoved;
+            $restored = $connection->zadd($registryKey, ['NX'], StoreContext::MAX_EXPIRY, $tag);
+            $this->context->countReply($connection, $restored);
+
+            if ($failure !== null) {
+                throw $failure;
+            }
         }
 
         return ['empty' => $empty, 'removed' => $removed];
+    }
+
+    /**
+     * Check the current hash state across concurrent writes.
+     *
+     * @phpstan-impure Redis may change between calls.
+     */
+    private function tagHashIsEmpty(RedisConnection $connection, string $tagKey): bool
+    {
+        return $this->context->countReply($connection, $connection->hlen($tagKey)) === 0;
     }
 
     /**
