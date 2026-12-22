@@ -192,6 +192,8 @@ trait InteractsWithTestCaseLifecycle
         }
 
         $this->app = null;
+        $this->forgetOriginalBindings();
+        $this->originalDeprecationHandler = null;
         $this->serverVariables = [];
         $this->defaultHeaders = [];
         $this->afterApplicationCreatedCallbacks = [];

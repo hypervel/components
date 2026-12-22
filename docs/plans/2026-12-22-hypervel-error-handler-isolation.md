@@ -68,8 +68,7 @@ reset the stack between requests, disable hooks, or serialize unrelated work.
 3. Register a static shutdown callback capturing only a weak reference to the bootstrapper.
    If still alive, use its existing `forwardsTo('handleShutdown')` checks. A strong reference
    would keep each previous handler and its captures for the process lifetime. Correct the
-   `$application` docblock. Check collection after `withoutDeprecationHandling()`,
-   `refreshApplication()` and normal Testbench teardown. Keep `release()` unchanged.
+   `$application` docblock. Keep `release()` unchanged.
 4. Cover the file channel, overlapping Guzzle reads, both restore orders, a released handler
    exposed again, nested reporting, a forked child, cancellation and logger failure. Also
    register Monolog's default error handler over Hypervel. Pause one report, start a Guzzle
@@ -97,11 +96,12 @@ This helper changes test-wide behavior and cannot promise isolation between conc
 
 ### Keep test helpers tied to the right application
 
-After a successful Foundation or Testbench refresh, discard saved exception handlers, Vite
-instances and deferred callback collections so a toggle cannot restore the old app's services.
-Keep them on failed refresh. Clear default headers and server variables on teardown so a
-reload starts without the previous request's credentials. Cover both kinds of replacement,
-including a deprecation toggle in `defineEnvironment()`.
+On teardown and after a successful refresh, discard saved exception handlers, Vite instances
+and deferred callback collections. Keep them on failed refresh. A plain refresh stacks PHP
+handlers, so clear the saved deprecation handler only on teardown or when restoring it.
+Check collection after `withoutDeprecationHandling()` and a Testbench reload. Cover a
+deprecation toggle in `defineEnvironment()` and clear default headers and server variables
+on teardown so a reload starts without the previous request's credentials.
 
 On restore, forget each saved binding. Invalidate cached Vite and Exceptions facade roots when
 replacing the underlying service, preserving the active exception fake. Use `instance()` directly

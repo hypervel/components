@@ -16,7 +16,10 @@ use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use WeakReference;
 
+use function gc_collect_cycles;
+use function get_error_handler;
 use function trigger_error;
 
 class RefreshApplicationTest extends TestCase
@@ -78,6 +81,16 @@ class RefreshApplicationTest extends TestCase
         $this->assertSame($handler, app(ExceptionHandler::class));
         $this->assertSame($vite, app(Vite::class));
         $this->assertSame($callbacks, defer());
+    }
+
+    public function testReloadReleasesThePreviousApplicationsErrorHandler(): void
+    {
+        $handler = WeakReference::create(get_error_handler());
+        $this->withoutDeprecationHandling();
+        $this->reloadApplication();
+        gc_collect_cycles();
+
+        $this->assertNull($handler->get());
     }
 
     public function testFailedRefreshRestoresContainerAndFacadesForTeardown(): void
