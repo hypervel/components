@@ -6,6 +6,7 @@ namespace Hypervel\Horizon\Events;
 
 use Hypervel\Container\Container;
 use Hypervel\Horizon\Contracts\LongWaitDetectedNotification;
+use Hypervel\Notifications\Notification;
 
 class LongWaitDetected
 {
@@ -25,9 +26,12 @@ class LongWaitDetected
 
     /**
      * Get a notification representation of the event.
+     *
+     * @return LongWaitDetectedNotification&Notification
      */
     public function toNotification(): LongWaitDetectedNotification
     {
+        // @phpstan-ignore return.type (LongWaitDetectedNotification requires implementations to extend Notification.)
         return Container::getInstance()->make(LongWaitDetectedNotification::class, [
             'longWaitConnection' => $this->connection,
             'longWaitQueue' => $this->queue,

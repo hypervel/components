@@ -120,6 +120,15 @@ class MultiSelectPromptTest extends TestCase
         $this->assertSame(['Green'], $result);
     }
 
+    public function testZeroInfoIsDisplayedAlongsideTheSelectionCount(): void
+    {
+        Prompt::fake([Key::ENTER]);
+
+        multiselect('Jobs', ['Pending', 'Completed', 'Failed'], scroll: 2, info: '0');
+
+        Prompt::assertStrippedOutputContains('0 · 0 selected');
+    }
+
     public function testRendersInfoForTheHighlightedOptionWithTheSelectionCount(): void
     {
         Prompt::fake([Key::SPACE, Key::DOWN, Key::ENTER]);

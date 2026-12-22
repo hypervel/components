@@ -6,7 +6,7 @@ namespace Hypervel\Prompts\Themes\Default\Concerns;
 
 use Hypervel\Prompts\Prompt;
 
-use function array_filter;
+use function array_diff;
 use function array_merge;
 use function count;
 use function explode;
@@ -36,7 +36,7 @@ trait DrawsBoxes
         $this->minWidth = max(1, min($this->minWidth, Prompt::terminal()->cols() - 6));
 
         $bodyLines = explode(PHP_EOL, $body);
-        $footerLines = array_filter(explode(PHP_EOL, $footer));
+        $footerLines = array_diff(explode(PHP_EOL, $footer), ['']);
 
         $width = $this->longest(array_merge($bodyLines, $footerLines, [$title]));
 
@@ -58,14 +58,15 @@ trait DrawsBoxes
             }
         }
 
-        if ($info) {
+        $borderWidth = $width + 2;
+
+        if ($info !== '') {
             $info = $this->truncate($info, $width - 1);
+            $borderWidth = $width - mb_strwidth($this->stripEscapeSequences($info));
+            $info = " {$info} ";
         }
 
-        $this->line($this->{$color}(' └' . str_repeat(
-            '─',
-            $info ? ($width - mb_strwidth($this->stripEscapeSequences($info))) : ($width + 2)
-        ) . ($info ? " {$info} " : '') . '┘'));
+        $this->line($this->{$color}(' └' . str_repeat('─', $borderWidth) . $info . '┘'));
 
         return $this;
     }

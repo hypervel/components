@@ -24,7 +24,6 @@ class SendNotification
 
         Notification::route('slack', Horizon::$slackWebhookUrl)
             ->route('mail', Horizon::$email)
-            // @phpstan-ignore argument.type (LongWaitDetectedNotification requires implementations to extend Notification.)
             ->notify($notification);
     }
 }
