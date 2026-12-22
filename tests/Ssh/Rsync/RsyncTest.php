@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ssh\Rsync;
 
-use Closure;
 use ErrorException;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Contracts\Process\InvokedProcess;
 use Hypervel\Contracts\Process\ProcessResult as ProcessResultContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Process\Factory as ProcessFactory;
 use Hypervel\Process\PendingProcess;
@@ -20,6 +21,7 @@ use Hypervel\Ssh\Concurrency\ConnectionLease;
 use Hypervel\Ssh\Concurrency\GovernanceLimits;
 use Hypervel\Ssh\Events\RsyncExecuted;
 use Hypervel\Ssh\Events\RsyncFailed;
+use Hypervel\Ssh\Exceptions\ConcurrencyLimitException;
 use Hypervel\Ssh\Exceptions\SshException;
 use Hypervel\Ssh\Keys\KeyPair;
 use Hypervel\Ssh\Keys\KeyType;
@@ -449,19 +451,19 @@ class RsyncTest extends TestCase
         $governor->expects('leaseRefreshInterval')->returns(30);
         $lease->expects('hasLeases')->returns(true);
         $lease->expects('ensureRemaining')->with(30);
-        $lease->expects('startRefreshing')
-            ->with(30, Argument::type(Closure::class))
-            ->resolves(function (int $interval, Closure $onLost): void {
-                $this->assertSame(30, $interval);
-                $onLost();
-            });
+        $lease->expects('startRefreshing')->with(30, Argument::capture($onLost));
+        $lease->expects('ensureActive')->times(2);
         $lease->expects('release');
 
         $processFactory->expects('newPendingProcess')->returns($pendingProcess);
         $pendingProcess->expects('timeout')->with(3600);
         $pendingProcess->expects('start')->with(Argument::type('array'))->returns($invokedProcess);
         $invokedProcess->expects('stop')->with(0.0)->returns(null);
-        $invokedProcess->expects('wait')->returns($result);
+        $invokedProcess->expects('wait')->resolves(static function () use (&$onLost, $result): ProcessResultContract {
+            $onLost();
+
+            return $result;
+        });
         $result->expects('failed')->returns(false);
 
         $this->app->instance(ConnectionGovernor::class, $governor);
@@ -476,30 +478,43 @@ class RsyncTest extends TestCase
         $this->assertSame($result, $actual);
     }
 
+    public function testRsyncDoesNotLaunchWhenRenewalFailsToStart(): void
+    {
+        Process::fake();
+        $slot = Double::for(RefreshableLease::class)->strict();
+        $slot->expects('release')->returns(true);
+        $this->governRsyncWith(new ConnectionLease([$slot]));
+        Coroutine::afterCreated(static fn () => throw new CanceledException);
+
+        try {
+            $this->app->make(SshManager::class)->to('node.internal')->rsync('/local/app/', '/srv/app')->run();
+            $this->fail('Expected renewal to fail.');
+        } catch (ConcurrencyLimitException) {
+            Process::assertNothingRan();
+        }
+    }
+
     #[TestWith([null])]
     #[TestWith([false])]
     #[TestWith([true])]
-    public function testRsyncStopsProcessWhenLeaseRefresherCannotStart(?bool $canceled): void
+    public function testRsyncStopsProcessWhenLeaseIsLostDuringLaunch(?bool $canceled): void
     {
-        $limits = new GovernanceLimits(perTarget: 1);
-        $lease = Double::for(ConnectionLease::class)->strict();
-        $governor = Double::for(ConnectionGovernor::class)->strict();
+        $slot = Double::for(RefreshableLease::class)->strict();
+        $slot->expects('refresh')->returns(false);
+        $slot->expects('release')->returns(true);
+        $lease = new ConnectionLease([$slot]);
+        $this->governRsyncWith($lease);
         $invokedProcess = Double::for(InvokedProcess::class)->strict();
         $pendingProcess = Double::for(PendingProcess::class)->strict();
         $processFactory = Double::for(ProcessFactory::class)->strict();
 
-        $governor->expects('resolveLimits')->returns($limits);
-        $governor->expects('gateRate');
-        $governor->expects('acquire')->returns($lease);
-        $governor->expects('leaseRefreshInterval')->returns(30);
-        $lease->expects('hasLeases')->returns(true);
-        $lease->expects('ensureRemaining')->with(30);
-        $lease->expects('startRefreshing')->throws(new RuntimeException('refresh setup failed'));
-        $lease->expects('release');
-
         $processFactory->expects('newPendingProcess')->returns($pendingProcess);
         $pendingProcess->expects('timeout')->with(3600);
-        $pendingProcess->expects('start')->returns($invokedProcess);
+        $pendingProcess->expects('start')->resolves(static function () use ($lease, $invokedProcess): InvokedProcess {
+            $lease->refresh();
+
+            return $invokedProcess;
+        });
         $cleanup = new RuntimeException('Process cleanup failed.', previous: $canceled ? new CanceledException('Canceled.') : null);
         $stop = $invokedProcess->expects('stop')->with(0.0);
         if ($canceled === null) {
@@ -509,16 +524,30 @@ class RsyncTest extends TestCase
         }
         $invokedProcess->expects('wait')->never();
 
-        $this->app->instance(ConnectionGovernor::class, $governor);
         $this->app->instance(ProcessFactory::class, $processFactory);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage($canceled === true ? 'Process cleanup failed.' : 'refresh setup failed');
+        $this->expectException($canceled === true ? RuntimeException::class : ConcurrencyLimitException::class);
+        if ($canceled === true) {
+            $this->expectExceptionMessage('Process cleanup failed.');
+        }
 
         $this->app->make(SshManager::class)
             ->to('node.internal')
             ->rsync('/local/app/', '/srv/app')
             ->run();
+    }
+
+    /**
+     * Supply a held concurrency slot for an rsync transfer.
+     */
+    protected function governRsyncWith(ConnectionLease $lease): void
+    {
+        $governor = Double::for(ConnectionGovernor::class)->strict();
+        $governor->expects('resolveLimits')->returns(new GovernanceLimits(perTarget: 1));
+        $governor->expects('gateRate');
+        $governor->expects('acquire')->returns($lease);
+        $governor->expects('leaseRefreshInterval')->returns(30);
+        $this->app->instance(ConnectionGovernor::class, $governor);
     }
 
     /**

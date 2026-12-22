@@ -7,6 +7,7 @@ namespace Hypervel\Ssh\Rsync;
 use ErrorException;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Process\InvokedProcess;
 use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Process\Factory as ProcessFactory;
@@ -188,6 +189,7 @@ class Rsync
         $startedAt = $this->monotonicSeconds();
         $hostKeyOptions = null;
         $lease = null;
+        /** @var null|InvokedProcess $invokedProcess */
         $invokedProcess = null;
         $tempKeyPath = null;
         $result = null;
@@ -217,19 +219,18 @@ class Rsync
             }
 
             $command = $this->buildCommand($tempKeyPath, $hostKeyOptions);
-            $interval = $lease->hasLeases() ? $this->governor->leaseRefreshInterval() : null;
-            if ($interval !== null) {
+            if ($lease->hasLeases()) {
+                $interval = $this->governor->leaseRefreshInterval();
                 $lease->ensureRemaining($interval);
+                $lease->startRefreshing($interval, static function () use (&$invokedProcess): void {
+                    $invokedProcess?->stop(0);
+                });
+                $lease->ensureActive();
             }
 
             $invokedProcess = $pendingProcess->start($command);
-
-            if ($interval !== null) {
-                $lease->startRefreshing(
-                    $interval,
-                    fn () => $invokedProcess->stop(0),
-                );
-            }
+            // A renewal can fail while start() is still obtaining the process handle.
+            $lease->ensureActive();
 
             $result = $invokedProcess->wait();
         } catch (Throwable $exception) {
@@ -261,9 +262,11 @@ class Rsync
         }
 
         if ($firstException !== null) {
-            $this->dispatchRsyncFailed($firstException, $startedAt);
-
-            throw $firstException;
+            try {
+                throw $firstException;
+            } finally {
+                $this->dispatchRsyncFailed($firstException, $startedAt);
+            }
         }
 
         /** @var ProcessResult $result */
