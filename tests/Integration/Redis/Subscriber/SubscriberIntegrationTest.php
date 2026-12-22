@@ -157,29 +157,28 @@ class SubscriberIntegrationTest extends TestCase
         }
     }
 
-    public function testPunsubscribeStopsReceivingFromPattern(): void
+    public function testPatternSubscriptionsTreatTheConnectionPrefixLiterally(): void
     {
+        $prefix = 'app[1]:';
         $pattern1 = 'test_punsub_keep_' . uniqid() . ':*';
         $pattern2 = 'test_punsub_drop_' . uniqid() . ':*';
         $channel1 = str_replace('*', 'event', $pattern1);
         $channel2 = str_replace('*', 'event', $pattern2);
-        $subscriber = $this->createTestSubscriber();
+        $subscriber = $this->createTestSubscriber($prefix);
 
         try {
             $subscriber->psubscribe($pattern1, $pattern2);
             $subscriber->punsubscribe($pattern2);
 
-            go(function () use ($channel1, $channel2) {
-                usleep(50_000);
-                $this->publishViaRawClient($channel2, 'dropped');
-                $this->publishViaRawClient($channel1, 'kept');
-            });
+            $this->publishViaRawClient('app1:' . $channel1, 'other application');
+            $this->publishViaRawClient($prefix . $channel2, 'dropped');
+            $this->publishViaRawClient($prefix . $channel1, 'kept');
 
             $message = $subscriber->channel()->pop(5.0);
             $this->assertNotFalse($message, 'Timed out waiting for pmessage');
-            $this->assertSame($channel1, $message->channel);
+            $this->assertSame($prefix . $channel1, $message->channel);
             $this->assertSame('kept', $message->payload);
-            $this->assertSame($pattern1, $message->pattern);
+            $this->assertSame('app\[1]:' . $pattern1, $message->pattern);
         } finally {
             $subscriber->close();
         }
