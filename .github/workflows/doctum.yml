@@ -44,7 +44,7 @@ jobs:
       # Node.js 25+ no longer ships Corepack. Vite+ installs the Node.js and pnpm
       # versions declared in package.json.
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1.22.0
+        uses: voidzero-dev/setup-vp@v1.23.1
         with:
           node-version-file: package.json
           run-install: false
