@@ -77,8 +77,13 @@ class FileMoveTest extends TestCase
                     $failure = $exception;
                 }
             });
-            trigger_error('During move', E_USER_WARNING);
-            $this->assertTrue(Coroutine::joinUninterruptibly([$move], 2));
+            try {
+                $this->assertNotSame($handler, get_error_handler());
+                trigger_error('During move', E_USER_WARNING);
+            } finally {
+                $this->assertTrue(Coroutine::joinUninterruptibly([$move], 2));
+            }
+
             $this->assertSame($handler, get_error_handler());
             trigger_error('After move', E_USER_WARNING);
         } finally {

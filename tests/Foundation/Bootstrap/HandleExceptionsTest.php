@@ -303,12 +303,11 @@ class HandleExceptionsTest extends TestCase
         $this->bootstrapHandlers();
         $failure = $cancel ? new CanceledException : new RuntimeException;
         $messages = [];
-        $this->app->make('events')->listen(MessageLogged::class, function (MessageLogged $event) use (&$messages, $failure): void {
+        $this->app->make('events')->listen(MessageLogged::class, function (MessageLogged $event) use (&$messages, &$handled, $failure): void {
             $messages[] = $event->message;
             if (count($messages) === 1) {
                 @trigger_error('Nested report', E_USER_DEPRECATED);
-                @trigger_error('Nested warning', E_USER_WARNING);
-                $messages[] = error_get_last()['message'] ?? null;
+                $handled = get_error_handler()(E_USER_WARNING, 'Nested warning', __FILE__, __LINE__);
                 Coroutine::fork(static function () use (&$messages): void {
                     try {
                         trigger_error('Child warning', E_USER_WARNING);
@@ -326,7 +325,8 @@ class HandleExceptionsTest extends TestCase
         } catch (CanceledException $exception) {
             $this->assertSame($failure, $exception);
         }
-        $this->assertSame(['Nested warning', 'Child warning'], array_slice($messages, 1));
+        $this->assertFalse($handled);
+        $this->assertSame(['Child warning'], array_slice($messages, 1));
         $this->assertWarningConverted();
     }
 
