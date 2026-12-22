@@ -49,7 +49,8 @@ reset the stack between requests, disable hooks, or serialize unrelated work.
    event order and cancellation behavior. Keep `handleDeprecationError()`, its Testbench
    override and direct calls unchanged. Reuse coverage for suppression, tracing, ignore rules
    and `DeprecatedException`.
-2. Have the installed error closure remember the handler it replaced. Keep forwarding to
+2. Have the installed error closure remember the handler it replaced. Compare it by identity
+   without requiring it to be callable from Hypervel's scope (it can be private). Keep forwarding to
    the current owner, including when a released handler becomes active again. Only for a
    deprecation in a coroutine with PHP's active handler cleared, restore once and compare
    the exposed handler with the remembered one. If they match, reinstall the same closure
@@ -86,13 +87,25 @@ reset the stack between requests, disable hooks, or serialize unrelated work.
 
 `InteractsWithDeprecationHandling` currently pushes the old handler again and treats a null prior
 handler as if nothing was installed. Keep Laravel's fluent methods and the meaning of
-`$originalDeprecationHandler`. Track the installed closure, make repeated calls idempotent and
-restore exactly its own stack entry when current. If a newer handler is on top, keep tracking
-the existing entry until it can be restored. For suppressed non-deprecation errors return
+`$originalDeprecationHandler`. Reuse a closure per test case. Install it only when it is
+not already current, including when a new application has installed its own handler.
+Restore only when that closure is current. For suppressed non-deprecation errors return
 false so PHP records them in `error_get_last()`, as in `HandleExceptions::handleError()`.
 Extend the concern tests for null and non-null predecessors, repeated toggles, a newer handler,
 restoration of the underlying handler and mask, and a suppressed warning.
 This helper changes test-wide behavior and cannot promise isolation between concurrent tests.
+
+### Keep test helpers tied to the right application
+
+After a successful Foundation or Testbench refresh, discard saved exception handlers, Vite
+instances and deferred callback collections so a toggle cannot restore the old app's services.
+Keep them on failed refresh. Clear default headers and server variables on teardown so a
+reload starts without the previous request's credentials. Cover both kinds of replacement,
+including a deprecation toggle in `defineEnvironment()`.
+
+On restore, forget each saved binding. Invalidate cached Vite and Exceptions facade roots when
+replacing the underlying service, preserving the active exception fake. Use `instance()` directly
+for deferred callbacks. Calling `withDefer()` without a prior swap must leave queued work intact.
 
 ## Fix boundaries Hypervel controls
 
@@ -100,9 +113,9 @@ This helper changes test-wide behavior and cannot promise isolation between conc
 
 - In `ValidatesAttributes::validateEmail()`, pass `Hypervel\Validation\DnsGetRecordWrapper`,
   a subclass of Egulias' `DNSGetRecordWrapper`, to `DNSCheckValidation` for real `email:dns`. Keep
-  `FakeDnsGetRecordWrapper` intact. The separate `active_url` path already avoids temporary
-  handlers. Use `@dns_get_record()` so standalone validation also handles failures quietly.
-  Map false, converted DNS warnings
+  `FakeDnsGetRecordWrapper` intact. Give the adapter the validator's `getDnsRecords(...)`
+  callable so both rules use the same resolver. Suppress warnings at the adapter call so
+  standalone validation also handles failures quietly. Map false, converted DNS warnings
   and the existing runtime failure case (including ordinary Swoole RemoteObject errors) to
   `new DNSRecords([], true)`. Preserve successful empty responses, record types and fallback rules.
 - Rethrow cancellation unchanged before translating either rule's failures. In particular,
@@ -125,10 +138,11 @@ This helper changes test-wide behavior and cannot promise isolation between conc
   rely on discovery for a different implementation can rebind the two interfaces.
   Explain the change in `src/docs/porting-from-laravel.md` and `src/routing/DIFFERENCES.md`.
 - Lazily reuse one stateless `PsrHttpFactory` on the provider for both bindings. Pass one
-  `GuzzleHttp\Psr7\HttpFactory` for all four arguments. Keep the missing-bridge errors,
-  create fresh request and response objects per resolution,
-  preserve body merging, and leave global discovery alone. Declare `guzzlehttp/psr7 ^3.6.2` directly
-  in Routing, matching `hypervel/guzzle`. Correct `src/docs/requests.md` and verify split installs
+  `GuzzleHttp\Psr7\HttpFactory` for all four arguments. Routing already requires the bridge.
+  Create fresh request and response objects per resolution, preserve body merging,
+  and leave global discovery alone. Declare `guzzlehttp/psr7 ^3.6.2` directly
+  in Routing, matching `hypervel/guzzle`. Align the root and all split packages that require
+  PSR-7 on this minimum. Correct `src/docs/requests.md` and verify split installs
   with and without Nyholm/discovery, including the starter app.
 - Extend `tests/Integration/Routing/RoutingServiceProviderTest.php` for factory selection,
   nested uploads, read failures and sibling warnings. Reuse Foundation's existing body
@@ -198,9 +212,14 @@ This helper changes test-wide behavior and cannot promise isolation between conc
   [logger injection seam](https://github.com/typesense/typesense-php/pull/113) in `^6.1.1`.
   In `ScoutServiceProvider`, preserve a supplied logger and the SDK's invalid-option checks.
   Otherwise consume `log_level` (default warning) when building a `typesense` Monolog logger
-  with Hypervel's safe stdout stream handler. Do not introduce a second option when injecting
-  a logger or silently accept conflicting user options. Avoid extra framework log events.
-  Keep the existing HTTP client and transport settings.
+  with Hypervel's safe stdout stream handler. Disable Monolog's shared loop detection on
+  this dedicated logger. Overlapping writes otherwise look recursive and lose records.
+  Avoid extra framework log events. Honor `connection_timeout_seconds` on Scout's default
+  Guzzle client and set the test trait's two-second connect timeout directly on Guzzle.
+- Allow a per-attempt total `timeout` for Scout's default Meilisearch and Typesense clients and
+  `connect_timeout` for Meilisearch. A stalled response can otherwise hold an import indefinitely.
+  Use nullable integer seconds. Omitted or null settings preserve Guzzle defaults so long uploads
+  do not start timing out and replaying writes. Document how retries affect the total wait.
 - SDK 6 also [adapts to Typesense 30](https://github.com/typesense/typesense-php/pull/107),
   the server line in Scout CI. Update root development requirements and the Scout and Foundation
   suggestions to `^6.1.1`. Record the SDK minimum in `src/scout/DIFFERENCES.md`.
@@ -221,8 +240,14 @@ This helper changes test-wide behavior and cannot promise isolation between conc
   Check exhausted retries and one write with controlled responses. For example,
   a configured `import_action=create` can succeed before a 5xx reply and fail on retry because
   the ID exists. Default upsert alone misses this. Verify 4xx and cancellation stop retries.
-  Document `num_retries` and `retry_interval_seconds` in `src/docs/scout.md`. Defaults
-  allow four attempts and three one-second waits. Resolve any harmful change before upgrading.
+  Keep node failover. Document `num_retries`, `retry_interval_seconds` and the risk of
+  replaying a write in `src/docs/scout.md`. Defaults allow four attempts and three one-second waits.
+- Until the SDK stops retrying canceled requests, wrap only Scout's default Guzzle client
+  in a PSR-18 adapter. Preserve ordinary failures. For cancellation throw a non-retryable
+  `TypesenseClientError` with the original cause. Mark direct cancellation with
+  `ShouldntReport` and keep real cleanup failures reportable. Test one attempt, cancellation
+  detection and reporting. Explain that application catches and custom reporters can see
+  the wrapper and custom HTTP clients remain responsible for cancellation.
 - **OpenTelemetry.** The `console` exporter can write in any worker. SDK `StreamTransport` throws
   on another coroutine's warning during stdout writes. In `ConsoleExporterFactory`, pass a small
   `Hypervel\OpenTelemetry\Exporters\ConsoleTransport` implementing `TransportInterface` by named
@@ -293,6 +318,12 @@ when delegating directly to a previous handler. Reject changes that lose errors.
 - **Nyholm PSR-7 and OpenTelemetry PHP.** Use the upload and stdout reproductions for short
   handoffs. Preserve [Nyholm #252](https://github.com/Nyholm/psr7/pull/252) read failures,
   including partial reads with warnings, and SDK stream errors and future behavior.
+  Address failed log exports, log transport lifecycle and mislabeled metric scopes in
+  the SDK separately. Keep SDK exporters and serialization in Hypervel.
+- **Typesense PHP.** Narrow the general exception catch in `ApiCall::makeRequest()` to
+  PSR-18 client errors. Keep HTTPlug 1 support and HTTP status handling. Prove an unrelated
+  exception escapes unchanged on the first attempt without marking the node unhealthy.
+  Verify transport failover and cancellation before removing Scout's adapter.
 - **Monolog.** Include the raw `StreamHandler` failure from Typesense in a handoff. Check for
   an existing upstream fix before proposing a change. Preserve real write failures and retries.
   Hypervel's logger replacements do not cover SDKs that instantiate Monolog directly.

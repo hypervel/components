@@ -463,6 +463,8 @@ Hypervel's framework clients are designed to cooperate with Swoole coroutines, b
 
 Before porting an integration that performs network, filesystem, subprocess, or other external I/O, verify that its client is safe to use with Swoole's coroutine hooks. Prefer a coroutine-aware client. For unusual work that requires an unhookable extension or full process isolation, use the `process` concurrency driver described in the [concurrency documentation](/docs/{{version}}/concurrency#choosing-a-driver).
 
+Check for [temporary error handlers](/docs/{{version}}/coroutines#temporary-error-handlers) around I/O. An operation that blocked under PHP-FPM may now yield while the handler is active, changing how another request handles warnings.
+
 Hypervel's [asynchronous Process API](/docs/{{version}}/processes#asynchronous-processes) stops a process when its starting coroutine exits. Start it in the coroutine that will wait for it. When using Symfony Process directly, wait for or stop it before that coroutine exits, using `finally` when intervening work can throw.
 
 Pooled database and Redis resources belong to the coroutine or callback that borrowed them. Do not retain a checked-out low-level connection on a singleton or static property, and do not use it after its owning callback or coroutine ends. Use the manager or facade for each operation and the documented callback APIs, such as `Redis::withConnection()`, when several operations must share one borrowed connection. See [database connection pooling](/docs/{{version}}/database#connection-pooling) and [holding a pooled Redis connection](/docs/{{version}}/redis#holding-a-pooled-connection).
@@ -737,6 +739,8 @@ Rotate `JWT_SECRET` or your key pair when you switch, so clients sign in again. 
 
 Hypervel compiles integer and float values passed to Scout's Algolia `where`, `whereIn`, and `whereNotIn` methods as numeric comparisons. Numeric-looking strings remain facet values. When porting an Algolia index, ensure the indexed attribute type matches the PHP value type used by these filters.
 
+Hypervel uses `typesense/typesense-php` `^6.1.1` in place of Laravel Scout's suggested `^4.9`. If you use the SDK directly, review the [changes to synonyms, curations and analytics](https://github.com/typesense/typesense-php/pull/107). On Typesense 30, replace `enable_overrides` and `override_tags` with `enable_curations` and `curation_tags`. The server ignores the old options and enables curations by default.
+
 <a name="sentry"></a>
 ### Sentry
 
@@ -784,6 +788,8 @@ Laravel's deprecated `InvokableRule` contract is not available. Change rules tha
 
 <a name="request-and-input-data"></a>
 ### Request and Input Data
+
+Hypervel resolves [PSR-7 requests and responses](/docs/{{version}}/requests#psr7-requests) using Guzzle instead of discovering a factory from installed packages. If your application relies on another implementation, bind `Psr\Http\Message\ServerRequestInterface` and `Psr\Http\Message\ResponseInterface` in a service provider.
 
 `all([])` on requests, validated input, `Fluent`, URI query strings, and command input returns an empty array. Check dynamically constructed key lists; use `all()` to retrieve every field. See [retrieving input](/docs/{{version}}/requests#retrieving-all-input-data).
 
