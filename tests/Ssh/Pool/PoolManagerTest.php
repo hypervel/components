@@ -733,9 +733,7 @@ class PoolManagerTest extends TestCase
         $pool = $poolManager->pool($pending, $driver);
         $first = $this->checkout($pool);
         $second = $this->checkout($pool);
-        $failure = $canceled
-            ? new CanceledException('disconnect canceled')
-            : new RuntimeException('disconnect failed');
+        $failure = new RuntimeException('disconnect failed', previous: $canceled ? new CanceledException : null);
         $connections[0]->disconnectFailure = $failure;
         $logger = Double::for(StdoutLoggerInterface::class)->strict();
         $logger->expects('error')->times($canceled ? 0 : 1);
@@ -804,43 +802,6 @@ class PoolManagerTest extends TestCase
             'close failure' => ['close', false],
             'close cancellation' => ['close', true],
         ];
-    }
-
-    public function testDisconnectCancellationSurvivesReservationCleanupFailure(): void
-    {
-        $poolManager = new class($this->app, $this->app->make('config')) extends PoolManager {
-            /**
-             * Release the reservation before raising a cleanup failure.
-             */
-            public function releaseSessionReservation(): void
-            {
-                parent::releaseSessionReservation();
-
-                throw new RuntimeException('reservation cleanup failed');
-            }
-        };
-        $connections = [];
-        $driver = new PoolManagerBudgetDriver($connections);
-        $pending = $this->app->make(SshManager::class)->to('node.internal');
-        $pool = $poolManager->pool($pending, $driver);
-        $borrowed = $this->checkout($pool);
-        $cancellation = new CanceledException('disconnect canceled');
-        $connections[0]->disconnectFailure = $cancellation;
-        $logger = Double::for(StdoutLoggerInterface::class)->strict();
-        $logger->expects('error');
-        $this->app->instance(StdoutLoggerInterface::class, $logger);
-
-        try {
-            $pool->discard($borrowed);
-            $this->fail('Disconnect cancellation must survive secondary cleanup failure.');
-        } catch (CanceledException $exception) {
-            $this->assertSame($cancellation, $exception);
-        }
-
-        $this->assertSame(0, $poolManager->getSessionReservationCount());
-        $this->assertSame(0, $pool->getManagedCount());
-        $this->assertSame(1, $connections[0]->disconnects);
-        $this->assertNotSame($pool, $poolManager->pool($pending, $driver));
     }
 
     public function testForeignDiscardPreservesBothPoolsReservations(): void

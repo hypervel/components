@@ -11,7 +11,6 @@ use Hypervel\Ssh\Contracts\Driver;
 use Hypervel\Ssh\Exceptions\ConcurrencyLimitException;
 use Hypervel\Ssh\PendingConnection;
 use InvalidArgumentException;
-use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function hrtime;
@@ -158,27 +157,13 @@ class SshPool extends ConnectionPool
     {
         $this->ensureManaged($connection);
 
-        $cancellation = null;
-
         try {
             parent::destroyConnection($connection);
-        } catch (CanceledException $exception) {
-            $cancellation = $exception;
-
-            throw $exception;
         } finally {
             try {
-                try {
-                    $this->poolManager->releaseSessionReservation();
-                } finally {
-                    $this->forgetIfUnused();
-                }
-            } catch (Throwable $exception) {
-                if ($cancellation === null) {
-                    throw $exception;
-                }
-
-                $this->report($exception);
+                $this->poolManager->releaseSessionReservation();
+            } finally {
+                $this->forgetIfUnused();
             }
         }
     }
