@@ -15,9 +15,9 @@ use Throwable;
 use Typesense\Exceptions\TypesenseClientError;
 
 /**
- * @TODO: Remove once the minimum typesense/typesense-php stops retrying canceled
- * requests. ApiCall retries arbitrary exceptions but lets client errors without
- * an HTTP status escape on the first attempt.
+ * @TODO: Remove once the minimum Typesense SDK stops retrying canceled requests.
+ * https://github.com/typesense/typesense-php/pull/134 still retries PSR-18 exceptions
+ * that wrap cancellation. ApiCall doesn't retry a TypesenseClientError without an HTTP status.
  */
 class TypesenseHttpClient implements ClientInterface
 {
