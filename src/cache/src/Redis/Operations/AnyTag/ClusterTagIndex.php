@@ -8,6 +8,8 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_fill_keys;
+use function in_array;
+use function is_array;
 use function time;
 
 /**
@@ -33,7 +35,9 @@ class ClusterTagIndex
             }
         }
 
-        return $multi->exec() !== false;
+        $results = $multi->exec();
+
+        return is_array($results) && ! in_array(false, $results, true);
     }
 
     /**

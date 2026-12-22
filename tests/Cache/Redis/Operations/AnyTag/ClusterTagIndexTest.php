@@ -28,6 +28,7 @@ class ClusterTagIndexTest extends RedisCacheTestCase
     }
 
     #[TestWith(['put', 'exec'])]
+    #[TestWith(['put', 'sadd'])]
     #[TestWith(['forever', 'hash'])]
     #[TestWith(['add', 'registry'])]
     #[TestWith(['putMany', 'hash'])]
@@ -45,7 +46,11 @@ class ClusterTagIndexTest extends RedisCacheTestCase
         if ($operation !== 'forever') {
             $client->expects('expire')->returns($client);
         }
-        $client->expects('exec')->returns($failure === 'exec' ? false : [0, 2, true]);
+        $client->expects('exec')->returns(match ($failure) {
+            'exec' => false,
+            'sadd' => [1, false, false],
+            default => [0, 2, true],
+        });
         $client->expects($operation === 'forever' ? 'hset' : 'hsetex')->times(2)->returns($failure === 'hash' ? false : 1, 1);
         $client->expects('zadd')->returns($failure === 'registry' ? false : 0);
 
