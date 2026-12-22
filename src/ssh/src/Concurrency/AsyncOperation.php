@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Ssh\Concurrency;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -83,7 +84,7 @@ class AsyncOperation
 
         try {
             if ($this->coroutineId !== null) {
-                // Publication precedes the owner's finally and defer stack. Only the waiter holding the outcome joins it.
+                // Only the waiter holding the outcome joins the owner's deferred cleanup.
                 Coroutine::joinUninterruptibly([$this->coroutineId]);
             }
         } catch (CanceledException $exception) {
@@ -153,6 +154,10 @@ class AsyncOperation
      */
     public function fail(Throwable $exception): void
     {
+        if (Coroutine::causedByCancellation($exception)) {
+            $exception = new ChildCancellationException("The SSH operation [{$this->id}] was canceled.", previous: $exception);
+        }
+
         $this->channel->push($exception);
     }
 

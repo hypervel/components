@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Ssh;
 
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Limiters\RefreshableLease;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Ssh\Auth\PrivateKeyCredential;
 use Hypervel\Ssh\Command\StreamType;
@@ -614,6 +616,29 @@ class PendingConnectionTest extends TestCase
             $this->assertSame(SshException::class, $exceptionClass);
             $this->assertSame(0, $connection->disconnects);
         });
+    }
+
+    public function testRunAsyncUnregistersAndPublishesStartupFailure(): void
+    {
+        $registry = new PendingConnectionTrackingCancellationRegistry;
+        $this->app->instance(CancellationRegistry::class, $registry);
+        $cancellation = new CanceledException('startup canceled');
+        Coroutine::afterCreated(static fn () => throw $cancellation);
+
+        $operation = $this->app->make(SshManager::class)
+            ->to('node.internal')
+            ->group('runbook:1')
+            ->runAsync('uptime');
+
+        $this->assertSame(1, $registry->unregisters);
+
+        try {
+            $operation->wait();
+            $this->fail('Expected the child to fail during startup.');
+        } catch (ChildCancellationException $exception) {
+            $this->assertSame($cancellation, $exception->getPrevious());
+            $this->assertFalse(Coroutine::causedByCancellation($exception));
+        }
     }
 
     /**
