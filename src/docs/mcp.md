@@ -102,7 +102,7 @@ You can create an MCP server using the `make:mcp-server` Artisan command. Server
 php artisan make:mcp-server WeatherServer
 ```
 
-This command will create a new server class in the `app/Mcp/Servers` directory. The generated server class extends Hypervel MCP's base `Hypervel\Mcp\Server` class and provides attributes and properties for configuring the server and registering tools, resources, and prompts:
+This command will create a new server class in the `app/Mcp/Servers` directory. The generated server class extends Hypervel MCP's base `Hypervel\Mcp\Server` class and provides properties for configuring the server and registering tools, resources, and prompts:
 
 ```php
 <?php
@@ -110,18 +110,18 @@ This command will create a new server class in the `app/Mcp/Servers` directory. 
 namespace App\Mcp\Servers;
 
 use Hypervel\Mcp\Server;
-use Hypervel\Mcp\Server\Attributes\Instructions;
-use Hypervel\Mcp\Server\Attributes\Name;
-use Hypervel\Mcp\Server\Attributes\Version;
 use Hypervel\Mcp\Server\Prompt;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Server\Tool;
 
-#[Name('Weather Server')]
-#[Version('1.0.0')]
-#[Instructions('This server provides weather information and forecasts.')]
 class WeatherServer extends Server
 {
+    protected string $name = 'Weather Server';
+
+    protected string $version = '1.0.0';
+
+    protected string $instructions = 'This server provides weather information and forecasts.';
+
     /**
      * The tools registered with this MCP server.
      *
@@ -276,12 +276,12 @@ use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
-use Hypervel\Mcp\Server\Attributes\Description;
 use Hypervel\Mcp\Server\Tool;
 
-#[Description('Fetches the current weather forecast for a specified location.')]
 class CurrentWeatherTool extends Tool
 {
+    protected string $description = 'Fetches the current weather forecast for a specified location.';
+
     /**
      * Handle the tool request.
      */
@@ -389,29 +389,18 @@ Notifications yielded by catalog tools are sent when the `execute_tools` call fi
 <a name="tool-name-title-description"></a>
 #### Tool Name, Title, and Description
 
-By default, the tool's name and title are derived from the class name. For example, `CurrentWeatherTool` will have a name of `current-weather-tool` and a title of `Current Weather Tool`. You may customize these values using the `Name` and `Title` attributes:
+By default, the tool's name, title, and description are derived from its class name. For example, `CurrentWeatherTool` has the name `current-weather-tool` and uses `Current Weather Tool` for both the title and description. You may customize these values by defining properties on your tool:
 
 ```php
-use Hypervel\Mcp\Server\Attributes\Name;
-use Hypervel\Mcp\Server\Attributes\Title;
-
-#[Name('get-optimistic-weather')]
-#[Title('Get Optimistic Weather Forecast')]
 class CurrentWeatherTool extends Tool
 {
+    protected string $name = 'get-optimistic-weather';
+
+    protected string $title = 'Get Optimistic Weather Forecast';
+
+    protected string $description = 'Fetches the current weather forecast for a specified location.';
+
     // ...
-}
-```
-
-Descriptions default to the class name as a headline. Provide a meaningful tool description using the `Description` attribute:
-
-```php
-use Hypervel\Mcp\Server\Attributes\Description;
-
-#[Description('Fetches the current weather forecast for a specified location.')]
-class CurrentWeatherTool extends Tool
-{
-    //
 }
 ```
 
@@ -918,29 +907,18 @@ class WeatherServer extends Server
 <a name="prompt-name-title-and-description"></a>
 #### Prompt Name, Title, and Description
 
-By default, the prompt's name and title are derived from the class name. For example, `DescribeWeatherPrompt` will have a name of `describe-weather-prompt` and a title of `Describe Weather Prompt`. You may customize these values using the `Name` and `Title` attributes:
+By default, the prompt's name, title, and description are derived from its class name. For example, `DescribeWeatherPrompt` has the name `describe-weather-prompt` and uses `Describe Weather Prompt` for both the title and description. You may customize these values by defining properties on your prompt:
 
 ```php
-use Hypervel\Mcp\Server\Attributes\Name;
-use Hypervel\Mcp\Server\Attributes\Title;
-
-#[Name('weather-assistant')]
-#[Title('Weather Assistant Prompt')]
 class DescribeWeatherPrompt extends Prompt
 {
+    protected string $name = 'weather-assistant';
+
+    protected string $title = 'Weather Assistant Prompt';
+
+    protected string $description = 'Generates a natural-language explanation of the weather for a given location.';
+
     // ...
-}
-```
-
-Descriptions default to the class name as a headline. Provide a meaningful prompt description using the `Description` attribute:
-
-```php
-use Hypervel\Mcp\Server\Attributes\Description;
-
-#[Description('Generates a natural-language explanation of the weather for a given location.')]
-class DescribeWeatherPrompt extends Prompt
-{
-    //
 }
 ```
 
@@ -1183,29 +1161,18 @@ class WeatherServer extends Server
 <a name="resource-name-title-and-description"></a>
 #### Resource Name, Title, and Description
 
-By default, the resource's name and title are derived from the class name. For example, `WeatherGuidelinesResource` will have a name of `weather-guidelines-resource` and a title of `Weather Guidelines Resource`. You may customize these values using the `Name` and `Title` attributes:
+By default, the resource's name, title, and description are derived from its class name. For example, `WeatherGuidelinesResource` has the name `weather-guidelines-resource` and uses `Weather Guidelines Resource` for both the title and description. You may customize these values by defining properties on your resource:
 
 ```php
-use Hypervel\Mcp\Server\Attributes\Name;
-use Hypervel\Mcp\Server\Attributes\Title;
-
-#[Name('weather-api-docs')]
-#[Title('Weather API Documentation')]
 class WeatherGuidelinesResource extends Resource
 {
+    protected string $name = 'weather-api-docs';
+
+    protected string $title = 'Weather API Documentation';
+
+    protected string $description = 'Comprehensive guidelines for using the Weather API.';
+
     // ...
-}
-```
-
-Descriptions default to the class name as a headline. Provide a meaningful resource description using the `Description` attribute:
-
-```php
-use Hypervel\Mcp\Server\Attributes\Description;
-
-#[Description('Comprehensive guidelines for using the Weather API.')]
-class WeatherGuidelinesResource extends Resource
-{
-    //
 }
 ```
 
@@ -1229,16 +1196,14 @@ namespace App\Mcp\Resources;
 
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
-use Hypervel\Mcp\Server\Attributes\Description;
-use Hypervel\Mcp\Server\Attributes\MimeType;
 use Hypervel\Mcp\Server\Contracts\HasUriTemplate;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Support\UriTemplate;
 
-#[Description('Access user files by ID')]
-#[MimeType('text/plain')]
 class UserFileResource extends Resource implements HasUriTemplate
 {
+    protected string $description = 'Access user files by ID';
+
     /**
      * Get the URI template for this resource.
      */
@@ -1330,21 +1295,20 @@ Each resource is identified by a unique URI and has an associated MIME type that
 
 By default, the resource's URI is generated from its class name, so `WeatherGuidelinesResource` will have a URI of `file://resources/weather-guidelines-resource`. The default MIME type is `text/plain`.
 
-You may customize these values using the `Uri` and `MimeType` attributes:
+You may customize these values using the `$uri` and `$mimeType` properties:
 
 ```php
 <?php
 
 namespace App\Mcp\Resources;
 
-use Hypervel\Mcp\Server\Attributes\MimeType;
-use Hypervel\Mcp\Server\Attributes\Uri;
 use Hypervel\Mcp\Server\Resource;
 
-#[Uri('weather://resources/guidelines')]
-#[MimeType('application/pdf')]
 class WeatherGuidelinesResource extends Resource
 {
+    protected string $uri = 'weather://resources/guidelines';
+
+    protected string $mimeType = 'application/pdf';
 }
 ```
 
@@ -1532,13 +1496,11 @@ When returning blob content, the MIME type will be determined by your resource's
 
 namespace App\Mcp\Resources;
 
-use Hypervel\Mcp\Server\Attributes\MimeType;
 use Hypervel\Mcp\Server\Resource;
 
-#[MimeType('image/png')]
 class WeatherGuidelinesResource extends Resource
 {
-    //
+    protected string $mimeType = 'image/png';
 }
 ```
 
@@ -1615,13 +1577,13 @@ namespace App\Mcp\Resources;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\Attributes\AppMeta;
-use Hypervel\Mcp\Server\Attributes\Description;
 use Hypervel\Mcp\Server\AppResource;
 
-#[Description('An interactive weather dashboard.')]
 #[AppMeta]
 class WeatherDashboardApp extends AppResource
 {
+    protected string $description = 'An interactive weather dashboard.';
+
     /**
      * Handle the app resource request.
      */
@@ -1941,12 +1903,12 @@ public function handle(Request $request): ResponseFactory
 To attach metadata to a tool, resource, or prompt itself, define a `$meta` property on the class:
 
 ```php
-use Hypervel\Mcp\Server\Attributes\Description;
 use Hypervel\Mcp\Server\Tool;
 
-#[Description('Fetches the current weather forecast.')]
 class CurrentWeatherTool extends Tool
 {
+    protected string $description = 'Fetches the current weather forecast.';
+
     protected ?array $meta = [
         'version' => '2.0',
         'author' => 'Weather Team',

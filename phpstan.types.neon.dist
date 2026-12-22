@@ -13,7 +13,6 @@ parameters:
         - types
     # These fixtures assert the types of supported APIs, not authoring policy.
     noLegacyModelScopes: false
-    noLegacyModelProperties: false
     noLegacyQueueProperties: false
     noPipeSeparatedValidationRules: false
     checkModelMethodVisibility: false

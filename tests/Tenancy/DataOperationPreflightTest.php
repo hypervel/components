@@ -16,7 +16,9 @@ use Hypervel\Sentry\Features\Storage\SentryCloudFilesystem;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Enums\DomainCanonicalBehavior;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -39,6 +41,41 @@ class DataOperationPreflightTest extends TestCase
     use VerifiesDoubles;
 
     protected Tenant $tenant;
+
+    public function testPinsParticipantKeysAsStringsInLexicalOrder(): void
+    {
+        foreach (['2', '12'] as $key) {
+            $participant = Double::for(TenantArchiveParticipant::class)->strict();
+            $participant->allows('key')->returns($key);
+            $participant->allows('version')->returns(1);
+            $this->app->instance("audit.{$key}", $participant);
+            $this->app->tag("audit.{$key}", TenantArchiveParticipant::TAG);
+        }
+
+        $this->assertSame([
+            ['key' => '12', 'version' => 1],
+            ['key' => '2', 'version' => 1],
+        ], DataOperationPreflight::participantVersions($this->preflight()->archiveParticipants()));
+    }
+
+    #[TestWith(['audit', 1], 'duplicate key')]
+    #[TestWith([' ', 1], 'empty key')]
+    #[TestWith(['history', 0], 'invalid version')]
+    public function testRejectsAmbiguousDatasetRegistration(string $key, int $version): void
+    {
+        $first = Double::for(TenantArchiveParticipant::class)->strict();
+        $first->allows('key')->returns('audit');
+        $first->allows('version')->returns(1);
+        $second = Double::for(TenantArchiveParticipant::class)->strict();
+        $second->allows('key')->returns($key);
+        $second->allows('version')->returns($version);
+        $this->app->instance('first', $first);
+        $this->app->instance('second', $second);
+        $this->app->tag(['first', 'second'], TenantArchiveParticipant::TAG);
+
+        $this->expectException(MisconfigurationException::class);
+        $this->preflight()->archiveParticipants();
+    }
 
     /**
      * Configure a valid data-operation environment.
@@ -413,6 +450,15 @@ class DataOperationPreflightTest extends TestCase
         $this->preflight()->validateSchemaAndQueue();
     }
 
+    public function testRejectsAnInvalidImportFinalizer(): void
+    {
+        $this->app->tag(stdClass::class, TenantImportFinalizer::TAG);
+        $this->expectException(MisconfigurationException::class);
+        $this->expectExceptionMessage('must implement [' . TenantImportFinalizer::class . ']');
+
+        $this->preflight()->importFinalizers();
+    }
+
     /**
      * Assert purge preflight validates every external-state cleaner.
      */
@@ -462,7 +508,7 @@ class DataOperationPreflightTest extends TestCase
     }
 
     /**
-     * Assert non-purge data operations do not validate external state.
+     * Assert schema and queue checks alone do not validate external state.
      */
     public function testSchemaAndQueueValidationDoesNotInspectExternalState(): void
     {

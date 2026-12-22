@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 use function in_array;
@@ -20,7 +19,6 @@ use function sprintf;
 use function str_starts_with;
 use function strtolower;
 
-#[AsCommand(name: 'jwt:generate-certs')]
 class JwtGenerateCertsCommand extends Command
 {
     /**

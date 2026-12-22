@@ -41,6 +41,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Lottery;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
+use LogicException;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionFunctionAbstract;
@@ -932,13 +933,14 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
      */
     protected function resolveFeatureName(string $class, object $instance): string
     {
-        $attribute = (new ReflectionClass($instance))->getAttributes(Name::class)[0] ?? null;
-
-        if ($attribute !== null) {
-            return $attribute->newInstance()->name;
+        // An inherited $name can make a subclass overwrite its parent's feature definition.
+        if (isset($instance->name)) {
+            throw new LogicException('The $name property on [' . $instance::class . '] is not supported in Hypervel. Use the #[Name] attribute instead.');
         }
 
-        return $instance->name ?? $class;
+        $attribute = (new ReflectionClass($instance))->getAttributes(Name::class)[0] ?? null;
+
+        return $attribute?->newInstance()->name ?? $class;
     }
 
     /**

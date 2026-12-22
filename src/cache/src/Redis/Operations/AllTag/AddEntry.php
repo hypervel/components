@@ -103,14 +103,11 @@ class AddEntry
             foreach ($tagIds as $tagId) {
                 $prefixedTagKey = $prefix . $tagId;
 
-                if ($updateWhen) {
-                    // ZADD with flag (NX, XX, GT, LT)
-                    // RedisCluster requires options as array, not string
-                    $connection->zadd($prefixedTagKey, [$updateWhen], $score, $key);
-                } else {
-                    // Standard ZADD
-                    $connection->zadd($prefixedTagKey, $score, $key);
-                }
+                $added = $updateWhen
+                    ? $connection->zadd($prefixedTagKey, [$updateWhen], $score, $key)
+                    : $connection->zadd($prefixedTagKey, $score, $key);
+
+                $this->context->countReply($connection, $added);
             }
         });
     }

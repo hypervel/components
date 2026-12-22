@@ -313,11 +313,7 @@ if ($request->acceptsMarkdown()) {
 <a name="psr7-requests"></a>
 ### PSR-7 Requests
 
-The [PSR-7 standard](https://www.php-fig.org/psr/psr-7/) specifies interfaces for HTTP messages, including requests and responses. If you would like to obtain an instance of a PSR-7 request instead of a `Hypervel\Http\Request`, Hypervel can resolve it directly. Hypervel includes the required bridge packages by default. If you have removed them, you may reinstall them via Composer:
-
-```shell
-composer require symfony/psr-http-message-bridge nyholm/psr7
-```
+The [PSR-7 standard](https://www.php-fig.org/psr/psr-7/) specifies interfaces for HTTP messages, including requests and responses. Hypervel includes Symfony's PSR HTTP Message Bridge and uses Guzzle's PSR-7 implementation for requests and responses.
 
 You may obtain a PSR-7 request by type-hinting the request interface on your route closure or controller method:
 

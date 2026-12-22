@@ -7,7 +7,6 @@ namespace Hypervel\Tenancy\Models;
 use Carbon\CarbonInterface;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Database\Eloquent\Attributes\Fillable;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
@@ -40,7 +39,6 @@ use Hypervel\Tenancy\Testing\Factories\ImpersonationTokenFactory;
  * @property-read Model $sourceActor
  */
 #[UseFactory(ImpersonationTokenFactory::class)]
-#[Fillable(['token_hash', 'tenant_id', 'source_actor_type', 'source_actor_id', 'source_guard', 'source_host', 'target_host', 'target_guard', 'target_provider', 'user_id', 'return_path', 'expires_at', 'consumed_at', 'revoked_at'])]
 class ImpersonationToken extends Model
 {
     use ClaimsOneTimeToken;
@@ -50,6 +48,23 @@ class ImpersonationToken extends Model
 
     use HasUuids;
     use MassPrunable;
+
+    protected array $fillable = [
+        'token_hash',
+        'tenant_id',
+        'source_actor_type',
+        'source_actor_id',
+        'source_guard',
+        'source_host',
+        'target_host',
+        'target_guard',
+        'target_provider',
+        'user_id',
+        'return_path',
+        'expires_at',
+        'consumed_at',
+        'revoked_at',
+    ];
 
     /**
      * Get the attributes that should be cast.

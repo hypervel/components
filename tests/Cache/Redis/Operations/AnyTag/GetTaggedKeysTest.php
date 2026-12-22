@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
+use PHPUnit\Framework\Attributes\TestWith;
+use RedisException;
 
 use function array_column;
 use function iterator_to_array;
@@ -15,6 +17,24 @@ use function iterator_to_array;
  */
 class GetTaggedKeysTest extends RedisCacheTestCase
 {
+    #[TestWith([false])]
+    #[TestWith([1])]
+    #[TestWith([5000])]
+    public function testFailedReadDoesNotLookLikeAnEmptyTag(int|false $length): void
+    {
+        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        $client->expects('hlen')->returns($length);
+        if ($length !== false) {
+            $client->expects($length === 1 ? 'hkeys' : 'hscan')->returns(false);
+        }
+        $client->allows('getLastError')->returns('BUSY');
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('BUSY');
+
+        $store->tags(['users'])->flush();
+    }
+
     public function testGetTaggedKeysUsesHkeysForSmallHashes(): void
     {
         $connection = $this->mockConnection();

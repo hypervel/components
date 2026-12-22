@@ -9,6 +9,7 @@ use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\ReplicableContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Log\Context\Events\ContextDehydrating;
 use Hypervel\Log\Context\Events\ContextHydrated;
@@ -698,6 +699,10 @@ class Repository implements ReplicableContext
                         }
                     });
                 } catch (Throwable $exception) {
+                    if (Coroutine::causedByCancellation($exception)) {
+                        throw $exception;
+                    }
+
                     if (static::$handleUnserializeExceptionsUsing !== null) {
                         return (static::$handleUnserializeExceptionsUsing)($exception, $key, $value, $hidden);
                     }

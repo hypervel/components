@@ -6,9 +6,7 @@ namespace Hypervel\Telescope\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Repository as Cache;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'telescope:resume')]
 class ResumeCommand extends Command
 {
     /**

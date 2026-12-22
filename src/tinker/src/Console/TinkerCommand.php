@@ -12,7 +12,6 @@ use Psy\Configuration;
 use Psy\Exception\BreakException;
 use Psy\Shell;
 use Psy\VersionUpdater\Checker;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
@@ -21,7 +20,6 @@ use Throwable;
 use function array_merge;
 use function in_array;
 
-#[AsCommand(name: 'tinker')]
 class TinkerCommand extends Command
 {
     /**

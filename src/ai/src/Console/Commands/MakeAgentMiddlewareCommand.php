@@ -4,23 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Console\Commands;
 
-use Hypervel\Console\Attributes\Description;
 use Hypervel\Console\GeneratorCommand;
 use Override;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
 use function file_exists;
 use function trim;
 
-#[AsCommand(name: 'make:agent-middleware')]
-#[Description('Create a new agent middleware')]
 class MakeAgentMiddlewareCommand extends GeneratorCommand
 {
     /**
      * The console command name.
      */
     protected ?string $name = 'make:agent-middleware';
+
+    protected string $description = 'Create a new agent middleware';
 
     /**
      * The type of class being generated.

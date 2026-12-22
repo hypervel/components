@@ -6,6 +6,7 @@ namespace Hypervel\Ssh\Support;
 
 use Closure;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -14,7 +15,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function hrtime;
-use function Hypervel\Coroutine\go;
 
 class Deadline
 {
@@ -38,30 +38,43 @@ class Deadline
 
         $deadline = hrtime(true) / 1_000_000_000 + $timeout;
 
-        // Releasing can suspend, so the wait is measured afterwards against the same deadline.
         ConnectionResolver::releaseIdleConnections();
-        $remaining = $deadline - hrtime(true) / 1_000_000_000;
 
-        if ($remaining <= 0) {
+        if (hrtime(true) / 1_000_000_000 >= $deadline) {
             throw new TimeoutException("The SSH {$description} timed out after {$timeout} seconds.");
         }
 
         $result = new Channel(1);
-        $started = go(function () use ($operation, $result): void {
-            try {
-                $result->push($operation(), 0.0);
-            } catch (Throwable $exception) {
-                $result->push(new FailedDeadlineOperation($exception), 0.0);
-            }
-        });
+        $started = Coroutine::createOwned(
+            static function () use ($result, $operation, $deadline): void {
+                // Startup reporting can consume cancellation before a command is sent.
+                if (! $result->isClosed() && hrtime(true) / 1_000_000_000 < $deadline) {
+                    $result->push($operation());
+                }
+            },
+            static function (Closure $run) use ($result): void {
+                try {
+                    $run();
+                } catch (Throwable $exception) {
+                    $result->push(new FailedDeadlineOperation($exception));
+                }
+            },
+        );
+
+        // Creation runs the child until its first yield. A queued result is ready
+        // even if the budget is spent, but popping an empty channel with zero waits forever.
+        $remaining = $deadline - hrtime(true) / 1_000_000_000;
+        $expired = $remaining <= 0 && $result->isEmpty();
 
         try {
-            $value = $result->pop($remaining);
+            $value = $expired ? false : $result->pop($remaining);
 
-            if ($value === false && $result->wasCanceled()) {
+            if (! $expired && $value === false && $result->wasCanceled()) {
                 throw new CanceledException('The SSH deadline wait was canceled.');
             }
         } catch (Throwable $exception) {
+            $result->close();
+
             try {
                 $this->cancelAndJoin($started);
             } catch (Throwable) {
@@ -71,7 +84,8 @@ class Deadline
             throw $exception;
         }
 
-        if ($value === false && $result->timedOut()) {
+        if ($expired || ($value === false && $result->timedOut())) {
+            $result->close();
             $this->cancelAndJoin($started);
 
             throw new TimeoutException("The SSH {$description} timed out after {$timeout} seconds.");
@@ -80,7 +94,12 @@ class Deadline
         Coroutine::joinUninterruptibly([$started]);
 
         if ($value instanceof FailedDeadlineOperation) {
-            throw $value->throwable();
+            $failure = $value->throwable();
+            if (Coroutine::causedByCancellation($failure)) {
+                throw new ChildCancellationException("The SSH {$description} was canceled.", previous: $failure);
+            }
+
+            throw $failure;
         }
 
         return $value;

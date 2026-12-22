@@ -44,10 +44,10 @@ class TenantExportStorageIsValid extends Diagnostic
     {
         return [
             'not-configured' => 'Tenant archive export storage is not configured.',
-            'valid' => 'The configured tenant archive export disk is valid.',
+            'valid' => 'Tenant archive storage, dataset participants and import finalizers are configured correctly.',
             'invalid' => Message::make(
-                summary: 'The configured tenant archive export storage is invalid.',
-                remediation: 'Point tenancy.export.disk at a Flysystem-backed filesystem disk and review replica export settings.',
+                summary: 'The tenant archive configuration is invalid.',
+                remediation: 'Check the Flysystem disk in tenancy.export.disk, replica settings, dataset participants and import finalizers.',
             )->link(Link::docs('tenancy', 'export-and-import')),
         ];
     }

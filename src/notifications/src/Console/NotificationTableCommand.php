@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Notifications\Console;
 
 use Hypervel\Console\MigrationGeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'make:notifications-table', aliases: ['notifications:table'])]
 class NotificationTableCommand extends MigrationGeneratorCommand
 {
     /**

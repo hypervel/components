@@ -13,6 +13,7 @@
     - [Detached Background Work](#detached-background-work)
     - [Nested Coroutines](#nested-coroutines)
 - [Error Handling](#error-handling)
+    - [Temporary Error Handlers](#temporary-error-handlers)
     - [Coroutine Cancellation](#coroutine-cancellation)
     - [Reporting Unhandled Exceptions](#reporting-unhandled-exceptions)
 - [Deferred Coroutine Cleanup](#deferred-coroutine-cleanup)
@@ -347,6 +348,17 @@ go(function () {
 ```
 
 If you need to collect results or rethrow child coroutine exceptions in the parent coroutine, use [`parallel`](#running-work-in-parallel) or [`wait`](#the-wait-helper).
+
+<a name="temporary-error-handlers"></a>
+### Temporary Error Handlers
+
+PHP shares the error handler and its stack across all coroutines in a worker. A package may call `set_error_handler()` around a single I/O operation that Swoole can suspend. For example, while Symfony Mailer connects to an SMTP server, a warning in another request can become a mail transport exception in that request. While Symfony Process waits for output, its handler can silently consume another request's warning.
+
+Avoid installing a temporary handler around code that can yield. Even if you call `restore_error_handler()` in a `finally` block, you may remove a different coroutine's handler. Use the operation's return value or catch the `ErrorException` Hypervel throws for unsuppressed warnings. The `@` operator alone cannot prevent a package's handler from running.
+
+Prefer packages that keep error handling local to the operation. If a dependency needs exclusive use of the error handler, run it in a dedicated process that handles one task at a time. Moving the task to a queue worker that runs several jobs concurrently leaves the same risk. The `process` concurrency driver isolates the child task, but its parent still waits using Symfony Process.
+
+Hypervel keeps its handler available while it logs deprecations. If you register another handler that forwards errors to Hypervel, PHP hides that handler and its error levels during the call. Its error levels can change, and an overlapping operation can leave it bypassed for the rest of the worker's lifetime. Prefer configuring [logging channels](/docs/{{version}}/logging) over registering a separate Monolog error handler.
 
 <a name="coroutine-cancellation"></a>
 ### Coroutine Cancellation

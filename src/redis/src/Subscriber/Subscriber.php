@@ -6,6 +6,7 @@ namespace Hypervel\Redis\Subscriber;
 
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Engine\Channel;
+use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
@@ -114,7 +115,8 @@ class Subscriber
             throw new SubscribeException('At least one Redis channel pattern is required.');
         }
 
-        $channels = array_map(fn ($channel) => $this->prefix . $channel, $channels);
+        $prefix = RedisPattern::escape($this->prefix);
+        $channels = array_map(static fn (string $channel) => $prefix . $channel, $channels);
         $result = $this->commandInvoker->invoke(['psubscribe', ...$channels], count($channels));
 
         foreach ($result as $value) {
@@ -130,7 +132,8 @@ class Subscriber
      */
     public function punsubscribe(string ...$channels): void
     {
-        $channels = array_map(fn ($channel) => $this->prefix . $channel, $channels);
+        $prefix = RedisPattern::escape($this->prefix);
+        $channels = array_map(static fn (string $channel) => $prefix . $channel, $channels);
         $number = $channels === [] ? max(1, count($this->patterns)) : count($channels);
         $result = $this->commandInvoker->invoke(['punsubscribe', ...$channels], $number);
 

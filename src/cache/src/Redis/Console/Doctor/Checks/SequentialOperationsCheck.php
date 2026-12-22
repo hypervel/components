@@ -8,6 +8,7 @@ use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
 use function array_sum;
+use function in_array;
 
 /**
  * Tests rapid sequential operations.
@@ -56,7 +57,7 @@ final class SequentialOperationsCheck implements CheckInterface
         }
 
         $result->assert(
-            $context->cache->get($context->prefixed('concurrent:counter')) === '50',
+            in_array($context->cache->get($context->prefixed('concurrent:counter')), [50, '50'], true),
             'Multiple increments all applied correctly'
         );
 

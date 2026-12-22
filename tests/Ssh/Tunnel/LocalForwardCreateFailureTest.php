@@ -26,8 +26,11 @@ use function feof;
 use function fread;
 use function Hypervel\Coroutine\run;
 use function is_resource;
+use function restore_error_handler;
+use function set_error_handler;
 use function stream_set_timeout;
 use function stream_socket_client;
+use function stream_socket_pair;
 
 class LocalForwardCreateFailureTest extends TestCase
 {
@@ -46,6 +49,55 @@ class LocalForwardCreateFailureTest extends TestCase
             } catch (CoroutineCreateException) {
                 $this->assertFalse($forward->running());
                 $this->assertFalse($forward->listenerOpen());
+            }
+        });
+    }
+
+    public function testCanceledStartupClosesTheListener(): void
+    {
+        run(function (): void {
+            $forward = $this->forward();
+            Coroutine::afterCreated(static fn () => throw new CanceledException);
+
+            try {
+                $forward->start();
+                $this->assertFalse($forward->running());
+                $this->assertFalse($forward->listenerOpen());
+            } finally {
+                $forward->stop();
+            }
+        });
+    }
+
+    public function testFailedAcceptYieldsAndCannotTakeOverARestartedListener(): void
+    {
+        run(function (): void {
+            $forward = $this->forward();
+            [$socket, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+            $attempts = 0;
+
+            // A connected socket fails accept immediately. Bound retries if the loop stops yielding.
+            set_error_handler(static function () use (&$attempts): bool {
+                if (++$attempts > 1) {
+                    throw new RuntimeException('Retried accept before yielding.');
+                }
+
+                return true;
+            });
+
+            try {
+                $listener = Coroutine::create(static fn () => $forward->listenOn($socket));
+                $this->assertSame(1, $attempts);
+                $forward->stop();
+                $forward->start();
+                Coroutine::join([$listener], 1);
+                $this->assertFalse(Coroutine::exists($listener));
+                $this->assertSame(1, $attempts);
+                $this->assertTrue($forward->listenerOpen());
+            } finally {
+                restore_error_handler();
+                $forward->stop();
+                fclose($peer);
             }
         });
     }
@@ -360,6 +412,18 @@ class LocalForwardCreateFailureTest extends TestCase
 
 class LocalForwardCreateFailureTestForward extends LocalForward
 {
+    /**
+     * Run the accept loop on a supplied socket.
+     *
+     * @param resource $socket
+     */
+    public function listenOn(mixed $socket): void
+    {
+        $this->server = $socket;
+        $this->running = true;
+        $this->acceptLoop($socket);
+    }
+
     /**
      * Determine whether the forward is running.
      */

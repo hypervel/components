@@ -208,6 +208,7 @@ class PhpRedisClusterConnectionTest extends TestCase
         $masters = [['127.0.0.1', 6379], ['127.0.0.1', 6380], ['127.0.0.1', 6381]];
         $client = Double::for(RedisCluster::class)->strict();
         $client->allows('getMode')->returns(Redis::ATOMIC);
+        $client->allows('getLastError')->returns(null);
         $client->expects('_masters')->returns($masters);
         $client->expects('flushdb')->with($masters[0])->returns(true);
         $client->expects('flushdb')->with($masters[1])->returns(false);
@@ -538,6 +539,7 @@ class PhpRedisClusterConnectionTest extends TestCase
     {
         $client = Double::for(RedisCluster::class)->strict();
         $client->allows('getMode')->returns(Redis::ATOMIC);
+        $client->allows('getLastError')->returns(null);
         $client->expects('rawCommand')
             ->with('{user}:1', 'GET', '{user}:1')
             ->returns(null);
@@ -599,29 +601,6 @@ class PhpRedisClusterConnectionTest extends TestCase
         );
     }
 
-    public function testEvalshaTransformUsesTheTopologyAwareShaCache(): void
-    {
-        $script = 'return {KEYS[1], false, ARGV[1]}';
-        $connection = new class extends PhpRedisClusterConnectionStub {
-            public array $arguments = [];
-
-            public function callEvalshaForTest(string $script, int $numkeys, mixed ...$arguments): mixed
-            {
-                return $this->callEvalsha($script, $numkeys, ...$arguments);
-            }
-
-            public function evalWithShaCache(string $script, array $keys = [], array $args = []): mixed
-            {
-                $this->arguments = [$script, $keys, $args];
-
-                return 'result';
-            }
-        };
-
-        $this->assertSame('result', $connection->callEvalshaForTest($script, 1, '{script}', 'argument'));
-        $this->assertSame([$script, ['{script}'], ['argument']], $connection->arguments);
-    }
-
     #[DataProvider('standaloneErrorSemantics')]
     public function testErrorClassificationPreservesStandaloneSemantics(string $error, bool $throws): void
     {
@@ -636,6 +615,8 @@ class PhpRedisClusterConnectionTest extends TestCase
                 return $this->scriptException($error);
             }
         };
+
+        $connection->setActiveConnection(Double::for(RedisCluster::class)->strict());
 
         $this->assertSame($throws, $connection->standaloneWouldThrowForTest($error));
         $this->assertInstanceOf(

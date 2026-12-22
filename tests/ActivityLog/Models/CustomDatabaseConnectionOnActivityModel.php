@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\ActivityLog\Models;
 
 use Hypervel\ActivityLog\Models\Activity;
-use Hypervel\Database\Eloquent\Attributes\Connection;
+use UnitEnum;
 
-#[Connection('custom_connection_name')]
 class CustomDatabaseConnectionOnActivityModel extends Activity
 {
+    protected UnitEnum|string|null $connection = 'custom_connection_name';
 }

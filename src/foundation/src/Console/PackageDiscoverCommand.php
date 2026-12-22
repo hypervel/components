@@ -8,13 +8,11 @@ use Hypervel\Console\Command;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Modules\ModuleRegistry;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_keys;
 use function implode;
 use function trim;
 
-#[AsCommand(name: 'package:discover')]
 class PackageDiscoverCommand extends Command
 {
     /**

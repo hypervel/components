@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function is_array;
+
 /**
  * Remove an item from the cache along with its tag membership.
  *
@@ -45,6 +47,9 @@ class Forget
         return $this->context->withConnection(function (RedisConnection $connection) use ($key) {
             $tagsKey = $this->context->reverseIndexKey($key);
             $tags = $connection->smembers($tagsKey);
+            if (! is_array($tags)) {
+                return false;
+            }
 
             foreach ($tags as $tag) {
                 $connection->hdel($this->context->tagHashKey((string) $tag), $key);

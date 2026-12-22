@@ -9,12 +9,10 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Queue\Events\OutboxBusy;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use InvalidArgumentException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function json_encode;
 
-#[AsCommand(name: 'queue:outbox-monitor')]
 class MonitorOutboxCommand extends Command
 {
     protected ?string $signature = 'queue:outbox-monitor

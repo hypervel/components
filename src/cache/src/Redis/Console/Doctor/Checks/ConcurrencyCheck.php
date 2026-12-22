@@ -8,8 +8,6 @@ use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Output\OutputInterface;
-use Throwable;
 
 use function array_filter;
 use function count;
@@ -20,16 +18,6 @@ use function Hypervel\Coroutine\parallel;
  */
 final class ConcurrencyCheck implements CheckInterface
 {
-    private ?OutputInterface $output = null;
-
-    /**
-     * Set the console output instance.
-     */
-    public function setOutput(OutputInterface $output): void
-    {
-        $this->output = $output;
-    }
-
     /**
      * Get the human-readable name of this check.
      */
@@ -70,23 +58,19 @@ final class ConcurrencyCheck implements CheckInterface
         $tag = $context->prefixed('concurrent-test');
         $context->cache->forget($key);
 
-        try {
-            $results = parallel([
-                fn (): bool => $context->cache->tags([$tag])->add($key, 'process-1', 60),
-                fn (): bool => $context->cache->tags([$tag])->add($key, 'process-2', 60),
-                fn (): bool => $context->cache->tags([$tag])->add($key, 'process-3', 60),
-                fn (): bool => $context->cache->tags([$tag])->add($key, 'process-4', 60),
-                fn (): bool => $context->cache->tags([$tag])->add($key, 'process-5', 60),
-            ]);
+        $results = parallel([
+            fn (): bool => $context->cache->tags([$tag])->add($key, 'process-1', 60),
+            fn (): bool => $context->cache->tags([$tag])->add($key, 'process-2', 60),
+            fn (): bool => $context->cache->tags([$tag])->add($key, 'process-3', 60),
+            fn (): bool => $context->cache->tags([$tag])->add($key, 'process-4', 60),
+            fn (): bool => $context->cache->tags([$tag])->add($key, 'process-5', 60),
+        ]);
 
-            $successCount = count(array_filter($results, fn (bool $succeeded): bool => $succeeded === true));
-            $result->assert(
-                $successCount === 1,
-                'Atomic add() - exactly 1 of 5 coroutines succeeded'
-            );
-        } catch (Throwable $exception) {
-            $this->output?->writeln("  <fg=yellow>⊘</> Atomic add() test skipped ({$exception->getMessage()})");
-        }
+        $successCount = count(array_filter($results, fn (bool $succeeded): bool => $succeeded === true));
+        $result->assert(
+            $successCount === 1,
+            'Atomic add() - exactly 1 of 5 coroutines succeeded'
+        );
     }
 
     /**
@@ -106,34 +90,15 @@ final class ConcurrencyCheck implements CheckInterface
             );
         }
 
-        try {
-            // Flush both tags concurrently
-            parallel([
-                fn (): bool => $context->cache->tags([$tag1])->flush(),
-                fn (): bool => $context->cache->tags([$tag2])->flush(),
-            ]);
+        parallel([
+            fn (): bool => $context->cache->tags([$tag1])->flush(),
+            fn (): bool => $context->cache->tags([$tag2])->flush(),
+        ]);
 
-            if ($context->isAnyMode()) {
-                // Verify no orphans in either tag hash
-                $tag1Key = $context->tagHashKey($tag1);
-                $tag2Key = $context->tagHashKey($tag2);
-
-                $result->assert(
-                    $context->redis->exists($tag1Key) === 0 && $context->redis->exists($tag2Key) === 0,
-                    'Concurrent flush - no orphaned tag hashes'
-                );
-            } else {
-                // All mode: verify both tag ZSETs are deleted
-                $tag1SetKey = $context->tagHashKey($tag1);
-                $tag2SetKey = $context->tagHashKey($tag2);
-
-                $result->assert(
-                    $context->redis->exists($tag1SetKey) === 0 && $context->redis->exists($tag2SetKey) === 0,
-                    'Concurrent flush - both tag ZSETs deleted (all mode)'
-                );
-            }
-        } catch (Throwable $exception) {
-            $this->output?->writeln("  <fg=yellow>⊘</> Concurrent flush test skipped ({$exception->getMessage()})");
-        }
+        $result->assert(
+            $context->redis->exists($context->tagHashKey($tag1)) === 0
+                && $context->redis->exists($context->tagHashKey($tag2)) === 0,
+            'Concurrent flush removes both tag indexes'
+        );
     }
 }

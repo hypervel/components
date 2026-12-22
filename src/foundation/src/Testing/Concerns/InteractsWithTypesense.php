@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing\Concerns;
 
+use GuzzleHttp\Client as GuzzleClient;
 use Hypervel\Support\Env;
 use Typesense\Client as TypesenseClient;
 
@@ -96,7 +97,7 @@ trait InteractsWithTypesense
                     'protocol' => Env::get('TYPESENSE_PROTOCOL', 'http'),
                 ],
             ],
-            'connection_timeout_seconds' => 2,
+            'client' => new GuzzleClient(['connect_timeout' => 2]),
         ];
     }
 

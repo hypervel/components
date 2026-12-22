@@ -7,6 +7,7 @@ namespace Hypervel\Types\Builder;
 use Closure;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Attributes\CollectedBy;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\HasBuilder;
@@ -347,12 +348,11 @@ class User extends Model
     }
 }
 
+#[UseEloquentBuilder(CommonBuilder::class)]
 class Post extends Model
 {
     /** @use HasBuilder<CommonBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = CommonBuilder::class;
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
@@ -371,12 +371,11 @@ class ChildPost extends Post
 {
 }
 
+#[UseEloquentBuilder(CommentBuilder::class)]
 class Comment extends Model
 {
     /** @use HasBuilder<CommentBuilder> */
     use HasBuilder;
-
-    protected static string $builder = CommentBuilder::class;
 }
 
 /**

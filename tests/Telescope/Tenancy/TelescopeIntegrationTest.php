@@ -25,7 +25,6 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
 use function Hypervel\Coroutine\parallel;
@@ -193,7 +192,6 @@ class TelescopeIntegrationTest extends TestCase
     }
 }
 
-#[AsCommand(name: 'telescope:test-all-tenants')]
 class TelescopeMultiTenantCommand extends Command
 {
     use TenantAwareCommand;
@@ -206,7 +204,6 @@ class TelescopeMultiTenantCommand extends Command
     }
 }
 
-#[AsCommand(name: 'telescope:test-outer-nested')]
 class TelescopeZeroHandlerOuterCommand extends Command
 {
     protected ?string $signature = 'telescope:test-outer-nested';

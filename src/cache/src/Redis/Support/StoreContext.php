@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Redis\Support;
 
+use Generator;
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\ClusterHashTag;
 use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 use LogicException;
@@ -15,7 +17,10 @@ use Redis;
 use RedisException;
 use Throwable;
 
+use function array_keys;
+use function array_map;
 use function is_array;
+use function is_int;
 
 /**
  * Mode-aware context for Redis cache operations.
@@ -117,6 +122,78 @@ class StoreContext
     }
 
     /**
+     * Distinguish an empty result from a failed command.
+     */
+    public function countReply(RedisConnection $connection, mixed $reply): int
+    {
+        if (! is_int($reply)) {
+            throw new RedisException($connection->getLastError() ?? 'Redis did not return a count.');
+        }
+
+        return $reply;
+    }
+
+    /**
+     * Recognize a refused SISMEMBER or HSETNX without rejecting a valid false.
+     * Only Cluster clears the previous error on every command.
+     */
+    public function clusterBoolean(RedisConnection $connection, bool $reply): bool
+    {
+        if (! $reply && ($error = $connection->getLastError()) !== null) {
+            throw new RedisException($error);
+        }
+
+        return $reply;
+    }
+
+    /**
+     * Read one page of members without applying the connection's key prefix to them.
+     *
+     * @param callable(): mixed $scan
+     * @return array<array-key, mixed>
+     */
+    public function scanPage(RedisConnection $connection, callable $scan): array
+    {
+        if (! $connection->isCluster()) {
+            $connection->clearLastError();
+        }
+
+        $page = $connection->withoutScanPrefix($scan);
+        if (! is_array($page)) {
+            throw new RedisException($connection->getLastError() ?? 'Redis tag scan failed.');
+        }
+
+        return $page;
+    }
+
+    /**
+     * Read the any-mode registry in pages, even when diagnostics are running in all mode.
+     *
+     * @return Generator<int, list<string>>
+     */
+    public function registeredTags(RedisConnection $connection, int $count = 1000): Generator
+    {
+        $registry = (new TagKeyBuilder(TagMode::Any, $this->prefix))->registryKey();
+        $cursor = null;
+        $scan = static function () use ($connection, $registry, &$cursor, $count): mixed {
+            return $connection->zscan($registry, $cursor, '*', $count);
+        };
+
+        // Standalone scripts write raw names. Restore normal decoding before yielding.
+        $read = $connection->isCluster()
+            ? $scan
+            : static fn () => $connection->withoutSerializationOrCompression($scan);
+
+        do {
+            $page = $this->scanPage($connection, $read);
+
+            if ($page !== []) {
+                yield array_map(strval(...), array_keys($page));
+            }
+        } while ($cursor !== 0);
+    }
+
+    /**
      * Match the native ZADD member encoding when a Lua script updates a sorted set.
      *
      * @param array<int, string> $members
@@ -205,7 +282,7 @@ class StoreContext
      */
     public function tagScanPattern(): string
     {
-        return $this->prefix . $this->tagKeyBuilder->tagSegment() . '*:entries';
+        return RedisPattern::escape($this->prefix) . $this->tagKeyBuilder->tagSegment() . '*:entries';
     }
 
     /**

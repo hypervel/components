@@ -138,37 +138,19 @@ class NestedSetTest extends TestCase
         return [
             'attribute' => [NestedSetTestCustomBuilderNodeModel::class, NestedSetTestCustomBuilder::class],
             'attribute naming the nested set builder' => [NestedSetTestNestedSetBuilderNodeModel::class, QueryBuilder::class],
-            'builder property' => [NestedSetTestBuilderPropertyNodeModel::class, NestedSetTestCustomBuilder::class],
         ];
     }
 
-    /**
-     * @param class-string<Model> $model
-     */
-    #[DataProvider('incompatibleBuilderModels')]
-    public function testNodeRejectsIncompatibleCustomBuilder(string $model): void
+    public function testNodeRejectsIncompatibleCustomBuilder(): void
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs(sprintf(
             'Nested set model [%s] must use a builder that extends [%s].',
-            $model,
+            NestedSetTestIncompatibleBuilderNodeModel::class,
             QueryBuilder::class,
         ));
 
-        (new $model)->newEloquentBuilder(Double::for(BaseQueryBuilder::class)->strict());
-    }
-
-    /**
-     * Provide node models with builders that do not extend the nested set builder.
-     *
-     * @return array<string, array{class-string<Model>}>
-     */
-    public static function incompatibleBuilderModels(): array
-    {
-        return [
-            'attribute' => [NestedSetTestIncompatibleBuilderNodeModel::class],
-            'builder property' => [NestedSetTestIncompatibleBuilderPropertyNodeModel::class],
-        ];
+        (new NestedSetTestIncompatibleBuilderNodeModel)->newEloquentBuilder(Double::for(BaseQueryBuilder::class)->strict());
     }
 
     public function testIsNodeReturnsFalseForPlainEloquentModel(): void
@@ -373,8 +355,6 @@ class NestedSetTestCustomBuilderNodeModel extends Model
         HasNode::newEloquentBuilder insteadof HasBuilder;
     }
 
-    protected static string $builder = QueryBuilder::class;
-
     protected ?string $table = 'nested_set_test_custom_builder_nodes';
 }
 
@@ -386,36 +366,10 @@ class NestedSetTestNestedSetBuilderNodeModel extends Model
     protected ?string $table = 'nested_set_test_nested_set_builder_nodes';
 }
 
-class NestedSetTestBuilderPropertyNodeModel extends Model
-{
-    use HasNode;
-
-    protected static string $builder = NestedSetTestCustomBuilder::class;
-
-    protected ?string $table = 'nested_set_test_builder_property_nodes';
-}
-
 #[UseEloquentBuilder(Builder::class)]
 class NestedSetTestIncompatibleBuilderNodeModel extends Model
 {
     use HasNode;
 
     protected ?string $table = 'nested_set_test_incompatible_builder_nodes';
-}
-
-/**
- * @template TModel of Model
- * @extends Builder<TModel>
- */
-class NestedSetTestPlainBuilder extends Builder
-{
-}
-
-class NestedSetTestIncompatibleBuilderPropertyNodeModel extends Model
-{
-    use HasNode;
-
-    protected static string $builder = NestedSetTestPlainBuilder::class;
-
-    protected ?string $table = 'nested_set_test_incompatible_builder_property_nodes';
 }

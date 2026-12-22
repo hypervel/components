@@ -14,11 +14,9 @@ use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\QueuePoolProxy;
 use Hypervel\Support\Str;
 use ReflectionClass;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_first;
 
-#[AsCommand(name: 'horizon:clear')]
 class ClearCommand extends Command
 {
     use ConfirmableTrait;

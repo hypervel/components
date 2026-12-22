@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh\Drivers;
 
 use Hypervel\Config\Repository;
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Channel;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\Ssh\Connectors\ConnectedSession;
 use Hypervel\Ssh\Connectors\Connector;
@@ -23,7 +28,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
+use Throwable;
 
+use function array_diff_key;
 use function array_keys;
 use function fread;
 use function fwrite;
@@ -135,6 +142,59 @@ class SwooleDriverCreateFailureTest extends TestCase
 
         $this->assertSame('ab', $received);
         $this->assertFalse($acceptedSecondClient);
+    }
+
+    #[TestWith([true], 'child canceled')]
+    #[TestWith([false], 'connector closed')]
+    public function testBridgeReleasesItsListenerWhenInterruptedDuringStartup(bool $cancelChild): void
+    {
+        $failure = new RuntimeException('startup hook failed');
+        $reported = [];
+        $openStreams = null;
+        $childRunning = null;
+
+        run(function () use ($cancelChild, $failure, &$reported, &$openStreams, &$childRunning): void {
+            $resume = new Channel(1);
+            $handler = Double::for(ExceptionHandler::class)->strict();
+            $handler->allows('report')->resolves(static function (Throwable $exception) use ($failure, $resume, &$reported, &$child): void {
+                $reported[] = $exception;
+                if ($exception === $failure) {
+                    $child = Coroutine::id();
+                    $resume->pop(1);
+                }
+            });
+            Container::getInstance()->instance(ExceptionHandler::class, $handler);
+            Coroutine::afterCreated(static fn () => throw $failure);
+
+            $driver = new SwooleDriverCreateFailureTestHarness;
+            $tunnel = new Tunnel(fopen('php://temp', 'r+'), '127.0.0.1', 22);
+            $streamsBefore = get_resources('stream');
+            $cleanup = null;
+
+            try {
+                [, , $cleanup] = $driver->bridgeTunnel($tunnel);
+                if ($cancelChild) {
+                    EngineCoroutine::cancelById($child, throwException: true);
+                } else {
+                    $cleanup();
+                    $tunnel->close();
+                    $resume->close();
+                }
+
+                Coroutine::join([$child], 1);
+                $childRunning = Coroutine::exists($child);
+                $openStreams = array_diff_key(get_resources('stream'), $streamsBefore);
+            } finally {
+                if ($cleanup !== null) {
+                    $cleanup();
+                }
+                $tunnel->close();
+            }
+        });
+
+        $this->assertFalse($childRunning);
+        $this->assertSame([$failure], $reported);
+        $this->assertSame([], $openStreams);
     }
 
     #[RunInSeparateProcess]

@@ -25,7 +25,7 @@
     },
     "require": {
         "php": "^8.5",
-        "guzzlehttp/psr7": "^3.1",
+        "guzzlehttp/psr7": "^3.6.2",
         "hypervel/contracts": "^0.4",
         "hypervel/data": "^0.4",
         "hypervel/filesystem": "^0.4",

@@ -63,6 +63,7 @@ use function sha1;
 use function str_repeat;
 use function str_starts_with;
 use function stream_get_contents;
+use function stream_set_timeout;
 use function strlen;
 use function strtolower;
 use function strtoupper;
@@ -120,6 +121,7 @@ class RedisConnectionTest extends TestCase
     {
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('select')->with(2)->returns(false);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('select')->with(3)->returns($redis);
         $connection = $this->mockRedisConnection();
         $connection->setActiveConnection($redis);
@@ -143,6 +145,7 @@ class RedisConnectionTest extends TestCase
         $redis->expects('select')->with($selectedDatabase)->returns(true);
         $redis->expects('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')->returns($selectedDatabase);
 
         $redis->allows('setOption')->returns(true);
@@ -181,6 +184,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')->returns(2);
         $redis->expects('select')->with(0)->returns(true);
         $connection = $this->mockRedisConnection(pool: $pool);
@@ -278,6 +282,7 @@ class RedisConnectionTest extends TestCase
         $redis = $this->mockIdleRedisClient($modes);
         $redis->expects('watch')->with('key')->returns(true);
         $redis->expects(strtolower($command))->returns($result);
+        $redis->allows('getLastError')->returns(null);
         $connection = $this->mockRedisConnection(pool: $pool);
         $connection->setActiveConnection($redis);
 
@@ -301,6 +306,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('watch')->with('key')->returns(true);
         $redis->expects('unwatch')->returns(false);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getMode')->returns(Redis::ATOMIC);
         $connection = $this->mockRedisConnection(pool: $pool);
         $connection->setActiveConnection($redis);
@@ -577,6 +583,7 @@ class RedisConnectionTest extends TestCase
         $redis->expects('isConnected')
             ->ordered()
             ->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')
             ->ordered()
             ->returns(2);
@@ -678,6 +685,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->allows('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')->returns(0);
         $connection = $this->mockRedisConnection(container: $container, pool: $pool);
         $connection->setActiveConnection($redis);
@@ -803,6 +811,7 @@ class RedisConnectionTest extends TestCase
         $oldRedis->expects('getMode')->returns(Redis::ATOMIC);
         $oldRedis->expects('isConnected')->returns(true);
         $oldRedis->expects('getDBNum')->returns(2);
+        $oldRedis->allows('getLastError')->returns(null);
         $restore = $oldRedis->expects('select')->with(0);
 
         if ($failureMode === 'false') {
@@ -1582,6 +1591,7 @@ class RedisConnectionTest extends TestCase
             $redis->expects('getMode')->returns($mode);
             $result = $mode === Redis::ATOMIC ? false : $redis;
             $redis->expects($method)->with(...$expected)->returns($result);
+            $redis->allows('getLastError')->returns(null);
             $connection->setActiveConnection($redis);
 
             $this->assertSame($result, $connection->__call($method, $arguments));
@@ -1620,6 +1630,7 @@ class RedisConnectionTest extends TestCase
             $redis->expects('getMode')->returns($mode);
             $result = $mode === Redis::ATOMIC ? false : $redis;
             $redis->expects('zRemRangeByScore')->with('set', '1.5', '(2')->returns($result);
+            $redis->allows('getLastError')->returns(null);
             $connection->setActiveConnection($redis);
 
             $this->assertSame($result, $connection->zRemRangeByScore('set', min: 1.5, max: '(2'));
@@ -1770,6 +1781,57 @@ class RedisConnectionTest extends TestCase
         }
 
         $this->assertTrue($connection->isInvalidForTest());
+    }
+
+    #[TestWith(['get'])]
+    #[TestWith(['scan'])]
+    #[TestWith(['pipeline'])]
+    #[TestWith(['evalWithShaCache'])]
+    public function testClientLimitRefusalIsNotAnEmptyResult(string $operation): void
+    {
+        $server = new RespServer;
+        [$host, $port] = $server->hostAndPort();
+        $server->start(static function ($client) use ($operation): void {
+            stream_set_timeout($client, 2);
+            fread($client, 4096);
+            fwrite($client, "-ERR max number of clients reached\r\n");
+
+            if ($operation === 'evalWithShaCache') {
+                fread($client, 4096);
+                fwrite($client, "$-1\r\n");
+            }
+        });
+
+        $connection = null;
+        try {
+            $connection = new PhpRedisConnection(
+                $this->getContainer(),
+                $this->getMockedPool(),
+                $this->standaloneConfig(['host' => $host, 'port' => $port, 'read_timeout' => 2.0]),
+            );
+            $connection->shouldTransform();
+            $cursor = 42;
+
+            try {
+                match ($operation) {
+                    'get' => $connection->get('key'),
+                    'scan' => $connection->scan($cursor),
+                    'pipeline' => $connection->pipeline()->get('key')->exec(),
+                    'evalWithShaCache' => $connection->evalWithShaCache('return 1'),
+                };
+
+                $this->fail('Expected the server refusal to throw.');
+            } catch (RedisException $exception) {
+                $this->assertSame('ERR max number of clients reached', $exception->getMessage());
+            }
+
+            if ($operation === 'evalWithShaCache') {
+                $this->assertNull($connection->get('missing'));
+            }
+        } finally {
+            $connection?->close();
+            $server->wait();
+        }
     }
 
     public function testTransportFailureInvalidatesWithoutReplayingCommand(): void
@@ -2430,12 +2492,9 @@ class RedisConnectionTest extends TestCase
         $connection = $this->mockRedisConnection(transform: true);
 
         $redisConnection = $connection->nativeClientForTest();
-        $redisConnection->expects('script')
-            ->with('load', 'script')
-            ->returns('sha1');
-
+        $redisConnection->allows('clearLastError')->returns(true);
         $redisConnection->expects('evalSha')
-            ->with('sha1', ['key1', 'key2'], 2)
+            ->with(sha1('script'), ['key1', 'key2'], 2)
             ->returns('result');
 
         $result = $connection->__call('evalsha', ['script', 2, 'key1', 'key2']);
@@ -3178,18 +3237,18 @@ class RedisConnectionTest extends TestCase
 
     public function testEvalWithShaCacheThrowsOnNonNoscriptError(): void
     {
-        $connection = $this->mockRedisConnection();
-        $connection->nativeClientForTest()->allows('clearLastError')->returns(true);
+        $redisConnection = Double::for(Redis::class)->strict();
+        $redisConnection->allows('getMode')->returns(Redis::ATOMIC);
+        $redisConnection->allows('clearLastError')->returns(true);
+        $connection = (new PhpRedisConnectionStub)->setActiveConnection($redisConnection);
         $script = 'invalid lua syntax';
         $sha = sha1($script);
-
-        $redisConnection = $connection->nativeClientForTest();
 
         $redisConnection->expects('evalSha')
             ->with($sha, ['mykey'], 1)
             ->returns(false);
 
-        $redisConnection->expects('getLastError')
+        $redisConnection->allows('getLastError')
             ->returns('ERR Error compiling script');
 
         try {
@@ -3226,23 +3285,11 @@ class RedisConnectionTest extends TestCase
     public function testEvalWithShaCacheReturnsLegitimatelyFalseResult(): void
     {
         $connection = $this->mockRedisConnection();
-        $connection->nativeClientForTest()->allows('clearLastError')->returns(true);
-        $script = 'return false';
-        $sha = sha1($script);
+        $client = $connection->nativeClientForTest();
+        $client->allows('clearLastError')->returns(true);
+        $client->expects('evalSha')->with(sha1('return false'), [], 0)->returns(false);
 
-        $redisConnection = $connection->nativeClientForTest();
-
-        // Script returns false legitimately (no error)
-        $redisConnection->expects('evalSha')
-            ->with($sha, [], 0)
-            ->returns(false);
-
-        $redisConnection->expects('getLastError')
-            ->returns(null); // No error - script legitimately returned false
-
-        $result = $connection->evalWithShaCache($script);
-
-        $this->assertFalse($result);
+        $this->assertFalse($connection->evalWithShaCache('return false'));
     }
 
     public function testEvalWithShaCacheWorksWithNoKeysOrArgs(): void
@@ -4277,6 +4324,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('getMode')->times(count($modes))->returns(...$modes);
         $redis->allows('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->allows('getDBNum')->returns(0);
 
         return $redis;
@@ -4295,6 +4343,7 @@ class RedisConnectionTest extends TestCase
 
         $client = Double::for(Redis::class)->strict();
         $client->allows('getMode')->returns(Redis::ATOMIC);
+        $client->allows('getLastError')->returns(null);
         $connection->setActiveConnection($client);
 
         if ($transform) {

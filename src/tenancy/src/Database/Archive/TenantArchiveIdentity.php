@@ -10,6 +10,8 @@ use Hypervel\Tenancy\Models\Tenant;
 use function hash_final;
 use function hash_init;
 use function hash_update;
+use function json_encode;
+use function ksort;
 use function pack;
 use function preg_match;
 use function strlen;
@@ -73,6 +75,18 @@ final class TenantArchiveIdentity
             $transformer ?? 'no-transformer',
             $transformerVersion ?? '',
         );
+    }
+
+    /**
+     * Identify an attachment by its archived key before any destination conversion.
+     *
+     * @param array<string, mixed> $portableKey
+     */
+    public static function file(string $group, array $portableKey, string $name): string
+    {
+        ksort($portableKey, SORT_STRING);
+
+        return self::hashParts('tenant-archive-file', $group, json_encode($portableKey, JSON_THROW_ON_ERROR), $name);
     }
 
     /**

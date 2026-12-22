@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Queue\Console\Concerns\ParsesQueue;
 use Hypervel\Queue\Worker;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'queue:pause')]
 class PauseCommand extends Command
 {
     use ParsesQueue;

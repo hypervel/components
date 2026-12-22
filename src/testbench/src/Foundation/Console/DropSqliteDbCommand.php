@@ -8,13 +8,11 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Foundation\Console\Actions\DeleteFiles;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 use function sprintf;
 
-#[AsCommand(name: 'package:drop-sqlite-db', description: 'Drop sqlite database file')]
 class DropSqliteDbCommand extends Command
 {
     /**
@@ -24,6 +22,8 @@ class DropSqliteDbCommand extends Command
                                 {--database=database.sqlite : Set the database name}
                                 {--all : Delete all SQLite databases}
                                 {--pretend : Outputs the operations but will not execute anything}';
+
+    protected string $description = 'Drop sqlite database file';
 
     /**
      * Execute the console command.

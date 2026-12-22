@@ -91,41 +91,36 @@ When an Eloquent model is converted to JSON, its loaded relationships will autom
 <a name="hiding-attributes-from-json"></a>
 ## Hiding Attributes From JSON
 
-Sometimes you may wish to limit the attributes, such as passwords, that are included in your model's array or JSON representation. To do so, you may use the `Hidden` attribute on your model. Attributes that are listed in the `Hidden` attribute will not be included in the serialized representation of your model:
+To exclude attributes such as passwords from a model's array and JSON representations, add them to its `$hidden` property.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Hidden;
 use Hypervel\Database\Eloquent\Model;
 
-#[Hidden(['password'])]
 class User extends Model
 {
-    // ...
+    protected array $hidden = ['password'];
 }
 ```
 
-
 > [!NOTE]
-> To hide relationships, add the relationship's method name to your Eloquent model's `Hidden` attribute.
+> To hide a relationship, add its method name to `$hidden`.
 
-Alternatively, you may use the `Visible` attribute to define an "allow list" of attributes that should be included in your model's array and JSON representation. All attributes that are not present in the `Visible` attribute will be hidden when the model is converted to an array or JSON:
+Alternatively, list the attributes you want to include in the `$visible` property. Eloquent will hide all other attributes when it converts the model to an array or JSON.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Visible;
 use Hypervel\Database\Eloquent\Model;
 
-#[Visible(['first_name', 'last_name'])]
 class User extends Model
 {
-    // ...
+    protected array $visible = ['first_name', 'last_name'];
 }
 ```
 
@@ -191,20 +186,18 @@ class User extends Model
 }
 ```
 
-If you would like the accessor to always be appended to your model's array and JSON representations, you may use the `Appends` attribute on your model. Note that attribute names are typically referenced using their "snake case" serialized representation, even though the accessor's PHP method is defined using "camel case":
+To always include an accessor in a model's array and JSON representations, add its name to the `$appends` property. Use the serialized snake case name even when the accessor method uses camel case.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Database\Eloquent\Model;
 
-#[Appends(['is_admin'])]
 class User extends Model
 {
-    // ...
+    protected array $appends = ['is_admin'];
 }
 ```
 

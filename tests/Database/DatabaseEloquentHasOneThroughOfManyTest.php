@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database\DatabaseEloquentHasOneThroughOfManyTest;
 
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
+use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model as Eloquent;
@@ -550,6 +551,7 @@ class DatabaseEloquentHasOneThroughOfManyTest extends TestCase
     }
 }
 
+#[UseFactory(UserFactory::class)]
 class User extends Eloquent
 {
     use HasFactory;
@@ -559,8 +561,6 @@ class User extends Eloquent
     protected array $guarded = [];
 
     public bool $timestamps = false;
-
-    protected static string $factory = UserFactory::class;
 
     public function intermediates(): HasMany
     {
@@ -693,6 +693,7 @@ class User extends Eloquent
     }
 }
 
+#[UseFactory(IntermediateFactory::class)]
 class Intermediate extends Eloquent
 {
     use HasFactory;
@@ -702,8 +703,6 @@ class Intermediate extends Eloquent
     protected array $guarded = [];
 
     public bool $timestamps = false;
-
-    protected static string $factory = IntermediateFactory::class;
 
     public function logins(): HasMany
     {

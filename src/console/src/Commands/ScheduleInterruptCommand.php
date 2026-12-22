@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Support\Facades\Date;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'schedule:interrupt')]
 class ScheduleInterruptCommand extends Command
 {
     /**

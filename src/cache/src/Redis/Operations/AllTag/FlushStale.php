@@ -10,15 +10,6 @@ use Redis;
 
 use function Hypervel\Support\now;
 
-/**
- * Flushes stale entries from tag sorted sets.
- *
- * Uses ZREMRANGEBYSCORE to remove entries whose TTL timestamps have passed.
- * This is a cleanup operation that can be called on specific tags via
- * Cache::tags(['users'])->flushStale() or globally via the prune command.
- *
- * Entries with score -1 (forever items) are never flushed.
- */
 class FlushStale
 {
     /**
@@ -91,11 +82,8 @@ class FlushStale
             $timestamp = (string) now()->getTimestamp();
 
             foreach ($tagIds as $tagId) {
-                $connection->zRemRangeByScore(
-                    $prefix . $tagId,
-                    '0',
-                    $timestamp
-                );
+                $removed = $connection->zRemRangeByScore($prefix . $tagId, '0', $timestamp);
+                $this->context->countReply($connection, $removed);
             }
         });
     }

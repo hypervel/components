@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Factories;
 
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
+use LogicException;
 use ReflectionClass;
+use ReflectionProperty;
 
 use function is_array;
 use function is_callable;
 use function is_numeric;
+use function property_exists;
 
 /**
  * @template TFactory of Factory
@@ -39,9 +42,8 @@ trait HasFactory
      */
     protected static function newFactory(): ?Factory
     {
-        // @phpstan-ignore staticProperty.notFound (models may define the optional $factory property), property.staticAccess (virtual DB columns or unknown schemas appear as instance properties)
-        if (isset(static::$factory)) {
-            return static::$factory::new();
+        if (property_exists(static::class, 'factory') && ($property = new ReflectionProperty(static::class, 'factory'))->isStatic()) {
+            throw new LogicException("The \$factory property on [{$property->class}] is not supported in Hypervel. Use #[UseFactory] or override newFactory() instead.");
         }
 
         return static::getUseFactoryAttribute();

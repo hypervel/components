@@ -79,6 +79,35 @@ class RedisClusterIntegrationTest extends TestCase
         $this->assertSame(0, $pool->getBorrowedCount());
     }
 
+    public function testRefusedTransactionDoesNotShiftLaterRepliesOnTheSameClient(): void
+    {
+        $redis = $this->maxOneRedisConnection('test_cluster_refused_transaction');
+        $key = '{transaction}:marker';
+        $redis->set($key, 'expected');
+
+        $redis->withConnection(function (RedisConnection $connection) use ($key): void {
+            $transaction = $connection->multi();
+            $transaction->get($key);
+
+            try {
+                // Route a missing-argument command to the same slot without changing server settings.
+                $transaction->rawCommand($key, 'GET');
+                $this->fail('Expected Redis to refuse the command.');
+            } catch (RedisClusterException $exception) {
+                $this->assertStringContainsString('wrong number of arguments', $transaction->getLastError());
+            }
+
+            try {
+                $transaction->exec();
+                $this->fail('Expected the refused command to abort the transaction.');
+            } catch (RedisClusterException $exception) {
+                $this->assertStringContainsString('EXEC', $exception->getMessage());
+            }
+
+            $this->assertSame('expected', $transaction->get($key));
+        });
+    }
+
     public function testCrossSlotTransactionFailureReconnectsBeforePoolReuse(): void
     {
         $redis = $this->maxOneRedisConnection('test_cluster_failed_transaction');
@@ -193,6 +222,17 @@ class RedisClusterIntegrationTest extends TestCase
 
         $this->assertSame($watchedClient, $this->nativeClient($redis));
         $this->assertSame('changed', $redis->get($key));
+    }
+
+    public function testSortedSetIntersectionAndUnionReturnDistinctResults(): void
+    {
+        $redis = $this->redisClient();
+        $keys = ['{scores}:first', '{scores}:second'];
+        $redis->zadd($keys[0], 1, 'shared', 3, 'first');
+        $redis->zadd($keys[1], 1, 'shared', 4, 'second');
+
+        $this->assertSame(['shared'], $redis->zinter($keys));
+        $this->assertSame(['shared', 'first', 'second'], $redis->zunion($keys));
     }
 
     public function testHashSetAndSortedSetScansUseNativeClusterSignatures(): void

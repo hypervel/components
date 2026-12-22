@@ -26,6 +26,8 @@ use Monolog\Handler\NewRelicHandler;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogHandler;
+use Monolog\Handler\TestHandler;
+use Monolog\Handler\WhatFailureGroupHandler;
 use Monolog\Level;
 use Monolog\Logger as Monolog;
 use Monolog\Processor\MemoryUsageProcessor;
@@ -145,6 +147,74 @@ class LogManagerTest extends TestCase
         $this->assertEquals(Level::Info, $handlers[1]->getLevel());
         $this->assertFalse($handlers[0]->getBubble());
         $this->assertTrue($handlers[1]->getBubble());
+    }
+
+    public function testStackIgnoringFailuresStillWritesToTheNextHandler(): void
+    {
+        $broken = new TestHandler;
+        $broken->pushProcessor(static fn (): never => throw new RuntimeException('Write failed.'));
+        $next = new TestHandler;
+        $logger = (new LogManager($this->app))->build([
+            'driver' => 'stack',
+            'channels' => [new Monolog('app', [$broken, $next])],
+            'ignore_exceptions' => true,
+        ]);
+
+        $logger->error('Payment failed.');
+
+        $this->assertTrue($next->hasError('Payment failed.'));
+    }
+
+    #[TestWith(['write'])]
+    #[TestWith(['batch'])]
+    #[TestWith(['close'])]
+    public function testIgnoringHandlerFailuresPreservesCancellation(string $operation): void
+    {
+        $failure = new RuntimeException('Cleanup failed.', 0, new CanceledException);
+        $canceled = new TestHandler;
+        $canceled->pushProcessor(static fn (): never => throw $failure);
+        $next = new TestHandler;
+        $handlers = [$canceled, $next];
+
+        if ($operation === 'close') {
+            $handlers = array_map(
+                static fn (TestHandler $handler): HypervelFingersCrossedHandler => new HypervelFingersCrossedHandler(
+                    $handler,
+                    Level::Critical,
+                    passthruLevel: Level::Error
+                ),
+                $handlers,
+            );
+        }
+
+        $manager = new LogManager($this->app);
+        $logger = $operation === 'batch'
+            ? $manager->build([
+                'driver' => 'monolog',
+                'handler' => WhatFailureGroupHandler::class,
+                'handler_with' => ['handlers' => $handlers],
+                'action_level' => 'error',
+                'formatter' => 'default',
+            ])
+            : $manager->build([
+                'driver' => 'stack',
+                'channels' => [new Monolog('app', $handlers)],
+                'ignore_exceptions' => true,
+            ]);
+
+        try {
+            $logger->error('Payment failed.');
+            if ($operation === 'close') {
+                $logger->close();
+            }
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+            $this->assertSame($operation === 'close', $next->hasError('Payment failed.'));
+
+            return;
+        }
+
+        $this->fail('Expected cancellation to propagate.');
     }
 
     public function testOnDemandStackUsesItsConfiguredName(): void
@@ -345,14 +415,35 @@ class LogManagerTest extends TestCase
             'processors' => [CustomUidProcessor::class],
         ]]);
 
+        $buffered = $manager->build([
+            'driver' => 'monolog',
+            'handler' => FingersCrossedHandler::class,
+            'handler_with' => ['handler' => new TestHandler],
+        ]);
+
         $safe = $manager->channel('safe')->getLogger();
         $custom = $manager->channel('custom')->getLogger();
 
+        $this->assertSame(HypervelFingersCrossedHandler::class, get_class($buffered->getLogger()->getHandlers()[0]));
         $this->assertSame(HypervelStreamHandler::class, get_class($safe->getHandlers()[0]));
         $this->assertSame(HypervelUidProcessor::class, get_class($safe->getProcessors()[1]));
         $this->assertSame(16, strlen($safe->getProcessors()[1]->getUid()));
         $this->assertSame(CustomStreamHandler::class, get_class($custom->getHandlers()[0]));
         $this->assertSame(CustomUidProcessor::class, get_class($custom->getProcessors()[1]));
+    }
+
+    public function testMonologDriverHonorsAnExplicitHandlerBinding(): void
+    {
+        $handler = new CustomStreamHandler('php://memory');
+        $this->app->bind(StreamHandler::class, static fn (): StreamHandler => $handler);
+
+        $logger = (new LogManager($this->app))->build([
+            'driver' => 'monolog',
+            'handler' => StreamHandler::class,
+            'handler_with' => ['stream' => 'php://stderr'],
+        ]);
+
+        $this->assertSame($handler, $logger->getLogger()->getHandlers()[0]);
     }
 
     public function testDailyDriverUsesCoroutineSafeRotatingHandler(): void

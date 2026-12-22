@@ -39,9 +39,12 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
             globalReferences: [$this->reference()],
             globalMorphs: [$this->morph()],
@@ -85,7 +88,7 @@ class TenantArchiveManifestTest extends TestCase
         $decoded->ensureTableProjectionMatches(
             'tenants',
             TenantRootTransformer::class,
-            '2',
+            '4',
         );
         $decoded->ensureTablePortableKeyMatches('tenants', ['id']);
 
@@ -150,6 +153,44 @@ class TenantArchiveManifestTest extends TestCase
         ], $decoded->expectedGroups());
     }
 
+    #[TestWith([['object_count' => 0]])]
+    #[TestWith([['largest_file_bytes' => 2]])]
+    #[TestWith([['largest_file_bytes' => 6]])]
+    #[TestWith([['metadata' => ['invalid list']]])]
+    #[TestWith([['version' => 0]])]
+    #[TestWith([['key' => '']])]
+    public function testRejectsInvalidParticipantSummaries(array $changes): void
+    {
+        $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        $manifest['participants'] = [$changes + [
+            'key' => 'audit', 'version' => 1, 'metadata' => [],
+            'object_count' => 2, 'file_bytes' => 5, 'largest_file_bytes' => 3,
+        ]];
+
+        $this->expectException(TenantImportException::class);
+        TenantArchiveManifest::fromJson(json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
+    public function testRejectsAnUnclaimedFileOnTheRootEvenWhenEmpty(): void
+    {
+        $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        $manifest['tables'][0]['file_count'] = 1;
+
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('invalid file totals');
+        TenantArchiveManifest::fromJson(json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
+    public function testRejectsANonzeroLargestRowForAnEmptyGroup(): void
+    {
+        $manifest = json_decode($this->manifest()->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        $manifest['tables'][0]['object_count'] = $manifest['tables'][0]['row_count'] = 0;
+
+        $this->expectException(TenantImportException::class);
+        $this->expectExceptionMessage('invalid largest_row_bytes');
+        TenantArchiveManifest::fromJson(json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
     /**
      * Assert a required table lookup reports a missing manifest entry.
      */
@@ -184,9 +225,12 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 0,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -212,9 +256,12 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 2,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -240,9 +287,12 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
             globalReferences: [[
                 'table' => 'orders',
@@ -257,6 +307,7 @@ class TenantArchiveManifestTest extends TestCase
                 ],
                 'fact_count' => 1,
                 'object_count' => 0,
+                'largest_row_bytes' => 36,
             ]],
         );
     }
@@ -307,9 +358,12 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
             globalReferences: [
                 $this->reference(),
@@ -399,7 +453,7 @@ class TenantArchiveManifestTest extends TestCase
     }
 
     #[TestWith([TenantRootTransformer::class, '3'], 'different version')]
-    #[TestWith(['another-projection', '2'], 'different name at the same version')]
+    #[TestWith(['another-projection', '4'], 'different name at the same version')]
     public function testRejectsProjectionMismatch(string $name, string $version): void
     {
         $manifest = $this->manifest();
@@ -576,6 +630,9 @@ class TenantArchiveManifestTest extends TestCase
                 'transformer_version' => null,
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -596,9 +653,12 @@ class TenantArchiveManifestTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }
@@ -614,7 +674,8 @@ class TenantArchiveManifestTest extends TestCase
      *     foreign_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     protected function reference(): array
@@ -632,6 +693,7 @@ class TenantArchiveManifestTest extends TestCase
             ],
             'fact_count' => 1,
             'object_count' => 1,
+            'largest_row_bytes' => 36,
         ];
     }
 
@@ -647,7 +709,8 @@ class TenantArchiveManifestTest extends TestCase
      *     target_key_descriptor: array{name: string, kind: string, nullable: bool},
      *     compatibility_column_descriptors: list<array{name: string, kind: string, nullable: bool}>,
      *     fact_count: int,
-     *     object_count: int
+     *     object_count: int,
+     *     largest_row_bytes: int
      * }
      */
     protected function morph(): array
@@ -664,6 +727,7 @@ class TenantArchiveManifestTest extends TestCase
             ],
             'fact_count' => 1,
             'object_count' => 1,
+            'largest_row_bytes' => 36,
         ];
     }
 

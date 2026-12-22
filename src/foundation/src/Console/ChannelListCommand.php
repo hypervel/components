@@ -10,7 +10,6 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Terminal;
 
 use function array_intersect_key;
@@ -25,7 +24,6 @@ use function mb_strlen;
 use function sprintf;
 use function str_repeat;
 
-#[AsCommand(name: 'channel:list')]
 class ChannelListCommand extends Command
 {
     /**

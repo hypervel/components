@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Session\Console;
 
 use Hypervel\Console\Command;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'session:garbage-collect')]
 class SessionGarbageCollectCommand extends Command
 {
     /**

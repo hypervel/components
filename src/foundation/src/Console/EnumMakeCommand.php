@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -16,7 +15,6 @@ use function is_dir;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'make:enum')]
 class EnumMakeCommand extends GeneratorCommand
 {
     /**

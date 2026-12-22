@@ -112,6 +112,14 @@ class TenancyIntegration
     }
 
     /**
+     * Determine whether this write depends on the import's temporary permission.
+     */
+    public function requiresImmediateWrite(Model $activity): bool
+    {
+        return $this->tenancy->captureState()?->finalizingManifestHash !== null && $this->ownsModel($activity);
+    }
+
+    /**
      * Get the shared tenant global scope instance.
      */
     public function tenantScope(): TenantScope

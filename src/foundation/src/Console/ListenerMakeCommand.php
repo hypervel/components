@@ -7,7 +7,6 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -17,7 +16,6 @@ use function Hypervel\Prompts\suggest;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'make:listener')]
 class ListenerMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;

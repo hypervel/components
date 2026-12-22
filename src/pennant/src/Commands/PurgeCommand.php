@@ -6,14 +6,12 @@ namespace Hypervel\Pennant\Commands;
 
 use Hypervel\Console\Command;
 use Hypervel\Pennant\FeatureManager;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_diff;
 use function array_map;
 use function array_values;
 use function implode;
 
-#[AsCommand(name: 'pennant:purge', aliases: ['pennant:clear'])]
 class PurgeCommand extends Command
 {
     /**

@@ -28,10 +28,8 @@ use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
 use Hypervel\Database\Eloquent\Attributes\RouteKey;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
-use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\ArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
@@ -4273,8 +4271,6 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('traitInitializers', [ModelStub::class => ['initializeFoo']]);
         $reflection->setStaticPropertyValue('globalScopes', [ModelStub::class => ['scope' => static function () {
         }]]);
-        $reflection->setStaticPropertyValue('builder', CustomBuilder::class);
-        $reflection->setStaticPropertyValue('collectionClass', CustomEloquentCollection::class);
         $reflection->setStaticPropertyValue('resolvedBuilderClasses', [ModelStub::class => Builder::class]);
         $reflection->setStaticPropertyValue('isSoftDeletable', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('isPrunable', [ModelStub::class => true]);
@@ -4283,9 +4279,7 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('relationResolvers', [ModelStub::class => ['foo' => fn () => null]]);
         $reflection->setStaticPropertyValue('defaultRelationResolvers', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('guardableColumns', [ModelStub::class => ['id']]);
-        $reflection->setStaticPropertyValue('guardConfigurations', [ModelStub::class => ['guarded' => [], 'propertyDefault' => ['*']]]);
-        $reflection->setStaticPropertyValue('classAttributeOverrides', [ModelStub::class => [Table::class => ['table' => true]]]);
-        $reflection->setStaticPropertyValue('classPropertyDeclarers', [ModelStub::class . '@table' => ModelStub::class]);
+        $reflection->setStaticPropertyValue('explicitPrimaryKeySettings', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('mutatorCache', [ModelStub::class => ['foo']]);
         $reflection->setStaticPropertyValue('attributeMutatorCache', [ModelStub::class => ['foo' => true]]);
         $reflection->setStaticPropertyValue('getAttributeMutatorCache', [ModelStub::class => ['foo' => true]]);
@@ -4309,8 +4303,6 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertNull($reflection->getStaticPropertyValue('lazyLoadingViolationCallback'));
         $this->assertFalse(Model::preventsSilentlyDiscardingAttributes());
         $this->assertNull($reflection->getStaticPropertyValue('discardedAttributeViolationCallback'));
-        $this->assertSame(Builder::class, $reflection->getStaticPropertyValue('builder'));
-        $this->assertSame(Collection::class, $reflection->getStaticPropertyValue('collectionClass'));
         $this->assertSame([], $reflection->getStaticPropertyValue('resolvedBuilderClasses'));
         $this->assertSame([], $reflection->getStaticPropertyValue('isSoftDeletable'));
         $this->assertSame([], $reflection->getStaticPropertyValue('isPrunable'));
@@ -4319,9 +4311,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $reflection->getStaticPropertyValue('relationResolvers'));
         $this->assertSame([], $reflection->getStaticPropertyValue('defaultRelationResolvers'));
         $this->assertSame([], $reflection->getStaticPropertyValue('guardableColumns'));
-        $this->assertSame([], $reflection->getStaticPropertyValue('guardConfigurations'));
-        $this->assertSame([], $reflection->getStaticPropertyValue('classAttributeOverrides'));
-        $this->assertSame([], $reflection->getStaticPropertyValue('classPropertyDeclarers'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('explicitPrimaryKeySettings'));
         $this->assertTrue(Model::$snakeAttributes);
         $this->assertSame([], $reflection->getStaticPropertyValue('mutatorCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('attributeMutatorCache'));
@@ -4631,19 +4621,7 @@ class DatabaseEloquentModelTest extends TestCase
         );
     }
 
-    public function testNotTouchingModelWithoutTimestampsAttribute(): void
-    {
-        $this->assertTrue(
-            Model::isIgnoringTouch(ModelWithoutTimestampsAttribute::class)
-        );
-    }
-
-    public function testNotTouchingModelWithoutTimestampsTable(): void
-    {
-        $this->assertTrue(
-            Model::isIgnoringTouch(ModelWithoutTimestampsTable::class)
-        );
-    }
+    // REMOVED: Timestamp attributes. The $timestamps property determines whether to touch the model.
 
     public function testGetOriginalCastsAttributes(): void
     {
@@ -6121,18 +6099,6 @@ class ModelWithoutTimestamps extends Model
     protected ?string $table = 'stub';
 
     public bool $timestamps = false;
-}
-
-#[WithoutTimestamps]
-class ModelWithoutTimestampsAttribute extends Model
-{
-    protected ?string $table = 'stub';
-}
-
-#[Table(timestamps: false)]
-class ModelWithoutTimestampsTable extends Model
-{
-    protected ?string $table = 'stub';
 }
 
 class ModelWithUpdatedAtNull extends Model

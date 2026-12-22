@@ -12,6 +12,7 @@ use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\ClassMorphViolationException;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Collection;
@@ -4178,10 +4179,9 @@ class FreshQueryBuilder extends Builder
 {
 }
 
+#[UseEloquentBuilder(FreshQueryBuilder::class)]
 class FreshQueryModel extends Stub
 {
-    protected static string $builder = FreshQueryBuilder::class;
-
     protected array $with = ['related'];
 }
 

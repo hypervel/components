@@ -10,7 +10,6 @@ use Exception;
 use Generator;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
-use Hypervel\Database\Eloquent\Attributes\Refreshes;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
 use Hypervel\Database\Eloquent\Casts\Attribute;
@@ -4325,9 +4324,10 @@ class Counter extends Eloquent
     protected array $guarded = [];
 }
 
-#[Refreshes('name')]
 class GeneratedUser extends Eloquent
 {
+    protected array $refreshes = ['name'];
+
     public bool $timestamps = false;
 
     public static ?string $createdName = null;
@@ -4353,9 +4353,10 @@ class GeneratedUser extends Eloquent
     }
 }
 
-#[Refreshes('total')]
 class GeneratedTotal extends Eloquent
 {
+    protected array $refreshes = ['total'];
+
     public bool $timestamps = false;
 
     protected ?string $table = 'generated_totals';
@@ -4391,9 +4392,10 @@ class GeneratedTotalWithPosts extends GeneratedTotal
     }
 }
 
-#[Refreshes(['total', 'note'])]
 class IncrementedGeneratedTotal extends GeneratedTotal
 {
+    protected array $refreshes = ['total', 'note'];
+
     public static ?int $updatingKey = null;
 
     /**
@@ -4410,9 +4412,10 @@ class IncrementedGeneratedTotal extends GeneratedTotal
     }
 }
 
-#[Refreshes('total')]
 class GeneratedMembership extends Pivot
 {
+    protected array $refreshes = ['total'];
+
     public bool $timestamps = false;
 
     protected ?string $table = 'generated_memberships';

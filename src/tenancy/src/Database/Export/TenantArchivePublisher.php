@@ -10,6 +10,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDeliveryBudget;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
@@ -27,10 +28,8 @@ use Throwable;
 
 use function array_fill_keys;
 use function array_keys;
-use function in_array;
 use function str_starts_with;
 use function strlen;
-use function strpos;
 use function strrpos;
 use function substr;
 
@@ -40,6 +39,7 @@ class TenantArchivePublisher
         'tables',
         'global-references',
         'global-morphs',
+        'participants',
     ];
 
     /**
@@ -114,9 +114,7 @@ class TenantArchivePublisher
         TenantArchivePath $path,
         TenantArchiveManifest $manifest,
     ): ExportDeliveryResult {
-        $remainingObjects = $this->config->integer(
-            'tenancy.data_operations.chunks_per_delivery',
-        );
+        $budget = new TenantArchiveDeliveryBudget($this->config);
 
         foreach ($manifest->expectedGroups() as $group => $expected) {
             if (! $this->publishGroup(
@@ -127,7 +125,7 @@ class TenantArchivePublisher
                 $group,
                 $expected['identity'],
                 $expected['object_count'],
-                $remainingObjects,
+                $budget,
             )) {
                 return new ExportDeliveryResult(false, $manifest);
             }
@@ -269,7 +267,7 @@ class TenantArchivePublisher
         string $group,
         string $groupIdentity,
         int $expectedObjects,
-        int &$remainingObjects,
+        TenantArchiveDeliveryBudget $budget,
     ): bool {
         $tail = $this->tails->find($disk, $path->prefix, $group);
 
@@ -328,7 +326,8 @@ class TenantArchivePublisher
                     null,
                 );
 
-                if (--$remainingObjects === 0) {
+                $budget->consume($previous->objectBytes);
+                if ($budget->exhausted()) {
                     return false;
                 }
             }
@@ -384,7 +383,8 @@ class TenantArchivePublisher
                 $previous,
             );
 
-            if (--$remainingObjects === 0) {
+            $budget->consume($previous->objectBytes);
+            if ($budget->exhausted()) {
                 return false;
             }
         }
@@ -511,7 +511,7 @@ class TenantArchivePublisher
     }
 
     /**
-     * Yield package-owned paths from one final-prefix listing.
+     * List only descriptor directories so publication never walks the attached files.
      *
      * @param array<string, true> $expected
      * @return iterable<string>
@@ -524,41 +524,26 @@ class TenantArchivePublisher
     ): iterable {
         $prefix = "{$path->prefix}/";
 
-        foreach (
-            $driver->listContents($path->prefix, true) as $attributes
-        ) {
-            if (
-                ! $attributes->isFile()
-                || ! str_starts_with($attributes->path(), $prefix)
-            ) {
-                continue;
+        foreach (self::PACKAGE_ROOTS as $root) {
+            foreach ($driver->listContents($prefix . $root, true) as $attributes) {
+                if (! $attributes->isFile() || ! str_starts_with($attributes->path(), $prefix)) {
+                    continue;
+                }
+
+                $relative = substr($attributes->path(), strlen($prefix));
+                $lastSeparator = strrpos($relative, '/');
+                $group = $lastSeparator === false ? $relative : substr($relative, 0, $lastSeparator);
+                if (! isset($expected[$group])) {
+                    throw TenantDataOperationException::incompleteArchiveAtPath(
+                        $diskName,
+                        $path->prefix,
+                        $group,
+                        'the final prefix contains an unexpected package-owned group',
+                    );
+                }
+
+                yield $relative;
             }
-
-            $relative = substr($attributes->path(), strlen($prefix));
-            $separator = strpos($relative, '/');
-            $root = $separator === false
-                ? $relative
-                : substr($relative, 0, $separator);
-
-            if (! in_array($root, self::PACKAGE_ROOTS, true)) {
-                continue;
-            }
-
-            $lastSeparator = strrpos($relative, '/');
-            $group = $lastSeparator === false
-                ? $relative
-                : substr($relative, 0, $lastSeparator);
-
-            if (! isset($expected[$group])) {
-                throw TenantDataOperationException::incompleteArchiveAtPath(
-                    $diskName,
-                    $path->prefix,
-                    $group,
-                    'the final prefix contains an unexpected package-owned group',
-                );
-            }
-
-            yield $relative;
         }
     }
 }

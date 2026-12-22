@@ -23,15 +23,10 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Attributes\Boot;
-use Hypervel\Database\Eloquent\Attributes\Connection as ConnectionAttribute;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
-use Hypervel\Database\Eloquent\Attributes\Refreshes;
 use Hypervel\Database\Eloquent\Attributes\RouteKey;
 use Hypervel\Database\Eloquent\Attributes\Scope as LocalScope;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
-use Hypervel\Database\Eloquent\Attributes\WithoutIncrementing;
-use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -184,12 +179,30 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * model given no attributes. casts() is left out on purpose: its definitions may be reused across instances.
      */
     protected const array CONSTRUCTION_METHODS = [
-        '__construct', 'bootIfNotBooted', 'initializeTraits', 'initializeModelAttributes', 'resolveClassAttribute',
-        'classAttributeOverridesProperty', 'mergeDefaultAttributes', 'defaults', 'syncOriginal', 'getAttributes',
+        '__construct', 'bootIfNotBooted', 'initializeTraits', 'initializeModelAttributes',
+        'mergeDefaultAttributes', 'defaults', 'syncOriginal', 'getAttributes',
         'mergeAttributesFromCachedCasts', 'mergeAttributesFromClassCasts', 'mergeAttributesFromAttributeCasts',
-        'fill', 'totallyGuarded', 'getFillable', 'getGuarded', 'isUnguarded', 'fillableFromArray', 'mergeFillable',
-        'guardConfiguration', 'mergeHidden', 'mergeVisible', 'ensureCastsAreStringValues', 'mergeAppends',
-        'flushCastCaches',
+        'fill', 'totallyGuarded', 'getFillable', 'getGuarded', 'isUnguarded', 'fillableFromArray',
+        'ensureCastsAreStringValues', 'flushCastCaches',
+    ];
+
+    /**
+     * The model properties that replace Laravel's configuration attributes.
+     */
+    protected const array UNSUPPORTED_ATTRIBUTES = [
+        'Hypervel\Database\Eloquent\Attributes\Table' => '$table, $primaryKey, $keyType, $incrementing, $timestamps and $dateFormat properties',
+        'Hypervel\Database\Eloquent\Attributes\Connection' => '$connection property',
+        'Hypervel\Database\Eloquent\Attributes\DateFormat' => '$dateFormat property',
+        'Hypervel\Database\Eloquent\Attributes\WithoutIncrementing' => '$incrementing property as false',
+        'Hypervel\Database\Eloquent\Attributes\WithoutTimestamps' => '$timestamps property as false',
+        'Hypervel\Database\Eloquent\Attributes\Fillable' => '$fillable property',
+        'Hypervel\Database\Eloquent\Attributes\Guarded' => '$guarded property',
+        'Hypervel\Database\Eloquent\Attributes\Unguarded' => '$guarded property as []',
+        'Hypervel\Database\Eloquent\Attributes\Hidden' => '$hidden property',
+        'Hypervel\Database\Eloquent\Attributes\Visible' => '$visible property',
+        'Hypervel\Database\Eloquent\Attributes\Appends' => '$appends property',
+        'Hypervel\Database\Eloquent\Attributes\Touches' => '$touches property',
+        'Hypervel\Database\Eloquent\Attributes\Refreshes' => '$refreshes property',
     ];
 
     /**
@@ -264,12 +277,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected bool $escapeWhenCastingToString = false;
 
     /**
-     * Indicates whether class attribute metadata has initialized this model.
-     *
-     * Class metadata initializes a fresh instance once. Unserialization restores
-     * already-initialized instance state and must not overlay runtime changes.
+     * Indicates whether the model has been initialized. Initializers must preserve
+     * runtime changes when the model is restored from serialization.
      */
-    protected bool $modelClassAttributesInitialized = false;
+    protected bool $modelInitialized = false;
 
     /**
      * The connection resolver instance.
@@ -345,19 +356,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static mixed $discardedAttributeViolationCallback = null;
 
-    /**
-     * The Eloquent query builder class to use for the model.
-     *
-     * @var class-string<Builder<*>>
-     */
-    protected static string $builder = Builder::class;
-
-    /**
-     * The Eloquent collection class to use for the model.
-     *
-     * @var class-string<Collection<*, *>>
-     */
-    protected static string $collectionClass = Collection::class;
+    // UseEloquentBuilder and CollectedBy replace Laravel's static $builder and $collectionClass.
 
     /**
      * Cache of resolved custom builder classes per model.
@@ -472,21 +471,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $defaultCollectionSerialization = [];
 
     /**
-     * Cache of whether class attributes override inherited properties.
+     * Whether each class declares its own key type or incrementing setting.
      *
-     * True overrides unconditionally; false keeps the property. Other values
-     * are inherited property defaults that may be replaced if still unchanged.
-     *
-     * @var array<class-string, array<class-string, array<string, bool|string|UnitEnum>>>
+     * @var array<class-string<self>, bool>
      */
-    protected static array $classAttributeOverrides = [];
-
-    /**
-     * Cache of the nearest class declaring each property.
-     *
-     * @var array<string, null|class-string>
-     */
-    protected static array $classPropertyDeclarers = [];
+    protected static array $explicitPrimaryKeySettings = [];
 
     /**
      * Cache of whether methods are attributed local scopes.
@@ -574,7 +563,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->initializeModelAttributes();
 
-        $this->modelClassAttributesInitialized = true;
+        $this->modelInitialized = true;
 
         $this->mergeDefaultAttributes();
 
@@ -718,12 +707,14 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         static::$traitInitializers[$class] = [];
 
+        $reflection = new ReflectionClass($class);
         $uses = class_uses_recursive($class);
+        static::ensureSupportedModelConfiguration($reflection, $uses);
 
         $conventionalBootMethods = array_map(static fn ($trait) => 'boot' . class_basename($trait), $uses);
         $conventionalInitMethods = array_map(static fn ($trait) => 'initialize' . class_basename($trait), $uses);
 
-        foreach ((new ReflectionClass($class))->getMethods() as $method) {
+        foreach ($reflection->getMethods() as $method) {
             $name = $method->getName();
 
             if (($method->isStatic() && in_array($name, $conventionalBootMethods, true))
@@ -743,6 +734,51 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Reject settings PHP would otherwise silently ignore, including those inherited from traits.
+     *
+     * @param ReflectionClass<static> $model
+     * @param array<string, string> $traits
+     */
+    protected static function ensureSupportedModelConfiguration(ReflectionClass $model, array $traits): void
+    {
+        $declarations = [$model];
+
+        for ($parent = $model->getParentClass(); $parent && $parent->name !== self::class; $parent = $parent->getParentClass()) {
+            $declarations[] = $parent;
+        }
+
+        foreach ($traits as $trait) {
+            $declarations[] = new ReflectionClass($trait);
+        }
+
+        foreach ($declarations as $declaration) {
+            foreach ($declaration->getAttributes() as $attribute) {
+                $name = $attribute->getName();
+
+                if (isset(self::UNSUPPORTED_ATTRIBUTES[$name])) {
+                    throw new LogicException(sprintf(
+                        "The #[%s] attribute on [%s] is not supported in Hypervel. Declare the model's %s instead.",
+                        class_basename($name),
+                        $declaration->name,
+                        self::UNSUPPORTED_ATTRIBUTES[$name],
+                    ));
+                }
+            }
+        }
+
+        $replacements = [
+            'builder' => '#[UseEloquentBuilder] or override newEloquentBuilder()',
+            'collectionClass' => '#[CollectedBy] or override newCollection()',
+        ];
+
+        foreach ($replacements as $name => $replacement) {
+            if ($model->hasProperty($name) && ($property = $model->getProperty($name))->isStatic()) {
+                throw new LogicException("The \${$name} property on [{$property->class}] is not supported in Hypervel. Use {$replacement} instead.");
+            }
+        }
+    }
+
+    /**
      * Initialize any initializable traits on the model.
      */
     protected function initializeTraits(): void
@@ -753,48 +789,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Initialize the model attributes from class attributes.
+     * Initialize model attributes after the trait initializers and before defaults and fill.
      */
     public function initializeModelAttributes(): void
     {
-        if ($this->modelClassAttributesInitialized) {
-            return;
-        }
-
-        /** @var null|Table $table */
-        $table = static::resolveClassAttribute(Table::class);
-
-        // Keep an attribute's override in descendants, and do not clear an inherited
-        // table when Table only configures other model settings.
-        if ($table?->name !== null && $this->classAttributeOverridesProperty(Table::class, 'table')) {
-            $this->table = $table->name;
-        } else {
-            $this->table ??= $table->name ?? null;
-        }
-
-        if ($this->classAttributeOverridesProperty(ConnectionAttribute::class, 'connection')) {
-            $this->connection = static::resolveClassAttribute(ConnectionAttribute::class, 'name');
-        } else {
-            $this->connection ??= static::resolveClassAttribute(ConnectionAttribute::class, 'name');
-        }
-
-        if ($this->primaryKey === 'id' && $table && $table->key !== null) {
-            $this->primaryKey = $table->key === false ? null : $table->key;
-        }
-
-        if ($this->keyType === 'int' && $table && $table->keyType !== null) {
-            $this->keyType = $table->keyType;
-        }
-
-        if (static::resolveClassAttribute(WithoutIncrementing::class) !== null) {
-            $this->incrementing = false;
-        } elseif ($table && $table->incrementing !== null) {
-            $this->incrementing = $table->incrementing;
-        }
-
-        if ($this->refreshes === []) {
-            $this->refreshes = static::resolveClassAttribute(Refreshes::class, 'columns') ?? [];
-        }
     }
 
     /**
@@ -832,9 +830,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
         static::$classAttributes = [];
-        static::$classAttributeOverrides = [];
-        static::$classPropertyDeclarers = [];
-        static::$guardConfigurations = [];
+        static::$explicitPrimaryKeySettings = [];
         self::flushScopeCaches();
 
         static::$globalScopes = [];
@@ -879,12 +875,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return true;
         }
 
-        // Match initializeHasTimestamps(): explicit disabling takes precedence over Table.
-        $timestamps = get_class_vars($class)['timestamps']
-            && static::resolveClassAttribute(WithoutTimestamps::class, null, $class) === null
-            && (static::resolveClassAttribute(Table::class, 'timestamps', $class) ?? true);
-
-        if (! $timestamps) {
+        if (! get_class_vars($class)['timestamps']) {
             return true;
         }
 
@@ -2499,7 +2490,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return new $builderClass($query);
         }
 
-        return new static::$builder($query);
+        return new Builder($query);
     }
 
     /**
@@ -3289,78 +3280,12 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Determine whether a class attribute should override the property.
-     *
-     * Direct attributes override inherited properties. Inherited attributes only
-     * replace more distant property defaults, keeping different values assigned
-     * during construction. Assignments equal to a default are indistinguishable
-     * from untouched defaults and are replaced.
-     *
-     * @param class-string $attributeClass
-     * @param 'connection'|'table' $property
-     */
-    protected function classAttributeOverridesProperty(string $attributeClass, string $property): bool
-    {
-        $class = static::class;
-        $override = static::$classAttributeOverrides[$class][$attributeClass][$property] ?? null;
-
-        if ($override === null) {
-            $declarer = static::classPropertyDeclarer($property);
-            $reflection = new ReflectionClass($class);
-            $override = false;
-
-            do {
-                if ($reflection->getName() === $declarer) {
-                    break;
-                }
-
-                if ($reflection->getAttributes($attributeClass) !== []) {
-                    $override = $reflection->getName() === $class
-                        ? true
-                        : ((new ReflectionProperty($class, $property))->getDefaultValue() ?? false);
-                    break;
-                }
-            } while ($reflection = $reflection->getParentClass());
-
-            static::$classAttributeOverrides[$class][$attributeClass][$property] = $override;
-        }
-
-        return $override === true || ($override !== false && $override === $this->{$property});
-    }
-
-    /**
-     * Resolve the nearest class that declares a property.
-     *
-     * @return null|class-string
-     */
-    protected static function classPropertyDeclarer(string $property): ?string
-    {
-        $class = static::class;
-        $cacheKey = $class . '@' . $property;
-
-        if (! array_key_exists($cacheKey, static::$classPropertyDeclarers)) {
-            $reflection = new ReflectionClass($class);
-
-            static::$classPropertyDeclarers[$cacheKey] = $reflection->hasProperty($property)
-                ? $reflection->getProperty($property)->getDeclaringClass()->getName()
-                : null;
-        }
-
-        return static::$classPropertyDeclarers[$cacheKey];
-    }
-
-    /**
      * Determine whether this model explicitly declares a primary key type or incrementing setting.
      */
     protected static function hasExplicitPrimaryKeySettings(): bool
     {
-        /** @var null|Table $table */
-        $table = static::resolveClassAttribute(Table::class);
-
-        return $table?->keyType !== null
-            || $table?->incrementing !== null
-            || static::classPropertyDeclarer('keyType') !== self::class
-            || static::classPropertyDeclarer('incrementing') !== self::class;
+        return static::$explicitPrimaryKeySettings[static::class] ??= (new ReflectionProperty(static::class, 'keyType'))->class !== self::class
+            || (new ReflectionProperty(static::class, 'incrementing'))->class !== self::class;
     }
 
     /**
@@ -3793,9 +3718,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultRelationSerialization = [];
         static::$defaultCollectionSerialization = [];
         static::$classAttributes = [];
-        static::$classAttributeOverrides = [];
-        static::$classPropertyDeclarers = [];
-        static::$guardConfigurations = [];
+        static::$explicitPrimaryKeySettings = [];
         static::$guessedResources = [];
         static::$resourceAttributes = [];
         self::flushScopeCaches();
@@ -3804,8 +3727,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$lazyLoadingViolationCallback = null;
         static::$modelsShouldPreventSilentlyDiscardingAttributes = false;
         static::$discardedAttributeViolationCallback = null;
-        static::$builder = Builder::class;
-        static::$collectionClass = Collection::class;
         static::$resolvedBuilderClasses = [];
         static::$isSoftDeletable = [];
         static::$isPrunable = [];
@@ -4053,7 +3974,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->initializeModelAttributes();
 
-        $this->modelClassAttributesInitialized = true;
+        $this->modelInitialized = true;
 
         if (static::isAutomaticallyEagerLoadingRelationships()) {
             $this->withRelationshipAutoloading();

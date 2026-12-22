@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Ai\Console\Commands;
 
-use Hypervel\Console\Attributes\Description;
 use Hypervel\Console\GeneratorCommand;
 use Override;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -16,14 +14,14 @@ use function file_exists;
 use function Hypervel\Prompts\confirm;
 use function trim;
 
-#[AsCommand(name: 'make:agent')]
-#[Description('Create a new agent')]
 class MakeAgentCommand extends GeneratorCommand
 {
     /**
      * The console command name.
      */
     protected ?string $name = 'make:agent';
+
+    protected string $description = 'Create a new agent';
 
     /**
      * The type of class being generated.

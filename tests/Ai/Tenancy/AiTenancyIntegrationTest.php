@@ -195,6 +195,7 @@ class AiTenancyIntegrationTest extends TestCase
             $importShell->forceFill([
                 'status' => TenantStatus::Provisioning,
                 'imported_manifest_hash' => str_repeat('a', 32),
+                'import_finalization' => ['skipped_rows' => []],
             ])->save();
         });
 
@@ -314,6 +315,11 @@ class AiTenancyIntegrationTest extends TestCase
                 } catch (TenantArchivedException) {
                 }
             }
+        });
+
+        $tenancy->withImportFinalization($importShell, $importShell->imported_manifest_hash, function () use ($tenancy): void {
+            $run = Ai::captureContext();
+            $this->assertThrows(fn () => $run(fn () => $tenancy->ensureTenantWriteAllowed('conversation')), TenantLifecycleException::class);
         });
 
         $tenancy->forTenant($importShell, function () use ($allowingOverrideStore): void {

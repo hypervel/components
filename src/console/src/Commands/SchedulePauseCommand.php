@@ -9,11 +9,11 @@ use Hypervel\Console\Events\SchedulePaused;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Events\Dispatcher;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'schedule:pause')]
 class SchedulePauseCommand extends Command
 {
+    protected ?string $name = 'schedule:pause';
+
     /**
      * The console command description.
      */

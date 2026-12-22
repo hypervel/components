@@ -5,15 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database\Eloquent\ModelConstructionTest;
 
 use Closure;
-use Hypervel\Database\Eloquent\Attributes\Appends;
-use Hypervel\Database\Eloquent\Attributes\Connection;
-use Hypervel\Database\Eloquent\Attributes\Fillable;
-use Hypervel\Database\Eloquent\Attributes\Hidden;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
-use Hypervel\Database\Eloquent\Attributes\Refreshes;
-use Hypervel\Database\Eloquent\Attributes\Table;
-use Hypervel\Database\Eloquent\Attributes\Touches;
-use Hypervel\Database\Eloquent\Attributes\Visible;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
@@ -23,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
+use UnitEnum;
 
 use function array_flip;
 use function array_intersect_key;
@@ -34,7 +27,7 @@ class ModelConstructionTest extends TestCase
      */
     #[TestWith([Post::class])]
     #[TestWith([CastPost::class])]
-    #[TestWith([AttributedPost::class])]
+    #[TestWith([ConfiguredPost::class])]
     #[TestWith([SoftDeletingUuidPost::class])]
     public function testAnInstanceGivenTheRecordedStateMatchesOneThatRanTheConstructorsSteps(string $model): void
     {
@@ -220,26 +213,6 @@ class ModelConstructionTest extends TestCase
                     parent::initializeModelAttributes();
                 }
             },
-            'resolveClassAttribute' => new class extends Post {
-                public static int $calls = 0;
-
-                protected static function resolveClassAttribute(string $attributeClass, ?string $property = null, ?string $class = null): mixed
-                {
-                    ++self::$calls;
-
-                    return parent::resolveClassAttribute($attributeClass, $property, $class);
-                }
-            },
-            'classAttributeOverridesProperty' => new class extends Post {
-                public static int $calls = 0;
-
-                protected function classAttributeOverridesProperty(string $attributeClass, string $property): bool
-                {
-                    ++self::$calls;
-
-                    return parent::classAttributeOverridesProperty($attributeClass, $property);
-                }
-            },
             'mergeDefaultAttributes' => new class extends Post {
                 public static int $calls = 0;
 
@@ -370,46 +343,6 @@ class ModelConstructionTest extends TestCase
                     return parent::fillableFromArray($attributes);
                 }
             },
-            'mergeFillable' => new class extends Post {
-                public static int $calls = 0;
-
-                public function mergeFillable(array $fillable): static
-                {
-                    ++self::$calls;
-
-                    return parent::mergeFillable($fillable);
-                }
-            },
-            'guardConfiguration' => new class extends Post {
-                public static int $calls = 0;
-
-                protected static function guardConfiguration(): array
-                {
-                    ++self::$calls;
-
-                    return parent::guardConfiguration();
-                }
-            },
-            'mergeHidden' => new class extends Post {
-                public static int $calls = 0;
-
-                public function mergeHidden(array $hidden): static
-                {
-                    ++self::$calls;
-
-                    return parent::mergeHidden($hidden);
-                }
-            },
-            'mergeVisible' => new class extends Post {
-                public static int $calls = 0;
-
-                public function mergeVisible(array $visible): static
-                {
-                    ++self::$calls;
-
-                    return parent::mergeVisible($visible);
-                }
-            },
             'ensureCastsAreStringValues' => new class extends Post {
                 public static int $calls = 0;
 
@@ -418,16 +351,6 @@ class ModelConstructionTest extends TestCase
                     ++self::$calls;
 
                     return parent::ensureCastsAreStringValues($casts);
-                }
-            },
-            'mergeAppends' => new class extends Post {
-                public static int $calls = 0;
-
-                public function mergeAppends(array $appends): static
-                {
-                    ++self::$calls;
-
-                    return parent::mergeAppends($appends);
                 }
             },
             'flushCastCaches' => new class extends Post {
@@ -443,11 +366,11 @@ class ModelConstructionTest extends TestCase
             'a framework initializer' => new class extends Post {
                 public static int $calls = 0;
 
-                public function initializeHidesAttributes(): void
+                protected function initializeHasAttributes(): void
                 {
                     ++self::$calls;
 
-                    parent::initializeHidesAttributes();
+                    parent::initializeHasAttributes();
                 }
             },
             'an initializer of its own' => new class extends Post {
@@ -513,16 +436,33 @@ class CastPost extends Post
     }
 }
 
-#[Table('articles', key: 'uuid', keyType: 'string', incrementing: false, timestamps: false, dateFormat: 'U')]
-#[Connection(ConnectionName::Archive)]
-#[Fillable('title')]
-#[Hidden('secret')]
-#[Visible('title', 'secret')]
-#[Appends('label')]
-#[Touches('author')]
-#[Refreshes('total')]
-class AttributedPost extends Model
+class ConfiguredPost extends Model
 {
+    protected ?string $table = 'articles';
+
+    protected UnitEnum|string|null $connection = ConnectionName::Archive;
+
+    protected ?string $primaryKey = 'uuid';
+
+    protected string $keyType = 'string';
+
+    public bool $incrementing = false;
+
+    public bool $timestamps = false;
+
+    protected ?string $dateFormat = 'U';
+
+    protected array $fillable = ['title'];
+
+    protected array $hidden = ['secret'];
+
+    protected array $visible = ['title', 'secret'];
+
+    protected array $appends = ['label'];
+
+    protected array $touches = ['author'];
+
+    protected array $refreshes = ['total'];
 }
 
 class FillingCastPost extends CastPost

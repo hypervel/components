@@ -13,7 +13,6 @@ use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Routing\Route;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Process;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Process\PhpExecutableFinder;
@@ -33,12 +32,12 @@ use function sprintf;
 use function sys_get_temp_dir;
 use function trim;
 
-#[AsCommand(
-    name: 'mcp:inspector',
-    description: 'Open the MCP Inspector tool to debug and test MCP Servers'
-)]
 class InspectorCommand extends Command
 {
+    protected ?string $name = 'mcp:inspector';
+
+    protected string $description = 'Open the MCP Inspector tool to debug and test MCP Servers';
+
     /**
      * Start the Inspector for a registered server.
      */

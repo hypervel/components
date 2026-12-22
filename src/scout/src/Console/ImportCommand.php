@@ -11,12 +11,10 @@ use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Scout;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 /**
  * Import model records into the search index.
  */
-#[AsCommand(name: 'scout:import')]
 class ImportCommand extends Command
 {
     use ResolvesScoutModelClass;

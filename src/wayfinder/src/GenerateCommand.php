@@ -21,7 +21,6 @@ use Hypervel\Support\Stringable;
 use Hypervel\View\Factory;
 use ReflectionClass;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
 use function array_combine;
@@ -65,7 +64,6 @@ use function substr;
 use function substr_count;
 use function token_get_all;
 
-#[AsCommand(name: 'wayfinder:generate')]
 class GenerateCommand extends Command
 {
     private const array GENERATED_IDENTIFIERS = [

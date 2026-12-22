@@ -6,9 +6,7 @@ namespace Hypervel\Cache\Console;
 
 use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'cache:forget')]
 class ForgetCommand extends Command
 {
     /**

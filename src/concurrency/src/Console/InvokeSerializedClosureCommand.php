@@ -12,7 +12,6 @@ use Hypervel\Support\Env;
 use ReflectionClass;
 use RuntimeException;
 use SensitiveParameter;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -31,7 +30,6 @@ use function random_bytes;
 use function serialize;
 use function unserialize;
 
-#[AsCommand(name: 'invoke-serialized-closure')]
 class InvokeSerializedClosureCommand extends Command
 {
     private const int JSON_FLAGS = JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION;

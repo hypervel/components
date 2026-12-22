@@ -799,6 +799,7 @@ class RedisPoolHeartbeatTest extends TestCase
             $redis->expects('select')->with(2)->returns(true);
             $redis->expects('isConnected')->returns(true);
             $redis->expects('getDBNum')->returns(2);
+            $redis->allows('getLastError')->returns(null);
             $redis->expects('select')->with(0)->throws(new RuntimeException('select failed'));
             $connection->setNativeClientForTest($redis);
             $connection->__call('select', [2]);
@@ -869,6 +870,7 @@ class RedisPoolHeartbeatTest extends TestCase
                 $this->assertSame(2, $connection->reconnectCount);
 
                 $client = $connection->nativeClientForTest();
+                $client->allows('getLastError')->returns(null);
                 $client->expects('get')->with('first')->returns(false);
                 $client->expects('get')->with('second')->returns(false);
                 $this->ageConnectionGeneration($connection);
@@ -1054,6 +1056,7 @@ class HeartbeatRedisConnection extends RedisConnection
         $redis = Double::for(Redis::class)->strict();
         $redis->allows('isConnected')->returns(true);
         $redis->allows('getDBNum')->returns($this->config['database']);
+        $redis->allows('getLastError')->returns(null);
         $redis->allows('getMode')->returns(Redis::ATOMIC);
         $redis->allows('close')->returns(true);
         $this->connection = $redis;

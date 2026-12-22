@@ -72,6 +72,7 @@ class TenantArchiveSchemaFingerprint
                 'projection',
                 $node->archiveName ?? '',
                 $node->transformerVersion ?? '',
+                $node->archivesFiles ? 'row-with-files' : 'row',
                 'portable-key',
                 (string) count($node->effectivePortableKey()),
                 ...$node->effectivePortableKey(),

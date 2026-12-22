@@ -6,6 +6,7 @@ namespace Hypervel\Redis;
 
 use BadMethodCallException;
 use Closure;
+use ErrorException;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -25,6 +26,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use LogicException;
 use Redis;
 use RedisCluster;
+use RedisClusterException;
 use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -691,10 +693,7 @@ class RedisProxy implements ConnectionContract
             swoole_clear_error();
             $result = $callback($connection);
         } catch (Throwable $exception) {
-            $operationFailure = RedisCancellation::cancellationFrom(
-                $exception,
-                'Using a Redis connection was canceled.',
-            ) ?? $exception;
+            $operationFailure = $this->callbackFailure($connection, $exception, 'Using a Redis connection was canceled.');
         }
 
         if ($previousTransform !== null) {
@@ -741,10 +740,7 @@ class RedisProxy implements ConnectionContract
             swoole_clear_error();
             $result = $callback();
         } catch (Throwable $exception) {
-            $operationFailure = RedisCancellation::cancellationFrom(
-                $exception,
-                'Using a pinned Redis connection was canceled.',
-            ) ?? $exception;
+            $operationFailure = $this->callbackFailure($connection, $exception, 'Using a pinned Redis connection was canceled.');
         }
 
         if ($previousTransform !== null) {
@@ -762,6 +758,22 @@ class RedisProxy implements ConnectionContract
         RedisCancellation::throwOperationOrCleanupFailure($operationFailure, $cleanupFailure);
 
         return $result;
+    }
+
+    /**
+     * Keep a native client interrupted inside a callback out of circulation.
+     */
+    private function callbackFailure(RedisConnection $connection, Throwable $exception, string $message): Throwable
+    {
+        $failure = RedisCancellation::cancellationFrom($exception, $message) ?? $exception;
+
+        if (Coroutine::causedByCancellation($failure)) {
+            $connection->invalidate();
+        } elseif ($failure instanceof RedisException || $failure instanceof RedisClusterException || $failure instanceof ErrorException) {
+            $connection->invalidate($failure);
+        }
+
+        return $failure;
     }
 
     /**
@@ -1037,7 +1049,7 @@ class RedisProxy implements ConnectionContract
      *                        the pattern is preserved even when it starts with the same bytes as OPT_PREFIX.
      * @return int Number of keys deleted
      *
-     * @throws RedisException
+     * @throws RedisClusterException|RedisException
      */
     public function flushByPattern(string $pattern): int
     {

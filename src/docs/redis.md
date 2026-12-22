@@ -191,6 +191,10 @@ When relying on Cache's [serializable class allowlist](/docs/{{version}}/cache#s
 
 Supported compression algorithms include: `Redis::COMPRESSION_NONE` (default), `Redis::COMPRESSION_LZF`, `Redis::COMPRESSION_ZSTD`, and `Redis::COMPRESSION_LZ4`.
 
+Hypervel rejects JSON serialization with compression on PhpRedis versions before 6.4.0RC1 because [values may be returned as raw JSON](https://github.com/phpredis/phpredis/issues/2352). Disable compression or use another serializer.
+
+On standalone Redis with PhpRedis 6.2 or 6.3, [reading sorted sets with scores can crash PHP](https://github.com/phpredis/phpredis/issues/2791) if a member decodes to a non-string value. If you use a serializer or combine compression with `pack_ignore_numbers`, use string members such as `"user:{$id}"` from the first write. Upgrade to PhpRedis 6.4 before reading scores for existing non-string members.
+
 <a name="clusters"></a>
 ### Clusters
 
@@ -362,6 +366,8 @@ $values = Redis::command('lrange', ['name', 5, 10]);
 ```
 
 PhpRedis's standalone/Sentinel and Cluster clients use different parameter names for some commands. Use positional arguments when the same command code must work with either client.
+
+`Redis::get()` returns `null` for a missing key. If Redis refuses the connection because it has reached its client limit, the call throws an exception.
 
 <a name="using-multiple-redis-connections"></a>
 #### Using Multiple Redis Connections
@@ -589,7 +595,7 @@ $deleted = Redis::flushByPattern('users:*');
 
 When calling `flushByPattern` on an already-held connection, acquire the connection with `transform: false`.
 
-If Redis cannot delete a scanned batch, `flushByPattern` throws a `RedisException` instead of returning an incomplete count.
+If Redis cannot scan the keys or delete a batch, `flushByPattern` throws an exception. Earlier batches may already have been deleted.
 
 <a name="transactions"></a>
 ### Transactions
@@ -619,6 +625,7 @@ When using Redis Cluster, every key in a transaction must use the same hash slot
 > [!WARNING]
 > When defining a Redis transaction, you may not retrieve any values from the Redis connection. Remember, your transaction is executed as a single, atomic operation and that operation is not executed until your entire closure has finished executing its commands.
 
+<a name="lua-scripts"></a>
 #### Lua Scripts
 
 The `eval` method provides another method of executing multiple Redis commands in a single, atomic operation. However, the `eval` method has the benefit of being able to interact with and inspect Redis key values during that operation. Redis scripts are written in the [Lua programming language](https://www.lua.org).
@@ -638,6 +645,8 @@ $value = Redis::eval(<<<'LUA'
     return counter
 LUA, 2, 'first-counter', 'second-counter');
 ```
+
+To reuse a script, pass the same arguments to `Redis::evalsha()`. If you restrict Redis commands, allow both `EVALSHA` and `EVAL`. Hypervel uses `EVAL` when Redis hasn't cached the script yet or when you queue it in a pipeline or transaction.
 
 > [!NOTE]
 > Please consult the [Redis documentation](https://redis.io/commands/eval) for more information on Redis scripting.

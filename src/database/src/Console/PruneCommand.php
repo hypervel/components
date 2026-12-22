@@ -13,7 +13,6 @@ use Hypervel\Database\Events\ModelPruningStarting;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
 use function in_array;
@@ -21,7 +20,6 @@ use function is_a;
 use function property_exists;
 use function sprintf;
 
-#[AsCommand(name: 'model:prune')]
 class PruneCommand extends Command
 {
     /**

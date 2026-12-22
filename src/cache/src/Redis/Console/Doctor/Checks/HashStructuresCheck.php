@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function in_array;
+
 /**
  * Verifies Redis hash structures are created correctly.
  *
@@ -58,8 +60,8 @@ final class HashStructuresCheck implements CheckInterface
         // Verify field value
         $value = $context->redis->hGet($tagKey, $context->prefixed('hash:item'));
         $result->assert(
-            $value === '1',
-            'Hash field value is "1" (minimal metadata)'
+            in_array($value, [1, '1'], true),
+            'Hash field contains the membership marker'
         );
 
         // Verify field has expiration

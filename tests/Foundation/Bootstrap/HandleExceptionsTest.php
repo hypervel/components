@@ -6,11 +6,14 @@ namespace Hypervel\Tests\Foundation\Bootstrap;
 
 use Error;
 use ErrorException;
+use GuzzleHttp\Psr7\Utils;
 use Hypervel\Config\Repository as Config;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
+use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Log\LogManager;
 use Hypervel\Support\Env;
 use Hypervel\Testing\ParallelTesting;
@@ -19,21 +22,32 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use Monolog\ErrorHandler;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger as Monolog;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\Attributes\WithoutErrorHandler;
 use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Swoole\Coroutine\Channel;
 use Symfony\Component\Console\Output\StreamOutput;
 use Throwable;
+use WeakReference;
 
+use function array_filter;
+use function array_slice;
+use function count;
 use function error_clear_last;
 use function error_get_last;
 use function error_reporting;
+use function fwrite;
+use function gc_collect_cycles;
 use function get_error_handler;
 use function get_exception_handler;
 use function ini_get;
@@ -43,7 +57,13 @@ use function restore_exception_handler;
 use function set_error_handler;
 use function set_exception_handler;
 use function sprintf;
+use function str_starts_with;
 use function stream_get_meta_data;
+use function stream_set_timeout;
+use function stream_socket_pair;
+use function stream_socket_shutdown;
+use function substr_count;
+use function trigger_error;
 
 class HandleExceptionsTest extends TestCase
 {
@@ -149,6 +169,195 @@ class HandleExceptionsTest extends TestCase
         } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
         }
+    }
+
+    /**
+     * Install the application handlers above a known stack entry.
+     */
+    private function bootstrapHandlers(): callable
+    {
+        set_error_handler($sentinel = static fn (): bool => false);
+        $this->app->instance('env', 'testing');
+        Env::getRepository()->set('LOG_DEPRECATIONS_WHILE_TESTING', 'true');
+        $this->app->bootstrapWith([HandleExceptions::class]);
+
+        return $sentinel;
+    }
+
+    #[WithoutErrorHandler]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWarningsRemainIsolatedWhileANullChannelListenerIsSuspended(bool $restoreFirst): void
+    {
+        $sentinel = $this->bootstrapHandlers();
+        $handler = get_error_handler();
+        $paused = new Channel;
+        $resume = new Channel;
+        $this->app->make('events')->listen(MessageLogged::class, static function () use ($paused, $resume): void {
+            $paused->push(true);
+            $resume->pop(2);
+        });
+
+        $reporter = Coroutine::create(static fn (): bool => trigger_error('Report', E_USER_DEPRECATED));
+        try {
+            $this->assertTrue($paused->pop(2));
+            $this->assertSame($handler, get_error_handler());
+            $this->assertWarningConverted();
+
+            set_error_handler(static fn (): bool => true);
+            if ($restoreFirst) {
+                restore_error_handler();
+            }
+        } finally {
+            $resume->push(true);
+            $this->assertTrue(Coroutine::joinUninterruptibly([$reporter], 2));
+        }
+        if (! $restoreFirst) {
+            restore_error_handler();
+        }
+
+        $this->assertSame($handler, get_error_handler());
+        $this->assertWarningConverted();
+        restore_error_handler();
+        $this->assertSame($sentinel, get_error_handler());
+    }
+
+    /**
+     * Check that a real PHP warning still reaches the framework.
+     */
+    private function assertWarningConverted(): void
+    {
+        try {
+            trigger_error('Sibling warning', E_USER_WARNING);
+            $this->fail('The warning did not reach Hypervel.');
+        } catch (ErrorException $exception) {
+            $this->assertSame('Sibling warning', $exception->getMessage());
+        }
+    }
+
+    #[WithoutErrorHandler]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testOverlappingForwardedReportsKeepTheMonologHandlerAndStackDepth(): void
+    {
+        $directory = ParallelTesting::tempDir('DeprecationReports');
+        $files = new Filesystem;
+        $files->deleteDirectory($directory);
+        $files->makeDirectory($directory, 0777, true);
+        $this->config->set('logging.channels.deprecations', ['driver' => 'single', 'path' => $directory . '/reports.log']);
+        $sentinel = $this->bootstrapHandlers();
+        $records = new TestHandler;
+        (new ErrorHandler(new Monolog('errors', [$records])))->registerErrorHandler();
+        $monolog = get_error_handler();
+        $paused = new Channel;
+        $first = new Channel;
+        $second = new Channel;
+        $this->app->make('events')->listen(MessageLogged::class, static function (MessageLogged $event) use ($paused, $first, $second): void {
+            $paused->push(true);
+            (str_starts_with($event->message, 'First') ? $first : $second)->pop(3);
+        });
+
+        [$reader, $writer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        stream_set_timeout($reader, 2);
+        try {
+            $outer = Coroutine::create(static fn (): bool => trigger_error('First report', E_USER_DEPRECATED));
+            $this->assertTrue($paused->pop(2));
+            $read = Coroutine::create(static function () use ($reader, &$contents): void {
+                $contents = Utils::tryGetContents($reader);
+            });
+            $inner = Coroutine::create(static fn (): bool => trigger_error('Second report', E_USER_DEPRECATED));
+            $this->assertTrue($paused->pop(2));
+            fwrite($writer, 'contents');
+            stream_socket_shutdown($writer, STREAM_SHUT_WR);
+            $this->assertTrue(Coroutine::joinUninterruptibly([$read], 2));
+            $this->assertSame('contents', $contents);
+            $second->push(true);
+            $this->assertTrue(Coroutine::joinUninterruptibly([$inner], 2));
+            $first->push(true);
+            $this->assertTrue(Coroutine::joinUninterruptibly([$outer], 2));
+
+            $this->assertSame(2, substr_count(file_get_contents($directory . '/reports.log'), 'report in '));
+            $this->assertSame($monolog, get_error_handler());
+            $this->assertWarningConverted();
+            $this->assertTrue($records->hasWarningThatContains('Sibling warning'));
+            restore_error_handler();
+            restore_error_handler();
+            $this->assertSame($sentinel, get_error_handler());
+        } finally {
+            $second->close();
+            $first->close();
+            fclose($writer);
+            Coroutine::joinUninterruptibly(array_filter([$outer ?? null, $read ?? null, $inner ?? null]), 3);
+            fclose($reader);
+            $files->deleteDirectory($directory);
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    #[WithoutErrorHandler]
+    public function testReportingGuardAppliesOnlyToTheReporterAndClearsAfterFailure(bool $cancel): void
+    {
+        $this->bootstrapHandlers();
+        $failure = $cancel ? new CanceledException : new RuntimeException;
+        $messages = [];
+        $this->app->make('events')->listen(MessageLogged::class, function (MessageLogged $event) use (&$messages, &$handled, $failure): void {
+            $messages[] = $event->message;
+            if (count($messages) === 1) {
+                @trigger_error('Nested report', E_USER_DEPRECATED);
+                $handled = get_error_handler()(E_USER_WARNING, 'Nested warning', __FILE__, __LINE__);
+                Coroutine::fork(static function () use (&$messages): void {
+                    try {
+                        trigger_error('Child warning', E_USER_WARNING);
+                    } catch (ErrorException $exception) {
+                        $messages[] = $exception->getMessage();
+                    }
+                });
+                throw $failure;
+            }
+        });
+
+        try {
+            trigger_error('Outer report', E_USER_DEPRECATED);
+            $this->assertFalse($cancel);
+        } catch (CanceledException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+        $this->assertFalse($handled);
+        $this->assertSame(['Child warning'], array_slice($messages, 1));
+        $this->assertWarningConverted();
+    }
+
+    public function testShutdownDoesNotRetainTheHandlerOfADiscardedApplication(): void
+    {
+        $previous = new class {
+            /**
+             * Register a handler callable only from this scope.
+             */
+            public function __construct()
+            {
+                set_error_handler([$this, 'handle']);
+            }
+
+            /**
+             * Ignore the error.
+             */
+            private function handle(): bool
+            {
+                return true;
+            }
+        };
+        $reference = WeakReference::create($previous);
+        $app = $this->bootstrappableApplication();
+        (new HandleExceptions)->bootstrap($app);
+        HandleExceptions::release($app);
+        restore_error_handler();
+        unset($previous);
+        gc_collect_cycles();
+
+        $this->assertNull($reference->get());
     }
 
     public function testPhpDeprecationsWithStackTraces(): void
@@ -697,8 +906,10 @@ class HandleExceptionsTest extends TestCase
             $this->assertSame($errorHandler, get_error_handler());
 
             get_error_handler()(E_USER_WARNING, 'Retained handler.', __FILE__, __LINE__);
+            trigger_error('Retained deprecation.', E_USER_DEPRECATED);
 
-            $this->assertSame(['Retained handler.'], $first->errors);
+            $this->assertSame(['Retained handler.', 'Retained deprecation.'], $first->errors);
+            $this->assertSame($errorHandler, get_error_handler());
             $this->assertSame([], $second->errors);
 
             restore_error_handler();

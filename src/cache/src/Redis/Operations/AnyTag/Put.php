@@ -14,23 +14,6 @@ use function is_array;
 use function max;
 use function time;
 
-/**
- * Store an item in the cache with tags support.
- *
- * This operation creates:
- * 1. The cache key with TTL
- * 2. A reverse index SET tracking which tags this key belongs to
- * 3. Hash field entries in each tag's hash with expiration using HSETEX
- *
- * The reverse index is critical for proper cleanup during flush operations.
- * Without it, flushing one tag would leave orphaned fields in other tag hashes.
- *
- * Performance: Uses atomic HSETEX command (Redis 8.0+) for 30-40% reduction
- * in Redis commands compared to HSET + HEXPIRE pattern.
- *
- * Memory overhead: ~60 bytes per cached item (reverse index SET)
- * Command count: 4 base commands + (1 x N tags) with HSETEX optimization
- */
 class Put
 {
     /**
@@ -55,12 +38,10 @@ class Put
     {
         $seconds = max(1, $seconds);
 
-        // 1. Cluster Mode: Must use sequential commands
         if ($this->context->isCluster()) {
             return $this->executeCluster($key, $value, $seconds, $tags);
         }
 
-        // 2. Standard Mode: Use Lua for atomicity and performance
         return $this->executeUsingLua($key, $value, $seconds, $tags);
     }
 
@@ -73,10 +54,9 @@ class Put
     {
         $tags = array_map(strval(...), $tags);
 
-        return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $seconds, $tags) {
+        return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $seconds, $tags): bool {
             $prefix = $this->context->prefix();
 
-            // Get old tags to handle replacement correctly (remove from old, add to new)
             $tagsKey = $this->context->reverseIndexKey($key);
             $oldTags = $connection->smembers($tagsKey);
 
@@ -84,67 +64,16 @@ class Put
                 return false;
             }
 
-            // Store the actual cache value
-            $connection->setex(
-                $prefix . $key,
-                $seconds,
-                $this->serialization->serialize($connection, $value)
-            );
-
-            // Store reverse index of tags for this key
-            // Use multi() as these keys are in the same slot
-            $multi = $connection->multi();
-            $multi->del($tagsKey); // Clear old tags
-
-            if (! empty($tags)) {
-                $multi->sadd($tagsKey, ...$tags);
-                $multi->expire($tagsKey, $seconds);
+            if (! $connection->setex($prefix . $key, $seconds, $this->serialization->serialize($connection, $value))) {
+                return false;
             }
 
-            $multi->exec();
-
-            // Remove item from tags it no longer belongs to
-            $tagsToRemove = array_diff($oldTags, $tags);
-
-            foreach ($tagsToRemove as $tag) {
-                $tag = (string) $tag;
-                $connection->hdel($this->context->tagHashKey($tag), $key);
+            $indexed = ClusterTagIndex::replace($connection, $tagsKey, $tags, $seconds);
+            foreach (array_diff($oldTags, $tags) as $tag) {
+                $connection->hdel($this->context->tagHashKey((string) $tag), $key);
             }
 
-            // Add to each tag's hash with expiration (using HSETEX for atomic operation)
-            // And update the Tag Registry
-            $registryKey = $this->context->registryKey();
-            $expiry = time() + $seconds;
-
-            // 1. Update Tag Hashes (Cross-slot, must be sequential)
-            //
-            // Hash field names are the logical cache key only — the store
-            // prefix is already on the hash's own Redis key path (via
-            // tagHashKey) and is re-applied by readers (Flush/Prune).
-            // Avoids duplicating the prefix in every field.
-            foreach ($tags as $tag) {
-                // Use HSETEX to set field and expiration atomically in one command
-                $connection->hsetex(
-                    $this->context->tagHashKey($tag),
-                    [$key => StoreContext::TAG_FIELD_VALUE],
-                    ['EX' => $seconds]
-                );
-            }
-
-            // 2. Update Registry (Same slot, single command optimization)
-            if (! empty($tags)) {
-                $zaddArgs = [];
-
-                foreach ($tags as $tag) {
-                    $zaddArgs[] = $expiry;
-                    $zaddArgs[] = $tag;
-                }
-
-                // Update Registry: ZADD with GT (Greater Than) to only extend expiry
-                $connection->zadd($registryKey, ['GT'], ...$zaddArgs);
-            }
-
-            return true;
+            return ClusterTagIndex::publish($this->context, $connection, [$key], $tags, $seconds) && $indexed;
         });
     }
 

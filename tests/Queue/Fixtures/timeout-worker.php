@@ -287,7 +287,8 @@ $run = static fn () => Coroutine\run(static function () use ($container, $events
     }
 
     $database = new Manager($container);
-    $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath]);
+    // Disk syncs can consume the worker's entire grace period before it records the failure.
+    $database->addConnection(['driver' => 'sqlite', 'database' => $databasePath, 'synchronous' => 'off']);
     $connection = $database->getConnection();
     $connection->statement('CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT, payload TEXT, attempts INTEGER, reserved_at INTEGER, available_at INTEGER, created_at INTEGER)');
     $connection->statement('CREATE TABLE IF NOT EXISTS failed_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, connection TEXT, queue TEXT, payload TEXT, exception TEXT, failed_at TEXT)');

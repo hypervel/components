@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Redis\Subscriber;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
+use Hypervel\Coordinator\Timer;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Redis\Subscriber\CommandBuilder;
@@ -101,16 +102,20 @@ class CommandInvokerTest extends TestCase
 
     public function testShutdownWatcherInterruptsOnWorkerExit(): void
     {
-        $connection = new BlockingConnection;
-
+        $connection = new ControlledConnection;
         $invoker = new CommandInvoker($connection);
 
         CoordinatorManager::until(Constants::WORKER_EXIT)->resume();
 
-        usleep(50_000);
-
         $this->assertTrue($connection->wasClosed());
-        $this->assertFalse($invoker->channel()->pop(0.01));
+        $this->assertTrue($invoker->channel()->isClosed());
+        $this->assertSame(1, $connection->receiveCount);
+
+        $lateConnection = new ControlledConnection;
+        new CommandInvoker($lateConnection);
+
+        $this->assertTrue($lateConnection->wasClosed());
+        $this->assertSame(0, $lateConnection->receiveCount);
     }
 
     public function testSimplePongDoesNotPoisonTheNextAcknowledgement(): void
@@ -245,13 +250,14 @@ class CommandInvokerTest extends TestCase
         $this->assertFalse($invoker->channel()->pop(0.01));
     }
 
-    public function testInvokeAfterReceiveFailureRethrowsTheCauseWithoutSending(): void
+    public function testImmediateReceiveFailureReleasesTheShutdownWatcherAndPreventsSending(): void
     {
         $exception = new SocketException('truncated response');
         $connection = new ControlledConnection;
-        $invoker = new CommandInvoker($connection);
         $connection->pushResponse($exception);
-        $this->waitUntil(fn (): bool => $connection->wasClosed());
+        $timers = Timer::stats()['num'];
+
+        $invoker = new CommandInvoker($connection);
 
         try {
             $invoker->invoke(['subscribe', 'foo'], 1);
@@ -260,6 +266,8 @@ class CommandInvokerTest extends TestCase
             $this->assertSame($exception, $caught);
         }
 
+        $this->assertTrue($connection->wasClosed());
+        $this->assertSame($timers, Timer::stats()['num']);
         $this->assertSame(0, $connection->sendCount);
     }
 
@@ -569,40 +577,6 @@ class CommandInvokerTest extends TestCase
         }
 
         $this->fail('Timed out waiting for the test condition.');
-    }
-}
-
-class BlockingConnection extends Connection
-{
-    private readonly Channel $gate;
-
-    private bool $wasClosed = false;
-
-    public function __construct()
-    {
-        $this->gate = new Channel(1);
-    }
-
-    public function receive(): mixed
-    {
-        $value = $this->gate->pop();
-
-        if ($value === false) {
-            throw new SocketException('Connection closed.');
-        }
-
-        return $value;
-    }
-
-    public function close(): void
-    {
-        $this->wasClosed = true;
-        $this->gate->close();
-    }
-
-    public function wasClosed(): bool
-    {
-        return $this->wasClosed;
     }
 }
 

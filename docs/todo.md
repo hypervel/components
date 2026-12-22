@@ -2,7 +2,7 @@
 
 ## Release preparation
 
-- After December 22, 2026 (05:20:24 UTC), remove the cooldown exception for `phpseclib/phpseclib` 3.0.60 from the root and `dogfood/{ai,mcp,modules,testbench-package}` Composer manifests. Keep the `^3.0.60` minimum in the root and `src/ssh`.
+- After December 23, 2026 (01:50:10 UTC), remove the cooldown exception for `league/commonmark` 2.11.1 from the root, `dogfood/{ai,mcp,modules,testbench-package}` and `skeletons/hypervel` Composer manifests. Keep the `^2.11.1` minimum in the root, `src/mail` and `src/support`.
 
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
 
@@ -22,12 +22,7 @@
 
 ## Swoole
 
-- Once a Swoole release includes [swoole-src #6549](https://github.com/swoole/swoole-src/pull/6549), require that release and turn on `enable_error_handler_isolation` before the coroutine scheduler starts: in `ServerStartCommand` next to `hook_flags`, and in `Hypervel\Coroutine\run()`, which console commands and coroutine tests go through. PHP's error handler is shared by every coroutine in a worker, so today:
-  - While one coroutine waits on a Symfony `Process`, the temporary handler in `UnixPipes::readAndWrite()` silently swallows warnings and deprecations raised in every other coroutine. This affects `hypervel/process` and every direct user of Symfony `Process`.
-  - While `HandleExceptions` writes a deprecation to the log, PHP has removed the handler, so errors in other coroutines go to PHP's built-in handler instead of becoming `ErrorException`.
-  - If another coroutine sets and restores a handler during that write, PHP releases the application's handler and the worker has none until it restarts.
-
-  With the option on, each coroutine has its own handler and starts with the one registered outside coroutines. A handler registered inside a coroutine then applies to that coroutine only, so keep bootstrapping `HandleExceptions` outside coroutines, and check any test helper that registers a handler inside a coroutine test and then creates child coroutines. Add regression coverage for the three cases.
+- Follow the [dependency fixes for shared error handlers](plans/2026-12-22-hypervel-error-handler-isolation.md#dependency-fixes-to-explore), especially Symfony Process waits and Mailer connections. Verify warnings reach the right coroutine and overlapping restores preserve the worker's handler. [Swoole #6549](https://github.com/swoole/swoole-src/pull/6549) was declined.
 
 ## Testing
 

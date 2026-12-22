@@ -14,6 +14,8 @@ use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Database\Schema\PostgresBuilder;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Foundation\Testing\Attributes\Seed;
+use Hypervel\Foundation\Testing\Attributes\Seeder;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\DatabaseMigrations;
 use Hypervel\Foundation\Testing\DatabaseTransactions;
@@ -48,9 +50,9 @@ class DatabaseTruncationTest extends TestCase
 
     private array $connectionsToTruncate = [null];
 
-    protected bool $seed = false;
+    private bool $runSeeder = false;
 
-    protected ?string $seeder = null;
+    private string|false $seederClass = false;
 
     protected function setUp(): void
     {
@@ -75,10 +77,24 @@ class DatabaseTruncationTest extends TestCase
         $this->tablesToTruncate = null;
         $this->exceptTables = null;
         $this->connectionsToTruncate = [null];
-        $this->seed = false;
-        $this->seeder = null;
 
         parent::tearDown();
+    }
+
+    /**
+     * Determine whether to run the default seeder.
+     */
+    protected function shouldSeed(): bool
+    {
+        return $this->runSeeder;
+    }
+
+    /**
+     * Get the seeder selected by the test.
+     */
+    protected function seeder(): string|false
+    {
+        return $this->seederClass;
     }
 
     public function testTruncateTables(): void
@@ -424,11 +440,9 @@ class DatabaseTruncationTest extends TestCase
 
     public function testAutomaticSeedingCannotCombineRefreshDatabaseWithDatabaseTruncation(): void
     {
-        $testCase = new class {
+        $testCase = new #[Seed] class {
             use DatabaseTruncation;
             use RefreshDatabase;
-
-            protected bool $seed = true;
 
             public function truncate(): void
             {
@@ -446,11 +460,9 @@ class DatabaseTruncationTest extends TestCase
 
     public function testAutomaticSeederCannotCombineDatabaseTransactionsWithDatabaseTruncation(): void
     {
-        $testCase = new class {
+        $testCase = new #[Seeder('DatabaseSeeder')] class {
             use DatabaseTransactions;
             use DatabaseTruncation;
-
-            protected string $seeder = 'DatabaseSeeder';
 
             public function truncate(): void
             {
@@ -595,11 +607,11 @@ class DatabaseTruncationTest extends TestCase
 
         $this->truncateDatabaseTables();
 
-        $this->seed = true;
+        $this->runSeeder = true;
         $this->truncateDatabaseTables();
 
-        $this->seed = false;
-        $this->seeder = 'CustomSeeder';
+        $this->runSeeder = false;
+        $this->seederClass = 'CustomSeeder';
         $this->truncateDatabaseTables();
     }
 

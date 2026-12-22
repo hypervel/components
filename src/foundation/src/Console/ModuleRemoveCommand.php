@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Modules\ModuleRegistry;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Prompts\confirm;
 use function implode;
@@ -16,7 +15,6 @@ use function in_array;
 use function realpath;
 use function str_starts_with;
 
-#[AsCommand(name: 'module:remove')]
 class ModuleRemoveCommand extends Command
 {
     /**

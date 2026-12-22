@@ -257,6 +257,32 @@ class ParallelTest extends TestCase
         $this->assertFalse(Coroutine::exists($childCoroutineId));
     }
 
+    public function testStartupCancellationIsNotPublishedAsASuccessfulNullResult(): void
+    {
+        $cancellation = new CanceledException('startup canceled');
+        $failStartup = true;
+
+        Coroutine::afterCreated(static function () use ($cancellation, &$failStartup): void {
+            if ($failStartup) {
+                $failStartup = false;
+                throw $cancellation;
+            }
+        });
+
+        try {
+            parallel([
+                'canceled' => static fn (): string => 'never',
+                'completed' => static fn (): null => null,
+            ], concurrent: 1);
+            $this->fail('Expected the failed startup to be reported.');
+        } catch (ParallelExecutionException $exception) {
+            $this->assertSame(['completed' => null], $exception->getResults());
+            $failure = $exception->getThrowables()['canceled'];
+            $this->assertInstanceOf(ChildCancellationException::class, $failure);
+            $this->assertSame($cancellation, $failure->getPrevious());
+        }
+    }
+
     #[DataProvider('cleanupFailures')]
     public function testIndependentChildCancellationIsStoredAsAChildFailure(bool $cleanupThrows): void
     {

@@ -28,6 +28,7 @@ return new class extends Migration {
             $table->dateTime('purge_eligible_at')->nullable();
             $table->timestamp('purge_started_at')->nullable();
             $table->char('imported_manifest_hash', 32)->nullable();
+            $table->jsonb('import_finalization')->nullable();
         });
 
         $now = CarbonImmutable::now();

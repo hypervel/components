@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Cache\Redis\Console;
 
 use Closure;
 use Error;
+use Generator;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\Checks\HashFieldExpirationCheck;
@@ -28,6 +29,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -272,6 +274,23 @@ class DoctorCommandTest extends RedisCacheTestCase
         $this->assertStringContainsString('Failed tests:', $outputText);
         $this->assertStringContainsString('controlled functional failure', $outputText);
         $this->assertStringContainsString('Cleanup failures:', $outputText);
+    }
+
+    public function testCancellationFinishesPreflightCleanupAndSkipsFunctionalChecks(): void
+    {
+        $failure = new RuntimeException('Listener cleanup failed', previous: new CanceledException);
+        $context = $this->createCleanupContext(tagException: $failure, cleanupInvocations: 2);
+        $this->bindDoctorContext($context);
+        $command = new ControlledDoctorCommand;
+        $command->setHypervel($this->app);
+
+        try {
+            $command->run(new ArrayInput(['--store' => 'redis']), new NullOutput);
+            $this->fail('The caller continued after cancellation.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+            $this->assertFalse($command->functionalChecksRan);
+        }
     }
 
     public function testPreflightCleanupFailureRemainsVisibleAndFailsTheCompletedRun(): void
@@ -791,18 +810,17 @@ class DoctorCommandTest extends RedisCacheTestCase
                 return 0;
             });
 
-        if ($registryException === null) {
-            $connection->client()->expects('zRange')->times($cleanupInvocations)->returns([]);
-            $connection->client()->expects('zCard')->times($cleanupInvocations)->returns(0);
-            $connection->client()->expects('del')->times($cleanupInvocations)->returns(1);
-        } else {
-            $connection->client()->expects('zRange')->throws($registryException);
-            $connection->client()->expects('zCard')->never();
-            $connection->client()->expects('del')->never();
-        }
-
         $storeContext = Double::for(StoreContext::class)->strict();
-        $storeContext->allows('registryKey')->returns('cache:_any:tag_registry');
+        $storeContext->allows('prefix')->returns('cache:');
+        $storeContext->expects('registeredTags')->times($cleanupInvocations)
+            ->resolves(static function () use ($registryException): Generator {
+                if ($registryException !== null) {
+                    throw $registryException;
+                }
+
+                yield ['unrelated'];
+            });
+
         $storeContext->allows('withConnection')
             ->resolves(fn (callable $callback): mixed => $callback($connection));
 

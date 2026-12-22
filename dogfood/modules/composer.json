@@ -59,8 +59,8 @@
             "cooldown": {
                 "period": "1 day",
                 "ignore": {
-                    "phpseclib/phpseclib": {
-                        "constraint": "3.0.60",
+                    "league/commonmark": {
+                        "constraint": "2.11.1",
                         "reason": "Allow the patched release while earlier versions are blocked by security advisories."
                     }
                 }

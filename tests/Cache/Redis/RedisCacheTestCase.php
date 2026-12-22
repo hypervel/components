@@ -43,6 +43,8 @@ abstract class RedisCacheTestCase extends TestCase
     {
         // Unexpected commands must fail: an extra Redis round trip is a regression.
         $client = Double::for(Redis::class)->strict();
+        $client->allows('getLastError')->returns(null);
+        $client->allows('clearLastError')->returns(true);
         $client->allows('getMode')->returns(Redis::ATOMIC);
         $client->allows('getOption')->with(Redis::OPT_SERIALIZER)->returns(Redis::SERIALIZER_NONE);
         $client->allows('getOption')->with(Redis::OPT_COMPRESSION)->returns(Redis::COMPRESSION_NONE);
@@ -59,6 +61,7 @@ abstract class RedisCacheTestCase extends TestCase
     {
         // RedisCluster has no pipeline method, so attempts to pipeline already fail natively.
         $client = Double::for(RedisCluster::class)->strict();
+        $client->allows('getLastError')->returns(null);
         $client->allows('getOption')->with(Redis::OPT_SERIALIZER)->returns(Redis::SERIALIZER_NONE);
         $client->allows('getOption')->with(Redis::OPT_COMPRESSION)->returns(Redis::COMPRESSION_NONE);
         $client->allows('getOption')->with(Redis::OPT_PREFIX)->returns('');

@@ -9,10 +9,8 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Tenancy\Concerns\TenantAwareCommand;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 
-#[AsCommand(name: 'tenants:run')]
 class RunForTenantsCommand extends Command
 {
     use TenantAwareCommand;

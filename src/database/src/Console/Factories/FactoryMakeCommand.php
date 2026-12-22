@@ -7,7 +7,6 @@ namespace Hypervel\Database\Console\Factories;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_keys;
 use function array_values;
@@ -19,7 +18,6 @@ use function str_replace;
 use function substr;
 use function trim;
 
-#[AsCommand(name: 'make:factory')]
 class FactoryMakeCommand extends GeneratorCommand
 {
     /**

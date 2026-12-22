@@ -65,8 +65,7 @@ class HandleExceptions
     /**
      * The application this bootstrapper installed its handlers for.
      *
-     * Registered shutdown callbacks keep their bootstrapper for the process
-     * lifetime, so the application is only referenced weakly.
+     * A released handler can remain on PHP's stack after its application is discarded.
      *
      * @var null|WeakReference<Application>
      */
@@ -76,6 +75,13 @@ class HandleExceptions
      * The error handler installed by this bootstrapper.
      */
     protected ?Closure $errorHandler = null;
+
+    /**
+     * Coroutines reporting a deprecation through this handler.
+     *
+     * @var array<int, true>
+     */
+    private array $reportingDeprecations = [];
 
     /**
      * The exception handler installed by this bootstrapper.
@@ -323,10 +329,18 @@ class HandleExceptions
      */
     protected function forwardsTo(string $method): Closure
     {
-        return function (mixed ...$arguments) use ($method): mixed {
+        if ($method === 'handleError') {
+            return $this->makeErrorHandler(get_error_handler());
+        }
+
+        // Shutdown callbacks live for the process lifetime. Do not retain discarded
+        // bootstrappers and the handlers they replaced.
+        $bootstrapper = $method === 'handleShutdown' ? WeakReference::create($this) : null;
+
+        return static function (mixed ...$arguments) use ($method, $bootstrapper): mixed {
             $owner = static::$owner;
 
-            if ($owner !== null && static::$app !== null && ($owner === $this || $method !== 'handleShutdown')) {
+            if ($owner !== null && static::$app !== null && ($bootstrapper === null || $owner === $bootstrapper->get())) {
                 return $owner->{$method}(...$arguments);
             }
 
@@ -336,6 +350,51 @@ class HandleExceptions
             }
 
             return false;
+        };
+    }
+
+    /**
+     * Create an error handler that stays available to other coroutines during deprecation logging.
+     */
+    private function makeErrorHandler(mixed $previous): Closure
+    {
+        return function (int $level, string $message, string $file = '', int $line = 0) use ($previous): bool {
+            $owner = static::$owner;
+            if ($owner === null || static::$app === null) {
+                return false;
+            }
+
+            if ($this->reportingDeprecations !== [] && isset($this->reportingDeprecations[Coroutine::id()])) {
+                return false;
+            }
+
+            if (! $owner->isDeprecation($level) || get_error_handler() !== null || ($coroutineId = Coroutine::id()) <= 0) {
+                return $owner->handleError($level, $message, $file, $line);
+            }
+
+            // PHP hides the running handler. Replace its slot without adding a stack entry
+            // that a temporary handler in another coroutine could leave behind.
+            $handler = Closure::getCurrent();
+            restore_error_handler();
+            $current = get_error_handler();
+            $installed = $current === $previous ? $handler : $this->makeErrorHandler($current);
+            set_error_handler($installed);
+
+            $this->reportingDeprecations[$coroutineId] = true;
+
+            try {
+                return $owner->handleError($level, $message, $file, $line);
+            } finally {
+                unset($this->reportingDeprecations[$coroutineId]);
+
+                // A forwarded report owns a distinct closure. Only clear that closure so
+                // PHP restores the hidden forwarder without displacing a newer handler.
+                // @phpstan-ignore booleanAnd.alwaysFalse (set_error_handler changed the active handler), identical.alwaysFalse (another coroutine can replace it during logging)
+                if ($installed !== $handler && get_error_handler() === $installed) {
+                    restore_error_handler();
+                    set_error_handler(null);
+                }
+            }
         };
     }
 

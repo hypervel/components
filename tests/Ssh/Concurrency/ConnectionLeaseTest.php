@@ -322,7 +322,84 @@ class ConnectionLeaseTest extends TestCase
 
         $this->assertSame(0, $heldLease->refreshAttempts);
         $this->assertSame(1, $heldLease->releaseAttempts);
-        $this->assertFalse((new ReflectionProperty($lease, 'refreshing'))->getValue($lease));
+        $this->assertNull((new ReflectionProperty($lease, 'refreshCoroutineId'))->getValue($lease));
+    }
+
+    #[TestWith(['resume'])]
+    #[TestWith(['cancel refresher'])]
+    #[TestWith(['cancel caller'])]
+    public function testCheckoutWaitsForRenewalDuringStartupReporting(string $action): void
+    {
+        $slot = new ConnectionLeaseTestLease('target');
+        $lease = new ConnectionLease([$slot]);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        Container::getInstance()->instance(ExceptionHandler::class, $handler);
+        $report = new Channel(1);
+        $handler->expects('report')->resolves(static function () use ($report, &$child): void {
+            $child = Coroutine::id();
+            $report->pop();
+        });
+        Coroutine::afterCreated(static fn () => throw new RuntimeException('hook failed'));
+
+        $outcome = null;
+        $owner = EngineCoroutine::create(static function () use ($lease, &$outcome): void {
+            try {
+                $lease->startRefreshing(30);
+                $lease->ensureActive();
+                $outcome = true;
+            } catch (Throwable $exception) {
+                $outcome = $exception;
+            } finally {
+                $lease->release();
+            }
+        });
+
+        try {
+            $this->assertNull($outcome);
+
+            if ($action === 'cancel refresher') {
+                EngineCoroutine::cancelById($child, throwException: true);
+            } else {
+                if ($action === 'cancel caller') {
+                    EngineCoroutine::cancelById($owner->getId(), throwException: true);
+                    $this->assertSame(0, $slot->releaseAttempts);
+                }
+
+                $report->push(true);
+            }
+        } finally {
+            $report->close();
+            Coroutine::join([$owner->getId()], 1);
+        }
+
+        match ($action) {
+            'cancel caller' => $this->assertInstanceOf(CanceledException::class, $outcome),
+            'cancel refresher' => $this->assertInstanceOf(ConcurrencyLimitException::class, $outcome),
+            'resume' => $this->assertTrue($outcome),
+        };
+        $this->assertFalse(Coroutine::exists($child));
+        $this->assertSame(1, $slot->releaseAttempts);
+    }
+
+    public function testInterruptedRefreshDelayNotifiesTheOwnerOfLeaseLoss(): void
+    {
+        $lease = new ConnectionLease([new ConnectionLeaseTestLease('target')]);
+        Coroutine::afterCreated(static function () use (&$child): void {
+            $child = Coroutine::id();
+        });
+        $notified = false;
+
+        try {
+            $lease->startRefreshing(30, static function () use (&$notified): void {
+                $notified = true;
+            });
+            EngineCoroutine::cancelById($child);
+        } finally {
+            $lease->release();
+        }
+
+        $this->assertTrue($notified);
+        $this->assertTrue($lease->lost());
     }
 
     /**
@@ -421,7 +498,7 @@ class ConnectionLeaseTest extends TestCase
         $lease->release();
 
         $this->assertFalse($lease->lost());
-        $this->assertFalse((new ReflectionProperty($lease, 'refreshing'))->getValue($lease));
+        $this->assertNull((new ReflectionProperty($lease, 'refreshCoroutineId'))->getValue($lease));
     }
 }
 

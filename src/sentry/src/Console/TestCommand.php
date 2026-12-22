@@ -17,7 +17,6 @@ use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\TransactionContext;
 use Sentry\Tracing\TransactionSource;
 use Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -27,7 +26,6 @@ use function error_reporting;
 use function in_array;
 use function str_starts_with;
 
-#[AsCommand(name: 'sentry:test')]
 class TestCommand extends Command
 {
     protected ?string $signature = 'sentry:test {--transaction} {--dsn=}';

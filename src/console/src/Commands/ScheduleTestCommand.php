@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_filter;
 use function array_keys;
@@ -23,7 +22,6 @@ use function preg_replace;
 use function sprintf;
 use function trim;
 
-#[AsCommand(name: 'schedule:test')]
 class ScheduleTestCommand extends Command
 {
     /**

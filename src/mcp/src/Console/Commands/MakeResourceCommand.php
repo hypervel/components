@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Console\Commands;
 
 use Hypervel\Console\GeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
 use function file_exists;
 
-#[AsCommand(
-    name: 'make:mcp-resource',
-    description: 'Create a new MCP resource class'
-)]
 class MakeResourceCommand extends GeneratorCommand
 {
+    protected ?string $name = 'make:mcp-resource';
+
+    protected string $description = 'Create a new MCP resource class';
+
     protected string $type = 'Resource';
 
     /**

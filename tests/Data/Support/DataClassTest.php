@@ -12,12 +12,16 @@ use Hypervel\Contracts\Container\ContextualAttribute;
 use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\Computed;
 use Hypervel\Data\Attributes\DataCollectionOf;
+use Hypervel\Data\Attributes\ErrorBag;
 use Hypervel\Data\Attributes\Hidden;
 use Hypervel\Data\Attributes\LoadRelation;
 use Hypervel\Data\Attributes\MapInputName;
 use Hypervel\Data\Attributes\MapName;
 use Hypervel\Data\Attributes\MapOutputName;
 use Hypervel\Data\Attributes\MergeValidationRules;
+use Hypervel\Data\Attributes\RedirectTo;
+use Hypervel\Data\Attributes\RedirectToRoute;
+use Hypervel\Data\Attributes\StopOnFirstFailure;
 use Hypervel\Data\Attributes\WithCast;
 use Hypervel\Data\Attributes\WithTransformer;
 use Hypervel\Data\Casts\Cast;
@@ -47,11 +51,8 @@ use Hypervel\Data\Support\Types\PhpDocTypeNameResolver;
 use Hypervel\Data\Transformers\Transformer;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Foundation\Http\Attributes\ErrorBag;
+use Hypervel\Foundation\Http\Attributes\ErrorBag as FoundationErrorBag;
 use Hypervel\Foundation\Http\Attributes\FailOnUnknownFields;
-use Hypervel\Foundation\Http\Attributes\RedirectTo;
-use Hypervel\Foundation\Http\Attributes\RedirectToRoute;
-use Hypervel\Foundation\Http\Attributes\StopOnFirstFailure;
 use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\ChildScope\ChildAnnotations;
 use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\Items\ChildClassItem;
 use Hypervel\Tests\Data\Fixtures\DataClassAnnotations\Items\ConstructorItem;
@@ -141,6 +142,24 @@ class DataClassTest extends TestCase
         $this->assertEquals('hello', PhpStormClassAttributeData::from((object) ['property' => 'hello'])->property);
         $this->assertEquals('hello', PhpStormClassAttributeData::from('{"property": "hello"}')->property);
         $this->assertEquals(1, ModelWithPhpStormAttributeData::from((new DummyModel)->fill(['id' => 1]))->id);
+    }
+
+    #[DataProvider('unsupportedFoundationAttributes')]
+    public function testFoundationAttributesPointToTheDataImport(string $class): void
+    {
+        $this->expectException(InvalidDataDeclaration::class);
+        $this->expectExceptionMessage('Hypervel\Data\Attributes\ErrorBag');
+
+        $this->factory()->build(new ReflectionClass($class));
+    }
+
+    /**
+     * Provide direct and inherited declarations.
+     */
+    public static function unsupportedFoundationAttributes(): iterable
+    {
+        yield 'direct' => [FoundationErrorBagData::class];
+        yield 'inherited' => [InheritedFoundationErrorBagData::class];
     }
 
     /**
@@ -575,6 +594,15 @@ class DataClassTest extends TestCase
 
         return $iterableType->iterableItemType->getNamedTypes()[0]->name;
     }
+}
+
+#[FoundationErrorBag('login')]
+class FoundationErrorBagData extends Data
+{
+}
+
+class InheritedFoundationErrorBagData extends FoundationErrorBagData
+{
 }
 
 #[MapName(SnakeCaseMapper::class)]

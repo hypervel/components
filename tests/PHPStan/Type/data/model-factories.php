@@ -170,7 +170,6 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('Database\Factories\UserFactory', $userClass::factory());
     assertType('App\User|Hypervel\Database\Eloquent\Collection<int, App\User>', User::factory(...[3])->create());
 
-    // Hypervel: newFactory() selects a static $factory default, then the model's own #[UseFactory].
     assertType('ModelFactories\GadgetFactory', Gadget::factory());
     assertType('ModelFactories\Gadget', Gadget::factory()->create());
     assertType('ModelFactories\WidgetFactory', Widget::factory());
@@ -227,7 +226,13 @@ class Tag extends Model
     /** @use HasFactory<TagFactory> */
     use HasFactory;
 
-    protected static string $factory = TagFactory::class;
+    /**
+     * Create a new factory instance for the model.
+     */
+    protected static function newFactory(): TagFactory
+    {
+        return TagFactory::new();
+    }
 }
 
 class SpecialTag extends Tag
@@ -308,13 +313,19 @@ class GadgetFactory extends Factory
     }
 }
 
-// Hypervel: the static $factory default comes before the attribute.
+// Hypervel: a newFactory() override takes precedence over the attribute.
 #[UseFactory(GadgetFactory::class)]
 class Widget extends Model
 {
     use HasFactory;
 
-    protected static string $factory = WidgetFactory::class;
+    /**
+     * Create a new factory instance for the model.
+     */
+    protected static function newFactory(): WidgetFactory
+    {
+        return WidgetFactory::new();
+    }
 }
 
 /** @extends Factory<Widget> */

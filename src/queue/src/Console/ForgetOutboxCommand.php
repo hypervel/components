@@ -15,7 +15,6 @@ use Hypervel\Queue\Jobs\JobContext;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use Hypervel\Queue\Queue;
 use LogicException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function array_key_exists;
@@ -23,7 +22,6 @@ use function is_array;
 use function is_string;
 use function json_decode;
 
-#[AsCommand(name: 'queue:outbox-forget')]
 class ForgetOutboxCommand extends Command
 {
     use ConfirmableTrait;

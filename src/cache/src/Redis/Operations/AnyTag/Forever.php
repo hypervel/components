@@ -12,15 +12,6 @@ use function array_diff;
 use function array_map;
 use function is_array;
 
-/**
- * Store an item in the cache indefinitely with tags support.
- *
- * Stores the cache key and tag hash fields without expiration (TTL = -1).
- * Items must be manually deleted or flushed via tags.
- *
- * Optimization: Uses Lua script to perform set, tag cleanup (remove from old),
- * and tag addition (add to new) in a single network round trip (1 RTT).
- */
 class Forever
 {
     /**
@@ -42,12 +33,10 @@ class Forever
      */
     public function execute(string $key, mixed $value, array $tags): bool
     {
-        // 1. Cluster Mode: Must use sequential commands
         if ($this->context->isCluster()) {
             return $this->executeCluster($key, $value, $tags);
         }
 
-        // 2. Standard Mode: Use Lua for atomicity and performance
         return $this->executeUsingLua($key, $value, $tags);
     }
 
@@ -63,7 +52,6 @@ class Forever
         return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $tags): bool {
             $prefix = $this->context->prefix();
 
-            // Get old tags to handle replacement correctly (remove from old, add to new)
             $tagsKey = $this->context->reverseIndexKey($key);
             $oldTags = $connection->smembers($tagsKey);
 
@@ -71,55 +59,16 @@ class Forever
                 return false;
             }
 
-            // Store the actual cache value without expiration
-            $connection->set(
-                $prefix . $key,
-                $this->serialization->serialize($connection, $value)
-            );
-
-            // Store reverse index of tags for this key
-            // Use multi() as these keys are in the same slot
-            $multi = $connection->multi();
-            $multi->del($tagsKey);
-
-            if (! empty($tags)) {
-                $multi->sadd($tagsKey, ...$tags);
+            if (! $connection->set($prefix . $key, $this->serialization->serialize($connection, $value))) {
+                return false;
             }
 
-            $multi->exec();
-
-            // Remove item from tags it no longer belongs to
-            $tagsToRemove = array_diff($oldTags, $tags);
-
-            foreach ($tagsToRemove as $tag) {
-                $tag = (string) $tag;
-                $connection->hdel($this->context->tagHashKey($tag), $key);
+            $indexed = ClusterTagIndex::replace($connection, $tagsKey, $tags, null);
+            foreach (array_diff($oldTags, $tags) as $tag) {
+                $connection->hdel($this->context->tagHashKey((string) $tag), $key);
             }
 
-            // Calculate expiry for the registry (Year 9999)
-            $expiry = StoreContext::MAX_EXPIRY;
-            $registryKey = $this->context->registryKey();
-
-            // 1. Add to each tag's hash without expiration (cross-slot, sequential)
-            foreach ($tags as $tag) {
-                $connection->hSet($this->context->tagHashKey($tag), $key, StoreContext::TAG_FIELD_VALUE);
-                // No HEXPIRE for forever items
-            }
-
-            // 2. Update registry (same slot, single command optimization)
-            if (! empty($tags)) {
-                $zaddArguments = [];
-
-                foreach ($tags as $tag) {
-                    $zaddArguments[] = $expiry;
-                    $zaddArguments[] = $tag;
-                }
-
-                // Update registry: ZADD with GT (greater than) to only extend expiry
-                $connection->zadd($registryKey, ['GT'], ...$zaddArguments);
-            }
-
-            return true;
+            return ClusterTagIndex::publish($this->context, $connection, [$key], $tags, null) && $indexed;
         });
     }
 

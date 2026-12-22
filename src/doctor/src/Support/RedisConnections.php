@@ -9,10 +9,12 @@ use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Redis;
 use InvalidArgumentException;
 use RedisClusterException;
+use RedisException;
 use RuntimeException;
 
 use function array_unique;
 use function array_values;
+use function str_starts_with;
 
 final class RedisConnections
 {
@@ -107,7 +109,6 @@ final class RedisConnections
     public static function ensureReachable(string $name, bool $includeName = true): void
     {
         Redis::connection($name)->withConnection(static function (RedisConnection $connection) use ($name, $includeName): void {
-            // Standalone ERR replies return false, while Cluster can throw a generic exception.
             // Clear stale errors so getLastError() describes this PING on the held client.
             $connection->clearLastError();
 
@@ -116,13 +117,18 @@ final class RedisConnections
                 if ($connection->ping() !== false) {
                     return;
                 }
-            } catch (RedisClusterException $exception) {
-                $failure = $exception;
-            }
 
-            $reason = $connection->getLastError();
-            if ($failure !== null && $reason === null) {
-                throw $failure;
+                $reason = $connection->getLastError();
+            } catch (RedisException $exception) {
+                if (! str_starts_with($exception->getMessage(), 'ERR ')) {
+                    throw $exception;
+                }
+
+                $reason = $exception->getMessage();
+                $failure = $exception;
+            } catch (RedisClusterException $exception) {
+                $reason = $connection->getLastError() ?? throw $exception;
+                $failure = $exception;
             }
 
             $subject = $includeName ? "Redis connection [{$name}]" : 'Redis';

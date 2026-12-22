@@ -12,8 +12,10 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Log\Context\Repository;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
+use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function serialize;
@@ -125,6 +127,27 @@ class ContextIntegrationTest extends TestCase
         $this->expectExceptionObject(new ErrorException('unserialize(): Error at offset 0 of 8 bytes'));
 
         Repository::getInstance()->hydrate($dehydrated);
+    }
+
+    public function testCancellationDuringModelRestorationBypassesTheUnserializeFallback(): void
+    {
+        $user = User::create(['name' => 'Tim', 'email' => 'tim@example.com', 'password' => 'secret']);
+        $context = Repository::getInstance();
+        $payload = $context->add('model', $user)->dehydrate();
+        $failure = new LogicException('Cleanup failed.', 0, new CanceledException);
+
+        User::retrieved(static fn (): never => throw $failure);
+        $context->handleUnserializeExceptionsUsing(fn (): never => $this->fail('Cancellation reached the fallback.'));
+
+        try {
+            $context->hydrate($payload);
+        } catch (LogicException $exception) {
+            $this->assertSame($failure, $exception);
+
+            return;
+        }
+
+        $this->fail('Expected cancellation to interrupt hydration.');
     }
 
     public function testItCanHandleUnserializeExceptionsManually(): void

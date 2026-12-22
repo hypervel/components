@@ -7,11 +7,11 @@ namespace Hypervel\Cache\Redis\Operations\AllTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\Operations\SafeScan;
 use Hypervel\Redis\RedisConnection;
+use RedisClusterException;
+use RedisException;
 
 use function array_keys;
 use function count;
-use function is_array;
-use function is_int;
 use function max;
 use function time;
 
@@ -68,7 +68,7 @@ class Prune
 
                 // Step 1: Remove TTL-expired entries (stale by time)
                 $staleRemoved = $connection->zRemRangeByScore($tagKey, '0', (string) $now);
-                $statistics['stale_entries_removed'] += is_int($staleRemoved) ? $staleRemoved : 0;
+                $statistics['stale_entries_removed'] += $this->context->countReply($connection, $staleRemoved);
 
                 // Step 2: Remove orphaned entries (cache key doesn't exist)
                 $orphanResult = $this->removeOrphanedEntries($connection, $tagKey, $prefix, $scanCount);
@@ -76,7 +76,7 @@ class Prune
                 $statistics['orphans_removed'] += $orphanResult['removed'];
 
                 // Step 3: Count sets deleted by their final member removal
-                if ($connection->zCard($tagKey) === 0) {
+                if ($this->context->countReply($connection, $connection->zCard($tagKey)) === 0) {
                     ++$statistics['empty_sets_deleted'];
                 }
             }
@@ -106,14 +106,9 @@ class Prune
         $iterator = null;
 
         do {
-            // Tag members omit OPT_PREFIX, so scan every member without prefixing the pattern.
-            $members = $connection->withoutScanPrefix(function () use ($connection, $tagKey, &$iterator, $scanCount): mixed {
+            $members = $this->context->scanPage($connection, static function () use ($connection, $tagKey, &$iterator, $scanCount): mixed {
                 return $connection->zScan($tagKey, $iterator, '*', $scanCount);
             });
-
-            if ($members === false || ! is_array($members)) {
-                break;
-            }
 
             if ($members === []) {
                 continue;
@@ -135,7 +130,7 @@ class Prune
                     $this->context->packTagMembers($connection, $memberKeys),
                 );
 
-                $removed += is_int($pageRemoved) ? $pageRemoved : 0;
+                $removed += $pageRemoved;
                 continue;
             }
 
@@ -151,24 +146,28 @@ class Prune
                 continue;
             }
 
-            $pageRemoved = $connection->zrem($tagKey, ...$orphanedMembers);
-
-            if (! is_int($pageRemoved)) {
-                continue;
-            }
-
+            $pageRemoved = $this->context->countReply($connection, $connection->zrem($tagKey, ...$orphanedMembers));
             $repaired = 0;
+            $failure = null;
 
             foreach ($orphanedMembers as $key) {
-                // Cross-slot checks cannot be atomic in Cluster. A writer
-                // publishes the value before membership, so restore only if
-                // the value appeared. Its namespaced key encodes this tag set,
-                // so no separate reverse-index check is needed. Preserve any
-                // score the writer already republished.
-                if ($this->keyExists($connection, $prefix . $key)) {
-                    $connection->zadd($tagKey, ['NX'], -1, $key);
-                    ++$repaired;
+                // A writer may have republished this entry before ZREM. After a failed recheck,
+                // restore the rest without waiting on an unreachable node for each key.
+                try {
+                    if ($failure === null && ! $this->keyExists($connection, $prefix . $key)) {
+                        continue;
+                    }
+                } catch (RedisException|RedisClusterException $exception) {
+                    $failure = $exception;
                 }
+
+                // The value key encodes the tag set. Preserve any newer score.
+                $this->context->countReply($connection, $connection->zadd($tagKey, ['NX'], -1, $key));
+                ++$repaired;
+            }
+
+            if ($failure !== null) {
+                throw $failure;
             }
 
             // A batch cannot identify which member each concurrent repair
@@ -208,6 +207,6 @@ class Prune
      */
     private function keyExists(RedisConnection $connection, string $key): bool
     {
-        return (bool) $connection->exists($key);
+        return $this->context->countReply($connection, $connection->exists($key)) !== 0;
     }
 }

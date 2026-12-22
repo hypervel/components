@@ -7,8 +7,6 @@ namespace Hypervel\Tests\Integration\Http\Fixtures;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 
-use function property_exists;
-
 class PostResourceWithAnonymousResourceCollectionWithPaginationInformation extends JsonResource
 {
     public function toArray(Request $request): array
@@ -19,12 +17,8 @@ class PostResourceWithAnonymousResourceCollectionWithPaginationInformation exten
     /**
      * Create a new anonymous resource collection.
      */
-    public static function collection(mixed $resource): AnonymousResourceCollectionWithPaginationInformation
+    protected static function newCollection(mixed $resource): AnonymousResourceCollectionWithPaginationInformation
     {
-        return tap(new AnonymousResourceCollectionWithPaginationInformation($resource, static::class), function ($collection) {
-            if (property_exists(static::class, 'preserveKeys')) {
-                $collection->preserveKeys = (new static([]))->preserveKeys === true;
-            }
-        });
+        return new AnonymousResourceCollectionWithPaginationInformation($resource, static::class);
     }
 }

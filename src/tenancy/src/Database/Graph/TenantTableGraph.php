@@ -9,6 +9,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -520,12 +521,9 @@ class TenantTableGraph
         foreach ($ownedTables as $table) {
             $policy = $policies[$table] ?? new TenantTablePolicy($table);
             $deferredReferences = [];
-            $transformerVersion = $forArchive
-                ? $this->transformerVersion(
-                    $table,
-                    $policy->transformer,
-                )
-                : null;
+            [$transformerVersion, $archivesFiles] = $forArchive && $policy->transformer !== null
+                ? $this->transformerMetadata($table, $policy->transformer)
+                : [null, false];
 
             foreach ($schemas[$table]['foreign_keys'] as $foreignKey) {
                 if ($foreignKey['foreign_table'] === $table) {
@@ -566,6 +564,7 @@ class TenantTableGraph
                 transformer: $policy->transformer,
                 archiveName: $policy->archiveName,
                 transformerVersion: $transformerVersion,
+                archivesFiles: $archivesFiles,
                 purge: $policy->purge,
                 purgeModel: $policy->purgeModel,
                 foreignKeys: $schemas[$table]['foreign_keys'],
@@ -764,18 +763,13 @@ class TenantTableGraph
     }
 
     /**
-     * Resolve and validate one table's archive projection version.
+     * Read the projection version and file support from the same binding.
      *
-     * @param null|class-string<TenantTableTransformer> $transformer
+     * @param class-string<TenantTableTransformer> $transformer
+     * @return array{string, bool}
      */
-    protected function transformerVersion(
-        string $table,
-        ?string $transformer,
-    ): ?string {
-        if ($transformer === null) {
-            return null;
-        }
-
+    protected function transformerMetadata(string $table, string $transformer): array
+    {
         if (! is_a($transformer, TenantTableTransformer::class, true)) {
             throw MisconfigurationException::because(
                 "table transformer [{$transformer}] for [{$table}] must implement ["
@@ -784,7 +778,8 @@ class TenantTableGraph
             );
         }
 
-        $version = $this->container->make($transformer)->version();
+        $instance = $this->container->make($transformer);
+        $version = $instance->version();
 
         if (trim($version) === '') {
             throw MisconfigurationException::because(
@@ -792,7 +787,7 @@ class TenantTableGraph
             );
         }
 
-        return $version;
+        return [$version, $instance instanceof ArchivesTenantFiles];
     }
 
     /**

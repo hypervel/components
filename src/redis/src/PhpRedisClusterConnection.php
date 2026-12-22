@@ -15,7 +15,6 @@ use function array_any;
 use function array_filter;
 use function array_map;
 use function array_shift;
-use function array_slice;
 use function base64_decode;
 use function base64_encode;
 use function current;
@@ -253,15 +252,15 @@ class PhpRedisClusterConnection extends PhpRedisConnection
     }
 
     /**
-     * Evaluate a script through the topology-aware SHA cache.
+     * Preserve standalone error handling for cached scripts.
      */
     protected function callEvalsha(string $script, int $numkeys, mixed ...$arguments): mixed
     {
-        return $this->evalWithShaCache(
-            $script,
-            array_slice($arguments, 0, $numkeys),
-            array_slice($arguments, $numkeys),
-        );
+        $result = parent::callEvalsha($script, $numkeys, ...$arguments);
+
+        $this->throwIfStandaloneWouldThrow($result);
+
+        return $result;
     }
 
     /**
@@ -340,7 +339,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
     /**
      * Restore the exception boundary exposed by standalone phpredis.
      *
-     * Direct eval mirrors phpredis's false return, while the SHA helper wraps script errors.
+     * Both eval and evalsha return false for script errors. Only evalWithShaCache wraps them.
      */
     private function throwIfStandaloneWouldThrow(mixed $result): void
     {
@@ -395,7 +394,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
             }
 
             swoole_clear_error();
-            $redis = new RedisCluster(...$parameters);
+            $redis = new PhpRedisClusterClient(...$parameters);
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,

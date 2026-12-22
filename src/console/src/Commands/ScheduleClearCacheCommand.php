@@ -6,11 +6,9 @@ namespace Hypervel\Console\Commands;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\Schedule;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function sprintf;
 
-#[AsCommand(name: 'schedule:clear-cache')]
 class ScheduleClearCacheCommand extends Command
 {
     /**

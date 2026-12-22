@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Tunnel;
 
+use Closure;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Ssh\Exceptions\SshException;
@@ -70,7 +71,19 @@ class LocalForward
         $this->running = true;
 
         try {
-            Coroutine::create(fn () => $this->acceptLoop());
+            Coroutine::createOwned(fn () => $this->acceptLoop($server), function (Closure $run) use ($server): void {
+                try {
+                    $run();
+                } catch (Throwable $exception) {
+                    if ($this->server === $server) {
+                        $this->running = false;
+                        $this->server = null;
+                        fclose($server);
+                    }
+
+                    throw $exception;
+                }
+            });
         } catch (Throwable $exception) {
             $this->stop();
 
@@ -141,28 +154,43 @@ class LocalForward
     }
 
     /**
-     * Accept local clients until stopped.
+     * Accept clients only on this listener, even if the forward restarts during a retry.
+     *
+     * @param resource $server
      */
-    protected function acceptLoop(): void
+    protected function acceptLoop(mixed $server): void
     {
-        while ($this->running && is_resource($this->server)) {
+        while (is_resource($server)) {
             // Swoole restores error reporting on coroutine switches, so this
-            // suppresses only the listener-close warning.
-            $client = @stream_socket_accept($this->server, -1);
+            // suppresses only warnings from this accept call.
+            $client = @stream_socket_accept($server, -1);
 
             if (! is_resource($client)) {
+                if (! $this->running) {
+                    return;
+                }
+
+                // A full descriptor table makes accept fail immediately and can prevent autoloading Sleep.
+                Coroutine::sleep(0.1);
                 continue;
             }
 
             try {
-                Coroutine::create(function () use ($client): void {
+                Coroutine::createOwned(function () use ($client): void {
+                    if ($this->running) {
+                        $this->handleClient($client);
+                    }
+                }, function (Closure $run) use ($client): void {
                     $coroutineId = Coroutine::id();
                     $this->clientHandlerCoroutines[$coroutineId] = true;
-                    Coroutine::defer(function () use ($coroutineId): void {
+                    Coroutine::defer(function () use ($coroutineId, $client): void {
                         unset($this->clientHandlerCoroutines[$coroutineId]);
+                        if (is_resource($client)) {
+                            fclose($client);
+                        }
                     });
 
-                    $this->handleClient($client);
+                    $run();
                 });
             } catch (Throwable) {
                 fclose($client);

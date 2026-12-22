@@ -9,14 +9,12 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Collection;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Helper\TableCell;
 
 use function array_pop;
 use function explode;
 use function implode;
 
-#[AsCommand(name: 'permission:show')]
 class ShowCommand extends Command
 {
     protected ?string $signature = 'permission:show

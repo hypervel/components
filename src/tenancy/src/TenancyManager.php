@@ -217,6 +217,7 @@ class TenancyManager
             role: $role,
             externalStateCleanup: $current->externalStateCleanup,
             tenant: $current->tenant(),
+            finalizingManifestHash: $current->finalizingManifestHash,
         ));
     }
 
@@ -347,6 +348,27 @@ class TenancyManager
     }
 
     /**
+     * Run destination setup with normal tenant scoping after the restore commits.
+     *
+     * @internal
+     * @param Closure(): void $callback
+     */
+    public function withImportFinalization(Tenant $tenant, string $manifestHash, Closure $callback): void
+    {
+        $this->pushState();
+        try {
+            $this->replaceState(new TenancyState(
+                tenantKey: $tenant->getTenantKey(),
+                tenant: $tenant,
+                finalizingManifestHash: $manifestHash,
+            ));
+            $callback();
+        } finally {
+            $this->popState();
+        }
+    }
+
+    /**
      * Run a callback without tenant query scoping.
      *
      * @template TResult
@@ -410,7 +432,9 @@ class TenancyManager
             throw TenantArchivedException::forWrite($target);
         }
 
-        throw TenantLifecycleException::importShellWrite($target);
+        if (! $state->isFinalizingImport($tenant)) {
+            throw TenantLifecycleException::importShellWrite($target);
+        }
     }
 
     /**

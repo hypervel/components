@@ -15,9 +15,11 @@ use Hypervel\Testbench\TestCase;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger as Monolog;
 use Override;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use stdClass;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function json_decode;
@@ -308,11 +310,33 @@ final class JsonFormatterTest extends TestCase
         // within limit so the array is returned (values inside may be depth-truncated)
         $this->assertArrayHasKey('foo', $exceptionData);
 
-        // Previous exception at depth 3 — context normalize called at depth 4,
-        // exceeds limit so normalize returns a string. is_array() guard skips enrichment.
+        // The previous exception fits at depth 3, but its context would exceed the limit.
         $this->assertArrayHasKey('previous', $exceptionData);
         $this->assertArrayNotHasKey('foo', $exceptionData['previous']);
+        $this->assertSame(0, $inner->calls);
         $this->assertSame(ContextProvidingException::class, $exceptionData['previous']['class']);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testCancellationInterruptsExceptionContextEnrichment(bool $duringResolution): void
+    {
+        $failure = new RuntimeException('Cleanup failed.', 0, new CanceledException);
+        $resolutionFailure = $duringResolution ? $failure : new Exception('Handler unavailable.');
+        $this->app->bind(ExceptionHandlerContract::class, static fn (): never => throw $resolutionFailure);
+
+        $exception = new ContextProvidingException;
+        $exception->contextFailure = $duringResolution ? null : $failure;
+
+        try {
+            Log::warning('fail', ['exception' => $exception]);
+        } catch (RuntimeException $caught) {
+            $this->assertSame($failure, $caught);
+
+            return;
+        }
+
+        $this->fail('Expected cancellation to interrupt formatting.');
     }
 
     public function testNoHandlerSetMergesExceptionContext(): void
@@ -347,11 +371,21 @@ final class JsonFormatterTest extends TestCase
 
 class ContextProvidingException extends Exception
 {
+    public int $calls = 0;
+
+    public ?RuntimeException $contextFailure = null;
+
     /**
      * Get the exception's context.
      */
     public function context(): array
     {
+        ++$this->calls;
+
+        if ($this->contextFailure !== null) {
+            throw $this->contextFailure;
+        }
+
         return ['foo' => 'bar', '123' => 'numeric'];
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Models;
 
 use Carbon\CarbonInterface;
-use Hypervel\Database\Eloquent\Attributes\Fillable;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
@@ -33,7 +32,6 @@ use Hypervel\Tenancy\Testing\Factories\SessionHandoffTokenFactory;
  * @property ?CarbonInterface $updated_at
  */
 #[UseFactory(SessionHandoffTokenFactory::class)]
-#[Fillable(['token_hash', 'tenant_id', 'source_host', 'target_host', 'guard', 'provider', 'user_id', 'return_path', 'expires_at', 'consumed_at', 'revoked_at'])]
 class SessionHandoffToken extends Model
 {
     use ClaimsOneTimeToken;
@@ -43,6 +41,20 @@ class SessionHandoffToken extends Model
 
     use HasUuids;
     use MassPrunable;
+
+    protected array $fillable = [
+        'token_hash',
+        'tenant_id',
+        'source_host',
+        'target_host',
+        'guard',
+        'provider',
+        'user_id',
+        'return_path',
+        'expires_at',
+        'consumed_at',
+        'revoked_at',
+    ];
 
     /**
      * Get the attributes that should be cast.

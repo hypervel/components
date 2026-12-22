@@ -20,7 +20,6 @@ use League\Flysystem\MountManager;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use League\Flysystem\Visibility;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\SplFileInfo;
 
 use function array_filter;
@@ -47,7 +46,6 @@ use function strlen;
 use function strtolower;
 use function substr;
 
-#[AsCommand(name: 'vendor:publish')]
 class VendorPublishCommand extends Command
 {
     /**

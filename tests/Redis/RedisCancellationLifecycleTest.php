@@ -10,6 +10,7 @@ use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
+use Hypervel\Redis\PhpRedisClusterClient;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
@@ -24,11 +25,14 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_replace;
+use function feof;
 use function fread;
 use function fwrite;
+use function implode;
 use function is_string;
 use function sprintf;
 use function str_contains;
+use function stream_set_timeout;
 use function usleep;
 
 class RedisCancellationLifecycleTest extends TestCase
@@ -181,6 +185,7 @@ class RedisCancellationLifecycleTest extends TestCase
         string $stallOn,
         Closure $operation,
         string $message,
+        bool $throwException = true,
     ): void {
         $server = new RespServer;
         $entered = new Channel(1);
@@ -204,11 +209,20 @@ class RedisCancellationLifecycleTest extends TestCase
         $redis = RedisFacade::connection($connectionName);
 
         try {
-            $exception = $this->cancelAfter(static fn () => $operation($redis), $entered);
+            $exception = $this->cancelAfter(static fn () => $operation($redis), $entered, $throwException);
 
             $this->assertInstanceOf(CanceledException::class, $exception);
             $this->assertSame($message, $exception->getMessage());
             $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
+
+            $pool = $this->app->make(PoolManager::class)->pool($connectionName);
+            $connection = $pool->borrow();
+
+            try {
+                $this->assertFalse($connection->check());
+            } finally {
+                $pool->release($connection);
+            }
         } finally {
             $releaseServer->push(true);
 
@@ -238,6 +252,22 @@ class RedisCancellationLifecycleTest extends TestCase
                 ),
                 'Using a Redis connection was canceled.',
             ],
+            'non-throwing cancellation during pipeline read' => [
+                'PING',
+                static fn (RedisProxy $redis) => $redis->withConnection(
+                    static fn (RedisConnection $connection) => $connection->pipeline()->rawCommand('PING')->exec(),
+                ),
+                'Executing the Redis transaction was canceled.',
+                false,
+            ],
+            'non-throwing cancellation during held native read' => [
+                'PING',
+                static fn (RedisProxy $redis) => $redis->withConnection(
+                    static fn (RedisConnection $connection) => $connection->client()->rawCommand('PING'),
+                ),
+                'Using a Redis connection was canceled.',
+                false,
+            ],
             'held discard' => [
                 'DISCARD',
                 static fn (RedisProxy $redis) => $redis->withConnection(static function (RedisConnection $connection): void {
@@ -247,6 +277,102 @@ class RedisCancellationLifecycleTest extends TestCase
                 'Discarding the Redis transaction was canceled.',
             ],
         ];
+    }
+
+    public function testClusterExecClosesTheSocketAfterAnIncompleteReply(): void
+    {
+        $seed = new RespServer;
+        $node = new RespServer;
+        [, $port] = $node->hostAndPort();
+        $seed->start(static function ($client) use ($port): void {
+            fread($client, 4096);
+            fwrite($client, "*1\r\n*3\r\n:0\r\n:16383\r\n*2\r\n$9\r\n127.0.0.1\r\n:{$port}\r\n");
+        });
+        $node->start(static function ($client): void {
+            stream_set_timeout($client, 2);
+            foreach (["+OK\r\n", "+QUEUED\r\n", "+QUEUED\r\n", "*2\r\n$3\r\none\r\n"] as $reply) {
+                fread($client, 4096);
+                fwrite($client, $reply);
+            }
+
+            // Leave the second reply pending until the client drops the socket.
+            fread($client, 1);
+            self::assertTrue(feof($client));
+        });
+
+        try {
+            $redis = new PhpRedisClusterClient(null, [implode(':', $seed->hostAndPort())], 1.0, 0.2);
+            $redis->multi()->get('{t}:one')->get('{t}:two');
+            $this->assertFalse($redis->exec());
+        } finally {
+            try {
+                $seed->wait();
+            } finally {
+                $node->wait(3.0);
+            }
+        }
+    }
+
+    public function testHandledNativeRefusalDoesNotTurnTheNextBorrowersMissIntoAFailure(): void
+    {
+        $server = new RespServer;
+        $server->start(static function ($client): void {
+            stream_set_timeout($client, 2);
+            foreach (["-ERR max number of clients reached\r\n", "$5\r\nvalue\r\n", "$-1\r\n", "-ERR script failed\r\n"] as $reply) {
+                if (fread($client, 4096) === '') {
+                    break;
+                }
+
+                fwrite($client, $reply);
+            }
+        });
+
+        [$host, $port] = $server->hostAndPort();
+        $this->configureConnection('native_error', $host, $port);
+        $redis = RedisFacade::connection('native_error');
+
+        try {
+            $redis->withConnection(function (RedisConnection $connection): void {
+                $client = $connection->client();
+                $this->assertFalse($client->get('key'));
+                $this->assertSame('ERR max number of clients reached', $client->getLastError());
+            });
+
+            $this->assertSame('value', $redis->get('key'));
+            $this->assertNull($redis->get('missing'));
+            $this->assertFalse($redis->eval('invalid', 0));
+            $this->assertSame('ERR script failed', $redis->getLastError());
+        } finally {
+            $this->app->make(PoolManager::class)->purge('native_error');
+            $server->wait();
+        }
+    }
+
+    public function testTransformedScanDoesNotReturnAnEmptyPageAfterATimeout(): void
+    {
+        $server = new RespServer;
+        $server->start(static function ($client): void {
+            stream_set_timeout($client, 2);
+            self::assertStringContainsString('SCAN', fread($client, 4096));
+            fwrite($client, '*');
+            fread($client, 1);
+            self::assertTrue(feof($client));
+        });
+
+        [$host, $port] = $server->hostAndPort();
+        $connectionName = 'interrupted_scan';
+        $this->configureConnection($connectionName, $host, $port, ['read_timeout' => 0.2]);
+
+        try {
+            $this->expectException(RedisException::class);
+            RedisFacade::connection($connectionName)->scan(42);
+        } finally {
+            try {
+                $server->wait(3.0);
+            } finally {
+                $this->app->make(PoolManager::class)->purge($connectionName);
+            }
+        }
     }
 
     public function testFailureAfterAHandledCancellationKeepsItsRedisException(): void

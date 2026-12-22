@@ -5,22 +5,29 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Tenancy;
 
 use Hypervel\Contracts\Filesystem\Filesystem;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveGroup;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveRecord;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
+use function count;
 use function fwrite;
 use function hash;
 use function is_resource;
 use function iterator_to_array;
+use function json_encode;
 use function rewind;
+use function str_repeat;
 use function stream_get_contents;
+use function strlen;
 
 class TenantArchiveObjectReaderTest extends TestCase
 {
@@ -42,6 +49,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 2,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
         $remote = $this->stream($header->encode() . $body);
         $disk = Double::for(Filesystem::class)->strict();
@@ -143,6 +153,43 @@ class TenantArchiveObjectReaderTest extends TestCase
         ];
     }
 
+    #[TestWith(['duplicate', 'unique'])]
+    #[TestWith(['missing', 'descriptor'])]
+    #[TestWith(['count', 'file totals'])]
+    #[TestWith(['bytes', 'file totals'])]
+    public function testRejectsInvalidAttachmentsBeforeImport(string $case, string $message): void
+    {
+        $file = new TenantArchiveFile('preview', 'uploads', 'item', 0, hash('xxh128', ''));
+        $record = (new TenantArchiveRecord(['id' => 'one'], [$file]))->jsonSerialize();
+        if ($case === 'duplicate') {
+            $record['files'][] = $record['files'][0];
+        } elseif ($case === 'missing') {
+            unset($record['files'][0]['checksum']);
+        }
+        $body = json_encode($record, JSON_THROW_ON_ERROR) . "\n";
+        $header = TenantArchiveObjectHeader::create(
+            group: TenantArchiveGroup::table('uploads'),
+            operationUuid: $this->operationUuid(),
+            groupIdentity: $this->groupIdentity('uploads'),
+            sequence: 1,
+            rowCount: 1,
+            bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
+            fileBytes: $case === 'bytes' ? 1 : 0,
+            fileCount: $case === 'count' ? 0 : count($record['files']),
+        );
+        $stream = $this->stream($body);
+        try {
+            $this->expectException(TenantImportException::class);
+            $this->expectExceptionMessage($message);
+            iterator_to_array((new TenantArchiveObjectReader)->records($stream, 'uploads', $header));
+        } finally {
+            fclose($stream);
+        }
+    }
+
     /**
      * Assert a header can classify an interrupted object without reading its body.
      */
@@ -159,6 +206,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"complete\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 18,
+            rowBytes: 8,
+            largestRowBytes: 8,
         );
         $remote = $this->stream($header->encode() . $body);
         $disk = Double::for(Filesystem::class)->strict();
@@ -193,6 +243,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $remote = $this->stream($header->encode());
         $disk = Double::for(Filesystem::class)->strict();
@@ -218,40 +271,52 @@ class TenantArchiveObjectReaderTest extends TestCase
         }
     }
 
-    /**
-     * Assert an object must continue the supplied predecessor.
-     */
-    public function testRejectsObjectFromAnotherSequence(): void
-    {
+    #[TestWith(['one', 'one', 2], 'wrong cumulative count')]
+    #[TestWith(['one', 'four', 1], 'running maximum decreases')]
+    #[TestWith(['four', 'one', 1], 'maximum grows beyond the next body')]
+    #[TestWith(['one', 'one', 1, 0], 'missing empty attachment')]
+    #[TestWith(['one', 'one', 1, 1, 4], 'changed attachment size')]
+    public function testRejectsObjectFromAnotherSequence(
+        string $original,
+        string $replacement,
+        int $rows,
+        int $files = 1,
+        int $bytes = 0,
+    ): void {
         $body = "{\"id\":\"two\"}\n";
         $operationUuid = $this->operationUuid();
-        $groupIdentity = $this->groupIdentity('tenants-v1');
-        $first = TenantArchiveObjectHeader::create(
-            group: TenantArchiveGroup::table('tenants'),
-            operationUuid: $operationUuid,
-            groupIdentity: $groupIdentity,
-            sequence: 1,
-            rowCount: 1,
-            bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
-        );
-        $otherFirst = TenantArchiveObjectHeader::create(
-            group: TenantArchiveGroup::table('tenants'),
-            operationUuid: $operationUuid,
-            groupIdentity: $groupIdentity,
-            sequence: 1,
-            rowCount: 2,
-            bodyChecksum: hash('xxh128', "{\"id\":\"other\"}\n"),
-        );
+        $group = TenantArchiveGroup::table('uploads');
+        $groupIdentity = $this->groupIdentity('uploads');
+        $first = static function (string $id, int $count, int $fileCount, int $fileBytes) use ($operationUuid, $group, $groupIdentity): TenantArchiveObjectHeader {
+            $contents = str_repeat("{\"id\":\"{$id}\"}\n", $count);
+
+            return TenantArchiveObjectHeader::create(
+                group: $group,
+                operationUuid: $operationUuid,
+                groupIdentity: $groupIdentity,
+                sequence: 1,
+                rowCount: $count,
+                bodyChecksum: hash('xxh128', $contents),
+                objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($contents),
+                rowBytes: strlen($id) * $count,
+                largestRowBytes: strlen($id),
+                fileCount: $fileCount,
+                fileBytes: $fileBytes,
+            );
+        };
         $second = TenantArchiveObjectHeader::create(
-            group: TenantArchiveGroup::table('tenants'),
+            group: $group,
             operationUuid: $operationUuid,
             groupIdentity: $groupIdentity,
             sequence: 2,
             rowCount: 1,
             bodyChecksum: hash('xxh128', $body),
-            previous: $first,
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
+            previous: $first($original, 1, 1, 0),
         );
-        $object = TenantArchiveObject::create(TenantArchiveGroup::table('tenants'), 2);
+        $object = TenantArchiveObject::create($group, 2);
         $remote = $this->stream($second->encode() . $body);
         $disk = Double::for(Filesystem::class)->strict();
         $disk->allows('readStream')->returns($remote);
@@ -269,7 +334,7 @@ class TenantArchiveObjectReaderTest extends TestCase
                 $operationUuid,
                 $groupIdentity,
                 static fn (): null => null,
-                $otherFirst,
+                $first($replacement, $rows, $files, $bytes),
             );
         } finally {
             $this->assertFalse(is_resource($remote));
@@ -293,6 +358,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 2,
             bodyChecksum: hash('xxh128', $completeBody),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($completeBody),
+            rowBytes: 6,
+            largestRowBytes: 3,
         );
         $disk = Double::for(Filesystem::class)->strict();
         $disk->allows('readStream')
@@ -327,6 +395,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: $object->sequence,
             rowCount: 1,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $disk = Double::for(Filesystem::class)->strict();
         $disk->allows('readStream')
@@ -359,6 +430,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: 1,
             rowCount: 1,
             bodyChecksum: hash('xxh128', "{\"id\":\"one\"}\n"),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + 13,
+            rowBytes: 3,
+            largestRowBytes: 3,
         );
         $body = "{\"id\":\"two\"}\n";
         $second = TenantArchiveObjectHeader::create(
@@ -368,6 +442,9 @@ class TenantArchiveObjectReaderTest extends TestCase
             sequence: 2,
             rowCount: 1,
             bodyChecksum: hash('xxh128', $body),
+            objectBytes: TenantArchiveObjectHeader::BYTE_LENGTH + strlen($body),
+            rowBytes: 3,
+            largestRowBytes: 3,
             previous: $first,
         );
         $object = TenantArchiveObject::create(TenantArchiveGroup::table('tenants'), 2);

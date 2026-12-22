@@ -6,9 +6,7 @@ namespace Hypervel\Permission\Commands;
 
 use Hypervel\Console\Command;
 use Hypervel\Permission\PermissionRegistrar;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'permission:cache-reset')]
 class CacheResetCommand extends Command
 {
     protected ?string $signature = 'permission:cache-reset';

@@ -10,7 +10,6 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Json;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_is_list;
 use function array_key_exists;
@@ -23,7 +22,6 @@ use function preg_replace;
 use function rtrim;
 use function trim;
 
-#[AsCommand(name: 'module:sync')]
 class ModuleSyncCommand extends Command
 {
     /**

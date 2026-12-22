@@ -24,7 +24,6 @@ use Hypervel\Ssh\SshManager;
 use Hypervel\Ssh\Support\EndpointParser;
 use InvalidArgumentException;
 use LogicException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function array_column;
@@ -60,7 +59,6 @@ use function strlen;
 use function substr;
 use function sys_get_temp_dir;
 
-#[AsCommand(name: 'ssh:soak')]
 class SoakCommand extends Command
 {
     use InteractsWithSshTargets;

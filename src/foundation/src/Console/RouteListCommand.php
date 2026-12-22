@@ -20,7 +20,6 @@ use Hypervel\Support\Stringable;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionFunction;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
@@ -51,7 +50,6 @@ use function strtoupper;
 use function strtr;
 use function substr;
 
-#[AsCommand(name: 'route:list')]
 class RouteListCommand extends Command
 {
     use InteractsWithModules;

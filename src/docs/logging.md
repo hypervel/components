@@ -199,6 +199,8 @@ As mentioned previously, the `stack` driver allows you to combine multiple chann
 
 Let's dissect this configuration. First, notice our `stack` channel aggregates two other channels via its `channels` option: `syslog` and `slack`. So, when logging messages, both of these channels will have the opportunity to log the message. However, as we will see below, whether these channels actually log the message may be determined by the message's severity / "level".
 
+If you set `ignore_exceptions` to `true`, the stack continues writing to the other channels when a handler fails. [Coroutine cancellation](/docs/{{version}}/coroutines#coroutine-cancellation) still interrupts logging.
+
 <a name="log-levels"></a>
 #### Log Levels
 
@@ -406,6 +408,9 @@ Log::stack(['slack', $channel])->info('Something happened!');
 Sometimes you may need complete control over how Monolog is configured for an existing channel. For example, you may want to configure a custom Monolog `FormatterInterface` implementation for Hypervel's built-in `single` channel.
 
 Configured channels and their Monolog handlers and processors are reused for the lifetime of a worker. Custom handlers and processors may therefore keep only immutable worker-wide state or state that is safely isolated between coroutines. Mutable request or record state stored directly on a custom component can leak between concurrent requests.
+
+> [!WARNING]
+> Avoid Monolog's `BufferHandler` and `DeduplicationHandler` in long-lived workers. They can retain records until the worker exits or lose records when requests overlap. To buffer messages in each coroutine until an error occurs, set `'action_level' => 'error'` on a channel such as `single`, `daily`, or `monolog`.
 
 To get started, define a `tap` array on the channel's configuration. The `tap` array should contain a list of classes that should have an opportunity to customize (or "tap" into) the Monolog instance after it is created. There is no conventional location where these classes should be placed, so you are free to create a directory within your application to contain these classes:
 

@@ -301,13 +301,27 @@ class TenancyManagerTest extends TestCase
             $manager->ensureTenantWriteAllowed('documents');
         });
 
-        // Provisioning import shells remain read-only until activation completes.
+        // The marker alone cannot authorize writes, even for the same tenant.
         $importShell = $this->tenant(
             '018f89b4-8c37-7af8-a207-cc7ca978139d',
             status: TenantStatus::Provisioning,
             importedManifestHash: str_repeat('a', 32),
         );
         $manager->setTenant($importShell);
+        $importShell->import_finalization = ['skipped_rows' => []];
+        $manager->withImportFinalization($importShell, $importShell->imported_manifest_hash, function () use ($manager, $importShell): void {
+            $manager->setRole($this->role());
+            $manager->ensureTenantWriteAllowed('documents');
+            $write = static fn () => $manager->ensureTenantWriteAllowed('documents');
+            foreach ([fn () => $manager->forTenant($importShell, $write), fn () => $manager->withoutTenantScope($write)] as $nested) {
+                try {
+                    $nested();
+                    $this->fail('Nested context inherited import permission.');
+                } catch (TenantLifecycleException $exception) {
+                    $this->assertStringContainsString('documents', $exception->getMessage());
+                }
+            }
+        });
 
         try {
             $manager->ensureTenantWriteAllowed('documents');

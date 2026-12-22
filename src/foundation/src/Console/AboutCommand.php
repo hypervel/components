@@ -11,7 +11,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_filter;
 use function array_search;
@@ -28,7 +27,6 @@ use function phpversion;
 use function strip_tags;
 use function swoole_version;
 
-#[AsCommand(name: 'about')]
 class AboutCommand extends Command
 {
     /**

@@ -7,12 +7,10 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function ltrim;
 use function octdec;
 
-#[AsCommand(name: 'lang:publish')]
 class LangPublishCommand extends Command
 {
     /**

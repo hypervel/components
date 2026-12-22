@@ -30,8 +30,7 @@ use function reset;
 use function var_export;
 
 /**
- * Reads configuration property declarations and the class attributes that can replace them,
- * for the rules recommending attributes over legacy model and queue properties.
+ * Reads queue configuration properties and the attributes that can replace them.
  *
  * Values are PHP constants, with an enum case held as its PHPStan type.
  */
@@ -163,8 +162,7 @@ class LegacyPropertyHelper
     }
 
     /**
-     * Get the given attributes on the class and each parent below the base class, nearest first, as the
-     * runtime reads them: each class's own, then those of the traits it uses directly, in order.
+     * Get each class's attributes followed by its direct traits' attributes, nearest class first.
      *
      * Each attribute holds its constructor arguments by parameter name, a variadic parameter's as a list.
      * The attributes whose arguments are not all single constants are listed apart, wherever they are.
@@ -172,16 +170,12 @@ class LegacyPropertyHelper
      * @param list<class-string> $attributeClasses
      * @return array{list<array{class: string, own: array<class-string, array<string, mixed>>, traits: array<string, array<class-string, array<string, mixed>>>}>, array<class-string, true>}
      */
-    public function attributeLevels(ClassReflection $classReflection, array $attributeClasses, ?string $baseClass): array
+    public function attributeLevels(ClassReflection $classReflection, array $attributeClasses): array
     {
         $levels = [];
         $unknown = [];
 
         foreach ([$classReflection, ...$classReflection->getParents()] as $ancestor) {
-            if ($ancestor->getName() === $baseClass) {
-                break;
-            }
-
             $level = ['class' => $ancestor->getName(), 'own' => [], 'traits' => []];
 
             foreach ([$ancestor, ...$ancestor->getTraits()] as $source) {
@@ -238,15 +232,11 @@ class LegacyPropertyHelper
      * @param list<class-string> $attributeClasses
      * @param DependencyTracker&Scope $scope
      */
-    public function trackSources(ClassReflection $classReflection, array $attributeClasses, ?string $baseClass, Scope $scope): void
+    public function trackSources(ClassReflection $classReflection, array $attributeClasses, Scope $scope): void
     {
-        $files = SourceFiles::forInstance($this->reflectionProvider, $classReflection, $baseClass);
+        $files = SourceFiles::forInstance($this->reflectionProvider, $classReflection, null);
 
         foreach ([$classReflection, ...$classReflection->getParents()] as $ancestor) {
-            if ($ancestor->getName() === $baseClass) {
-                break;
-            }
-
             foreach ([$ancestor, ...$ancestor->getTraits()] as $source) {
                 foreach ($attributeClasses as $attributeClass) {
                     $files = [...$files, ...SourceFiles::forAttributeArguments($this->reflectionProvider, $source, $attributeClass)];

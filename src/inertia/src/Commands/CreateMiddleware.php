@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Inertia\Commands;
 
 use Hypervel\Console\GeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 
-#[AsCommand(name: 'inertia:middleware')]
 class CreateMiddleware extends GeneratorCommand
 {
     /**

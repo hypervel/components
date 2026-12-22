@@ -11,7 +11,6 @@ use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
@@ -160,16 +159,6 @@ class PermissionIntegrationTest extends TestCase
         $this->assertSame('custom-slug', $customStringRole->resolveRouteBindingQuery(CustomStringKeyPermissionRole::query(), 'custom-slug')->first()?->id);
         $this->assertNull($customStringRole->resolveRouteBindingQuery(CustomStringKeyPermissionRole::query(), 'missing-slug')->first());
 
-        $attributedStringRole = new AttributedCustomStringKeyPermissionRole(['name' => 'attributed-role']);
-        $attributedStringRole->id = 'custom-attributed-slug';
-        $attributedStringRole->save();
-        $this->assertFalse($attributedStringRole->usesUniqueIds());
-        $this->assertFalse($attributedStringRole->getIncrementing());
-        $this->assertSame('string', $attributedStringRole->getKeyType());
-        $this->assertNull($attributedStringRole->newUniqueId());
-        $this->assertSame('custom-attributed-slug', $attributedStringRole->resolveRouteBindingQuery(AttributedCustomStringKeyPermissionRole::query(), 'custom-attributed-slug')->first()?->id);
-        $this->assertNull($attributedStringRole->resolveRouteBindingQuery(AttributedCustomStringKeyPermissionRole::query(), 'missing-attributed-slug')->first());
-
         $methodOverrideStringRole = new MethodOverrideStringKeyPermissionRole(['name' => 'method-override-role']);
         $methodOverrideStringRole->id = 'method-override-slug';
         $methodOverrideStringRole->save();
@@ -195,7 +184,7 @@ class PermissionIntegrationTest extends TestCase
 
         try {
             foreach ([
-                'attributed-incrementing' => AttributedIncrementingIntegerPermissionRole::class,
+                'property-incrementing' => PropertyIncrementingIntegerPermissionRole::class,
                 'property-key-type' => PropertyKeyTypeIntegerPermissionRole::class,
             ] as $name => $roleClass) {
                 $integerRole = new $roleClass(['name' => $name]);
@@ -504,12 +493,22 @@ class PermissionIntegrationTest extends TestCase
             $this->assertNotNull($registrar->getCacheRepository()->get($catalogKey));
         }
 
-        // Provisioning import shells are also read-only.
+        // Only the finalizer may write to an incomplete import.
         $shell = Tenant::factory()->create(['slug' => 'shell', 'status' => TenantStatus::Provisioning]);
         DB::table('tenants')->where('id', $shell->id)->update([
             'imported_manifest_hash' => str_repeat('a', 32),
+            'import_finalization' => '{"skipped_rows":[]}',
         ]);
         $shell = Tenant::query()->findOrFail($shell->id);
+        $tenancy->withImportFinalization($shell, $shell->imported_manifest_hash, function (): void {
+            $admin = new PermissionTenantUser(['name' => 'Admin']);
+            $admin->assignRole(Role::create(['name' => 'admin']));
+            $admin->givePermissionTo(Permission::create(['name' => 'users.manage']));
+            $admin->saveOrFail();
+
+            $this->assertTrue($admin->hasRole('admin'));
+            $this->assertTrue($admin->hasDirectPermission('users.manage'));
+        });
         $tenancy->setTenant($shell);
         try {
             Role::create(['name' => 'shell-role']);
@@ -1266,11 +1265,6 @@ class CustomStringKeyPermissionRole extends Role
     protected string $keyType = 'string';
 }
 
-#[Table(keyType: 'string', incrementing: false)]
-class AttributedCustomStringKeyPermissionRole extends Role
-{
-}
-
 class MethodOverrideStringKeyPermissionRole extends Role
 {
     public function getIncrementing(): bool
@@ -1306,9 +1300,9 @@ class ExplicitIntegerPermissionRole extends Role
     }
 }
 
-#[Table(incrementing: true)]
-class AttributedIncrementingIntegerPermissionRole extends Role
+class PropertyIncrementingIntegerPermissionRole extends Role
 {
+    public bool $incrementing = true;
 }
 
 class PropertyKeyTypeIntegerPermissionRole extends Role

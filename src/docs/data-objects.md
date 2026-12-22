@@ -1304,7 +1304,9 @@ public static function after(): array
 }
 ```
 
-Use the Foundation HTTP attributes `#[ErrorBag]`, `#[RedirectTo]`, `#[RedirectToRoute]`, `#[StopOnFirstFailure]`, and `#[FailOnUnknownFields]` as with [form requests](/docs/{{version}}/validation#form-request-validation). Static `errorBag()`, `redirect()`, `redirectRoute()`, and `stopOnFirstFailure()` methods override their corresponding attributes. Precognition is also supported. `withValidator` and `after` run on the root data class, not separately on each nested object.
+Import `ErrorBag`, `RedirectTo`, `RedirectToRoute`, and `StopOnFirstFailure` from `Hypervel\Data\Attributes`. The static `errorBag()`, `redirect()`, `redirectRoute()`, and `stopOnFirstFailure()` methods override their corresponding attributes. A nonempty redirect URL takes precedence over a named route.
+
+To [reject unknown fields](/docs/{{version}}/validation#request-failing-on-unknown-fields), use `Hypervel\Foundation\Http\Attributes\FailOnUnknownFields`. Data objects support Precognition. The `withValidator` and `after` hooks run on the root data class only.
 
 #### Custom Rule Inferrers
 

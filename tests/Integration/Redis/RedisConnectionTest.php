@@ -9,6 +9,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Redis\Events\CommandExecuted;
+use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
@@ -18,6 +19,7 @@ use RedisCluster;
 
 use function array_column;
 use function array_filter;
+use function array_find;
 use function array_find_key;
 use function array_flip;
 use function array_intersect_key;
@@ -27,9 +29,13 @@ use function array_replace;
 use function array_reverse;
 use function array_unique;
 use function array_values;
+use function constant;
 use function defined;
 use function ksort;
+use function phpversion;
 use function sort;
+use function uniqid;
+use function version_compare;
 
 class RedisConnectionTest extends TestCase
 {
@@ -819,6 +825,28 @@ class RedisConnectionTest extends TestCase
         }
     }
 
+    public function testCompressedJsonRequiresAPhpRedisVersionThatDecodesItReliably(): void
+    {
+        $algorithm = array_find(['COMPRESSION_LZF', 'COMPRESSION_ZSTD', 'COMPRESSION_LZ4'], static fn (string $name): bool => defined(PhpRedis::class . '::' . $name));
+        if ($algorithm === null) {
+            $this->markTestSkipped('PhpRedis was built without compression.');
+        }
+
+        $connection = $this->createRedisConnectionWithOptions('compressed_json', [
+            'compression' => constant(PhpRedis::class . '::' . $algorithm),
+            PhpRedis::OPT_SERIALIZER => PhpRedis::SERIALIZER_JSON,
+        ]);
+
+        if (version_compare(phpversion('redis'), '6.4.0RC1', '<')) {
+            $this->expectException(InvalidRedisOptionException::class);
+            $this->expectExceptionMessage('JSON');
+        }
+
+        $redis = $this->redisClient($connection);
+        $redis->set('example', ['name' => 'Taylor']);
+        $this->assertSame(['name' => 'Taylor'], $redis->get('example'));
+    }
+
     public function testPhpRedisScanOption(): void
     {
         foreach ($this->connections() as $redis) {
@@ -968,17 +996,23 @@ class RedisConnectionTest extends TestCase
         $this->assertArrayNotHasKey('used_memory', $info);
     }
 
-    public function testEvalshaLoadsAndExecutesScript(): void
+    public function testEvalshaPassesKeysAndArgumentsToTheScript(): void
     {
-        $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
-        $redis->flushdb();
-
+        $redis = $this->redisClient();
         $redis->set('evalsha_key', 'evalsha_value');
 
-        // Transform: evalsha(script, numKeys, key) → cached evalSha with an eval fallback.
-        $result = $redis->evalsha('return redis.call("GET", KEYS[1])', 1, 'evalsha_key');
+        $result = $redis->evalsha('return {redis.call("GET", KEYS[1]), false, ARGV[1]}', 1, 'evalsha_key', 'argument');
 
-        $this->assertSame('evalsha_value', $result);
+        $this->assertSame(['evalsha_value', false, 'argument'], $result);
+    }
+
+    public function testEvalshaReturnsFalseForScriptErrorsBeforeAndAfterCaching(): void
+    {
+        $redis = $this->redisClient();
+        $script = "return redis.error_reply('ERR invalid input') -- " . uniqid();
+
+        $this->assertFalse($redis->evalsha($script, 1, 'key'));
+        $this->assertFalse($redis->evalsha($script, 1, 'key'));
     }
 
     public function testStreamCommandsAcceptIntegerIdsAndThresholds(): void

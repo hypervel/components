@@ -24,10 +24,10 @@ use Hypervel\Cache\TagMode;
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\SystemInfo;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
@@ -35,7 +35,6 @@ use function array_keys;
 use function array_sum;
 use function basename;
 use function count;
-use function escapeshellarg;
 use function implode;
 use function is_string;
 use function php_uname;
@@ -43,7 +42,6 @@ use function str_repeat;
 use function str_replace;
 use function strtolower;
 
-#[AsCommand(name: 'cache:redis-benchmark')]
 class BenchmarkCommand extends Command
 {
     use DetectsRedisStore;
@@ -169,7 +167,7 @@ class BenchmarkCommand extends Command
                 $this->runSuiteWithRuns($tagMode, $context, $runs);
             }
         } catch (BenchmarkMemoryException $exception) {
-            $this->displayMemoryError($exception, $context);
+            $this->displayMemoryError($exception);
 
             return self::FAILURE;
         } finally {
@@ -179,6 +177,10 @@ class BenchmarkCommand extends Command
             try {
                 $context->cleanup();
             } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
                 $cleanupFailed = true;
                 $this->error('Benchmark cleanup failed (' . $exception::class . '): ' . $exception->getMessage());
             }
@@ -253,6 +255,10 @@ class BenchmarkCommand extends Command
             // Test connection
             $cacheManager->store($this->storeName)->get('test');
         } catch (Exception $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->error("Could not connect to Redis store '{$this->storeName}': " . $exception->getMessage());
 
             return false;
@@ -540,6 +546,10 @@ class BenchmarkCommand extends Command
                 $this->line('  Tag Mode: <fg=cyan>' . $store->getTagMode()->value . '</>');
             }
         } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->line(
                 '  Cache Service: <fg=red>Connection failed ('
                 . $exception::class . '): ' . $exception->getMessage() . '</>'
@@ -573,7 +583,7 @@ class BenchmarkCommand extends Command
     /**
      * Display memory exhaustion error with recovery guidance.
      */
-    protected function displayMemoryError(BenchmarkMemoryException $exception, BenchmarkContext $context): void
+    protected function displayMemoryError(BenchmarkMemoryException $exception): void
     {
         $this->newLine();
         $this->error('Benchmark aborted due to memory constraints.');
@@ -581,20 +591,7 @@ class BenchmarkCommand extends Command
         $this->line($exception->getMessage());
         $this->newLine();
         $this->warn('Automatic cleanup will run next.');
-        $this->line('   If benchmark keys remain, clean them up after fixing the memory issue:');
-        $this->newLine();
-        $this->line('   Option 1 - Flush the entire Redis database for this connection (removes all keys, not only cache):');
-        $this->line('   <fg=cyan>php artisan cache:clear ' . $this->storeName . '</>');
-        $this->newLine();
-        $this->line('   Option 2 - Clear benchmark-owned keys only (preserves other cache):');
-
-        foreach ($context->getCleanupPatterns() as $pattern) {
-            $this->line(
-                '   <fg=cyan>redis-cli --scan --pattern '
-                . escapeshellarg($pattern)
-                . ' | xargs -r -n 1000 redis-cli UNLINK</>'
-            );
-        }
+        $this->line('If cleanup fails, benchmark values expire within an hour. The next run removes leftover data before writing.');
     }
 
     /**

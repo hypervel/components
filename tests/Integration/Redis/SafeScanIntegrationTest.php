@@ -10,8 +10,12 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis as PhpRedis;
+use RedisException;
 
+use function array_replace;
+use function bin2hex;
 use function iterator_to_array;
+use function random_bytes;
 use function sort;
 
 /**
@@ -91,20 +95,28 @@ class SafeScanIntegrationTest extends TestCase
         $this->assertSame(['noprefix:1', 'noprefix:2'], $keys);
     }
 
-    public function testSafeScanMatchesPatternOnly(): void
+    #[DataProvider('scanPrefixOptions')]
+    public function testSafeScanTreatsOnlyTheLogicalPatternAsAGlob(bool $prefixScan, bool $retryScan): void
     {
-        $prefix = 'pattern_test:';
+        $prefix = 'app[1]:';
         $connectionName = $this->createRedisConnectionWithPrefix($prefix);
         $redis = Redis::connection($connectionName);
-        $redis->flushdb();
+        $this->redisClientWithoutPrefix()->set('app1:cache:user:3', 'other application');
 
         $redis->set('cache:user:1', 'u1');
         $redis->set('cache:user:2', 'u2');
         $redis->set('cache:post:1', 'p1');
         $redis->set('session:1', 's1');
 
-        $keys = $redis->withConnection(function (RedisConnection $connection) {
-            return iterator_to_array($connection->safeScan('cache:user:*'));
+        $keys = $redis->withConnection(function (RedisConnection $connection) use ($prefixScan, $retryScan): array {
+            $connection->setOption(PhpRedis::OPT_SCAN, $retryScan ? PhpRedis::SCAN_RETRY : PhpRedis::SCAN_NORETRY);
+            $connection->setOption(PhpRedis::OPT_SCAN, $prefixScan ? PhpRedis::SCAN_PREFIX : PhpRedis::SCAN_NOPREFIX);
+            $options = $connection->getOption(PhpRedis::OPT_SCAN);
+            $keys = $connection->safeScan('cache:user:*');
+            $keys->rewind();
+            $this->assertSame($options, $connection->getOption(PhpRedis::OPT_SCAN));
+
+            return iterator_to_array($keys);
         }, transform: false);
 
         sort($keys);
@@ -156,6 +168,31 @@ class SafeScanIntegrationTest extends TestCase
         }, transform: false);
 
         $this->assertSame(15, $deleted);
+    }
+
+    public function testFlushByPatternThrowsWhenRedisRefusesTheScan(): void
+    {
+        if ($this->usingRedisCluster()) {
+            $this->markTestSkipped('This test uses a standalone Redis ACL user.');
+        }
+
+        $redis = $this->redisClient();
+        $username = 'scan-' . bin2hex(random_bytes(12));
+        $password = bin2hex(random_bytes(16));
+        config(['database.redis.restricted' => array_replace(config('database.redis.default'), [
+            'username' => $username,
+            'password' => $password,
+        ])]);
+
+        try {
+            $redis->executeRaw(['ACL', 'SETUSER', $username, 'on', '>' . $password, '+select', '+ping', '+client|setname']);
+
+            $this->expectException(RedisException::class);
+            $this->expectExceptionMessageIsOrContains('NOPERM');
+            $this->redisClient('restricted')->flushByPattern('cache:*');
+        } finally {
+            $redis->executeRaw(['ACL', 'DELUSER', $username]);
+        }
     }
 
     public function testFlushByPatternReturnsZeroWhenNoKeysMatch(): void

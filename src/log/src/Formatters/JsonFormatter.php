@@ -6,6 +6,7 @@ namespace Hypervel\Log\Formatters;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Coroutine\Coroutine;
 use Monolog\Formatter\JsonFormatter as MonologJsonFormatter;
 use Override;
 use Throwable;
@@ -24,22 +25,29 @@ class JsonFormatter extends MonologJsonFormatter
     {
         $response = parent::normalizeException($e, $depth);
 
+        // Don't run application callbacks for context that Monolog will truncate.
+        if ($depth >= $this->maxNormalizeDepth) {
+            return $response;
+        }
+
         try {
             $handler = Container::getInstance()->make(ExceptionHandler::class);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return array_replace($this->getExceptionContext($e, $depth), $response);
         }
 
-        // Active reports already carry this context at record level; rebuilding it can re-enter user callbacks.
-        if (! $handler->isReporting($e)) {
-            if (is_array($normalizedHandlerExceptionContext = $this->normalize($handler->buildContextForException($e), $depth + 1))) {
-                $response = array_replace($normalizedHandlerExceptionContext, $response);
-            } elseif (method_exists($e, 'context')) {
-                $response = array_replace($this->getExceptionContext($e, $depth), $response);
-            }
+        // Active reports already carry this context at record level.
+        if ($handler->isReporting($e)) {
+            return $response;
         }
 
-        return $response;
+        $context = $this->normalize($handler->buildContextForException($e), $depth + 1);
+
+        return is_array($context) ? array_replace($context, $response) : $response;
     }
 
     /**
@@ -55,7 +63,11 @@ class JsonFormatter extends MonologJsonFormatter
 
         try {
             $exceptionContext = $this->normalize($e->context(), $depth + 1);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             return [];
         }
 

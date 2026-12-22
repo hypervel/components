@@ -137,7 +137,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<int, int>|false|\Redis|\RedisCluster hpexpireat(string $key, int $mstime, array<int, int|string> $fields, string|null $mode = null)
  * @method static array<int, int>|false|\Redis|\RedisCluster hpexpiretime(string $key, array<int, int|string> $fields)
  * @method static array<int, int>|false|\Redis|\RedisCluster hpttl(string $key, array<int, int|string> $fields)
- * @method static array<array-key, mixed>|false|\Redis|\RedisCluster|string hRandField(string $key, array<array-key, mixed>|null $options = null)
+ * @method static array<array-key, mixed>|false|\Redis|\RedisCluster|string hRandField(string $key, array<array-key, mixed> $options = [])
  * @method static false|int|\Redis|\RedisCluster hset(string $key, mixed ...$fields_and_vals) Set hash field values
  * @method static false|int|\Redis|\RedisCluster hsetex(string $key, array<array-key, mixed> $fields, array<array-key, mixed>|null $expiry = null)
  * @method static bool|int|\Redis|\RedisCluster hsetnx(string $hash, string $key, mixed $value) Set hash field if not exists
@@ -158,7 +158,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|\Redis|\RedisCluster|string lMove(string $src, string $dst, string $wherefrom, string $whereto)
  * @method static null|array<array-key, mixed>|false|\Redis|\RedisCluster lmpop(array<int, string> $keys, string $from, int $count = 1)
  * @method static array<int, mixed>|bool|\Redis|\RedisCluster|string lPop(string $key, int $count = 0)
- * @method static null|array<int, int>|bool|int|\Redis|\RedisCluster lPos(string $key, mixed $value, array<string, mixed>|null $options = null)
+ * @method static null|array<int, int>|bool|int|\Redis|\RedisCluster lPos(string $key, mixed $value, array<string, mixed> $options = [])
  * @method static false|int|\Redis|\RedisCluster lPush(string $key, mixed ...$elements)
  * @method static false|int|\Redis|\RedisCluster lPushx(string $key, mixed $value)
  * @method static array<int, mixed>|false|\Redis|\RedisCluster lrange(string $key, int $start, int $end)
@@ -224,8 +224,8 @@ namespace Hypervel\Support\Facades;
  * @method static array<int, mixed>|false|\Redis|\RedisCluster smembers(string $key) Get all set members
  * @method static array<int, int>|false|\Redis|\RedisCluster sMisMember(string $key, string $member, string ...$other_members)
  * @method static bool|\Redis|\RedisCluster sMove(string $src, string $dst, mixed $value)
- * @method static mixed sort(string $key, array<array-key, mixed>|null $options = null)
- * @method static mixed sort_ro(string $key, array<array-key, mixed>|null $options = null)
+ * @method static mixed sort(string $key, array<array-key, mixed> $options = [])
+ * @method static mixed sort_ro(string $key, array<array-key, mixed> $options = [])
  * @method static mixed spop(string $key, int $count = 0) Remove and return random set member
  * @method static mixed sRandMember(string $key, int $count = 0)
  * @method static false|int|\Redis|\RedisCluster sRem(string $key, mixed $value, mixed ...$other_values) Remove members from set
@@ -275,10 +275,10 @@ namespace Hypervel\Support\Facades;
  * @method static false|float|int|\Redis|\RedisCluster zadd(string $key, array<array-key, mixed>|float $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
  * @method static false|int|\Redis|\RedisCluster zcard(string $key) Get sorted set cardinality
  * @method static false|int|\Redis|\RedisCluster zcount(string $key, float|int|string $start, float|int|string $end) Count sorted set members by score range
- * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zdiff(array<int, string> $keys, array<array-key, mixed>|null $options = null)
+ * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zdiff(array<int, string> $keys, array<array-key, mixed> $options = [])
  * @method static false|int|\Redis|\RedisCluster zdiffstore(string $dst, array<int, string> $keys)
  * @method static false|float|\Redis|\RedisCluster zIncrBy(string $key, float $value, mixed $member)
- * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zinter(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed>|null $options = null)
+ * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zinter(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed> $options = [])
  * @method static false|int|\Redis|\RedisCluster zintercard(array<int, string> $keys, int $limit = -1)
  * @method static false|int|\Redis|\RedisCluster zinterstore(string $output, array<int, string> $keys, array<string, mixed> $options = []) Intersect sorted sets
  * @method static false|int|\Redis|\RedisCluster zLexCount(string $key, string $min, string $max)
@@ -286,7 +286,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<int, false|float>|false|\Redis|\RedisCluster zMscore(string $key, mixed $member, mixed ...$other_members)
  * @method static array<array-key, float>|false|\Redis|\RedisCluster zPopMax(string $key, int|null $count = null)
  * @method static array<array-key, float>|false|\Redis|\RedisCluster zPopMin(string $key, int|null $count = null)
- * @method static array<array-key, mixed>|\Redis|\RedisCluster|string zRandMember(string $key, array<array-key, mixed>|null $options = null)
+ * @method static array<array-key, mixed>|\Redis|\RedisCluster|string zRandMember(string $key, array<array-key, mixed> $options = [])
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
  * @method static array<int, mixed>|false|\Redis|\RedisCluster zRangeByLex(string $key, string $min, string $max, int $offset = -1, int $count = -1)
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zrangebyscore(string $key, float|int|string $min, float|int|string $max, array<array-key, mixed> $options = []) Get sorted set members by score range
@@ -302,7 +302,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster zRevRank(string $key, mixed $member)
  * @method static false|float|\Redis|\RedisCluster zScore(string $key, mixed $member)
  * @method static bool zstdCompressed()
- * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zunion(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed>|null $options = null)
+ * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zunion(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed> $options = [])
  * @method static false|int|\Redis|\RedisCluster zunionstore(string $output, array<int, string> $keys, array<string, mixed> $options = []) Union sorted sets
  *
  * @see \Hypervel\Redis\RedisManager

@@ -12,7 +12,7 @@ use function hrtime;
 use function max;
 
 /**
- * Tests cleanup command performance after creating orphaned tags.
+ * Measure pruning after creating orphaned tags.
  */
 class CleanupScenario implements ScenarioInterface
 {
@@ -25,7 +25,7 @@ class CleanupScenario implements ScenarioInterface
     }
 
     /**
-     * Run cleanup command performance benchmark.
+     * Measure stale tag cleanup.
      */
     public function run(BenchmarkContext $context): ScenarioResult
     {
@@ -63,12 +63,12 @@ class CleanupScenario implements ScenarioInterface
         $context->line('  Flushing main tag...');
         $store->tags([$mainTag])->flush();
 
-        // 3. Run Cleanup
-        $context->line('  Running cleanup command...');
+        $context->line('  Pruning stale tags...');
         $context->newLine();
+        $storeInstance = $context->getStoreInstance();
         $start = hrtime(true);
 
-        $context->call('cache:prune-stale-tags', ['store' => $context->storeName]);
+        $storeInstance->flushStaleTags();
 
         $cleanupTime = (hrtime(true) - $start) / 1e9;
 

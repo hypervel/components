@@ -6,6 +6,8 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
+use RedisClusterException;
+use RedisException;
 
 use function array_map;
 
@@ -51,19 +53,27 @@ class RemoveEmptyTags
                 continue;
             }
 
-            $registryRemoved = (int) $connection->zrem($registryKey, $tag);
+            $registryRemoved = $this->context->countReply($connection, $connection->zrem($registryKey, $tag));
 
-            // Keep revived hashes discoverable until pruning finds them empty.
-            // NX preserves any score the writer already republished; otherwise
-            // MAX_EXPIRY prevents the registry entry from expiring too soon.
-            if (! $this->tagHashIsEmpty($connection, $tagKey)) {
-                $connection->zadd($registryKey, ['NX'], StoreContext::MAX_EXPIRY, $tag);
-
-                continue;
+            // A writer may have revived the hash before ZREM. Keep it discoverable
+            // if the recheck fails, without replacing a newer registration.
+            $failure = null;
+            try {
+                if ($this->tagHashIsEmpty($connection, $tagKey)) {
+                    ++$empty;
+                    $removed += $registryRemoved;
+                    continue;
+                }
+            } catch (RedisException|RedisClusterException $exception) {
+                $failure = $exception;
             }
 
-            ++$empty;
-            $removed += $registryRemoved;
+            $restored = $connection->zadd($registryKey, ['NX'], StoreContext::MAX_EXPIRY, $tag);
+            $this->context->countReply($connection, $restored);
+
+            if ($failure !== null) {
+                throw $failure;
+            }
         }
 
         return ['empty' => $empty, 'removed' => $removed];
@@ -76,7 +86,7 @@ class RemoveEmptyTags
      */
     private function tagHashIsEmpty(RedisConnection $connection, string $tagKey): bool
     {
-        return $connection->hlen($tagKey) === 0;
+        return $this->context->countReply($connection, $connection->hlen($tagKey)) === 0;
     }
 
     /**

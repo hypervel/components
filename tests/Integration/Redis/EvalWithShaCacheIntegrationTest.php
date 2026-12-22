@@ -175,6 +175,22 @@ class EvalWithShaCacheIntegrationTest extends TestCase
         $this->assertSame(['before', "queued_test_{$uniqueId}", 'after'], $results);
     }
 
+    public function testAnErrorMentioningNoscriptDoesNotReplayWrites(): void
+    {
+        $script = "redis.call('INCR', KEYS[1]); return redis.error_reply('ERR NOSCRIPT invalid') -- " . uniqid();
+
+        foreach ([1, 2] as $expected) {
+            try {
+                Redis::evalWithShaCache($script, ['counter']);
+                $this->fail('Expected the script error to propagate.');
+            } catch (LuaScriptException $exception) {
+                $this->assertStringContainsString('ERR NOSCRIPT invalid', $exception->getMessage());
+            }
+
+            $this->assertSame((string) $expected, Redis::get('counter'));
+        }
+    }
+
     public function testEvalWithShaCacheThrowsOnSyntaxError(): void
     {
         $this->expectException(LuaScriptException::class);

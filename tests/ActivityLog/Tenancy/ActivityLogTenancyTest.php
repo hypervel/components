@@ -17,7 +17,6 @@ use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
@@ -332,7 +331,7 @@ class ActivityLogTenancyTest extends TestCase
         });
 
         foreach ([
-            'attributed-key-type' => AttributedKeyTypeIntegerTenantActivity::class,
+            'property-key-type' => PropertyKeyTypeIntegerTenantActivity::class,
             'property-incrementing' => PropertyIncrementingIntegerTenantActivity::class,
         ] as $description => $activityClass) {
             $integerActivity = $activityClass::create([
@@ -444,6 +443,24 @@ class ActivityLogTenancyTest extends TestCase
                 },
             );
         }
+    }
+
+    public function testBufferedTenantActivityIsSavedBeforeImportSetupReturns(): void
+    {
+        config()->set('activity-log.buffer.enabled', true);
+        $shell = Tenant::create(['name' => 'Import', 'status' => TenantStatus::Provisioning]);
+        $hash = str_repeat('a', 32);
+        $shell->withLifecycleMutation(static fn () => $shell->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['skipped_rows' => []],
+        ])->save());
+
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->withImportFinalization($shell, $hash, function () use ($shell): void {
+            $entry = activity()->log('setup');
+            $this->assertSame($shell->id, Activity::findOrFail($entry->id)->tenant_id);
+        });
+        $this->app->make(ActivityBuffer::class)->flush();
     }
 
     public function testBufferedMultiOwnerFlushRollbackRestorationAndPurgeFence(): void
@@ -1368,9 +1385,11 @@ class GlobalCustomTableActivity extends Activity
     protected ?string $table = 'global_custom_activities';
 }
 
-#[Table('integer_tenant_activities', keyType: 'int')]
-class AttributedKeyTypeIntegerTenantActivity extends Activity
+class PropertyKeyTypeIntegerTenantActivity extends Activity
 {
+    protected ?string $table = 'integer_tenant_activities';
+
+    protected string $keyType = 'int';
 }
 
 class PropertyIncrementingIntegerTenantActivity extends Activity

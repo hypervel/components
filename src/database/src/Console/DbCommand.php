@@ -9,7 +9,6 @@ use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Support\Arr;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
@@ -22,7 +21,6 @@ use function is_array;
 use function method_exists;
 use function ucfirst;
 
-#[AsCommand(name: 'db')]
 class DbCommand extends Command
 {
     /**

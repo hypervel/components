@@ -11,7 +11,6 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Arr;
 use LogicException;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
@@ -26,7 +25,6 @@ use function sys_get_temp_dir;
 use function unserialize;
 use function var_export;
 
-#[AsCommand(name: 'config:cache')]
 class ConfigCacheCommand extends Command
 {
     /**

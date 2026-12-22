@@ -155,6 +155,6 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
     {
         parent::flushState();
 
-        static::$cachedCollectsAttributes = [];
+        static::$checkedResourceCollections = [];
     }
 }

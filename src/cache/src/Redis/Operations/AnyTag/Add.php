@@ -36,18 +36,16 @@ class Add
      * @param mixed $value The value to store (will be serialized)
      * @param null|int $seconds TTL in seconds; null means no expiration and values below one are stored for one second
      * @param array<int, int|string> $tags Array of tag names (will be cast to strings)
-     * @return bool True if item was added, false if it already exists
+     * @return bool True if the item and its tags were stored
      */
     public function execute(string $key, mixed $value, ?int $seconds, array $tags): bool
     {
         $seconds = $seconds === null ? null : max(1, $seconds);
 
-        // 1. Cluster Mode: Must use sequential commands
         if ($this->context->isCluster()) {
             return $this->executeCluster($key, $value, $seconds, $tags);
         }
 
-        // 2. Standard Mode: Use Lua for atomicity and performance
         return $this->executeUsingLua($key, $value, $seconds, $tags);
     }
 
@@ -60,10 +58,9 @@ class Add
     {
         $tags = array_map(strval(...), $tags);
 
-        return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $seconds, $tags) {
+        return $this->context->withConnection(function (RedisConnection $connection) use ($key, $value, $seconds, $tags): bool {
             $prefix = $this->context->prefix();
 
-            // First try to add the key with NX flag
             $options = $seconds === null
                 ? ['NX']
                 : ['EX' => $seconds, 'NX'];
@@ -78,51 +75,9 @@ class Add
                 return false;
             }
 
-            // A previous value can expire before its reverse index.
-            $tagsKey = $this->context->reverseIndexKey($key);
-            $multi = $connection->multi();
-            $multi->del($tagsKey);
+            $indexed = ClusterTagIndex::replace($connection, $this->context->reverseIndexKey($key), $tags, $seconds);
 
-            if ($tags !== []) {
-                $multi->sadd($tagsKey, ...$tags);
-
-                if ($seconds !== null) {
-                    $multi->expire($tagsKey, $seconds);
-                }
-            }
-
-            $multi->exec();
-
-            // Add each tag reference, applying field expiration only to expiring items.
-            // Then update the tag registry.
-            $registryKey = $this->context->registryKey();
-            $expiry = $seconds === null
-                ? StoreContext::MAX_EXPIRY
-                : time() + $seconds;
-
-            // 1. Update Tag Hashes (Cross-slot, must be sequential)
-            foreach ($tags as $tag) {
-                if ($seconds === null) {
-                    $connection->hSet($this->context->tagHashKey($tag), $key, StoreContext::TAG_FIELD_VALUE);
-                } else {
-                    $connection->hsetex($this->context->tagHashKey($tag), [$key => StoreContext::TAG_FIELD_VALUE], ['EX' => $seconds]);
-                }
-            }
-
-            // 2. Update Registry (Same slot, single command optimization)
-            if (! empty($tags)) {
-                $zaddArgs = [];
-
-                foreach ($tags as $tag) {
-                    $zaddArgs[] = $expiry;
-                    $zaddArgs[] = $tag;
-                }
-
-                // Update Registry: ZADD with GT (Greater Than) to only extend expiry
-                $connection->zadd($registryKey, ['GT'], ...$zaddArgs);
-            }
-
-            return true;
+            return ClusterTagIndex::publish($this->context, $connection, [$key], $tags, $seconds) && $indexed;
         });
     }
 

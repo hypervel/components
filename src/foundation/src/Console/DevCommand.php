@@ -14,7 +14,6 @@ use Hypervel\Support\NodePackageManager;
 use Hypervel\Support\NodePackageManagers\Pnpm;
 use Hypervel\Support\NodePackageManagers\Yarn;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_any;
 use function basename;
@@ -23,7 +22,6 @@ use function implode;
 /**
  * @phpstan-import-type DevCommandArray from DevCommands
  */
-#[AsCommand(name: 'dev')]
 class DevCommand extends Command
 {
     use Prohibitable;

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Console;
 
 use Closure;
-use Hypervel\Console\Attributes\Aliases;
-use Hypervel\Console\Attributes\Signature;
 use Hypervel\Console\Events\ArtisanStarting;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
@@ -41,9 +39,11 @@ use Throwable;
 use function array_unshift;
 use function defined;
 use function explode;
+use function is_a;
 use function is_array;
 use function is_object;
 use function is_subclass_of;
+use function ltrim;
 use function method_exists;
 use function preg_match;
 use function sprintf;
@@ -495,10 +495,8 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     /**
      * Add a command, resolving through the application.
      *
-     * Commands whose name can be determined statically (#[AsCommand],
-     * #[Signature], $signature, or $name property) are added to the commandMap
-     * for lazy resolution via ContainerCommandLoader. Commands without a static
-     * name fall back to eager resolution through the container.
+     * Register commands lazily using Hypervel command properties or a Symfony
+     * command's AsCommand attribute. Resolve commands with dynamic names eagerly.
      */
     public function resolve(SymfonyCommand|string $command): ?SymfonyCommand
     {
@@ -507,15 +505,11 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
         }
 
         if (is_subclass_of($command, SymfonyCommand::class)) {
-            $commandName = static::extractCommandName($command);
+            $names = static::extractCommandNames($command);
 
-            if ($commandName !== null) {
-                foreach (explode('|', $commandName) as $name) {
+            if ($names !== []) {
+                foreach ($names as $name) {
                     $this->commandMap[$name] = $command;
-                }
-
-                foreach (static::extractCommandAliases($command) as $alias) {
-                    $this->commandMap[$alias] = $command;
                 }
 
                 // Refresh lazy lookups. Symfony still owns commands it has loaded
@@ -533,45 +527,32 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     }
 
     /**
-     * Extract the command name from a class without instantiation.
+     * Extract the command name and aliases without instantiating the command.
      *
-     * Checks (in order): #[AsCommand] attribute, #[Signature] attribute,
-     * $signature property default, $name property default. Returns null if the
-     * name can only be determined at construction time.
+     * @param class-string<SymfonyCommand> $command
+     * @return string[]
      */
-    protected static function extractCommandName(string $command): ?string
+    protected static function extractCommandNames(string $command): array
     {
-        $reflection = new ReflectionClass($command);
+        if (is_a($command, Command::class, true)) {
+            $reflection = new ReflectionClass($command);
+            Command::ensureSupportedCommandConfiguration($reflection);
 
-        // 1. #[AsCommand] attribute (Symfony standard, used by Laravel).
-        $attributes = $reflection->getAttributes(AsCommand::class);
-
-        if (! empty($attributes)) {
-            return $attributes[0]->newInstance()->name;
+            $defaults = $reflection->getDefaultProperties();
+            $name = isset($defaults['signature'])
+                ? static::extractCommandNameFromSignature($defaults['signature'])
+                : ($defaults['name'] ?? null);
+            $aliases = $defaults['aliases'] ?? [];
+        } else {
+            $attribute = (new ReflectionClass($command))->getAttributes(AsCommand::class)[0] ?? null;
+            $name = $attribute?->newInstance()->name;
+            $aliases = [];
         }
 
-        // 2. #[Signature] attribute (Hypervel command metadata).
-        $attributes = $reflection->getAttributes(Signature::class);
+        // Symfony prefixes hidden command names with a pipe.
+        $name = ltrim($name ?? '', '|');
 
-        if (! empty($attributes)) {
-            return static::extractCommandNameFromSignature(
-                $attributes[0]->newInstance()->signature
-            );
-        }
-
-        $defaults = $reflection->getDefaultProperties();
-
-        // 3. $signature property (Laravel convention) — name is the first token.
-        if (! empty($defaults['signature'])) {
-            return static::extractCommandNameFromSignature($defaults['signature']);
-        }
-
-        // 4. $name property.
-        if (! empty($defaults['name'])) {
-            return $defaults['name'];
-        }
-
-        return null;
+        return $name ? [...explode('|', $name), ...$aliases] : [];
     }
 
     /**
@@ -582,40 +563,6 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
         return preg_match('/^\S+/', trim($signature), $matches)
             ? $matches[0]
             : null;
-    }
-
-    /**
-     * Extract command aliases from a class without instantiation.
-     *
-     * Reads #[Aliases] first, then #[Signature] aliases, then the $aliases property default.
-     * #[AsCommand] aliases are already baked into the name string as
-     * pipe-separated values by Symfony, so they are handled by
-     * extractCommandName() + the explode('|') in resolve().
-     *
-     * @return array<int, string>
-     */
-    protected static function extractCommandAliases(string $command): array
-    {
-        $reflection = new ReflectionClass($command);
-        $attributes = $reflection->getAttributes(Aliases::class);
-
-        if (! empty($attributes)) {
-            return $attributes[0]->newInstance()->aliases;
-        }
-
-        $attributes = $reflection->getAttributes(Signature::class);
-
-        if (! empty($attributes)) {
-            $aliases = $attributes[0]->newInstance()->aliases;
-
-            if ($aliases !== null) {
-                return $aliases;
-            }
-        }
-
-        $defaults = $reflection->getDefaultProperties();
-
-        return $defaults['aliases'] ?? [];
     }
 
     /**

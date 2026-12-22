@@ -11,5 +11,11 @@ class Triangle extends Model
     /** @use HasFactory<TriangleFactory> */
     use HasFactory;
 
-    protected static string $factory = TriangleFactory::class;
+    /**
+     * Create a new factory instance for the model and its subclasses.
+     */
+    protected static function newFactory(): TriangleFactory
+    {
+        return TriangleFactory::new();
+    }
 }

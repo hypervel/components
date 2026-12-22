@@ -8,13 +8,11 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Foundation\Console\Actions\GeneratesFile;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Filesystem\join_paths;
 use function realpath;
 use function sprintf;
 
-#[AsCommand(name: 'package:create-sqlite-db', description: 'Create sqlite database file')]
 class CreateSqliteDbCommand extends Command
 {
     /**
@@ -24,6 +22,8 @@ class CreateSqliteDbCommand extends Command
                                 {--database=database.sqlite : Set the database name}
                                 {--force : Overwrite the database file}
                                 {--pretend : Outputs the operations but will not execute anything}';
+
+    protected string $description = 'Create sqlite database file';
 
     /**
      * Execute the console command.

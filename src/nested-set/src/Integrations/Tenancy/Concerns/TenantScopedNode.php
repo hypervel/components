@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\NestedSet\Integrations\Tenancy\Concerns;
 
 use Hypervel\Container\Container;
-use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Query\Builder as BaseQueryBuilder;
 use Hypervel\NestedSet\HasNode;
@@ -70,9 +69,7 @@ trait TenantScopedNode
         $builderClass = $this->resolveCustomBuilderClass();
 
         if ($builderClass === false) {
-            $builderClass = static::$builder !== EloquentBuilder::class
-                ? static::$builder
-                : TenantNestedSetBuilder::class;
+            $builderClass = TenantNestedSetBuilder::class;
         }
 
         if (! is_a($builderClass, TenantNestedSetBuilder::class, true)) {

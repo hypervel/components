@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisRequirements;
 use Throwable;
@@ -62,14 +63,22 @@ final class HashFieldExpirationCheck implements EnvironmentCheckInterface
 
             $this->available = $hsetexResult !== false && $hexpireResult !== false;
             $result->assert($this->available, 'HSETEX and HEXPIRE commands are available');
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->available = false;
             $result->assert(false, 'HSETEX and HEXPIRE commands are available');
         } finally {
             try {
                 $this->redis->del($testKey);
-            } catch (Throwable) {
-                // The command probe result above is the failure that matters.
+            } catch (Throwable $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
+                }
+
+                // The probe expires on its own if deletion fails.
             }
         }
 

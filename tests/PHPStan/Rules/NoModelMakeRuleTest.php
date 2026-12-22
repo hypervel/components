@@ -65,12 +65,12 @@ class NoModelMakeRuleTest extends RuleTestCase
     public function testOnlyExactPlainModelsWithFixedConnectionsAreReported(): void
     {
         $this->analyse([__DIR__ . '/data/no-model-make-hypervel.php'], [
+            ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 165],
             ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 166],
             ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 167],
             ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 168],
             ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 169],
             ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 170],
-            ["Called 'Model::make()' which performs unnecessary work, use 'new Model()'.", 171],
         ]);
     }
 

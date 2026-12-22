@@ -6,6 +6,8 @@ namespace Hypervel\Redis;
 
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
+use Redis;
+use RedisCluster;
 use RedisClusterException;
 use RedisException;
 use Swoole\Coroutine\CanceledException;
@@ -36,13 +38,42 @@ class RedisCancellation
         // phpredis may close the failed stream before throwing, clearing the socket error.
         // Without a cancellation cause or that error, preserve the original Redis exception.
         if (($exception instanceof RedisException || $exception instanceof RedisClusterException)
-            && (Coroutine::causedByCancellation($exception)
-                || (EngineCoroutine::isCanceled() && swoole_last_error() === SOCKET_ECANCELED))
+            && (Coroutine::causedByCancellation($exception) || self::socketWasCanceled())
         ) {
             return new CanceledException($message, previous: $exception);
         }
 
         return null;
+    }
+
+    /**
+     * Determine if the most recent socket operation was canceled.
+     */
+    public static function socketWasCanceled(): bool
+    {
+        return swoole_last_error() === SOCKET_ECANCELED && EngineCoroutine::isCanceled();
+    }
+
+    /**
+     * Preserve cancellation before closing a socket with unread replies.
+     */
+    public static function closeAfterFailedExec(Redis|RedisCluster $client, ?Throwable $failure = null): false
+    {
+        // Closing clears the socket error. Leave failures that already carry cancellation
+        // intact so the caller can still identify the operation that was interrupted.
+        if (self::socketWasCanceled() && ($failure === null || ! Coroutine::causedByCancellation($failure))) {
+            $failure = new CanceledException('Executing the Redis transaction was canceled.', previous: $failure);
+        }
+
+        if ($client instanceof RedisCluster || $client->isConnected()) {
+            $client->close();
+        }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
+
+        return false;
     }
 
     /**

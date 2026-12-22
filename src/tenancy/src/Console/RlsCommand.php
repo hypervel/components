@@ -6,11 +6,11 @@ namespace Hypervel\Tenancy\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Tenancy\Database\Rls\RlsManager;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenancy:rls')]
 class RlsCommand extends Command
 {
+    protected ?string $name = 'tenancy:rls';
+
     /**
      * The console command description.
      */

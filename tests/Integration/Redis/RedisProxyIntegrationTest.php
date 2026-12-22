@@ -236,6 +236,22 @@ class RedisProxyIntegrationTest extends TestCase
         $this->assertSame('3', $redis->get($key));
     }
 
+    public function testRefusedTransactionInAPipelineDoesNotShiftLaterReplies(): void
+    {
+        $redis = $this->redisClient();
+        $redis->set('marker', 'expected');
+
+        $pipeline = $redis->pipeline();
+        $pipeline->multi();
+        $pipeline->rawCommand('GET'); // Missing key makes Redis refuse the command at queue time.
+        $pipeline->get('marker');
+        $pipeline->exec();
+        $pipeline->echo('after');
+
+        $this->assertFalse($pipeline->exec());
+        $this->assertSame('expected', $pipeline->get('marker'));
+    }
+
     public function testTransactionReturnsNativeRedisInstanceAndExecutesCallback(): void
     {
         $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
