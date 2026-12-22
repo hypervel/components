@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ssh\Support;
 
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Engine\Channel;
@@ -12,16 +14,21 @@ use Hypervel\Ssh\Exceptions\TimeoutException;
 use Hypervel\Ssh\Support\Deadline;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function hrtime;
 use function is_int;
 
 class DeadlineTest extends TestCase
 {
+    use VerifiesDoubles;
+
     /**
      * Assert deadline returns operation values.
      */
@@ -62,6 +69,56 @@ class DeadlineTest extends TestCase
         } catch (ChildCancellationException $exception) {
             $this->assertSame($cancellation, $exception->getPrevious());
         }
+    }
+
+    public function testExpiredStartupDoesNotLaunchTheOperation(): void
+    {
+        Coroutine::afterCreated(static function (): void {
+            $until = hrtime(true) + 25_000_000;
+            while (hrtime(true) < $until);
+        });
+        $started = false;
+
+        try {
+            (new Deadline)->run(static function () use (&$started): void {
+                $started = true;
+            }, 0.02, 'command');
+            $this->fail('Expected the deadline to expire during startup.');
+        } catch (TimeoutException) {
+            $this->assertFalse($started);
+        }
+    }
+
+    public function testCanceledCallerPreventsLaunchEvenIfTheStartupReporterConsumesCancellation(): void
+    {
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        Container::getInstance()->instance(ExceptionHandler::class, $handler);
+        $handler->expects('report')->resolves(static function (): void {
+            try {
+                Coroutine::sleep(1);
+            } catch (CanceledException) {
+                // Simulate a reporter that ignores all delivery failures.
+            }
+        });
+        Coroutine::afterCreated(static fn () => throw new RuntimeException('hook failed'));
+
+        $started = false;
+        $failure = null;
+        $caller = EngineCoroutine::create(static function () use (&$started, &$failure): void {
+            try {
+                (new Deadline)->run(static function () use (&$started): void {
+                    $started = true;
+                }, 5, 'command');
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        EngineCoroutine::cancelById($caller->getId(), throwException: true);
+        Coroutine::join([$caller->getId()], 1);
+
+        $this->assertInstanceOf(CanceledException::class, $failure);
+        $this->assertFalse($started);
     }
 
     public function testChildCleanupFailureDoesNotCancelTheCaller(): void
@@ -120,20 +177,25 @@ class DeadlineTest extends TestCase
     /**
      * Assert deadline cancels timed out operations.
      */
-    public function testDeadlineCancelsTimedOutOperations(): void
+    #[TestWith([0, 1], 'during the wait')]
+    #[TestWith([25_000_000, 0.001], 'before the first yield')]
+    public function testDeadlineCancelsTimedOutOperations(int $startupNanoseconds, float $sleep): void
     {
         $childCoroutineId = null;
 
         try {
-            (new Deadline)->run(function () use (&$childCoroutineId): bool {
+            (new Deadline)->run(static function () use (&$childCoroutineId, $startupNanoseconds, $sleep): bool {
                 $childCoroutineId = Coroutine::id();
-                Coroutine::sleep(1);
+                $until = hrtime(true) + $startupNanoseconds;
+                while (hrtime(true) < $until);
+
+                Coroutine::sleep($sleep);
 
                 return true;
-            }, 0.001, 'operation');
+            }, 0.02, 'operation');
             $this->fail('The deadline should time out.');
         } catch (TimeoutException $exception) {
-            $this->assertSame('The SSH operation timed out after 0.001 seconds.', $exception->getMessage());
+            $this->assertSame('The SSH operation timed out after 0.02 seconds.', $exception->getMessage());
         }
 
         $this->assertIsInt($childCoroutineId);
@@ -157,7 +219,7 @@ class DeadlineTest extends TestCase
                 while (true) {
                     Sleep::usleep(1_000);
                 }
-            }, 0.001, 'operation');
+            }, 0.02, 'operation');
             $this->fail('The deadline should time out.');
         } catch (TimeoutException) {
         }
@@ -192,7 +254,7 @@ class DeadlineTest extends TestCase
                     $deferredWorkCompleted = true;
                 });
                 Coroutine::sleep(1);
-            }, 0.001, 'operation');
+            }, 0.02, 'operation');
             $this->fail('The deadline should time out.');
         } catch (TimeoutException) {
         }
@@ -226,7 +288,7 @@ class DeadlineTest extends TestCase
                     $releaseTrailingWork->pop();
                     $childCompleted = true;
                 }
-            }, 0.001, 'operation');
+            }, 0.02, 'operation');
             $this->fail('The deadline should time out.');
         } catch (TimeoutException) {
         }
@@ -265,7 +327,7 @@ class DeadlineTest extends TestCase
                     if ($timesOut) {
                         Coroutine::sleep(1);
                     }
-                }, $timesOut ? 0.001 : 1, 'operation');
+                }, $timesOut ? 0.02 : 1, 'operation');
             } catch (CanceledException $exception) {
                 $cancellation = $exception;
             }
