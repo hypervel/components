@@ -51,7 +51,7 @@
         "hypervel/queue": "^0.4",
         "hypervel/reflection": "^0.4",
         "hypervel/view": "^0.4",
-        "league/commonmark": "^2.10.3",
+        "league/commonmark": "^2.11.1",
         "league/uri": "^7.6",
         "league/uri-interfaces": "^7.6",
         "nesbot/carbon": "^3.16.0",
