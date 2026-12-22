@@ -36,6 +36,7 @@ use function in_array;
 use function is_array;
 use function is_callable;
 use function is_null;
+use function is_object;
 use function is_string;
 use function is_subclass_of;
 use function key;
@@ -88,12 +89,30 @@ class Collection extends BaseCollection implements QueueableCollection
             return value($default);
         }
 
-        return Arr::first($this->items, static function ($model) use ($key) {
+        return $this->findByKey($key) ?? value($default);
+    }
+
+    /**
+     * Find the first model matching a single key.
+     *
+     * @return null|TModel
+     */
+    private function findByKey(mixed $key): ?Model
+    {
+        foreach ($this->items as $model) {
             $modelKey = $model->getKey();
 
+            if (is_object($modelKey)) {
+                $modelKey = Model::normalizeKeyValue($modelKey);
+            }
+
             // Numeric model keys intentionally retain their existing loose scalar compatibility.
-            return $modelKey !== null && Model::normalizeKeyValue($modelKey) == $key;
-        }, $default);
+            if ($modelKey !== null && $modelKey == $key) {
+                return $model;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -134,6 +153,10 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     private function normalizeFindKeys(mixed $key): mixed
     {
+        if (! is_object($key) && ! is_array($key)) {
+            return $key;
+        }
+
         $key = match (true) {
             $key instanceof Model => $key->getKey(),
             $key instanceof Enumerable => $key->all(),
@@ -485,14 +508,7 @@ class Collection extends BaseCollection implements QueueableCollection
             return parent::contains(fn ($model) => $model === $key || $model->is($key));
         }
 
-        $key = Model::normalizeKeyValue($key);
-
-        return parent::contains(static function ($model) use ($key) {
-            $modelKey = $model->getKey();
-
-            // Numeric model keys intentionally retain their existing loose scalar compatibility.
-            return $modelKey !== null && Model::normalizeKeyValue($modelKey) == $key;
-        });
+        return $this->findByKey(Model::normalizeKeyValue($key)) !== null;
     }
 
     /**

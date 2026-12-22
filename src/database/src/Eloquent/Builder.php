@@ -368,7 +368,7 @@ class Builder implements BuilderContract
             $id = $id->getKeyForDatabase();
         }
 
-        $key = $this->qualifyColumn($this->model->getQualifiedKeyName());
+        $key = $this->getQualifiedKeyName();
 
         if ($id instanceof Closure || $id instanceof QueryBuilder || $id instanceof self || $id instanceof Relation) {
             $this->query->whereIn($key, $id, $boolean, $not);
@@ -1525,7 +1525,7 @@ class Builder implements BuilderContract
         // A union's outer order uses the selected key output. Qualify its source
         // so a joined table's ID cannot match first.
         if (empty($this->query->unions ? $this->query->unionOrders : $this->query->orders)) {
-            $key = $this->qualifyColumn($this->model->getQualifiedKeyName());
+            $key = $this->getQualifiedKeyName();
 
             $this->orderBy($this->query->unions ? $this->query->getKeysetOutputColumn($key) : $key, SortDirection::Ascending);
         }
@@ -1574,7 +1574,7 @@ class Builder implements BuilderContract
      */
     public function modelKeys(): array
     {
-        return $this->pluck($this->qualifyColumn($this->model->getQualifiedKeyName()))->all();
+        return $this->pluck($this->getQualifiedKeyName())->all();
     }
 
     /**
@@ -2780,17 +2780,35 @@ class Builder implements BuilderContract
     {
         $column = $column instanceof Expression ? $this->getGrammar()->getValue($column) : $column;
 
-        if (! is_null($alias = $this->getTableAlias())) {
-            if (! str_contains($column, '.')) {
-                return $alias . '.' . $column;
-            }
+        return $this->applyTableAlias($column) ?? $this->model->qualifyColumn($column);
+    }
 
-            if (str_starts_with($column, $table = $this->model->getTable() . '.')) {
-                return $alias . '.' . substr($column, strlen($table));
-            }
+    /**
+     * Qualify the model's primary key for this query.
+     */
+    private function getQualifiedKeyName(): string
+    {
+        $key = $this->model->getQualifiedKeyName();
+
+        return $this->applyTableAlias($key) ?? $key;
+    }
+
+    /**
+     * Apply the query's table alias when it changes the column's qualifier.
+     */
+    private function applyTableAlias(string $column): ?string
+    {
+        $alias = $this->getTableAlias();
+
+        if ($alias === null || $alias === ($table = $this->model->getTable())) {
+            return null;
         }
 
-        return $this->model->qualifyColumn($column);
+        if (! str_contains($column, '.')) {
+            return $alias . '.' . $column;
+        }
+
+        return str_starts_with($column, $table . '.') ? $alias . substr($column, strlen($table)) : null;
     }
 
     /**

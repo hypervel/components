@@ -65,9 +65,9 @@ trait PreservesBindings
         if ($this->isQueryable($values)) {
             [$query, $bindings] = $this->createSubExpression($values);
 
-            $values = [$query];
+            $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => [$query], 'boolean' => $boolean];
 
-            $this->addBinding($bindings, 'where');
+            return $this->addBinding($bindings, 'where');
         }
 
         // Next, if the value is Arrayable we need to cast it to its raw array form so we

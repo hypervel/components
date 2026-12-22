@@ -382,6 +382,35 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertSame('foo_table.column', $builder->qualifyColumn('column'));
     }
 
+    public function testKeyLookupsRespectModelQualificationAndExplicitAliases(): void
+    {
+        $model = new class extends Stub {
+            /**
+             * Leave column names unqualified.
+             */
+            public function qualifyColumn(string $column): string
+            {
+                return $column;
+            }
+        };
+
+        $this->assertSame('select * from "table" where "id" = ?', $model->newQuery()->whereKey(1)->toSql());
+        $this->assertSame('t.id', $model->newQuery()->from('table as t')->qualifyColumn('id'));
+
+        $keyOnly = new class extends Stub {
+            /**
+             * Use the key exposed by an unaliased subquery.
+             */
+            public function getQualifiedKeyName(): string
+            {
+                return 'id';
+            }
+        };
+
+        $query = $keyOnly->newQuery()->fromRaw('(select id from items)')->whereKey(2);
+        $this->assertSame('select * from (select id from items) where "id" = ?', $query->toSql());
+    }
+
     public function testMergingConstraintsUsesBothSourceAliases(): void
     {
         $from = StubStringPrimaryKey::query()->fromSub('select * from foo_table', 'source')->where('source.id', 1);

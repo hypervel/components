@@ -943,10 +943,10 @@ trait QueriesRelationships
                 if ($this->getQuery()->getGrammar()->isExpression($column)) {
                     $aggregateColumn = $this->getQuery()->getGrammar()->getValue($column);
                 } else {
-                    $hashedColumn = $this->getRelationHashedColumn($column, $relation);
-
                     $aggregateColumn = $this->getQuery()->getGrammar()->wrap(
-                        $column === '*' ? $column : $relation->getRelated()->qualifyColumn($hashedColumn)
+                        $column === '*'
+                            ? $column
+                            : $relation->getRelated()->qualifyColumn($this->getRelationHashedColumn($column, $relation))
                     );
                 }
 
