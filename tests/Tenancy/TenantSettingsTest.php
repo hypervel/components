@@ -11,6 +11,8 @@ use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
+use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
 use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -19,6 +21,7 @@ use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testing\ParallelTesting;
 use JsonException;
@@ -26,8 +29,10 @@ use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_filter;
 use function is_string;
 use function str_repeat;
+use function str_starts_with;
 
 class TenantSettingsTest extends TestCase
 {
@@ -78,6 +83,28 @@ class TenantSettingsTest extends TestCase
                 'reviews' => true,
             ],
         ], $updated->settings);
+    }
+
+    public function testSettingsByKeyUseOnlyTheLockedReadAfterACachedMiss(): void
+    {
+        $key = (string) Str::uuid7();
+        $this->assertNull($this->app->make(TenantRepository::class)->findByKey($key));
+
+        // Simulate creation on another server without clearing the local miss.
+        config(['tenancy.cache.store' => 'worker-array']);
+        Tenant::factory()->create(['id' => $key]);
+        config(['tenancy.cache.store' => 'array']);
+
+        $connection = DB::connection();
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+        $updated = $this->app->make(TenantSettings::class)->set($key, 'region', 'east');
+
+        $this->assertSame('east', $updated->settings['region']);
+        $this->assertCount(1, array_filter(
+            $connection->getQueryLog(),
+            static fn (array $query): bool => str_starts_with($query['query'], 'select'),
+        ));
     }
 
     /**
