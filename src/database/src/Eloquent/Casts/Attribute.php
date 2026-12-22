@@ -17,7 +17,7 @@ class Attribute
     /**
      * The attribute accessor.
      *
-     * @var null|(callable(mixed, array<string, mixed>): TGet)
+     * @var null|(callable(mixed, array<array-key, mixed>): TGet)
      * @readonly
      */
     public mixed $get;
@@ -25,7 +25,7 @@ class Attribute
     /**
      * The attribute mutator.
      *
-     * @var null|(callable(TSet, array<string, mixed>): mixed)
+     * @var null|(callable(TSet, array<array-key, mixed>): mixed)
      * @readonly
      */
     public mixed $set;
@@ -45,8 +45,8 @@ class Attribute
      *
      * @template TValue
      *
-     * @param null|(callable(TValue, array<string, mixed>): TGet) $get
-     * @param null|(callable(TSet, array<string, mixed>): mixed) $set
+     * @param null|(callable(TValue, array<array-key, mixed>): TGet) $get
+     * @param null|(callable(TSet, array<array-key, mixed>): mixed) $set
      */
     public function __construct(?callable $get = null, ?callable $set = null)
     {
@@ -61,8 +61,8 @@ class Attribute
      * @template TMakeGet = never
      * @template TMakeSet = never
      *
-     * @param null|(callable(TValue, array<string, mixed>): TMakeGet) $get
-     * @param null|(callable(TMakeSet, array<string, mixed>): mixed) $set
+     * @param null|(callable(TValue, array<array-key, mixed>): TMakeGet) $get
+     * @param null|(callable(TMakeSet, array<array-key, mixed>): mixed) $set
      * @return static<TMakeGet, TMakeSet>
      */
     public static function make(?callable $get = null, ?callable $set = null): static
@@ -76,7 +76,7 @@ class Attribute
      * @template TValue
      * @template TMakeGet
      *
-     * @param callable(TValue, array<string, mixed>): TMakeGet $get
+     * @param callable(TValue, array<array-key, mixed>): TMakeGet $get
      * @return static<TMakeGet, never>
      */
     public static function get(callable $get): static
@@ -89,7 +89,7 @@ class Attribute
      *
      * @template TMakeSet
      *
-     * @param callable(TMakeSet, array<string, mixed>): mixed $set
+     * @param callable(TMakeSet, array<array-key, mixed>): mixed $set
      * @return static<never, TMakeSet>
      */
     public static function set(callable $set): static

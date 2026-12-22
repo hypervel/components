@@ -10,6 +10,6 @@ class ConnectionLeaseState implements NonCopyableContext
 {
     public const string CONTEXT_KEY = '__database.leases';
 
-    /** @var array<string, ConnectionLease> */
+    /** @var array<array-key, ConnectionLease> */
     public array $leases = [];
 }

@@ -323,7 +323,7 @@ class SQLiteGrammar extends Grammar
      */
     protected function columnizeIndexedColumns(Fluent $index): string
     {
-        return implode(', ', array_map(function (mixed $column, int $offset) use ($index): string {
+        return implode(', ', array_map(function (mixed $column, int|string $offset) use ($index): string {
             $sql = $this->wrap($column);
             $collation = $index->collations[$offset] ?? null;
             $columnCollation = $index->columnCollations[$offset] ?? null;
@@ -779,8 +779,13 @@ class SQLiteGrammar extends Grammar
         $table = $this->wrapTable($blueprint);
 
         $columns = $this->prefixArray('drop column', $this->wrapArray($command->columns));
+        $statements = [];
 
-        return (new Collection($columns))->map(fn ($column) => 'alter table ' . $table . ' ' . $column)->all();
+        foreach ($columns as $column) {
+            $statements[] = 'alter table ' . $table . ' ' . $column;
+        }
+
+        return $statements;
     }
 
     /**

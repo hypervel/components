@@ -14,7 +14,6 @@ use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Query\JoinClause;
-use Hypervel\Support\Str;
 
 use function is_null;
 use function reset;
@@ -31,6 +30,8 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
     use ComparesRelatedModels;
     use CanBeOneOfMany;
     use InteractsWithDictionary;
+
+    /** @use SupportsDefaultModels<TRelatedModel, TDeclaringModel> */
     use SupportsDefaultModels;
 
     public function getResults()
@@ -42,11 +43,28 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
         return $this->first() ?: $this->getDefaultFor($this->farParent);
     }
 
+    /**
+     * Initialize the relation on the declaring models.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
+     * @return array<TKey, TDeclaringModel>
+     */
     public function initRelation(array $models, string $relation): array
     {
         return $this->initializeDefaultRelation($models, $relation);
     }
 
+    /**
+     * Match the eager results to the declaring models.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
+     * @param EloquentCollection<int, TRelatedModel> $results
+     * @return array<TKey, TDeclaringModel>
+     */
     public function match(array $models, EloquentCollection $results, string $relation): array
     {
         $dictionary = $this->buildDictionary($results);
@@ -79,8 +97,9 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
         if ($this->isOneOfMany()) {
             $this->mergeOneOfManyJoinsTo($query);
 
-            if ($parentQuery->getQuery()->from !== $query->getQuery()->from
-                && $parentQuery->getQuery()->from === $this->throughParent->getTable()) {
+            $source = $parentQuery->getSourceName();
+
+            if ($this->throughAlias === null && $source === $this->throughParent->getTable()) {
                 $this->qualifyOneOfManyJoinWithThroughParentAlias($query);
             }
         }
@@ -95,15 +114,15 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
      */
     protected function qualifyOneOfManyJoinWithThroughParentAlias(Builder $query): void
     {
-        $joins = $query->getQuery()->joins;
+        $firstKey = $this->qualifySubSelectColumn($this->firstKey);
 
-        $alias = Str::afterLast($joins[0]->table, ' as ');
+        foreach ($query->getQuery()->joins as $join) {
+            foreach ($join->wheres as $key => $where) {
+                if (($where['first'] ?? null) === $firstKey && ($where['second'] ?? null) === $this->getQualifiedFirstKeyName()) {
+                    $join->wheres[$key]['second'] = self::THROUGH_ALIAS . '.' . $this->firstKey;
 
-        $join = last($joins);
-
-        foreach ($join->wheres as $key => $where) {
-            if (($where['second'] ?? null) === $this->getQualifiedFirstKeyName()) {
-                $join->wheres[$key]['second'] = $alias . '.' . $this->firstKey;
+                    return;
+                }
             }
         }
     }
@@ -162,7 +181,7 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
             && ! is_null($this->getParentKey())
             && $this->related->getTable() === $model->getTable()
             && ConnectionName::withoutWriteType($this->related->getConnectionName()) === ConnectionName::withoutWriteType($model->getConnectionName())
-            && (clone $this->query)->whereKey($model->getKey())->exists();
+            && (clone $this->query)->whereKey($model)->exists();
     }
 
     protected function getRelatedKeyFrom(Model $model): mixed

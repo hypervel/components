@@ -95,7 +95,7 @@ class DatabaseQueryGrammarTest extends TestCase
     public function testParameterizeCallsAnOverriddenParameterForEveryValue(): void
     {
         $grammar = new class(Double::for(Connection::class)->strict()) extends Grammar {
-            public function parameter(mixed $value): string|int|float
+            public function parameter(mixed $value): string
             {
                 return is_int($value) ? '?::int' : parent::parameter($value);
             }
@@ -422,7 +422,7 @@ class DatabaseQueryGrammarTest extends TestCase
             /**
              * Get the appropriate query parameter place-holder for a value.
              */
-            public function parameter(mixed $value): string|int|float
+            public function parameter(mixed $value): string
             {
                 return ':value';
             }

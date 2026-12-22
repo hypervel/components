@@ -12,6 +12,8 @@ class QueueEntityResolver implements EntityResolverContract
     /**
      * Resolve the entity for the given ID.
      *
+     * @param class-string<Model> $type
+     *
      * @throws EntityNotFoundException
      */
     public function resolve(string $type, mixed $id): mixed

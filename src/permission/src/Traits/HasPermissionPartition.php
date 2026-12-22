@@ -102,10 +102,11 @@ trait HasPermissionPartition
     /**
      * Retrieve the model for a bound value.
      *
+     * @template TModel of Model
      * @template TQuery of Builder<*>|Relation<*, *, *>
      *
-     * @param Model|TQuery $query
-     * @return ($query is Model ? Builder<static> : TQuery)
+     * @param TModel|TQuery $query
+     * @return ($query is Model ? Builder<TModel> : TQuery)
      *
      * @throws ModelNotFoundException
      */

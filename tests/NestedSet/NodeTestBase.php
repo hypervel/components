@@ -923,11 +923,13 @@ abstract class NodeTestBase extends TestCase
     public function testRefreshNodeReadsCurrentLowLevelStructuralWrites(): void
     {
         $node = $this->category::findOrFail($this->key(11));
+        $node->setAttribute('2024', 12);
 
         $this->category::query()->makeGap(21, 2);
         $node->refreshNode();
 
         $this->assertSame([23, 24], $node->getBounds());
+        $this->assertSame(12, $node->getAttribute('2024'));
 
         $this->category::query()->moveNode($this->key(11), 1);
         $node->refreshNode();

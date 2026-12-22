@@ -79,6 +79,17 @@ class NestedSetReadWriteTest extends TestCase
         parent::tearDown();
     }
 
+    public function testStructuralQueriesRespectTheParentAlias(): void
+    {
+        $roots = NestedSetReadWriteNode::on('nested_set_split')
+            ->from('nested_set_split_nodes', 'nodes')
+            ->whereIsRoot()
+            ->has('descendants')
+            ->modelKeys();
+
+        $this->assertSame([1], $roots);
+    }
+
     public function testOrdinaryLookupsUseTheReplicaAndMutationReadsUseTheWriter(): void
     {
         $connection = DB::connection('nested_set_split');

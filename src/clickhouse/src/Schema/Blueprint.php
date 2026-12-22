@@ -22,7 +22,6 @@ use LogicException;
 
 use function array_any;
 use function array_key_exists;
-use function array_merge;
 use function compact;
 use function count;
 use function in_array;
@@ -136,8 +135,8 @@ class Blueprint extends BaseBlueprint implements Transient
                 ? $this->grammar->compileChange($this, $command, $removals)
                 : $this->grammar->{$method}($this, $command);
 
-            if ($sql !== null) {
-                $statements = array_merge($statements, (array) $sql);
+            foreach ((array) $sql as $statement) {
+                $statements[] = $statement;
             }
         }
 
@@ -385,19 +384,15 @@ class Blueprint extends BaseBlueprint implements Transient
             throw new LogicException('ClickHouse primary keys do not support constraint names or index algorithms.');
         }
 
-        return parent::primary($columns);
+        return $this->addCommandDefinition(new IndexDefinition(['name' => 'primary', 'columns' => (array) $columns]));
     }
 
     /**
      * Reject relational index operations without reinterpreting their semantics.
      */
-    protected function indexCommand(string $type, array|string $columns, ?string $index, ?string $algorithm = null, ?string $operatorClass = null): IndexDefinition
+    protected function indexCommand(string $type, array|string $columns, ?string $index, ?string $algorithm = null, ?string $operatorClass = null): never
     {
-        if ($type !== 'primary') {
-            throw new LogicException('ClickHouse does not support relational indexes or constraints. Use skipIndex() or a native primary() key.');
-        }
-
-        return parent::indexCommand($type, $columns, $index, $algorithm, $operatorClass);
+        throw new LogicException('ClickHouse does not support relational indexes or constraints. Use skipIndex() or a native primary() key.');
     }
 
     /**

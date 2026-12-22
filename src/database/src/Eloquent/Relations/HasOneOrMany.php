@@ -62,7 +62,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create and return an un-saved instance of the related model.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return TRelatedModel
      */
     public function make(array $attributes = []): Model
@@ -76,7 +76,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create and return an un-saved instance of the related models.
      *
-     * @param iterable<mixed, array<string, mixed>> $records
+     * @param iterable<mixed, array<array-key, mixed>> $records
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function makeMany(iterable $records): EloquentCollection
@@ -119,9 +119,11 @@ abstract class HasOneOrMany extends Relation
     /**
      * Match the eagerly loaded results to their single parents.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
      * @param EloquentCollection<int, TRelatedModel> $results
-     * @return array<int, TDeclaringModel>
+     * @return array<TKey, TDeclaringModel>
      */
     public function matchOne(array $models, EloquentCollection $results, string $relation): array
     {
@@ -131,9 +133,11 @@ abstract class HasOneOrMany extends Relation
     /**
      * Match the eagerly loaded results to their many parents.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
      * @param EloquentCollection<int, TRelatedModel> $results
-     * @return array<int, TDeclaringModel>
+     * @return array<TKey, TDeclaringModel>
      */
     public function matchMany(array $models, EloquentCollection $results, string $relation): array
     {
@@ -143,10 +147,12 @@ abstract class HasOneOrMany extends Relation
     /**
      * Match the eagerly loaded results to their many parents.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
      * @param EloquentCollection<int, TRelatedModel> $results
      * @param 'many'|'one' $type
-     * @return array<int, TDeclaringModel>
+     * @return array<TKey, TDeclaringModel>
      */
     protected function matchOneOrMany(array $models, EloquentCollection $results, string $relation, string $type): array
     {
@@ -248,8 +254,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Get the first related model record matching the attributes or instantiate it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
@@ -266,8 +272,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -284,8 +290,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -304,8 +310,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Get the first record matching the attributes, including trashed records, and restore it. If the record is not found, create it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function restoreOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -320,8 +326,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, find the matching record, including trashed records, and restore it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -338,8 +344,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create or update a related record matching the attributes, and fill it with values.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
@@ -354,8 +360,8 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a related record matching the attributes, or increment the existing record.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed> $extra
      * @return TRelatedModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
@@ -448,7 +454,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a new instance of the related model.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return TRelatedModel
      */
     public function create(array $attributes = []): Model
@@ -465,7 +471,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a new instance of the related model without raising any events to the parent model.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return TRelatedModel
      */
     public function createQuietly(array $attributes = []): Model
@@ -476,7 +482,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a new instance of the related model. Allow mass-assignment.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return TRelatedModel
      */
     public function forceCreate(array $attributes = []): Model
@@ -491,7 +497,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a new instance of the related model with mass assignment without raising model events.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return TRelatedModel
      */
     public function forceCreateQuietly(array $attributes = []): Model
@@ -502,7 +508,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a Collection of new instances of the related model.
      *
-     * @param iterable<mixed, array<string, mixed>> $records
+     * @param iterable<mixed, array<array-key, mixed>> $records
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function createMany(iterable $records): EloquentCollection
@@ -519,7 +525,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a Collection of new instances of the related model without raising any events to the parent model.
      *
-     * @param iterable<mixed, array<string, mixed>> $records
+     * @param iterable<mixed, array<array-key, mixed>> $records
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function createManyQuietly(iterable $records): EloquentCollection
@@ -530,7 +536,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a Collection of new instances of the related model, allowing mass-assignment.
      *
-     * @param iterable<mixed, array<string, mixed>> $records
+     * @param iterable<mixed, array<array-key, mixed>> $records
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function forceCreateMany(iterable $records): EloquentCollection
@@ -547,7 +553,7 @@ abstract class HasOneOrMany extends Relation
     /**
      * Create a Collection of new instances of the related model, allowing mass-assignment and without raising any events to the parent model.
      *
-     * @param iterable<mixed, array<string, mixed>> $records
+     * @param iterable<mixed, array<array-key, mixed>> $records
      * @return EloquentCollection<int, TRelatedModel>
      */
     public function forceCreateManyQuietly(iterable $records): EloquentCollection
@@ -577,7 +583,7 @@ abstract class HasOneOrMany extends Relation
 
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
-        if ($query->getQuery()->from == $parentQuery->getQuery()->from) {
+        if ($query->getSourceName() === $parentQuery->getSourceName()) {
             return $this->getRelationExistenceQueryForSelfRelation($query, $parentQuery, $columns);
         }
 
@@ -587,9 +593,11 @@ abstract class HasOneOrMany extends Relation
     /**
      * Add the constraints for a relationship query on the same table.
      *
-     * @param Builder<TRelatedModel> $query
+     * @template TQuery of Builder<TRelatedModel>
+     *
+     * @param TQuery $query
      * @param Builder<TDeclaringModel> $parentQuery
-     * @return Builder<TRelatedModel>
+     * @return TQuery
      */
     public function getRelationExistenceQueryForSelfRelation(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
@@ -598,7 +606,7 @@ abstract class HasOneOrMany extends Relation
         $query->getModel()->setTable($hash);
 
         return $query->select($columns)->whereColumn(
-            $this->getQualifiedParentKeyName(),
+            $parentQuery->qualifyColumn($this->getQualifiedParentKeyName()),
             '=',
             $hash . '.' . $this->getForeignKeyName()
         );

@@ -11,6 +11,10 @@ use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Processors\Processor;
 use InvalidArgumentException;
 
+use function array_any;
+use function is_string;
+use function str_ends_with;
+
 class JoinClause extends Builder
 {
     /**
@@ -40,6 +44,8 @@ class JoinClause extends Builder
 
     /**
      * The class name of the parent query builder.
+     *
+     * @var class-string<Builder>
      */
     protected string $parentClass;
 
@@ -117,6 +123,20 @@ class JoinClause extends Builder
     protected function forSubQuery(): Builder
     {
         return $this->newParentQuery()->newQuery();
+    }
+
+    /**
+     * Determine whether this join or a nested join introduces the given table name.
+     *
+     * @internal
+     */
+    public function introducesTable(string $name): bool
+    {
+        $matches = is_string($this->table)
+            ? static::tableAlias($this->table) === $name
+            : str_ends_with($this->grammar->getValue($this->table), ' as ' . $this->grammar->wrapTable($name));
+
+        return $matches || ($this->joins && array_any($this->joins, static fn (self $join) => $join->introducesTable($name)));
     }
 
     /**

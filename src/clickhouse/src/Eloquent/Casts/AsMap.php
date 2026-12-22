@@ -29,7 +29,7 @@ class AsMap implements CastsAttributes, RequiresRetrievedAttribute, ComparesCast
     /**
      * Retain a native Map instead of converting its entries to JSON storage text.
      *
-     * @return array<string, null|MapValue>
+     * @return array<array-key, null|MapValue>
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): array
     {

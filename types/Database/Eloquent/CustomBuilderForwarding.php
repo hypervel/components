@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\CustomBuilderForwarding;
 
+use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\HasBuilder;
@@ -199,7 +200,7 @@ class UserBuilder extends Builder
  * @template TValue = stdClass
  * @template TOption of string = 'fixture'
  *
- * @extends QueryBuilder<TKey, TValue, 'select'|'tenant'|'where'>
+ * @extends QueryBuilder<TKey, TValue>
  */
 class UserQuery extends QueryBuilder
 {
@@ -218,7 +219,7 @@ class UserQuery extends QueryBuilder
      *
      * @param array<mixed> $bindings
      */
-    public function selectRaw(string $expression, array $bindings = [], bool $record = false): static
+    public function selectRaw(ExpressionContract|string $expression, array $bindings = [], bool $record = false): static
     {
         return parent::selectRaw($expression, $bindings);
     }

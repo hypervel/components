@@ -248,6 +248,20 @@ class SchemaTableTest extends TestCase
         ], $table->toSql());
     }
 
+    public function testPrimaryKeyCanUseASortingExpression(): void
+    {
+        $table = new Blueprint($this->connection(), 'events');
+        $table->create();
+        $table->uint64('id');
+        $key = new Expression('cityHash64(id)');
+        $table->primary([$key]);
+        $table->orderBy($key);
+
+        $this->assertSame([
+            'create table `events` (`id` UInt64) engine = MergeTree primary key (cityHash64(id)) order by (cityHash64(id))',
+        ], $table->toSql());
+    }
+
     public function testKeyValueEnginesCompilePrimaryKeysWithoutSortingKeys(): void
     {
         foreach (['EmbeddedRocksDB', "KeeperMap('/keys')"] as $engine) {

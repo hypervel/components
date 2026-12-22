@@ -30,3 +30,16 @@ class FillOnModel extends Model
         $this->forceFill(['foo' => 'bar']);
     }
 }
+
+class ModelWithCast extends Model
+{
+}
+
+function numericKeys(User $user): void
+{
+    $user->fill(['name']);
+    User::create(['2024' => 1]);
+    ModelWithCast::create(['2024' => 1]);
+    ModelWithCast::create(['9999' => 1]);
+    $user->fill($user->getAttributes());
+}

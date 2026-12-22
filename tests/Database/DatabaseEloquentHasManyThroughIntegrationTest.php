@@ -165,7 +165,9 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
 
         $post->setAttribute('other_id', 2);
         $this->assertSame(1, $country->posts()->find($post)->id);
+        $this->assertSame([1], $country->posts()->findMany($post)->modelKeys());
         $this->assertSame(1, $country->posts()->findSole($post)->id);
+        $this->assertSame(2, $country->posts()->findSole(new Collection([3, 2]))->id);
         $this->assertSame(1, $country->posts()->findOrFail($post)->id);
         $this->assertSame(1, $country->posts()->findOr($post, fn (): string => 'missing')->id);
     }

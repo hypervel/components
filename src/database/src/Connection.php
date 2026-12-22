@@ -2256,6 +2256,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Set the read / write type of the connection.
      *
+     * @param null|'read'|'write' $readWriteType
      * @return $this
      */
     public function setReadWriteType(?string $readWriteType): static

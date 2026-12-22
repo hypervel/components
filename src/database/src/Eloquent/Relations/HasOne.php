@@ -25,6 +25,8 @@ class HasOne extends HasOneOrMany implements SupportsPartialRelations
 {
     use ComparesRelatedModels;
     use CanBeOneOfMany;
+
+    /** @use SupportsDefaultModels<TRelatedModel, TDeclaringModel> */
     use SupportsDefaultModels;
 
     public function getResults()
@@ -101,8 +103,6 @@ class HasOne extends HasOneOrMany implements SupportsPartialRelations
 
     /**
      * Get the value of the model's foreign key.
-     *
-     * @param TRelatedModel $model
      */
     protected function getRelatedKeyFrom(Model $model): mixed
     {

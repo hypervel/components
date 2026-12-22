@@ -423,7 +423,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $secondaryInspections = 0;
 
         $migrator->expects('paths')->returns([]);
-        $migrator->expects('getMigrationConnections')->with($paths, null)->returns(['default', 'analytics']);
+        $migrator->expects('getMigrationConnections')->with($paths, null)->returns(['default', '0']);
         $migrator->expects('usingConnection')->times(4)->resolves(
             function ($name, $callback) use (&$currentConnection) {
                 $previousConnection = $currentConnection;
@@ -438,7 +438,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         );
         $migrator->expects('repositoryExists')->times(4)->resolves(
             function () use (&$currentConnection, &$secondaryInspections, $path): bool {
-                if ($currentConnection === 'analytics') {
+                if ($currentConnection === '0') {
                     ++$secondaryInspections;
 
                     if ($secondaryInspections === 1) {

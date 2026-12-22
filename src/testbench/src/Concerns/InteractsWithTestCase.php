@@ -74,11 +74,7 @@ trait InteractsWithTestCase
      */
     public static function cachedUsesForTestCase(): array
     {
-        /** @var array<class-string, class-string> $uses */
-        $uses = static::$cachedTestCaseUses[static::class]
-            ??= class_uses_recursive(static::class);
-
-        return $uses;
+        return static::$cachedTestCaseUses[static::class] ??= class_uses_recursive(static::class);
     }
 
     /**

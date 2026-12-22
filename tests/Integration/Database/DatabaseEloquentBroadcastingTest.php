@@ -111,6 +111,10 @@ class DatabaseEloquentBroadcastingTest extends DatabaseTestCase
                 && $event->model->name === 'Bean'
                 && $event->broadcastOn()[0]->name === "private-Hypervel.Tests.Integration.Database.SoftDeletableTestEloquentBroadcastUser.{$event->model->id}";
         });
+
+        $model->restore();
+
+        Event::assertDispatched(fn (BroadcastableModelEventOccurred $event) => $event->model === $model && $event->event() === 'restored');
     }
 
     public function testBroadcastingForSpecificEventsOnly(): void

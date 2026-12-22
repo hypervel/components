@@ -25,6 +25,8 @@ class MorphOne extends MorphOneOrMany implements SupportsPartialRelations
 {
     use CanBeOneOfMany;
     use ComparesRelatedModels;
+
+    /** @use SupportsDefaultModels<TRelatedModel, TDeclaringModel> */
     use SupportsDefaultModels;
 
     public function getResults()
@@ -105,8 +107,6 @@ class MorphOne extends MorphOneOrMany implements SupportsPartialRelations
 
     /**
      * Get the foreign key when the model has the matching morph type.
-     *
-     * @param TRelatedModel $model
      */
     protected function getRelatedKeyFrom(Model $model): mixed
     {

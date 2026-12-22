@@ -234,6 +234,23 @@ class DatabaseQueryBuilderPaginationTest extends TestCase
         }
     }
 
+    #[TestWith([[1 => 'id', 3 => 'score']])]
+    #[TestWith([['key' => 'id', 'value' => 'score']])]
+    #[TestWith([[1 => '*']])]
+    public function testUnionPagingUsesColumnPositionsRegardlessOfArrayKeys(array $columns): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $connection->unprepared('create table entries (id integer, score integer)');
+        $connection->unprepared('insert into entries values (1, 99), (2, 0), (3, 88), (4, 0)');
+        $member = $connection->table('entries')->select($columns)->where('id', '>', 2);
+        $query = $connection->table('entries')->where('id', '<=', 2)->unionAll($member);
+
+        $this->assertSame([2, 3, 4], (clone $query)->forPageAfterId(3, 1)->get($columns)->pluck('id')->all());
+
+        $page = $query->orderBy('id')->cursorPaginate(2, $columns, cursor: new Cursor(['id' => 2]));
+        $this->assertSame([3, 4], $page->pluck('id')->all());
+    }
+
     public function testUnionCursorPrefersOutputAliasesOverOtherSourceColumns(): void
     {
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'));

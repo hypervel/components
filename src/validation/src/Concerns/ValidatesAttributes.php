@@ -1753,10 +1753,6 @@ trait ValidatesAttributes
             $table = $model->getTable();
             $connection ??= $model->getConnectionName();
 
-            if ($connection !== null && str_contains($table, '.') && Str::startsWith($table, $connection)) {
-                $connection = null;
-            }
-
             $idColumn = $model->getKeyName();
         }
 

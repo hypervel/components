@@ -25,7 +25,7 @@ function widerDeclaration(): Attribute
 assertType('Hypervel\Database\Eloquent\Casts\Attribute<int, string>', Attribute::make(
     function ($value, $attributes) {
         assertType('mixed', $value);
-        assertType('array<string, mixed>', $attributes);
+        assertType('array<mixed>', $attributes);
 
         return 5;
     },

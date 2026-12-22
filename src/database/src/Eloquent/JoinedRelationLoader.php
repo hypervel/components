@@ -34,7 +34,7 @@ class JoinedRelationLoader
 
     private string $ownerAlias;
 
-    /** @var array<array-key, array<string, mixed>> */
+    /** @var array<array-key, array<array-key, mixed>> */
     private array $rows = [];
 
     private bool $hasKeys = false;
@@ -114,7 +114,7 @@ class JoinedRelationLoader
     /**
      * Strip the joined columns before parent hydration and keep one row per owner.
      *
-     * @param array<int, array<string, mixed>> $rows
+     * @param array<int, array<array-key, mixed>> $rows
      */
     public function extract(array &$rows): void
     {

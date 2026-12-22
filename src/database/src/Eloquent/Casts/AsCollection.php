@@ -15,7 +15,6 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Traversable;
 
-use function array_pad;
 use function array_values;
 use function implode;
 use function in_array;
@@ -49,7 +48,7 @@ class AsCollection implements Castable
              */
             public function __construct(array $arguments)
             {
-                $this->arguments = array_pad(array_values($arguments), 2, '');
+                $this->arguments = array_values($arguments) + ['', ''];
             }
 
             /**
@@ -100,7 +99,7 @@ class AsCollection implements Castable
             /**
              * Transform the attribute to its underlying model values.
              *
-             * @return array<string, null|string>
+             * @return array<array-key, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {
@@ -150,14 +149,13 @@ class AsCollection implements Castable
      */
     public static function of(array|string $map): string
     {
-        // @phpstan-ignore argument.type (using() expects class-string, but '' is valid for default collection)
         return static::using('', $map);
     }
 
     /**
      * Specify the collection type for the cast.
      *
-     * @param class-string $class
+     * @param ''|class-string $class
      * @param null|array{class-string, string}|class-string $map
      */
     public static function using(string $class, array|string|null $map = null): string

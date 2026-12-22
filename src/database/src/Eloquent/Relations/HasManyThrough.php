@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations;
 
-use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
@@ -30,7 +29,7 @@ class HasManyThrough extends HasOneOrManyThrough
     public function one(): HasOneThrough
     {
         $relation = HasOneThrough::noConstraints(fn () => new HasOneThrough(
-            tap($this->getQuery(), fn (Builder $query) => $query->getQuery()->joins = []),
+            $this->related->newModelQuery(),
             $this->farParent,
             $this->throughParent,
             $this->getFirstKeyName(),
@@ -39,11 +38,21 @@ class HasManyThrough extends HasOneOrManyThrough
             $this->getSecondLocalKeyName(),
         ));
 
+        // The original query already has the intermediate join and any caller-selected scopes.
+        $relation->query = $this->query;
         $relation->morphConstraints = $this->morphConstraints;
 
         return $relation;
     }
 
+    /**
+     * Initialize the relation on the declaring models.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
+     * @return array<TKey, TDeclaringModel>
+     */
     public function initRelation(array $models, string $relation): array
     {
         foreach ($models as $model) {
@@ -53,6 +62,15 @@ class HasManyThrough extends HasOneOrManyThrough
         return $models;
     }
 
+    /**
+     * Match the eager results to the declaring models.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
+     * @param EloquentCollection<int, TRelatedModel> $results
+     * @return array<TKey, TDeclaringModel>
+     */
     public function match(array $models, EloquentCollection $results, string $relation): array
     {
         $dictionary = $this->buildDictionary($results);

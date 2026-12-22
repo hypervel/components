@@ -160,7 +160,7 @@ $grammarWithOwnParameter = new class($connection) extends MySqlGrammar {
     /**
      * Get the appropriate query parameter place-holder for a value.
      */
-    public function parameter(mixed $value): string|int|float
+    public function parameter(mixed $value): string
     {
         return parent::parameter($value);
     }

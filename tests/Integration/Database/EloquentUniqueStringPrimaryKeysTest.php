@@ -83,6 +83,13 @@ class EloquentUniqueStringPrimaryKeysTest extends DatabaseTestCase
         $this->assertTrue(Str::isUuid($user->uuid));
     }
 
+    public function testFillAndInsertGetIdReturnsTheModelsPrimaryKey(): void
+    {
+        $uuid = ModelWithCustomUuidPrimaryKeyName::query()->fillAndInsertGetId([]);
+
+        $this->assertSame(ModelWithCustomUuidPrimaryKeyName::sole()->uuid, $uuid);
+    }
+
     public function testModelWithUuidPrimaryKeyCanBeCreatedQuietly(): void
     {
         $user = new ModelWithUuidPrimaryKey;

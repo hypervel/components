@@ -82,7 +82,7 @@ abstract class Relation implements BuilderContract
     /**
      * The parent models whose keys were read for the eager constraints, held until they are matched.
      *
-     * @var null|array<array-key, TDeclaringModel>
+     * @var null|array<array-key, Model>
      */
     protected ?array $eagerModels = null;
 
@@ -243,26 +243,44 @@ abstract class Relation implements BuilderContract
     abstract public function addConstraints(): void;
 
     /**
+     * Constrain a relation by key without matching unrelated rows with a null foreign key.
+     *
+     * @param Builder<*>|QueryBuilder<*, *, *> $query
+     */
+    protected function addKeyConstraint(Builder|QueryBuilder $query, string $column, mixed $key): void
+    {
+        if ($key === null) {
+            $query->whereRaw('0 = 1');
+        } else {
+            $query->where($column, '=', $key);
+        }
+    }
+
+    /**
      * Set the constraints for an eager load of the relation.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @param array<array-key, TDeclaringModel> $models
      */
     abstract public function addEagerConstraints(array $models): void;
 
     /**
      * Initialize the relation on a set of models.
      *
-     * @param array<int, TDeclaringModel> $models
-     * @return array<int, TDeclaringModel>
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
+     * @return array<TKey, TDeclaringModel>
      */
     abstract public function initRelation(array $models, string $relation): array;
 
     /**
      * Match the eagerly loaded results to their parents.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @template TKey of array-key
+     *
+     * @param array<TKey, TDeclaringModel> $models
      * @param EloquentCollection<int, TRelatedModel> $results
-     * @return array<int, TDeclaringModel>
+     * @return array<TKey, TDeclaringModel>
      */
     abstract public function match(array $models, EloquentCollection $results, string $relation): array;
 
@@ -364,7 +382,7 @@ abstract class Relation implements BuilderContract
      *
      * @param Builder<TRelatedModel> $query
      * @param BaseCollection<array-key, mixed> $keys
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     protected function updateRelatedKeys(Builder $query, string $column, BaseCollection $keys, array $values): void
     {
@@ -390,7 +408,7 @@ abstract class Relation implements BuilderContract
     /**
      * Run a raw update against the base query.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function rawUpdate(array $attributes = []): int
     {
@@ -425,7 +443,7 @@ abstract class Relation implements BuilderContract
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
         return $query->select($columns)->whereColumn(
-            $this->getQualifiedParentKeyName(),
+            $parentQuery->qualifyColumn($this->getQualifiedParentKeyName()),
             '=',
             $this->getExistenceCompareKey() // @phpstan-ignore method.notFound (defined in subclasses)
         );
@@ -442,7 +460,7 @@ abstract class Relation implements BuilderContract
     /**
      * Get all of the primary keys for an array of models.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @param array<array-key, Model> $models
      * @return array<int, null|int|string>
      */
     protected function getKeys(array $models, ?string $key = null): array
@@ -483,7 +501,7 @@ abstract class Relation implements BuilderContract
     /**
      * Remember the key read from each of the given models for the eager constraints.
      *
-     * @param array<array-key, TDeclaringModel> $models
+     * @param array<array-key, Model> $models
      * @param array<array-key, mixed> $keys
      */
     protected function rememberEagerKeys(array $models, ?string $name, array $keys): void
@@ -498,7 +516,7 @@ abstract class Relation implements BuilderContract
      *
      * Unlike Laravel, a key changed between the eager constraints and the match is not read a second time.
      *
-     * @param array<array-key, TDeclaringModel> $models
+     * @param array<array-key, Model> $models
      * @return null|array<array-key, mixed> null unless these models' keys were read under the given name
      */
     protected function takeEagerKeys(array $models, ?string $name): ?array
@@ -517,7 +535,7 @@ abstract class Relation implements BuilderContract
     protected function parseFindIds(mixed $ids): mixed
     {
         if ($ids instanceof Model) {
-            return $ids->getKey();
+            return $ids->getKeyForDatabase();
         }
 
         if ($ids instanceof Arrayable) {
@@ -526,7 +544,7 @@ abstract class Relation implements BuilderContract
         }
 
         return is_array($ids)
-            ? array_map(fn (mixed $id): mixed => $id instanceof Model ? $id->getKey() : $id, $ids)
+            ? array_map(static fn (mixed $id): mixed => $id instanceof Model ? $id->getKeyForDatabase() : $id, $ids)
             : $ids;
     }
 
@@ -756,9 +774,7 @@ abstract class Relation implements BuilderContract
     }
 
     /**
-     * Get the alias associated with a custom polymorphic class.
-     *
-     * @param class-string<Model> $className
+     * Get the morph alias for a class or return the supplied name unchanged.
      */
     public static function getMorphAlias(string $className): int|string
     {
@@ -770,7 +786,7 @@ abstract class Relation implements BuilderContract
     /**
      * Apply query-time casts to the relationship.
      *
-     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<array-key, list{string, ...<int|string>}|string|Stringable> $casts
      * @return $this
      */
     public function withCasts(array $casts): static

@@ -69,6 +69,17 @@ class DatabaseQueryBuilderEmbeddingTest extends TestCase
         $this->assertSame(1, $callbackCalls);
     }
 
+    public function testCrossDatabaseQualificationIsLocalToTheOuterQuery(): void
+    {
+        $child = $this->builder('archive')->select('id')->from('events');
+        $child->beforeQuery(static fn (Builder $query): Builder => $query->where('active', true));
+
+        $outer = $this->builder()->from('users')->whereIn('id', $child);
+
+        $this->assertStringContainsString('from "archive"."events" where "active" = ?', $outer->toSql());
+        $this->assertSame('select "id" from "events" where "active" = ?', $child->toSql());
+    }
+
     #[DataProvider('attachmentPaths')]
     public function testEmbeddingRejectsStatementOptionsAddedByCallbacks(Closure $attach): void
     {
@@ -96,11 +107,11 @@ class DatabaseQueryBuilderEmbeddingTest extends TestCase
     /**
      * Construct a builder without opening a database connection.
      */
-    protected function builder(): EmbeddingAwareQueryBuilder
+    protected function builder(string $database = 'database'): EmbeddingAwareQueryBuilder
     {
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('getTablePrefix')->returns('');
-        $connection->allows('getDatabaseName')->returns('database');
+        $connection->allows('getDatabaseName')->returns($database);
 
         return new EmbeddingAwareQueryBuilder($connection, new Grammar($connection), new Processor);
     }

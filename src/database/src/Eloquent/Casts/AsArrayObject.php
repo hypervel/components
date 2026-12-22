@@ -56,7 +56,7 @@ class AsArrayObject implements Castable
             /**
              * Transform the attribute to its underlying model values.
              *
-             * @return array<string, null|string>
+             * @return array<array-key, null|string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): array
             {
@@ -87,7 +87,7 @@ class AsArrayObject implements Castable
             /**
              * Serialize the attribute for an array or JSON response.
              *
-             * @param array<string, mixed> $attributes
+             * @param array<array-key, mixed> $attributes
              * @return array<array-key, mixed>
              */
             public function serialize(Model $model, string $key, mixed $value, array $attributes): array

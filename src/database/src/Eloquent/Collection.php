@@ -8,14 +8,17 @@ use Closure;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Contracts\Queue\QueueableCollection;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\Enumerable;
 use LogicException;
 use Override;
 use ReflectionMethod;
 use Stringable;
+use UnitEnum;
 
 use function array_diff;
 use function array_intersect;
@@ -29,9 +32,11 @@ use function count;
 use function explode;
 use function func_get_args;
 use function func_num_args;
+use function in_array;
 use function is_array;
 use function is_callable;
 use function is_null;
+use function is_object;
 use function is_string;
 use function is_subclass_of;
 use function key;
@@ -67,36 +72,47 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function find(mixed $key, mixed $default = null): mixed
     {
-        if ($key instanceof Model) {
-            $key = $key->getKey();
-        }
-
-        if ($key instanceof Arrayable) {
-            $key = $key->toArray();
-        }
+        $key = $this->normalizeFindKeys($key);
 
         if (is_array($key)) {
-            if ($this->isEmpty()) {
-                return $this->newInstance();
-            }
+            $keys = Arr::whereNotNull($key);
 
-            $keyName = $this->first()->getKeyName();
+            return $this->filter(static function ($model) use ($keys) {
+                $modelKey = $model->getKey();
 
-            return $this
-                ->filter(fn ($model) => $model->getKey() !== null)
-                ->whereIn($keyName, Arr::whereNotNull($key));
+                // Numeric model keys retain their loose scalar comparison.
+                return $modelKey !== null && in_array(Model::normalizeKeyValue($modelKey), $keys);
+            });
         }
 
         if ($key === null) {
             return value($default);
         }
 
-        return Arr::first($this->items, function ($model) use ($key) {
+        return $this->findByKey($key) ?? value($default);
+    }
+
+    /**
+     * Find the first model matching a single key.
+     *
+     * @return null|TModel
+     */
+    private function findByKey(mixed $key): ?Model
+    {
+        foreach ($this->items as $model) {
             $modelKey = $model->getKey();
 
+            if (is_object($modelKey)) {
+                $modelKey = Model::normalizeKeyValue($modelKey);
+            }
+
             // Numeric model keys intentionally retain their existing loose scalar compatibility.
-            return $modelKey !== null && $modelKey == $key;
-        }, $default);
+            if ($modelKey !== null && $modelKey == $key) {
+                return $model;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -108,18 +124,14 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function findOrFail(mixed $key): Model|static
     {
-        if ($key instanceof Model) {
-            $key = $key->getKey();
-        } elseif ($key instanceof Arrayable) {
-            $key = $key->toArray();
-        }
-
+        $key = $this->normalizeFindKeys($key);
         $result = $this->find($key);
 
-        if (is_array($key) && count($result) === count(array_unique($key))) {
-            return $result;
-        }
-        if (! is_array($key) && ! is_null($result)) {
+        if ($result instanceof self) {
+            if (count($result) === count(array_unique($key))) {
+                return $result;
+            }
+        } elseif ($result !== null) {
             return $result;
         }
 
@@ -129,11 +141,32 @@ class Collection extends BaseCollection implements QueueableCollection
             throw $exception;
         }
 
-        $ids = is_array($key) ? array_diff($key, $result->modelKeys()) : $key;
+        $ids = $result instanceof self ? array_diff($key, $this->normalizeFindKeys($result)) : $key;
 
         $exception->setModel($model::class, $ids);
 
         throw $exception;
+    }
+
+    /**
+     * Compare identifiers without serializing model collections to attribute arrays.
+     */
+    private function normalizeFindKeys(mixed $key): mixed
+    {
+        if (! is_object($key) && ! is_array($key)) {
+            return $key;
+        }
+
+        $key = match (true) {
+            $key instanceof Model => $key->getKey(),
+            $key instanceof Enumerable => $key->all(),
+            $key instanceof Arrayable => $key->toArray(),
+            default => $key,
+        };
+
+        return is_array($key)
+            ? array_map(static fn ($id) => Model::normalizeKeyValue($id instanceof Model ? $id->getKey() : $id), $key)
+            : Model::normalizeKeyValue($key);
     }
 
     /**
@@ -176,7 +209,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $modelKeys = [];
 
         foreach ($this->items as $collectionKey => $item) {
-            $key = $item->getKey();
+            $key = $item->getKeyForDatabase();
 
             if ($key === null) {
                 throw new MissingAttributeException($item, $item->getKeyName());
@@ -206,7 +239,8 @@ class Collection extends BaseCollection implements QueueableCollection
         $modelsByKey = $this->getDictionary($models);
 
         $this->each(function ($item, $collectionKey) use ($modelsByKey, $attributes, $modelKeys) {
-            $aggregateModel = $modelsByKey[$this->getDictionaryKey($modelKeys[$collectionKey])] ?? null;
+            $key = $modelKeys[$collectionKey];
+            $aggregateModel = $modelsByKey[$this->getDictionaryKey($key instanceof BinaryParameter ? $item->getKey() : $key)] ?? null;
 
             if ($aggregateModel === null) {
                 return;
@@ -459,7 +493,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Determine if a key exists in the collection.
      *
-     * @param (callable(TModel, TKey): bool)|int|string|TModel $key
+     * @param (callable(TModel, TKey): bool)|int|string|Stringable|TModel|UnitEnum $key
      * @param mixed $operator
      * @param mixed $value
      */
@@ -474,18 +508,13 @@ class Collection extends BaseCollection implements QueueableCollection
             return parent::contains(fn ($model) => $model === $key || $model->is($key));
         }
 
-        return parent::contains(function ($model) use ($key) {
-            $modelKey = $model->getKey();
-
-            // Numeric model keys intentionally retain their existing loose scalar compatibility.
-            return $modelKey !== null && $modelKey == $key;
-        });
+        return $this->findByKey(Model::normalizeKeyValue($key)) !== null;
     }
 
     /**
      * Determine if a key does not exist in the collection.
      *
-     * @param (callable(TModel, TKey): bool)|int|string|TModel $key
+     * @param (callable(TModel, TKey): bool)|int|string|Stringable|TModel|UnitEnum $key
      * @param mixed $operator
      * @param mixed $value
      */
@@ -590,7 +619,7 @@ class Collection extends BaseCollection implements QueueableCollection
                 continue;
             }
 
-            $key = $item->getKey();
+            $key = $item->getKeyForDatabase();
 
             if ($key === null) {
                 throw new MissingAttributeException($item, $item->getKeyName());
@@ -614,7 +643,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $freshItems = [];
 
         foreach ($modelKeys as $collectionKey => $key) {
-            $dictionaryKey = $this->getDictionaryKey($key);
+            $dictionaryKey = $this->getDictionaryKey($key instanceof BinaryParameter ? $this->items[$collectionKey]->getKey() : $key);
 
             if (isset($freshModels[$dictionaryKey])) {
                 $freshItems[$collectionKey] = $freshModels[$dictionaryKey];
@@ -868,7 +897,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Convert the models together, or return null when each has to convert itself.
      *
-     * @return null|array<TKey, array<string, mixed>>
+     * @return null|array<TKey, array<array-key, mixed>>
      */
     protected function serializeModels(SerializationPass $pass): ?array
     {
@@ -1123,7 +1152,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Get the identifiers for all of the entities.
      *
-     * @return array<int, mixed>
+     * @return array<TKey, mixed>
      *
      * @throws LogicException
      * @throws MissingAttributeException
@@ -1217,7 +1246,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $modelKeys = [];
 
         foreach ($this->items as $item) {
-            $key = $item->getKey();
+            $key = $item->getKeyForDatabase();
 
             if ($key === null) {
                 throw new MissingAttributeException($item, $item->getKeyName());

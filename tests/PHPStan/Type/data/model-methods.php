@@ -13,7 +13,7 @@ function test(User $user): void
     assertType('array{name: string, email: mixed}', $user->only('name', 'email'));
     assertType('array{name: string, email: mixed}', $user->only(['name', 'email']));
     assertType('array{name: string, nonexistent: mixed}', $user->only(['name', 'nonexistent']));
-    assertType('array<string, mixed>', $user->only(['name', $foo]));
+    assertType('array<mixed>', $user->only(['name', $foo]));
 
     $columns = ['name', 'email'];
     $foo = 'nonexistent';
@@ -37,7 +37,7 @@ function testOnlyAlternatives(User $user, OnlyOverride $override, bool $flag, ar
     assertType('array{id: int}|array{name: string}', $user->only($flag ? ['name'] : ['id']));
     assertType('array{name: string, id?: int, email?: mixed}', $user->only('name', $flag ? 'id' : 'email'));
     assertType('array{name: string, id?: int}', $user->only('name', ...$ids));
-    assertType('array<string, mixed>', $user->only(...$ids));
+    assertType('array<mixed>', $user->only(...$ids));
     assertType('array{1: mixed}', $user->only('1'));
     assertType('array<string, mixed>', $override->only('name'));
 }

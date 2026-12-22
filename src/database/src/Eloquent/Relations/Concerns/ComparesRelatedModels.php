@@ -25,7 +25,7 @@ trait ComparesRelatedModels
 
         if ($match && $this instanceof SupportsPartialRelations && $this->isOneOfMany()) {
             return (clone $this->query)
-                ->whereKey($model->getKey())
+                ->whereKey($model)
                 ->exists();
         }
 
@@ -59,8 +59,12 @@ trait ComparesRelatedModels
             return false;
         }
 
+        $parentKey = Model::normalizeKeyValue($parentKey);
+        $relatedKey = Model::normalizeKeyValue($relatedKey);
+
         if (is_int($parentKey) || is_int($relatedKey)) {
-            return (int) $parentKey === (int) $relatedKey;
+            // Accept numeric strings without truncating unrelated keys to an integer.
+            return $parentKey == $relatedKey;
         }
 
         return $parentKey === $relatedKey;
