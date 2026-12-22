@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
 use Hypervel\Foundation\Vite;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
+use Hypervel\Support\Facades\Vite as ViteFacade;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -78,9 +79,11 @@ class InteractsWithContainerTest extends TestCase
         $this->app->instance(Vite::class, $handler);
 
         $this->withoutVite();
+        $this->assertSame(app(Vite::class), ViteFacade::getFacadeRoot());
         $instance = $this->withVite();
 
         $this->assertSame($handler, resolve(Vite::class));
+        $this->assertSame($handler, ViteFacade::getFacadeRoot());
         $this->assertSame($this, $instance);
     }
 
@@ -104,6 +107,7 @@ class InteractsWithContainerTest extends TestCase
 
         $this->assertSame([], $called);
 
+        $this->withDefer();
         $instance = $this->withoutDefer();
 
         defer(function () use (&$called): void {

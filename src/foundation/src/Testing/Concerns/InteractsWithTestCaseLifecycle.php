@@ -192,6 +192,8 @@ trait InteractsWithTestCaseLifecycle
         }
 
         $this->app = null;
+        $this->serverVariables = [];
+        $this->defaultHeaders = [];
         $this->afterApplicationCreatedCallbacks = [];
         $this->beforeApplicationDestroyedCallbacks = [];
         $this->callbackException = null;

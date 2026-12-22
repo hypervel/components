@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench;
 
+use ErrorException;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Foundation\Vite;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\ServiceProvider;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+
+use function trigger_error;
 
 class RefreshApplicationTest extends TestCase
 {
@@ -30,10 +37,55 @@ class RefreshApplicationTest extends TestCase
         return [FailingRefreshApplicationProvider::class];
     }
 
+    /**
+     * Turn deprecations into exceptions on each boot.
+     */
+    protected function throwOnDeprecations(): void
+    {
+        $this->withoutDeprecationHandling();
+    }
+
+    #[DefineEnvironment('throwOnDeprecations')]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testHelpersRestoreTheReplacementApplicationsServices(bool $reload): void
+    {
+        $this->withoutExceptionHandling()->withoutVite()->withoutDefer();
+
+        if ($reload) {
+            $this->withToken('previous')->withServerVariables(['REMOTE_ADDR' => '192.0.2.1']);
+            $this->reloadApplication();
+            $this->assertArrayNotHasKey('Authorization', $this->defaultHeaders);
+            $this->assertArrayNotHasKey('REMOTE_ADDR', $this->serverVariables);
+        } else {
+            $this->refreshApplication();
+        }
+
+        $report = static fn () => trigger_error('Deprecated', E_USER_DEPRECATED);
+        $this->assertThrows($report, ErrorException::class);
+        $this->withDeprecationHandling();
+        $this->assertTrue($report());
+        $this->withoutDeprecationHandling();
+        $this->assertThrows($report, ErrorException::class);
+
+        $handler = app(ExceptionHandler::class);
+        $vite = app(Vite::class);
+        $callbacks = defer();
+        $this->withExceptionHandling();
+        $this->assertSame($handler, app(ExceptionHandler::class));
+        $this->withoutExceptionHandling()->withoutVite()->withoutDefer();
+        $this->withExceptionHandling()->withVite()->withDefer();
+        $this->assertSame($handler, app(ExceptionHandler::class));
+        $this->assertSame($vite, app(Vite::class));
+        $this->assertSame($callbacks, defer());
+    }
+
     public function testFailedRefreshRestoresContainerAndFacadesForTeardown(): void
     {
         $previousApplication = $this->app;
         $previousConfig = Config::getFacadeRoot();
+        $previousHandler = app(ExceptionHandler::class);
+        $this->withoutExceptionHandling();
         $this->bootstrapFailure = new RuntimeException('Replacement application failed to boot.');
 
         try {
@@ -48,6 +100,8 @@ class RefreshApplicationTest extends TestCase
         $this->assertSame($previousApplication, Facade::getFacadeApplication());
         $this->assertSame($previousApplication, app());
         $this->assertSame($previousConfig, Config::getFacadeRoot());
+        $this->withExceptionHandling();
+        $this->assertSame($previousHandler, app(ExceptionHandler::class));
     }
 }
 

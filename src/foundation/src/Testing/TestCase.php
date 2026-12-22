@@ -80,6 +80,10 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     protected function refreshApplication(): void
     {
         $this->app = $this->createApplication();
+
+        $this->originalExceptionHandler = null;
+        $this->originalVite = null;
+        $this->originalDeferredCallbacksCollection = null;
     }
 
     /**
