@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ssh\Command;
 
 use Closure;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Command\SudoInput;
 use Hypervel\Ssh\CommandResult;
 use Hypervel\Ssh\Connection;
@@ -151,6 +152,24 @@ class ScriptBuilderTest extends TestCase
         $session = $this->session($connection);
 
         $this->assertTrue($session->script('echo ok')->run()->successful());
+    }
+
+    public function testThrowingFailureListenerPreservesScriptCancellation(): void
+    {
+        $failure = new RuntimeException('cleanup failed', previous: new CanceledException);
+        $listenerFailure = new RuntimeException('listener failed');
+        $dispatcher = Double::for(Dispatcher::class)->strict();
+        $dispatcher->expects('hasListeners')->with(ScriptFailed::class)->returns(true);
+        $dispatcher->expects('dispatch')->with(Argument::type(ScriptFailed::class))->throws($listenerFailure);
+        $connection = new ScriptBuilderTestConnection(events: $dispatcher, runException: $failure);
+
+        try {
+            $this->session($connection)->script('echo ok')->run();
+            $this->fail('The listener failure should escape.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($listenerFailure, $exception);
+            $this->assertTrue(Coroutine::causedByCancellation($exception));
+        }
     }
 
     /**
