@@ -46,10 +46,14 @@ class PackageMetadataTest extends TestCase
             'hypervel/database',
             'hypervel/foundation',
             'hypervel/guzzle',
+            'hypervel/http',
+            'hypervel/log',
             'hypervel/macroable',
             'hypervel/pagination',
             'hypervel/queue',
+            'hypervel/reflection',
             'hypervel/support',
+            'monolog/monolog',
             'psr/http-client',
             'psr/http-message',
         ] as $dependency) {
@@ -58,7 +62,7 @@ class PackageMetadataTest extends TestCase
             $this->assertNotSame('', trim($composer['require'][$dependency]));
         }
 
-        foreach (['hypervel/guzzle', 'psr/http-client', 'psr/http-message'] as $dependency) {
+        foreach (['hypervel/guzzle', 'monolog/monolog', 'psr/http-client', 'psr/http-message'] as $dependency) {
             $this->assertArrayHasKey($dependency, $rootComposer['require']);
             $this->assertSame($rootComposer['require'][$dependency], $composer['require'][$dependency]);
         }

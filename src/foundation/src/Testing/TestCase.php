@@ -79,7 +79,19 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      */
     protected function refreshApplication(): void
     {
+        // Boot callbacks can save the new application's exception handler.
+        $this->forgetOriginalBindings();
         $this->app = $this->createApplication();
+    }
+
+    /**
+     * Discard services saved by test helpers for the previous application.
+     */
+    private function forgetOriginalBindings(): void
+    {
+        $this->originalExceptionHandler = null;
+        $this->originalVite = null;
+        $this->originalDeferredCallbacksCollection = null;
     }
 
     /**

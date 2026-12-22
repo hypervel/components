@@ -1,5 +1,6 @@
 # Differences from upstream
 
+- The PSR-7 request and response bindings use Guzzle so a suspended upload read does not capture warnings from other coroutines. Laravel lets Symfony discover a factory. Bind the PSR-7 interfaces yourself to use another implementation.
 - Laravel's deprecated `UrlGenerator::forceRootUrl()` alias is intentionally not ported. Use `useOrigin()` to override the generated URL origin for the current request without mutating sibling requests.
 - Rebinding the container's `request` service does not update the URL generator. Hypervel resolves the current request from coroutine-local request context instead.
 - Hypervel checks integer primary keys during route model binding, including non-incrementing keys. Models with string primary keys must declare their [key type](https://hypervel.org/docs/eloquent#primary-keys).

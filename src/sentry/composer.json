@@ -32,7 +32,7 @@
         "php": "^8.5",
         "ext-filter": "*",
         "dragonmantank/cron-expression": "^3.4",
-        "guzzlehttp/psr7": "^3.1",
+        "guzzlehttp/psr7": "^3.6.2",
         "hypervel/attributes": "^0.4",
         "hypervel/auth": "^0.4",
         "hypervel/cache": "^0.4",

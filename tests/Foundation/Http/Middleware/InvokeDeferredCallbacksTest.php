@@ -39,7 +39,6 @@ class InvokeDeferredCallbacksTest extends TestCase
         // swapped the collection out, withDefer() restores it via instance(),
         // which supersedes the scoped binding during resolution.
         $original = $container->make(DeferredCallbackCollection::class);
-        $container->forgetInstance(DeferredCallbackCollection::class);
         $container->instance(DeferredCallbackCollection::class, $original);
 
         $ran = false;

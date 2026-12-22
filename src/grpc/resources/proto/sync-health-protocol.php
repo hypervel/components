@@ -157,13 +157,20 @@ function replaceGrpcHealthProtocolRevision(string $readme, string $revision): st
  */
 function publishGrpcHealthProtocolFile(string $destination, string $contents): void
 {
-    $temporary = @tempnam(dirname($destination), '.grpc-health-');
+    $directory = dirname($destination);
+    $temporary = @tempnam($directory, '.grpc-health-');
 
     if ($temporary === false) {
         throw new RuntimeException("Unable to create a temporary file for [{$destination}].");
     }
 
     try {
+        // A fallback to the system temp directory can turn rename() into a non-atomic copy.
+        $temporaryDirectory = dirname($temporary);
+        if ($temporaryDirectory !== $directory && $temporaryDirectory !== realpath($directory)) {
+            throw new RuntimeException("Unable to publish [{$destination}].");
+        }
+
         if (@file_put_contents($temporary, $contents) !== strlen($contents)) {
             throw new RuntimeException("Unable to write the complete file [{$destination}].");
         }

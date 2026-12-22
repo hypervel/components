@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Closure;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Foundation\Testing\PassthroughExceptionHandler;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\Testing\Assert;
@@ -31,12 +32,9 @@ trait InteractsWithExceptionHandling
      */
     protected function withExceptionHandling(): static
     {
-        if ($this->originalExceptionHandler) {
-            $currentExceptionHandler = app(ExceptionHandler::class);
-
-            $currentExceptionHandler instanceof ExceptionHandlerFake
-                ? $currentExceptionHandler->setHandler($this->originalExceptionHandler)
-                : $this->app->instance(ExceptionHandler::class, $this->originalExceptionHandler);
+        if ($this->originalExceptionHandler !== null) {
+            $this->replaceExceptionHandler(app(ExceptionHandler::class), $this->originalExceptionHandler);
+            $this->originalExceptionHandler = null;
         }
 
         return $this;
@@ -71,24 +69,30 @@ trait InteractsWithExceptionHandling
      */
     protected function withoutExceptionHandling(array $except = []): static
     {
-        if ($this->originalExceptionHandler === null) {
-            $currentExceptionHandler = app(ExceptionHandler::class);
-
-            $this->originalExceptionHandler = $currentExceptionHandler instanceof ExceptionHandlerFake
-                ? $currentExceptionHandler->handler()
-                : $currentExceptionHandler;
-        }
+        $currentExceptionHandler = app(ExceptionHandler::class);
+        $this->originalExceptionHandler ??= $currentExceptionHandler instanceof ExceptionHandlerFake
+            ? $currentExceptionHandler->handler()
+            : $currentExceptionHandler;
 
         // @TODO: Inline as Laravel's anonymous class again once the minimum supported PHPStan reads PHPDoc on anonymous classes declared in traits used from other files.
         $exceptionHandler = new PassthroughExceptionHandler($this->originalExceptionHandler, $except);
 
-        $currentExceptionHandler = app(ExceptionHandler::class);
-
-        $currentExceptionHandler instanceof ExceptionHandlerFake
-            ? $currentExceptionHandler->setHandler($exceptionHandler)
-            : $this->app->instance(ExceptionHandler::class, $exceptionHandler);
+        $this->replaceExceptionHandler($currentExceptionHandler, $exceptionHandler);
 
         return $this;
+    }
+
+    /**
+     * Replace the handler without displacing an active exception fake.
+     */
+    private function replaceExceptionHandler(ExceptionHandler $current, ExceptionHandler $replacement): void
+    {
+        if ($current instanceof ExceptionHandlerFake) {
+            $current->setHandler($replacement);
+        } else {
+            Exceptions::clearResolvedInstance();
+            $this->app->instance(ExceptionHandler::class, $replacement);
+        }
     }
 
     /**

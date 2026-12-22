@@ -150,8 +150,7 @@ return [
     | Here you may configure your Algolia settings. Algolia is a cloud hosted
     | search engine which works great with Scout out of the box. Just plug
     | in your application ID and admin API key to get started searching.
-    | Timeout values are measured in seconds; null leaves the corresponding
-    | Algolia SDK default unchanged.
+    | Set timeouts in whole seconds. Null keeps the Algolia SDK defaults.
     |
     */
 
@@ -180,6 +179,7 @@ return [
     | source search engine with minimal configuration. Below, you can state
     | the host and key information for your own Meilisearch installation.
     | Omitted host and retry members use the values shown below.
+    | Set timeouts in whole seconds. Null keeps the HTTP client's defaults.
     |
     | See: https://www.meilisearch.com/docs/learn/configuration/instance_options
     |
@@ -190,6 +190,8 @@ return [
         'key' => env('MEILISEARCH_KEY'),
         'search_key' => env('MEILISEARCH_SEARCH_KEY'),
         'search_key_uid' => env('MEILISEARCH_SEARCH_KEY_UID'),
+        'connect_timeout' => null,
+        'timeout' => null,
 
         // HTTP retries on connection errors and 5xx/429 responses, with exponential
         // backoff starting at initial_retry_delay_ms. Set retries to 0 to disable.
@@ -227,6 +229,8 @@ return [
     |
     | Here you may configure your Typesense settings. Typesense is a fast,
     | typo-tolerant search engine optimized for instant search experiences.
+    | Set the timeout in whole seconds to limit each HTTP attempt, including
+    | the connection. Null leaves the total time unlimited.
     |
     | See: https://typesense.org/docs/
     |
@@ -276,6 +280,7 @@ return [
             // ],
         ],
         'import_action' => env('TYPESENSE_IMPORT_ACTION', 'upsert'),
+        'timeout' => null,
         'search_key' => env('TYPESENSE_SEARCH_KEY'),
     ],
 

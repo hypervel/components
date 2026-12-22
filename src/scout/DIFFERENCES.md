@@ -1,6 +1,7 @@
 # Differences from upstream
 
 - Algolia 4 is the only supported Algolia client.
+- The Typesense driver requires `typesense/typesense-php` 6.1.1 or later so Scout can supply a coroutine-safe logger.
 - Numeric values passed to Algolia `where`, `whereIn`, and `whereNotIn` compile as numeric comparisons; numeric-looking strings remain facet values.
 - Without a queue, indexing is deferred until after the HTTP response is sent, and runs immediately outside a request.
 - Pausing search syncing with `withoutSyncingToSearch()` or `disableSearchSyncing()` applies only to the current coroutine, so other requests keep indexing. See [Pausing Indexing](https://hypervel.org/docs/scout#pausing-indexing).
