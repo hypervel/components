@@ -128,19 +128,24 @@ class TenantSettings
 
             /** @var array<string, mixed> $settings */
             $settings = $locked->getAttribute('settings');
-            if ($finalizing && isset($locked->import_finalization['roots'])) {
+            $claimed = $finalizing && isset($locked->import_finalization['roots']);
+            if ($claimed) {
                 $this->filesystems->ensureImportRootsMatch($locked->import_finalization['roots']);
                 $previous = clone $locked;
-                $locked->setAttribute('settings', $mutator($settings));
-                $pooledDisks = $this->filesystems->capturePooledDisks($previous, $locked);
             } else {
                 $pooledDisks = $this->filesystems->capturePooledDisks($locked);
-                $locked->setAttribute('settings', $mutator($settings));
             }
+
+            $locked->setAttribute('settings', $mutator($settings));
             if ($finalizing) {
                 $locked->withLifecycleMutation(static fn () => ModelPersistence::save($locked));
             } else {
                 ModelPersistence::save($locked);
+            }
+
+            if ($claimed) {
+                // Updating listeners may have changed the disk settings during the save.
+                $pooledDisks = $this->filesystems->capturePooledDisks($previous, $locked);
             }
 
             $connection->afterCommit(function () use (

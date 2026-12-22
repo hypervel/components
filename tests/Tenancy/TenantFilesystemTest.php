@@ -142,8 +142,15 @@ class TenantFilesystemTest extends TestCase
             $settings = $this->app->make(TenantSettings::class);
             $this->assertThrows(fn () => $settings->set($tenant, 'disk_root', 'changed'), TenantImportException::class, '[custom]');
             $settings->set($tenant, 'revision', 2);
+            Tenant::updating(static function (Tenant $tenant): void {
+                if (isset($tenant->settings['region'])) {
+                    $tenant->settings = [...$tenant->settings, 'disk_root' => $tenant->settings['region']];
+                }
+            });
+            $this->assertThrows(fn () => $settings->set($tenant, 'region', 'eu'), TenantImportException::class, '[custom]');
         });
         $this->assertSame($directory, $tenant->refresh()->settings['disk_root']);
+        $this->assertArrayNotHasKey('region', $tenant->settings);
         $this->assertSame(2, $tenant->settings['revision']);
     }
 
