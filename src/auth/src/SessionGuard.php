@@ -23,6 +23,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\Session\EncryptedStore;
 use Hypervel\Session\SessionCookie;
 use Hypervel\Session\Store;
@@ -782,8 +783,10 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      *
      * When the dispatcher is the application's worker-shared dispatcher,
      * listener registrations persist and affect every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
-    public function attempting(callable $callback): void
+    public function attempting(array|callable|QueuedClosure|string $callback): void
     {
         $this->events?->listen(Attempting::class, $callback);
     }

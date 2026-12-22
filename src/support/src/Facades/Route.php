@@ -48,7 +48,7 @@ namespace Hypervel\Support\Facades;
  * @method static void macro(string $name, callable $macro)
  * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static \Hypervel\Routing\Route match(array<int, string>|string $methods, string $uri, null|array<array-key, mixed>|callable|string $action = null)
- * @method static void matched(callable|string $callback)
+ * @method static void matched(array{class-string|object, string}|callable|\Hypervel\Events\QueuedClosure|string $callback)
  * @method static array<array-key, mixed> mergeWithLastGroup(array<array-key, mixed> $new, bool $prependExistingPrefix = true)
  * @method static \Hypervel\Routing\Router middlewareGroup(string $name, array<int, string> $middleware)
  * @method static void mixin(object $mixin, bool $replace = true)

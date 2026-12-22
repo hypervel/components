@@ -33,7 +33,7 @@ use function get_class_methods;
  * @method static void shouldUse(\UnitEnum|string|null $name)
  * @method static \Closure userResolver()
  * @method static \Hypervel\Auth\AuthManager viaRequest(string $driver, callable $callback)
- * @method static void attempting(callable $callback)
+ * @method static void attempting(array{class-string|object, string}|callable|\Hypervel\Events\QueuedClosure|string $callback)
  * @method static void flushMacros()
  * @method static void flushState()
  * @method static \Hypervel\Contracts\Cookie\QueueingFactory getCookieJar()

@@ -19,6 +19,7 @@ use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\Jwt\Contracts\ManagerContract;
 use Hypervel\Jwt\Exceptions\JwtException;
 use Hypervel\Jwt\Exceptions\TokenBlacklistedException;
@@ -602,8 +603,10 @@ class JwtGuard implements Guard
      *
      * When the dispatcher is the application's worker-shared dispatcher,
      * listener registrations persist and affect every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
-    public function attempting(callable $callback): void
+    public function attempting(array|callable|QueuedClosure|string $callback): void
     {
         $this->events?->listen(Attempting::class, $callback);
     }

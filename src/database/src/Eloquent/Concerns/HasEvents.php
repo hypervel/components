@@ -223,11 +223,12 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    protected static function registerModelEvent(string $event, mixed $callback): void
+    protected static function registerModelEvent(string $event, array|callable|QueuedClosure|string $callback): void
     {
         if (isset(static::$dispatcher)) {
             $name = static::class;
 
+            // @phpstan-ignore argument.type (@TODO: Remove once PHPStan recognizes callable as an array, object or string (phpstan/phpstan#14927).)
             static::$dispatcher->listen("eloquent.{$event}: {$name}", $callback);
         }
     }
@@ -326,7 +327,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function retrieved(mixed $callback): void
+    public static function retrieved(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('retrieved', $callback);
     }
@@ -340,7 +341,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function saving(mixed $callback): void
+    public static function saving(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('saving', $callback);
     }
@@ -354,7 +355,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function saved(mixed $callback): void
+    public static function saved(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('saved', $callback);
     }
@@ -368,7 +369,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function updating(mixed $callback): void
+    public static function updating(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('updating', $callback);
     }
@@ -382,7 +383,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function updated(mixed $callback): void
+    public static function updated(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('updated', $callback);
     }
@@ -396,7 +397,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function creating(mixed $callback): void
+    public static function creating(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('creating', $callback);
     }
@@ -410,7 +411,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function created(mixed $callback): void
+    public static function created(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('created', $callback);
     }
@@ -424,7 +425,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function replicating(mixed $callback): void
+    public static function replicating(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('replicating', $callback);
     }
@@ -438,7 +439,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function deleting(mixed $callback): void
+    public static function deleting(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('deleting', $callback);
     }
@@ -452,7 +453,7 @@ trait HasEvents
      * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function deleted(mixed $callback): void
+    public static function deleted(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('deleted', $callback);
     }
