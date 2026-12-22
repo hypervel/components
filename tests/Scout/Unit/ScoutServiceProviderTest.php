@@ -11,9 +11,10 @@ use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
-use Http\Client\Common\HttpMethodsClient;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Telescope\TelescopeTag;
+use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Application as HypervelApplication;
 use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
@@ -24,21 +25,33 @@ use Hypervel\Testbench\TestCase;
 use Meilisearch\Client as MeilisearchClient;
 use Meilisearch\Exceptions\ApiException;
 use Meilisearch\Http\Client as MeilisearchHttpClient;
+use Monolog\Level;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
 use ReflectionProperty;
+use RuntimeException;
 use stdClass;
 use Swoole\Coroutine;
+use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use Swoole\Coroutine\Http\Server;
 use Swoole\Http\Request as ServerRequest;
 use Swoole\Http\Response as ServerResponse;
 use Typesense\Client as TypesenseClient;
+use Typesense\Exceptions\TypesenseClientError;
 
 use function array_fill;
 use function array_unique;
 use function dirname;
+use function file;
+use function get_error_handler;
 use function Hypervel\Coroutine\parallel;
+use function implode;
+use function restore_error_handler;
+use function set_error_handler;
+use function trigger_error;
 
 class ScoutServiceProviderTest extends TestCase
 {
@@ -104,11 +117,8 @@ class ScoutServiceProviderTest extends TestCase
         $client = match ($sdk) {
             'algolia' => (new ReflectionProperty(GuzzleHttpClient::class, 'client'))->getValue(Algolia::getHttpClient()),
             'meilisearch' => (new ClassInvoker((new ClassInvoker($this->app->make(MeilisearchClient::class)))->http))->http,
-            'typesense' => (new ReflectionProperty(TypesenseClient::class, 'config'))->getValue($this->app->make(TypesenseClient::class))->getClient(),
+            'typesense' => $this->typesenseTransport(),
         };
-        if ($client instanceof HttpMethodsClient) {
-            $client = (new ReflectionProperty(HttpMethodsClient::class, 'httpClient'))->getValue($client);
-        }
 
         $pool = $this->app->make(PoolManager::class)->pool('sdk_leases');
         $observed = [];
@@ -138,74 +148,133 @@ class ScoutServiceProviderTest extends TestCase
         return [['algolia'], ['meilisearch'], ['typesense']];
     }
 
-    public function testTypesenseClientUsesGuzzle(): void
+    /**
+     * Get the Guzzle transport behind Scout's Typesense adapter.
+     */
+    private function typesenseTransport(): GuzzleClient
     {
-        $this->app->make('config')->set('scout.typesense.client-settings', [
-            'api_key' => 'test-key',
-            'nodes' => [
-                ['host' => 'localhost', 'port' => '8108', 'protocol' => 'http'],
-            ],
+        $config = (new ClassInvoker($this->app->make(TypesenseClient::class)))->config;
+
+        return (new ClassInvoker($config->getClient()))->client;
+    }
+
+    #[TestWith([null])]
+    #[TestWith([15])]
+    public function testTypesenseClientUsesGuzzle(?int $timeout): void
+    {
+        config([
+            'scout.typesense.client-settings.connection_timeout_seconds' => 4,
+            'scout.typesense.timeout' => $timeout,
         ]);
+        $client = $this->typesenseTransport();
 
-        // Flush so it resolves with the config we just set.
-        $this->app->forgetInstance(TypesenseClient::class);
+        $this->assertSame(4, $client->getConfig('connect_timeout'));
+        $this->assertSame($timeout, $client->getConfig('timeout'));
+        $this->assertSame([TelescopeTag::Scout, TelescopeTag::Typesense], $client->getConfig('telescope_tags'));
 
-        $typesense = $this->app->make(TypesenseClient::class);
+        $logger = (new ClassInvoker($this->app->make(TypesenseClient::class)))->config->getLogger();
+        $this->assertFalse($logger->isHandling(Level::Notice));
+        $this->assertTrue($logger->isHandling(Level::Warning));
+    }
 
-        // Access the internal client via reflection to verify Guzzle was injected.
-        $config = (new ReflectionProperty($typesense, 'config'))->getValue($typesense);
-        $client = $config->getClient();
+    public function testTypesenseDebugWritesKeepEveryRecordAndLeaveSiblingWarningsAlone(): void
+    {
+        config(['scout.typesense.client-settings.log_level' => Level::Debug->value]);
+        $logger = (new ClassInvoker($this->app->make(TypesenseClient::class)))->config->getLogger();
+        $handler = $logger->getHandlers()[0];
+        $path = storage_path('typesense.log');
+        (new ReflectionProperty($handler, 'url'))->setValue($handler, $path);
 
-        // When a PSR-18 ClientInterface is passed directly (not HttpMethodsClient),
-        // Configuration::getClient() wraps it in HttpMethodsClient. Verify the
-        // underlying client is Guzzle.
-        if ($client instanceof HttpMethodsClient) {
-            $inner = (new ReflectionProperty(HttpMethodsClient::class, 'httpClient'))->getValue($client);
-            $this->assertInstanceOf(GuzzleClient::class, $inner);
-        } else {
-            $this->assertInstanceOf(GuzzleClient::class, $client);
+        $warnings = [];
+        $previous = set_error_handler(static function (int $level, string $message) use (&$warnings): void {
+            $warnings[] = $message;
+        });
+
+        try {
+            parallel([
+                static fn () => $logger->debug('first'),
+                static fn () => $logger->debug('second'),
+                static fn () => $logger->debug('third'),
+                static fn () => trigger_error('sibling', E_USER_WARNING),
+            ]);
+
+            $this->assertSame(['sibling'], $warnings);
+            $records = file($path);
+            $this->assertCount(3, $records);
+            foreach (['first', 'second', 'third'] as $message) {
+                $this->assertStringContainsString("typesense.DEBUG: {$message}", implode('', $records));
+            }
+        } finally {
+            restore_error_handler();
+            $handler->close();
+            @unlink($path);
         }
+        $this->assertSame($previous, get_error_handler());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testTypesenseDoesNotRetryCanceledWrites(bool $cleanupFailed): void
+    {
+        config(['scout.typesense.client-settings.retry_interval_seconds' => 0]);
+        $typesense = $this->app->make(TypesenseClient::class);
+        $client = $this->typesenseTransport();
+        $failure = new CanceledException;
+        if ($cleanupFailed) {
+            $failure = new RuntimeException('Cleanup failed.', previous: $failure);
+        }
+        $mock = new MockHandler([$failure, new Response(200, [], '{"success":true}')]);
+        $client->getConfig('handler')->setHandler($mock);
+
+        try {
+            $typesense->collections['posts']->documents->import([['id' => '1']], ['action' => 'create']);
+            $this->fail('The canceled write was retried.');
+        } catch (TypesenseClientError $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+            $this->assertTrue(FrameworkCoroutine::causedByCancellation($exception));
+            $this->assertSame($cleanupFailed, $this->app->make(ExceptionHandler::class)->shouldReport($exception));
+        }
+
+        $this->assertSame(1, $mock->count());
     }
 
     public function testTypesenseClientRespectsExplicitClientConfig(): void
     {
         $customClient = new GuzzleClient(['timeout' => 99]);
+        $logger = new Logger('custom');
 
-        $this->app->make('config')->set('scout.typesense.client-settings', [
+        config(['scout.typesense.client-settings' => [
             'api_key' => 'test-key',
             'nodes' => [
                 ['host' => 'localhost', 'port' => '8108', 'protocol' => 'http'],
             ],
             'client' => $customClient,
-        ]);
+            'logger' => $logger,
+        ]]);
 
-        // Flush the singleton so it re-resolves with the new config.
-        $this->app->forgetInstance(TypesenseClient::class);
+        $config = (new ClassInvoker($this->app->make(TypesenseClient::class)))->config;
 
-        $typesense = $this->app->make(TypesenseClient::class);
-
-        $config = (new ReflectionProperty($typesense, 'config'))->getValue($typesense);
-        $client = $config->getClient();
-
-        // When a user provides their own client, it should be used as-is
-        // (not overwritten by our default GuzzleClient).
-        $this->assertSame($customClient, $client);
+        $this->assertSame($customClient, $config->getClient());
+        $this->assertSame($logger, $config->getLogger());
     }
 
-    public function testMeilisearchClientUsesExplicitGuzzle(): void
+    #[TestWith([null, null])]
+    #[TestWith([4, 15])]
+    public function testMeilisearchClientUsesExplicitGuzzle(?int $connectTimeout, ?int $timeout): void
     {
-        // Closes the pre-existing gap where the binding fell through to
-        // Psr18ClientDiscovery::find(). Verifies our explicit Guzzle injection
-        // reaches the adapter's inner PSR-18 client.
+        config([
+            'scout.meilisearch.connect_timeout' => $connectTimeout,
+            'scout.meilisearch.timeout' => $timeout,
+        ]);
         $client = $this->app->make(MeilisearchClient::class);
 
-        // Meilisearch\Client::$http is the MeilisearchClientAdapter
-        // (Meilisearch\Http\Client); that adapter's private $http is the
-        // PSR-18 implementation we injected.
+        // PSR-18 discovery can select a client that is unsafe to share across coroutines.
         $adapter = (new ClassInvoker($client))->http;
-        $psr18 = (new ClassInvoker($adapter))->http;
+        $transport = (new ClassInvoker($adapter))->http;
 
-        $this->assertInstanceOf(GuzzleClient::class, $psr18);
+        $this->assertInstanceOf(GuzzleClient::class, $transport);
+        $this->assertSame($connectTimeout, $transport->getConfig('connect_timeout'));
+        $this->assertSame($timeout, $transport->getConfig('timeout'));
     }
 
     public function testMeilisearchClientIdentifiesScout(): void
@@ -466,33 +535,5 @@ class ScoutServiceProviderTest extends TestCase
         $this->assertSame($meilisearchConfig['host'] . '/test', $requests[0]);
         $this->assertSame($expectedDelays, $delays);
         $this->assertSame(1, $mock->count());
-    }
-
-    public function testTypesenseClientHasScoutTelescopeTags(): void
-    {
-        $this->app->make('config')->set('scout.typesense.client-settings', [
-            'api_key' => 'test-key',
-            'nodes' => [
-                ['host' => 'localhost', 'port' => '8108', 'protocol' => 'http'],
-            ],
-        ]);
-        $this->app->forgetInstance(TypesenseClient::class);
-
-        $typesense = $this->app->make(TypesenseClient::class);
-
-        $config = (new ReflectionProperty($typesense, 'config'))->getValue($typesense);
-        $client = $config->getClient();
-
-        // Typesense wraps injected PSR-18 clients in HttpMethodsClient; the
-        // real Guzzle sits inside its $httpClient property.
-        if ($client instanceof HttpMethodsClient) {
-            /** @var GuzzleClient $client */
-            $client = (new ReflectionProperty(HttpMethodsClient::class, 'httpClient'))->getValue($client);
-        }
-
-        $this->assertSame(
-            [TelescopeTag::Scout, TelescopeTag::Typesense],
-            $client->getConfig('telescope_tags'),
-        );
     }
 }
