@@ -1907,9 +1907,14 @@ imported rows reference through a foreign key.
 <a name="archiving-files"></a>
 #### Archiving Files
 
-To include files referenced by a table, implement `ArchivesTenantFiles` on
-its [transformer](#archive-transformers). For example, register an upload
-transformer in your service provider's `boot` method:
+To include files referenced by one of your application's tables, implement
+`ArchivesTenantFiles` on its [transformer](#archive-transformers). For a
+tenant logo, use a table that belongs to the tenant. For a domain logo, add
+`tenantUnique('id')` to `tenant_domains` in your [migration](#migrations)
+before referencing it with `sameTenantForeign`.
+
+For example, register an upload transformer in your service provider's
+`boot` method:
 
 ```php
 use App\Tenancy\UploadTransformer;
