@@ -255,9 +255,10 @@ class FlushTest extends RedisCacheTestCase
         $operation->execute(['_all:tag:my-special-tag:entries']);
     }
 
-    #[TestWith([2])]
-    #[TestWith([false])]
-    public function testFlushInClusterModeChecksTheDeleteResult(int|false $deleted): void
+    #[TestWith([2, 2])]
+    #[TestWith([0, false])]
+    #[TestWith([false, null])]
+    public function testFlushInClusterModeChecksMembershipAndValueRemoval(int|false $removed, int|false|null $deleted): void
     {
         [$store, $client] = $this->createClusterStore();
 
@@ -269,13 +270,15 @@ class FlushTest extends RedisCacheTestCase
 
         $client->expects('zrem')
             ->with('prefix:_all:tag:users:entries', 'key1', 'key2')
-            ->returns(2)->ordered();
+            ->returns($removed)->ordered();
 
-        $client->expects('del')
-            ->with('prefix:key1', 'prefix:key2')
-            ->returns($deleted)->ordered();
+        if ($removed !== false) {
+            $client->expects('del')
+                ->with('prefix:key1', 'prefix:key2')
+                ->returns($deleted)->ordered();
+        }
 
-        if ($deleted === false) {
+        if ($removed === false || $deleted === false) {
             $client->expects('getLastError')->returns('BUSY');
             $this->expectException(RedisException::class);
             $this->expectExceptionMessageIs('BUSY');

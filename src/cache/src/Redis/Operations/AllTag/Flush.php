@@ -47,7 +47,7 @@ class Flush
                     if ($isCluster) {
                         // Remove memberships first so a racing writer can leave only
                         // orphaned metadata for Prune, never an unindexed live value.
-                        $connection->zrem($tagKey, ...$members);
+                        $this->context->countReply($connection, $connection->zrem($tagKey, ...$members));
                         $this->context->countReply($connection, $connection->del(...$keys));
                     } else {
                         $connection->evalWithShaCache(

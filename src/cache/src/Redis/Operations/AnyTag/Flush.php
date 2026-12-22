@@ -97,7 +97,7 @@ class Flush
             }
 
             // Remove scanned fields first so a writer can publish fresh memberships.
-            $connection->hdel($tagKey, ...$keys);
+            $this->context->countReply($connection, $connection->hdel($tagKey, ...$keys));
             $script = $this->flushGroupScript();
 
             foreach ($this->context->hashTagGroups($connection, $keys) as $hashTag => $positions) {
