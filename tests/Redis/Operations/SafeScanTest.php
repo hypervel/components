@@ -131,14 +131,19 @@ class SafeScanTest extends TestCase
         $this->assertSame([], $keys);
     }
 
-    public function testScanThrowsWhenTheClientFailsWithoutAnErrorMessage(): void
+    public function testScanIgnoresAnEarlierErrorWhenTheNextPageFails(): void
     {
-        $safeScan = new SafeScan($this->createConnection(new FakeRedisClient), '');
+        $client = new FakeRedisClient(scanResults: [
+            ['keys' => ['first'], 'iterator' => 42],
+        ]);
+        $keys = (new SafeScan($this->createConnection($client), ''))->execute('cache:*');
+        $this->assertSame('first', $keys->current());
+        $client->setFakeLastError('WRONGTYPE from another command');
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('Redis SCAN failed.');
 
-        iterator_to_array($safeScan->execute('cache:*'));
+        $keys->next();
     }
 
     public function testScanIteratesMultipleBatches(): void

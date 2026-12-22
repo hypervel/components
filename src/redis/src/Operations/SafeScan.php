@@ -68,6 +68,10 @@ final class SafeScan
 
             do {
                 $this->ensureNotQueueing();
+                if ($node === null) {
+                    $this->connection->clearLastError();
+                }
+
                 // PhpRedis would prepend the unescaped prefix. Restore its options before yielding.
                 $keys = $this->connection->withoutScanPrefix($scan);
 
