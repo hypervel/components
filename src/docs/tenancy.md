@@ -1368,9 +1368,10 @@ class RefreshGlobalCatalog implements ShouldQueue, NotTenantAware
 }
 ```
 
-The two contracts cannot be used together. A required job does not run if its
-captured tenant is missing, inactive, or invalid. Temporary database and cache
-failures continue to use the queue's normal retry behavior.
+The two contracts cannot be used together. A job fails without running if
+its captured tenant is missing, suspended, or archived, or if its tenant key
+is invalid. Temporary database and cache failures continue to use the queue's
+normal retry behavior.
 
 To make an entire queue connection tenantless, set its `central` option to
 `true` in `config/queue.php`:

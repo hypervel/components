@@ -315,7 +315,7 @@ class OpenTelemetryTenancyIntegrationTest extends TestCase
     {
         $tenantA = $this->makeTenant('019bf7ad-4dbc-7a5c-b971-ea427aa542d1');
         $tenants = Double::for(TenantRepository::class)->strict();
-        $tenants->expects('findByKey')->with($tenantA->id)->returns($tenantA);
+        $tenants->expects('findConfirmedByKey')->with($tenantA->id)->returns($tenantA);
         $this->tenantRepositoryOverride = $tenants;
         $this->extraConfig = [
             'opentelemetry.instrumentation' => [
