@@ -15,6 +15,7 @@ use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\Engines\AlgoliaEngine;
@@ -1046,6 +1047,11 @@ class TenantPurgerTest extends TestCase
         $this->assertNull($tenant->fresh());
     }
 
+    #[WithConfig('database.connections.sessions', [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'pool' => ['testing_enabled' => true, 'max_connections' => 1],
+    ])]
     public function testDiscardResumesSetupCleanersAcrossReplacementCommandsBeforeDeletingRows(): void
     {
         $tenant = $this->createTenant(TenantStatus::Provisioning);
@@ -1067,6 +1073,7 @@ class TenantPurgerTest extends TestCase
         ]);
         $sibling = new FirstRecordingExternalStateCleaner([
             function () use ($tenancy, $key): TenantExternalStateCleanupResult {
+                $this->assertSame(0, $this->app->make(PoolManager::class)->pool('sessions')->getBorrowedCount());
                 $this->assertSame($key, $tenancy->tenantKey());
                 $this->assertSame(1, TenantDomain::query()->count());
                 $tenancy->ensureTenantWriteAllowed('setup cleanup');
@@ -1085,6 +1092,7 @@ class TenantPurgerTest extends TestCase
         $purger = $this->purger($external);
         $first = (string) Str::uuid7();
         $second = (string) Str::uuid7();
+        DB::connection('sessions')->selectOne('select 1');
         $this->assertFalse($purger->discardImportShell($key, $first, $hash)->initialStageCompleted);
         $blocked = $purger->discardImportShell($key, $first, $hash);
         $this->assertSame($paged::class, $blocked->blockedBy);

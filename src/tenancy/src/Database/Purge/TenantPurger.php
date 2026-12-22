@@ -356,6 +356,7 @@ class TenantPurger
             $savedCursor = $progress[$class] ?? [];
 
             foreach ($cleaners as $cleaner) {
+                ConnectionResolver::releaseIdleConnections();
                 $result = $this->tenancy->forTenant(
                     $tenant,
                     fn (): TenantExternalStateCleanupResult => $this->tenancy
