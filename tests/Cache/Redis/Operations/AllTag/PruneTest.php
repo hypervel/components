@@ -9,8 +9,12 @@ use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClusterClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
+use PHPUnit\Framework\Attributes\TestWith;
 use RedisCluster;
+use RedisException;
 
+use function array_column;
+use function array_filter;
 use function array_shift;
 use function time;
 
@@ -140,7 +144,7 @@ class PruneTest extends RedisCacheTestCase
                 '_all:tag:comments:entries' => 1,
             ],
             zScanResults: [
-                '_all:tag:users:entries' => [['members' => [], 'iterator' => 0]],
+                '_all:tag:users:entries' => [['members' => [], 'iterator' => 0], ['members' => [], 'iterator' => 0]],
                 '_all:tag:posts:entries' => [['members' => [], 'iterator' => 0]],
                 '_all:tag:comments:entries' => [['members' => [], 'iterator' => 0]],
             ],
@@ -168,14 +172,14 @@ class PruneTest extends RedisCacheTestCase
             ],
         );
 
-        $store = $this->createStoreWithFakeClient($fakeClient, prefix: 'custom_prefix:');
+        $store = $this->createStoreWithFakeClient($fakeClient, prefix: 'shop[staging]:');
         $operation = new Prune($store->getContext());
 
         $operation->execute();
 
         // Verify SCAN was called with correct pattern
         $this->assertSame(1, $fakeClient->getScanCallCount());
-        $this->assertSame('custom_prefix:_all:tag:*:entries', $fakeClient->getScanCalls()[0]['pattern']);
+        $this->assertSame('shop\[staging]:_all:tag:*:entries', $fakeClient->getScanCalls()[0]['pattern']);
     }
 
     public function testPrunePreservesForeverItems(): void
@@ -343,9 +347,11 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(1, $client->mastersRequested);
     }
 
-    public function testClusterPruneRepairsMembershipWithoutOverwritingAWriterScore(): void
+    #[TestWith([1])]
+    #[TestWith([0])]
+    public function testClusterPruneRepairsMembershipWithoutOverwritingAWriterScore(int $removed): void
     {
-        $client = new PruneRedisClusterClient(['raced' => 1.0], ['prefix:raced' => [0, 1]], removed: 1);
+        $client = new PruneRedisClusterClient(['raced' => 1.0], ['prefix:raced' => [0, 1]], removed: $removed);
         $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client);
         $store = $this->createStore($connection);
 
@@ -365,26 +371,37 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(1, $client->mastersRequested);
     }
 
-    public function testClusterPruneRepairsMembershipAfterConcurrentRemovalReturnsZero(): void
+    public function testRefusedExistenceCheckDoesNotRemoveTheMember(): void
     {
-        $client = new PruneRedisClusterClient(['raced' => 1.0], ['prefix:raced' => [0, 1]], removed: 0);
-        $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client);
-        $store = $this->createStore($connection);
+        $client = new PruneRedisClusterClient(['live' => 1.0], ['prefix:live' => [false]], removed: 1);
+        $store = $this->createStore((new PhpRedisClusterConnectionStub)->setActiveConnection($client));
 
-        $result = (new Prune($store->getContext()))->execute();
+        try {
+            $store->allTagOps()->prune()->execute();
+            $this->fail('Expected a refused read to stop pruning.');
+        } catch (RedisException $exception) {
+            $this->assertSame('BUSY', $exception->getMessage());
+            $this->assertNotContains('zrem', array_column($client->commands, 0));
+        }
+    }
 
-        $this->assertSame(0, $result['orphans_removed']);
-        $this->assertSame([
-            ['zRemRangeByScore', 'prefix:_all:tag:users:entries'],
-            ['zscan', 'prefix:_all:tag:users:entries', null, '*', 1000],
-            ['exists', 'prefix:raced'],
-            ['zrem', 'prefix:_all:tag:users:entries', 'raced'],
-            ['exists', 'prefix:raced'],
-            ['zadd', 'prefix:_all:tag:users:entries', ['NX'], -1, 'raced'],
-            ['zCard', 'prefix:_all:tag:users:entries'],
-        ], $client->commands);
-        $this->assertCount(1, $client->getScanCalls());
-        $this->assertSame(1, $client->mastersRequested);
+    public function testRefusedRecheckPreservesMembershipAndFinishesTheBatchBeforeThrowing(): void
+    {
+        $client = new PruneRedisClusterClient(
+            ['unknown' => 1.0, 'raced' => 1.0],
+            ['prefix:unknown' => [0, false], 'prefix:raced' => [0, 1]],
+            removed: 2,
+        );
+        $store = $this->createStore((new PhpRedisClusterConnectionStub)->setActiveConnection($client));
+
+        try {
+            $store->allTagOps()->prune()->execute();
+            $this->fail('Expected a refused read to fail pruning.');
+        } catch (RedisException $exception) {
+            $this->assertSame('BUSY', $exception->getMessage());
+            $repairs = array_filter($client->commands, fn (array $call) => $call[0] === 'zadd');
+            $this->assertSame(['unknown', 'raced'], array_column($repairs, 4));
+        }
     }
 
     public function testPruneHandlesOptPrefixCorrectly(): void
@@ -456,6 +473,14 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
         $this->commands[] = ['exists', $key, ...$other_keys];
 
         return array_shift($this->existence[$key]);
+    }
+
+    /**
+     * Report a refused existence check.
+     */
+    public function getLastError(): ?string
+    {
+        return 'BUSY';
     }
 
     /**

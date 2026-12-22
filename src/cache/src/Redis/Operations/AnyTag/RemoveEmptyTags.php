@@ -6,8 +6,10 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
+use RedisException;
 
 use function array_map;
+use function is_int;
 
 class RemoveEmptyTags
 {
@@ -47,17 +49,23 @@ class RemoveEmptyTags
         foreach ($tags as $index => $tag) {
             $tagKey = $tagKeys[$index];
 
-            if (! $this->tagHashIsEmpty($connection, $tagKey)) {
+            if ($this->context->countReply($connection, $connection->hlen($tagKey)) !== 0) {
                 continue;
             }
 
-            $registryRemoved = (int) $connection->zrem($registryKey, $tag);
+            $registryRemoved = $this->context->countReply($connection, $connection->zrem($registryKey, $tag));
 
-            // Keep revived hashes discoverable until pruning finds them empty.
-            // NX preserves any score the writer already republished; otherwise
-            // MAX_EXPIRY prevents the registry entry from expiring too soon.
-            if (! $this->tagHashIsEmpty($connection, $tagKey)) {
-                $connection->zadd($registryKey, ['NX'], StoreContext::MAX_EXPIRY, $tag);
+            // Keep revived hashes discoverable even when Redis refuses the
+            // second check. NX preserves a score already published by a writer.
+            $length = $connection->hlen($tagKey);
+            if ($length !== 0) {
+                $error = is_int($length) ? null : ($connection->getLastError() ?? 'Redis HLEN failed.');
+                $restored = $connection->zadd($registryKey, ['NX'], StoreContext::MAX_EXPIRY, $tag);
+                $this->context->countReply($connection, $restored);
+
+                if ($error !== null) {
+                    throw new RedisException($error);
+                }
 
                 continue;
             }
@@ -67,16 +75,6 @@ class RemoveEmptyTags
         }
 
         return ['empty' => $empty, 'removed' => $removed];
-    }
-
-    /**
-     * Check the current hash state across concurrent writes.
-     *
-     * @phpstan-impure Redis may change between calls.
-     */
-    private function tagHashIsEmpty(RedisConnection $connection, string $tagKey): bool
-    {
-        return $connection->hlen($tagKey) === 0;
     }
 
     /**

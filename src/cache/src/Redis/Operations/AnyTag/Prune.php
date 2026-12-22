@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Redis\Operations\AnyTag;
 
 use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
+use RedisException;
 
 use function array_keys;
 use function array_map;
 use function count;
-use function is_array;
-use function is_int;
 use function max;
 use function time;
 
@@ -56,52 +56,37 @@ class Prune
                 'fields_checked' => 0,
                 'orphans_removed' => 0,
                 'empty_hashes_deleted' => 0,
-                'expired_tags_removed' => is_int($expired) ? $expired : 0,
+                'expired_tags_removed' => $this->context->countReply($connection, $expired),
                 'orphaned_tags_removed' => 0,
             ];
 
-            // Standalone scripts store raw tag names, including names that look like JSON.
-            $tags = $this->context->isCluster()
-                ? $connection->zRange($registryKey, 0, -1)
-                : $connection->withoutSerializationOrCompression(
-                    static fn () => $connection->zRange($registryKey, 0, -1)
-                );
-
-            if (! is_array($tags) || $tags === []) {
-                return $stats;
-            }
-
             $distributed = $this->context->spansSlots($connection);
 
-            foreach ($tags as $tag) {
-                $tag = (string) $tag;
-                $tagHash = $this->context->tagHashKey($tag);
-                [$member] = $this->context->anyTagMembers($connection, [$tag]);
-                $iterator = null;
+            foreach ($this->context->registeredTags($connection, $scanCount) as $tags) {
+                foreach ($tags as $tag) {
+                    $tagHash = $this->context->tagHashKey($tag);
+                    [$member] = $this->context->anyTagMembers($connection, [$tag]);
+                    $iterator = null;
 
-                do {
-                    // Fields omit OPT_PREFIX, so scan without prefixing the pattern.
-                    $fields = $connection->withoutScanPrefix(function () use ($connection, $tagHash, &$iterator, $scanCount): mixed {
-                        return $connection->hScan($tagHash, $iterator, '*', $scanCount);
-                    });
+                    do {
+                        $fields = $this->context->scanPage($connection, static function () use ($connection, $tagHash, &$iterator, $scanCount): mixed {
+                            return $connection->hScan($tagHash, $iterator, '*', $scanCount);
+                        });
 
-                    if (! is_array($fields)) {
-                        break;
-                    }
+                        if ($fields === []) {
+                            continue;
+                        }
 
-                    if ($fields === []) {
-                        continue;
-                    }
+                        $keys = array_map(strval(...), array_keys($fields));
+                        $stats['fields_checked'] += count($keys);
+                        $stats['orphans_removed'] += $distributed
+                            ? $this->pruneAcrossSlots($connection, $tagHash, $tag, $member, $keys)
+                            : $this->pruneInSlot($connection, $tagHash, $member, $keys);
+                    } while ($iterator !== 0);
+                }
 
-                    $keys = array_map(strval(...), array_keys($fields));
-                    $stats['fields_checked'] += count($keys);
-                    $stats['orphans_removed'] += $distributed
-                        ? $this->pruneAcrossSlots($connection, $tagHash, $tag, $member, $keys)
-                        : $this->pruneInSlot($connection, $tagHash, $member, $keys);
-                } while ($iterator !== 0);
-
-                $finalized = $this->removeEmptyTags->execute($connection, [$tag]);
-                ++$stats['hashes_scanned'];
+                $finalized = $this->removeEmptyTags->execute($connection, $tags);
+                $stats['hashes_scanned'] += count($tags);
                 $stats['empty_hashes_deleted'] += $finalized['empty'];
                 $stats['orphaned_tags_removed'] += $finalized['removed'];
             }
@@ -142,8 +127,7 @@ class Prune
             if ($hashTag === '') {
                 foreach ($positions as $position) {
                     $key = $keys[$position];
-                    if (! $this->keyExists($connection, $prefix . $key)
-                        || ! $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
+                    if (! $this->belongsToTag($connection, $key, $tag)) {
                         $orphaned[] = $key;
                     }
                 }
@@ -168,22 +152,28 @@ class Prune
             return 0;
         }
 
-        $removed = $connection->hDel($tagHash, ...$orphaned);
-
-        if (! is_int($removed)) {
-            return 0;
-        }
-
+        $removed = $this->context->countReply($connection, $connection->hDel($tagHash, ...$orphaned));
         $repaired = 0;
+        $failure = null;
 
         foreach ($orphaned as $key) {
-            // A writer may have republished a field between the check and HDEL.
-            // HSETNX preserves any newer metadata it has already written.
-            if ($this->keyExists($connection, $prefix . $key)
-                && $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
-                $connection->hsetnx($tagHash, $key, StoreContext::TAG_FIELD_VALUE);
-                ++$repaired;
+            // A writer may have republished a field before HDEL. If Redis refuses
+            // a recheck, keep the field and finish repairing this batch.
+            try {
+                if (! $this->belongsToTag($connection, $key, $tag)) {
+                    continue;
+                }
+            } catch (RedisException $exception) {
+                $failure = Coroutine::preferCancellation($failure, $exception);
             }
+
+            $restored = $connection->hsetnx($tagHash, $key, StoreContext::TAG_FIELD_VALUE);
+            $this->context->clusterBoolean($connection, $restored);
+            ++$repaired;
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
 
         // A batch cannot identify which field each concurrent repair replaced.
@@ -232,8 +222,15 @@ class Prune
      *
      * @phpstan-impure Redis may change between calls.
      */
-    private function keyExists(RedisConnection $connection, string $key): bool
+    private function belongsToTag(RedisConnection $connection, string $key, string $tag): bool
     {
-        return (bool) $connection->exists($key);
+        $exists = $connection->exists($this->context->prefix() . $key);
+        if ($this->context->countReply($connection, $exists) === 0) {
+            return false;
+        }
+
+        $belongs = $connection->sismember($this->context->reverseIndexKey($key), $tag);
+
+        return $this->context->clusterBoolean($connection, $belongs);
     }
 }

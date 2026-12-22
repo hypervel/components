@@ -118,18 +118,6 @@ class FakeRedisClient extends Redis
     private int $execCallIndex = 0;
 
     /**
-     * Configured zRange results per key.
-     *
-     * @var array<string, array<string>>
-     */
-    private array $zRangeResults = [];
-
-    /**
-     * Number of recorded zRange calls.
-     */
-    private int $zRangeCallCount = 0;
-
-    /**
      * Configured hLen results per key.
      *
      * @var array<string, int>
@@ -234,7 +222,6 @@ class FakeRedisClient extends Redis
      * @param array<int, array{keys: array<string>, iterator: int}> $scanResults Configured scan results
      * @param array<int, array<mixed>> $execResults Configured exec() results for pipelines
      * @param array<string, array<int, array{fields: array<string, string>, iterator: int}>> $hScanResults Configured hScan results
-     * @param array<string, array<string>> $zRangeResults Configured zRange results
      * @param array<string, int> $hLenResults Configured hLen results
      * @param string $optPrefix Configured OPT_PREFIX value
      * @param array<string, array<int, array{members: array<string, float>, iterator: int}>> $zScanResults Configured zScan results
@@ -247,7 +234,6 @@ class FakeRedisClient extends Redis
         array $scanResults = [],
         array $execResults = [],
         array $hScanResults = [],
-        array $zRangeResults = [],
         array $hLenResults = [],
         string $optPrefix = '',
         array $zScanResults = [],
@@ -260,7 +246,6 @@ class FakeRedisClient extends Redis
         $this->scanResults = $scanResults;
         $this->execResults = $execResults;
         $this->hScanResults = $hScanResults;
-        $this->zRangeResults = $zRangeResults;
         $this->hLenResults = $hLenResults;
         $this->optPrefix = $optPrefix;
         $this->zScanResults = $zScanResults;
@@ -456,26 +441,6 @@ class FakeRedisClient extends Redis
     public function getEvalShaCalls(): array
     {
         return $this->evalShaCalls;
-    }
-
-    /**
-     * Simulate zRange to get sorted set members.
-     *
-     * @return array<string>|false|Redis
-     */
-    public function zRange(string $key, string|int $start, string|int $end, array|bool|null $options = null): Redis|array|false
-    {
-        ++$this->zRangeCallCount;
-
-        return $this->zRangeResults[$key] ?? [];
-    }
-
-    /**
-     * Get the number of sorted set reads.
-     */
-    public function getZRangeCallCount(): int
-    {
-        return $this->zRangeCallCount;
     }
 
     /**
@@ -703,7 +668,6 @@ class FakeRedisClient extends Redis
         $this->sScanCallIndex = [];
         $this->sScanCalls = [];
         $this->hLenCalls = [];
-        $this->zRangeCallCount = 0;
         $this->zScanCallIndex = [];
         $this->zScanCalls = [];
         $this->zRemCalls = [];

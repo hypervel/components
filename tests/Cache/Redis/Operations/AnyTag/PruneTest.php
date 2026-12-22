@@ -11,26 +11,24 @@ use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClusterClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
-use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RedisCluster;
+use RedisException;
 
+use function array_column;
 use function array_shift;
+use function end;
 use function sha1;
 
 class PruneTest extends RedisCacheTestCase
 {
     public function testPruneReturnsEmptyStatsWhenNoActiveTagsRemain(): void
     {
-        $connection = $this->mockConnection();
-        $connection->client()->expects('zRemRangeByScore')
-            ->with('prefix:_any:tag:registry', '-inf', Argument::type('string'))
-            ->returns(2);
-        $connection->client()->expects('zRange')
-            ->with('prefix:_any:tag:registry', 0, -1)
-            ->returns([]);
-
-        $store = $this->createStore($connection);
-        $store->setTagMode('any');
+        $client = new FakeRedisClient(
+            zRemRangeByScoreResults: ['prefix:_any:tag:registry' => 2],
+            zScanResults: ['prefix:_any:tag:registry' => [['members' => [], 'iterator' => 0]]],
+        );
+        $store = $this->createStoreWithFakeClient($client, tagMode: 'any');
 
         $this->assertSame([
             'hashes_scanned' => 0,
@@ -47,7 +45,7 @@ class PruneTest extends RedisCacheTestCase
         $tagKey = 'prefix:_any:tag:users:entries';
         $client = new FakeRedisClient(
             hScanResults: [$tagKey => [['fields' => ['key1' => '1', 'key2' => '1', 'key3' => '1'], 'iterator' => 0]]],
-            zRangeResults: ['prefix:_any:tag:registry' => ['users']],
+            zScanResults: ['prefix:_any:tag:registry' => [['members' => ['users' => 1.0], 'iterator' => 0]]],
             evalShaResults: [1, [0, 0]],
         );
         $store = $this->createStoreWithFakeClient($client, tagMode: 'any');
@@ -56,7 +54,7 @@ class PruneTest extends RedisCacheTestCase
         $result = $operation->execute(37);
 
         $this->assertCount(1, $client->getZRemRangeByScoreCalls());
-        $this->assertSame(1, $client->getZRangeCallCount());
+        $this->assertCount(1, $client->getZScanCalls());
         $this->assertSame(1, $result['hashes_scanned']);
         $this->assertSame(3, $result['fields_checked']);
         $this->assertSame(1, $result['orphans_removed']);
@@ -91,14 +89,14 @@ class PruneTest extends RedisCacheTestCase
             hScanResults: [
                 'prefix:_any:tag:forever-tag:entries' => [['fields' => ['orphan' => '1'], 'iterator' => 0]],
             ],
-            zRangeResults: ['prefix:_any:tag:registry' => ['forever-tag']],
+            zScanResults: ['prefix:_any:tag:registry' => [['members' => ['forever-tag' => 1.0], 'iterator' => 0]]],
             evalShaResults: [1, [1, 1]],
         );
         $store = $this->createStoreWithFakeClient($client, tagMode: 'any');
         $result = $store->anyTagOps()->prune()->execute();
 
         $this->assertCount(1, $client->getZRemRangeByScoreCalls());
-        $this->assertSame(1, $client->getZRangeCallCount());
+        $this->assertCount(1, $client->getZScanCalls());
         $this->assertSame(1, $result['orphans_removed']);
         $this->assertSame(1, $result['empty_hashes_deleted']);
         $this->assertSame(1, $result['orphaned_tags_removed']);
@@ -126,7 +124,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(2, $result['orphans_removed']);
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_any:tag:registry'],
-            ['zRange', 'prefix:_any:tag:registry'],
+            ['zscan', 'prefix:_any:tag:registry'],
             ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
             ['exists', 'prefix:live'],
             ['sismember', 'prefix:live:_any:tags', 'users'],
@@ -139,9 +137,11 @@ class PruneTest extends RedisCacheTestCase
         ], $client->commands);
     }
 
-    public function testClusterPruneRepairsAFieldOnlyWhenItIsStillMissing(): void
+    #[TestWith([0])]
+    #[TestWith([1])]
+    public function testClusterPruneRepairsAFieldWithoutOverwritingAWriter(int $removed): void
     {
-        $client = new PruneRedisClusterClient(['raced' => '1'], ['prefix:raced' => [0, 1]], removed: 1);
+        $client = new PruneRedisClusterClient(['raced' => '1'], ['prefix:raced' => [0, 1]], removed: $removed);
         $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client);
         $store = $this->createStore($connection, tagMode: 'any');
 
@@ -150,7 +150,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(0, $result['orphans_removed']);
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_any:tag:registry'],
-            ['zRange', 'prefix:_any:tag:registry'],
+            ['zscan', 'prefix:_any:tag:registry'],
             ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
             ['exists', 'prefix:raced'],
             ['hDel', 'prefix:_any:tag:users:entries', 'raced'],
@@ -161,26 +161,21 @@ class PruneTest extends RedisCacheTestCase
         ], $client->commands);
     }
 
-    public function testClusterPruneRepairsAFieldAfterConcurrentRemovalReturnsZero(): void
+    #[TestWith([false])]
+    #[TestWith([1])]
+    public function testRefusedExistenceOrMembershipCheckLeavesTheFieldAlone(int|false $exists): void
     {
-        $client = new PruneRedisClusterClient(['raced' => '1'], ['prefix:raced' => [0, 1]], removed: 0);
+        $client = new PruneRedisClusterClient(['live' => '1'], ['prefix:live' => [$exists]], removed: 1, belongs: false);
         $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client);
         $store = $this->createStore($connection, tagMode: 'any');
 
-        $result = $store->anyTagOps()->prune()->execute();
-
-        $this->assertSame(0, $result['orphans_removed']);
-        $this->assertSame([
-            ['zRemRangeByScore', 'prefix:_any:tag:registry'],
-            ['zRange', 'prefix:_any:tag:registry'],
-            ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
-            ['exists', 'prefix:raced'],
-            ['hDel', 'prefix:_any:tag:users:entries', 'raced'],
-            ['exists', 'prefix:raced'],
-            ['sismember', 'prefix:raced:_any:tags', 'users'],
-            ['hsetnx', 'prefix:_any:tag:users:entries', 'raced', StoreContext::TAG_FIELD_VALUE],
-            ['hLen', 'prefix:_any:tag:users:entries'],
-        ], $client->commands);
+        try {
+            $store->anyTagOps()->prune()->execute();
+            $this->fail('Expected the refused read to stop pruning.');
+        } catch (RedisException $exception) {
+            $this->assertSame('BUSY', $exception->getMessage());
+            $this->assertNotContains('hDel', array_column($client->commands, 0));
+        }
     }
 
     public function testClusterPruneRepairsARegistryEntryWithoutOverwritingAWriterScore(): void
@@ -195,7 +190,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(0, $result['orphaned_tags_removed']);
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_any:tag:registry'],
-            ['zRange', 'prefix:_any:tag:registry'],
+            ['zscan', 'prefix:_any:tag:registry'],
             ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
             ['hLen', 'prefix:_any:tag:users:entries'],
             ['zrem', 'prefix:_any:tag:registry', 'users'],
@@ -216,8 +211,11 @@ class PruneTest extends RedisCacheTestCase
                     ['fields' => ['key2' => '1'], 'iterator' => 0],
                 ],
             ],
-            zRangeResults: [
-                $registryKey => ['users'],
+            zScanResults: [
+                $registryKey => [
+                    ['members' => [], 'iterator' => 25],
+                    ['members' => ['users' => 1.0], 'iterator' => 0],
+                ],
             ],
             evalShaResults: [1, 0, [0, 0]],
         );
@@ -242,7 +240,7 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
     /**
      * Configure hash fields and successive existence and length checks.
      */
-    public function __construct(private array $fields, private array $existence, private int $removed, private array $lengths = [1])
+    public function __construct(private array $fields, private array $existence, private int $removed, private array $lengths = [1], private bool $belongs = true)
     {
         parent::__construct();
     }
@@ -285,7 +283,15 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
     {
         $this->commands[] = ['sismember', $key, $value];
 
-        return true;
+        return $this->belongs;
+    }
+
+    /**
+     * Distinguish a refused check from a valid false HSETNX reply.
+     */
+    public function getLastError(): ?string
+    {
+        return end($this->commands)[0] === 'hsetnx' ? null : 'BUSY';
     }
 
     /**
@@ -341,10 +347,11 @@ class PruneRedisClusterClient extends FakeRedisClusterClient
     /**
      * Return the active tag.
      */
-    public function zRange(string $key, mixed $start, mixed $end, array|bool|null $options = null): RedisCluster|array|bool
+    public function zscan(string $key, int|string|null &$iterator, ?string $pattern = null, int $count = 0): RedisCluster|array|false
     {
-        $this->commands[] = ['zRange', $key];
+        $this->commands[] = ['zscan', $key];
+        $iterator = 0;
 
-        return ['users'];
+        return ['users' => 1.0];
     }
 }
