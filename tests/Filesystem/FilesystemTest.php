@@ -35,6 +35,7 @@ use function getmypid;
 use function glob;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Grpc\Resources\Proto\publishGrpcHealthProtocolFile;
+use function is_dir;
 use function is_link;
 use function is_writable;
 use function json_encode;
@@ -222,12 +223,17 @@ class FilesystemTest extends TestCase
         $directory = '/dev/shm/' . basename($this->tempDir);
         $name = 'hypervel-replace-' . getmypid();
         $path = $directory . '/' . $name;
-        [$publish, $prefix] = match ($publisher) {
-            'filesystem' => [(new Filesystem)->replace(...), $name],
-            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-'],
-            'passkeys' => [publishAaguids(...), '.aaguids-'],
+        $files = new Filesystem;
+        [$publish, $prefix, $message] = match ($publisher) {
+            'filesystem' => [$files->replace(...), $name, "Unable to replace [{$path}] with temporary file"],
+            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-', "Unable to publish [{$path}]."],
+            'passkeys' => [publishAaguids(...), '.aaguids-', 'Unable to publish the AAGUID catalogue.'],
         };
 
+        if (! is_link($directory) && is_dir($directory)) {
+            chmod($directory, 0700);
+        }
+        $files->deleteDirectory($directory);
         mkdir($directory, 0700);
         try {
             file_put_contents($path, 'original');
@@ -238,7 +244,7 @@ class FilesystemTest extends TestCase
 
             $before = $this->temporaryFilesWithPrefix($prefix);
             $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage('Unable to');
+            $this->expectExceptionMessage($message);
             try {
                 $publish($path, 'replacement');
             } finally {
@@ -247,7 +253,7 @@ class FilesystemTest extends TestCase
             }
         } finally {
             chmod($directory, 0700);
-            (new Filesystem)->deleteDirectory($directory);
+            $files->deleteDirectory($directory);
         }
     }
 
