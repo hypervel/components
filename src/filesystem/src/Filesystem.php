@@ -279,13 +279,20 @@ class Filesystem
 
         $path = realpath($path) ?: $path;
 
-        $tempPath = @tempnam(dirname($path), basename($path));
+        $directory = dirname($path);
+        $tempPath = @tempnam($directory, basename($path));
 
         if ($tempPath === false) {
             throw new RuntimeException("Unable to create a temporary file for replacing [{$path}].");
         }
 
         try {
+            // tempnam() can fall back to another filesystem, where rename() copies over the original.
+            $temporaryDirectory = dirname($tempPath);
+            if ($temporaryDirectory !== $directory && $temporaryDirectory !== realpath($directory)) {
+                throw new RuntimeException("Unable to replace [{$path}] with temporary file [{$tempPath}].");
+            }
+
             if (@file_put_contents($tempPath, $content) !== strlen($content)) {
                 throw new RuntimeException("Unable to write the complete replacement contents for [{$path}].");
             }

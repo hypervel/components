@@ -7,13 +7,20 @@ declare(strict_types=1);
  */
 function publishAaguids(string $destination, string $contents): void
 {
-    $temporary = @tempnam(dirname($destination), '.aaguids-');
+    $directory = dirname($destination);
+    $temporary = @tempnam($directory, '.aaguids-');
 
     if ($temporary === false) {
         throw new RuntimeException('Unable to create a temporary AAGUID catalogue.');
     }
 
     try {
+        // A fallback to the system temp directory can turn rename() into a non-atomic copy.
+        $temporaryDirectory = dirname($temporary);
+        if ($temporaryDirectory !== $directory && $temporaryDirectory !== realpath($directory)) {
+            throw new RuntimeException('Unable to publish the AAGUID catalogue.');
+        }
+
         if (@file_put_contents($temporary, $contents) !== strlen($contents)) {
             throw new RuntimeException('Unable to write the complete AAGUID catalogue.');
         }
