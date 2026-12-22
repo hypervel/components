@@ -167,14 +167,15 @@ class FilesystemTest extends TestCase
     public function testReplaceRejectsAMissingTargetDirectoryAndRemovesTheFallbackTempFile(): void
     {
         $prefix = 'hypervel-replace-' . getmypid() . '-missing-';
-        $path = $this->tempDir . '/missing/' . $prefix;
+        $directory = $this->tempDir . '/missing';
+        $path = $directory . '/' . $prefix;
         $before = $this->temporaryFilesWithPrefix($prefix);
 
         try {
             (new Filesystem)->replace($path, 'contents');
             $this->fail('Expected replacement into a missing directory to fail.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString("Unable to replace [{$path}] with temporary file", $exception->getMessage());
+            $this->assertSame("Unable to create a temporary file in [{$directory}].", $exception->getMessage());
         }
 
         $this->assertFileDoesNotExist($path);
@@ -199,7 +200,7 @@ class FilesystemTest extends TestCase
             (new Filesystem)->replace($path, 'contents');
             $this->fail('Expected replacement into an unwritable directory to fail.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString("Unable to replace [{$path}] with temporary file", $exception->getMessage());
+            $this->assertSame("Unable to create a temporary file in [{$directory}].", $exception->getMessage());
         } finally {
             chmod($directory, 0755);
         }
@@ -224,10 +225,10 @@ class FilesystemTest extends TestCase
         $name = 'hypervel-replace-' . getmypid();
         $path = $directory . '/' . $name;
         $files = new Filesystem;
-        [$publish, $prefix, $message] = match ($publisher) {
-            'filesystem' => [$files->replace(...), $name, "Unable to replace [{$path}] with temporary file"],
-            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-', "Unable to publish [{$path}]."],
-            'passkeys' => [publishAaguids(...), '.aaguids-', 'Unable to publish the AAGUID catalogue.'],
+        [$publish, $prefix] = match ($publisher) {
+            'filesystem' => [$files->replace(...), $name],
+            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-'],
+            'passkeys' => [publishAaguids(...), '.aaguids-'],
         };
 
         if (! is_link($directory) && is_dir($directory)) {
@@ -244,7 +245,7 @@ class FilesystemTest extends TestCase
 
             $before = $this->temporaryFilesWithPrefix($prefix);
             $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage($message);
+            $this->expectExceptionMessageIs("Unable to create a temporary file in [{$directory}].");
             try {
                 $publish($path, 'replacement');
             } finally {

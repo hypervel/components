@@ -290,7 +290,7 @@ class Filesystem
             // tempnam() can fall back to another filesystem, where rename() copies over the original.
             $temporaryDirectory = dirname($tempPath);
             if ($temporaryDirectory !== $directory && $temporaryDirectory !== realpath($directory)) {
-                throw new RuntimeException("Unable to replace [{$path}] with temporary file [{$tempPath}].");
+                throw new RuntimeException("Unable to create a temporary file in [{$directory}].");
             }
 
             if (@file_put_contents($tempPath, $content) !== strlen($content)) {

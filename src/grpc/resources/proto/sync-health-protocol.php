@@ -168,7 +168,7 @@ function publishGrpcHealthProtocolFile(string $destination, string $contents): v
         // A fallback to the system temp directory can turn rename() into a non-atomic copy.
         $temporaryDirectory = dirname($temporary);
         if ($temporaryDirectory !== $directory && $temporaryDirectory !== realpath($directory)) {
-            throw new RuntimeException("Unable to publish [{$destination}].");
+            throw new RuntimeException("Unable to create a temporary file in [{$directory}].");
         }
 
         if (@file_put_contents($temporary, $contents) !== strlen($contents)) {
