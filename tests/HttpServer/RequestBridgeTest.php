@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\HttpServer;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Http\File;
 use Hypervel\Http\Request;
 use Hypervel\Http\UploadedFile;
 use Hypervel\HttpServer\RequestBridge;
@@ -542,6 +543,11 @@ class RequestBridgeTest extends TestCase
             $this->assertSame('photo.jpg', $file->getClientOriginalName());
             $this->assertSame('image/jpeg', $file->getClientMimeType());
             $this->assertSame(UPLOAD_ERR_OK, $file->getError());
+
+            $moved = $file->move($this->tempDirectory . '/photos', 'folder/photo.jpg');
+            $this->assertInstanceOf(File::class, $moved);
+            $this->assertSame('photo.jpg', $moved->getBasename());
+            $this->assertSame('file contents', $moved->move($this->tempDirectory)->getContent());
         } finally {
             @unlink($tmpFile);
         }

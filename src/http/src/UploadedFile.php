@@ -10,11 +10,13 @@ use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Http\Testing\FileFactory;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
+use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
 use function is_array;
 use function is_null;
 use function is_string;
+use function is_uploaded_file;
 
 class UploadedFile extends SymfonyUploadedFile
 {
@@ -27,6 +29,18 @@ class UploadedFile extends SymfonyUploadedFile
     public static function fake(): FileFactory
     {
         return new FileFactory;
+    }
+
+    /**
+     * Move a Swoole or test upload without changing how sibling requests handle errors.
+     */
+    public function move(string $directory, ?string $name = null): SymfonyFile
+    {
+        if ($this->isValid() && ! is_uploaded_file($this->getPathname())) {
+            return $this->renameTo($this->getTargetFile($directory, $name));
+        }
+
+        return parent::move($directory, $name);
     }
 
     /**

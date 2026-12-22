@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Http;
 
+use GuzzleHttp\Psr7\ErrorScope;
 use Hypervel\Support\Str;
+use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 
 use function getimagesize;
 use function rtrim;
+use function sprintf;
+use function strip_tags;
+use function umask;
 
 trait FileHelpers
 {
@@ -22,6 +28,33 @@ trait FileHelpers
     public function path(): string
     {
         return $this->getRealPath();
+    }
+
+    /**
+     * Rename the file, capturing only warnings from this call.
+     */
+    private function renameTo(SymfonyFile $target): SymfonyFile
+    {
+        $source = $this->getPathname();
+        $destination = (string) $target;
+        $scope = new ErrorScope(E_WARNING);
+
+        // A cross-device move can succeed even when copying permissions raises a warning.
+        if (! $scope->run(static fn () => @rename($source, $destination))) {
+            $error = $scope->getError();
+
+            throw new FileException(sprintf(
+                'Could not move the file "%s" to "%s"%s.',
+                $source,
+                $destination,
+                $error === null ? '' : ' (' . strip_tags($error) . ')'
+            ));
+        }
+
+        @chmod($destination, 0o666 & ~umask());
+
+        // Keep chained moves on this path while preserving custom target classes.
+        return $target::class === SymfonyFile::class ? new File($destination, false) : $target;
     }
 
     /**
