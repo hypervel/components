@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Drivers;
 
+use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
@@ -193,10 +194,22 @@ class SwooleDriver implements Driver
         }
 
         $running = true;
+        $cleanup = static function () use ($server, &$running): void {
+            $running = false;
+
+            if (is_resource($server)) {
+                fclose($server);
+            }
+        };
+
         try {
-            Coroutine::create(function () use ($server, $tunnel, &$running): void {
+            Coroutine::createOwned(function () use ($server, $tunnel, &$running): void {
+                if (! $running) {
+                    return;
+                }
+
                 // Swoole restores error reporting on coroutine switches, so this
-                // suppresses only the listener-close warning.
+                // suppresses only warnings from this accept call.
                 $client = @stream_socket_accept($server, -1);
 
                 if (! is_resource($client)) {
@@ -211,27 +224,22 @@ class SwooleDriver implements Driver
                         fclose($client);
                     }
                 }
+            }, static function (Closure $run) use ($cleanup): void {
+                try {
+                    $run();
+                } finally {
+                    $cleanup();
+                }
             });
         } catch (Throwable $exception) {
-            $running = false;
-            fclose($server);
+            $cleanup();
 
             throw $exception;
         }
 
         $position = strrpos($name, ':');
 
-        return [
-            substr($name, 0, $position),
-            (int) substr($name, $position + 1),
-            function () use ($server, &$running): void {
-                $running = false;
-
-                if (is_resource($server)) {
-                    fclose($server);
-                }
-            },
-        ];
+        return [substr($name, 0, $position), (int) substr($name, $position + 1), $cleanup];
     }
 
     /**
