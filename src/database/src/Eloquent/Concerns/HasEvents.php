@@ -228,7 +228,6 @@ trait HasEvents
         if (isset(static::$dispatcher)) {
             $name = static::class;
 
-            // @phpstan-ignore argument.type (@TODO: Remove once PHPStan recognizes callable as an array, object or string (phpstan/phpstan#14927).)
             static::$dispatcher->listen("eloquent.{$event}: {$name}", $callback);
         }
     }

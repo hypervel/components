@@ -60,6 +60,24 @@ class ModelInspectorTest extends DatabaseTestCase
         $this->assertSame(ModelInspectorTestModelResource::class, $modelInfo['resource']);
     }
 
+    public function testInspectionIdentifiesModelEventListeners(): void
+    {
+        $observer = new ModelInspectorTestModelObserver;
+        ModelInspectorTestModelWithDefault::created($observer);
+        ModelInspectorTestModelWithDefault::created([$observer, 'created']);
+        ModelInspectorTestModelWithDefault::created([ModelInspectorTestModelObserver::class, 'created']);
+        ModelInspectorTestModelWithDefault::created(static function (): void {});
+
+        $model = (new ModelInspector($this->app))->inspect(ModelInspectorTestModelWithDefault::class);
+
+        $this->assertSame([
+            ModelInspectorTestModelObserver::class . '@__invoke',
+            ModelInspectorTestModelObserver::class . '@created',
+            ModelInspectorTestModelObserver::class . '@created',
+            'Closure',
+        ], $model->observers[0]['observer']);
+    }
+
     public function testInspectionPreservesNumericNamesAndAppliesBothVisibilityLists(): void
     {
         Schema::create('metrics', function (Blueprint $table): void {
@@ -318,6 +336,13 @@ class ModelInspectorTestModelWithDefault extends Model
 
 class ModelInspectorTestModelObserver
 {
+    /**
+     * Handle the model event when registered as an instance.
+     */
+    public function __invoke(): void
+    {
+    }
+
     /**
      * Handle the model's created event.
      */

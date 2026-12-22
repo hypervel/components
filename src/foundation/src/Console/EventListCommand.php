@@ -20,9 +20,9 @@ use function call_user_func;
 use function class_exists;
 use function class_implements;
 use function count;
-use function explode;
 use function implode;
 use function in_array;
+use function is_a;
 use function is_array;
 use function is_null;
 use function is_object;
@@ -135,12 +135,12 @@ class EventListCommand extends Command
                     $formatted = $this->appendListenerInterfaces($rawListener);
                 } elseif ($rawListener instanceof Closure) {
                     $formatted = $this->stringifyClosure($rawListener);
+                } elseif (is_object($rawListener)) {
+                    $formatted = $rawListener::class . '@__invoke';
                 } elseif (is_array($rawListener) && count($rawListener) === 2) {
-                    if (is_object($rawListener[0])) {
-                        $rawListener[0] = $rawListener[0]::class;
-                    }
-
-                    $formatted = $this->appendListenerInterfaces(implode('@', $rawListener));
+                    $formatted = is_object($rawListener[0])
+                        ? $rawListener[0]::class . '@' . $rawListener[1]
+                        : $this->appendListenerInterfaces(implode('@', $rawListener));
                 } else {
                     continue;
                 }
@@ -179,13 +179,9 @@ class EventListCommand extends Command
      */
     protected function appendListenerInterfaces(string $listener): string
     {
-        $listener = explode('@', $listener);
+        [$class] = Str::parseCallback($listener);
 
-        $interfaces = class_implements($listener[0]);
-
-        $listener = implode('@', $listener);
-
-        if (in_array(ShouldQueue::class, $interfaces)) {
+        if (is_a($class, ShouldQueue::class, true)) {
             $listener .= ' <fg=bright-blue>(ShouldQueue)</>';
         }
 
@@ -233,7 +229,7 @@ class EventListCommand extends Command
     /**
      * Get the raw version of event listeners from the event dispatcher.
      *
-     * @return array<string, array<int, null|array{class-string|object, string}|object|string>>
+     * @return array<string, array<int, null|array{class-string|object, string}|callable|string>>
      *
      * @throws BindingResolutionException
      */

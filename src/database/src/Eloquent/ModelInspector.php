@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent;
 
+use Closure;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Contracts\Foundation\Application;
@@ -20,7 +21,6 @@ use SplFileObject;
 use function array_column;
 use function array_filter;
 use function array_flip;
-use function array_map;
 use function array_replace;
 use function class_exists;
 use function count;
@@ -28,8 +28,10 @@ use function get_class;
 use function get_class_methods;
 use function Hypervel\Support\enum_value;
 use function in_array;
+use function is_array;
 use function is_dir;
 use function is_numeric;
+use function is_object;
 use function is_string;
 use function is_subclass_of;
 use function ltrim;
@@ -277,9 +279,24 @@ class ModelInspector
         $formatted = [];
 
         foreach ($listeners as $key => $observerMethods) {
+            $observers = [];
+
+            foreach ($observerMethods as $observer) {
+                if (is_string($observer)) {
+                    $observers[] = $observer;
+                } elseif ($observer instanceof Closure) {
+                    $observers[] = 'Closure';
+                } elseif (is_object($observer)) {
+                    $observers[] = $observer::class . '@__invoke';
+                } elseif (is_array($observer)) {
+                    $class = is_object($observer[0]) ? $observer[0]::class : $observer[0];
+                    $observers[] = $class . '@' . $observer[1];
+                }
+            }
+
             $formatted[] = [
                 'event' => $extractVerb($key),
-                'observer' => array_map(fn ($obs) => is_string($obs) ? $obs : 'Closure', $observerMethods),
+                'observer' => $observers,
             ];
         }
 
