@@ -8,6 +8,7 @@ use Closure;
 use Generator;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\StreamClosedException;
 use Hypervel\Engine\Channel;
@@ -244,6 +245,10 @@ class ChunkStream implements IteratorAggregate, Transient
             }
 
             if ($this->failure !== null) {
+                if (Coroutine::causedByCancellation($this->failure)) {
+                    throw new ChildCancellationException('The ClickHouse response producer was canceled.', previous: $this->failure);
+                }
+
                 throw $this->failure;
             }
         } catch (Throwable $exception) {

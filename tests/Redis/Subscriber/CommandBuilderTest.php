@@ -68,8 +68,8 @@ class CommandBuilderTest extends TestCase
     public function testBuildSubscribeCommand(): void
     {
         $this->assertSame(
-            "*2\r\n\$9\r\nsubscribe\r\n\$10\r\nmy-channel\r\n",
-            CommandBuilder::build(['subscribe', 'my-channel'])
+            "*3\r\n\$9\r\nsubscribe\r\n\$10\r\nmy-channel\r\n\$4\r\nping\r\n",
+            CommandBuilder::build(['subscribe', 'my-channel', 'ping'])
         );
     }
 

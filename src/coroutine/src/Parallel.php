@@ -122,10 +122,18 @@ class Parallel
 
                     $results[$key] = null;
                     // Keep child exception traces from retaining this Parallel instance.
-                    $childCallable = static function () use ($callback, $key, &$results, &$throwables): void {
+                    $childCallable = static function () use ($callback, $key, &$results): void {
+                        $results[$key] = $callback();
+                    };
+                    $wrapper = function (Closure $run) use ($key, &$results, &$throwables, $waitGroup, &$children, &$started): void {
+                        $coroutineId = Coroutine::id();
+
                         try {
-                            $results[$key] = $callback();
+                            $started = true;
+                            $children[$coroutineId] = true;
+                            $run();
                         } catch (Throwable $throwable) {
+                            // Startup can fail before the callback replaces its reserved result.
                             $throwables[$key] = Coroutine::causedByCancellation($throwable)
                                 ? new ChildCancellationException(
                                     'A child coroutine managed by Parallel was canceled while its owner remained active.',
@@ -133,15 +141,6 @@ class Parallel
                                 )
                                 : $throwable;
                             unset($results[$key]);
-                        }
-                    };
-                    $wrapper = function (Closure $run) use ($waitGroup, &$children, &$started): void {
-                        $coroutineId = Coroutine::id();
-
-                        try {
-                            $started = true;
-                            $children[$coroutineId] = true;
-                            $run();
                         } finally {
                             unset($children[$coroutineId]);
                             $this->concurrentChannel?->pop();

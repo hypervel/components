@@ -7,13 +7,11 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
-use function array_filter;
 use function array_merge;
 use function array_slice;
 use function array_unique;
 use function count;
 use function implode;
-use function is_array;
 use function str_starts_with;
 
 /**
@@ -48,16 +46,13 @@ final class CleanupVerificationCheck implements CheckInterface
                 : 'Cleanup incomplete - ' . count($remainingKeys) . ' test key(s) remain: ' . implode(', ', array_slice($remainingKeys, 0, 5))
         );
 
-        // Any mode: verify tag registry has no test entries
-        if ($context->isAnyMode()) {
-            $registryOrphans = $this->findRegistryOrphans($context, $testPrefix);
-            $result->assert(
-                empty($registryOrphans),
-                empty($registryOrphans)
-                    ? 'Tag registry has no test entries'
-                    : 'Tag registry has orphaned test entries: ' . implode(', ', array_slice($registryOrphans, 0, 5))
-            );
-        }
+        $registryOrphans = $this->findRegistryOrphans($context, $testPrefix);
+        $result->assert(
+            $registryOrphans === [],
+            $registryOrphans === []
+                ? 'Tag registry has no test entries'
+                : 'Tag registry has orphaned test entries: ' . implode(', ', $registryOrphans)
+        );
 
         return $result;
     }
@@ -93,16 +88,18 @@ final class CleanupVerificationCheck implements CheckInterface
      */
     private function findRegistryOrphans(DoctorContext $context, string $testPrefix): array
     {
-        $registryKey = $context->store->getContext()->registryKey();
-        $members = $context->redis->zRange($registryKey, 0, -1);
-
-        if (! is_array($members)) {
-            return [];
+        $orphans = [];
+        foreach ($context->store->getContext()->registeredTags($context->redis) as $tags) {
+            foreach ($tags as $tag) {
+                if (str_starts_with($tag, $testPrefix)) {
+                    $orphans[] = $tag;
+                    if (count($orphans) === 5) {
+                        return $orphans;
+                    }
+                }
+            }
         }
 
-        return array_filter(
-            $members,
-            fn (string $member): bool => str_starts_with($member, $testPrefix)
-        );
+        return $orphans;
     }
 }

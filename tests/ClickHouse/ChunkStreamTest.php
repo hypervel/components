@@ -15,6 +15,7 @@ use Hypervel\ClickHouse\Client\UploadReader;
 use Hypervel\ClickHouse\Client\ValueDecoder;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\Pool\ConnectionLease;
 use Hypervel\Database\Pool\ConnectionLeaseState;
 use Hypervel\Database\StreamClosedException;
@@ -513,22 +514,23 @@ class ChunkStreamTest extends TestCase
         $this->assertSame(['first', 'second'], $received);
     }
 
-    public function testProducerCancellationRemainsUnwrapped(): void
+    public function testProducerCleanupFailureDoesNotCancelTheConsumer(): void
     {
-        $cancellation = new CanceledException('producer canceled');
-        $stream = new ChunkStream(static function () use ($cancellation): void {
-            throw $cancellation;
+        $failure = new RuntimeException('cleanup failed', previous: new CanceledException('producer canceled'));
+        $stream = new ChunkStream(static function () use ($failure): void {
+            throw $failure;
         });
 
         try {
             iterator_to_array($stream);
-            $this->fail('The cancellation should propagate.');
-        } catch (CanceledException $exception) {
-            $this->assertSame($cancellation, $exception);
+            $this->fail('The producer failure should propagate.');
+        } catch (ChildCancellationException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+            $this->assertFalse(Coroutine::causedByCancellation($exception));
         }
     }
 
-    public function testStartupCancellationClosesTheChannelAndRemainsUnwrapped(): void
+    public function testStartupCancellationClosesTheChannelAndFailsTheConsumer(): void
     {
         $cancellation = new CanceledException('startup canceled');
         $started = false;
@@ -542,8 +544,8 @@ class ChunkStreamTest extends TestCase
         try {
             iterator_to_array($stream);
             $this->fail('The startup cancellation should propagate.');
-        } catch (CanceledException $exception) {
-            $this->assertSame($cancellation, $exception);
+        } catch (ChildCancellationException $exception) {
+            $this->assertSame($cancellation, $exception->getPrevious());
             $this->assertFalse($started);
         } finally {
             $stream->close();

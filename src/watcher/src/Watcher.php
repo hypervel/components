@@ -10,6 +10,7 @@ use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Watcher\Driver\DriverInterface;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -66,6 +67,10 @@ class Watcher
                 $file = $channel->pop($restartPending ? 0.001 : -1);
 
                 if ($file === false) {
+                    if ($channel->wasCanceled()) {
+                        throw new CanceledException('Waiting for file changes was canceled.');
+                    }
+
                     if ($channel->timedOut()) {
                         $restartPending = false;
                         $this->strategy?->restart();

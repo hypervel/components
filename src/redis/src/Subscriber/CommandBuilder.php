@@ -8,7 +8,6 @@ use function count;
 use function is_array;
 use function is_int;
 use function is_null;
-use function is_string;
 use function strlen;
 
 class CommandBuilder
@@ -24,17 +23,30 @@ class CommandBuilder
             return 'PING' . Constants::CRLF;
         }
 
+        return self::encode($args);
+    }
+
+    /**
+     * Encode a RESP value, treating every string inside an array as data.
+     *
+     * @param null|array<int, mixed>|int|string $value
+     */
+    private static function encode(int|string|array|null $value): string
+    {
+        if (is_array($value)) {
+            $result = '*' . count($value) . Constants::CRLF;
+
+            foreach ($value as $argument) {
+                $result .= self::encode($argument);
+            }
+
+            return $result;
+        }
+
         return match (true) {
-            is_null($args) => '$-1' . Constants::CRLF,
-            is_int($args) => ':' . $args . Constants::CRLF,
-            is_string($args) => '$' . strlen($args) . Constants::CRLF . $args . Constants::CRLF,
-            is_array($args) => (function (array $args) {
-                $result = '*' . count($args) . Constants::CRLF;
-                foreach ($args as $arg) {
-                    $result .= static::build($arg);
-                }
-                return $result;
-            })($args),
+            is_null($value) => '$-1' . Constants::CRLF,
+            is_int($value) => ':' . $value . Constants::CRLF,
+            default => '$' . strlen($value) . Constants::CRLF . $value . Constants::CRLF,
         };
     }
 }

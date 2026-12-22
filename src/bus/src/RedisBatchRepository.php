@@ -16,7 +16,6 @@ use Hypervel\Support\Collection;
 use LogicException;
 use Redis;
 use RuntimeException;
-use Throwable;
 
 use function array_chunk;
 use function array_column;
@@ -527,14 +526,7 @@ class RedisBatchRepository extends DatabaseBatchRepository
                 $pipeline->eval($script, [...$keys, ...$arguments], count($keys));
             }
 
-            try {
-                $results = $pipeline->exec();
-            } catch (Throwable $exception) {
-                // Keep a client that failed over or lost its transport out of the pool.
-                $redis->invalidate();
-
-                throw $exception;
-            }
+            $results = $pipeline->exec();
 
             if ($results === false || in_array(false, $results, true)) {
                 throw new LuaScriptException('Unable to run the Redis batch script: ' . $client->getLastError());

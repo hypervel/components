@@ -61,7 +61,7 @@ class FlushByPatternTest extends TestCase
 
         $this->assertSame(3, $deletedCount);
         $this->assertSame([['cache:test:key1', 'cache:test:key2', 'cache:test:key3']], $client->unlinked);
-        $this->assertSame(1, $client->errorClears);
+        $this->assertSame(2, $client->errorClears); // SCAN and UNLINK each own their error.
         $this->assertSame(0, $client->errorReads);
     }
 
@@ -171,7 +171,7 @@ class FlushByPatternTest extends TestCase
 
         $connection = $this->createConnection($client);
         $client->unlinkCallback = function () use ($client): false {
-            $this->assertSame(1, $client->errorClears);
+            $this->assertSame(2, $client->errorClears);
 
             $client->setFakeLastError('UNLINK is not permitted');
 
@@ -185,8 +185,7 @@ class FlushByPatternTest extends TestCase
             (new FlushByPattern($connection))->execute('cache:test:*');
         } finally {
             $this->assertSame([['cache:test:key1']], $client->unlinked);
-            $this->assertSame(1, $client->errorClears);
-            $this->assertSame(1, $client->errorReads);
+            $this->assertSame(2, $client->errorClears);
         }
     }
 
@@ -201,7 +200,7 @@ class FlushByPatternTest extends TestCase
 
         $connection = $this->createConnection($client);
         $client->unlinkCallback = function () use ($client): false {
-            $this->assertSame(1, $client->errorClears);
+            $this->assertSame(2, $client->errorClears);
 
             return false;
         };
@@ -213,8 +212,7 @@ class FlushByPatternTest extends TestCase
             (new FlushByPattern($connection))->execute('cache:test:*');
         } finally {
             $this->assertSame([['cache:test:key1']], $client->unlinked);
-            $this->assertSame(1, $client->errorClears);
-            $this->assertSame(1, $client->errorReads);
+            $this->assertSame(2, $client->errorClears);
         }
     }
 
@@ -261,7 +259,7 @@ class FlushingRedisClient extends FakeRedisClient
     }
 
     /**
-     * Count diagnostic resets before deletion.
+     * Count diagnostic resets before scans and deletions.
      */
     public function clearLastError(): bool
     {

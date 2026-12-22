@@ -161,9 +161,11 @@ class ScriptBuilder
         try {
             $result = $operation();
         } catch (Throwable $exception) {
-            $this->session->dispatchScriptFailed($exception, $startedAt);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->session->dispatchScriptFailed($exception, $startedAt);
+            }
         }
 
         if ($result->failed()) {

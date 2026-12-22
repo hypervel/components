@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Redis\Console\Doctor;
 
 use Hypervel\Cache\NamespacedTaggedCache;
-use Hypervel\Cache\Redis\Support\TagKeyBuilder;
+use Hypervel\Cache\Redis\Console\Concerns\CleansUpRedisData;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\TagMode;
@@ -20,6 +20,8 @@ use LogicException;
  */
 final class DoctorContext
 {
+    use CleansUpRedisData;
+
     /**
      * Unique prefix to prevent collision with production data.
      * Mode-agnostic - just identifies doctor test data.
@@ -121,46 +123,10 @@ final class DoctorContext
     }
 
     /**
-     * Get patterns to match all tag storage structures with a given tag name prefix.
-     *
-     * Used for cleanup operations to delete dynamically-created test tags.
-     * Returns patterns for both tag modes to ensure complete cleanup
-     * regardless of current mode (e.g., if config changed between runs):
-     * - Any mode: {cachePrefix}_any:tag:{tagNamePrefix}*
-     * - All mode: {cachePrefix}_all:tag:{tagNamePrefix}*
-     *
-     * @param string $tagNamePrefix The prefix to match tag names against
-     * @return array<string> Patterns to use with SCAN/KEYS commands
+     * Get the cache prefix.
      */
-    public function getTagStoragePatterns(string $tagNamePrefix): array
+    public function getCachePrefix(): string
     {
-        return [
-            // Any mode tag storage: {cachePrefix}_any:tag:{tagNamePrefix}*
-            $this->cachePrefix . TagKeyBuilder::tagSegmentFor(TagMode::Any) . $tagNamePrefix . '*',
-            // All mode tag storage: {cachePrefix}_all:tag:{tagNamePrefix}*
-            $this->cachePrefix . TagKeyBuilder::tagSegmentFor(TagMode::All) . $tagNamePrefix . '*',
-        ];
-    }
-
-    /**
-     * Get patterns to match all cache value keys with a given key prefix.
-     *
-     * Used for cleanup operations to delete test cache values.
-     * Returns patterns for both tag modes to ensure complete cleanup
-     * regardless of current mode (e.g., if config changed between runs):
-     * - Untagged keys: {cachePrefix}{keyPrefix}* (same in both modes)
-     * - Tagged keys in all mode: {cachePrefix}{xxh128}:{keyPrefix}* (namespaced)
-     *
-     * @param string $keyPrefix The prefix to match cache keys against
-     * @return array<string> Patterns to use with SCAN/KEYS commands
-     */
-    public function getCacheValuePatterns(string $keyPrefix): array
-    {
-        return [
-            // Untagged cache values (both modes) and any-mode tagged values
-            $this->cachePrefix . $keyPrefix . '*',
-            // All-mode tagged values at {cachePrefix}{xxh128}:{keyName}
-            $this->cachePrefix . '*:' . $keyPrefix . '*',
-        ];
+        return $this->cachePrefix;
     }
 }

@@ -4,27 +4,26 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Redis\Console\Benchmark;
 
+use Hypervel\Cache\Redis\Console\Concerns\CleansUpRedisData;
 use Hypervel\Cache\Redis\Exceptions\BenchmarkMemoryException;
-use Hypervel\Cache\Redis\Support\TagKeyBuilder;
 use Hypervel\Cache\RedisStore;
-use Hypervel\Cache\Repository;
-use Hypervel\Cache\TagMode;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
+use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\SystemInfo;
 use RuntimeException;
 use Symfony\Component\Console\Helper\ProgressBar;
 
-use function array_filter;
 use function memory_get_usage;
-use function str_starts_with;
 
 /**
  * Context object that bundles shared state for benchmark scenarios.
  */
 class BenchmarkContext
 {
+    use CleansUpRedisData;
+
     /**
      * Key prefix for benchmark-generated cache entries.
      * Matches the pattern used by DoctorContext (_doctor:test:).
@@ -36,15 +35,7 @@ class BenchmarkContext
      */
     private int $memoryThreshold = 85;
 
-    /**
-     * Cached store instance.
-     */
-    private ?RedisStore $storeInstance = null;
-
-    /**
-     * Cached cache prefix.
-     */
-    private ?string $cachePrefix = null;
+    private ?Repository $store = null;
 
     /**
      * Create a new benchmark context instance.
@@ -64,8 +55,8 @@ class BenchmarkContext
      */
     public function getStore(): Repository
     {
-        /** @var Repository */
-        return $this->cacheManager->store($this->storeName);
+        // Each suite switches tag modes. Repository also clones the underlying store.
+        return $this->store ??= clone $this->cacheManager->store($this->storeName);
     }
 
     /**
@@ -73,10 +64,6 @@ class BenchmarkContext
      */
     public function getStoreInstance(): RedisStore
     {
-        if ($this->storeInstance !== null) {
-            return $this->storeInstance;
-        }
-
         $store = $this->getStore()->getStore();
 
         if (! $store instanceof RedisStore) {
@@ -85,7 +72,7 @@ class BenchmarkContext
             );
         }
 
-        return $this->storeInstance = $store;
+        return $store;
     }
 
     /**
@@ -93,70 +80,7 @@ class BenchmarkContext
      */
     public function getCachePrefix(): string
     {
-        return $this->cachePrefix ??= $this->getStoreInstance()->getPrefix();
-    }
-
-    /**
-     * Get patterns to match all tag storage structures with a given tag name prefix.
-     *
-     * Returns patterns for both tag modes to ensure complete cleanup
-     * regardless of current mode (important for --compare-tag-modes):
-     * - Any mode: {cachePrefix}_any:tag:{tagNamePrefix}*
-     * - All mode: {cachePrefix}_all:tag:{tagNamePrefix}*
-     *
-     * @param string $tagNamePrefix The prefix to match tag names against
-     * @return array<string> Patterns to use with SCAN/KEYS commands
-     */
-    public function getTagStoragePatterns(string $tagNamePrefix): array
-    {
-        $prefix = $this->getCachePrefix();
-
-        return [
-            // Any mode tag storage: {cachePrefix}_any:tag:{tagNamePrefix}*
-            $prefix . TagKeyBuilder::tagSegmentFor(TagMode::Any) . $tagNamePrefix . '*',
-            // All mode tag storage: {cachePrefix}_all:tag:{tagNamePrefix}*
-            $prefix . TagKeyBuilder::tagSegmentFor(TagMode::All) . $tagNamePrefix . '*',
-        ];
-    }
-
-    /**
-     * Get patterns to match all cache value keys with a given key prefix.
-     *
-     * Returns patterns for both tag modes to ensure complete cleanup
-     * regardless of current mode (important for --compare-tag-modes):
-     * - Untagged keys: {cachePrefix}{keyPrefix}* (same in both modes)
-     * - Tagged keys in all mode: {cachePrefix}{xxh128}:{keyPrefix}* (namespaced)
-     *
-     * @param string $keyPrefix The prefix to match cache keys against
-     * @return array<string> Patterns to use with SCAN/KEYS commands
-     */
-    public function getCacheValuePatterns(string $keyPrefix): array
-    {
-        $prefix = $this->getCachePrefix();
-
-        return [
-            // Untagged cache values (both modes) and any-mode tagged values
-            $prefix . $keyPrefix . '*',
-            // All-mode tagged values at {cachePrefix}{xxh128}:{keyName}
-            $prefix . '*:' . $keyPrefix . '*',
-        ];
-    }
-
-    /**
-     * Get every pattern needed to remove benchmark-owned keys.
-     *
-     * The all-mode value pattern overlaps tag storage today. The explicit tag
-     * patterns keep each key family covered if that value pattern narrows;
-     * deleting the overlap is idempotent.
-     *
-     * @return array<string>
-     */
-    public function getCleanupPatterns(): array
-    {
-        return [
-            ...$this->getCacheValuePatterns(self::KEY_PREFIX),
-            ...$this->getTagStoragePatterns(self::KEY_PREFIX),
-        ];
+        return $this->getStoreInstance()->getPrefix();
     }
 
     /**
@@ -192,16 +116,6 @@ class BenchmarkContext
     public function newLine(int $count = 1): void
     {
         $this->command->newLine($count);
-    }
-
-    /**
-     * Call another command (with output).
-     *
-     * @param array<string, mixed> $arguments
-     */
-    public function call(string $command, array $arguments = []): int
-    {
-        return $this->command->call($command, $arguments);
     }
 
     /**
@@ -260,37 +174,13 @@ class BenchmarkContext
         // 1. This is a fast pass through the public tag API; the physical patterns and registry sweep below guarantee cleanup.
         $store->tags($tags)->flush();
 
-        // 2. Clean up remaining keys from both modes, including all-mode namespaced values.
-        foreach ($this->getCleanupPatterns() as $pattern) {
-            $this->flushKeysByPattern($storeInstance, $pattern);
-        }
-
-        // 3. Clean benchmark members from the any-mode registry even when an
-        // interrupted comparison leaves the store configured for all mode.
         $context = $storeInstance->getContext();
         $context->withConnection(function (RedisConnection $connection) use ($context): void {
-            $registryKey = (new TagKeyBuilder(TagMode::Any, $context->prefix()))->registryKey();
-            $members = $connection->zRange($registryKey, 0, -1);
-            $benchmarkMembers = array_filter(
-                $members,
-                fn (string $member): bool => str_starts_with($member, self::KEY_PREFIX)
-            );
-            if (! empty($benchmarkMembers)) {
-                $connection->zrem($registryKey, ...$benchmarkMembers);
+            foreach ([...$this->getCacheValuePatterns(self::KEY_PREFIX), ...$this->getTagStoragePatterns(self::KEY_PREFIX)] as $pattern) {
+                $connection->flushByPattern($pattern);
             }
-        });
-    }
 
-    /**
-     * Flush keys by pattern using RedisConnection::flushByPattern().
-     *
-     * @param RedisStore $store The Redis store instance
-     * @param string $pattern The pattern to match (should include cache prefix, not OPT_PREFIX)
-     */
-    private function flushKeysByPattern(RedisStore $store, string $pattern): void
-    {
-        $store->getContext()->withConnection(
-            fn (RedisConnection $connection): int => $connection->flushByPattern($pattern)
-        );
+            $this->cleanTagRegistry($context, $connection, self::KEY_PREFIX);
+        });
     }
 }

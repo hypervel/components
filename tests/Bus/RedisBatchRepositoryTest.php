@@ -32,6 +32,7 @@ class RedisBatchRepositoryTest extends TestCase
         $failure = new RedisException("READONLY You can't write against a read only replica.");
         $client = $this->pipelineClient();
         $client->expects('exec')->throws($failure);
+        $client->expects('getLastError')->returns($failure->getMessage());
 
         [$caught, $invalid] = $this->deleteTwoBatchResultsThrough($client);
 

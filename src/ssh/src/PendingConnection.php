@@ -8,7 +8,6 @@ use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
-use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Ssh\Algorithms\SshAlgorithms;
 use Hypervel\Ssh\Auth\AgentCredential;
 use Hypervel\Ssh\Auth\Credential;
@@ -553,46 +552,48 @@ class PendingConnection implements SshTarget
         $registry = $this->manager->cancellationRegistry();
         $registry->register($operation);
 
+        $result = null;
+        $execute = static function () use ($operation, $connection, $command, $output, $capture, &$result): void {
+            if ($operation->cancelled()) {
+                return;
+            }
+
+            $session = $connection->connect();
+
+            try {
+                if (! $operation->cancelled()) {
+                    $result = $session->run($command, $output, capture: $capture);
+                }
+            } catch (Throwable $exception) {
+                $result = $exception;
+            }
+
+            try {
+                $session->disconnect();
+            } catch (Throwable $exception) {
+                $result = $result instanceof Throwable ? Coroutine::preferCancellation($result, $exception) : $exception;
+            }
+        };
+
         try {
-            Coroutine::create(function () use ($operation, $registry, $connection, $command, $output, $capture): void {
-                $operation->runInCoroutine(EngineCoroutine::id());
-                $session = null;
+            Coroutine::createOwned($execute, static function (Closure $run) use ($operation, $registry, &$result): void {
+                $operation->runInCoroutine(Coroutine::id());
 
                 try {
-                    if ($operation->cancelled()) {
-                        throw new OperationCancelledException("The SSH operation [{$operation->id()}] was cancelled.");
-                    }
-
-                    $session = $connection->connect();
-
-                    if ($operation->cancelled()) {
-                        throw new OperationCancelledException("The SSH operation [{$operation->id()}] was cancelled.");
-                    }
-
-                    $result = $session->run($command, $output, capture: $capture);
-
-                    if ($operation->cancelled()) {
-                        throw new OperationCancelledException("The SSH operation [{$operation->id()}] was cancelled.");
-                    }
-
-                    // Publish success only after teardown so a disconnect failure remains observable.
-                    $session->disconnect();
-                    $session = null;
-                    $operation->succeed($result);
+                    $run();
                 } catch (Throwable $exception) {
-                    $operation->fail($operation->cancelled() && ! $exception instanceof OperationCancelledException
-                        ? new OperationCancelledException("The SSH operation [{$operation->id()}] was cancelled.")
-                        : $exception);
-                } finally {
-                    if ($session !== null) {
-                        try {
-                            $session->disconnect();
-                        } catch (Throwable) {
-                            // Preserve the operation failure already published above.
-                        }
-                    }
+                    $result = $exception;
+                }
 
-                    $registry->unregister($operation);
+                // Publishing the outcome can immediately resume a waiter using the same group and ID.
+                $registry->unregister($operation);
+
+                if ($operation->cancelled()) {
+                    $operation->fail(new OperationCancelledException("The SSH operation [{$operation->id()}] was cancelled."));
+                } elseif ($result instanceof Throwable) {
+                    $operation->fail($result);
+                } else {
+                    $operation->succeed($result);
                 }
             });
         } catch (Throwable $exception) {
@@ -655,9 +656,11 @@ class PendingConnection implements SshTarget
 
             $result = new DirectoryUploadResult($this->uploadDirectoryFiles($source->files, $remoteDirectory, $concurrency));
         } catch (Throwable $exception) {
-            $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
+            }
         }
 
         $this->dispatchDirectorySynced($localDirectory, $remoteDirectory, $startedAt, $result->count());
@@ -697,9 +700,11 @@ class PendingConnection implements SshTarget
                     ->deleteRemoteEntries($plan));
             }
         } catch (Throwable $exception) {
-            $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchDirectoryFailed($localDirectory, $remoteDirectory, $startedAt, $exception);
+            }
         }
 
         $this->dispatchDirectorySynced($localDirectory, $remoteDirectory, $startedAt, count($uploaded), count($plan->skipped()), count($deleted));

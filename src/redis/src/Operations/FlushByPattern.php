@@ -6,6 +6,7 @@ namespace Hypervel\Redis\Operations;
 
 use Hypervel\Redis\RedisConnection;
 use Redis;
+use RedisClusterException;
 use RedisException;
 
 use function count;
@@ -75,7 +76,7 @@ final class FlushByPattern
      *                        the pattern is preserved even when it starts with the same bytes as OPT_PREFIX.
      * @return int Number of keys deleted
      *
-     * @throws RedisException
+     * @throws RedisClusterException|RedisException
      */
     public function execute(string $pattern): int
     {
@@ -110,7 +111,7 @@ final class FlushByPattern
      * @param array<string> $keys Keys to delete (without OPT_PREFIX - phpredis adds it)
      * @return int Number of keys deleted
      *
-     * @throws RedisException
+     * @throws RedisClusterException|RedisException
      */
     private function deleteKeys(array $keys): int
     {

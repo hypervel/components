@@ -8,6 +8,8 @@ use Closure;
 use Hypervel\Contracts\Limiters\Lease;
 use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\WaitGroup;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
 use Hypervel\Ssh\Exceptions\ConcurrencyLimitException;
 use Swoole\Coroutine\CanceledException;
@@ -23,7 +25,7 @@ class ConnectionLease
 
     protected bool $lost = false;
 
-    protected bool $refreshing = false;
+    protected ?int $refreshCoroutineId = null;
 
     protected bool $refreshStopped = false;
 
@@ -31,11 +33,6 @@ class ConnectionLease
      * @var Channel<bool>
      */
     protected ?Channel $refreshChannel = null;
-
-    /**
-     * @var Channel<bool>
-     */
-    protected ?Channel $refreshCompletion = null;
 
     /**
      * @param array<int, Lease> $leases
@@ -81,28 +78,11 @@ class ConnectionLease
 
         $this->refreshStopped = true;
 
-        $refreshChannel = $this->refreshChannel;
-        $refreshCompletion = $this->refreshCompletion;
+        $this->refreshChannel?->close();
 
-        if ($refreshChannel !== null && $refreshCompletion !== null) {
-            $refreshChannel->close();
-            $cancellation = null;
-
-            while (true) {
-                try {
-                    if ($refreshCompletion->pop() === false && $refreshCompletion->wasCanceled()) {
-                        throw new CanceledException('Waiting for SSH lease refresh to stop was canceled.');
-                    }
-
-                    break;
-                } catch (CanceledException $exception) {
-                    $cancellation ??= $exception;
-                }
-            }
-
-            if ($cancellation !== null) {
-                throw $cancellation;
-            }
+        if ($this->refreshCoroutineId !== null) {
+            // The loss callback may still be disconnecting a session or stopping rsync.
+            Coroutine::joinUninterruptibly([$this->refreshCoroutineId]);
         }
     }
 
@@ -144,7 +124,7 @@ class ConnectionLease
      */
     public function ensureRemaining(int $seconds): void
     {
-        if (! $this->refreshing && $this->expiresAt !== null && hrtime(true) / 1e9 + $seconds >= $this->expiresAt) {
+        if ($this->refreshCoroutineId === null && $this->expiresAt !== null && hrtime(true) / 1e9 + $seconds >= $this->expiresAt) {
             $this->refresh();
         }
 
@@ -205,69 +185,82 @@ class ConnectionLease
      */
     public function startRefreshing(int $interval, ?Closure $onLost = null): void
     {
-        if (! $this->hasLeases() || $this->stopped() || $this->refreshing) {
+        if (! $this->hasLeases() || $this->stopped() || $this->refreshCoroutineId !== null) {
             return;
         }
 
-        $refreshChannel = new Channel(1);
-        $refreshCompletion = new Channel(1);
-        $this->refreshChannel = $refreshChannel;
-        $this->refreshCompletion = $refreshCompletion;
-        $this->refreshing = true;
+        /** @var null|WaitGroup $ready */
+        $ready = null;
+        Coroutine::createOwned(function () use ($interval, $onLost, &$ready): void {
+            $this->refreshChannel = new Channel(1);
+            $ready?->done();
+            $this->refreshUntilStopped($interval, $onLost);
+        }, function (Closure $run) use (&$ready): void {
+            $this->refreshCoroutineId = Coroutine::id();
+
+            try {
+                $run();
+            } catch (Throwable $exception) {
+                if ($this->refreshChannel === null) {
+                    $this->lost = true;
+                    $ready?->done();
+                }
+
+                throw $exception;
+            }
+        });
+
+        // Startup normally reaches the refresh loop before createOwned returns.
+        // Reporting a hook failure can suspend first, before renewal is available.
+        if ($this->refreshChannel === null && ! $this->lost) {
+            $ready = new WaitGroup(1);
+            ConnectionResolver::releaseIdleConnections();
+            $ready->wait();
+        }
+    }
+
+    /**
+     * Notify the owner if renewal fails or is interrupted before a deliberate stop.
+     *
+     * @param null|Closure(): void $onLost
+     */
+    protected function refreshUntilStopped(int $interval, ?Closure $onLost): void
+    {
+        $failure = null;
 
         try {
-            Coroutine::create(function () use ($interval, $onLost, $refreshChannel, $refreshCompletion): void {
-                $refreshException = null;
-                $notifyLost = false;
-
-                try {
-                    while (! $this->stopped()) {
-                        $delay = $this->refreshDelay($interval);
-                        if ($delay > 0) {
-                            $refreshChannel->pop($delay);
-                            if ($this->stopped() || ! $refreshChannel->timedOut()) {
-                                return;
-                            }
-                        }
-
-                        try {
-                            if ($this->refresh()) {
-                                continue;
-                            }
-                        } catch (Throwable $exception) {
-                            $this->lost = true;
-                            $refreshException = $exception;
-                        }
-
-                        $notifyLost = true;
-
-                        break;
+            while (! $this->stopped()) {
+                $delay = $this->refreshDelay($interval);
+                if ($delay > 0) {
+                    $this->refreshChannel->pop($delay);
+                    if ($this->stopped()) {
+                        return;
                     }
 
-                    if ($notifyLost && $onLost !== null) {
-                        try {
-                            $onLost();
-                        } catch (Throwable $exception) {
-                            $refreshException = Coroutine::preferCancellation($refreshException, $exception);
-                        }
+                    if ($this->refreshChannel->wasCanceled()) {
+                        throw new CanceledException('SSH lease refresh was canceled.');
                     }
-
-                    if ($refreshException !== null) {
-                        throw $refreshException;
-                    }
-                } finally {
-                    // stopRefreshing() joins this callback, so onLost must not release its own aggregate.
-                    $refreshCompletion->push(true);
                 }
-            });
-        } catch (Throwable $exception) {
-            $this->refreshing = false;
-            $refreshChannel->close();
-            $refreshCompletion->close();
-            $this->refreshChannel = null;
-            $this->refreshCompletion = null;
 
-            throw $exception;
+                if (! $this->refresh()) {
+                    break;
+                }
+            }
+        } catch (Throwable $exception) {
+            $this->lost = true;
+            $failure = $exception;
+        }
+
+        if ($this->lost && $onLost !== null) {
+            try {
+                $onLost();
+            } catch (Throwable $exception) {
+                $failure = Coroutine::preferCancellation($failure, $exception);
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 

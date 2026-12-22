@@ -28,9 +28,8 @@ class ConnectionLeaseCreateFailureTest extends TestCase
                 $lease->startRefreshing(1);
                 $this->fail('Expected coroutine creation to fail.');
             } catch (CoroutineCreateException) {
-                $this->assertFalse((new ReflectionProperty($lease, 'refreshing'))->getValue($lease));
+                $this->assertNull((new ReflectionProperty($lease, 'refreshCoroutineId'))->getValue($lease));
                 $this->assertNull((new ReflectionProperty($lease, 'refreshChannel'))->getValue($lease));
-                $this->assertNull((new ReflectionProperty($lease, 'refreshCompletion'))->getValue($lease));
             } finally {
                 $lease->release();
             }

@@ -56,8 +56,12 @@ class CommandInvoker
         $this->timer = new Timer;
 
         try {
-            $this->loop();
+            // A refusal can interrupt the connection before the receive loop first yields.
             $this->watchForShutdown();
+
+            if (! $this->interrupted) {
+                $this->loop();
+            }
         } catch (Throwable $exception) {
             try {
                 $this->interrupt();

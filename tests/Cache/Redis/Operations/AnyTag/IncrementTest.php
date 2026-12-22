@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Tests for the Increment operation (union tags).
@@ -32,7 +33,9 @@ class IncrementTest extends RedisCacheTestCase
         $this->assertCount(2, $keys);
     }
 
-    public function testIncrementWithTagsUpdatesMetadataAfterAClusterCounterSucceeds(): void
+    #[TestWith([1])]
+    #[TestWith([false])]
+    public function testIncrementWithTagsReturnsTheCommittedValueEvenIfUpdatingTagsFails(int|false $written): void
     {
         [$redis, $client] = $this->createClusterStore(tagMode: 'any');
 
@@ -45,7 +48,7 @@ class IncrementTest extends RedisCacheTestCase
         $client->expects('sadd')->with('prefix:counter:_any:tags', 'stats')->returns($client);
         $client->expects('hSet')
             ->with('prefix:_any:tag:stats:entries', 'counter', StoreContext::TAG_FIELD_VALUE)
-            ->returns(1);
+            ->returns($written);
         $client->expects('zadd')
             ->with('prefix:_any:tag:registry', ['GT'], StoreContext::MAX_EXPIRY, 'stats')
             ->returns(1);

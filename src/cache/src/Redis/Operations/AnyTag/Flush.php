@@ -97,7 +97,7 @@ class Flush
             }
 
             // Remove scanned fields first so a writer can publish fresh memberships.
-            $connection->hdel($tagKey, ...$keys);
+            $this->context->countReply($connection, $connection->hdel($tagKey, ...$keys));
             $script = $this->flushGroupScript();
 
             foreach ($this->context->hashTagGroups($connection, $keys) as $hashTag => $positions) {
@@ -105,7 +105,7 @@ class Flush
                     // Only the membership check and index removal can share a slot.
                     foreach ($positions as $position) {
                         if ($connection->evalWithShaCache($script, [$indexes[$position]], [$member]) === 1) {
-                            $connection->unlink($values[$position]);
+                            $this->context->countReply($connection, $connection->unlink($values[$position]));
                         }
                     }
 

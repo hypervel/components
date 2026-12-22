@@ -36,16 +36,15 @@ use Hypervel\Cache\Repository;
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
-use function array_filter;
 use function count;
 use function extension_loaded;
 use function method_exists;
 use function phpversion;
-use function str_starts_with;
 
 class DoctorCommand extends Command
 {
@@ -71,12 +70,6 @@ class DoctorCommand extends Command
 
     /** @var list<string> */
     private array $cleanupFailures = [];
-
-    /**
-     * Unique prefix to prevent collision with production data.
-     * Mode-agnostic - just identifies doctor test data.
-     */
-    private const string TEST_PREFIX = '_doctor:test:';
 
     /**
      * Execute the console command.
@@ -347,6 +340,10 @@ class DoctorCommand extends Command
                 }
             }
         } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->line(
                 '  Service: <fg=red>Connection failed ('
                 . $exception::class . '): ' . $exception->getMessage() . '</>'
@@ -363,6 +360,7 @@ class DoctorCommand extends Command
     {
         $phase = $silent ? 'Preflight cleanup' : 'Cleanup';
         $cleanupFailureCount = count($this->cleanupFailures);
+        $cancellation = null;
 
         if (! $silent) {
             $this->newLine();
@@ -384,50 +382,34 @@ class DoctorCommand extends Command
             try {
                 $context->cache->tags([$prefixedTag])->flush();
             } catch (Throwable $exception) {
-                $this->recordCleanupFailure("{$phase}: flush tag '{$prefixedTag}'", $exception);
+                $this->recordCleanupFailure("{$phase}: flush tag '{$prefixedTag}'", $exception, $cancellation);
             }
         }
 
-        // Delete individual test cache values by pattern (mode-aware)
-        foreach ($context->getCacheValuePatterns(self::TEST_PREFIX) as $pattern) {
-            try {
-                $this->flushKeysByPattern($context->store, $pattern);
-            } catch (Throwable $exception) {
-                $this->recordCleanupFailure("{$phase}: flush cache keys matching '{$pattern}'", $exception);
-            }
-        }
+        $prefix = $context->getTestPrefix();
+        $patterns = [
+            'cache keys' => $context->getCacheValuePatterns($prefix),
+            'tag storage' => $context->getTagStoragePatterns($prefix),
+        ];
 
-        // Delete tag storage structures for dynamically-created test tags
-        // Uses patterns for both modes to ensure complete cleanup regardless of current mode
-        // e.g., tagA-{random}, tagB-{random} from SharedTagFlushCheck
-        foreach ($context->getTagStoragePatterns(self::TEST_PREFIX) as $pattern) {
-            try {
-                $this->flushKeysByPattern($context->store, $pattern);
-            } catch (Throwable $exception) {
-                $this->recordCleanupFailure("{$phase}: flush tag storage matching '{$pattern}'", $exception);
-            }
-        }
-
-        // Any mode: clean up test entries from the tag registry
-        if ($context->isAnyMode()) {
-            try {
-                $registryKey = $context->store->getContext()->registryKey();
-                // Get all members matching the test prefix and remove them
-                $members = $context->redis->zRange($registryKey, 0, -1);
-                $testMembers = array_filter(
-                    $members,
-                    fn (string $member): bool => str_starts_with($member, self::TEST_PREFIX)
-                );
-                if (! empty($testMembers)) {
-                    $context->redis->zrem($registryKey, ...$testMembers);
+        foreach ($patterns as $family => $group) {
+            foreach ($group as $pattern) {
+                try {
+                    $context->redis->flushByPattern($pattern);
+                } catch (Throwable $exception) {
+                    $this->recordCleanupFailure("{$phase}: flush {$family} matching '{$pattern}'", $exception, $cancellation);
                 }
-                // If registry is now empty, delete it
-                if ($context->redis->zCard($registryKey) === 0) {
-                    $context->redis->del($registryKey);
-                }
-            } catch (Throwable $exception) {
-                $this->recordCleanupFailure("{$phase}: clean tag registry", $exception);
             }
+        }
+
+        try {
+            $context->cleanTagRegistry($context->store->getContext(), $context->redis, $prefix);
+        } catch (Throwable $exception) {
+            $this->recordCleanupFailure("{$phase}: clean tag registry", $exception, $cancellation);
+        }
+
+        if ($cancellation !== null) {
+            throw $cancellation;
         }
 
         if (! $silent && count($this->cleanupFailures) === $cleanupFailureCount) {
@@ -438,8 +420,13 @@ class DoctorCommand extends Command
     /**
      * Record and report a cleanup failure.
      */
-    private function recordCleanupFailure(string $operation, Throwable $exception): void
+    private function recordCleanupFailure(string $operation, Throwable $exception, ?Throwable &$cancellation): void
     {
+        if (Coroutine::causedByCancellation($exception)) {
+            $cancellation ??= $exception;
+            return;
+        }
+
         $failure = $operation . ' failed (' . $exception::class . '): ' . $exception->getMessage();
 
         $this->cleanupFailures[] = $failure;
@@ -495,15 +482,5 @@ class DoctorCommand extends Command
         return [
             ['store', null, InputOption::VALUE_OPTIONAL, 'The cache store to test (defaults to detecting redis driver)'],
         ];
-    }
-
-    /**
-     * Flush keys matching a pattern.
-     */
-    private function flushKeysByPattern(RedisStore $store, string $pattern): void
-    {
-        $store->getContext()->withConnection(
-            fn (RedisConnection $connection): int => $connection->flushByPattern($pattern)
-        );
     }
 }

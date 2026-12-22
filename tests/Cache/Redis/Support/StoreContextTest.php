@@ -84,7 +84,7 @@ class StoreContextTest extends TestCase
     {
         $client = Double::for(Redis::class)->strict();
         $client->expects('mget')->with(['prefix:a', 'prefix:b'])->returns(false);
-        $client->expects('getLastError')->returns('NOPERM this user has no permissions');
+        $client->allows('getLastError')->returns('NOPERM this user has no permissions');
         $connection = (new PhpRedisConnectionStub)->setActiveConnection($client)->shouldTransform(false);
         $context = $this->createContextWithRedisFactory('default', static fn ($callback) => $callback($connection));
 

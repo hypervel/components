@@ -240,9 +240,11 @@ class Connection
                 'command',
             );
         } catch (Throwable $exception) {
-            $this->dispatchCommandFailed($context, $command, $exception, $startedAt);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchCommandFailed($context, $command, $exception, $startedAt);
+            }
         }
 
         if ($result->failed()) {
@@ -331,9 +333,11 @@ class Connection
                 ? $this->uploadWithSudo($context, $sftp, $localPath, $remotePath, $mode, $owner, $sudoPassword, $sudoUser)
                 : $this->uploader($sftp, $context)->upload($localPath, $remotePath, mode: $mode));
         } catch (Throwable $exception) {
-            $this->dispatchTransferFailed($context, $localPath, $remotePath, $exception, $startedAt);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchTransferFailed($context, $localPath, $remotePath, $exception, $startedAt);
+            }
         }
 
         $this->dispatchIfListening(FileUploaded::class, fn () => new FileUploaded(
@@ -514,9 +518,11 @@ class Connection
                 fn (Sftp $sftp): int => (new Downloader($sftp, $this->transferBufferSize))->download($remotePath, $localPath),
             );
         } catch (Throwable $exception) {
-            $this->dispatchTransferFailed($context, $remotePath, $localPath, $exception, $startedAt);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchTransferFailed($context, $remotePath, $localPath, $exception, $startedAt);
+            }
         }
 
         $this->dispatchIfListening(FileDownloaded::class, fn () => new FileDownloaded(
@@ -545,9 +551,11 @@ class Connection
                     ->upload($localDirectory, $remoteDirectory),
             );
         } catch (Throwable $exception) {
-            $this->dispatchTransferFailed($context, $localDirectory, $remoteDirectory, $exception, $startedAt);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchTransferFailed($context, $localDirectory, $remoteDirectory, $exception, $startedAt);
+            }
         }
 
         $this->dispatchIfListening(DirectorySynced::class, fn () => new DirectorySynced(
@@ -578,9 +586,11 @@ class Connection
                     ->sync($localDirectory, $remoteDirectory, $delete, $checksum),
             );
         } catch (Throwable $exception) {
-            $this->dispatchTransferFailed($context, $localDirectory, $remoteDirectory, $exception, $startedAt);
-
-            throw $exception;
+            try {
+                throw $exception;
+            } finally {
+                $this->dispatchTransferFailed($context, $localDirectory, $remoteDirectory, $exception, $startedAt);
+            }
         }
 
         $this->dispatchIfListening(DirectorySynced::class, fn () => new DirectorySynced(

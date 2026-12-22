@@ -46,6 +46,7 @@ class TenantRedisTest extends TestCase
             'cache.stores.tenant-redis-backing' => [
                 'driver' => 'redis',
                 'connection' => 'default',
+                'prefix' => 'cache?:',
             ],
             'cache.stores.tenant-redis' => [
                 'driver' => 'tenant',
@@ -63,6 +64,7 @@ class TenantRedisTest extends TestCase
                 ],
             ],
             'tenancy.cache.store' => 'tenancy-stack',
+            'tenancy.redis.prefix' => 'tenant[1]',
             'tenancy.redis.purge_connections' => ['default'],
         ]);
     }
@@ -190,6 +192,10 @@ class TenantRedisTest extends TestCase
         $cache->forever('settings', 'first-cache');
         Redis::set(tenant_scoped_key('raw'), 'first-raw');
         $firstRawKey = tenant_scoped_key('raw');
+        $otherCacheKey = 'cache1:' . tenant_scoped_key('settings');
+        $otherRawKey = "tenant1:{$first->id}:raw";
+        Redis::set($otherCacheKey, 'other-cache');
+        Redis::set($otherRawKey, 'other-raw');
 
         $tenancy->setTenant($second);
         $cache->forever('settings', 'second-cache');
@@ -208,6 +214,8 @@ class TenantRedisTest extends TestCase
         $tenancy->setTenant($second);
         $this->assertSame('second-cache', $cache->get('settings'));
         $this->assertSame('second-raw', Redis::get($secondRawKey));
+        $this->assertSame('other-cache', Redis::get($otherCacheKey));
+        $this->assertSame('other-raw', Redis::get($otherRawKey));
     }
 
     /**

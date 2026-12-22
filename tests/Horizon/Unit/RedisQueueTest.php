@@ -238,6 +238,7 @@ class RedisQueueTest extends UnitTestCase
         [$connection, $client] = $this->redisConnection();
         $client->allows('clearLastError')->returns(true);
         $client->expects('evalSha')->returns([false, false, false, [], []]);
+        $client->allows('getLastError')->returns(null);
 
         $order = [];
         $client->expects('blPop')

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Cache\Redis\Operations\AllTag;
 use Hypervel\Cache\Redis\Operations\AllTag\AddEntry;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
+use RedisException;
 
 /**
  * Tests for the AddEntry operation.
@@ -187,6 +188,18 @@ class AddEntryTest extends RedisCacheTestCase
         $operation = new AddEntry($store->getContext());
 
         $operation->execute('mykey', 0, ['_all:tag:users:entries']);
+    }
+
+    public function testAddEntryReportsARefusedClusterWrite(): void
+    {
+        [$store, $client] = $this->createClusterStore();
+        $client->expects('zadd')->returns(false);
+        $client->allows('getLastError')->returns('NOPERM');
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('NOPERM');
+
+        (new AddEntry($store->getContext()))->execute('item', 60, ['_all:tag:users:entries']);
     }
 
     public function testAddEntryClusterModeUsesSequentialCommands(): void

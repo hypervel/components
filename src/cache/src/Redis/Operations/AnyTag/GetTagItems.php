@@ -128,7 +128,12 @@ class GetTagItems
 
                     foreach ($group as $offset => $key) {
                         $value = $withValues ? $items[$offset] : true;
-                        if ($value !== false && $value !== null && $connection->sismember($this->context->reverseIndexKey($key), $tag)) {
+                        if ($value === false || $value === null) {
+                            continue;
+                        }
+
+                        $belongs = $connection->sismember($this->context->reverseIndexKey($key), $tag);
+                        if ($this->context->clusterBoolean($connection, $belongs)) {
                             $values[$positions[$offset]] = $value;
                         }
                     }

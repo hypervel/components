@@ -4,6 +4,7 @@
 - Native `persistent` and `persistent_id` options are omitted; the connection pool owns connection reuse.
 - `setEventDispatcher()` and `unsetEventDispatcher()` are omitted. Pooled connections use the application's event dispatcher; control command events through the connection's `events` setting or `Redis::enableEvents()` / `disableEvents()` during boot.
 - Hypervel never automatically replays a command after a Redis failure because the server may already have committed it. Native phpredis retry and backoff options remain supported.
+- `evalsha()` requires `EVALSHA` and `EVAL` permissions. Hypervel sends the script on a cache miss and skips Laravel's `SCRIPT LOAD` call.
 - Redis connection macros are observed as one proxy operation; native commands run inside a macro do not emit separate command events.
 - Laravel's connector-driver `extend()` and `setDriver()` APIs are intentionally omitted. Use Redis macros for custom commands or `withConnection()` for explicit access to a held connection.
 - Native `subscribe()`, `psubscribe()`, and `ssubscribe()` calls are unavailable on pooled connections. Use the dedicated subscriber for ordinary channel and pattern subscriptions; sharded Pub/Sub is not supported.

@@ -9,6 +9,7 @@ use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Redis\RedisPattern;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
 
@@ -143,15 +144,14 @@ class TenantCacheStore implements LockProvider, Store
      */
     public function flush(): bool
     {
-        $prefix = $this->tenantPrefix();
-
         if ($this->store instanceof RedisStore) {
-            $this->store->connection()->flushByPattern(
-                $this->store->getPrefix() . $prefix . '*',
-            );
+            $pattern = RedisPattern::escape($this->getPrefix()) . '*';
+            $this->store->connection()->flushByPattern($pattern);
 
             return true;
         }
+
+        $prefix = $this->tenantPrefix();
 
         foreach (array_keys($this->store->all(unserialize: false)) as $key) {
             if (is_string($key) && str_starts_with($key, $prefix)) {
