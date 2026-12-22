@@ -604,6 +604,8 @@ Custom conversation stores must implement `ClaimsPendingApprovals` to resume sto
 <a name="mcp"></a>
 ### MCP
 
+Replace `#[Name]`, `#[Version]` and `#[Instructions]` on [MCP servers](/docs/{{version}}/mcp#creating-servers) with `protected string` properties named `$name`, `$version` and `$instructions`. On tools, prompts and resources, replace `#[Name]`, `#[Title]` and `#[Description]` with `$name`, `$title` and `$description` of the same type. Resources also use `$uri` and `$mimeType` in place of `#[Uri]` and `#[MimeType]`. Keep `uriTemplate()` for templates and `#[Uri]` for skills.
+
 Laravel allows loopback browser origins such as `http://localhost:5173` automatically, while Hypervel requires them in `mcp.allowed_origins`; see [allowed origins](/docs/{{version}}/mcp#allowed-origins).
 
 Local OAuth discovery is served by Passport's `passport.metadata` route, using its explicitly configured HTTPS issuer. Replace references to `mcp.oauth.register` with `passport.clients.register`; MCP no longer defines authorization-server metadata routes. Choose one registration endpoint, using `Mcp::oauthRoutes(registration: false)` with native Passport registration or an external server. Register MCP resource identifiers in Passport and enforce both audience and `mcp:use` on the MCP routes. See [OAuth setup](/docs/{{version}}/mcp#oauth).
@@ -713,6 +715,8 @@ Custom guards, controllers, middleware and cookie-factory subclasses must match 
 ### Pennant
 
 Replace `laravel/pennant` with `hypervel/pennant` and the `Laravel\Pennant` namespace with `Hypervel\Pennant`. Use Hypervel's Pennant migration, or convert an existing table's `name` and `scope` columns to match it: on MySQL and MariaDB, it uses binary columns so names and scopes that differ only by case, accents, or trailing spaces are stored separately. Checking a feature for an Eloquent model without a key throws an exception, so pass a saved model or an explicit scope. Changing `pennant.stores` configuration at runtime has no effect on stores that have already been resolved; see [configuration](/docs/{{version}}/pennant#configuration). Subclasses of Pennant's drivers, decorator, or manager must match Hypervel's constructors and protected methods; see the package's [API differences](https://github.com/hypervel/pennant/blob/{{version}}/DIFFERENCES.md).
+
+Replace a feature class's public `$name` with [`#[Name]`](/docs/{{version}}/pennant#customizing-the-stored-feature-name) on each class that needs a custom stored name. A feature instance can no longer compute its own name. You can rebind the class to an implementation with its own `#[Name]` and define the feature again. For a computed name, `Feature::define($name, $closure)` registers a closure without class-based lookup or a `before()` hook.
 
 <a name="permission"></a>
 ### Permission
