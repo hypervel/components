@@ -7,6 +7,8 @@ namespace Hypervel\Ai;
 use Closure;
 use Hypervel\Ai\Gateway\FakeRerankingGateway;
 use Hypervel\Ai\PendingResponses\PendingReranking;
+use Hypervel\Ai\Responses\Data\RankedDocument;
+use Hypervel\Ai\Responses\RerankingResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
@@ -33,6 +35,8 @@ class Reranking
      * Fake reranking operations.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|array<int, RankedDocument>|Closure|RerankingResponse>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeRerankingGateway

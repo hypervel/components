@@ -73,6 +73,8 @@ final class CollectionChoice
      * @param array<array-key, mixed>|string $text
      * @param null|float $threshold the minimum probability of the chosen option; below it, null is returned
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     *
      * @throws InvalidArgumentException if fewer than two options are available
      */
     public function decide(

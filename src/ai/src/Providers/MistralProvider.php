@@ -40,6 +40,8 @@ class MistralProvider extends Provider implements AudioProvider, EmbeddingProvid
 
     /**
      * Create a Mistral provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {

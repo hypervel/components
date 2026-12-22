@@ -1675,6 +1675,16 @@ class ResourceTest extends TestCase
         $response->assertJson(['data' => $data->toArray()]);
     }
 
+    public function testUnwrappedCollectionPreservesRequestedKeys(): void
+    {
+        JsonResource::withoutWrapping();
+        $data = [17 => ['title' => 'Test']];
+
+        $response = JsonResource::collection($data)->preserveKeys()->toResponse(Request::create('/'));
+
+        $this->assertSame($data, $response->getData(true));
+    }
+
     public function testLeadingMergeKeyedValueIsMergedCorrectly(): void
     {
         $filter = new class {

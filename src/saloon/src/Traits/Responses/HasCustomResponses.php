@@ -11,15 +11,15 @@ trait HasCustomResponses
     /**
      * The default response class.
      *
-     * @var null|class-string<Response<*>>
+     * @var null|class-string<Response>
      */
     protected ?string $response = null;
 
     /**
      * Resolve the custom response class.
      *
-     * @param Response<*> $response
-     * @return null|class-string<Response<*>>
+     * @param Response<mixed> $response
+     * @return null|class-string<Response>
      */
     public function resolveResponseClass(Response $response): ?string
     {

@@ -27,6 +27,8 @@ class FakeFileGateway implements FileGateway
 
     /**
      * Create a file gateway with fake responses.
+     *
+     * @param array<int, null|Closure|FileResponse|string>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],

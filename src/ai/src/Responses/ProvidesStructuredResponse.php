@@ -8,6 +8,7 @@ use function is_null;
 
 trait ProvidesStructuredResponse
 {
+    /** @var array<array-key, mixed> */
     public array $structured;
 
     /**

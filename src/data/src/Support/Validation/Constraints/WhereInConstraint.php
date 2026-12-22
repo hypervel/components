@@ -14,6 +14,8 @@ class WhereInConstraint extends DatabaseConstraint
 {
     /**
      * Create a new where-in constraint.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BackedEnum|ExternalReference $values
      */
     public function __construct(
         public readonly string|ExternalReference $column,

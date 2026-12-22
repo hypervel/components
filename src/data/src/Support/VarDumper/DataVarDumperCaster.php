@@ -12,6 +12,9 @@ class DataVarDumperCaster
 {
     /**
      * Cast transformable data to its current logical view.
+     *
+     * @param array<array-key, mixed> $properties
+     * @return array<array-key, mixed>
      */
     public static function cast(
         TransformableData $data,

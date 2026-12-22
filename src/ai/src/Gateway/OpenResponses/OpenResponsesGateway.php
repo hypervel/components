@@ -8,6 +8,7 @@ use Generator;
 use Hypervel\Ai\Contracts\Gateway\StepTextGateway;
 use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Exceptions\ProviderResponseException;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Files\ProviderDocument;
 use Hypervel\Ai\Files\ProviderImage;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
@@ -15,11 +16,13 @@ use Hypervel\Ai\Gateway\Concerns\ParsesServerSentEvents;
 use Hypervel\Ai\Gateway\OpenAi\Concerns as OpenAi;
 use Hypervel\Ai\Gateway\StepResponse;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\Data\FinishReason;
 use Hypervel\Ai\Streaming\Events\ReasoningDelta;
 use Hypervel\Ai\Streaming\Events\StreamEvent;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
@@ -102,6 +105,9 @@ class OpenResponsesGateway implements StepTextGateway
 
     /**
      * Map the given Hypervel messages to Open Responses input items with required message item types.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function mapMessagesToInput(array $messages, ?string $instructions, Provider $provider): array
     {
@@ -115,6 +121,9 @@ class OpenResponsesGateway implements StepTextGateway
 
     /**
      * Map the given Hypervel attachments to Open Responses content parts.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>
      */
     protected function mapAttachments(Collection $attachments, Provider $provider): array
     {
@@ -139,6 +148,8 @@ class OpenResponsesGateway implements StepTextGateway
 
     /**
      * Extract the text of every output text part, since Open Responses servers may split a reply across several message items.
+     *
+     * @param array<int, array<string, mixed>> $output
      */
     protected function extractText(array $output): string
     {
@@ -152,6 +163,8 @@ class OpenResponsesGateway implements StepTextGateway
 
     /**
      * Extract and map the finish reason, ignoring trailing extension items such as "acme:trace".
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractFinishReason(array $data): FinishReason
     {
@@ -213,6 +226,7 @@ class OpenResponsesGateway implements StepTextGateway
     /**
      * Normalize a stream error event's error object.
      *
+     * @param array<string, mixed> $data
      * @return array{code: string, message: string}
      */
     protected function normalizeStreamError(array $data): array

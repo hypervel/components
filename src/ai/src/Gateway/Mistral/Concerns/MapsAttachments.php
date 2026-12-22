@@ -18,6 +18,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
+use function array_map;
+use function array_values;
 use function base64_encode;
 use function in_array;
 
@@ -29,10 +31,11 @@ trait MapsAttachments
      * Map the given Hypervel attachments to Chat Completions content parts.
      *
      * @param Collection<array-key, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>
      */
     protected function mapAttachments(Collection $attachments): array
     {
-        return $attachments->map(function ($attachment): array {
+        return array_map(function ($attachment): array {
             if (! $attachment instanceof File && ! $attachment instanceof UploadedFile) {
                 throw new InvalidArgumentException(
                     'Unsupported attachment type [' . $attachment::class . ']'
@@ -81,7 +84,7 @@ trait MapsAttachments
                     'Mistral only supports image and document attachments. Unsupported attachment type [' . $attachment::class . '].'
                 ),
             };
-        })->all();
+        }, array_values($attachments->all()));
     }
 
     /**

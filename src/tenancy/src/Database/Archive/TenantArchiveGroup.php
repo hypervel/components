@@ -18,6 +18,14 @@ final class TenantArchiveGroup
     }
 
     /**
+     * Return the descriptor group for one independent dataset.
+     */
+    public static function participant(string $key): string
+    {
+        return 'participants/p-' . \rawurlencode($key);
+    }
+
+    /**
      * Return one global-reference archive group.
      *
      * @param list<string> $columns

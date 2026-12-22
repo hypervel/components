@@ -12,11 +12,16 @@ use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 
 use function array_is_list;
+use function array_map;
+use function array_values;
 
 trait MapsMessages
 {
     /**
      * Map the given Hypervel messages to Ollama Chat API messages format.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function mapMessagesToChat(array $messages, ?string $instructions = null): array
     {
@@ -44,6 +49,8 @@ trait MapsMessages
 
     /**
      * Map a user message to Ollama Chat API format.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$chatMessages): void
     {
@@ -65,6 +72,8 @@ trait MapsMessages
 
     /**
      * Map an assistant message to Ollama Chat API format.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$chatMessages): void
     {
@@ -74,9 +83,10 @@ trait MapsMessages
         ];
 
         if ($message instanceof AssistantMessage && $message->toolCalls->isNotEmpty()) {
-            $msg['tool_calls'] = $message->toolCalls->map(
-                fn (ToolCall $toolCall): array => $this->serializeToolCallToChat($toolCall)
-            )->all();
+            $msg['tool_calls'] = array_map(
+                $this->serializeToolCallToChat(...),
+                array_values($message->toolCalls->all()),
+            );
 
             $reasoning = collect($message->replayBlocks)->firstWhere('type', 'reasoning');
 
@@ -90,6 +100,8 @@ trait MapsMessages
 
     /**
      * Map a tool result message to Ollama Chat API format.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$chatMessages): void
     {
@@ -112,6 +124,8 @@ trait MapsMessages
      * Ollama's /api/chat message history shape only uses the `function` object for assistant tool calls — no top-level `type` key.
      *
      * That key belongs on the /api/chat `tools` definitions, not the message history.
+     *
+     * @return array<string, mixed>
      */
     protected function serializeToolCallToChat(ToolCall $toolCall): array
     {

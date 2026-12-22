@@ -28,6 +28,8 @@ class FakeAudioGateway implements AudioGateway
 
     /**
      * Create an audio gateway with fake responses.
+     *
+     * @param array<int, null|AudioResponse|Closure|string>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses = [],

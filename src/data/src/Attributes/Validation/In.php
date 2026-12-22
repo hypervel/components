@@ -12,6 +12,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Validation\Rules\In as BaseIn;
 use UnitEnum;
 
+use function array_first;
 use function array_map;
 use function count;
 
@@ -20,10 +21,13 @@ class In extends ObjectValidationAttribute
 {
     protected ?BaseIn $rule = null;
 
+    /** @var array<array-key, array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BaseIn|ExternalReference|string|UnitEnum> */
     private array $values;
 
     /**
      * Create a new in validation attribute.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BaseIn|ExternalReference|string|UnitEnum ...$values
      */
     public function __construct(
         array|Arrayable|string|UnitEnum|BaseIn|ExternalReference ...$values,
@@ -45,8 +49,9 @@ class In extends ObjectValidationAttribute
             $this->values,
         );
 
-        if (count($values) === 1 && $values[0] instanceof BaseIn) {
-            return $this->rule = $values[0];
+        // A named argument keeps its string key in the variadic array.
+        if (count($values) === 1 && ($rule = array_first($values)) instanceof BaseIn) {
+            return $this->rule = $rule;
         }
 
         $values = array_map(

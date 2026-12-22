@@ -9,7 +9,7 @@ use Hypervel\Saloon\Http\Faking\MockClient;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Response;
 
-/** @template TDto */
+/** @template-covariant TDto = mixed */
 trait HasConnector
 {
     /**

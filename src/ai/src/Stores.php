@@ -26,6 +26,8 @@ class Stores
 
     /**
      * Create a new vector store.
+     *
+     * @param array<array-key, string>|Collection<array-key, string> $fileIds
      */
     public static function create(
         string $name,
@@ -54,6 +56,8 @@ class Stores
      * Fake store operations.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|Closure|Store|string>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = [], bool $files = true): FakeStoreGateway

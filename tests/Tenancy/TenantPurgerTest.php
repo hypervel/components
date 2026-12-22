@@ -15,6 +15,7 @@ use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Scout\Engines\AlgoliaEngine;
@@ -32,10 +33,13 @@ use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Actions\PurgeTenant;
 use Hypervel\Tenancy\Cache\TenantAccessCache;
 use Hypervel\Tenancy\Concerns\TenantScoped;
+use Hypervel\Tenancy\Contracts\CleansDiscardedImports;
 use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
 use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
@@ -841,6 +845,10 @@ class TenantPurgerTest extends TestCase
     public function testFencesProvisioningBeforeWorkerExecution(): void
     {
         $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => str_repeat('a', 32),
+            'import_finalization' => ['skipped_rows' => []],
+        ])->save());
         $archived = 0;
         $authorized = 0;
         $events = $this->app->make(Dispatcher::class);
@@ -872,6 +880,7 @@ class TenantPurgerTest extends TestCase
             ) ?? false,
         );
         $this->assertNull($fenced->imported_manifest_hash);
+        $this->assertNull($fenced->import_finalization);
         $this->assertSame(0, $archived);
         $this->assertSame(0, $authorized);
 
@@ -965,7 +974,7 @@ class TenantPurgerTest extends TestCase
             },
         );
         $externalState = Double::for(TenantExternalStatePurger::class)->strict();
-        $externalState->expects('deleteFiles');
+        $externalState->expects('deleteFiles')->never();
         $externalState->expects('deleteExternalState');
         $cleaner = Double::for(TenantExternalStateCleaner::class)->strict();
         $cleaner->expects('validate')->never();
@@ -985,6 +994,153 @@ class TenantPurgerTest extends TestCase
 
         $this->assertTrue($result->completed);
         $this->assertNull(Tenant::query()->find($tenant->getTenantKey()));
+    }
+
+    public function testDiscardResumesOnlyTheOldDatasetsBeforeRemovingTenantRows(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->forTenant($tenant, static fn () => TenantDomain::create([
+            'domain' => 'discard.example.com', 'type' => 'app', 'is_primary' => false,
+        ]));
+        $hash = str_repeat('a', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['participants' => ['12', 'audit']],
+        ])->save());
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $external->expects('deleteExternalState');
+        $purger = $this->purger($external);
+        $discard = static fn () => $purger->discardImportShell($tenant->id, (string) Str::uuid7(), $hash);
+        $this->assertThrows($discard, TenantImportException::class, 'missing cleanup owner for dataset [12]');
+        $this->assertNull($tenant->refresh()->purge_started_at);
+
+        $cleaner = Double::for(CleansDiscardedImports::class)->strict();
+        $this->app->instance('staging', $cleaner);
+        $this->app->tag('staging', TenantExternalStateCleaner::TAG);
+        $owners = [];
+        foreach (['audit', 'added', '12'] as $key) {
+            $owner = Double::for(TenantArchiveParticipant::class)->strict();
+            $owner->allows('key')->returns($key);
+            $owner->allows('version')->returns(1);
+            $this->app->instance("dataset.{$key}", $owner);
+            $this->app->tag("dataset.{$key}", TenantArchiveParticipant::TAG);
+            $owners[$key] = $owner;
+        }
+        $attempts = 0;
+        $owners['12']->expects('discard')->times(2)->resolves(function (Tenant $shell, string $manifestHash) use ($hash, &$attempts): TenantArchiveResult {
+            $this->assertSame($hash, $manifestHash);
+            $this->assertTrue($shell->isDiscardingImportShell());
+            $this->assertSame(1, TenantDomain::query()->count());
+
+            return ++$attempts === 1 ? TenantArchiveResult::blocked() : TenantArchiveResult::complete();
+        });
+        $owners['audit']->expects('discard')->times(1)->returns(TenantArchiveResult::complete());
+        $blocked = $discard();
+        $this->assertFalse($blocked->initialStageCompleted);
+        $this->assertSame('participant:12', $blocked->blockedBy);
+        $this->assertSame(['audit' => true], $tenant->refresh()->import_finalization['discarded_participants']);
+        $rows = $discard();
+        $this->assertTrue($rows->initialStageCompleted);
+        $this->assertFalse($rows->completed);
+        $this->assertTrue($purger->discardImportShell($tenant->id, (string) Str::uuid7(), $hash, initial: false)->completed);
+        $this->assertNull($tenant->fresh());
+    }
+
+    #[WithConfig('database.connections.sessions', [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'pool' => ['testing_enabled' => true, 'max_connections' => 1],
+    ])]
+    public function testDiscardResumesSetupCleanersAcrossReplacementCommandsBeforeDeletingRows(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $key = $tenant->getTenantKey();
+        $hash = str_repeat('a', 32);
+        $tenancy = $this->app->make(TenancyManager::class);
+        $tenancy->forTenant($tenant, static fn () => TenantDomain::create([
+            'domain' => 'setup.example.com', 'type' => 'app', 'is_primary' => false,
+        ]));
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['skipped_rows' => ['entries' => 3]],
+        ])->save());
+
+        $paged = new RecordingResumableExternalStateCleaner([
+            TenantExternalStateCleanupResult::incomplete(['owner' => 'a']),
+            TenantExternalStateCleanupResult::blocked(),
+            TenantExternalStateCleanupResult::complete(),
+        ]);
+        $sibling = new FirstRecordingExternalStateCleaner([
+            function () use ($tenancy, $key): TenantExternalStateCleanupResult {
+                $this->assertSame(0, $this->app->make(PoolManager::class)->pool('sessions')->getBorrowedCount());
+                $this->assertSame($key, $tenancy->tenantKey());
+                $this->assertSame(1, TenantDomain::query()->count());
+                $tenancy->ensureTenantWriteAllowed('setup cleanup');
+
+                return TenantExternalStateCleanupResult::complete();
+            },
+        ]);
+        $this->app->instance('test.paged', $paged);
+        $this->app->instance('test.sibling', $sibling);
+        $purgeOnly = Double::for(TenantExternalStateCleaner::class)->strict();
+        $this->app->instance('test.purge-only', $purgeOnly);
+        $this->app->tag(['test.paged', 'test.sibling', 'test.purge-only'], TenantExternalStateCleaner::TAG);
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $external->expects('deleteFiles')->never();
+        $external->expects('deleteExternalState');
+        $purger = $this->purger($external);
+        $first = (string) Str::uuid7();
+        $second = (string) Str::uuid7();
+        DB::connection('sessions')->selectOne('select 1');
+        $this->assertFalse($purger->discardImportShell($key, $first, $hash)->initialStageCompleted);
+        $blocked = $purger->discardImportShell($key, $first, $hash);
+        $this->assertSame($paged::class, $blocked->blockedBy);
+        $this->assertSame(['entries' => 3], $tenant->fresh()->import_finalization['skipped_rows']);
+        $this->assertTrue(DB::table('tenant_domains')->where('tenant_id', $key)->exists());
+
+        $rows = $purger->discardImportShell($key, $second, $hash);
+        $this->assertTrue($rows->initialStageCompleted);
+        $this->assertFalse($rows->completed);
+        $this->assertTrue($purger->discardImportShell($key, $second, $hash, initial: false)->completed);
+        $this->assertSame([[], ['owner' => 'a'], ['owner' => 'a']], $paged->receivedCursors);
+        $purgeOnly->unused();
+        $this->assertSame(1, $sibling->cleanCalls);
+        $this->assertNull($tenant->fresh());
+        $this->assertFalse(TenantPurgeRecord::query()->whereKey([$first, $second])->exists());
+    }
+
+    public function testDiscardFinishesCleanupBeforeDeletingClaimedRootsEvenBeforeSetup(): void
+    {
+        $tenant = $this->createTenant(TenantStatus::Provisioning);
+        $key = $tenant->getTenantKey();
+        $hash = str_repeat('b', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['roots' => ['uploads']],
+        ])->save());
+        $cleaner = new RecordingResumableExternalStateCleaner([
+            TenantExternalStateCleanupResult::incomplete(['owner' => 'a']),
+            TenantExternalStateCleanupResult::complete(),
+        ]);
+        $this->app->instance('test.staged', $cleaner);
+        $this->app->tag('test.staged', TenantExternalStateCleaner::TAG);
+        $external = Double::for(TenantExternalStatePurger::class)->strict();
+        $attempts = 0;
+        $external->expects('deleteFiles')->times(2)->resolves(function (Tenant $shell) use ($cleaner, &$attempts): void {
+            $this->assertSame([[], ['owner' => 'a']], $cleaner->receivedCursors);
+            $this->assertSame(['uploads'], $shell->import_finalization['roots']);
+            $this->assertArrayNotHasKey('skipped_rows', $shell->import_finalization);
+            if (++$attempts === 1) {
+                throw new RuntimeException('Root removal interrupted');
+            }
+        });
+        $external->expects('deleteExternalState');
+        $purger = $this->purger($external);
+        $operation = (string) Str::uuid7();
+        $this->assertFalse($purger->discardImportShell($key, $operation, $hash)->initialStageCompleted);
+        $this->assertThrows(fn () => $purger->discardImportShell($key, $operation, $hash), RuntimeException::class, 'Root removal interrupted');
+        $this->assertTrue($purger->discardImportShell($key, $operation, $hash)->completed);
     }
 
     /**
@@ -1028,7 +1184,7 @@ class TenantPurgerTest extends TestCase
         });
 
         $externalState = Double::for(TenantExternalStatePurger::class)->strict();
-        $externalState->expects('deleteFiles');
+        $externalState->expects('deleteFiles')->never();
         $externalState->expects('deleteExternalState');
         $purger = $this->purger($externalState);
         $operationUuid = (string) Str::uuid7();
@@ -1538,7 +1694,7 @@ abstract class RecordingExternalStateCleaner implements TenantExternalStateClean
     }
 }
 
-class FirstRecordingExternalStateCleaner extends RecordingExternalStateCleaner
+class FirstRecordingExternalStateCleaner extends RecordingExternalStateCleaner implements CleansDiscardedImports
 {
 }
 
@@ -1546,7 +1702,7 @@ class SecondRecordingExternalStateCleaner extends RecordingExternalStateCleaner
 {
 }
 
-class RecordingResumableExternalStateCleaner implements ResumableTenantExternalStateCleaner
+class RecordingResumableExternalStateCleaner implements ResumableTenantExternalStateCleaner, CleansDiscardedImports
 {
     /** @var list<array<string, mixed>> */
     public array $receivedCursors = [];

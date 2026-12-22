@@ -39,6 +39,8 @@ readonly class Usage implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, null|float|int>
      */
     public function jsonSerialize(): array
     {

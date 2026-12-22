@@ -9,6 +9,8 @@ use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Gateway\FakeTextGateway;
 use Hypervel\Ai\Prompts\AgentPrompt;
 use Hypervel\Ai\QueuedAgentPrompt;
+use Hypervel\Ai\Responses\Data\ToolCall;
+use Hypervel\Ai\Responses\TextResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
@@ -25,16 +27,22 @@ trait InteractsWithFakeAgents
 {
     /**
      * All of the registered fake agent gateways.
+     *
+     * @var array<class-string<Agent>, FakeTextGateway>
      */
     protected array $fakeAgentGateways = [];
 
     /**
      * All of the recorded agent prompts.
+     *
+     * @var array<class-string<Agent>, list<AgentPrompt>>
      */
     protected array $recordedPrompts = [];
 
     /**
      * All of the recorded agent prompts that were queued.
+     *
+     * @var array<class-string<Agent>, list<QueuedAgentPrompt>>
      */
     protected array $recordedQueuedPrompts = [];
 
@@ -42,6 +50,8 @@ trait InteractsWithFakeAgents
      * Fake the responses returned by the given agent.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|array<array-key, mixed>|Closure|string|TextResponse|ToolCall>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeAgent(string $agent, Closure|array $responses = []): FakeTextGateway
@@ -92,6 +102,8 @@ trait InteractsWithFakeAgents
 
     /**
      * Assert that a prompt was received matching a given truth test.
+     *
+     * @param null|array<int, AgentPrompt|QueuedAgentPrompt> $prompts
      */
     public function assertAgentWasPrompted(
         string $agent,
@@ -146,6 +158,8 @@ trait InteractsWithFakeAgents
 
     /**
      * Assert that a prompt was not received matching a given truth test.
+     *
+     * @param null|array<int, AgentPrompt|QueuedAgentPrompt> $prompts
      */
     public function assertAgentNotPrompted(
         string $agent,

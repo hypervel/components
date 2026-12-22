@@ -7,11 +7,15 @@ namespace Hypervel\Ai\Gateway\OpenRouter\Concerns;
 use Hypervel\Ai\Attributes\CacheInstructions;
 use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\Strict;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
@@ -25,6 +29,11 @@ trait BuildsTextRequests
 {
     /**
      * Build the request body for the current text generation step.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildStepBody(
         Provider $provider,
@@ -41,6 +50,11 @@ trait BuildsTextRequests
 
     /**
      * Build the request body for the Chat Completions API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,
@@ -91,6 +105,9 @@ trait BuildsTextRequests
 
     /**
      * Stamp the requested cache breakpoints onto the final request body.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
      */
     protected function applyPromptCacheBreakpoints(array $body, ?TextGenerationOptions $options): array
     {
@@ -162,6 +179,9 @@ trait BuildsTextRequests
 
     /**
      * Build the response format options for structured output.
+     *
+     * @param array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildResponseFormat(array $schema, bool $strict): array
     {

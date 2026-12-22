@@ -747,6 +747,16 @@ class TenancyServiceProvider extends ServiceProvider
                     return null;
                 }
 
+                // A deferred lock release can run after the import setup call has returned.
+                if ($state->finalizingManifestHash !== null) {
+                    $state = new TenancyState(
+                        tenantKey: $state->tenantKey,
+                        role: $state->role,
+                        resolution: $state->resolution,
+                        tenant: $state->tenant(),
+                    );
+                }
+
                 return static function (Closure $release) use ($tenancy, $state): void {
                     $tenancy->pushState();
 

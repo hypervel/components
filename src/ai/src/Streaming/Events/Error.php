@@ -11,6 +11,7 @@ class Error extends StreamEvent
     /**
      * Create a stream error event.
      *
+     * @param null|array<string, mixed> $metadata
      * @param null|TextUsage $usage the usage the provider reported before the stream failed, if any
      */
     public function __construct(

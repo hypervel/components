@@ -28,6 +28,8 @@ class StreamEnd extends StreamEvent
 
     /**
      * Combine the stream end usages in the given collection of events into a single usage instance.
+     *
+     * @param array<array-key, StreamEvent>|Collection<array-key, StreamEvent> $events
      */
     public static function combineUsage(Collection|array $events): TextUsage
     {

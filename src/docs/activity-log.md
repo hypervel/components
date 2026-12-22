@@ -135,7 +135,7 @@ $activity = activity('billing')
     ->log('Invoice :subject.number was paid by :causer.name');
 ```
 
-The `log` method returns the activity model, or `null` when logging is disabled. Without buffering, the model has already been saved when it is returned. When buffering is enabled, it will be inserted at one of the package's [flush boundaries](#flush-boundaries).
+The `log` method returns the activity model, or `null` when logging is disabled. Without buffering, the model has already been saved when it is returned. Buffered activities are inserted at one of the package's [flush boundaries](#flush-boundaries). During [tenant import setup](/docs/{{version}}/tenancy#import-finalizers), tenant-owned activities are saved immediately, even when buffering is enabled.
 
 Each logger chain records one activity. Once `log()` has been called, the logger resets whether logging succeeds, fails, or is skipped. Reusing that logger starts the next chain with the configured default log name.
 

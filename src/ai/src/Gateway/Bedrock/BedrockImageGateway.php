@@ -15,6 +15,7 @@ use Hypervel\Ai\Responses\Data\GeneratedImage;
 use Hypervel\Ai\Responses\Data\ImageUsage;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\ImageResponse;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
 use LogicException;
 use Throwable;
@@ -34,7 +35,7 @@ class BedrockImageGateway implements ImageGateway
     /**
      * Generate an image using AWS Bedrock.
      *
-     * @param array<Image> $attachments
+     * @param array<array-key, Image|UploadedFile> $attachments
      * @param null|'1:1'|'2:3'|'3:2' $size
      * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
@@ -85,6 +86,7 @@ class BedrockImageGateway implements ImageGateway
      * Prepare the request body for the given model family.
      *
      * @param array{quality: string, size: string} $options
+     * @return array<string, mixed>
      */
     protected function prepareImageRequestBody(string $model, string $prompt, ?string $size, array $options): array
     {
@@ -124,6 +126,9 @@ class BedrockImageGateway implements ImageGateway
 
     /**
      * Parse the image response payload into GeneratedImage instances.
+     *
+     * @param array<string, mixed> $result
+     * @return Collection<int, GeneratedImage>
      */
     protected function parseImageResponse(string $model, array $result): Collection
     {

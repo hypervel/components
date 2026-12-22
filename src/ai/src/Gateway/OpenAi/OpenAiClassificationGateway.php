@@ -99,6 +99,7 @@ class OpenAiClassificationGateway implements ClassificationGateway
      *
      * @param array<array-key, mixed>|string $state
      * @param array<int|string, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>|string
      */
     protected function mapInput(string|array $state, array $attachments): string|array
     {
@@ -124,6 +125,8 @@ class OpenAiClassificationGateway implements ClassificationGateway
     /**
      * Map an image to an input image part, which the decisions endpoint only accepts as an inline data URL.
      *
+     * @return array<string, mixed>
+     *
      * @throws InvalidArgumentException if the attachment is not a JPEG, PNG, GIF, or WebP image with inline content
      */
     protected function mapImage(File|UploadedFile $attachment): array
@@ -148,6 +151,8 @@ class OpenAiClassificationGateway implements ClassificationGateway
 
     /**
      * Map a question to the OpenAI decisions wire format.
+     *
+     * @return array<string, mixed>
      */
     protected function mapQuestion(string $name, Question $question): array
     {
@@ -180,6 +185,7 @@ class OpenAiClassificationGateway implements ClassificationGateway
      * Map a score level to a label, keeping the description of levels given as a label and description.
      *
      * @param array<array-key, mixed>|string $level
+     * @return array<string, mixed>
      */
     protected function mapLevel(string|array $level): array
     {
@@ -209,6 +215,8 @@ class OpenAiClassificationGateway implements ClassificationGateway
 
     /**
      * Map an answer to an answer object, skipping refusals and unknown answer types.
+     *
+     * @param array<string, mixed> $answer
      */
     protected function mapAnswer(array $answer, ?Question $question): ?Answer
     {

@@ -19,7 +19,7 @@ use Throwable;
 use function is_array;
 
 /**
- * @method static static make(array|string $body = [], int $status = 200, array<string, mixed> $headers = [])
+ * @method static static make(array<array-key, mixed>|string $body = [], int $status = 200, array<string, mixed> $headers = [])
  */
 class FakeResponse implements FakeResponseContract
 {
@@ -40,7 +40,7 @@ class FakeResponse implements FakeResponseContract
     /**
      * Create a fake response.
      *
-     * @param array<string, mixed>|string $body
+     * @param array<array-key, mixed>|string $body
      * @param array<string, mixed> $headers
      */
     public function __construct(

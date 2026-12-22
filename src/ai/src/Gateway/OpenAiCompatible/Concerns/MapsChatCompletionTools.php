@@ -19,6 +19,9 @@ trait MapsChatCompletionTools
 {
     /**
      * Map the given tools to Chat Completions function definitions.
+     *
+     * @param array<int, ProviderTool|Tool> $tools
+     * @return list<array<string, mixed>>
      */
     protected function mapTools(array $tools, Provider $provider): array
     {
@@ -37,6 +40,8 @@ trait MapsChatCompletionTools
 
     /**
      * Map a provider tool to a Chat Completions tool definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapProviderTool(ProviderTool $tool, Provider $provider): array
     {
@@ -45,6 +50,8 @@ trait MapsChatCompletionTools
 
     /**
      * Map a regular tool to a Chat Completions function definition.
+     *
+     * @return array<string, mixed>
      */
     protected function mapTool(Tool $tool): array
     {

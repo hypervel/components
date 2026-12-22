@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Ai\Gateway\FakeEmbeddingGateway;
 use Hypervel\Ai\Prompts\EmbeddingsPrompt;
 use Hypervel\Ai\Prompts\QueuedEmbeddingsPrompt;
+use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -21,11 +22,15 @@ trait InteractsWithFakeEmbeddings
 
     /**
      * All of the recorded embeddings generations.
+     *
+     * @var list<EmbeddingsPrompt>
      */
     protected array $recordedEmbeddingsGenerations = [];
 
     /**
      * All of the recorded embeddings generations that were queued.
+     *
+     * @var list<QueuedEmbeddingsPrompt>
      */
     protected array $recordedQueuedEmbeddingsGenerations = [];
 
@@ -33,6 +38,8 @@ trait InteractsWithFakeEmbeddings
      * Fake embeddings generation.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|array<int, array<float>>|Closure|EmbeddingsResponse>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeEmbeddings(Closure|array $responses = []): FakeEmbeddingGateway

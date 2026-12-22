@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ai\Feature;
 
 use Closure;
+use Generator;
 use Hypervel\Ai\Ai;
 use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\ConversationStore;
@@ -481,6 +482,21 @@ class AgentMiddlewareTest extends TestCase
         $this->assertSame([null, null], $run(fn (PendingStep $step, Closure $next): StepResult => $next($step->isFirstStep() ? $step->withModel('cheaper-model') : $step)));
         $this->assertSame([null, 'resp_1'], $run(fn (PendingStep $step, Closure $next): StepResult => $next($step->withModel('cheaper-model'))));
         $this->assertSame([null, null], $run(fn (PendingStep $step, Closure $next): StepResult => $next($step->isFirstStep() ? $step : $step->withInstructions('Wrap up.'))));
+    }
+
+    public function testStepOverridesKeepEveryMessageAndToolWhenKeysRepeat(): void
+    {
+        $step = new PendingStep(0, false, 'openai', 'gpt-test', null, [], [], null, null);
+        $messages = [new UserMessage('Hi'), new AssistantMessage('Hello')];
+        $tools = [new FixedNumberGenerator, new NamedTool];
+        $grouped = static function (array $items): Generator {
+            foreach ($items as $item) {
+                yield 'group' => $item;
+            }
+        };
+
+        $this->assertSame($messages, $step->withMessages($grouped($messages))->messages);
+        $this->assertSame($tools, $step->withTools($grouped($tools))->tools);
     }
 
     public function testAgentMiddlewareMayNarrowTheToolsAndInstructionsForAStep(): void

@@ -21,9 +21,11 @@ use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -41,6 +43,7 @@ use function Hypervel\Coroutine\parallel;
 use function is_string;
 use function rtrim;
 use function sort;
+use function str_repeat;
 use function ucfirst;
 use function usleep;
 
@@ -71,6 +74,84 @@ class TenantFilesystemTest extends TestCase
         (new Filesystem)->deleteDirectory($this->tempDir);
 
         parent::tearDown();
+    }
+
+    public function testImportClaimsIncludeFallbackAndSiblingsAndExcludeLaterDisksFromDiscard(): void
+    {
+        $configuration = [
+            'primary' => $this->localConfig($this->tempDir . '/primary'),
+            'fallback' => $this->localConfig($this->tempDir . '/fallback'),
+            'both' => ['driver' => 'read-through', 'primary' => 'primary', 'fallback' => 'fallback'],
+            'uploads' => ['driver' => 'tenant', 'disk' => 'both', 'prefix' => 'uploads'],
+        ];
+        $storage = $this->configureDisks($configuration);
+        $tenant = $this->tenant('upload');
+        $root = $tenant->getTenantKey();
+        $driver = $this->app->make(TenantFilesystemDriver::class);
+        $fallback = $storage->disk('fallback');
+        $fallback->put("{$root}/sibling", 'keep');
+        $claim = static fn () => $driver->claimImportRoots($tenant);
+        $this->assertThrows($claim, TenantImportException::class, '[uploads]');
+        $this->assertSame('keep', $fallback->get("{$root}/sibling"));
+        $fallback->delete("{$root}/sibling");
+        $this->assertThrows($claim, TenantImportException::class, '[uploads]');
+        $fallback->deleteDirectory($root);
+        $roots = $claim();
+        $tenant->forceFill([
+            'status' => TenantStatus::Archived,
+            'purge_started_at' => now(),
+            'activated_at' => null,
+            'imported_manifest_hash' => str_repeat('b', 32),
+            'import_finalization' => ['roots' => $roots],
+        ]);
+        $storage->disk('primary')->put("{$root}/uploads/partial", 'partial');
+        $this->configureDisks([]);
+        $this->assertThrows(fn () => $driver->deleteTenantRoot($tenant), TenantImportException::class, '[uploads]');
+        $storage = $this->configureDisks($configuration + [
+            'extra' => $this->localConfig($this->tempDir . '/extra'),
+            'added' => ['driver' => 'tenant', 'disk' => 'extra'],
+        ]);
+        $storage->disk('extra')->put("{$root}/keep", 'keep');
+        $this->assertThrows(fn () => $driver->ensureImportRootsMatch($roots), TenantImportException::class, '[added]');
+        $driver->deleteTenantRoot($tenant);
+        $this->assertFalse($storage->disk('primary')->directoryExists($root));
+        $this->assertSame('keep', $storage->disk('extra')->get("{$root}/keep"));
+    }
+
+    public function testSetupCanChangeSettingsWithoutMovingAdmittedRoots(): void
+    {
+        $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+            'custom' => ['driver' => 'tenant', 'disk' => 'base', 'config' => TenantFilesystemConfigResolver::class],
+        ]);
+        $directory = $this->tempDir . '/resolved';
+        $tenant = Tenant::create([
+            'slug' => 'setup', 'name' => 'Setup', 'status' => TenantStatus::Provisioning, 'settings' => ['disk_root' => $directory],
+        ]);
+        $driver = $this->app->make(TenantFilesystemDriver::class);
+        $occupied = $directory . '/' . $tenant->getTenantKey();
+        (new Filesystem)->ensureDirectoryExists($occupied);
+        $this->assertThrows(fn () => $driver->claimImportRoots($tenant), TenantImportException::class, '[custom]');
+        (new Filesystem)->deleteDirectory($occupied);
+        $hash = str_repeat('a', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['roots' => $driver->claimImportRoots($tenant), 'skipped_rows' => []],
+        ])->save());
+        $this->app->make(TenancyManager::class)->withImportFinalization($tenant, $hash, function () use ($tenant): void {
+            $settings = $this->app->make(TenantSettings::class);
+            $this->assertThrows(fn () => $settings->set($tenant, 'disk_root', 'changed'), TenantImportException::class, '[custom]');
+            $settings->set($tenant, 'revision', 2);
+            Tenant::updating(static function (Tenant $tenant): void {
+                if (isset($tenant->settings['region'])) {
+                    $tenant->settings = [...$tenant->settings, 'disk_root' => $tenant->settings['region']];
+                }
+            });
+            $this->assertThrows(fn () => $settings->set($tenant, 'region', 'eu'), TenantImportException::class, '[custom]');
+        });
+        $this->assertSame($directory, $tenant->refresh()->settings['disk_root']);
+        $this->assertArrayNotHasKey('region', $tenant->settings);
+        $this->assertSame(2, $tenant->settings['revision']);
     }
 
     /**

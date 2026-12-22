@@ -16,6 +16,8 @@ class ToolResult implements Arrayable, JsonSerializable
 {
     /**
      * Create a tool result.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __construct(
         public string $id,
@@ -30,6 +32,8 @@ class ToolResult implements Arrayable, JsonSerializable
 
     /**
      * Reconstruct an instance from a previously serialized toArray() payload.
+     *
+     * @param array<string, mixed> $data
      */
     public static function fromArray(array $data): self
     {
@@ -90,6 +94,8 @@ class ToolResult implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

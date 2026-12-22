@@ -26,6 +26,8 @@ trait DecodesStructuredOutput
 {
     /**
      * Decode a structured output payload, tolerating markdown code fences.
+     *
+     * @return array<array-key, mixed>
      */
     protected function decodeStructuredOutput(?string $text): array
     {
@@ -54,6 +56,8 @@ trait DecodesStructuredOutput
 
     /**
      * Decode a payload whose code fence lost some of its backticks, as a whole or up to its first or last stray run.
+     *
+     * @return null|array<array-key, mixed>
      */
     private function decodeUnpairedFence(string $text): ?array
     {

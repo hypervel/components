@@ -84,6 +84,8 @@ trait PerformsChatCompletionSteps
 
     /**
      * Encode the request body without escaping slashes, which OpenRouter misreads in large data URLs.
+     *
+     * @param array<string, mixed> $body
      */
     protected function encodeBody(array $body): string
     {
@@ -92,6 +94,8 @@ trait PerformsChatCompletionSteps
 
     /**
      * Get the stream options sent with a streaming Chat Completions request.
+     *
+     * @return null|array<string, mixed>
      */
     protected function streamOptions(Provider $provider): ?array
     {

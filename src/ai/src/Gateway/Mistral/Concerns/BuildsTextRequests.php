@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\Mistral\Concerns;
 
 use Hypervel\Ai\Attributes\Strict;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 
 use function array_merge;
@@ -17,6 +21,11 @@ trait BuildsTextRequests
 {
     /**
      * Build the request body for the Chat Completions API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,
@@ -37,6 +46,11 @@ trait BuildsTextRequests
 
     /**
      * Apply tools, schema, and generation options to a request body.
+     *
+     * @param array<string, mixed> $body
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function applyTextOptions(
         array $body,
@@ -80,6 +94,9 @@ trait BuildsTextRequests
 
     /**
      * Build the response format options for structured output.
+     *
+     * @param array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildResponseFormat(array $schema, bool $strict): array
     {

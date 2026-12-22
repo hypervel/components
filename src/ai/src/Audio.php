@@ -7,6 +7,7 @@ namespace Hypervel\Ai;
 use Closure;
 use Hypervel\Ai\Gateway\FakeAudioGateway;
 use Hypervel\Ai\PendingResponses\PendingAudioGeneration;
+use Hypervel\Ai\Responses\AudioResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 
@@ -26,6 +27,8 @@ class Audio
      * Fake audio generation.
      *
      * The fake gateway is shared across requests in the worker.
+     *
+     * @param array<int, null|AudioResponse|Closure|string>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeAudioGateway

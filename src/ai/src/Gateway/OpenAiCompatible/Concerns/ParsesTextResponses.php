@@ -24,6 +24,8 @@ trait ParsesTextResponses
     /**
      * Validate the OpenAI-compatible response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -39,6 +41,8 @@ trait ParsesTextResponses
 
     /**
      * Parse a single OpenAI-compatible response into a StepResponse.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -77,6 +81,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -92,6 +98,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the response.
+     *
+     * @param array<string, mixed> $choice
      */
     protected function extractFinishReason(array $choice): FinishReason
     {

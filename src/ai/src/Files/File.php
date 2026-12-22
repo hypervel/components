@@ -29,6 +29,8 @@ abstract class File implements HasMimeType, HasName, HasProviderOptions
 
     /**
      * Reconstruct a file instance from its array representation.
+     *
+     * @param array<string, mixed> $data
      */
     public static function fromArray(array $data): ?File
     {
@@ -70,6 +72,8 @@ abstract class File implements HasMimeType, HasName, HasProviderOptions
 
     /**
      * Get a required value from the file representation.
+     *
+     * @param array<string, mixed> $data
      */
     protected static function value(array $data, string $key, string $type): string
     {

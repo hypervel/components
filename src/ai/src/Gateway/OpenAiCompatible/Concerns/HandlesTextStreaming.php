@@ -247,6 +247,7 @@ trait HandlesTextStreaming
      * Infer a tool call delta's index for servers that omit it: a new id, or a second name, starts a new call.
      *
      * @param array<int, array{id: string, name: string, arguments: string}> $pendingToolCalls
+     * @param array<string, mixed> $tcDelta
      */
     protected function inferToolCallIndex(array $pendingToolCalls, array $tcDelta): int
     {
@@ -267,6 +268,7 @@ trait HandlesTextStreaming
     /**
      * Map raw streaming tool call data to ToolCall DTOs.
      *
+     * @param array<int, array{id: string, name: string, arguments: string}> $toolCalls
      * @return array<ToolCall>
      */
     protected function mapStreamToolCalls(array $toolCalls): array

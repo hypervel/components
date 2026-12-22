@@ -11,9 +11,12 @@ use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
+use Hypervel\Tenancy\Contracts\CleansDiscardedImports;
 use Hypervel\Tenancy\Contracts\ResumableTenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\Graph\TenantTableGraph;
 use Hypervel\Tenancy\Database\Graph\TenantTableNode;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -31,6 +34,7 @@ use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
+use function ksort;
 use function max;
 use function min;
 use function trim;
@@ -107,6 +111,74 @@ class DataOperationPreflight
     }
 
     /**
+     * Resolve independent datasets in a stable order across deliveries.
+     *
+     * @internal
+     * @return array<array-key, TenantArchiveParticipant>
+     */
+    public function archiveParticipants(): array
+    {
+        $participants = [];
+        foreach ($this->container->tagged(TenantArchiveParticipant::TAG) as $participant) {
+            if (! $participant instanceof TenantArchiveParticipant) {
+                throw MisconfigurationException::because('Every tenant archive participant must implement [' . TenantArchiveParticipant::class . '].');
+            }
+
+            $key = $participant->key();
+            if (trim($key) === '' || $participant->version() < 1) {
+                throw MisconfigurationException::because('Tenant archive participants need a nonempty key and a positive version.');
+            }
+            if (isset($participants[$key])) {
+                throw MisconfigurationException::because("Tenant archive participant [{$key}] may only be registered once.");
+            }
+
+            $participants[$key] = $participant;
+        }
+        ksort($participants, SORT_STRING);
+
+        return $participants;
+    }
+
+    /**
+     * Pin the ordered source declarations without serializing the services.
+     *
+     * @internal
+     * @param array<array-key, TenantArchiveParticipant> $participants
+     * @return list<array{key: string, version: int}>
+     */
+    public static function participantVersions(array $participants): array
+    {
+        $versions = [];
+        foreach ($participants as $key => $participant) {
+            $versions[] = ['key' => (string) $key, 'version' => $participant->version()];
+        }
+
+        return $versions;
+    }
+
+    /**
+     * Resolve all required setup steps before running any of them.
+     *
+     * @internal
+     * @return list<TenantImportFinalizer>
+     */
+    public function importFinalizers(): array
+    {
+        $finalizers = [];
+        foreach ($this->container->tagged(TenantImportFinalizer::TAG) as $finalizer) {
+            if (! $finalizer instanceof TenantImportFinalizer) {
+                throw MisconfigurationException::because(
+                    'Every service tagged as a tenant import finalizer must implement [' . TenantImportFinalizer::class . '].',
+                );
+            }
+
+            $finalizers[] = $finalizer;
+        }
+
+        return $finalizers;
+    }
+
+    /**
      * Validate ownership schema and queue requirements without interpreting live domains.
      *
      * @return list<TenantTableNode>
@@ -134,21 +206,26 @@ class DataOperationPreflight
     }
 
     /**
-     * Validate every registered external-state cleaner.
-     */
-    public function validateExternalStateCleaners(): void
-    {
-        foreach ($this->externalStateCleaners() as $cleaner) {
-            $cleaner->validate();
-        }
-    }
-
-    /**
-     * Return every registered external-state cleaner.
+     * Validate and return the cleaners responsible for this operation.
      *
      * @return list<TenantExternalStateCleaner>
      */
-    public function externalStateCleaners(): array
+    public function validateExternalStateCleaners(bool $discardingImport = false): array
+    {
+        $cleaners = $this->externalStateCleaners($discardingImport);
+        foreach ($cleaners as $cleaner) {
+            $cleaner->validate();
+        }
+
+        return $cleaners;
+    }
+
+    /**
+     * Resolve the registered cleaners eligible for purge or import discard.
+     *
+     * @return list<TenantExternalStateCleaner>
+     */
+    public function externalStateCleaners(bool $discardingImport = false): array
     {
         $cleaners = [];
         $resumableClasses = [];
@@ -158,6 +235,10 @@ class DataOperationPreflight
                 throw MisconfigurationException::because(
                     'Every service tagged as a tenant external-state cleaner must implement [' . TenantExternalStateCleaner::class . '].',
                 );
+            }
+
+            if ($discardingImport && ! $cleaner instanceof CleansDiscardedImports) {
+                continue;
             }
 
             if ($cleaner instanceof ResumableTenantExternalStateCleaner) {
@@ -201,7 +282,7 @@ class DataOperationPreflight
     }
 
     /**
-     * Validate configured export storage and replica commit tracking.
+     * Check storage, replica tracking and the services required for archives.
      */
     public function validateExportStorage(): void
     {
@@ -209,6 +290,8 @@ class DataOperationPreflight
 
         $this->exportDisk($name);
         $this->exportCommitId();
+        $this->archiveParticipants();
+        $this->importFinalizers();
     }
 
     /**

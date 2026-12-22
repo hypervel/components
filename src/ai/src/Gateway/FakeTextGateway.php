@@ -9,6 +9,8 @@ use Generator;
 use Hypervel\Ai\Approvals\PendingApproval;
 use Hypervel\Ai\Contracts\Gateway\StepTextGateway;
 use Hypervel\Ai\Contracts\Providers\TextProvider;
+use Hypervel\Ai\Files\File;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Responses\AgentResponse;
 use Hypervel\Ai\Responses\Data\FinishReason;
@@ -26,6 +28,7 @@ use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Ai\Streaming\Events\TextEnd;
 use Hypervel\Ai\Streaming\Events\TextStart;
 use Hypervel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Hypervel\Http\UploadedFile;
 use Hypervel\JsonSchema\Types\ObjectType;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -50,6 +53,8 @@ class FakeTextGateway implements StepTextGateway
 
     /**
      * Create a text gateway with fake responses.
+     *
+     * @param array<int, null|array<array-key, mixed>|Closure|string|TextResponse|ToolCall>|Closure $responses
      */
     public function __construct(
         protected Closure|array $responses,
@@ -144,6 +149,9 @@ class FakeTextGateway implements StepTextGateway
 
     /**
      * Resolve the next fake response and marshal it into a step response.
+     *
+     * @param array<int, Message> $messages
+     * @param null|array<string, Type> $schema
      */
     protected function nextStep(TextProvider $provider, string $model, array $messages, ?array $schema): StepResponse
     {
@@ -217,6 +225,9 @@ class FakeTextGateway implements StepTextGateway
 
     /**
      * Get the next response instance.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @param null|array<string, Type> $schema
      */
     protected function nextResponse(TextProvider $provider, string $model, string $prompt, Collection $attachments, ?array $schema): mixed
     {
@@ -239,6 +250,9 @@ class FakeTextGateway implements StepTextGateway
 
     /**
      * Marshal the given response into a full response instance.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @param null|array<string, Type> $schema
      */
     protected function marshalResponse(
         mixed $response,

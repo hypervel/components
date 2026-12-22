@@ -80,6 +80,8 @@ class TypeSafeGateway implements ClassificationGateway
      * @param array<array-key, mixed>|string $state
      * @param array<int|string, string> $references
      *
+     * @return array<array-key, mixed>
+     *
      * @throws InvalidArgumentException if a structured state already uses a key the images need
      */
     protected function stateWithImages(string|array $state, array $references): array
@@ -111,6 +113,8 @@ class TypeSafeGateway implements ClassificationGateway
     /**
      * Map an image to a base64 System One asset.
      *
+     * @return array<string, mixed>
+     *
      * @throws InvalidArgumentException if the attachment is not a JPEG or PNG image with inline content
      */
     protected function mapImage(File|UploadedFile $attachment): array
@@ -136,6 +140,8 @@ class TypeSafeGateway implements ClassificationGateway
 
     /**
      * Get the answering model, preferring the checkpoint a routing server such as laya-serve chose.
+     *
+     * @param array<string, mixed> $data
      */
     protected function answeringModel(array $data, string $model): string
     {
@@ -160,6 +166,8 @@ class TypeSafeGateway implements ClassificationGateway
 
     /**
      * Get the status codes that indicate a provider is temporarily unavailable.
+     *
+     * @return list<int>
      */
     protected function overloadedStatusCodes(): array
     {

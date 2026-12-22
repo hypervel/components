@@ -237,7 +237,6 @@ class SaloonManager
 
                 $pendingRequest->executeFatalPipeline($exception);
             } catch (RequestException $exception) {
-                $response = $exception->response();
                 $exceptionWasThrown = true;
             }
 

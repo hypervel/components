@@ -19,10 +19,10 @@ use Hypervel\Ai\Contracts\Conversational;
 use Hypervel\Ai\Contracts\HasSkills;
 use Hypervel\Ai\Contracts\HasTools;
 use Hypervel\Ai\Contracts\Providers\TextProvider;
-use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Events\AgentFailedOver;
 use Hypervel\Ai\Exceptions\FailoverableException;
+use Hypervel\Ai\Files\File;
 use Hypervel\Ai\Gateway\FakeTextGateway;
 use Hypervel\Ai\Gateway\ParentInvocation;
 use Hypervel\Ai\Jobs\BroadcastAgent;
@@ -31,21 +31,22 @@ use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Prompts\AgentPrompt;
 use Hypervel\Ai\Providers\Provider;
-use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\AgentResponse;
 use Hypervel\Ai\Responses\Data\Meta;
+use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\QueuedAgentResponse;
 use Hypervel\Ai\Responses\StreamableAgentResponse;
 use Hypervel\Ai\Responses\StreamedAgentResponse;
+use Hypervel\Ai\Responses\TextResponse;
 use Hypervel\Ai\Support\ConversationSelection;
 use Hypervel\Ai\Tools\LoadSkill;
 use Hypervel\Ai\Vercel\Vercel;
 use Hypervel\Broadcasting\Channel;
 use Hypervel\Container\Container;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Queue\SerializesModels;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\ClassMetadataCache;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -57,14 +58,17 @@ use WeakReference;
 use function array_intersect;
 use function array_is_list;
 use function array_keys;
+use function array_push;
 use function array_slice;
 use function array_values;
 use function count;
 use function is_array;
+use function iterator_to_array;
 use function method_exists;
 
 /**
  * @phpstan-require-implements Agent
+ * @phpstan-import-type AgentToolInput from HasTools
  */
 trait Promptable
 {
@@ -116,7 +120,7 @@ trait Promptable
         $messages = $this->flushAdHocMessages();
 
         $conversationSelection = ConversationSelection::forAgent($this);
-        $conversationMessages = $this instanceof Conversational ? [...$this->messages()] : [];
+        $conversationMessages = $this instanceof Conversational ? iterator_to_array($this->messages(), false) : [];
 
         $tools = $this->resolveAgentTools();
 
@@ -190,6 +194,9 @@ trait Promptable
 
     /**
      * Stream a text prompt or an approval continuation through the configured providers.
+     *
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     private function streamPrompt(
         string $prompt,
@@ -209,7 +216,7 @@ trait Promptable
         $messages = $this->flushAdHocMessages();
 
         $conversationSelection = ConversationSelection::forAgent($this);
-        $conversationMessages = $this instanceof Conversational ? [...$this->messages()] : [];
+        $conversationMessages = $this instanceof Conversational ? iterator_to_array($this->messages(), false) : [];
 
         $tools = $this->resolveAgentTools();
 
@@ -343,7 +350,8 @@ trait Promptable
     /**
      * Resolve a prompt input into its queueable prompt value and attachments.
      *
-     * @return array{Decisions|string, list<mixed>}
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @return array{Decisions|string, list<File|UploadedFile>}
      */
     private function queueablePrompt(AgentInput|UserMessage|Decisions|string $prompt, array $attachments): array
     {
@@ -355,7 +363,8 @@ trait Promptable
     /**
      * Split a prompt input into its text, tool approval decisions, and attachments.
      *
-     * @return array{string, ?Decisions, list<mixed>}
+     * @param array<array-key, File|UploadedFile> $attachments
+     * @return array{string, ?Decisions, list<File|UploadedFile>}
      */
     private function extractPromptInput(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = []): array
     {
@@ -422,11 +431,17 @@ trait Promptable
             throw new LogicException('Ad-hoc message history may not be combined with a conversational agent.');
         }
 
-        $this->adHocMessages = Collection::make($messages)
-            ->flatMap(fn (mixed $message): array => is_array($message) && isset($message['parts'])
-                ? Vercel::fromUiMessages([$message])
-                : [Message::tryFrom($message)])
-            ->all();
+        $history = [];
+
+        foreach ($messages as $message) {
+            if (is_array($message) && isset($message['parts'])) {
+                array_push($history, ...Vercel::fromUiMessages([$message]));
+            } else {
+                $history[] = Message::tryFrom($message);
+            }
+        }
+
+        $this->adHocMessages = $history;
 
         return $this;
     }
@@ -434,12 +449,12 @@ trait Promptable
     /**
      * Replace the agent's declared tools for this instance.
      *
-     * @param (Closure(array<int, Agent|ProviderTool|Tool>): iterable<int, Agent|ProviderTool|Tool>)|iterable<int, Agent|ProviderTool|Tool> $tools
+     * @param (Closure(list<AgentToolInput>): iterable<array-key, AgentToolInput>)|iterable<array-key, AgentToolInput> $tools
      */
     public function withTools(Closure|iterable $tools): static
     {
         if (! $tools instanceof Closure) {
-            $replacements = [...$tools];
+            $replacements = iterator_to_array($tools, false);
 
             $tools = fn (): array => $replacements;
         }
@@ -466,23 +481,23 @@ trait Promptable
     /**
      * Resolve the runtime tools for the next invocation, or null when the agent's declared tools apply.
      *
-     * @return null|array<int, Agent|ProviderTool|Tool>
+     * @return null|list<AgentToolInput>
      */
     protected function resolveAgentTools(): ?array
     {
         return $this->runtimeTools !== null
-            ? [...($this->runtimeTools)($this->declaredTools())]
+            ? iterator_to_array(($this->runtimeTools)($this->declaredTools()), false)
             : null;
     }
 
     /**
      * Get the tools the agent declares via its own tools method.
      *
-     * @return array<int, Agent|ProviderTool|Tool>
+     * @return list<AgentToolInput>
      */
     private function declaredTools(): array
     {
-        $tools = $this instanceof HasTools ? [...$this->tools()] : [];
+        $tools = $this instanceof HasTools ? iterator_to_array($this->tools(), false) : [];
 
         return $this instanceof HasSkills ? LoadSkill::mergeInto($tools, $this) : $tools;
     }
@@ -526,6 +541,9 @@ trait Promptable
 
     /**
      * Get the configured providers and models for failover.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     * @return list<array{Provider|string, ?string}>
      */
     private function getProvidersAndModelsForFailover(Provider|Lab|array|string|null $provider, ?string $model): array
     {
@@ -540,6 +558,9 @@ trait Promptable
 
     /**
      * Get the single provider / model pair an approval continuation must run against, since it may not fail over to a different provider.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     * @return list<array{Provider|string, ?string}>
      */
     private function providersForApprovalContinuation(Provider|Lab|array|string|null $provider, ?string $model): array
     {
@@ -578,6 +599,7 @@ trait Promptable
     /**
      * Get the providers and models array for the given initial provider and model values.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      * @return list<array{Provider|string, ?string}>
      */
     protected function getProvidersAndModels(Provider|Lab|array|string|null $provider, ?string $model): array
@@ -658,6 +680,8 @@ trait Promptable
      * Fake the responses returned by the agent.
      *
      * The fake affects subsequent calls for this agent in the worker.
+     *
+     * @param array<int, null|array<array-key, mixed>|Closure|string|TextResponse|ToolCall>|Closure $responses
      */
     #[TestsOnly]
     public static function fake(Closure|array $responses = []): FakeTextGateway

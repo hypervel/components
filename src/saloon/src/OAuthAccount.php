@@ -82,6 +82,8 @@ class OAuthAccount extends Model
 
     /**
      * Get the account owner.
+     *
+     * @return MorphTo<Model, $this>
      */
     public function owner(): MorphTo
     {

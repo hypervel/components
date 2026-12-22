@@ -15,6 +15,8 @@ class AnyOf extends ObjectValidationAttribute
 {
     /**
      * Create an any-of rule attribute.
+     *
+     * @param array<int, mixed> $rules
      */
     public function __construct(protected array $rules)
     {

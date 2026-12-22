@@ -207,6 +207,18 @@ class ImageGenerationTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function testFilteredAttachmentsAreSentAsAList(): void
+    {
+        Http::fake(['openrouter.ai/*' => $this->fakeOpenRouterImageResponse()]);
+
+        Image::of('Edit this image')->attachments([
+            2 => new RemoteImage('https://example.com/photo.jpg', 'image/jpeg'),
+        ])->generate(provider: 'openrouter', model: 'google/gemini-2.5-flash-image');
+
+        $references = Http::recorded()[0][0]->data()['input_references'];
+        $this->assertSame('https://example.com/photo.jpg', $references[0]['image_url']['url']);
+    }
+
     public function testRequestSendsBearerTokenAuthorization(): void
     {
         Http::fake(['openrouter.ai/*' => $this->fakeOpenRouterImageResponse()]);

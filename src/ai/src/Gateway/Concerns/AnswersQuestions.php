@@ -81,6 +81,7 @@ trait AnswersQuestions
      * @param array<array-key, mixed>|string $state
      * @param array<string, Question> $questions
      * @param array<int|string, File|UploadedFile> $attachments
+     * @return array<string, mixed>
      */
     protected function payload(string $model, string|array $state, array $questions, array $attachments): array
     {
@@ -94,6 +95,8 @@ trait AnswersQuestions
 
     /**
      * Map the response usage to text usage.
+     *
+     * @param array<string, mixed> $data
      */
     protected function usage(array $data): TextUsage
     {
@@ -105,6 +108,8 @@ trait AnswersQuestions
 
     /**
      * Get the name of the model that answered the questions.
+     *
+     * @param array<string, mixed> $data
      */
     protected function answeringModel(array $data, string $model): string
     {
@@ -113,6 +118,8 @@ trait AnswersQuestions
 
     /**
      * Map a question to the decisions wire format.
+     *
+     * @return array<string, mixed>
      */
     protected function mapQuestion(Question $question): array
     {
@@ -140,6 +147,8 @@ trait AnswersQuestions
 
     /**
      * Map an answer to an answer object, skipping unknown answer types.
+     *
+     * @param array<string, mixed> $answer
      */
     protected function mapAnswer(array $answer, ?Question $question = null): ?Answer
     {
@@ -158,6 +167,11 @@ trait AnswersQuestions
 
     /**
      * Cast the string level keys the provider returns to integers.
+     *
+     * @template TValue = mixed
+     *
+     * @param array<array-key, TValue> $levels
+     * @return array<int, TValue>
      */
     protected function withIntegerKeys(array $levels): array
     {

@@ -11,10 +11,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class DateFormat extends StringValidationAttribute
 {
+    /** @var list<ExternalReference|string> */
     protected array $format;
 
     /**
      * Create a date-format rule attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$format
      */
     public function __construct(string|array|ExternalReference ...$format)
     {

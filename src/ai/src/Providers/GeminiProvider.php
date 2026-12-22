@@ -21,6 +21,10 @@ use Hypervel\Ai\Contracts\Providers\SupportsWebSearch;
 use Hypervel\Ai\Contracts\Providers\TextProvider;
 use Hypervel\Ai\Contracts\Providers\TranscriptionProvider;
 use Hypervel\Ai\Enums\Lab;
+use Hypervel\Ai\Files\Audio;
+use Hypervel\Ai\Files\Document;
+use Hypervel\Ai\Files\Image;
+use Hypervel\Ai\Files\Video;
 use Hypervel\Ai\Gateway\Gemini\GeminiClassificationGateway;
 use Hypervel\Ai\Gateway\Gemini\GeminiFileGateway;
 use Hypervel\Ai\Gateway\Gemini\GeminiStoreGateway;
@@ -253,6 +257,8 @@ class GeminiProvider extends Provider implements AudioProvider, ClassificationPr
 
     /**
      * Validate embeddings inputs against Gemini's supported media types.
+     *
+     * @param array<int, Audio|Document|Image|string|Video> $inputs
      */
     protected function validateEmbeddingInputs(array $inputs, string $model): void
     {

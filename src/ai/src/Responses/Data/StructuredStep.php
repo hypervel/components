@@ -41,6 +41,8 @@ class StructuredStep extends Step
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     #[Override]
     public function jsonSerialize(): array

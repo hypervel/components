@@ -38,7 +38,7 @@ class RequestQueryStringPartialsResolver
     /**
      * Apply allowed request partials to a transformation context factory.
      *
-     * @param (BaseData&ResponsableData)|(BaseDataCollectable&ResponsableData) $data
+     * @param (BaseData&ResponsableData)|(BaseDataCollectable<array-key, *>&ResponsableData) $data
      */
     public function resolve(
         (BaseData&ResponsableData)|(BaseDataCollectable&ResponsableData) $data,
@@ -82,8 +82,8 @@ class RequestQueryStringPartialsResolver
      * Resolve valid property-name paths from one request value.
      *
      * @param 'except'|'exclude'|'include'|'only' $type
-     * @param array<string, ?array> $allowedPartials
-     * @param-out array<string, ?array> $allowedPartials
+     * @param array<string, null|array<int, string>> $allowedPartials
+     * @param-out array<string, null|array<int, string>> $allowedPartials
      * @return list<string>
      */
     protected function resolvePaths(
@@ -126,8 +126,8 @@ class RequestQueryStringPartialsResolver
      * Validate a compiled partial tree against one data class.
      *
      * @param 'except'|'exclude'|'include'|'only' $type
-     * @param array<string, ?array> $allowedPartials
-     * @param-out array<string, ?array> $allowedPartials
+     * @param array<string, null|array<int, string>> $allowedPartials
+     * @param-out array<string, null|array<int, string>> $allowedPartials
      * @return list<string>
      */
     protected function validateTree(
@@ -218,8 +218,9 @@ class RequestQueryStringPartialsResolver
      * Resolve one class-owned allowlist once for this response.
      *
      * @param 'except'|'exclude'|'include'|'only' $type
-     * @param array<string, ?array> $allowedPartials
-     * @param-out array<string, ?array> $allowedPartials
+     * @param array<string, null|array<int, string>> $allowedPartials
+     * @param-out array<string, null|array<int, string>> $allowedPartials
+     * @return null|array<int, string>
      */
     protected function allowedPartials(
         string $type,
@@ -249,6 +250,8 @@ class RequestQueryStringPartialsResolver
 
     /**
      * Determine whether an allowlist permits every property.
+     *
+     * @param null|array<int, string> $allowed
      */
     protected function allowsAll(?array $allowed): bool
     {
@@ -257,6 +260,8 @@ class RequestQueryStringPartialsResolver
 
     /**
      * Determine whether an allowlist permits one property.
+     *
+     * @param null|array<int, string> $allowed
      */
     protected function allows(?array $allowed, string $property): bool
     {

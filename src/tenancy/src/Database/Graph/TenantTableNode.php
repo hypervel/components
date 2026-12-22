@@ -45,6 +45,7 @@ final readonly class TenantTableNode
         public array $globalReferences,
         public array $globalMorphs,
         ?string $archiveName = null,
+        public bool $archivesFiles = false,
     ) {
         $this->archiveName = $archiveName ?? $transformer;
     }
@@ -72,6 +73,7 @@ final readonly class TenantTableNode
             globalReferences: $this->globalReferences,
             globalMorphs: $this->globalMorphs,
             archiveName: $this->archiveName,
+            archivesFiles: $this->archivesFiles,
         );
     }
 

@@ -6,8 +6,10 @@ namespace Hypervel\Ai\Gateway\VoyageAi\Concerns;
 
 use Hypervel\Ai\Contracts\Files\StorableFile;
 use Hypervel\Ai\Contracts\Providers\EmbeddingProvider;
+use Hypervel\Ai\Files\Audio;
 use Hypervel\Ai\Files\Base64Image;
 use Hypervel\Ai\Files\Base64Video;
+use Hypervel\Ai\Files\Document;
 use Hypervel\Ai\Files\Image as ImageFile;
 use Hypervel\Ai\Files\ProviderImage;
 use Hypervel\Ai\Files\RemoteImage;
@@ -33,6 +35,8 @@ trait MapsEmbeddingInputs
 {
     /**
      * Determine if the model or inputs require Voyage AI's multimodal endpoint.
+     *
+     * @param array<int, Audio|Document|ImageFile|string|VideoFile> $inputs
      */
     protected function usesMultimodalEmbeddingEndpoint(string $model, array $inputs): bool
     {
@@ -42,6 +46,9 @@ trait MapsEmbeddingInputs
 
     /**
      * Generate embeddings for text and image inputs using Voyage AI's multimodal endpoint.
+     *
+     * @param array<int, Audio|Document|ImageFile|string|VideoFile> $inputs
+     * @param array<string, mixed> $providerOptions
      */
     protected function generateMultimodalEmbeddings(
         EmbeddingProvider $provider,
@@ -81,6 +88,8 @@ trait MapsEmbeddingInputs
 
     /**
      * Validate Voyage AI's per-request media source constraint.
+     *
+     * @param array<int, Audio|Document|ImageFile|string|VideoFile> $inputs
      */
     protected function validateMultimodalEmbeddingInputSources(array $inputs): void
     {
@@ -119,6 +128,8 @@ trait MapsEmbeddingInputs
 
     /**
      * Map a Hypervel embeddings input to Voyage AI's multimodal input segment.
+     *
+     * @return array<string, mixed>
      */
     protected function mapMultimodalEmbeddingInput(mixed $input): array
     {

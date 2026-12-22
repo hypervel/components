@@ -19,6 +19,7 @@ use function str_starts_with;
 use function substr;
 use function trim;
 
+/** @phpstan-type PartialNode array{selected: bool, all: bool, children: array<array-key, PartialNode>} */
 final readonly class PartialTree
 {
     /**
@@ -195,7 +196,7 @@ final readonly class PartialTree
     /**
      * Insert one parsed path into the mutable build tree.
      *
-     * @param array{selected: bool, all: bool, children: array<array-key, array>} $tree
+     * @param PartialNode $tree
      * @param non-empty-list<string> $segments
      */
     private static function insert(array &$tree, array $segments): void
@@ -226,7 +227,7 @@ final readonly class PartialTree
     /**
      * Hydrate an immutable tree from its mutable build representation.
      *
-     * @param array{selected: bool, all: bool, children: array<array-key, array>} $tree
+     * @param PartialNode $tree
      */
     private static function hydrate(array $tree, bool $inheritedAll = false): self
     {

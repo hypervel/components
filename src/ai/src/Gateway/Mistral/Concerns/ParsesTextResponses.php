@@ -29,6 +29,8 @@ trait ParsesTextResponses
     /**
      * Validate the Mistral response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -44,6 +46,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the Mistral response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -108,6 +112,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -122,6 +128,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the response.
+     *
+     * @param array<string, mixed> $choice
      */
     protected function extractFinishReason(array $choice): FinishReason
     {

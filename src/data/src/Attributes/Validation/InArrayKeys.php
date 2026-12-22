@@ -12,10 +12,13 @@ use Hypervel\Support\Arr;
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 class InArrayKeys extends StringValidationAttribute
 {
+    /** @var list<BackedEnum|ExternalReference|int|string> */
     protected array $keys;
 
     /**
      * Create an in-array-keys rule attribute.
+     *
+     * @param array<array-key, mixed>|BackedEnum|ExternalReference|int|string ...$keys
      */
     public function __construct(array|int|string|BackedEnum|ExternalReference ...$keys)
     {

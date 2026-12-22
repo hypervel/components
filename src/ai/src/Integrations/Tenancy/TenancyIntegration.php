@@ -86,6 +86,7 @@ class TenancyIntegration
                     return $this->runPreservingState($callback);
                 }
 
+                /** @var Closure(): mixed $callback */
                 return $this->tenancy->withoutTenant($callback);
             };
         }
@@ -96,14 +97,15 @@ class TenancyIntegration
         );
 
         return function (Closure $callback) use ($capturedKey, $resolveTenant): mixed {
+            /** @var Closure(): mixed $callback */
             $state = $this->tenancy->captureState();
 
             if ($state !== null && $state->tenantKey === $capturedKey) {
-                if (! $state->bypassed && ! $state->externalStateCleanup) {
+                if (! $state->bypassed && ! $state->externalStateCleanup && $state->finalizingManifestHash === null) {
                     return $this->runPreservingState($callback);
                 }
 
-                // Drop bypass or cleanup privileges while keeping the current frame's refreshed tenant model.
+                // Drop elevated privileges while keeping the current frame's refreshed tenant model.
                 return $this->tenancy->forTenant($state->tenant() ?? $resolveTenant(), $callback);
             }
 

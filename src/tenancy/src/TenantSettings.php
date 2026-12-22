@@ -89,10 +89,13 @@ class TenantSettings
         (Model&TenantContract)|string $tenant,
         Closure $mutator,
     ): Model&TenantContract {
-        $target = is_string($tenant)
-            ? $this->tenants->findByKey($tenant)
-                ?? throw TenantNotFoundException::forKey($tenant)
-            : $tenant;
+        $target = $tenant;
+        if (is_string($tenant)) {
+            $state = $this->tenancy->captureState();
+            $target = $state?->finalizingManifestHash !== null && $state->tenantKey === $tenant
+                ? $this->tenancy->tenantOrFail()
+                : $this->tenants->findByKey($tenant) ?? throw TenantNotFoundException::forKey($tenant);
+        }
         $connection = $target->getConnection();
 
         return $connection->transaction(function () use (
@@ -112,30 +115,38 @@ class TenantSettings
                 'imported_manifest_hash',
             );
 
-            if (Tenant::isWriteFrozenState(
-                $status,
-                $manifestHash,
-            )) {
+            $finalizing = Tenant::isWriteFrozenState($status, $manifestHash);
+            if ($finalizing) {
                 if ($status === TenantStatus::Archived) {
                     throw TenantArchivedException::forWrite($locked::class);
                 }
 
-                throw TenantLifecycleException::importShellWrite(
-                    $locked::class,
-                );
+                if (! $locked instanceof Tenant || ! $this->tenancy->captureState()?->isFinalizingImport($locked)) {
+                    throw TenantLifecycleException::importShellWrite($locked::class);
+                }
             }
 
             /** @var array<string, mixed> $settings */
             $settings = $locked->getAttribute('settings');
-            // Capture before mutation so commit invalidates pools built from the old settings.
-            $pooledDisks = $this->filesystems
-                ->capturePooledDisks($locked);
+            $claimed = $finalizing && isset($locked->import_finalization['roots']);
+            if ($claimed) {
+                $this->filesystems->ensureImportRootsMatch($locked->import_finalization['roots']);
+                $previous = clone $locked;
+            } else {
+                $pooledDisks = $this->filesystems->capturePooledDisks($locked);
+            }
 
-            $locked->setAttribute(
-                'settings',
-                $mutator($settings),
-            );
-            ModelPersistence::save($locked);
+            $locked->setAttribute('settings', $mutator($settings));
+            if ($finalizing) {
+                $locked->withLifecycleMutation(static fn () => ModelPersistence::save($locked));
+            } else {
+                ModelPersistence::save($locked);
+            }
+
+            if ($claimed) {
+                // Updating listeners may have changed the disk settings during the save.
+                $pooledDisks = $this->filesystems->capturePooledDisks($previous, $locked);
+            }
 
             $connection->afterCommit(function () use (
                 $locked,

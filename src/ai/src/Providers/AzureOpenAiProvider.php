@@ -63,6 +63,8 @@ class AzureOpenAiProvider extends Provider implements EmbeddingProvider, FilePro
 
     /**
      * Create an Azure OpenAI provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {

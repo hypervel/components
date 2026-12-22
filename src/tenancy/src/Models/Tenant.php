@@ -18,11 +18,13 @@ use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\HasMany;
+use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Casts\AsTenantSettings;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Builders\TenantRootBuilder;
 use Hypervel\Tenancy\Observers\TenantCacheObserver;
@@ -57,6 +59,7 @@ use function trim;
  * @property ?CarbonInterface $purge_eligible_at
  * @property ?CarbonInterface $purge_started_at
  * @property ?string $imported_manifest_hash
+ * @property null|array{roots?: list<string>, participants?: list<string>, discarded_participants?: array<array-key, true>, skipped_rows?: array<string, int>, cleaner_progress?: array<string, array<string, mixed>|true>} $import_finalization
  * @property ?CarbonInterface $created_at
  * @property ?CarbonInterface $updated_at
  * @property-read HasMany<TenantDomain, $this> $domains
@@ -113,6 +116,7 @@ class Tenant extends Model implements TenantContract
             'archived_at' => 'datetime',
             'purge_eligible_at' => 'datetime',
             'purge_started_at' => 'datetime',
+            'import_finalization' => 'array',
         ];
     }
 
@@ -340,6 +344,26 @@ class Tenant extends Model implements TenantContract
         }
 
         return parent::performInsert($query);
+    }
+
+    /**
+     * Check the import shell after creating observers have filled its lifecycle fields.
+     *
+     * @internal
+     * @return array<string, mixed>
+     */
+    public function getDatabaseAttributesForInsert(): array
+    {
+        $attributes = parent::getDatabaseAttributesForInsert();
+
+        if ($this->lifecycleMutation && isset($attributes['imported_manifest_hash'])) {
+            $connection = $this->getConnection();
+            if ($connection instanceof MySqlConnection) {
+                (new TenantArchiveStatementLimits)->ensureRootFits($connection, $this->getTable(), $attributes);
+            }
+        }
+
+        return $attributes;
     }
 
     /**

@@ -21,6 +21,8 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\NullLogger;
 use RuntimeException;
 use Throwable;
 
@@ -79,15 +81,15 @@ class ExportTenantDataTest extends TestCase
         $delivery->expects('release')->returns(true);
         $dispatcher->expects('dispatch')->never();
 
-        $job->handle($locks, $exporter, $publisher, $dispatcher);
+        $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
 
         $this->assertSame(['path', 'tenant', 'cleanup'], $steps);
     }
 
-    /**
-     * Assert an incomplete delivery carries its candidate to one successor.
-     */
-    public function testDispatchesOneContinuationWithTheCandidate(): void
+    #[TestWith([true, null], 'hand off to candidate')]
+    #[TestWith([false, null], 'producing')]
+    #[TestWith([false, 'participant:audit'], 'waiting for source')]
+    public function testDispatchesOneContinuationWithThePinnedDeclarationsOrCandidate(bool $publishing, ?string $blockedBy): void
     {
         $manifest = $this->manifest();
         $job = $this->job(
@@ -97,6 +99,7 @@ class ExportTenantDataTest extends TestCase
             ->onConnection('data')
             ->onQueue('tenancy-data');
         $job->commitId = 'export-position';
+        $job->expectedParticipants = [['key' => 'audit', 'version' => 1]];
         $locks = Double::for(DataOperationLocks::class)->strict();
         $exporter = Double::for(TenantExporter::class)->strict();
         $publisher = Double::for(TenantArchivePublisher::class)->strict();
@@ -111,23 +114,28 @@ class ExportTenantDataTest extends TestCase
             ->returns($tenantLease);
         $locks->expects('restoreExportPath')
             ->returns($pathLease);
+        $candidate = $publishing ? $manifest : null;
         $exporter->expects('export')
-            ->returns(new ExportDeliveryResult(false, $manifest));
+            ->returns(new ExportDeliveryResult(false, $candidate, $blockedBy));
         $tenantLease->expects('release')->never();
         $pathLease->expects('release')->never();
         $publisher->expects('cleanup')->never();
         $dispatcher->expects('dispatch')
             ->with(Argument::satisfies(function (ExportTenantData $continuation) use (
-                $manifest,
+                $candidate,
+                $blockedBy,
                 $job,
             ): bool {
-                return $continuation->tenantKey === $manifest->tenantKey
+                return $continuation->tenantKey === $job->tenantKey
                     && $continuation->operationUuid
-                        === $manifest->operationUuid
+                        === $job->operationUuid
                     && $continuation->diskName === 'archives'
                     && $continuation->path === 'exports/tenant-a'
                     && $continuation->asOf->equalTo($job->asOf)
-                    && $continuation->candidate === $manifest
+                    && $continuation->candidate === $candidate
+                    && $continuation->expectedParticipants === ($candidate === null ? $job->expectedParticipants : null)
+                    && $continuation->blockedBy === $blockedBy
+                    && $continuation->delay === ($blockedBy === null ? null : $job->backoff[0])
                     && $continuation->commitId === 'export-position'
                     && ! $continuation->initial
                     && $continuation->timeout === 1800
@@ -139,7 +147,7 @@ class ExportTenantDataTest extends TestCase
             ->returns('job-id');
         $delivery->expects('release')->returns(true);
 
-        $job->handle($locks, $exporter, $publisher, $dispatcher);
+        $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
     }
 
     /**
@@ -172,7 +180,7 @@ class ExportTenantDataTest extends TestCase
             'lost its lease for tenant [tenant-a]',
         );
 
-        $job->handle($locks, $exporter, $publisher, $dispatcher);
+        $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
     }
 
     /**
@@ -206,7 +214,7 @@ class ExportTenantDataTest extends TestCase
             'lost its lease for archive path [exports/tenant-a]',
         );
 
-        $job->handle($locks, $exporter, $publisher, $dispatcher);
+        $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
     }
 
     /**
@@ -237,7 +245,7 @@ class ExportTenantDataTest extends TestCase
         $dispatcher->expects('dispatch')->never();
         $delivery->expects('release')->returns(true);
 
-        $job->handle($locks, $exporter, $publisher, $dispatcher);
+        $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
     }
 
     /**
@@ -257,7 +265,7 @@ class ExportTenantDataTest extends TestCase
         $exporter->expects('export')->never();
         $dispatcher->expects('dispatch')->never();
 
-        $job->handle($locks, $exporter, $publisher, $dispatcher);
+        $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
 
         $job->assertReleased(30);
     }
@@ -288,7 +296,7 @@ class ExportTenantDataTest extends TestCase
         $delivery->expects('release')->returns(true);
 
         try {
-            $job->handle($locks, $exporter, $publisher, $dispatcher);
+            $job->handle($locks, $exporter, $publisher, $dispatcher, new NullLogger);
 
             $this->fail('Expected path-lease restore failure.');
         } catch (Throwable $throwable) {
@@ -333,9 +341,12 @@ class ExportTenantDataTest extends TestCase
                 'name' => 'tenants',
                 'portable_key' => ['id'],
                 'transformer' => TenantRootTransformer::class,
-                'transformer_version' => '2',
+                'transformer_version' => '4',
                 'row_count' => 1,
                 'object_count' => 1,
+                'largest_row_bytes' => 36,
+                'file_bytes' => 0,
+                'file_count' => 0,
             ]],
         );
     }

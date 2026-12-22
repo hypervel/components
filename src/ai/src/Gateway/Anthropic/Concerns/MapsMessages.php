@@ -19,6 +19,9 @@ trait MapsMessages
 {
     /**
      * Map the given Hypervel messages to Anthropic Messages API format.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function mapMessages(array $messages): array
     {
@@ -39,6 +42,8 @@ trait MapsMessages
 
     /**
      * Map a user message to Anthropic format.
+     *
+     * @param array<int, array<string, mixed>> $mapped
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$mapped): void
     {
@@ -56,6 +61,8 @@ trait MapsMessages
 
     /**
      * Map an assistant message to Anthropic format.
+     *
+     * @param array<int, array<string, mixed>> $mapped
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$mapped): void
     {
@@ -101,6 +108,8 @@ trait MapsMessages
 
     /**
      * Map a tool result message to Anthropic format.
+     *
+     * @param array<int, array<string, mixed>> $mapped
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$mapped): void
     {
@@ -127,6 +136,9 @@ trait MapsMessages
 
     /**
      * Ensure tool_use and server_tool_use content blocks encode empty input as an object for replay.
+     *
+     * @param array<int, array<string, mixed>> $content
+     * @return array<int, array<string, mixed>>
      */
     protected function ensureToolInputIsObject(array $content): array
     {

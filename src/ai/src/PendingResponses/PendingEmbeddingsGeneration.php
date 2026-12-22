@@ -161,6 +161,8 @@ class PendingEmbeddingsGeneration
     /**
      * Generate the embeddings.
      *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
+     *
      * @throws FailoverableException if every configured provider fails to generate the embeddings
      */
     public function generate(Provider|Lab|array|string|null $provider = null, ?string $model = null): EmbeddingsResponse
@@ -442,6 +444,8 @@ class PendingEmbeddingsGeneration
 
     /**
      * Normalize an embeddings input into a deterministic cache representation.
+     *
+     * @return array<string, null|string>
      */
     protected function normalizeInputForCache(mixed $input): array
     {
@@ -490,6 +494,8 @@ class PendingEmbeddingsGeneration
 
     /**
      * Queue the generation of the embeddings.
+     *
+     * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      */
     public function queue(Provider|Lab|array|string|null $provider = null, ?string $model = null): QueuedEmbeddingsResponse
     {

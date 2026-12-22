@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Ai\Gateway\Xai\Concerns;
 
 use Hypervel\Ai\Attributes\Strict;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\StepContext;
 use Hypervel\Ai\Gateway\TextGenerationOptions;
+use Hypervel\Ai\Messages\Message;
 use Hypervel\Ai\Messages\ToolResultMessage;
 use Hypervel\Ai\ObjectSchema;
 use Hypervel\Ai\Providers\Provider;
+use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\ToolChoice;
+use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Support\Arr;
 
 use function array_merge;
@@ -21,6 +25,11 @@ trait BuildsTextRequests
 {
     /**
      * Build the request body for the xAI Responses API.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildTextRequestBody(
         Provider $provider,
@@ -40,6 +49,11 @@ trait BuildsTextRequests
 
     /**
      * Build the request body for the current text generation step.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildStepBody(
         Provider $provider,
@@ -60,6 +74,11 @@ trait BuildsTextRequests
      * Build a lightweight continuation body using previous_response_id.
      *
      * Only sends tool results as input instead of replaying the full conversation.
+     *
+     * @param array<int, Message> $messages
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildContinuationBody(
         string $previousResponseId,
@@ -81,6 +100,11 @@ trait BuildsTextRequests
 
     /**
      * Apply options shared by full requests and previous_response_id continuations.
+     *
+     * @param array<string, mixed> $body
+     * @param array<int, ProviderTool|Tool> $tools
+     * @param null|array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function mergeSharedResponsesRequestOptions(
         array $body,
@@ -136,6 +160,9 @@ trait BuildsTextRequests
 
     /**
      * Extract tool result items from the trailing ToolResultMessage for a continuation request.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function extractToolResultsInput(array $messages): array
     {
@@ -158,6 +185,9 @@ trait BuildsTextRequests
 
     /**
      * Build the text format options for structured output.
+     *
+     * @param array<string, Type> $schema
+     * @return array<string, mixed>
      */
     protected function buildSchemaFormat(array $schema, bool $strict): array
     {

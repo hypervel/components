@@ -165,6 +165,18 @@ class MessageMappingTest extends TestCase
         });
     }
 
+    public function testKeyedAttachmentsInHistoryProduceAListOfContentParts(): void
+    {
+        Http::fake(['api.openai.com/*' => fakeOpenAiResponse()]);
+
+        agent(messages: [
+            'first' => new UserMessage('Review this', ['report' => Document::fromString('report', 'text/plain')]),
+        ])->prompt('Summarize it', provider: 'openai');
+
+        $input = Http::recorded()[0][0]->data()['input'];
+        $this->assertSame('input_file', $input[0]['content'][1]['type']);
+    }
+
     public function testFrontendToolHistoryKeepsPairedCallIds(): void
     {
         Http::fake(['*' => fakeOpenAiResponse()]);
@@ -183,6 +195,8 @@ class MessageMappingTest extends TestCase
             return $input->firstWhere('type', 'function_call')['call_id'] === 'weather-1'
                 && $input->firstWhere('type', 'function_call_output')['call_id'] === 'weather-1';
         });
+
+        $history[1] = new ToolResultMessage(collect([2 => $history[1]->toolResults->first()]));
 
         $this->app->make(OpenAiGateway::class)->generateTextStep(
             Ai::textProvider('openai'),

@@ -11,7 +11,7 @@ interface WithResponse
     /**
      * Set the response on the data object.
      *
-     * @param Response<*> $response
+     * @param Response<mixed> $response
      * @return $this
      */
     public function setResponse(Response $response): static;
@@ -19,7 +19,7 @@ interface WithResponse
     /**
      * Get the response on the data object.
      *
-     * @return Response<*>
+     * @return Response<mixed>
      */
     public function getResponse(): Response;
 }

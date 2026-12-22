@@ -8,6 +8,8 @@ use Hypervel\Ai\Contracts\Gateway\EmbeddingGateway;
 use Hypervel\Ai\Contracts\Gateway\RerankingGateway;
 use Hypervel\Ai\Contracts\Providers\EmbeddingProvider;
 use Hypervel\Ai\Contracts\Providers\RerankingProvider;
+use Hypervel\Ai\Files\Audio;
+use Hypervel\Ai\Files\Document;
 use Hypervel\Ai\Files\Image;
 use Hypervel\Ai\Files\ProviderImage;
 use Hypervel\Ai\Files\Video;
@@ -31,6 +33,8 @@ class VoyageAiProvider extends Provider implements EmbeddingProvider, RerankingP
 
     /**
      * Create a Voyage AI provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(
         protected array $config,
@@ -56,6 +60,8 @@ class VoyageAiProvider extends Provider implements EmbeddingProvider, RerankingP
 
     /**
      * Validate embeddings inputs against Voyage AI's supported media types.
+     *
+     * @param array<int, Audio|Document|Image|string|Video> $inputs
      */
     protected function validateEmbeddingInputs(array $inputs, string $model): void
     {

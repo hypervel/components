@@ -25,7 +25,7 @@ use Hypervel\Support\Traits\Macroable;
 use Throwable;
 use UnitEnum;
 
-/** @template-covariant TDto */
+/** @template-covariant TDto = mixed */
 abstract class Connector
 {
     /** @use CreatesDtoFromResponse<TDto> */

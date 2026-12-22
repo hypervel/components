@@ -34,6 +34,8 @@ trait ParsesTextResponses
     /**
      * Validate the OpenAI response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -59,6 +61,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the OpenAI response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -89,6 +93,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the text content from the output array.
+     *
+     * @param array<int, array<string, mixed>> $output
      */
     protected function extractText(array $output): string
     {
@@ -111,6 +117,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the reasoning text from the output array.
+     *
+     * @param array<int, array<string, mixed>> $output
      */
     protected function extractReasoning(array $output): string
     {
@@ -126,6 +134,9 @@ trait ParsesTextResponses
 
     /**
      * Extract citations from the output array.
+     *
+     * @param array<int, array<string, mixed>> $output
+     * @return Collection<int, UrlCitation>
      */
     protected function extractCitations(array $output): Collection
     {
@@ -158,6 +169,7 @@ trait ParsesTextResponses
     /**
      * Extract the ordered response output for full-history replay.
      *
+     * @param array<int, array<string, mixed>> $output
      * @return array<int, array<string, mixed>>
      */
     protected function extractReplayBlocks(array $output): array
@@ -183,6 +195,7 @@ trait ParsesTextResponses
     /**
      * Extract the provider-hosted tool items from the output array.
      *
+     * @param array<int, array<string, mixed>> $output
      * @return array<int, ProviderToolCall>
      */
     protected function extractProviderToolCalls(array $output): array
@@ -197,6 +210,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -213,6 +228,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from an image generation response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractImageUsage(array $data): ImageUsage
     {
@@ -280,6 +297,7 @@ trait ParsesTextResponses
     /**
      * Map tool calls with their associated reasoning blocks.
      *
+     * @param array<int, array<string, mixed>> $output
      * @return array<ToolCall>
      */
     protected function mapToolCallsWithReasoning(array $output): array

@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
@@ -36,6 +37,8 @@ use function array_column;
 use function bin2hex;
 use function in_array;
 use function random_bytes;
+use function str_contains;
+use function str_starts_with;
 use function strtolower;
 
 #[RequiresDatabase(['mysql', 'mariadb', 'pgsql'])]
@@ -89,7 +92,11 @@ class TenantArchiveAutoIncrementDatabaseTest extends TestCase
         $tableName = 'archive_sequence_rows';
 
         try {
-            $this->createAutoIncrementTable($tableName);
+            $this->createAutoIncrementTable($tableName, static function (Blueprint $table): void {
+                $table->timestamps(6);
+                $table->timeTz('opens_at', 6)->nullable();
+                $table->dateTime('starts_at', 6)->nullable();
+            });
 
             $tenant = $this->createArchivedTenant();
             $other = $this->createArchivedTenant();
@@ -125,7 +132,15 @@ class TenantArchiveAutoIncrementDatabaseTest extends TestCase
             $this->assertGreaterThan($expected[$firstId], $expected[$secondId]);
 
             $path = TenantArchivePath::from('archive-auto-increment/round-trip');
+            $reads = 0;
+            $from = 'from ' . DB::connection()->getQueryGrammar()->wrapTable($tableName);
+            DB::listen(static function (QueryExecuted $query) use ($from, &$reads): void {
+                if (str_starts_with($query->sql, 'select ') && str_contains($query->sql, $from)) {
+                    ++$reads;
+                }
+            });
             $manifest = $this->exportTenant($tenant, $path);
+            $this->assertSame(1, $reads, 'A narrow table fits in one read without a sizing query.');
 
             DB::table($tableName)->where('tenant_id', $tenant->getTenantKey())->delete();
             DB::table('tenants')->where('id', $tenant->getTenantKey())->delete();

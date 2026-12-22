@@ -34,6 +34,8 @@ trait ParsesTextResponses
     /**
      * Validate the Anthropic response data.
      *
+     * @param array<string, mixed> $data
+     *
      * @throws ProviderResponseException
      */
     protected function validateTextResponse(array $data): void
@@ -49,6 +51,8 @@ trait ParsesTextResponses
 
     /**
      * Parse the Anthropic response data into a single step response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function parseTextResponse(
         array $data,
@@ -68,6 +72,8 @@ trait ParsesTextResponses
 
     /**
      * Build a single step response from Anthropic content blocks.
+     *
+     * @param array<int, array<string, mixed>> $content
      */
     protected function buildStepResponse(
         array $content,
@@ -122,6 +128,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the text content from Anthropic content blocks.
+     *
+     * @param array<int, array<string, mixed>> $content
      */
     protected function extractText(array $content): string
     {
@@ -175,6 +183,8 @@ trait ParsesTextResponses
 
     /**
      * Extract the reasoning text from Anthropic content blocks.
+     *
+     * @param array<int, array<string, mixed>> $content
      */
     protected function extractReasoning(array $content): string
     {
@@ -186,6 +196,7 @@ trait ParsesTextResponses
     /**
      * Extract the server tool use and result blocks, each keyed by the tool use it belongs to.
      *
+     * @param array<int, array<string, mixed>> $content
      * @return array<int, ProviderToolCall>
      */
     protected function extractProviderToolCalls(array $content): array
@@ -199,6 +210,7 @@ trait ParsesTextResponses
     /**
      * Extract tool calls from Anthropic content blocks.
      *
+     * @param array<int, array<string, mixed>> $content
      * @return array<ToolCall>
      */
     protected function extractToolCalls(array $content): array
@@ -215,6 +227,9 @@ trait ParsesTextResponses
 
     /**
      * Extract citations from Anthropic content blocks.
+     *
+     * @param array<int, array<string, mixed>> $content
+     * @return Collection<int, UrlCitation>
      */
     protected function extractCitations(array $content): Collection
     {
@@ -251,6 +266,8 @@ trait ParsesTextResponses
 
     /**
      * Extract usage data from the Anthropic response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractUsage(array $data): TextUsage
     {
@@ -270,6 +287,8 @@ trait ParsesTextResponses
 
     /**
      * Extract and map the finish reason from the Anthropic response.
+     *
+     * @param array<string, mixed> $data
      */
     protected function extractFinishReason(array $data): FinishReason
     {
@@ -285,6 +304,9 @@ trait ParsesTextResponses
 
     /**
      * Extract structured output from the synthetic tool call.
+     *
+     * @param array<int, array<string, mixed>> $content
+     * @return array<array-key, mixed>
      */
     protected function extractStructuredOutput(array $content): array
     {

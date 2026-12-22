@@ -30,10 +30,13 @@ class Email extends StringValidationAttribute
 
     public const string FilterUnicodeEmailValidation = 'filter_unicode';
 
+    /** @var list<ExternalReference|string> */
     protected array $modes;
 
     /**
      * Create a new email validation attribute.
+     *
+     * @param array<array-key, mixed>|ExternalReference|string ...$modes
      */
     public function __construct(array|string|ExternalReference ...$modes)
     {

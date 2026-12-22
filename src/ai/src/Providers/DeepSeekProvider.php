@@ -20,6 +20,8 @@ class DeepSeekProvider extends Provider implements TextProvider
 
     /**
      * Create a DeepSeek provider instance.
+     *
+     * @param array<string, mixed> $config
      */
     public function __construct(protected array $config, protected Dispatcher $events)
     {

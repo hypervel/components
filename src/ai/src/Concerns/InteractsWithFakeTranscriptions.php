@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Ai\Gateway\FakeTranscriptionGateway;
 use Hypervel\Ai\Prompts\QueuedTranscriptionPrompt;
 use Hypervel\Ai\Prompts\TranscriptionPrompt;
+use Hypervel\Ai\Responses\TranscriptionResponse;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -21,11 +22,15 @@ trait InteractsWithFakeTranscriptions
 
     /**
      * All of the recorded transcription generations.
+     *
+     * @var list<TranscriptionPrompt>
      */
     protected array $recordedTranscriptionGenerations = [];
 
     /**
      * All of the recorded transcription generations that were queued.
+     *
+     * @var list<QueuedTranscriptionPrompt>
      */
     protected array $recordedQueuedTranscriptionGenerations = [];
 
@@ -33,6 +38,8 @@ trait InteractsWithFakeTranscriptions
      * Fake transcription generation.
      *
      * On the shared manager, the fake gateway affects every request.
+     *
+     * @param array<int, null|Closure|string|TranscriptionResponse>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]
     public function fakeTranscriptions(Closure|array $responses = []): FakeTranscriptionGateway

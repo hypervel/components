@@ -12,6 +12,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Validation\Rules\NotIn as BaseNotIn;
 use UnitEnum;
 
+use function array_first;
 use function array_map;
 use function count;
 
@@ -20,10 +21,13 @@ class NotIn extends ObjectValidationAttribute
 {
     protected ?BaseNotIn $rule = null;
 
+    /** @var array<array-key, array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BaseNotIn|ExternalReference|string|UnitEnum> */
     protected array $values;
 
     /**
      * Create a new not-in validation attribute.
+     *
+     * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>>|BaseNotIn|ExternalReference|string|UnitEnum ...$values
      */
     public function __construct(array|Arrayable|string|UnitEnum|BaseNotIn|ExternalReference ...$values)
     {
@@ -44,8 +48,9 @@ class NotIn extends ObjectValidationAttribute
             $this->values,
         );
 
-        if (count($values) === 1 && $values[0] instanceof BaseNotIn) {
-            return $this->rule = $values[0];
+        // A named argument keeps its string key in the variadic array.
+        if (count($values) === 1 && ($rule = array_first($values)) instanceof BaseNotIn) {
+            return $this->rule = $rule;
         }
 
         $values = array_map(

@@ -39,6 +39,7 @@ class GeminiClassificationGateway implements ClassificationGateway
      * @param array<array-key, mixed>|string $state
      * @param array<string, Question> $questions
      * @param array<int|string, File|UploadedFile> $attachments
+     * @return array<string, mixed>
      */
     protected function payload(string $model, string|array $state, array $questions, array $attachments): array
     {
@@ -55,6 +56,7 @@ class GeminiClassificationGateway implements ClassificationGateway
      *
      * @param array<array-key, mixed>|string $state
      * @param array<int|string, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>|string
      */
     protected function mapInput(string|array $state, array $attachments): string|array
     {
@@ -79,6 +81,8 @@ class GeminiClassificationGateway implements ClassificationGateway
 
     /**
      * Map an image to an image content block, referencing uploaded files by URI.
+     *
+     * @return array<string, mixed>
      *
      * @throws InvalidArgumentException if the attachment is not an uploaded file or a JPEG, PNG, GIF, WebP, HEIC, HEIF, BMP, or TIFF image with inline content
      */
@@ -105,6 +109,8 @@ class GeminiClassificationGateway implements ClassificationGateway
 
     /**
      * Map a question to the Gemini decisions wire format.
+     *
+     * @return array<string, mixed>
      */
     protected function mapQuestion(Question $question): array
     {
@@ -135,6 +141,8 @@ class GeminiClassificationGateway implements ClassificationGateway
 
     /**
      * Map the response usage to text usage.
+     *
+     * @param array<string, mixed> $data
      */
     protected function usage(array $data): TextUsage
     {

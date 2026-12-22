@@ -25,7 +25,7 @@ class StepResponse implements Arrayable, JsonSerializable
      *
      * @param ToolCall[] $toolCalls
      * @param null|array<string, mixed> $structured
-     * @param array<array-key, mixed> $replayBlocks
+     * @param array<int, array<string, mixed>> $replayBlocks
      * @param PendingApproval[] $pendingApprovals
      * @param ProviderToolCall[] $providerToolCalls
      */
@@ -64,6 +64,8 @@ class StepResponse implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, mixed>
      */
     public function jsonSerialize(): array
     {

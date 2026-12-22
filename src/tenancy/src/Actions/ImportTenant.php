@@ -14,6 +14,7 @@ use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Database\Import\TenantImportCursor;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tenancy\Jobs\ImportTenantData;
 use Throwable;
 
@@ -90,6 +91,11 @@ class ImportTenant
                 $diskName,
                 $archivePath,
             );
+            // Only a new command can distinguish a fresh request from a redelivered first job.
+            if ($this->importer->completedImport($tenantKey, $manifestHash)) {
+                throw TenantImportException::targetExists($tenantKey);
+            }
+
             $this->dispatcher->dispatch($job);
         } catch (Throwable $throwable) {
             $lease->release();

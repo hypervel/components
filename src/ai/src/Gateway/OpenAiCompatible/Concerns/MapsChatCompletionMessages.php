@@ -12,12 +12,17 @@ use Hypervel\Ai\Messages\UserMessage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Support\Arr;
 
+use function array_map;
+use function array_values;
 use function json_encode;
 
 trait MapsChatCompletionMessages
 {
     /**
      * Map the given Hypervel messages to Chat Completions messages format.
+     *
+     * @param array<int, Message> $messages
+     * @return list<array<string, mixed>>
      */
     protected function mapMessagesToChat(array $messages, ?string $instructions = null): array
     {
@@ -45,6 +50,8 @@ trait MapsChatCompletionMessages
 
     /**
      * Map a user message to Chat Completions format.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$chatMessages): void
     {
@@ -68,6 +75,9 @@ trait MapsChatCompletionMessages
 
     /**
      * Map an assistant message to Chat Completions format.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
+     * @param-out non-empty-array<int, array<string, mixed>> $chatMessages
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$chatMessages): void
     {
@@ -78,9 +88,10 @@ trait MapsChatCompletionMessages
         }
 
         if ($message instanceof AssistantMessage && $message->toolCalls->isNotEmpty()) {
-            $msg['tool_calls'] = $message->toolCalls->map(
-                fn (ToolCall $toolCall): array => $this->serializeToolCallToChat($toolCall)
-            )->all();
+            $msg['tool_calls'] = array_map(
+                $this->serializeToolCallToChat(...),
+                array_values($message->toolCalls->all()),
+            );
 
             $msg = [...$msg, ...$this->mapReasoningReplay($message)];
         }
@@ -90,6 +101,8 @@ trait MapsChatCompletionMessages
 
     /**
      * Map the reasoning of a tool call turn back under the field the server returned it in.
+     *
+     * @return array<string, mixed>
      */
     protected function mapReasoningReplay(AssistantMessage $message): array
     {
@@ -100,6 +113,8 @@ trait MapsChatCompletionMessages
 
     /**
      * Map a tool result message to Chat Completions format.
+     *
+     * @param array<int, array<string, mixed>> $chatMessages
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$chatMessages): void
     {
@@ -118,6 +133,8 @@ trait MapsChatCompletionMessages
 
     /**
      * Serialize a tool call DTO to Chat Completions array format.
+     *
+     * @return array<string, mixed>
      */
     protected function serializeToolCallToChat(ToolCall $toolCall): array
     {

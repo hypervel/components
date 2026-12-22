@@ -27,7 +27,9 @@ use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
+use function array_map;
 use function array_merge;
+use function array_values;
 use function base64_encode;
 use function get_debug_type;
 use function in_array;
@@ -38,12 +40,15 @@ trait MapsAttachments
 
     /**
      * Map the given Hypervel attachments to OpenAI content parts.
+     *
+     * @param Collection<array-key, File|UploadedFile> $attachments
+     * @return list<array<string, mixed>>
      */
     protected function mapAttachments(Collection $attachments, Provider $provider): array
     {
         $providerKey = $this->attachmentProviderKey($provider);
 
-        return $attachments->map(function (mixed $attachment) use ($providerKey): array {
+        return array_map(function (mixed $attachment) use ($providerKey): array {
             if (! $attachment instanceof File && ! $attachment instanceof UploadedFile) {
                 throw new InvalidArgumentException(
                     'Unsupported attachment type [' . $attachment::class . ']'
@@ -114,7 +119,7 @@ trait MapsAttachments
             return $attachment instanceof HasProviderOptions
                 ? array_merge($attachment->providerOptions($providerKey), $part)
                 : $part;
-        })->all();
+        }, array_values($attachments->all()));
     }
 
     /**

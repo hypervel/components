@@ -67,6 +67,8 @@ class S3Document extends Document implements Arrayable, JsonSerializable
 
     /**
      * Get the JSON serializable representation of the instance.
+     *
+     * @return array<string, null|string>
      */
     public function jsonSerialize(): array
     {
