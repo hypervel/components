@@ -89,7 +89,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function whereIsRoot(): static
     {
-        $this->query->whereNull($this->model->qualifyColumn($this->model->getParentIdName())); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        $this->query->whereNull($this->qualifyColumn($this->model->getParentIdName())); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
 
         return $this;
     }
@@ -130,7 +130,7 @@ class QueryBuilder extends EloquentBuilder
             if (! $andSelf) {
                 if ($model === null) {
                     $inner->where(
-                        $this->model->qualifyColumn($this->model->getKeyName()),
+                        $this->qualifyColumn($this->model->getKeyName()),
                         '<>',
                         $id,
                     );
@@ -192,7 +192,7 @@ class QueryBuilder extends EloquentBuilder
     public function whereNodeBetween(array $values, string $boolean = 'and', bool $not = false, ?BaseQueryBuilder $query = null): static
     {
         ($query ?? $this->query)->whereBetween(
-            $this->model->qualifyColumn($this->model->getLftName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            $this->qualifyColumn($this->model->getLftName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $values,
             $boolean,
             $not,
@@ -392,7 +392,7 @@ class QueryBuilder extends EloquentBuilder
         }
 
         $grammar = $this->query->getGrammar();
-        $column = $grammar->wrap($this->model->qualifyColumn($this->model->getDepthName())); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+        $column = $grammar->wrap($this->qualifyColumn($this->model->getDepthName())); /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         $alias = $grammar->wrap($as);
 
         $this->query->selectRaw("{$column} as {$alias}");
@@ -410,8 +410,8 @@ class QueryBuilder extends EloquentBuilder
         $grammar = $this->query->getGrammar();
 
         return [
-            $grammar->wrap($this->model->qualifyColumn($this->model->getLftName())), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-            $grammar->wrap($this->model->qualifyColumn($this->model->getRgtName())), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            $grammar->wrap($this->qualifyColumn($this->model->getLftName())), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            $grammar->wrap($this->qualifyColumn($this->model->getRgtName())), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         ];
     }
 
@@ -421,7 +421,7 @@ class QueryBuilder extends EloquentBuilder
     public function withoutRoot(): static
     {
         $this->query->whereNotNull(
-            $this->model->qualifyColumn($this->model->getParentIdName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            $this->qualifyColumn($this->model->getParentIdName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         );
 
         return $this;
@@ -433,7 +433,7 @@ class QueryBuilder extends EloquentBuilder
     public function hasParent(): static
     {
         $this->query->whereNotNull(
-            $this->model->qualifyColumn($this->model->getParentIdName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
+            $this->qualifyColumn($this->model->getParentIdName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         );
 
         return $this;
@@ -463,7 +463,7 @@ class QueryBuilder extends EloquentBuilder
         // A compound query can order only by columns projected in its result.
         $column = $this->query->unions
             ? $lftName
-            : $this->model->qualifyColumn($lftName);
+            : $this->qualifyColumn($lftName);
 
         $this->query->orderBy(
             $column,

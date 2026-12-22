@@ -41,10 +41,20 @@ use function is_null;
  * @template TResult
  *
  * @extends Relation<TRelatedModel, TIntermediateModel, TResult>
+ *
+ * @method TQuery getRelationExistenceCountQuery<TQuery of Builder<TRelatedModel>, TParentQuery of Builder<TDeclaringModel>>(TQuery $query, TParentQuery $parentQuery)
  */
 abstract class HasOneOrManyThrough extends Relation
 {
     use InteractsWithDictionary;
+
+    /** @internal */
+    public const string THROUGH_ALIAS = 'hypervel_reserved_through';
+
+    /**
+     * The intermediate table needs its own name when it also supplies the related models.
+     */
+    protected ?string $throughAlias = null;
 
     /**
      * The "through" parent model instance.
@@ -103,6 +113,10 @@ abstract class HasOneOrManyThrough extends Relation
         $this->throughParent = $throughParent;
         $this->secondLocalKey = $secondLocalKey;
 
+        if ($throughParent->getTable() === $query->getModel()->getTable()) {
+            $this->throughAlias = self::THROUGH_ALIAS;
+        }
+
         parent::__construct($query, $throughParent);
     }
 
@@ -116,9 +130,7 @@ abstract class HasOneOrManyThrough extends Relation
         $this->performJoin($query);
 
         if (static::shouldAddConstraints()) {
-            $localValue = $this->farParent[$this->localKey];
-
-            $query->where($this->getQualifiedFirstKeyName(), '=', $localValue);
+            $this->addKeyConstraint($query, $this->getQualifiedFirstKeyName(), $this->farParent[$this->localKey]);
         }
     }
 
@@ -142,17 +154,42 @@ abstract class HasOneOrManyThrough extends Relation
      */
     protected function performJoin(?Builder $query = null): void
     {
-        $query ??= $this->query;
+        $this->joinThroughParent($query ?? $this->query, $this->getQualifiedFarKeyName(), $this->throughAlias);
+    }
 
-        $farKey = $this->getQualifiedFarKeyName();
+    /**
+     * Join the intermediate table and apply its soft-delete scope.
+     *
+     * @param Builder<TRelatedModel> $query
+     */
+    private function joinThroughParent(Builder $query, string $farKey, ?string $alias): void
+    {
+        $table = $this->throughParent->getTable();
+        $parentKey = $alias === null ? $this->getQualifiedParentKeyName() : $alias . '.' . $this->secondLocalKey;
 
-        $query->join($this->throughParent->getTable(), $this->getQualifiedParentKeyName(), '=', $farKey);
+        $query->join($alias === null ? $table : $table . ' as ' . $alias, $parentKey, '=', $farKey);
 
         if ($this->throughParentSoftDeletes()) {
-            $query->withGlobalScope('SoftDeletableHasManyThrough', function ($query) {
-                $query->whereNull($this->throughParent->getQualifiedDeletedAtColumn());
+            $column = $alias === null
+                ? $this->throughParent->getQualifiedDeletedAtColumn()
+                : $alias . '.' . $this->throughParent->getDeletedAtColumn();
+
+            $query->withGlobalScope('SoftDeletableHasManyThrough', static function ($query) use ($column) {
+                $query->whereNull($column);
             });
         }
+    }
+
+    /**
+     * Qualify a column on the intermediate table.
+     *
+     * @internal
+     */
+    public function qualifyThroughColumn(string $column): string
+    {
+        return $this->throughAlias === null
+            ? $this->throughParent->qualifyColumn($column)
+            : $this->throughAlias . '.' . $column;
     }
 
     /**
@@ -160,7 +197,7 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function getQualifiedParentKeyName(): string
     {
-        return $this->parent->qualifyColumn($this->secondLocalKey);
+        return $this->qualifyThroughColumn($this->secondLocalKey);
     }
 
     /**
@@ -183,6 +220,11 @@ abstract class HasOneOrManyThrough extends Relation
         return $this;
     }
 
+    /**
+     * Set the eager constraints from the declaring models.
+     *
+     * @param array<array-key, TDeclaringModel> $models
+     */
     public function addEagerConstraints(array $models): void
     {
         $whereIn = $this->whereInMethod($this->farParent, $this->localKey);
@@ -239,8 +281,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first related model record matching the attributes or instantiate it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
@@ -255,8 +297,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -273,8 +315,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -293,8 +335,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first record matching the attributes, including trashed records, and restore it. If the record is not found, create it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function restoreOrCreate(array $attributes = [], Closure|array $values = []): Model
@@ -309,8 +351,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, find the matching record, including trashed records, and restore it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -327,8 +369,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Create or update a related record matching the attributes, and fill it with values.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(Closure(): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(Closure(): array<array-key, mixed>) $values
      * @return TRelatedModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
@@ -343,7 +385,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Qualify the given attribute keys with the related model's table.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return array<string, mixed>
      */
     protected function qualifyRelatedAttributes(array $attributes): array
@@ -356,8 +398,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Create a related record matching the attributes, or increment the existing record.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed> $extra
      * @return TRelatedModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
@@ -453,7 +495,7 @@ abstract class HasOneOrManyThrough extends Relation
         return $this->where(
             $this->getRelated()->getQualifiedKeyName(),
             '=',
-            $id instanceof Model ? $id->getKey() : $id
+            $id instanceof Model ? $id->getKeyForDatabase() : $id
         )->first($columns);
     }
 
@@ -471,7 +513,7 @@ abstract class HasOneOrManyThrough extends Relation
         return $this->where(
             $this->getRelated()->getQualifiedKeyName(),
             '=',
-            $id instanceof Model ? $id->getKey() : $id
+            $id instanceof Model ? $id->getKeyForDatabase() : $id
         )->sole($columns);
     }
 
@@ -506,19 +548,15 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function findOrFail(mixed $id, array $columns = ['*']): EloquentCollection|Model
     {
-        if ($id instanceof Model) {
-            $id = $id->getKey();
-        } elseif ($id instanceof LazyCollection) {
+        if ($id instanceof LazyCollection) {
             // find() and the comparison below both read the IDs, which a lazy source may only produce once.
             $id = $id->eager();
         }
 
         $result = $this->find($id, $columns);
 
-        $id = $this->parseFindIds($id);
-
-        if (is_array($id)) {
-            $id = array_map(enum_value(...), $id);
+        if ($result instanceof EloquentCollection) {
+            $id = array_map(enum_value(...), $this->parseFindIds($id));
 
             if (count($result) === count(array_unique($id))) {
                 return $result;
@@ -527,7 +565,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $result;
         }
 
-        throw (new ModelNotFoundException)->setModel($this->related::class, $id);
+        throw (new ModelNotFoundException)->setModel($this->related::class, $id instanceof Model ? $id->getKey() : $id);
     }
 
     /**
@@ -553,9 +591,7 @@ abstract class HasOneOrManyThrough extends Relation
             $columns = ['*'];
         }
 
-        if ($id instanceof Model) {
-            $id = $id->getKey();
-        } elseif ($id instanceof LazyCollection) {
+        if ($id instanceof LazyCollection) {
             // find() and the comparison below both read the IDs, which a lazy source may only produce once.
             $id = $id->eager();
         }
@@ -563,10 +599,8 @@ abstract class HasOneOrManyThrough extends Relation
         // find() requires an array natively, unlike Laravel's untyped version.
         $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
-        $id = $this->parseFindIds($id);
-
-        if (is_array($id)) {
-            $id = array_map(enum_value(...), $id);
+        if ($result instanceof EloquentCollection) {
+            $id = array_map(enum_value(...), $this->parseFindIds($id));
 
             if (count($result) === count(array_unique($id))) {
                 return $result;
@@ -865,18 +899,20 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
-        if ($parentQuery->getQuery()->from === $query->getQuery()->from) {
+        $source = $parentQuery->getSourceName();
+
+        if ($source === $query->getSourceName()) {
             return $this->getRelationExistenceQueryForSelfRelation($query, $parentQuery, $columns);
         }
 
-        if ($parentQuery->getQuery()->from === $this->throughParent->getTable()) {
+        if ($source === $this->throughParent->getTable()) {
             return $this->getRelationExistenceQueryForThroughSelfRelation($query, $parentQuery, $columns);
         }
 
         $this->performJoin($query);
 
         return $query->select($columns)->whereColumn(
-            $this->getQualifiedLocalKeyName(),
+            $parentQuery->qualifyColumn($this->getQualifiedLocalKeyName()),
             '=',
             $this->getQualifiedFirstKeyName()
         );
@@ -885,24 +921,22 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add the constraints for a relationship query on the same table.
      *
-     * @param Builder<TRelatedModel> $query
+     * @template TQuery of Builder<TRelatedModel>
+     *
+     * @param TQuery $query
      * @param Builder<TDeclaringModel> $parentQuery
-     * @return Builder<TRelatedModel>
+     * @return TQuery
      */
     public function getRelationExistenceQueryForSelfRelation(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
         $query->from($query->getModel()->getTable() . ' as ' . $hash = $this->getRelationCountHash());
 
-        $query->join($this->throughParent->getTable(), $this->getQualifiedParentKeyName(), '=', $hash . '.' . $this->secondKey);
-
-        if ($this->throughParentSoftDeletes()) {
-            $query->whereNull($this->throughParent->getQualifiedDeletedAtColumn());
-        }
+        $this->joinThroughParent($query, $hash . '.' . $this->secondKey, $this->throughAlias);
 
         $query->getModel()->setTable($hash);
 
         return $query->select($columns)->whereColumn(
-            $parentQuery->getQuery()->from . '.' . $this->localKey,
+            $parentQuery->qualifyColumn($this->localKey),
             '=',
             $this->getQualifiedFirstKeyName()
         );
@@ -911,24 +945,20 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add the constraints for a relationship query on the same table as the through parent.
      *
-     * @param Builder<TRelatedModel> $query
+     * @template TQuery of Builder<TRelatedModel>
+     *
+     * @param TQuery $query
      * @param Builder<TDeclaringModel> $parentQuery
-     * @return Builder<TRelatedModel>
+     * @return TQuery
      */
     public function getRelationExistenceQueryForThroughSelfRelation(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
-        $table = $this->throughParent->getTable() . ' as ' . $hash = $this->getRelationCountHash();
-
-        $query->join($table, $hash . '.' . $this->secondLocalKey, '=', $this->getQualifiedFarKeyName());
-
-        if ($this->throughParentSoftDeletes()) {
-            $query->whereNull($hash . '.' . $this->throughParent->getDeletedAtColumn());
-        }
+        $this->joinThroughParent($query, $this->getQualifiedFarKeyName(), self::THROUGH_ALIAS);
 
         return $query->select($columns)->whereColumn(
-            $parentQuery->getQuery()->from . '.' . $this->localKey,
+            $parentQuery->qualifyColumn($this->localKey),
             '=',
-            $hash . '.' . $this->firstKey
+            self::THROUGH_ALIAS . '.' . $this->firstKey
         );
     }
 
@@ -987,7 +1017,7 @@ abstract class HasOneOrManyThrough extends Relation
      */
     public function getQualifiedFirstKeyName(): string
     {
-        return $this->throughParent->qualifyColumn($this->firstKey);
+        return $this->qualifyThroughColumn($this->firstKey);
     }
 
     /**

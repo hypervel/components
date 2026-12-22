@@ -16,7 +16,6 @@ use InvalidArgumentException;
 use JsonSerializable;
 use Traversable;
 
-use function array_pad;
 use function array_values;
 use function implode;
 use function is_a;
@@ -49,7 +48,7 @@ class AsEncryptedCollection implements Castable
              */
             public function __construct(array $arguments)
             {
-                $this->arguments = array_pad(array_values($arguments), 2, '');
+                $this->arguments = array_values($arguments) + ['', ''];
             }
 
             /**
@@ -150,14 +149,13 @@ class AsEncryptedCollection implements Castable
      */
     public static function of(array|string $map): string
     {
-        // @phpstan-ignore argument.type (using() expects class-string, but '' is valid for default collection)
         return static::using('', $map);
     }
 
     /**
      * Specify the collection for the cast.
      *
-     * @param class-string $class
+     * @param ''|class-string $class
      * @param null|array{class-string, string}|class-string $map
      */
     public static function using(string $class, array|string|null $map = null): string

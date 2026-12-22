@@ -7,7 +7,7 @@ namespace Hypervel\Support\Facades;
 /**
  * @method static mixed command(string $method, array<array-key, mixed> $parameters = [])
  * @method static \Hypervel\Redis\RedisProxy connection(\UnitEnum|string|null $name = null)
- * @method static array<string, \Hypervel\Redis\RedisProxy> connections()
+ * @method static array<array-key, \Hypervel\Redis\RedisProxy> connections()
  * @method static void disableEvents()
  * @method static void enableEvents()
  * @method static \Hypervel\Redis\Limiters\ConcurrencyLimiterBuilder funnel(string $name)

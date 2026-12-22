@@ -499,7 +499,7 @@ abstract class Grammar extends BaseGrammar
     /**
      * Format a value so that it can be used in "default" clauses.
      */
-    protected function getDefaultValue(mixed $value): string|int|float
+    protected function getDefaultValue(mixed $value): string
     {
         if ($value instanceof Expression) {
             return $this->getValue($value);

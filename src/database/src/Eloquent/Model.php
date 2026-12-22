@@ -18,6 +18,7 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
 use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Coroutine\Mutex;
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
@@ -68,10 +69,10 @@ use function array_any;
 use function array_diff;
 use function array_diff_key;
 use function array_filter;
+use function array_first;
 use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
-use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -110,7 +111,7 @@ use function substr;
 use function ucfirst;
 
 /**
- * @implements Arrayable<array<string, mixed>>
+ * @implements Arrayable<array<array-key, mixed>>
  * @implements ArrayAccess<string, mixed>
  */
 abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToString, HasBroadcastChannel, Jsonable, JsonSerializable, QueueableEntity, Stringable, Transient, UrlRoutable
@@ -305,7 +306,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The array of trait initializers that will be called on each new instance.
      *
-     * @var array<class-string<self>, array<int, string>>
+     * @var array<class-string<self>, list<string>>
      */
     protected static array $traitInitializers = [];
 
@@ -536,7 +537,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Create a new Eloquent model instance.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function __construct(array $attributes = [])
     {
@@ -1063,7 +1064,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Fill the model with an array of attributes.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return $this
      *
      * @throws MassAssignmentException
@@ -1099,7 +1100,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         if (count($attributes) !== count($fillable)
             && static::preventsSilentlyDiscardingAttributes()) {
-            $keys = array_diff(array_keys($attributes), array_keys($fillable));
+            $keys = array_map(strval(...), array_diff(array_keys($attributes), array_keys($fillable)));
 
             $exception = new MassAssignmentException(sprintf(
                 'Add fillable property [%s] to allow mass assignment on [%s].',
@@ -1120,7 +1121,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Fill the model with an array of attributes. Force mass assignment.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return $this
      */
     public function forceFill(array $attributes): static
@@ -1156,7 +1157,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Create a new instance of the given model.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function newInstance(array $attributes = [], bool $exists = false): static
     {
@@ -1196,7 +1197,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @internal
      *
-     * @param array<int, array<string, mixed>> $rows
+     * @param array<int, array<array-key, mixed>> $rows
      */
     public function newArrayBatch(array $rows, ?string $connection): ?ArrayBatch
     {
@@ -1249,7 +1250,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Create a new model instance that is existing.
      *
-     * @param array<string, mixed>|object $attributes
+     * @param array<array-key, mixed>|object $attributes
      */
     public function newFromBuilder(array|object $attributes = [], UnitEnum|string|null $connection = null): static
     {
@@ -1514,7 +1515,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Increment a column's value by a given amount.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function increment(string $column, mixed $amount = 1, array $extra = []): int|false
     {
@@ -1524,7 +1525,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Decrement a column's value by a given amount.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function decrement(string $column, mixed $amount = 1, array $extra = []): int|false
     {
@@ -1534,7 +1535,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Run the increment or decrement method on the model.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function incrementOrDecrement(string $column, mixed $amount, array $extra, string $method): int|false
     {
@@ -1592,7 +1593,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Update the model in the database.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @param array{touch?: null|bool, ...<string, mixed>} $options
      */
     public function update(array $attributes = [], array $options = []): bool
@@ -1607,7 +1608,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Update the model in the database within a transaction.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @param array{touch?: null|bool, ...<string, mixed>} $options
      *
      * @throws Throwable
@@ -1624,7 +1625,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Update the model in the database without raising any events.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @param array{touch?: null|bool, ...<string, mixed>} $options
      */
     public function updateQuietly(array $attributes = [], array $options = []): bool
@@ -1639,7 +1640,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Increment a column's value by a given amount without raising any events.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function incrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
     {
@@ -1652,7 +1653,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Decrement a column's value by a given amount without raising any events.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function decrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
     {
@@ -1666,7 +1667,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Increment each given column's value by the given amounts.
      *
      * @param array<string, float|int> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function incrementEach(array $columns, array $extra = []): int|false
     {
@@ -1677,7 +1678,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Decrement each given column's value by the given amounts.
      *
      * @param array<string, float|int> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function decrementEach(array $columns, array $extra = []): int|false
     {
@@ -1688,7 +1689,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Increment each given column's value by the given amounts without raising any events.
      *
      * @param array<string, float|int> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function incrementEachQuietly(array $columns, array $extra = []): int
     {
@@ -1702,7 +1703,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Decrement each given column's value by the given amounts without raising any events.
      *
      * @param array<string, float|int> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function decrementEachQuietly(array $columns, array $extra = []): int
     {
@@ -1716,7 +1717,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Run the incrementEach or decrementEach method on the model.
      *
      * @param array<string, float|int> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     protected function incrementOrDecrementEach(array $columns, array $extra, string $method): int|false
     {
@@ -1786,8 +1787,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Sync changes using the extra values an increment stored.
      *
-     * @param array<string, mixed> $extra
-     * @param array<string, mixed> $extraChanges
+     * @param array<array-key, mixed> $extra
+     * @param array<array-key, mixed> $extraChanges
      */
     private function syncIncrementedChanges(array $extra, array $extraChanges): void
     {
@@ -1804,7 +1805,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Sync the original attributes with the values an increment stored.
      *
      * @param list<string> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     private function syncIncrementedOriginals(array $columns, array $extra): void
     {
@@ -1899,7 +1900,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         else {
             $saved = $this->performInsert($query);
 
-            if (! $this->getConnectionName()) {
+            if (in_array($this->getConnectionName(), [null, ''], true)) {
                 $this->setConnection($query->getConnection()->getWritableName());
             }
         }
@@ -1938,7 +1939,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $saved = $this->performInsertOrIgnore($query, $uniqueBy);
 
-        if ($this->getConnectionName() === null) {
+        if (in_array($this->getConnectionName(), [null, ''], true)) {
             $this->setConnection($query->getConnection()->getWritableName());
         }
 
@@ -2092,9 +2093,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $keyName = $this->getKeyName() ?? throw new LogicException('No primary key defined on model.');
 
         return $this->original[$keyName]
-            ?? ($this->isBinaryCast($this->getCasts()[$keyName] ?? null) && array_key_exists($keyName, $this->attributes)
-                ? $this->attributes[$keyName]
-                : $this->getKey());
+            ?? ($this->hasRawBinaryKey($keyName) ? $this->attributes[$keyName] : $this->getKey());
+    }
+
+    /**
+     * Determine whether the model holds the encoded bytes of its primary key.
+     */
+    private function hasRawBinaryKey(string $keyName): bool
+    {
+        return $this->isBinaryCast($this->getCasts()[$keyName] ?? null) && array_key_exists($keyName, $this->attributes);
     }
 
     /**
@@ -2224,7 +2231,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Insert the given attributes and set the ID on the model.
      *
      * @param Builder<static> $query
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     protected function insertAndSetId(Builder $query, array $attributes): void
     {
@@ -2236,7 +2243,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Refresh the configured attributes after the model is saved.
      *
-     * @param array<string, mixed> $attributes the raw attribute values the write stored
+     * @param array<array-key, mixed> $attributes the raw attribute values the write stored
      */
     protected function refreshSavedAttributes(array $attributes): void
     {
@@ -2269,7 +2276,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public static function destroy(Collection|BaseCollection|array|int|string $ids): int
     {
         if ($ids instanceof EloquentCollection) {
-            $ids = $ids->modelKeys();
+            $ids = array_map(static fn (Model $model) => $model->getKeyForDatabase(), $ids->all());
         }
 
         if ($ids instanceof BaseCollection) {
@@ -2523,7 +2530,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Create a new pivot model instance.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @param null|class-string<Pivot> $using
      */
     public function newPivot(self $parent, array $attributes, string $table, bool $exists, ?string $using = null): self
@@ -2605,7 +2612,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Convert the model instance to an array.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function toArray(): array
     {
@@ -2631,8 +2638,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Convert the model instance to an array under the recursion guard.
      *
-     * @param null|array<string, mixed> $attributes the model's attributes, when the caller has converted them
-     * @return array<string, mixed>
+     * @param null|array<array-key, mixed> $attributes the model's attributes, when the caller has converted them
+     * @return array<array-key, mixed>
      */
     private function toArrayWithoutRecursion(
         ?array $attributes = null,
@@ -2685,12 +2692,12 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @internal
      *
-     * @param non-empty-array<array-key, mixed> $models
-     * @return null|array<array-key, array<string, mixed>>
+     * @param array<array-key, mixed> $models
+     * @return null|array<array-key, array<array-key, mixed>>
      */
     public static function serializeModels(array $models, SerializationPass $pass): ?array
     {
-        $first = $models[array_key_first($models)];
+        $first = array_first($models);
 
         if (! $first instanceof self) {
             return null;
@@ -2986,7 +2993,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $key = $this->getKey();
 
         return $key !== null
-            && $key === $model->getKey()
+            && self::normalizeKeyValue($key) === self::normalizeKeyValue($model->getKey())
             && $this->getTable() === $model->getTable()
             && ConnectionName::withoutWriteType($this->getConnectionName()) === ConnectionName::withoutWriteType($model->getConnectionName());
     }
@@ -3039,7 +3046,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Create models for stored records by copying one new instance, or return null when each needs its own construction.
      *
-     * @param array<int, array<string, mixed>|object> $records
+     * @param array<int, array<array-key, mixed>|object> $records
      * @return null|array<int, static>
      */
     public function newManyFromBuilder(array $records, bool $preventsLazyLoading = false, UnitEnum|string|null $connection = null): ?array
@@ -3467,11 +3474,43 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Get the current key for a query that takes a model, even when its original key differs.
+     *
+     * @internal
+     */
+    public function getKeyForDatabase(): mixed
+    {
+        if ($this->getIncrementing()) {
+            return $this->getKey();
+        }
+
+        $keyName = $this->getKeyName();
+
+        return $keyName !== null && $this->hasRawBinaryKey($keyName)
+            ? $this->prepareKeyForDatabase($this->attributes[$keyName])
+            : $this->getKey();
+    }
+
+    /**
+     * Resolve a cast key to its scalar value without stripping binary binding information.
+     *
+     * @internal
+     */
+    public static function normalizeKeyValue(mixed $key): mixed
+    {
+        if ($key instanceof UnitEnum) {
+            return enum_value($key);
+        }
+
+        return $key instanceof Stringable && ! $key instanceof BinaryParameter ? (string) $key : $key;
+    }
+
+    /**
      * Get the queueable identity for the entity.
      */
     public function getQueueableId(): mixed
     {
-        return $this->getKey();
+        return self::normalizeKeyValue($this->getKey());
     }
 
     /**
@@ -3595,10 +3634,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Retrieve the model for a bound value.
      *
+     * @template TModel of self
      * @template TQuery of Builder<*>|Relation<*, *, *>
      *
-     * @param self|TQuery $query
-     * @return ($query is self ? Builder<static> : TQuery)
+     * @param TModel|TQuery $query
+     * @return ($query is self ? Builder<TModel> : TQuery)
      */
     public function resolveRouteBindingQuery(self|Builder|Relation $query, mixed $value, ?string $field = null): Builder|Relation
     {

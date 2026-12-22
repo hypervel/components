@@ -16,6 +16,7 @@ use RuntimeException;
 use Throwable;
 
 use function array_keys;
+use function array_map;
 use function array_merge;
 use function assert;
 use function file_exists;
@@ -76,7 +77,13 @@ abstract class BaseCommand extends Command
             return [$path];
         }
 
-        return glob($pattern, GLOB_ONLYDIR) ?: [];
+        $directories = glob($pattern, GLOB_ONLYDIR);
+
+        if ($directories === false) {
+            throw new RuntimeException("Unable to read directories matching [{$pattern}].");
+        }
+
+        return $directories;
     }
 
     /**
@@ -119,7 +126,7 @@ abstract class BaseCommand extends Command
      * Inspect the given migration connections for missing physical databases.
      *
      * @param list<string> $connections
-     * @return array<string, Throwable>
+     * @return array<array-key, Throwable>
      */
     protected function inspectMigrationConnections(array $connections): array
     {
@@ -181,18 +188,18 @@ abstract class BaseCommand extends Command
     /**
      * Create and verify the classified missing databases.
      *
-     * @param array<string, Throwable> $missingDatabases
+     * @param array<array-key, Throwable> $missingDatabases
      */
     protected function createMissingDatabases(array $missingDatabases): void
     {
         foreach ($missingDatabases as $connectionName => $cause) {
             $this->components->task(
                 "Creating database [{$connectionName}]",
-                fn () => $this->createMissingDatabase($connectionName, $cause),
+                fn () => $this->createMissingDatabase((string) $connectionName, $cause),
             );
         }
 
-        $unverified = $this->inspectMigrationConnections(array_keys($missingDatabases));
+        $unverified = $this->inspectMigrationConnections(array_map(strval(...), array_keys($missingDatabases)));
 
         if ($unverified !== []) {
             throw new RuntimeException(sprintf(

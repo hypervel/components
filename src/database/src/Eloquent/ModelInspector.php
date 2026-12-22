@@ -16,28 +16,32 @@ use Hypervel\Support\Str;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionType;
+use ReflectionUnionType;
 use SplFileObject;
 
+use function array_any;
 use function array_column;
 use function array_filter;
 use function array_flip;
 use function array_replace;
 use function class_exists;
 use function count;
-use function get_class;
 use function get_class_methods;
 use function Hypervel\Support\enum_value;
 use function in_array;
+use function interface_exists;
+use function is_a;
 use function is_array;
 use function is_dir;
 use function is_numeric;
 use function is_object;
 use function is_string;
-use function is_subclass_of;
 use function ltrim;
 use function preg_match;
 use function str_contains;
 use function str_replace;
+use function stripos;
 use function trim;
 
 class ModelInspector
@@ -181,7 +185,7 @@ class ModelInspector
     /**
      * Get the relations from the given model.
      *
-     * @return BaseCollection<int, array<string, mixed>>
+     * @return BaseCollection<int, array{name: string, type: string, related: class-string<Model>}>
      */
     protected function getRelations(Model $model): BaseCollection
     {
@@ -194,9 +198,22 @@ class ModelInspector
                     || $method->getNumberOfParameters() > 0
             )
             ->filter(function (ReflectionMethod $method) {
-                if ($method->getReturnType() instanceof ReflectionNamedType
-                    && is_subclass_of($method->getReturnType()->getName(), Relation::class)) {
-                    return true;
+                $returnType = $method->getReturnType();
+
+                if ($returnType !== null) {
+                    $types = $returnType instanceof ReflectionUnionType ? $returnType->getTypes() : [$returnType];
+
+                    if (array_any($types, static fn (ReflectionType $type) => $type instanceof ReflectionNamedType
+                        && ! $type->isBuiltin() && is_a($type->getName(), Relation::class, true))) {
+                        return true;
+                    }
+
+                    // A method that uses a relationship may perform a write instead of returning it.
+                    if (! array_any($types, static fn (ReflectionType $type) => ! $type instanceof ReflectionNamedType
+                        || in_array($type->getName(), ['mixed', 'object'], true)
+                        || (! $type->isBuiltin() && interface_exists($type->getName())))) {
+                        return false;
+                    }
                 }
 
                 $file = new SplFileObject($method->getFileName());
@@ -207,8 +224,8 @@ class ModelInspector
                     $file->next();
                 }
 
-                return (new BaseCollection($this->relationMethods))
-                    ->contains(fn ($relationMethod) => str_contains($code, '$this->' . $relationMethod . '('));
+                return stripos($code, 'return') !== false
+                    && array_any($this->relationMethods, static fn ($relationMethod) => str_contains($code, '$this->' . $relationMethod . '('));
             })
             ->map(function (ReflectionMethod $method) use ($model) {
                 $relation = $method->invoke($model);
@@ -220,7 +237,7 @@ class ModelInspector
                 return [
                     'name' => $method->getName(),
                     'type' => Str::afterLast($relation::class, '\\'),
-                    'related' => get_class($relation->getRelated()),
+                    'related' => $relation->getRelated()::class,
                 ];
             })
             ->filter()
@@ -335,8 +352,6 @@ class ModelInspector
 
     /**
      * Qualify the given model class base name.
-     *
-     * @return class-string<Model>
      *
      * @see GeneratorCommand
      */

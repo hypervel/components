@@ -24,6 +24,8 @@ use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\Foundation\Fixtures\Modules\Reports\Models\Report;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
+use stdClass;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -145,9 +147,11 @@ class PruneCommandTest extends TestCase
         $this->assertEquals(2, PrunableTestSoftDeletedModelWithPrunableRecords::withTrashed()->count());
     }
 
-    public function testNonPrunableTest(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testNonPrunableTest(bool $pretend): void
     {
-        $output = $this->artisan(['--model' => NonPrunableTestModel::class]);
+        $output = $this->artisan(['--model' => NonPrunableTestModel::class, '--pretend' => $pretend]);
 
         $this->assertStringContainsString(
             'No prunable [Hypervel\Tests\Database\Fixtures\Pruning\Models\NonPrunableTestModel] records found.',
@@ -157,7 +161,7 @@ class PruneCommandTest extends TestCase
 
     public function testNonPrunableTestWithATrait(): void
     {
-        $output = $this->artisan(['--model' => NonPrunableTrait::class]);
+        $output = $this->artisan(['--model' => [NonPrunableTrait::class, stdClass::class]]);
 
         $this->assertStringContainsString(
             'No prunable models found.',

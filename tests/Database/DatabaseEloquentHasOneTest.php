@@ -80,7 +80,7 @@ class DatabaseEloquentHasOneTest extends TestCase
 
         $query = $relation->getRelationExistenceCountQuery($this->newBuilder('one'), $this->newBuilder('two'));
 
-        $this->assertSame('select count(*) from "one" where "model_stubs"."id" = "table"."foreign_key"', $query->toSql());
+        $this->assertSame('select count(*) from "one" where "two"."id" = "table"."foreign_key"', $query->toSql());
     }
 
     /**

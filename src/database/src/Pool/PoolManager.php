@@ -19,7 +19,7 @@ class PoolManager
     /**
      * The cached pool instances.
      *
-     * @var array<string, DatabasePool>
+     * @var array<array-key, DatabasePool>
      */
     protected array $pools = [];
 
@@ -101,7 +101,7 @@ class PoolManager
     /**
      * Get the existing pools keyed by their physical connection names.
      *
-     * @return array<string, DatabasePool>
+     * @return array<array-key, DatabasePool>
      */
     public function getPools(): array
     {
@@ -188,6 +188,8 @@ class PoolManager
         $pools = [];
 
         foreach ($this->pools as $poolName => $pool) {
+            $poolName = (string) $poolName;
+
             if ($poolName === $base || str_starts_with($poolName, $base . '::')) {
                 $pools[$poolName] = $pool;
                 unset($this->pools[$poolName]);
@@ -215,7 +217,7 @@ class PoolManager
     /**
      * Close a finite set of detached pools.
      *
-     * @param array<string, DatabasePool> $pools
+     * @param array<array-key, DatabasePool> $pools
      */
     private function closePools(array $pools): void
     {

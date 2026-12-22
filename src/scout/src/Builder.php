@@ -106,7 +106,7 @@ class Builder
     /**
      * The "order" that should be applied to the search.
      *
-     * @var array<array{column: string, direction: string}>
+     * @var array<array{column: string, direction: 'asc'|'desc'}>
      */
     public array $orders = [];
 

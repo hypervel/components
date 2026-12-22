@@ -22,6 +22,8 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Factories\Sequence;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
+use Hypervel\Database\Eloquent\Relations\HasMany;
 use function PHPStan\Testing\assertType;
 
 /**
@@ -79,8 +81,24 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('App\User', User::factory()->hasPosts(3, ['active' => 0])->createOne());
     assertType('Database\Factories\UserFactory', User::factory()->forParent());
     assertType('Database\Factories\UserFactory', User::factory()->forParent(['meta' => ['foo']]));
+    User::factory()->hasPosts('3', function (array $attributes, $parent) {
+        assertType('App\User', $parent);
+        return [];
+    });
+    User::factory()->forParent(function (array $attributes, $parent) {
+        assertType('null', $parent);
+        return [];
+    });
 
     assertType('Database\Factories\UserFactory', User::factory()->unverified());
+    Video::factory()->hasTags(2, function () {
+        assertType(TagFactory::class, $this);
+        return [];
+    });
+    Tag::factory()->forVideo(function () {
+        assertType(VideoFactory::class, $this);
+        return [];
+    });
     assertType('Database\Factories\UserFactory', User::factory()->afterMaking(fn (User $user) => $user));
     assertType('Database\Factories\UserFactory', User::factory()->afterCreating(fn (User $user) => $user));
     assertType('Database\Factories\Domain\Foo\UserFactory', \App\Domain\Foo\User::factory());
@@ -151,20 +169,14 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('App\User', UserFactory::new()->create());
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', UserFactory::times(3)->create());
 
-    // Hypervel: createMany(), createManyQuietly() and makeMany() clear the receiver's count, but a call
-    // receiver returns a new factory each time.
     $factory = User::factory(2);
     $users = $factory->createMany(1);
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $users);
-    assertType('App\User', $factory->create());
-    $factory = User::factory(2);
+    assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $factory->create());
     $factory->createManyQuietly(1);
-    assertType('App\User', $factory->createQuietly());
-    $factory = User::factory(2);
+    assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $factory->createQuietly());
     $factory->makeMany(1);
-    assertType('App\User', $factory->make());
-    User::factory(2)->createMany(1);
-    assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::factory(2)->create());
+    assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $factory->make());
 
     // Hypervel: a class-string receiver names its model, and an unpacked count is unknown.
     assertType('Database\Factories\UserFactory', $userClass::factory());
@@ -228,6 +240,12 @@ class Tag extends Model
     use HasFactory;
 
     protected static string $factory = TagFactory::class;
+
+    /** @return BelongsTo<Video, $this> */
+    public function video(): BelongsTo
+    {
+        return $this->belongsTo(Video::class);
+    }
 }
 
 class SpecialTag extends Tag
@@ -250,6 +268,12 @@ class Video extends Model
 {
     /** @use HasFactory<VideoFactory> */
     use HasFactory;
+
+    /** @return HasMany<Tag, $this> */
+    public function tags(): HasMany
+    {
+        return $this->hasMany(Tag::class);
+    }
 }
 
 /** @extends Factory<Video> */

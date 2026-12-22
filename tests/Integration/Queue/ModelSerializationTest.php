@@ -400,6 +400,17 @@ class ModelSerializationTest extends TestCase
         );
     }
 
+    public function testItRestoresModelsWithEnumKeys(): void
+    {
+        $user = EnumKeyUser::create(['id' => UserId::Alice, 'email' => 'alice@example.com']);
+
+        $job = unserialize(serialize(new ModelSerializationTestClass($user)));
+        $this->assertSame(UserId::Alice, $job->user->getKey());
+
+        $job = unserialize(serialize(new CollectionSerializationTestClass(new Collection(['alice' => $user]))));
+        $this->assertSame(['alice' => UserId::Alice], $job->users->modelKeys());
+    }
+
     public function testItCanUnserializeACollectionInCorrectOrderAndHandleDeletedModels(): void
     {
         ModelSerializationTestUser::create(['email' => '2@laravel.com']);
@@ -800,6 +811,11 @@ class ModelBootTestWithTraitInitialization extends Model
     }
 }
 
+enum UserId: int
+{
+    case Alice = 42;
+}
+
 class ModelSerializationTestUser extends Model
 {
     protected ?string $table = 'users';
@@ -807,6 +823,13 @@ class ModelSerializationTestUser extends Model
     protected array $guarded = [];
 
     public bool $timestamps = false;
+}
+
+class EnumKeyUser extends ModelSerializationTestUser
+{
+    public bool $incrementing = false;
+
+    protected array $casts = ['id' => UserId::class];
 }
 
 class ModelSerializationTestQueueableUser extends ModelSerializationTestUser

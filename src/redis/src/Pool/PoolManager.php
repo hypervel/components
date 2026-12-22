@@ -27,7 +27,7 @@ class PoolManager
     private ?string $contextKeyPrefix = null;
 
     /**
-     * @var array<string, RedisPool>
+     * @var array<array-key, RedisPool>
      */
     protected array $pools = [];
 
@@ -128,7 +128,7 @@ class PoolManager
     /**
      * Get the existing pools keyed by connection name.
      *
-     * @return array<string, RedisPool>
+     * @return array<array-key, RedisPool>
      */
     public function getPools(): array
     {

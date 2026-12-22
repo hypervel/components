@@ -244,7 +244,7 @@ trait InteractsWithTestCaseLifecycle
                 if ($database instanceof DatabaseManager) {
                     foreach (array_keys($this->app->make(PoolManager::class)->getPools()) as $name) {
                         try {
-                            $database->purge($name);
+                            $database->purge((string) $name);
                         } catch (Throwable $throwable) {
                             $exception = Coroutine::preferCancellation($exception, $throwable);
                         }

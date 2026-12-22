@@ -37,7 +37,7 @@ class ArrayReader
      * Get the serialized records.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return BaseCollection<int, array<string, mixed>>
+     * @return BaseCollection<int, array<array-key, mixed>>
      */
     public function get(array|string $columns = ['*']): BaseCollection
     {
@@ -52,7 +52,7 @@ class ArrayReader
      * Get the first matching record.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return null|array<string, mixed>
+     * @return null|array<array-key, mixed>
      */
     public function first(array|string $columns = ['*']): ?array
     {
@@ -63,7 +63,7 @@ class ArrayReader
      * Get the first matching record or throw an exception.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function firstOrFail(array|string $columns = ['*']): array
     {
@@ -74,7 +74,7 @@ class ArrayReader
      * Get the only matching record or throw an exception.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function sole(array|string $columns = ['*']): array
     {
@@ -85,7 +85,7 @@ class ArrayReader
      * Find one or more records by primary key.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return ($id is Model ? null|array<string, mixed> : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? BaseCollection<int, array<string, mixed>> : null|array<string, mixed>))
+     * @return ($id is Model ? null|array<array-key, mixed> : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? BaseCollection<int, array<array-key, mixed>> : null|array<array-key, mixed>))
      */
     public function find(mixed $id, array|string $columns = ['*']): BaseCollection|array|null
     {
@@ -103,7 +103,7 @@ class ArrayReader
      *
      * @param array<array-key, mixed>|Arrayable<array<array-key, mixed>> $ids
      * @param array<array-key, Expression|string>|string $columns
-     * @return BaseCollection<int, array<string, mixed>>
+     * @return BaseCollection<int, array<array-key, mixed>>
      */
     public function findMany(Arrayable|array $ids, array|string $columns = ['*']): BaseCollection
     {
@@ -126,7 +126,7 @@ class ArrayReader
      * Find the requested records or throw an exception.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return ($id is Model ? array<string, mixed> : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? BaseCollection<int, array<string, mixed>> : array<string, mixed>))
+     * @return ($id is Model ? array<array-key, mixed> : ($id is (array<mixed>|Arrayable<array<array-key, mixed>>) ? BaseCollection<int, array<array-key, mixed>> : array<array-key, mixed>))
      */
     public function findOrFail(mixed $id, array|string $columns = ['*']): BaseCollection|array
     {
@@ -141,7 +141,7 @@ class ArrayReader
      * @param null|(Closure(int): ?int)|int $perPage
      * @param array<array-key, Expression|string>|string $columns
      * @param null|(Closure(): ?int)|int $total
-     * @return LengthAwarePaginator<int, array<string, mixed>, BaseCollection<int, array<string, mixed>>>
+     * @return LengthAwarePaginator<int, array<array-key, mixed>, BaseCollection<int, array<array-key, mixed>>>
      */
     public function paginate(Closure|int|null $perPage = null, array|string $columns = ['*'], string $pageName = 'page', ?int $page = null, Closure|int|null $total = null): LengthAwarePaginator
     {
@@ -169,7 +169,7 @@ class ArrayReader
      * Paginate without counting the records.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return Paginator<int, array<string, mixed>, BaseCollection<int, array<string, mixed>>>
+     * @return Paginator<int, array<array-key, mixed>, BaseCollection<int, array<array-key, mixed>>>
      */
     public function simplePaginate(?int $perPage = null, array|string $columns = ['*'], string $pageName = 'page', ?int $page = null): Paginator
     {
@@ -205,7 +205,7 @@ class ArrayReader
      * Paginate using the original models' cursor keys.
      *
      * @param array<array-key, Expression|string>|string $columns
-     * @return CursorPaginator<int, array<string, mixed>, BaseCollection<int, array<string, mixed>>>
+     * @return CursorPaginator<int, array<array-key, mixed>, BaseCollection<int, array<array-key, mixed>>>
      */
     public function cursorPaginate(?int $perPage = null, array|string $columns = ['*'], string $cursorName = 'cursor', Cursor|string|null $cursor = null): CursorPaginator
     {
@@ -219,7 +219,7 @@ class ArrayReader
     /**
      * Read the records in chunks.
      *
-     * @param callable(BaseCollection<int, array<string, mixed>>, int): mixed $callback
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): mixed $callback
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -233,7 +233,7 @@ class ArrayReader
     /**
      * Read chunks in ascending key order.
      *
-     * @param callable(BaseCollection<int, array<string, mixed>>, int): mixed $callback
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): mixed $callback
      */
     public function chunkById(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -243,7 +243,7 @@ class ArrayReader
     /**
      * Read chunks in descending key order.
      *
-     * @param callable(BaseCollection<int, array<string, mixed>>, int): mixed $callback
+     * @param callable(BaseCollection<int, array<array-key, mixed>>, int): mixed $callback
      */
     public function chunkByIdDesc(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -262,7 +262,7 @@ class ArrayReader
      * Convert a complete result, honoring custom collection serialization.
      *
      * @param ArrayBatch|BaseCollection<int, mixed> $results
-     * @return BaseCollection<int, array<string, mixed>>
+     * @return BaseCollection<int, array<array-key, mixed>>
      */
     private static function convert(ArrayBatch|BaseCollection $results): BaseCollection
     {
@@ -272,7 +272,7 @@ class ArrayReader
     /**
      * Stream records in query order.
      *
-     * @return LazyCollection<int, array<string, mixed>>
+     * @return LazyCollection<int, array<array-key, mixed>>
      */
     public function lazy(int $chunkSize = 1000): LazyCollection
     {
@@ -282,7 +282,7 @@ class ArrayReader
     /**
      * Stream records in ascending key order.
      *
-     * @return LazyCollection<int, array<string, mixed>>
+     * @return LazyCollection<int, array<array-key, mixed>>
      */
     public function lazyById(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): LazyCollection
     {
@@ -292,7 +292,7 @@ class ArrayReader
     /**
      * Stream records in descending key order.
      *
-     * @return LazyCollection<int, array<string, mixed>>
+     * @return LazyCollection<int, array<array-key, mixed>>
      */
     public function lazyByIdDesc(int $chunkSize = 1000, ?string $column = null, ?string $alias = null): LazyCollection
     {

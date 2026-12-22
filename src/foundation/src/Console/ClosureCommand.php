@@ -9,6 +9,7 @@ use Closure;
 use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Support\Facades\Schedule;
+use Hypervel\Support\RebindsCallbacksToSelf;
 use Hypervel\Support\Traits\ForwardsCalls;
 use ReflectionFunction;
 
@@ -20,6 +21,7 @@ use function array_merge;
 class ClosureCommand extends Command
 {
     use ForwardsCalls;
+    use RebindsCallbacksToSelf;
 
     /**
      * Create a new command instance.
@@ -49,7 +51,7 @@ class ClosureCommand extends Command
         }
 
         return (int) $this->hypervel->call(
-            $this->callback->bindTo($this, $this),
+            $this->bindCallbackToSelf($this->callback),
             $parameters
         );
     }

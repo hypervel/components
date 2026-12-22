@@ -7,6 +7,9 @@ namespace Hypervel\PHPStan\Properties;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\Concerns\AsPivot;
+use Hypervel\Database\Eloquent\Relations\MorphPivot;
+use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\PHPStan\Properties\Schema\DataTypeToPhpTypeConverter;
 use Hypervel\PHPStan\Reflection\ReflectionHelper;
@@ -33,11 +36,8 @@ use ReflectionException;
 use ReflectionNamedType;
 
 use function array_all;
-use function array_combine;
 use function array_key_exists;
 use function array_keys;
-use function array_map;
-use function array_unique;
 use function array_values;
 use function in_array;
 use function is_string;
@@ -70,7 +70,7 @@ class ModelPropertyHelper
     /** @var array<string, null|Type> the declared return types of Attribute accessor methods, null when there is none */
     private array $attributeTypes = [];
 
-    /** @var array<string, array<string, string>> the column names by fetched attribute name, per table and ATTR_CASE */
+    /** @var array<string, array<array-key, string>> the column names by fetched attribute name, per table and ATTR_CASE */
     private array $fetchedNames = [];
 
     /**
@@ -248,10 +248,12 @@ class ModelPropertyHelper
         $names = [];
 
         foreach ($lookup['config']->fetchOptions as $options) {
-            $names = [...$names, ...array_keys($this->getFetchedNames($table, $options))];
+            foreach ($this->getFetchedNames($table, $options) as $name => $column) {
+                $names[$name] = (string) $name;
+            }
         }
 
-        return array_values(array_unique($names));
+        return array_values($names);
     }
 
     /**
@@ -410,7 +412,7 @@ class ModelPropertyHelper
      *
      * @param array<int, mixed> $options
      *
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     private function getFetchedNames(SchemaTable $table, array $options): array
     {
@@ -421,16 +423,19 @@ class ModelPropertyHelper
             return $this->fetchedNames[$key];
         }
 
-        $names = array_keys($table->columns);
+        $names = [];
 
-        return $this->fetchedNames[$key] = array_combine(
-            array_map(static fn (string $name): string => match ($case) {
-                PDO::CASE_LOWER => strtolower($name),
-                PDO::CASE_UPPER => strtoupper($name),
-                default => $name,
-            }, $names),
-            $names,
-        );
+        foreach ($table->columns as $column) {
+            $name = match ($case) {
+                PDO::CASE_LOWER => strtolower($column->name),
+                PDO::CASE_UPPER => strtoupper($column->name),
+                default => $column->name,
+            };
+
+            $names[$name] = $column->name;
+        }
+
+        return $this->fetchedNames[$key] = $names;
     }
 
     /**
@@ -494,6 +499,12 @@ class ModelPropertyHelper
         ['config' => $config, 'schema' => $schema] = $connection;
         [$tableSchema, $name] = $config->physicalTable($table ?? $model->getTable());
         $key = $schema->findTableKey($tableSchema, $name, $config->defaultSchema, $config->searchPath);
+
+        // Relations supply the table for stock pivots and can override a custom pivot's inferred name.
+        if ($table === null && (in_array($classReflection->getName(), [Pivot::class, MorphPivot::class], true)
+            || ($key === null && $classReflection->hasTraitUse(AsPivot::class)))) {
+            return null;
+        }
 
         if ($key === false || ($key === null && ! $schema->complete)) {
             return null;

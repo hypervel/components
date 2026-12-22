@@ -35,7 +35,9 @@ use function is_null;
 use function is_string;
 use function max;
 use function min;
+use function str_ends_with;
 use function strripos;
+use function strrpos;
 use function substr;
 
 /**
@@ -449,19 +451,27 @@ trait BuildsQueries
      */
     protected function getPagingAttribute(Model $model, string $column): string
     {
-        if ($model->hasCast($column)) {
+        return $model->hasCast($column) ? $column : $this->getModelAttributeName($model, $column);
+    }
+
+    /**
+     * Strip a model's table or alias from a possibly schema-qualified column.
+     */
+    protected function getModelAttributeName(Model $model, string $column): string
+    {
+        $separator = strrpos($column, '.');
+
+        if ($separator === false) {
             return $column;
         }
 
-        $prefixes = [$model->getTable() . '.'];
-
+        $qualifier = '.' . substr($column, 0, $separator);
         $query = $this instanceof Builder ? $this->getQuery() : $this;
 
-        if (($alias = $query->getFromAlias()) !== null) {
-            $prefixes[] = $alias . '.';
-        }
-
-        return Str::chopStart($column, $prefixes);
+        return str_ends_with($qualifier, '.' . $model->getTable())
+            || (($alias = $query->getFromAlias()) !== null && str_ends_with($qualifier, '.' . $alias))
+                ? substr($column, $separator + 1)
+                : $column;
     }
 
     /**
@@ -589,7 +599,7 @@ trait BuildsQueries
     /**
      * Prepare the query's ordering and return the columns used for cursor comparisons.
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<int, array{column: string, direction: string, ...}>
      */
     private function cursorOrders(QueryBuilder $query, bool $shouldReverse): Collection
     {
@@ -614,6 +624,7 @@ trait BuildsQueries
             }
         }
 
+        // @phpstan-ignore return.type (Cursor orders use named columns or selected aliases with a direction.)
         return new Collection($directed);
     }
 
@@ -670,7 +681,7 @@ trait BuildsQueries
         // Arithmetic need not contain parentheses, and literal identifiers may contain them.
         // Match the alias as well as its source so another selection cannot change its type.
         foreach ($query->columns ?? [] as $column) {
-            $value = (string) $grammar->getValue($column);
+            $value = $grammar->getValue($column);
             if (($position = strripos($value, ' as ')) !== false) {
                 $alias = substr($value, $position + 4);
 

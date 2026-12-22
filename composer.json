@@ -142,7 +142,7 @@
         "opis/json-schema": "^2.6.0",
         "pda/pheanstalk": "^8.0.2",
         "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan": "^2.4.0",
+        "phpstan/phpstan": "^2.4.1",
         "phpstan/phpstan-deprecation-rules": "^2.0.5",
         "phpunit/phpunit": "~13.5.4",
         "resend/resend-php": "^1.0",
@@ -457,6 +457,10 @@
             "cooldown": {
                 "period": "1 day",
                 "ignore": {
+                    "phpstan/phpstan": {
+                        "constraint": "2.4.1",
+                        "reason": "Use the PHPStan 2.4.1 type inference fixes during the level 7 upgrade."
+                    },
                     "hypervel/guzzle": null,
                     "hypervel/guzzle-promises": null,
                     "phpseclib/phpseclib": {

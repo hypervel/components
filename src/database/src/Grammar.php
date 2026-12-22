@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 use Hypervel\Contracts\Database\Query\Expression;
+use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Macroable;
 use ReflectionMethod;
 use RuntimeException;
@@ -15,6 +16,7 @@ use function count;
 use function explode;
 use function implode;
 use function is_array;
+use function is_float;
 use function is_scalar;
 use function preg_split;
 use function str_contains;
@@ -89,8 +91,8 @@ abstract class Grammar
         // If the table being wrapped has a custom schema name specified, we need to
         // prefix the last segment as the table name then wrap each segment alone
         // and eventually join them both back together using the dot connector.
-        if (str_contains($table, '.')) {
-            $table = substr_replace($table, '.' . $prefix, strrpos($table, '.'), 1);
+        if (($position = strrpos($table, '.')) !== false) {
+            $table = substr_replace($table, '.' . $prefix, $position, 1);
 
             return implode('.', array_map($this->wrapValue(...), explode('.', $table)));
         }
@@ -109,7 +111,7 @@ abstract class Grammar
     /**
      * Wrap a value in keyword identifiers.
      */
-    public function wrap(Expression|string $value): string|int|float
+    public function wrap(Expression|string $value): string
     {
         if ($this->isExpression($value)) {
             return $this->getValue($value);
@@ -215,7 +217,7 @@ abstract class Grammar
     /**
      * Convert an array of column names into a delimited string.
      *
-     * @param array<Expression|string> $columns
+     * @param array<Expression|scalar|Stringable> $columns
      */
     public function columnize(array $columns): string
     {
@@ -267,7 +269,7 @@ abstract class Grammar
     /**
      * Get the appropriate query parameter place-holder for a value.
      */
-    public function parameter(mixed $value): string|int|float
+    public function parameter(mixed $value): string
     {
         return $this->isExpression($value) ? $this->getValue($value) : '?';
     }
@@ -296,6 +298,8 @@ abstract class Grammar
 
     /**
      * Determine if the given value is a raw expression.
+     *
+     * @phpstan-assert-if-true Expression $value
      */
     public function isExpression(mixed $value): bool
     {
@@ -303,15 +307,15 @@ abstract class Grammar
     }
 
     /**
-     * Transforms expressions to their scalar types.
+     * Render an expression or scalar as SQL text.
      */
-    public function getValue(Expression|string|int|float $expression): string|int|float
+    public function getValue(Expression|string|int|float $expression): string
     {
         if ($this->isExpression($expression)) {
-            return $this->getValue($expression->getValue($this));
+            $expression = $expression->getValue($this);
         }
 
-        return $expression;
+        return is_float($expression) ? Number::toString($expression) : (string) $expression;
     }
 
     /**

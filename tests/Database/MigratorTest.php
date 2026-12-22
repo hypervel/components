@@ -84,6 +84,15 @@ class MigratorTest extends TestCase
         $this->assertFalse(DB::getSchemaBuilder()->hasColumn('people', 'age'));
     }
 
+    public function testSilentRollbackDoesNotCallAMigrationNameAsAFunction(): void
+    {
+        $this->app->forgetInstance('migrator');
+        $migrator = $this->app->make('migrator');
+        $migrator->getRepository()->log('count', 1);
+
+        $this->assertSame([], $migrator->rollback());
+    }
+
     public function testWithSkippedMigrations(): void
     {
         $this->app->forgetInstance('migrator');

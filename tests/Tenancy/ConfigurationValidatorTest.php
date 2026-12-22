@@ -35,6 +35,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use UnitEnum;
@@ -771,12 +772,14 @@ class ConfigurationValidatorTest extends TestCase
     /**
      * Assert tenant-owned password resets use tenant-scoped cache keys.
      */
-    public function testRejectsUnscopedTenantOwnedPasswordBroker(): void
+    #[TestWith(['users'])]
+    #[TestWith(['5'])]
+    public function testRejectsUnscopedTenantOwnedPasswordBroker(string $name): void
     {
         $this->app->make('config')->set([
             'auth.providers.tenant.model' => TenantOwnedAuthenticatable::class,
             'auth.guards.web.provider' => 'tenant',
-            'auth.passwords.users' => [
+            "auth.passwords.{$name}" => [
                 'provider' => 'tenant',
                 'driver' => 'database',
                 'table' => 'password_reset_tokens',
@@ -1543,31 +1546,35 @@ class ConfigurationValidatorTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $connections
+     * @param array<array-key, mixed> $connections
      */
     #[DataProvider('mismatchedFailoverCentralProvider')]
     public function testRejectsFailoverQueueConnectionWithMismatchedCentralSetting(
         array $connections,
         string $expectedTarget,
+        string $failover = 'reporting-failover',
     ): void {
-        config()->set('queue.connections', [
-            ...config()->array('queue.connections', []),
-            ...$connections,
-        ]);
+        config()->set('queue.connections', $connections + config()->array('queue.connections', []));
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
-            "failover queue connection [reporting-failover] and target connection [{$expectedTarget}] must have the same [central] setting",
+            "failover queue connection [{$failover}] and target connection [{$expectedTarget}] must have the same [central] setting",
         );
 
         $this->validate();
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, string}>
+     * @return iterable<string, array{array<array-key, mixed>, string, string?}>
      */
     public static function mismatchedFailoverCentralProvider(): iterable
     {
+        yield 'numeric connection name' => [
+            ['5' => ['driver' => 'failover', 'central' => true, 'connections' => ['database']]],
+            'database',
+            '5',
+        ];
+
         yield 'central on failover only' => [
             [
                 'reporting-failover' => [

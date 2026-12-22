@@ -24,7 +24,8 @@ use UnitEnum;
  *
  * Relationship existence queries run on the related model's newQueryWithoutRelationships(), so their
  * callbacks receive its model-query-of builder. So does a nested where() callback, which runs on the
- * model's.
+ * model's. TRelationObject accepts wildcard and union relations while the separate
+ * TRelatedModel parameter infers the callback's builder.
  *
  * Unlike the source, the polymorphic relationship queries type their callbacks from the morph aliases
  * and class strings in $types, so a callback that expects another model's query is reported. Upstream's
@@ -55,8 +56,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  null|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)  $callback
      * @return $this
      *
@@ -69,8 +71,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  null|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)  $callback
      * @return $this
      */
@@ -81,8 +84,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  null|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)  $callback
      * @return $this
      */
@@ -93,8 +97,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  null|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)  $callback
      * @return $this
      */
@@ -105,8 +110,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  null|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)  $callback
      * @return $this
      */
@@ -117,8 +123,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  null|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)  $callback
      * @return $this
      */
@@ -129,9 +136,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  null|(Closure(morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>, string): mixed)  $callback
      * @return $this
@@ -143,9 +151,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  null|(Closure(morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>, string): mixed)  $callback
      * @return $this
@@ -157,9 +166,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  null|(Closure(morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>, string): mixed)  $callback
      * @return $this
@@ -171,9 +181,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  null|(Closure(morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>, string): mixed)  $callback
      * @return $this
@@ -185,9 +196,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  null|(Closure(morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>, string): mixed)  $callback
      * @return $this
@@ -199,9 +211,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  null|(Closure(morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>, string): mixed)  $callback
      * @return $this
@@ -213,8 +226,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  array<mixed>|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
@@ -225,8 +239,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  array<mixed>|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
@@ -237,8 +252,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  array<mixed>|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
@@ -249,8 +265,9 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of Relation<*, *, *>
      *
-     * @param  TRelation|Relation<TRelatedModel, *, *>  $relation
+     * @param  TRelation|TRelationObject|Relation<TRelatedModel, *, *>  $relation
      * @param  array<mixed>|(Closure(($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)): mixed)|Expression|string  $column
      * @return $this
      */
@@ -261,9 +278,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  array<mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Expression|string  $column
      * @return $this
@@ -275,9 +293,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  array<mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Expression|string  $column
      * @return $this
@@ -289,9 +308,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  array<mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Expression|string  $column
      * @return $this
@@ -303,9 +323,10 @@ class Builder
      *
      * @template TRelation of string
      * @template TRelatedModel of Model
+     * @template TRelationObject of MorphTo<*, *>
      * @template TType of string
      *
-     * @param  TRelation|MorphTo<TRelatedModel, *>  $relation
+     * @param  TRelation|TRelationObject|MorphTo<TRelatedModel, *>  $relation
      * @param  array<int, TType>|TType  $types
      * @param  array<mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<morph-query-of<TType, ($relation is string ? model-query-of<TModel, TRelation> : model-query-of<TRelatedModel>)>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|Expression|string  $column
      * @return $this
@@ -342,7 +363,7 @@ class Builder
      * @template TRelation of string
      * @template TRelations of array
      *
-     * @param  TRelation|eager-loads<TModel, TRelations>  $relations
+     * @param  ($callback is Closure ? TRelation : TRelation|eager-loads<TModel, TRelations>)  $relations
      * @param  null|(Closure(relation-of<TModel, TRelation>): mixed)|string  $callback
      * @return $this
      */
@@ -361,7 +382,7 @@ class Builder
     /**
      * Create and return an un-saved model instance.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function make(array $attributes = []): Model;
@@ -369,7 +390,7 @@ class Builder
     /**
      * Save a new model and return the instance.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function create(array $attributes = []): Model;
@@ -377,7 +398,7 @@ class Builder
     /**
      * Save a new model and return the instance without raising model events.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function createQuietly(array $attributes = []): Model;
@@ -472,8 +493,8 @@ class Builder
     /**
      * Get the first record matching the attributes or instantiate it.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
-     * @param  array<model-property<TModel>, mixed>|(Closure(): array<model-property<TModel>, mixed>)  $values
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
      * @return TModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model;
@@ -481,8 +502,8 @@ class Builder
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
-     * @param  array<model-property<TModel>, mixed>|(Closure(): array<model-property<TModel>, mixed>)  $values
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
      * @return TModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model;
@@ -511,8 +532,8 @@ class Builder
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
-     * @param  array<model-property<TModel>, mixed>|(Closure(): array<model-property<TModel>, mixed>)  $values
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
      * @return TModel
      *
      * @throws UniqueConstraintViolationException
@@ -522,8 +543,8 @@ class Builder
     /**
      * Create or update a record matching the attributes, and fill it with values.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
-     * @param  array<model-property<TModel>, mixed>|(Closure(): array<model-property<TModel>, mixed>)  $values
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>|(Closure(): array<int|model-property<TModel>, mixed>)  $values
      * @return TModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model;
@@ -531,9 +552,9 @@ class Builder
     /**
      * Create a record matching the attributes, or increment the existing record.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
      * @param  model-property<TModel>  $column
-     * @param  array<model-property<TModel>, mixed>  $extra
+     * @param  array<int|model-property<TModel>, mixed>  $extra
      * @return TModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model;
@@ -541,7 +562,7 @@ class Builder
     /**
      * Save a new model and return the instance. Allow mass-assignment.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function forceCreate(array $attributes): Model;
@@ -549,7 +570,7 @@ class Builder
     /**
      * Save a new model instance with mass assignment without raising model events.
      *
-     * @param  array<model-property<TModel>, mixed>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>  $attributes
      * @return TModel
      */
     public function forceCreateQuietly(array $attributes = []): Model;
@@ -557,14 +578,14 @@ class Builder
     /**
      * Update records in the database.
      *
-     * @param  array<model-property<TModel>, mixed>  $values
+     * @param  array<int|model-property<TModel>, mixed>  $values
      */
     public function update(array $values): int;
 
     /**
      * Insert new records or update the existing ones.
      *
-     * @param  array<model-property<TModel>, scalar|object|resource|null>|array<int, array<model-property<TModel>, mixed>>  $values
+     * @param  array<int|model-property<TModel>, scalar|object|resource|null>|array<int, array<int|model-property<TModel>, mixed>>  $values
      * @param  model-property<TModel>|array<int, model-property<TModel>>  $uniqueBy
      * @param  null|array<int|model-property<TModel>, mixed>  $update
      */
@@ -573,29 +594,29 @@ class Builder
     /**
      * Insert into the database after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param  array<int, array<model-property<TModel>, mixed>>  $values
+     * @param  array<int, array<int|model-property<TModel>, mixed>>  $values
      */
     public function fillAndInsert(array $values): bool;
 
     /**
      * Insert (ignoring errors) into the database after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param  array<int, array<model-property<TModel>, mixed>>  $values
+     * @param  array<int, array<int|model-property<TModel>, mixed>>  $values
      */
     public function fillAndInsertOrIgnore(array $values): int;
 
     /**
      * Insert a record into the database and get its ID after merging the model's default attributes, setting timestamps, and casting values.
      *
-     * @param  array<model-property<TModel>, mixed>  $values
+     * @param  array<int|model-property<TModel>, mixed>  $values
      */
-    public function fillAndInsertGetId(array $values): int;
+    public function fillAndInsertGetId(array $values): int|string;
 
     /**
      * Enrich the given values by merging in the model's default attributes, adding timestamps, and casting values.
      *
-     * @param  array<int, array<model-property<TModel>, mixed>>  $values
-     * @return array<int, array<string, mixed>>
+     * @param  array<int, array<int|model-property<TModel>, mixed>>  $values
+     * @return array<int, array<array-key, mixed>>
      */
     public function fillForInsert(array $values): array;
 
@@ -658,10 +679,10 @@ class Builder
      *
      * The given key / value pairs will also be added as where conditions to the query.
      *
-     * @param  array<model-property<TModel>, mixed>|Expression|model-property<TModel>  $attributes
+     * @param  array<int|model-property<TModel>, mixed>|model-property<TModel>  $attributes
      * @return $this
      */
-    public function withAttributes(Expression|array|string $attributes, mixed $value = null, bool $asConditions = true): static;
+    public function withAttributes(array|string $attributes, mixed $value = null, bool $asConditions = true): static;
 
     /**
      * Add an "order by" clause for a timestamp to the query.
@@ -779,24 +800,24 @@ class Builder
     /**
      * Increment a column's value by a given amount.
      *
-     * @param  Expression|model-property<TModel>  $column
-     * @param  array<model-property<TModel>, mixed>  $extra
+     * @param  model-property<TModel>  $column
+     * @param  array<int|model-property<TModel>, mixed>  $extra
      */
-    public function increment(Expression|string $column, mixed $amount = 1, array $extra = []): int;
+    public function increment(string $column, mixed $amount = 1, array $extra = []): int;
 
     /**
      * Decrement a column's value by a given amount.
      *
-     * @param  Expression|model-property<TModel>  $column
-     * @param  array<model-property<TModel>, mixed>  $extra
+     * @param  model-property<TModel>  $column
+     * @param  array<int|model-property<TModel>, mixed>  $extra
      */
-    public function decrement(Expression|string $column, mixed $amount = 1, array $extra = []): int;
+    public function decrement(string $column, mixed $amount = 1, array $extra = []): int;
 
     /**
      * Increment the given column's values by the given amounts.
      *
      * @param  array<model-property<TModel>, float|int|numeric-string>  $columns
-     * @param  array<model-property<TModel>, mixed>  $extra
+     * @param  array<int|model-property<TModel>, mixed>  $extra
      */
     public function incrementEach(array $columns, array $extra = []): int;
 
@@ -804,7 +825,7 @@ class Builder
      * Decrement the given column's values by the given amounts.
      *
      * @param  array<model-property<TModel>, float|int|numeric-string>  $columns
-     * @param  array<model-property<TModel>, mixed>  $extra
+     * @param  array<int|model-property<TModel>, mixed>  $extra
      */
     public function decrementEach(array $columns, array $extra = []): int;
 

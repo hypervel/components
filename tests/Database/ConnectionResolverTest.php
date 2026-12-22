@@ -159,7 +159,7 @@ class ConnectionResolverTest extends TestCase
         $firstConnection = Double::for(Connection::class)->strict();
         $secondConnection = Double::for(Connection::class)->strict();
 
-        $poolManager->expects('pool')->times(2)->with('mysql')->returns($pool);
+        $poolManager->expects('pool')->times(2)->with('0')->returns($pool);
         $pool->allows('getSharedInMemorySqlitePdo')->returns(null);
         $pool->expects('borrow')->times(2)->returns($firstWrapper, $secondWrapper);
         $firstWrapper->expects('getConnection')->returns($firstConnection);
@@ -169,7 +169,7 @@ class ConnectionResolverTest extends TestCase
         $secondWrapper->expects('dispatchConnectionEstablishedEvent');
         $secondWrapper->expects('release');
 
-        $resolver = $this->makeResolver('mysql', $poolManager);
+        $resolver = $this->makeResolver('0', $poolManager);
 
         $this->assertSame($firstConnection, $resolver->connection());
         $this->assertSame($firstConnection, $resolver->connection());

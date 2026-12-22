@@ -138,9 +138,6 @@ trait EnforcesPermissionPartition
 
     /**
      * Match and mark eager-loaded relation collections.
-     *
-     * @param array<int, Model> $models
-     * @return array<int, Model>
      */
     public function match(array $models, EloquentCollection $results, string $relation): array
     {

@@ -75,6 +75,8 @@ class PruneCommand extends Command
 
     /**
      * Prune the given model.
+     *
+     * @param class-string<Model> $model
      */
     protected function pruneModel(string $model): void
     {
@@ -85,6 +87,7 @@ class PruneCommand extends Command
             : (int) $this->option('chunk');
 
         $total = $model::isPrunable()
+            // @phpstan-ignore method.notFound (Both pruning traits provide pruneAll.)
             ? $instance->pruneAll($chunkSize)
             : 0;
 
@@ -103,7 +106,7 @@ class PruneCommand extends Command
     /**
      * Determine the models that should be pruned.
      *
-     * @return Collection<int, class-string>
+     * @return Collection<int, class-string<Model>>
      *
      * @throws InvalidArgumentException
      */
@@ -118,7 +121,7 @@ class PruneCommand extends Command
 
         if ($models) {
             return (new Collection($models))
-                ->filter(static fn (string $model) => class_exists($model))
+                ->filter(static fn (?string $model) => is_a($model, Model::class, true))
                 ->values();
         }
 
@@ -154,16 +157,17 @@ class PruneCommand extends Command
     /**
      * Display how many models will be pruned.
      *
-     * @param class-string $model
+     * @param class-string<Model> $model
      */
     protected function pretendToPrune(string $model): void
     {
-        $instance = new $model;
-
-        $count = $instance->prunable()
-            ->when($model::isSoftDeletable(), function ($query) {
-                $query->withTrashed();
-            })->count();
+        $count = $model::isPrunable()
+            // @phpstan-ignore method.notFound (Both pruning traits provide prunable.)
+            ? (new $model)->prunable()
+                ->when($model::isSoftDeletable(), function ($query) {
+                    $query->withTrashed();
+                })->count()
+            : 0;
 
         if ($count === 0) {
             $this->components->info("No prunable [{$model}] records found.");

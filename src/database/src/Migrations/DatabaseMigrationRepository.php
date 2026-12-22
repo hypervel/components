@@ -9,6 +9,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
 use Hypervel\Database\Query\Builder;
+use stdClass;
 use WeakReference;
 
 use function spl_object_id;
@@ -179,6 +180,8 @@ class DatabaseMigrationRepository implements MigrationRepositoryInterface
 
     /**
      * Get a query builder for the migration table.
+     *
+     * @return Builder<int, object{migration: string, batch: int|numeric-string}&stdClass>
      */
     protected function table(): Builder
     {

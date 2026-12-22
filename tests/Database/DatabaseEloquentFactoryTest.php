@@ -170,12 +170,13 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertCount(2, $users);
         $this->assertInstanceOf(User::class, $users->first());
 
-        $users = UserFactory::times(2)->createMany();
+        $factory = UserFactory::times(2);
+        $users = $factory->createMany();
         $this->assertInstanceOf(Collection::class, $users);
         $this->assertCount(2, $users);
         $this->assertInstanceOf(User::class, $users->first());
 
-        $users = UserFactory::times(2)->createMany();
+        $users = $factory->createMany();
         $this->assertInstanceOf(Collection::class, $users);
         $this->assertCount(2, $users);
         $this->assertInstanceOf(User::class, $users->first());
@@ -248,10 +249,12 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertSame('Jeffrey Way', $users[1]->name);
         $this->assertCount(0, User::all());
 
-        $users = UserFactory::new()->makeMany(3);
+        $factory = UserFactory::times(2);
+        $users = $factory->makeMany(3);
         $this->assertInstanceOf(Collection::class, $users);
         $this->assertCount(3, $users);
         $this->assertInstanceOf(User::class, $users->first());
+        $this->assertCount(2, $factory->makeMany());
         $this->assertCount(0, User::all());
 
         $users = UserFactory::new()->makeMany();
@@ -444,6 +447,18 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertNull($original->options);
     }
 
+    public function testStateAcceptsStaticClosuresAndFirstClassCallables(): void
+    {
+        $sequence = new Sequence(['name' => 'Taylor']);
+
+        $user = UserFactory::new()
+            ->state($sequence(...))
+            ->state(static fn (array $attributes) => ['name' => $attributes['name'] . ' Otwell'])
+            ->make();
+
+        $this->assertSame('Taylor Otwell', $user->name);
+    }
+
     public function testHasManyRelationship(): void
     {
         $users = UserFactory::times(10)
@@ -487,6 +502,13 @@ class DatabaseEloquentFactoryTest extends TestCase
 
         $this->assertCount(1, User::all());
         $this->assertCount(3, Post::all());
+    }
+
+    public function testPostsShareTheSameParentWhenItsKeyIsZero(): void
+    {
+        $posts = PostFactory::times(2)->for(UserFactory::new(['id' => 0]))->create();
+
+        $this->assertSame([0, 0], $posts->pluck('user_id')->all());
     }
 
     public function testBelongsToRelationshipWithExistingModelInstance(): void
@@ -952,6 +974,7 @@ class DatabaseEloquentFactoryTest extends TestCase
         $user = UserFactory::new()->hasPosts(3)->create();
 
         $this->assertCount(3, $user->posts);
+        $this->assertCount(2, UserFactory::new()->hasPosts('2')->create()->posts);
 
         $post = PostFactory::new()
             ->forAuthor(['name' => 'Taylor Otwell'])

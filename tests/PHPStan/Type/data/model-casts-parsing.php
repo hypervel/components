@@ -53,6 +53,8 @@ function testRegressions(
 ): void {
     // self:: in an inherited casts() refers to the class declaring it.
     assertType('bool', $child->integer);
+    assertType('int', $child->attributesToArray()[2024]);
+    assertType('mixed', $child->toArray()[2024]);
 
     // Each model reads its own casts(), even when another model in the file declares one first.
     assertType('float', $second->integer);
@@ -121,6 +123,7 @@ function testHelpers(): void
     assertType("'Hypervel\\\\Database\\\\Eloquent\\\\Casts\\\\AsEnumCollection:App\\\\Casts\\\\BackedEnumeration'", AsEnumCollection::of(BackedEnumeration::class));
     assertType("'Hypervel\\\\Database\\\\Eloquent\\\\Casts\\\\AsCollection:,,nullable'", AsCollection::nullable(null));
     assertType("'Hypervel\\\\Database\\\\Eloquent\\\\Casts\\\\AsCollection:,App\\\\Casts\\\\BackedEnumeration@from'", AsCollection::of([BackedEnumeration::class, 'from']));
+    assertType("'Hypervel\\\\Database\\\\Eloquent\\\\Casts\\\\AsCollection:,App\\\\Casts\\\\BackedEnumeration'", AsCollection::using('', BackedEnumeration::class));
     assertType('string', AsCollection::of(['not', 'callable']));
     assertType('string', AsEnumCollection::of(123));
     assertType('string', CollectionCast::of(BackedEnumeration::class));

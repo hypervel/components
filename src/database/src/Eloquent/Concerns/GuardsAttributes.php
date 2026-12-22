@@ -135,7 +135,7 @@ trait GuardsAttributes
     /**
      * Resolve guard configuration declared by traits at one class level.
      *
-     * @param array<class-string, ReflectionClass<object>> $traits
+     * @param array<string, ReflectionClass<object>> $traits
      * @return null|array<int, string>
      */
     protected static function guardConfigurationFromTraits(array $traits): ?array
@@ -413,8 +413,8 @@ trait GuardsAttributes
     /**
      * Get the fillable attributes of a given array.
      *
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function fillableFromArray(array $attributes): array
     {

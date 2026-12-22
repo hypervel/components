@@ -56,7 +56,7 @@ class AsVector implements Castable
 
                 // Decode a MariaDB expression assigned to the model before it is persisted...
                 if ($value instanceof ExpressionContract) {
-                    $value = Str::between($value->getValue($grammar), "('", "')");
+                    $value = Str::between($grammar->getValue($value), "('", "')");
 
                     return array_map(floatval(...), json_decode($value, true, flags: JSON_THROW_ON_ERROR));
                 }

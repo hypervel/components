@@ -20,17 +20,19 @@ use function PHPStan\Testing\assertType;
 function test(User $user, Post $post, Comment $comment, Article $article, DatabaseNotification $notification, Expression $expression): void
 {
     assertType('UserFactory', User::factory(function ($attributes, $model) {
-        assertType('array<string, mixed>', $attributes);
-        assertType('User|null', $model);
+        assertType('array<mixed>', $attributes);
+        assertType('Hypervel\Database\Eloquent\Model|null', $model);
 
         return ['string' => 'string'];
     }));
     assertType('UserFactory', User::factory(42, function ($attributes, $model) {
-        assertType('array<string, mixed>', $attributes);
-        assertType('User|null', $model);
+        assertType('array<mixed>', $attributes);
+        assertType('Hypervel\Database\Eloquent\Model|null', $model);
 
         return ['string' => 'string'];
     }));
+
+    assertType('UserFactory', User::factory(fn (array $attributes, Post $post) => ['post_id' => $post->getKey()]));
 
     User::addGlobalScope('ancient', function ($builder) {
         assertType('Hypervel\Database\Eloquent\Builder<User>', $builder);

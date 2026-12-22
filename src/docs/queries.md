@@ -1893,6 +1893,8 @@ $deleted = DB::table('users')->delete();
 $deleted = DB::table('users')->where('votes', '>', 100)->delete();
 ```
 
+To use a table alias with `orderBy` or `limit` in a single-table delete, you need MySQL 8.0.16 or later, or MariaDB 11.6 or later. On earlier versions, omit the alias.
+
 On SQLite tables created with `WITHOUT ROWID`, use `identifiedBy` to supply a unique, non-null column for joined updates and deletes or writes with a limit or offset.
 
 ```php

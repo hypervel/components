@@ -35,13 +35,13 @@ use function array_replace_recursive;
 use function array_search;
 use function call_user_func;
 use function debug_backtrace;
+use function explode;
 use function get_parent_class;
 use function implode;
 use function in_array;
 use function is_iterable;
 use function is_null;
 use function is_string;
-use function preg_split;
 use function sort;
 use function strtolower;
 
@@ -130,6 +130,7 @@ trait HasRelationships
         }
 
         if ($parent = get_parent_class($class)) {
+            // @phpstan-ignore argument.type (The model hierarchy ends at Model, which has no parent.)
             return $this->relationResolver($parent, $key);
         }
 
@@ -818,11 +819,10 @@ trait HasRelationships
         // the relationship instances for this relation. This relation will set
         // appropriate query constraints then entirely manage the hydrations.
         if ($table === null || $table === '') {
-            $words = preg_split('/(_)/u', $name, -1, PREG_SPLIT_DELIM_CAPTURE);
+            $words = explode('_', $name);
+            $words[] = StrCache::plural(array_pop($words));
 
-            $lastWord = array_pop($words);
-
-            $table = implode('', $words) . StrCache::plural($lastWord);
+            $table = implode('_', $words);
         }
 
         return $this->newMorphToMany(
@@ -1046,8 +1046,8 @@ trait HasRelationships
     protected function newRelatedInstance(string $class): Model
     {
         return tap(new $class, function ($instance) {
-            if (! $instance->getConnectionName()) {
-                $instance->setConnection($this->connection);
+            if (in_array($instance->getConnectionName(), [null, ''], true)) {
+                $instance->setConnection($this->getConnectionName());
             }
         });
     }

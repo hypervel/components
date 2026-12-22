@@ -264,7 +264,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
      *
      * This is useful for debugging or bulk operations on tagged items.
      *
-     * @return Generator<string, mixed>
+     * @return Generator<string, mixed, void, void>
      */
     public function items(): Generator
     {

@@ -6,7 +6,9 @@ namespace Hypervel\Contracts\Database\Eloquent;
 
 use Closure;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Relations\Relation;
 
+/** @phpstan-require-extends Relation<*, *, *> */
 interface SupportsPartialRelations
 {
     /**

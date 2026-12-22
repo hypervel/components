@@ -36,6 +36,8 @@ trait CompilesJsonPaths
 
     /**
      * Wrap the given JSON path.
+     *
+     * @param non-empty-string $delimiter
      */
     protected function wrapJsonPath(string $value, string $delimiter = '->'): string
     {

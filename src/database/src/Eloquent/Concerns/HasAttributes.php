@@ -71,10 +71,12 @@ use ValueError;
 use function abs;
 use function array_combine;
 use function array_diff_key;
+use function array_fill_keys;
 use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
+use function array_map;
 use function array_merge;
 use function array_replace;
 use function array_shift;
@@ -134,28 +136,28 @@ trait HasAttributes
     /**
      * The model's attributes.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $attributes = [];
 
     /**
      * The model attribute's original state.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $original = [];
 
     /**
      * The changed model attributes.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $changes = [];
 
     /**
      * The previous state of the changed model attributes.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $previous = [];
 
@@ -164,35 +166,35 @@ trait HasAttributes
      *
      * A cast may be declared as [$cast, ...$arguments], which the model normalizes to a string when it is constructed.
      *
-     * @var array<array-key, non-empty-list<int|string>|string>
+     * @var array<array-key, list{string, ...<int|string>}|string>
      */
     protected array $casts = [];
 
     /**
      * The attributes that have been cast using custom classes.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $classCastCache = [];
 
     /**
      * The stored attributes each cached class cast was created from or last wrote.
      *
-     * @var array<string, array<string, mixed>>
+     * @var array<array-key, array<array-key, mixed>>
      */
     protected array $classCastStoredValues = [];
 
     /**
      * The attributes that have been cast using "Attribute" return type mutators.
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     protected array $attributeCastCache = [];
 
     /**
      * The stored attributes each cached accessor was created from or last wrote.
      *
-     * @var array<string, array<string, mixed>>
+     * @var array<array-key, array<array-key, mixed>>
      */
     protected array $attributeCastStoredValues = [];
 
@@ -209,7 +211,7 @@ trait HasAttributes
      * Keyed by predicate name then attribute name. Cleared whenever cast state
      * mutates via flushCastCaches().
      *
-     * @var array<string, array<string, bool|string>>
+     * @var array{castType?: array<array-key, string>, ...<string, array<array-key, bool>>}
      */
     protected array $castMetadataCache = [];
 
@@ -268,7 +270,7 @@ trait HasAttributes
     /**
      * The cache of the mutated attributes for each class.
      *
-     * @var array<class-string, array<int, string>>
+     * @var array<class-string, list<string>>
      */
     protected static array $mutatorCache = [];
 
@@ -567,8 +569,8 @@ trait HasAttributes
     /**
      * Identify the casts that can be shared without retaining runtime arguments.
      *
-     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
-     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $methodCasts
+     * @param array<array-key, list{string, ...<int|string>}|string|Stringable> $casts
+     * @param array<array-key, list{string, ...<int|string>}|string|Stringable> $methodCasts
      * @param array<array-key, string> $normalized
      * @return array<array-key, string>
      */
@@ -598,7 +600,7 @@ trait HasAttributes
     /**
      * Convert the model's attributes to an array.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      *
      * @phpstan-impure Accessors and casts can change the model, such as by loading a relation.
      */
@@ -704,8 +706,10 @@ trait HasAttributes
         }
 
         return static::$serializationPlans[static::class] = new SerializationPlan(
+            // @phpstan-ignore argument.type (The model normalized its casts during construction.)
             casts: $casts,
             comparesCastProperties: $comparesCastProperties,
+            // @phpstan-ignore argument.type (The model normalized its casts during construction.)
             declaredCasts: $model->casts,
             incrementing: $model->incrementing,
             primaryKey: $model->primaryKey,
@@ -732,9 +736,9 @@ trait HasAttributes
      *
      * @internal
      *
-     * @param array<int, array<string, mixed>> $rows
+     * @param array<int, array<array-key, mixed>> $rows
      * @param array<array-key, array<int, ?Model>> $relations
-     * @return array<int, array<string, mixed>>
+     * @return array<int, array<array-key, mixed>>
      */
     public function serializeAttributeRows(array $rows, SerializationPlan $plan, array $relations, ?SerializationPass $pass): array
     {
@@ -812,7 +816,7 @@ trait HasAttributes
      * Convert the model's attributes to an array with its class's serialization plan.
      *
      * @param null|SerializationPass $pass the pass the caller runs in, when it has it at hand
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function plannedAttributesToArray(SerializationPlan $plan, ?SerializationPass $pass = null): array
     {
@@ -942,8 +946,8 @@ trait HasAttributes
     /**
      * Add the date attributes to the attributes array.
      *
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     protected function addDateAttributesToArray(array $attributes): array
     {
@@ -1157,9 +1161,9 @@ trait HasAttributes
     /**
      * Add the mutated attributes to the attributes array.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @param array<string> $mutatedAttributes
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function addMutatedAttributesToArray(array $attributes, array $mutatedAttributes): array
     {
@@ -1186,9 +1190,9 @@ trait HasAttributes
     /**
      * Add the casted attributes to the attributes array.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @param array<string> $mutatedAttributes
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function addCastAttributesToArray(array $attributes, array $mutatedAttributes): array
     {
@@ -1314,7 +1318,7 @@ trait HasAttributes
     /**
      * Get an attribute array of all arrayable attributes.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getArrayableAttributes(): array
     {
@@ -1450,6 +1454,7 @@ trait HasAttributes
             $values = array_diff_key($values, array_flip($this->getHidden()));
         }
 
+        // @phpstan-ignore return.type (Visibility filters only remove keys from the input.)
         return $values;
     }
 
@@ -1527,6 +1532,7 @@ trait HasAttributes
                     default:
                         // Let castAttribute load an unfamiliar enum once. An enum implementing
                         // Castable supplies its own caster instead of using the built-in conversion.
+                        // @phpstan-ignore argument.type (Model initialization and mergeCasts normalize declarations to strings.)
                         if (enum_exists($cast, false) && ! is_subclass_of($cast, Castable::class)) {
                             return $this->getEnumCastableAttributeValue($key, $value);
                         }
@@ -1887,7 +1893,7 @@ trait HasAttributes
     /**
      * Merge new casts with existing casts on the model.
      *
-     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<array-key, list{string, ...<int|string>}|string|Stringable> $casts
      * @return $this
      */
     public function mergeCasts(array $casts): static
@@ -1927,7 +1933,7 @@ trait HasAttributes
     /**
      * Ensure that the given casts are strings.
      *
-     * @param array<array-key, non-empty-list<int|string>|string|Stringable> $casts
+     * @param array<array-key, list{string, ...<int|string>}|string|Stringable> $casts
      * @return array<array-key, string>
      *
      * @throws InvalidArgumentException
@@ -1954,6 +1960,7 @@ trait HasAttributes
             }
         }
 
+        // @phpstan-ignore return.type (The loop converted every array and Stringable declaration in place.)
         return $casts;
     }
 
@@ -2230,6 +2237,7 @@ trait HasAttributes
         // are stored without walking the mutator, date and cast checks below.
         if (static::$directWrites[static::class][$key] ?? $this->writesAttributeDirectly($key)) {
             $cast = $this->casts[$key] ?? ($key === $this->primaryKey ? $this->keyCast() : null);
+            // @phpstan-ignore offsetAccess.invalidOffset (Model initialization and mergeCasts normalize declarations to strings.)
             $kind = $cast === null ? 'none' : (self::DIRECT_CASTS[$cast] ?? null);
 
             if ($kind !== null) {
@@ -2480,6 +2488,7 @@ trait HasAttributes
         if ($caster instanceof CastsInboundAttributes
             || ! is_object($value)
             || ($caster->withoutObjectCaching ?? false)
+            // @phpstan-ignore method.nonObject (resolveCasterClass returns a caster instance, not a class name.)
             || (method_exists($caster, 'shouldCacheObject') && ! $caster->shouldCacheObject($this, $key, $value))) {
             unset($this->classCastCache[$key], $this->classCastStoredValues[$key]);
         } else {
@@ -2596,6 +2605,7 @@ trait HasAttributes
     {
         if ((static::$defaultAttributeWrites[static::class] ?? false)
             && ($cast = $this->casts[$key] ?? null) !== null
+            // @phpstan-ignore offsetAccess.invalidOffset (Model initialization and mergeCasts normalize declarations to strings.)
             && (self::DIRECT_CASTS[$cast] ?? null) === 'json') {
             return $cast === 'json:unicode' ? JSON_UNESCAPED_UNICODE : 0;
         }
@@ -2714,6 +2724,7 @@ trait HasAttributes
         }
 
         try {
+            // @phpstan-ignore argument.type (ensureValidDecimalScale rejects negative scales.)
             return (string) BigDecimal::of($value)->toScale($decimals, RoundingMode::HalfUp);
         } catch (BrickMathException $e) {
             throw new MathException('Unable to cast value to a decimal.', previous: $e);
@@ -2894,12 +2905,14 @@ trait HasAttributes
     public function getCasts(): array
     {
         if ($this->getIncrementing()) {
+            // @phpstan-ignore assign.propertyType (The model stores normalized cast strings.), return.type (The key type is also a string.)
             return $this->mergedCastsCache ??= array_replace(
                 [$this->getKeyName() => $this->getKeyType()],
                 $this->casts,
             );
         }
 
+        // @phpstan-ignore return.type (Model initialization and mergeCasts normalize declarations to strings.)
         return $this->casts;
     }
 
@@ -2916,7 +2929,7 @@ trait HasAttributes
     /**
      * Get the attributes that should be cast.
      *
-     * @return array<array-key, non-empty-list<int|string>|string|Stringable>
+     * @return array<array-key, list{string, ...<int|string>}|string|Stringable>
      */
     protected function casts(): array
     {
@@ -2926,7 +2939,7 @@ trait HasAttributes
     /**
      * Get the default attribute values for the model.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function defaults(): array
     {
@@ -3237,8 +3250,8 @@ trait HasAttributes
     /**
      * Merge cached cast values, advance their baseline, and indicate whether stored replacements took precedence.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed> $storedValues
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed> $storedValues
      */
     protected function mergeCachedCastAttributes(array $attributes, array &$storedValues): bool
     {
@@ -3272,7 +3285,7 @@ trait HasAttributes
     /**
      * Normalize the response from a custom class caster.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function normalizeCastClassResponse(string $key, mixed $value): array
     {
@@ -3282,7 +3295,7 @@ trait HasAttributes
     /**
      * Get all of the current attributes on the model.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getAttributes(): array
     {
@@ -3294,7 +3307,7 @@ trait HasAttributes
     /**
      * Get all of the current attributes on the model for an insert operation.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getAttributesForInsert(): array
     {
@@ -3305,7 +3318,7 @@ trait HasAttributes
      * Prepare the model's insert attributes for database binding.
      *
      * @internal
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getDatabaseAttributesForInsert(): array
     {
@@ -3324,8 +3337,8 @@ trait HasAttributes
     /**
      * Wrap raw binary attribute bytes or streams for database binding.
      *
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     public function prepareBinaryAttributesForDatabase(array $attributes): array
     {
@@ -3369,7 +3382,7 @@ trait HasAttributes
     /**
      * Set the array of model attributes. No checking is done.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return $this
      */
     public function setRawAttributes(array $attributes, bool $sync = false): static
@@ -3392,7 +3405,7 @@ trait HasAttributes
     /**
      * Get the model's original attribute values.
      *
-     * @return ($key is null ? array<string, mixed> : mixed)
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     public function getOriginal(?string $key = null, mixed $default = null): mixed
     {
@@ -3405,7 +3418,7 @@ trait HasAttributes
     /**
      * Get the model's original attribute values.
      *
-     * @return ($key is null ? array<string, mixed> : mixed)
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     protected function getOriginalWithoutRewindingModel(?string $key = null, mixed $default = null): mixed
     {
@@ -3424,7 +3437,7 @@ trait HasAttributes
     /**
      * Get the model's raw original attribute values.
      *
-     * @return ($key is null ? array<string, mixed> : mixed)
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     public function getRawOriginal(?string $key = null, mixed $default = null): mixed
     {
@@ -3435,7 +3448,7 @@ trait HasAttributes
      * Get a subset of the model's attributes.
      *
      * @param array<string>|mixed $attributes
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function only(mixed $attributes): array
     {
@@ -3452,7 +3465,7 @@ trait HasAttributes
      * Get all attributes except the given ones.
      *
      * @param array<string>|mixed $attributes
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function except(mixed $attributes): array
     {
@@ -3517,7 +3530,7 @@ trait HasAttributes
      */
     public function syncChanges(): static
     {
-        /** @var null|array{model: static, changes: array<string, mixed>} $pending */
+        /** @var null|array{model: static, changes: array<array-key, mixed>} $pending */
         $pending = CoroutineContext::get(self::SYNC_CHANGES_CONTEXT_KEY);
 
         return $this->storeChanges(($pending['model'] ?? null) === $this ? $pending['changes'] : $this->getDirty());
@@ -3526,7 +3539,7 @@ trait HasAttributes
     /**
      * Sync the supplied changed attributes.
      *
-     * @param array<string, mixed> $changes
+     * @param array<array-key, mixed> $changes
      * @return $this
      */
     private function syncChangesFrom(array $changes): static
@@ -3549,7 +3562,7 @@ trait HasAttributes
     /**
      * Store the changed attributes and the values they replaced.
      *
-     * @param array<string, mixed> $changes
+     * @param array<array-key, mixed> $changes
      * @return $this
      */
     private function storeChanges(array $changes): static
@@ -3663,7 +3676,7 @@ trait HasAttributes
     /**
      * Get the attributes that have been changed since the last sync.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getDirty(): array
     {
@@ -3676,8 +3689,8 @@ trait HasAttributes
      * The supplied array determines the output keys and values, while attribute
      * equivalence remains based on the model's current state.
      *
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $attributes
+     * @return array<array-key, mixed>
      */
     private function getDirtyFromAttributes(array $attributes): array
     {
@@ -3695,7 +3708,7 @@ trait HasAttributes
     /**
      * Get the attributes that have been changed since the last sync for an update operation.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getDirtyForUpdate(): array
     {
@@ -3705,7 +3718,7 @@ trait HasAttributes
     /**
      * Get the attributes that were changed when the model was last saved.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getChanges(): array
     {
@@ -3715,7 +3728,7 @@ trait HasAttributes
     /**
      * Get the attributes that were previously original before the model was last saved.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getPrevious(): array
     {
@@ -3747,6 +3760,7 @@ trait HasAttributes
 
         if (static::$defaultAttributeComparisons[static::class] ??= static::inheritsModelMethods(self::ATTRIBUTE_COMPARISON_METHODS)) {
             $cast = $this->casts[$key] ?? ($key === $this->primaryKey ? $this->keyCast() : null);
+            // @phpstan-ignore offsetAccess.invalidOffset (Model initialization and mergeCasts normalize declarations to strings.)
             $kind = $cast === null ? 'none' : (self::DIRECT_CASTS[$cast] ?? null);
         }
 
@@ -4002,6 +4016,8 @@ trait HasAttributes
 
     /**
      * Extract and cache all the mutated attributes of a class.
+     *
+     * @param class-string|object $classOrInstance
      */
     public static function cacheMutatedAttributes(object|string $classOrInstance): void
     {
@@ -4015,14 +4031,11 @@ trait HasAttributes
             unset(static::$serializationPlans[$class]);
         }
 
-        static::$getAttributeMutatorCache[$class] = (new Collection($attributeMutatorMethods = static::getAttributeMarkedMutatorMethods($classOrInstance)))
-            ->mapWithKeys(fn ($match) => [lcfirst(static::$snakeAttributes ? StrCache::snake($match) : $match) => true])
-            ->all();
+        $normalize = static fn (string $method): string => lcfirst(static::$snakeAttributes ? StrCache::snake($method) : $method);
+        $attributes = array_map($normalize, static::getAttributeMarkedMutatorMethods($classOrInstance));
 
-        static::$mutatorCache[$class] = (new Collection(static::getMutatorMethods($class)))
-            ->merge($attributeMutatorMethods)
-            ->map(fn ($match) => lcfirst(static::$snakeAttributes ? StrCache::snake($match) : $match))
-            ->all();
+        static::$getAttributeMutatorCache[$class] = array_fill_keys($attributes, true);
+        static::$mutatorCache[$class] = array_merge(array_map($normalize, static::getMutatorMethods($class)), $attributes);
     }
 
     /**
@@ -4046,18 +4059,19 @@ trait HasAttributes
     {
         $instance = is_object($class) ? $class : new $class;
 
-        return (new Collection((new ReflectionClass($instance))->getMethods()))->filter(function ($method) use ($instance) {
+        $methods = [];
+
+        foreach ((new ReflectionClass($instance))->getMethods() as $method) {
             $returnType = $method->getReturnType();
 
             if ($returnType instanceof ReflectionNamedType
-                && $returnType->getName() === Attribute::class) {
-                if (is_callable($method->invoke($instance)->get)) {
-                    return true;
-                }
+                && $returnType->getName() === Attribute::class
+                && is_callable($method->invoke($instance)->get)) {
+                $methods[] = $method->name;
             }
+        }
 
-            return false;
-        })->map->name->values()->all();
+        return $methods;
     }
 
     /**

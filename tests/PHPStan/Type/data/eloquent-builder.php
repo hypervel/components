@@ -263,8 +263,8 @@ function test(
         ->pluck(\Hypervel\Support\Facades\DB::raw('created_at'))
         ->toBase()
     );
-    assertType('int', User::query()->increment(\Hypervel\Support\Facades\DB::raw('counter')));
-    assertType('int', User::query()->decrement(\Hypervel\Support\Facades\DB::raw('counter')));
+    assertType('int', User::query()->increment('counter'));
+    assertType('int', User::query()->decrement('counter'));
     // Unlike upstream, registering a local macro returns null, as Builder::__call() does.
     assertType('null', $userBuilder->macro('customMacro', function () {
     }));

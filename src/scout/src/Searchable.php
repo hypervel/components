@@ -325,11 +325,14 @@ trait Searchable
         $self = new static;
         $softDelete = static::usesSoftDelete() && config()->boolean('scout.soft_delete');
 
-        return $self->newQuery()
-            ->when(true, fn ($query) => $self->makeAllSearchableUsing($query))
+        $query = $self->makeAllSearchableUsing($self->newQuery());
+
+        if ($softDelete) {
             // @phpstan-ignore method.notFound (only called when the model uses SoftDeletes)
-            ->when($softDelete, fn ($query) => $query->withTrashed())
-            ->orderBy($self->qualifyColumn($self->getScoutKeyName()));
+            $query->withTrashed();
+        }
+
+        return $query->orderBy($query->qualifyColumn($self->getScoutKeyName()));
     }
 
     /**
@@ -460,7 +463,7 @@ trait Searchable
             : 'whereIn';
 
         return $query->{$whereIn}(
-            $this->qualifyColumn($this->getScoutKeyName()),
+            $query->qualifyColumn($this->getScoutKeyName()),
             $ids
         );
     }

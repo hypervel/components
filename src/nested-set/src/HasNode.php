@@ -503,7 +503,7 @@ trait HasNode
         // A base read keeps internal reloads from firing retrieved listeners.
         $attributes = $this->newModelQuery()
             ->useWritePdo()
-            ->whereKey($this->getKey())
+            ->whereKey($this)
             ->toBase()
             ->first($columns);
 
@@ -1122,8 +1122,10 @@ trait HasNode
             return $query;
         }
 
-        if (! $table) {
-            $table = $this->getTable();
+        if ($table === null || $table === '') {
+            $table = $query instanceof EloquentBuilder
+                ? $query->getSourceName()
+                : ($query->getFromAlias() ?? $this->getTable());
         }
 
         foreach ($scope as $attribute => $value) {

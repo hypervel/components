@@ -257,7 +257,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile an update statement into SQL.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function compileUpdate(Builder $query, array $values): string
     {
@@ -328,7 +328,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile the columns for an update statement.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
@@ -412,7 +412,7 @@ class SQLiteGrammar extends Grammar
     /**
      * Compile an update statement with joins or limit into SQL.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     protected function compileUpdateWithJoinsOrLimit(Builder $query, array $values): string
     {
@@ -430,8 +430,8 @@ class SQLiteGrammar extends Grammar
     /**
      * Prepare the bindings for an update statement.
      *
-     * @param array<string, list<mixed>> $bindings
-     * @param array<string, mixed> $values
+     * @param array<string, array<int, mixed>> $bindings
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     #[Override]

@@ -59,11 +59,11 @@ assertType('Hypervel\Support\HigherOrderTapProxy<User>', tap(new User));
 /**
  * Check narrowing after conditional exceptions.
  */
-function testThrowIf(float|int $foo, ?DateTimeImmutable $bar = null): void
+function testThrowIf(float|int $foo, float|int $value, ?DateTimeImmutable $bar = null): void
 {
     rescue(fn () => assertType('never', throw_if(true, Exception::class)));
     assertType('false', throw_if(false, Exception::class));
-    assertType('false', throw_if(empty($foo)));
+    assertType('false', throw_if(empty($value)));
     throw_if(is_float($foo));
     assertType('int', $foo);
     throw_if($foo === 0);
@@ -80,11 +80,11 @@ function testThrowIf(float|int $foo, ?DateTimeImmutable $bar = null): void
 /**
  * Check narrowing after inverse conditional exceptions.
  */
-function testThrowUnless(float|int $foo, ?DateTimeImmutable $bar = null): void
+function testThrowUnless(float|int $foo, float|int $value, ?DateTimeImmutable $bar = null): void
 {
     assertType('true', throw_unless(true, Exception::class));
     rescue(fn () => assertType('never', throw_unless(false, Exception::class)));
-    assertType('true', throw_unless(empty($foo)));
+    assertType('true', throw_unless(empty($value)));
     throw_unless(is_int($foo));
     assertType('int', $foo);
     throw_unless($foo === 0);

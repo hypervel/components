@@ -9,10 +9,9 @@ use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\DatabaseRefreshed;
+use Hypervel\Support\Arr;
 use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
-
-use function array_filter;
 
 #[AsCommand(name: 'migrate:refresh')]
 class RefreshCommand extends Command
@@ -69,12 +68,12 @@ class RefreshCommand extends Command
         // The refresh command is essentially just a brief aggregate of a few other of
         // the migration commands and just provides a convenient wrapper to execute
         // them in succession. We'll also see if we need to re-seed the database.
-        if ($this->call('migrate', array_filter([
+        if ($this->call('migrate', Arr::exceptValues([
             '--database' => $database,
             '--path' => $path,
             '--realpath' => $this->input->getOption('realpath'),
             '--force' => true,
-        ])) !== self::SUCCESS) {
+        ], [null, false, []], strict: true)) !== self::SUCCESS) {
             throw new RuntimeException('Migration command failed while refreshing the database.');
         }
 
@@ -102,13 +101,13 @@ class RefreshCommand extends Command
      */
     protected function runRollback(?string $database, array|string|null $path, int $step): void
     {
-        if ($this->call('migrate:rollback', array_filter([
+        if ($this->call('migrate:rollback', Arr::exceptValues([
             '--database' => $database,
             '--path' => $path,
             '--realpath' => $this->input->getOption('realpath'),
             '--step' => $step,
             '--force' => true,
-        ])) !== self::SUCCESS) {
+        ], [null, false, []], strict: true)) !== self::SUCCESS) {
             throw new RuntimeException('Migration rollback failed while refreshing the database.');
         }
     }
@@ -122,12 +121,12 @@ class RefreshCommand extends Command
      */
     protected function runReset(?string $database, array|string|null $path): void
     {
-        if ($this->call('migrate:reset', array_filter([
+        if ($this->call('migrate:reset', Arr::exceptValues([
             '--database' => $database,
             '--path' => $path,
             '--realpath' => $this->input->getOption('realpath'),
             '--force' => true,
-        ])) !== self::SUCCESS) {
+        ], [null, false, []], strict: true)) !== self::SUCCESS) {
             throw new RuntimeException('Migration reset failed while refreshing the database.');
         }
     }
@@ -147,7 +146,7 @@ class RefreshCommand extends Command
      */
     protected function runSeeder(?string $database): void
     {
-        if ($this->call('db:seed', array_filter([
+        if ($this->call('db:seed', Arr::whereNotNull([
             '--database' => $database,
             '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
             '--force' => true,

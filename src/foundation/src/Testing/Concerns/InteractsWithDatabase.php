@@ -57,7 +57,7 @@ trait InteractsWithDatabase
         }
 
         if ($table instanceof Model) {
-            $data = array_replace([$table->getKeyName() => $table->getKey()], $data);
+            $data = array_replace([$table->getKeyName() => $table->getKeyForDatabase()], $data);
         }
 
         $this->assertThat(
@@ -94,7 +94,7 @@ trait InteractsWithDatabase
         }
 
         if ($table instanceof Model) {
-            $data = array_replace([$table->getKeyName() => $table->getKey()], $data);
+            $data = array_replace([$table->getKeyName() => $table->getKeyForDatabase()], $data);
         }
 
         $constraint = new ReverseConstraint(
@@ -183,7 +183,7 @@ trait InteractsWithDatabase
         if ($this->isSoftDeletableModel($table)) {
             return $this->assertSoftDeleted(
                 $table->getTable(),
-                array_replace($data, [$table->getKeyName() => $table->getKey()]),
+                array_replace($data, [$table->getKeyName() => $table->getKeyForDatabase()]),
                 $table->getConnectionName(),
                 $table->getDeletedAtColumn()
             );
@@ -230,7 +230,7 @@ trait InteractsWithDatabase
         if ($this->isSoftDeletableModel($table)) {
             return $this->assertNotSoftDeleted(
                 $table->getTable(),
-                array_replace($data, [$table->getKeyName() => $table->getKey()]),
+                array_replace($data, [$table->getKeyName() => $table->getKeyForDatabase()]),
                 $table->getConnectionName(),
                 $table->getDeletedAtColumn()
             );

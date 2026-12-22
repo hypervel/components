@@ -342,8 +342,8 @@ class BlueprintState
     /**
      * Replace an exact column name using SQLite's ASCII case-insensitive matching.
      *
-     * @param list<ExpressionContract|string> $columns
-     * @return list<ExpressionContract|string>
+     * @param array<ExpressionContract|string> $columns
+     * @return array<ExpressionContract|string>
      */
     protected function replaceColumn(array $columns, string $from, string $to): array
     {

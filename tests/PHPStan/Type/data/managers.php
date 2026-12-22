@@ -3,6 +3,8 @@
 namespace Managers;
 
 use Hypervel\Foundation\MaintenanceModeManager;
+use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\Mail;
 use Hypervel\Support\Facades\MaintenanceMode;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\BoundExportManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\CsvDriver;
@@ -19,11 +21,23 @@ use Hypervel\Tests\PHPStan\Fixtures\Managers\SelectingManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\UnconfiguredManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\WrappedCreatorManager;
 use Hypervel\Tests\PHPStan\Fixtures\Managers\WrappingManager;
+use PHPStan\TrinaryLogic;
 
 use function PHPStan\Testing\assertType;
+use function PHPStan\Testing\assertVariableCertainty;
 
 function test(ExportManager $manager, EnumDefaultExportManager $enumDefault): void
 {
+    Cache::extend('custom', function () {
+        assertType('Hypervel\Cache\CacheManager', $this);
+    });
+    $manager->extend('custom', function () {
+        assertType(ExportManager::class, $this);
+    });
+    Mail::extend('custom', function () {
+        assertVariableCertainty(TrinaryLogic::createNo(), $this);
+    });
+
     // A manager forwards calls to its default driver, typed from its creator method's declared return.
     // The driver's own static returns stay the driver's.
     assertType('string', $manager->export([]));

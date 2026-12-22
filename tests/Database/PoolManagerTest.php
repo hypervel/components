@@ -706,7 +706,7 @@ class PoolManagerTest extends TestCase
     public function testPurgeForConnectionRemovesBaseAndRolePools(): void
     {
         $container = $this->mockContainerWithPools([
-            'default' => $this->connectionConfig([
+            '0' => $this->connectionConfig([
                 'read' => [
                     'host' => '127.0.0.2',
                 ],
@@ -716,21 +716,21 @@ class PoolManagerTest extends TestCase
 
         $poolManager = new PoolManager($container);
 
-        $defaultPool = $poolManager->pool('default');
-        $readPool = $poolManager->pool('default::read');
+        $defaultPool = $poolManager->pool('0');
+        $readPool = $poolManager->pool('0::read');
         $cachePool = $poolManager->pool('cache');
 
         $defaultPool->release($defaultPool->borrow());
         $readPool->release($readPool->borrow());
         $cachePool->release($cachePool->borrow());
 
-        $poolManager->purgeForConnection('default::read');
+        $poolManager->purgeForConnection('0::read');
 
         $this->assertSame(0, $defaultPool->getIdleCount());
         $this->assertSame(0, $readPool->getIdleCount());
         $this->assertSame(1, $cachePool->getIdleCount());
-        $this->assertNotSame($defaultPool, $poolManager->pool('default'));
-        $this->assertNotSame($readPool, $poolManager->pool('default::read'));
+        $this->assertNotSame($defaultPool, $poolManager->pool('0'));
+        $this->assertNotSame($readPool, $poolManager->pool('0::read'));
         $this->assertSame($cachePool, $poolManager->pool('cache'));
     }
 

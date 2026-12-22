@@ -78,7 +78,7 @@ class AsEncryptedArrayObject implements Castable
             /**
              * Serialize the attribute for an array or JSON response.
              *
-             * @param array<string, mixed> $attributes
+             * @param array<array-key, mixed> $attributes
              * @return null|array<array-key, mixed>
              */
             public function serialize(Model $model, string $key, mixed $value, array $attributes): ?array

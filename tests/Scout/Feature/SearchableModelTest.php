@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Feature;
 
+use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Attributes\SearchableAs;
@@ -262,6 +263,26 @@ class SearchableModelTest extends TestCase
         $query = SearchableModel::makeAllSearchableQuery();
 
         $this->assertInstanceOf(\Hypervel\Database\Eloquent\Builder::class, $query);
+    }
+
+    public function testSearchAndImportUseTheSourceChosenByTheQueryHook(): void
+    {
+        $model = new class extends SearchableModel {
+            /**
+             * Import records through a table alias.
+             */
+            protected function makeAllSearchableUsing(EloquentBuilder $query): EloquentBuilder
+            {
+                return $query->from('searchable_models', 'documents');
+            }
+        };
+        $record = $model->newQuery()->createQuietly(['title' => 'Book']);
+        $alias = fn (EloquentBuilder $query) => $query->from('searchable_models', 'documents');
+        $search = $model::search('Book')->query($alias);
+
+        $this->assertSame([$record->id], $model::search('Book', $alias)->get()->modelKeys());
+        $this->assertSame([$record->id], $model->getScoutModelsByIds($search, [$record->id])->modelKeys());
+        $this->assertSame([$record->id], $model::makeAllSearchableQuery()->get()->modelKeys());
     }
 
     public function testRemoveAllFromSearchGuardsTheResolvedEngineBeforeFlushing(): void

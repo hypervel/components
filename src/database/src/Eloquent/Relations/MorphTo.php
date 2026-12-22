@@ -52,7 +52,7 @@ class MorphTo extends BelongsTo
     /**
      * The models whose relations are being eager loaded.
      *
-     * @var EloquentCollection<int, TDeclaringModel>
+     * @var EloquentCollection<array-key, TDeclaringModel>
      */
     protected EloquentCollection $models;
 
@@ -138,7 +138,7 @@ class MorphTo extends BelongsTo
     /**
      * Build a dictionary with the models.
      *
-     * @param EloquentCollection<int, TDeclaringModel> $models
+     * @param EloquentCollection<array-key, TDeclaringModel> $models
      */
     protected function buildDictionary(EloquentCollection $models): void
     {
@@ -176,7 +176,7 @@ class MorphTo extends BelongsTo
      *
      * Called via eager load method of Eloquent query builder.
      *
-     * @return EloquentCollection<int, TDeclaringModel>
+     * @return EloquentCollection<array-key, TDeclaringModel>
      */
     public function getEager(): EloquentCollection
     {
@@ -269,7 +269,7 @@ class MorphTo extends BelongsTo
         $class = Model::getActualClassNameForMorph($type);
 
         return tap(new $class, function ($instance) {
-            if (! $instance->getConnectionName()) {
+            if (in_array($instance->getConnectionName(), [null, ''], true)) {
                 $instance->setConnection($this->getConnection()->getWritableName());
             }
         });

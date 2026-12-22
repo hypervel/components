@@ -7,7 +7,7 @@ namespace Hypervel\PHPStan\Properties;
 /** @see https://github.com/psalm/psalm-plugin-laravel/blob/master/src/Handlers/Eloquent/Schema/SchemaTable.php */
 class SchemaTable
 {
-    /** @var array<string, SchemaColumn> */
+    /** @var array<array-key, SchemaColumn> */
     public array $columns = [];
 
     /** Whether every column is known, so that a missing column is a claim. */

@@ -19,6 +19,8 @@ final readonly class ConnectionName
 
     /**
      * Create a new parsed connection name instance.
+     *
+     * @param null|'read'|'write' $role
      */
     public function __construct(
         public string $requested,

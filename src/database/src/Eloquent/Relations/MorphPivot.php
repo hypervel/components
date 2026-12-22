@@ -106,18 +106,20 @@ class MorphPivot extends Pivot
      */
     public function getQueueableId(): mixed
     {
+        $id = parent::getQueueableId();
+
         if (isset($this->attributes[$this->getKeyName()])) {
-            return $this->getKey();
+            return $id;
         }
 
-        return parent::getQueueableId() . ':' . $this->morphType . ':' . $this->morphClass;
+        return $id . ':' . $this->morphType . ':' . $this->morphClass;
     }
 
     /**
      * Include the morph type in the compound key.
      *
      * @param Builder<static> $query
-     * @param list<string> $segments
+     * @param array<int, string> $segments
      * @return Builder<static>
      */
     protected function applyPivotRestorationConstraints(Builder $query, array $segments): Builder

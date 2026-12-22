@@ -14,17 +14,22 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\RelationNotFoundException;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Query\Expression;
+use Hypervel\Database\Query\JoinClause;
+use Hypervel\Database\Query\SubqueryExpression;
 use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function array_any;
 use function array_key_exists;
+use function array_map;
 use function count;
 use function explode;
 use function func_get_args;
@@ -40,7 +45,9 @@ use function preg_replace;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
+use function substr;
 
 /**
  * Unlike Laravel, this declares no `@mixin Builder`: Builder is its only user, and the bare mixin made
@@ -56,7 +63,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param null|(Closure(Builder<TRelatedModel>): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed) $callback
      * @return $this
      *
      * @throws RuntimeException
@@ -147,7 +154,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param null|(Closure(Builder<TRelatedModel>): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed) $callback
      * @return $this
      */
     public function doesntHave(Relation|string $relation, string $boolean = 'and', ?Closure $callback = null): static
@@ -172,7 +179,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param null|(Closure(Builder<TRelatedModel>): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed) $callback
      * @return $this
      */
     public function whereHas(Relation|string $relation, ?Closure $callback = null, string $operator = '>=', ExpressionContract|int $count = 1): static
@@ -206,7 +213,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param null|(Closure(Builder<TRelatedModel>): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed) $callback
      * @return $this
      */
     public function orWhereHas(Relation|string $relation, ?Closure $callback = null, string $operator = '>=', ExpressionContract|int $count = 1): static
@@ -220,7 +227,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param null|(Closure(Builder<TRelatedModel>): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed) $callback
      * @return $this
      */
     public function whereDoesntHave(Relation|string $relation, ?Closure $callback = null): static
@@ -234,7 +241,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param null|(Closure(Builder<TRelatedModel>): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed) $callback
      * @return $this
      */
     public function orWhereDoesntHave(Relation|string $relation, ?Closure $callback = null): static
@@ -249,7 +256,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param null|(Closure(Builder<TRelatedModel>, string): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>), string): mixed) $callback
      * @return $this
      */
     public function hasMorph(MorphTo|string $relation, string|array $types, string $operator = '>=', ExpressionContract|int $count = 1, string $boolean = 'and', ?Closure $callback = null): static
@@ -273,8 +280,12 @@ trait QueriesRelationships
             });
 
         if ($types === ['*']) {
-            $types = $this->model->newModelQuery()->distinct()->pluck($relation->getMorphType())
-                ->filter()
+            $query = $this->model->newModelQuery();
+            $query->getQuery()->copyFromClause($this->query);
+
+            $types = $query->distinct()
+                ->pluck($relation->getMorphType())
+                ->filter(static fn (mixed $type): bool => $type !== null && $type !== '')
                 ->map(fn ($item) => enum_value($item))
                 ->all();
         }
@@ -362,7 +373,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param null|(Closure(Builder<TRelatedModel>, string): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>), string): mixed) $callback
      * @return $this
      */
     public function doesntHaveMorph(MorphTo|string $relation, string|array $types, string $boolean = 'and', ?Closure $callback = null): static
@@ -389,7 +400,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param null|(Closure(Builder<TRelatedModel>, string): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>), string): mixed) $callback
      * @return $this
      */
     public function whereHasMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null, string $operator = '>=', ExpressionContract|int $count = 1): static
@@ -404,7 +415,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param null|(Closure(Builder<TRelatedModel>, string): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>), string): mixed) $callback
      * @return $this
      */
     public function orWhereHasMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null, string $operator = '>=', ExpressionContract|int $count = 1): static
@@ -419,7 +430,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param null|(Closure(Builder<TRelatedModel>, string): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>), string): mixed) $callback
      * @return $this
      */
     public function whereDoesntHaveMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null): static
@@ -434,7 +445,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param null|(Closure(Builder<TRelatedModel>, string): mixed) $callback
+     * @param null|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>), string): mixed) $callback
      * @return $this
      */
     public function orWhereDoesntHaveMorph(MorphTo|string $relation, string|array $types, ?Closure $callback = null): static
@@ -448,7 +459,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -492,7 +503,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -516,7 +527,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereDoesntHaveRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -540,7 +551,7 @@ trait QueriesRelationships
      * @template TRelatedModel of Model
      *
      * @param  Relation<TRelatedModel, *, *>|string  $relation
-     * @param array<array-key, mixed>|(Closure(Builder<TRelatedModel>): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($relation is string ? Builder<*> : Builder<TRelatedModel>)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereDoesntHaveRelation(Relation|string $relation, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -565,7 +576,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<($relation is string ? Builder<*> : Builder<TRelatedModel>)|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -586,7 +597,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<($relation is string ? Builder<*> : Builder<TRelatedModel>)|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -607,7 +618,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<($relation is string ? Builder<*> : Builder<TRelatedModel>)|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function whereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -628,7 +639,7 @@ trait QueriesRelationships
      *
      * @param MorphTo<TRelatedModel, *>|string $relation
      * @param array<int, string>|string $types
-     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<Builder<TRelatedModel>|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
+     * @param array<array-key, mixed>|(Closure(($operator is null ? ($value is null ? __benevolent<($relation is string ? Builder<*> : Builder<TRelatedModel>)|QueryBuilder> : QueryBuilder) : QueryBuilder)): mixed)|ExpressionContract|string $column
      * @return $this
      */
     public function orWhereMorphDoesntHaveRelation(MorphTo|string $relation, string|array $types, Closure|string|array|ExpressionContract $column, mixed $operator = null, mixed $value = null): static
@@ -661,8 +672,8 @@ trait QueriesRelationships
 
         // The morph columns belong to the declaring model. A relation built for a loaded morph type queries
         // the target's table instead, so qualifying through the relation would name the wrong table.
-        $morphType = $relation->getParent()->qualifyColumn($relation->getMorphType());
-        $foreignKey = $relation->getQualifiedForeignKeyName();
+        $morphType = $this->qualifyColumn($relation->getParent()->qualifyColumn($relation->getMorphType()));
+        $foreignKey = $this->qualifyColumn($relation->getQualifiedForeignKeyName());
 
         if (is_null($model)) {
             return $this->whereNull($morphType, $boolean);
@@ -710,8 +721,8 @@ trait QueriesRelationships
         }
 
         // Qualify through the declaring model, as whereMorphedTo() does.
-        $morphType = $relation->getParent()->qualifyColumn($relation->getMorphType());
-        $foreignKey = $relation->getQualifiedForeignKeyName();
+        $morphType = $this->qualifyColumn($relation->getParent()->qualifyColumn($relation->getMorphType()));
+        $foreignKey = $this->qualifyColumn($relation->getQualifiedForeignKeyName());
 
         if (is_null($model)) {
             return $this->whereNotNull($morphType, $boolean);
@@ -826,7 +837,7 @@ trait QueriesRelationships
         }
 
         $this->whereIn(
-            $relationship->getQualifiedForeignKeyName(),
+            $this->qualifyColumn($relationship->getQualifiedForeignKeyName()),
             $relatedCollection->pluck($relationship->getOwnerKeyName())->toArray(),
             $boolean,
         );
@@ -956,7 +967,7 @@ trait QueriesRelationships
 
             $query->callScope($constraints);
 
-            $query = $query->mergeConstraintsFrom($relation->getQuery())->toBase();
+            $query = $this->mergeRelationConstraints($query, $relation)->toBase();
 
             // If the query contains certain elements like orderings / more than one column selected
             // then we will remove those elements from the query so that it will execute properly
@@ -976,11 +987,15 @@ trait QueriesRelationships
                 preg_replace(
                     '/[^[:alnum:][:space:]_]/u',
                     '',
-                    sprintf('%s %s %s', $name, $function, strtolower((string) $this->getQuery()->getGrammar()->getValue($column)))
+                    sprintf('%s %s %s', $name, $function, strtolower($this->getQuery()->getGrammar()->getValue($column)))
                 )
             );
 
             $this->ensureNoTimeoutOnRelationshipConstraint($query);
+
+            if ($function === 'exists') {
+                $query = $this->query->prepareRelationshipSubquery($query);
+            }
 
             if (is_null($this->query->columns)) {
                 $this->query->select([$this->query->getDefaultSelectColumn()]);
@@ -1013,7 +1028,7 @@ trait QueriesRelationships
             return $column;
         }
 
-        return $this->getQuery()->from === $relation->getQuery()->getQuery()->from
+        return $this->getSourceName() === $relation->getQuery()->getSourceName()
             ? "{$relation->getRelationCountHash(false)}.{$column}"
             : $column;
     }
@@ -1092,7 +1107,7 @@ trait QueriesRelationships
      */
     protected function addHasWhere(Builder $hasQuery, Relation $relation, string $operator, ExpressionContract|int $count, string $boolean): static
     {
-        $hasQuery->mergeConstraintsFrom($relation->getQuery());
+        $this->mergeRelationConstraints($hasQuery, $relation);
         $query = $hasQuery->toBase();
 
         $this->ensureNoTimeoutOnRelationshipConstraint($query);
@@ -1100,6 +1115,33 @@ trait QueriesRelationships
         return $this->canUseExistsForExistenceCheck($operator, $count)
             ? $this->addWhereExistsQuery($query, $boolean, $operator === '<' && $count === 1)
             : $this->addWhereCountQuery($query, $operator, $count, $boolean);
+    }
+
+    /**
+     * Merge the relation's constraints without changing the original relation's table names.
+     *
+     * @template TQuery of Builder<*>
+     *
+     * @param TQuery $query
+     * @param Relation<*, *, *> $relation
+     * @return TQuery
+     */
+    private function mergeRelationConstraints(Builder $query, Relation $relation): Builder
+    {
+        $from = $relation->getQuery();
+
+        if ($relation instanceof HasOneOrManyThrough) {
+            $source = $this->getSourceName();
+
+            if ($source === $relation->getParent()->getTable() && $source !== $from->getSourceName()) {
+                return $query->withoutGlobalScopes($from->removedScopes())->mergeWheres(
+                    $this->requalifyWhereTables($from->getQuery()->wheres, $source, HasOneOrManyThrough::THROUGH_ALIAS),
+                    $from->getQuery()->getRawBindings()['where']
+                );
+            }
+        }
+
+        return $query->mergeConstraintsFrom($from);
     }
 
     /**
@@ -1134,17 +1176,95 @@ trait QueriesRelationships
      * Updates the table name for any columns with a new qualified name.
      *
      * @param array<int, array<string, mixed>> $wheres
-     * @return array<int, array<string, mixed>>
+     * @return ($wheres is list ? list<array<string, mixed>> : array<int, array<string, mixed>>)
      */
     protected function requalifyWhereTables(array $wheres, string $from, string $to): array
     {
-        return (new BaseCollection($wheres))->map(function ($where) use ($from, $to) {
-            return (new BaseCollection($where))->map(function ($value) use ($from, $to) {
-                return is_string($value) && str_starts_with($value, $from . '.')
-                    ? $to . '.' . Str::afterLast($value, '.')
-                    : $value;
-            });
-        })->toArray();
+        return array_map(fn (array $where) => $this->requalifyColumns($where, $from, $to), $wheres);
+    }
+
+    /**
+     * Update references to an outer table without walking lists of bound values.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, mixed> $clause
+     * @return array<TKey, mixed>
+     */
+    private function requalifyColumns(array $clause, string $from, string $to): array
+    {
+        foreach ($clause as $key => $value) {
+            if ($key === 'value' || ($key === 'values' && ($clause['type'] ?? null) !== 'betweenColumns'
+                && ! (($value[0] ?? null) instanceof SubqueryExpression))) {
+                continue;
+            }
+
+            if (is_string($value)) {
+                // Raw SQL already includes the physical prefix. Only replace the leading qualifier.
+                $prefix = $key === 'sql' ? $this->query->getConnection()->getTablePrefix() : '';
+
+                if (str_starts_with($value, $prefix . $from . '.')) {
+                    $clause[$key] = $prefix . $to . substr($value, strlen($prefix . $from));
+                }
+            } elseif (is_array($value)) {
+                $clause[$key] = $this->requalifyColumns($value, $from, $to);
+            } elseif ($value instanceof SubqueryExpression) {
+                $clause[$key] = $value->mapQuery(fn (QueryBuilder $query) => $this->requalifySubquery($query, $from, $to));
+            } elseif ($value instanceof QueryBuilder) {
+                $clause[$key] = $this->requalifySubquery($value, $from, $to, ($clause['type'] ?? null) === 'Nested');
+            }
+        }
+
+        return $clause;
+    }
+
+    /**
+     * Requalify correlated columns unless the subquery defines the name itself.
+     *
+     * @template TQuery of QueryBuilder
+     *
+     * @param TQuery $query
+     * @return TQuery
+     */
+    private function requalifySubquery(QueryBuilder $query, string $from, string $to, bool $nested = false): QueryBuilder
+    {
+        $shadowed = ! $nested && ($query->getFromAlias() === $from
+            || array_any($query->joins ?? [], static fn (JoinClause $join) => $join->getTableAlias() === $from));
+
+        // Union members each have their own sources.
+        if ($shadowed && ! $query->unions) {
+            return $query;
+        }
+
+        $query = clone $query;
+
+        if (! $shadowed) {
+            foreach (['columns', 'groups'] as $part) {
+                if ($query->{$part}) {
+                    $query->{$part} = $this->requalifyColumns($query->{$part}, $from, $to);
+                }
+            }
+
+            foreach (['wheres', 'havings', 'orders'] as $part) {
+                if ($query->{$part}) {
+                    $query->{$part} = $this->requalifyWhereTables($query->{$part}, $from, $to);
+                }
+            }
+
+            if ($query->joins) {
+                $query->joins = array_map(fn (JoinClause $join) => $this->requalifySubquery($join, $from, $to), $query->joins);
+            }
+        }
+
+        if ($query->unions) {
+            $query->unions = array_map(function (array $union) use ($from, $to) {
+                $union['query'] = $this->requalifySubquery($union['query'], $from, $to);
+
+                return $union;
+            }, $query->unions);
+        }
+
+        return $query;
     }
 
     /**
@@ -1154,10 +1274,12 @@ trait QueriesRelationships
      */
     protected function addWhereCountQuery(QueryBuilder $query, string $operator = '>=', ExpressionContract|int $count = 1, string $boolean = 'and'): static
     {
+        $query = $this->query->prepareRelationshipSubquery($query);
+        $expression = new SubqueryExpression($query, '(', ')');
         $this->query->addBinding($query->getBindings(), 'where');
 
         return $this->where(
-            new Expression('(' . $query->toSql() . ')'),
+            $expression,
             $operator,
             is_numeric($count) ? new Expression($count) : $count,
             $boolean

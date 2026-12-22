@@ -859,7 +859,7 @@ Use `onCluster($name)` and `timeout($seconds)` on the schema builder to select a
 <a name="updates-and-deletes"></a>
 ## Updates and Deletes
 
-Use ordinary `update()` and `delete()` for lightweight changes. Tables using SQL-style updates must explicitly enable `$table->lightweightUpdates()` in their schema, which materializes ClickHouse's block-number and block-offset columns. Append-only tables don't pay that storage cost by default.
+Use ordinary `update()` and `delete()` for lightweight changes. ClickHouse requires the target table name without an alias. Tables using SQL-style updates must explicitly enable `$table->lightweightUpdates()` in their schema, which materializes ClickHouse's block-number and block-offset columns. Append-only tables don't pay that storage cost by default.
 
 ```php
 ClickHouse::table('events')->where('id', $id)->update(['status' => 'closed']);

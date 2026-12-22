@@ -28,6 +28,8 @@ use Hypervel\Support\LazyCollection;
  * @template TResult
  *
  * @extends Relation<TRelatedModel, TIntermediateModel, TResult>
+ *
+ * @method TQuery getRelationExistenceCountQuery<TQuery of Builder<TRelatedModel>, TParentQuery of Builder<TDeclaringModel>>(TQuery $query, TParentQuery $parentQuery)
  */
 abstract class HasOneOrManyThrough extends Relation
 {
@@ -58,8 +60,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first related model record matching the attributes or instantiate it.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
-     * @param  array<model-property<TRelatedModel>, mixed>|(Closure(): array<model-property<TRelatedModel>, mixed>)  $values
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(): array<int|model-property<TRelatedModel>, mixed>)  $values
      * @return TRelatedModel
      */
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model;
@@ -67,8 +69,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
-     * @param  array<model-property<TRelatedModel>, mixed>|(Closure(): array<model-property<TRelatedModel>, mixed>)  $values
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(): array<int|model-property<TRelatedModel>, mixed>)  $values
      * @return TRelatedModel
      */
     public function firstOrCreate(array $attributes = [], Closure|array $values = []): Model;
@@ -76,8 +78,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
-     * @param  array<model-property<TRelatedModel>, mixed>|(Closure(): array<model-property<TRelatedModel>, mixed>)  $values
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(): array<int|model-property<TRelatedModel>, mixed>)  $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -87,8 +89,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Get the first record matching the attributes, including trashed records, and restore it. If the record is not found, create it.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
-     * @param  array<model-property<TRelatedModel>, mixed>|(Closure(): array<model-property<TRelatedModel>, mixed>)  $values
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(): array<int|model-property<TRelatedModel>, mixed>)  $values
      * @return TRelatedModel
      */
     public function restoreOrCreate(array $attributes = [], Closure|array $values = []): Model;
@@ -96,8 +98,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, find the matching record, including trashed records, and restore it.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
-     * @param  array<model-property<TRelatedModel>, mixed>|(Closure(): array<model-property<TRelatedModel>, mixed>)  $values
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(): array<int|model-property<TRelatedModel>, mixed>)  $values
      * @return TRelatedModel
      *
      * @throws UniqueConstraintViolationException
@@ -107,8 +109,8 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Create or update a related record matching the attributes, and fill it with values.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
-     * @param  array<model-property<TRelatedModel>, mixed>|(Closure(): array<model-property<TRelatedModel>, mixed>)  $values
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>|(Closure(): array<int|model-property<TRelatedModel>, mixed>)  $values
      * @return TRelatedModel
      */
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model;
@@ -116,9 +118,9 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Create a related record matching the attributes, or increment the existing record.
      *
-     * @param  array<model-property<TRelatedModel>, mixed>  $attributes
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $attributes
      * @param  model-property<TRelatedModel>  $column
-     * @param  array<model-property<TRelatedModel>, mixed>  $extra
+     * @param  array<int|model-property<TRelatedModel>, mixed>  $extra
      * @return TRelatedModel
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model;

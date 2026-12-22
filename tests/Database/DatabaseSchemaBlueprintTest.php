@@ -841,6 +841,18 @@ class DatabaseSchemaBlueprintTest extends TestCase
         ], $getSql('MySql'));
     }
 
+    public function testRelationshipHelpersRespectColumnNamedZero(): void
+    {
+        $table = $this->getBlueprint('MySql', 'posts');
+        $table->foreignIdFor(Authenticatable::class, '0');
+        $table->dropForeignIdFor(Authenticatable::class, '0');
+
+        $this->assertSame([
+            'alter table `posts` add `0` bigint unsigned not null',
+            'alter table `posts` drop `0`',
+        ], $table->toSql());
+    }
+
     public function testGenerateRelationshipConstrainedColumn(): void
     {
         $getSql = function ($grammar) {

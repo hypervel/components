@@ -48,7 +48,7 @@ class ConnectionResolver implements ConnectionResolverInterface
     /**
      * Pooled wrappers retained by non-coroutine task execution.
      *
-     * @var array<string, ConnectionLease|PooledConnection>
+     * @var array<array-key, ConnectionLease|PooledConnection>
      */
     protected array $nonCoroutineConnections = [];
 
@@ -449,6 +449,8 @@ class ConnectionResolver implements ConnectionResolverInterface
 
         try {
             foreach ($connections as $name => $connection) {
+                $name = (string) $name;
+
                 try {
                     $terminate($connection);
                 } catch (Throwable $throwable) {

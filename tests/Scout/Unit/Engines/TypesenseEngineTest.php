@@ -49,7 +49,9 @@ use Typesense\Keys;
 use Typesense\MultiSearch;
 
 use function array_column;
+use function array_map;
 use function array_shift;
+use function array_slice;
 use function range;
 
 #[WithConfig('ai.caching.embeddings.store', 'array')]
@@ -1143,6 +1145,19 @@ class TypesenseEngineTest extends TestCase
         $this->assertSame('id', $results['request_params']['include_fields']);
         $this->assertSame([1, 2], array_column($parameters, 'page'));
         $this->assertSame([250, 250], array_column($parameters, 'per_page'));
+    }
+
+    public function testLargeTakePreservesGroupsBeyondTheEstimatedCount(): void
+    {
+        $engine = $this->createPartialEngineWithConfig();
+        $groups = array_map(fn (int $id) => ['hits' => [['document' => ['id' => (string) $id]]]], range(1, 251));
+        $engine->expects('performSearch')->times(2)->resolves(fn (Builder $builder, array $options) => [
+            'grouped_hits' => array_slice($groups, ($options['page'] - 1) * 250, 250),
+            'found' => 250,
+        ]);
+        $builder = (new Builder(new TypesenseLifecycleModel, 'scout'))->options(['group_by' => 'title'])->take(300);
+
+        $this->assertSame($groups, $engine->search($builder)['grouped_hits']);
     }
 
     public function testLargeTakeStopsWhenTheKnownMatchCountIsExhausted(): void

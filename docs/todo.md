@@ -2,6 +2,8 @@
 
 ## Release preparation
 
+- After December 22, 2026 (22:18:53 UTC), remove the cooldown exception for `phpstan/phpstan` 2.4.1 from the root Composer manifest.
+
 - After December 22, 2026 (05:20:24 UTC), remove the cooldown exception for `phpseclib/phpseclib` 3.0.60 from the root and `dogfood/{ai,mcp,modules,testbench-package}` Composer manifests. Keep the `^3.0.60` minimum in the root and `src/ssh`.
 
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.

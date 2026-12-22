@@ -184,6 +184,19 @@ class EloquentWhereHasMorphTest extends DatabaseTestCase
         }
     }
 
+    public function testWildcardDiscoversZeroMorphAliasFromTheNestedQuerySource(): void
+    {
+        Relation::morphMap([0 => Post::class, 2 => Video::class], false);
+        Comment::whereNotNull('commentable_type')->forceDelete();
+
+        $source = Post::query()->selectRaw('id, ? as commentable_type, id as commentable_id, deleted_at', ['0'])->whereKey(1);
+        $comments = Comment::fromSub($source, 'entries')
+            ->where(fn (Builder $query) => $query->whereHasMorph('commentable', '*'))
+            ->pluck('id');
+
+        $this->assertSame([1], $comments->all());
+    }
+
     public function testWhereHasMorphWithWildcardAndOnlyNullMorphTypes(): void
     {
         Comment::whereNotNull('commentable_type')->forceDelete();

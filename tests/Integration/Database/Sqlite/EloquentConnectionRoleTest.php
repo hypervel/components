@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Database\Sqlite\EloquentConnectionRoleTest;
 
 use Hypervel\Contracts\Database\ModelIdentifier;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Database\Eloquent\Attributes\Connection;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Model;
@@ -118,6 +119,24 @@ class EloquentConnectionRoleTest extends TestCase
         $this->assertSame($connection, $user->subject()->createModelByType(Role::class)->getConnection());
         $this->assertSame($connection, $user->roles()->newPivot()->getConnection());
         $this->assertSame($connection, $user->tags()->newPivot()->getConnection());
+    }
+
+    public function testRelationsInheritTheResolvedConnectionAndKeepExplicitZeroNames(): void
+    {
+        config(['database.connections.0' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        $user = new class extends User {
+            /**
+             * Resolve the connection from the current application context.
+             */
+            public function getConnectionName(): string
+            {
+                return 'roles::write';
+            }
+        };
+
+        $this->assertSame(DB::connection('roles::write'), $user->role()->getRelated()->getConnection());
+        $this->assertSame(DB::connection('0'), $user->belongsTo(ZeroRole::class, 'role_id')->getRelated()->getConnection());
+        $this->assertSame(DB::connection('0'), $user->subject()->createModelByType(ZeroRole::class)->getConnection());
     }
 
     public function testModelReadFromReplicaSavesToPrimary(): void
@@ -259,6 +278,11 @@ class User extends Model
 }
 
 class Role extends Model
+{
+}
+
+#[Connection('0')]
+class ZeroRole extends Role
 {
 }
 

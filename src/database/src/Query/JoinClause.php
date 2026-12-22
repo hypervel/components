@@ -11,6 +11,8 @@ use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Processors\Processor;
 use InvalidArgumentException;
 
+use function is_string;
+
 class JoinClause extends Builder
 {
     /**
@@ -40,6 +42,8 @@ class JoinClause extends Builder
 
     /**
      * The class name of the parent query builder.
+     *
+     * @var class-string<Builder>
      */
     protected string $parentClass;
 
@@ -117,6 +121,16 @@ class JoinClause extends Builder
     protected function forSubQuery(): Builder
     {
         return $this->newParentQuery()->newQuery();
+    }
+
+    /**
+     * Get the name this join introduces in the query.
+     *
+     * @internal
+     */
+    public function getTableAlias(): ?string
+    {
+        return is_string($this->table) ? static::tableAlias($this->table) : null;
     }
 
     /**
