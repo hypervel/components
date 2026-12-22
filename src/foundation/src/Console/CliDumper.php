@@ -63,7 +63,8 @@ class CliDumper extends BaseCliDumper
 
         $dumper = new static(new ConsoleOutput, $basePath, $compiledViewPath);
 
-        // @TODO: Drop the clone when Symfony preserves the previous error handler across nested and concurrent dumps.
+        // @TODO: Share one cloner once the minimum VarDumper version isolates each dump's handler, filter and previous exceptions.
+        // https://github.com/symfony/symfony/pull/69924 fixes nested dumps but doesn't cover overlapping calls.
         VarDumper::setHandler(static fn ($value) => $dumper->dumpWithSource((clone $cloner)->cloneVar($value)));
     }
 
