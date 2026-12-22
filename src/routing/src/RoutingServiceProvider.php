@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Routing;
 
-use Hypervel\Contracts\Container\BindingResolutionException;
+use GuzzleHttp\Psr7\HttpFactory;
 use Hypervel\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Routing\Console\ControllerMakeCommand;
@@ -18,10 +18,14 @@ use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_merge;
-use function class_exists;
 
 class RoutingServiceProvider extends ServiceProvider
 {
+    /**
+     * The stateless factory shared by both PSR-7 bindings.
+     */
+    private ?PsrHttpFactory $psrHttpFactory = null;
+
     /**
      * Register the service provider.
      */
@@ -125,43 +129,43 @@ class RoutingServiceProvider extends ServiceProvider
 
     /**
      * Register a binding for the PSR-7 request implementation.
-     *
-     * @throws BindingResolutionException
      */
     protected function registerPsrRequest(): void
     {
         $this->app->bind(ServerRequestInterface::class, function ($app) {
-            if (class_exists(PsrHttpFactory::class)) {
-                $hypervelRequest = $app->make('request');
-                $request = (new PsrHttpFactory)->createRequest($hypervelRequest);
+            $hypervelRequest = $app->make('request');
+            $request = $this->psrHttpFactory()->createRequest($hypervelRequest);
 
-                if ($hypervelRequest->getContentTypeFormat() !== 'json' && $hypervelRequest->request->count() === 0) {
-                    return $request;
-                }
-
-                return $request->withParsedBody(
-                    array_merge($request->getParsedBody() ?? [], $hypervelRequest->getPayload()->all())
-                );
+            if ($hypervelRequest->getContentTypeFormat() !== 'json' && $hypervelRequest->request->count() === 0) {
+                return $request;
             }
 
-            throw new BindingResolutionException('Unable to resolve PSR request. Please install the "symfony/psr-http-message-bridge" package.');
+            return $request->withParsedBody(
+                array_merge($request->getParsedBody() ?? [], $hypervelRequest->getPayload()->all())
+            );
         });
     }
 
     /**
      * Register a binding for the PSR-7 response implementation.
-     *
-     * @throws BindingResolutionException
      */
     protected function registerPsrResponse(): void
     {
-        $this->app->bind(ResponseInterface::class, function () {
-            if (class_exists(PsrHttpFactory::class)) {
-                return (new PsrHttpFactory)->createResponse(new Response);
-            }
+        $this->app->bind(ResponseInterface::class, fn () => $this->psrHttpFactory()->createResponse(new Response));
+    }
 
-            throw new BindingResolutionException('Unable to resolve PSR response. Please install the "symfony/psr-http-message-bridge" package.');
-        });
+    /**
+     * Get the PSR-7 message factory.
+     */
+    private function psrHttpFactory(): PsrHttpFactory
+    {
+        if ($this->psrHttpFactory === null) {
+            // Use Guzzle streams so upload reads don't capture warnings from other coroutines.
+            $factory = new HttpFactory;
+            $this->psrHttpFactory = new PsrHttpFactory($factory, $factory, $factory, $factory);
+        }
+
+        return $this->psrHttpFactory;
     }
 
     /**
