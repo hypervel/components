@@ -24,7 +24,6 @@ class ExceptionPropagationTest extends RedisCacheTestCase
     public function testPutThrowsOnRedisError(): void
     {
         $connection = $this->mockConnection();
-        $connection->client()->allows('getLastError')->returns(null);
         $connection->client()->expects('setex')
             ->throws(new RedisException('Connection refused'));
 
@@ -39,7 +38,6 @@ class ExceptionPropagationTest extends RedisCacheTestCase
     public function testGetThrowsOnRedisError(): void
     {
         $connection = $this->mockConnection();
-        $connection->client()->allows('getLastError')->returns(null);
         $connection->client()->expects('get')
             ->throws(new RedisException('Connection timed out'));
 

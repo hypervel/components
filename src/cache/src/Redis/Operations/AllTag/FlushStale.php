@@ -58,7 +58,7 @@ class FlushStale
             $prefix = $this->context->prefix();
             $timestamp = (string) now()->getTimestamp();
 
-            $this->context->runTagPipeline($connection, function (Redis $pipeline) use ($prefix, $tagIds, $timestamp): void {
+            $this->context->pipeline($connection, function (Redis $pipeline) use ($prefix, $tagIds, $timestamp): void {
                 foreach ($tagIds as $tagId) {
                     $pipeline->zRemRangeByScore(
                         $prefix . $tagId,

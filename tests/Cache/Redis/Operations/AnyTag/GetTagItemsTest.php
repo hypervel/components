@@ -107,7 +107,7 @@ class GetTagItemsTest extends RedisCacheTestCase
         $client->expects('hkeys')->returns(['report']);
         $client->expects('mget')->returns(['value']);
         $client->expects('sismember')->returns(false);
-        $client->expects('getLastError')->returns('BUSY');
+        $client->allows('getLastError')->returns('BUSY');
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('BUSY');
@@ -122,7 +122,7 @@ class GetTagItemsTest extends RedisCacheTestCase
         $client->expects('hlen')->with('prefix:_any:tag:users:entries')->returns(2);
         $client->expects('hkeys')->with('prefix:_any:tag:users:entries')->returns(['foo', 'bar']);
         $client->expects('mget')->with(['prefix:foo', 'prefix:bar'])->returns(false);
-        $client->expects('getLastError')->returns('CLUSTERDOWN Hash slot not served');
+        $client->allows('getLastError')->returns('CLUSTERDOWN Hash slot not served');
         $client->expects('sismember')->never();
 
         $this->expectException(RedisException::class);

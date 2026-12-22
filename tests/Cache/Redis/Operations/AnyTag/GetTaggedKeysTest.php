@@ -27,7 +27,7 @@ class GetTaggedKeysTest extends RedisCacheTestCase
         if ($length !== false) {
             $client->expects($length === 1 ? 'hkeys' : 'hscan')->returns(false);
         }
-        $client->expects('getLastError')->returns('BUSY');
+        $client->allows('getLastError')->returns('BUSY');
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('BUSY');

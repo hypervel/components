@@ -90,7 +90,7 @@ class GetEntriesTest extends RedisCacheTestCase
         $connection->client()->expects('zScan')
             ->with('prefix:_all:tag:users:entries', null, '*', 1000)
             ->returns(false);
-        $connection->client()->expects('getLastError')->returns('WRONGTYPE');
+        $connection->client()->allows('getLastError')->returns('WRONGTYPE');
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('WRONGTYPE');

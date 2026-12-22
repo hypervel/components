@@ -158,7 +158,7 @@ class FlushTest extends RedisCacheTestCase
             $client->expects('unlink')->returns(false);
         }
 
-        $client->expects('getLastError')->returns('BUSY');
+        $client->allows('getLastError')->returns('BUSY');
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('BUSY');

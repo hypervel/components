@@ -71,7 +71,7 @@ class AddEntry
         $this->context->withConnection(function (RedisConnection $connection) use ($key, $score, $tagIds, $updateWhen): void {
             $prefix = $this->context->prefix();
 
-            $this->context->runTagPipeline($connection, function (Redis $pipeline) use ($prefix, $key, $score, $tagIds, $updateWhen): void {
+            $this->context->pipeline($connection, function (Redis $pipeline) use ($prefix, $key, $score, $tagIds, $updateWhen): void {
                 foreach ($tagIds as $tagId) {
                     $prefixedTagKey = $prefix . $tagId;
 

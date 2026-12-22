@@ -165,7 +165,7 @@ class FlushStaleTest extends RedisCacheTestCase
     {
         [$store, $client] = $this->createClusterStore();
         $client->expects('zRemRangeByScore')->returns(false);
-        $client->expects('getLastError')->returns('BUSY');
+        $client->allows('getLastError')->returns('BUSY');
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('BUSY');

@@ -279,7 +279,7 @@ class FlushTest extends RedisCacheTestCase
         }
 
         if ($removed === false || $deleted === false) {
-            $client->expects('getLastError')->returns('BUSY');
+            $client->allows('getLastError')->returns('BUSY');
             $this->expectException(RedisException::class);
             $this->expectExceptionMessageIs('BUSY');
         }

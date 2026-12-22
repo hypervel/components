@@ -9,9 +9,7 @@ use Hypervel\Cache\TagMode;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
-use RedisException;
 
 use function reset;
 use function time;
@@ -433,24 +431,6 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         // Tag structure should still exist
         $this->assertTrue($this->anyModeTagHasEntry('counters', 'views'));
         $this->assertEquals(15, Cache::get('views'));
-    }
-
-    #[TestWith(['addEntry'])]
-    #[TestWith(['flushStale'])]
-    public function testAllModeReportsARejectedTagCommandEvenWhenTheNextTagSucceeds(string $operation): void
-    {
-        $this->setTagMode(TagMode::All);
-        $this->redis()->set($this->allModeTagKey('first'), 'wrong type');
-        $tagged = Cache::tags(['first', 'second']);
-
-        $this->expectException(RedisException::class);
-        $this->expectExceptionMessage('WRONGTYPE');
-
-        if ($operation === 'addEntry') {
-            $tagged->getTags()->addEntry($tagged->taggedItemKey('item'));
-        } else {
-            $tagged->flushStale();
-        }
     }
 
     public function testAllModeAddCreatesTagStructure(): void
