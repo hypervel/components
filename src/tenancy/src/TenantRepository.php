@@ -116,8 +116,9 @@ class TenantRepository
      */
     public function findByKeyOrSlug(string $value): (TenantContract&Model)|null
     {
-        return $this->findByKey($value)
-            ?? $this->findBySlug($value);
+        // A queued command must not act on a slug's previous owner.
+        return $this->findFreshByKey($value)
+            ?? $this->findFreshByColumn('slug', strtolower($value));
     }
 
     /**
@@ -128,12 +129,7 @@ class TenantRepository
         string $value,
     ): (TenantContract&Model)|null {
         $cacheKey = $this->bindingCacheKey($field, $value);
-        $read = function () use ($field, $value): ?string {
-            $tenant = $this->newTenantQuery()->useWritePdo()->where($field, $value)->first();
-
-            return $tenant !== null && $this->bindingFields->format($tenant, $field) === $value
-                ? $tenant->getTenantKey() : null;
-        };
+        $read = fn (): ?string => $this->findFreshByColumn($field, $value)?->getTenantKey();
 
         $key = $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
         if ($key === null) {
@@ -150,6 +146,17 @@ class TenantRepository
         $tenant = $key === null ? null : $this->findByKey($key);
 
         return $tenant !== null && $this->bindingFields->format($tenant, $field) === $value ? $tenant : null;
+    }
+
+    /**
+     * Find a tenant on the writer using the exact spelling of a binding field.
+     */
+    protected function findFreshByColumn(string $field, string $value): (TenantContract&Model)|null
+    {
+        $tenant = $this->newTenantQuery()->useWritePdo()->where($field, $value)->first();
+
+        return $tenant !== null && $this->bindingFields->format($tenant, $field) === $value
+            ? $tenant : null;
     }
 
     /**
@@ -233,24 +240,32 @@ class TenantRepository
      */
     public function primaryHostname(string $tenantKey, string $type): ?string
     {
-        $cacheKey = $this->primaryHostnameCacheKey($tenantKey, $type);
-        $read = function () use ($tenantKey, $type): ?string {
-            $hostname = $this->database
-                ->connection($this->tenantModel()->getConnectionName())
-                ->table('tenant_domains')
-                ->useWritePdo()
-                ->where('tenant_id', $tenantKey)
-                ->where('type', $type)
-                ->where('is_primary', true)
-                ->where('is_verified', true)
-                ->where('is_validated', true)
-                ->whereNotNull('activated_at')
-                ->whereNull('disabled_at')
-                ->value('domain');
+        return $this->cache->remember(
+            $this->primaryHostnameCacheKey($tenantKey, $type),
+            $this->tenantModel(...),
+            fn (): ?string => $this->freshPrimaryHostname($tenantKey, $type),
+        );
+    }
 
-            return is_string($hostname) ? $hostname : null;
-        };
-        return $this->cache->remember($cacheKey, $this->tenantModel(...), $read);
+    /**
+     * Return the primary serving hostname directly from the writer.
+     */
+    public function freshPrimaryHostname(string $tenantKey, string $type): ?string
+    {
+        $hostname = $this->database
+            ->connection($this->tenantModel()->getConnectionName())
+            ->table('tenant_domains')
+            ->useWritePdo()
+            ->where('tenant_id', $tenantKey)
+            ->where('type', $type)
+            ->where('is_primary', true)
+            ->where('is_verified', true)
+            ->where('is_validated', true)
+            ->whereNotNull('activated_at')
+            ->whereNull('disabled_at')
+            ->value('domain');
+
+        return is_string($hostname) ? $hostname : null;
     }
 
     /**

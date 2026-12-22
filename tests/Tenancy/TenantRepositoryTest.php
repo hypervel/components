@@ -242,7 +242,7 @@ class TenantRepositoryTest extends TestCase
         );
     }
 
-    public function testRenamingASlugClearsOperatorLookupsWithPathSlugBindingDisabled(): void
+    public function testRenamingASlugClearsSlugLookupsWithPathSlugBindingDisabled(): void
     {
         config()->set('tenancy.resolvers.path.allowed_binding_fields', ['id']);
         $tenant = $this->tenant('before', 'code', 1);
