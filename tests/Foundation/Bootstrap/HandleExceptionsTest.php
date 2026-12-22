@@ -200,7 +200,7 @@ class HandleExceptionsTest extends TestCase
             $resume->pop(2);
         });
 
-        $reporter = Coroutine::create(static fn () => trigger_error('Report', E_USER_DEPRECATED));
+        $reporter = Coroutine::create(static fn (): bool => trigger_error('Report', E_USER_DEPRECATED));
         try {
             $this->assertTrue($paused->pop(2));
             $this->assertSame($handler, get_error_handler());
@@ -262,12 +262,12 @@ class HandleExceptionsTest extends TestCase
         [$reader, $writer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
         stream_set_timeout($reader, 2);
         try {
-            $outer = Coroutine::create(static fn () => trigger_error('First report', E_USER_DEPRECATED));
+            $outer = Coroutine::create(static fn (): bool => trigger_error('First report', E_USER_DEPRECATED));
             $this->assertTrue($paused->pop(2));
             $read = Coroutine::create(static function () use ($reader, &$contents): void {
                 $contents = Utils::tryGetContents($reader);
             });
-            $inner = Coroutine::create(static fn () => trigger_error('Second report', E_USER_DEPRECATED));
+            $inner = Coroutine::create(static fn (): bool => trigger_error('Second report', E_USER_DEPRECATED));
             $this->assertTrue($paused->pop(2));
             fwrite($writer, 'contents');
             stream_socket_shutdown($writer, STREAM_SHUT_WR);

@@ -195,7 +195,7 @@ class ScoutServiceProviderTest extends TestCase
                 static fn () => $logger->debug('first'),
                 static fn () => $logger->debug('second'),
                 static fn () => $logger->debug('third'),
-                static fn () => trigger_error('sibling', E_USER_WARNING),
+                static fn (): bool => trigger_error('sibling', E_USER_WARNING),
             ]);
 
             $this->assertSame(['sibling'], $warnings);

@@ -151,7 +151,7 @@ class RoutingServiceProvider extends ServiceProvider
      */
     protected function registerPsrResponse(): void
     {
-        $this->app->bind(ResponseInterface::class, fn () => $this->psrHttpFactory()->createResponse(new Response));
+        $this->app->bind(ResponseInterface::class, fn (): ResponseInterface => $this->psrHttpFactory()->createResponse(new Response));
     }
 
     /**

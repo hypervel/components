@@ -40,7 +40,7 @@ trait FileHelpers
         $scope = new ErrorScope(E_WARNING);
 
         // A cross-device move can succeed even when copying permissions raises a warning.
-        if (! $scope->run(static fn () => @rename($source, $destination))) {
+        if (! $scope->run(static fn (): bool => @rename($source, $destination))) {
             $error = $scope->getError();
 
             throw new FileException(sprintf(

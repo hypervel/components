@@ -54,7 +54,7 @@ class ConsoleExporterFactoryTest extends TestCase
             $this->assertTrue($factory->spanExporter([])->shutdown());
             parallel([
                 static fn () => $transport->send('record')->await(),
-                static fn () => trigger_error('sibling', E_USER_WARNING),
+                static fn (): bool => trigger_error('sibling', E_USER_WARNING),
             ]);
             trigger_error('after', E_USER_WARNING);
             $this->assertSame(['sibling', 'after'], $warnings);
