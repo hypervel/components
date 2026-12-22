@@ -94,7 +94,7 @@
         "fakerphp/faker": "Required to use the fake() helper and WithFaker trait (^1.24).",
         "hypervel/testing": "Required to use Foundation's testing helpers (^0.4).",
         "meilisearch/meilisearch-php": "Required to use the InteractsWithMeilisearch trait (^1.16).",
-        "typesense/typesense-php": "Required to use the InteractsWithTypesense trait (^5.2)."
+        "typesense/typesense-php": "Required to use the InteractsWithTypesense trait (^6.1.1)."
     },
     "autoload": {
         "psr-4": {

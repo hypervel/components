@@ -6,12 +6,10 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 use function trim;
 
-#[AsCommand(name: 'make:job-middleware')]
 class JobMiddlewareMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Types\ModelForwarding;
 
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
@@ -35,12 +36,11 @@ class Admin extends User
 {
 }
 
+#[UseEloquentBuilder(PostBuilder::class)]
 class Post extends Model
 {
     /** @use HasBuilder<PostBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = PostBuilder::class;
 }
 
 class EditorPost extends Post

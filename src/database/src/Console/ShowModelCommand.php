@@ -11,7 +11,6 @@ use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Database\Eloquent\ModelInfo;
 use Hypervel\Database\Eloquent\ModelInspector;
 use Hypervel\Support\Collection;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -20,7 +19,6 @@ use function implode;
 use function sprintf;
 use function trim;
 
-#[AsCommand(name: 'model:show')]
 class ShowModelCommand extends DatabaseInspectionCommand implements PromptsForMissingInput
 {
     use FindsAvailableModels;

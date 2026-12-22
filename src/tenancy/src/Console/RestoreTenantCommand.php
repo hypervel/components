@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Tenancy\Actions\RestoreTenant;
 use Hypervel\Tenancy\Console\Concerns\ResolvesTenantArgument;
 use Hypervel\Tenancy\TenantRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:restore')]
 class RestoreTenantCommand extends Command
 {
     use ResolvesTenantArgument;

@@ -6,11 +6,11 @@ namespace Hypervel\Tenancy\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Tenancy\CustomDomainChecker;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:domains:check')]
 class CheckTenantDomainsCommand extends Command
 {
+    protected ?string $name = 'tenants:domains:check';
+
     /**
      * The console command description.
      */

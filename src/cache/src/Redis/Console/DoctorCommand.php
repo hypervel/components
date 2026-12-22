@@ -38,7 +38,6 @@ use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
@@ -47,7 +46,6 @@ use function extension_loaded;
 use function method_exists;
 use function phpversion;
 
-#[AsCommand(name: 'cache:redis-doctor')]
 class DoctorCommand extends Command
 {
     use DetectsRedisStore;

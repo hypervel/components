@@ -10,7 +10,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function is_dir;
 use function is_file;
@@ -18,7 +17,6 @@ use function is_string;
 use function preg_match;
 use function str_replace;
 
-#[AsCommand(name: 'telescope:install')]
 class InstallCommand extends Command
 {
     /**

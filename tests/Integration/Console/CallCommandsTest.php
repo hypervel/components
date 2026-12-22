@@ -9,7 +9,6 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function substr_count;
 
@@ -63,7 +62,6 @@ class CallCommandsTest extends TestCase
     }
 }
 
-#[AsCommand(name: 'test:callee')]
 class CalleeCommand extends Command
 {
     protected ?string $signature = 'test:callee';

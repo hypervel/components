@@ -10,7 +10,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_keys;
 use function array_values;
@@ -21,7 +20,6 @@ use function preg_match;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'make:module')]
 class ModuleMakeCommand extends Command implements PromptsForMissingInput
 {
     /**

@@ -9,12 +9,10 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function is_file;
 use function str_replace;
 
-#[AsCommand(name: 'fortify:install')]
 class InstallCommand extends Command
 {
     /**

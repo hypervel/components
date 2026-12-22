@@ -9,8 +9,6 @@ use Hypervel\ActivityLog\Enums\ActivityEvent;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Attributes\Scope;
-use Hypervel\Database\Eloquent\Attributes\Table;
-use Hypervel\Database\Eloquent\Attributes\Unguarded;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
@@ -19,10 +17,12 @@ use Hypervel\Support\Arr;
 
 use function array_push;
 
-#[Table('activity_log')]
-#[Unguarded]
 class Activity extends Model implements ActivityContract
 {
+    protected ?string $table = 'activity_log';
+
+    protected array $guarded = [];
+
     /**
      * Get the attributes that should be cast.
      *

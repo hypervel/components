@@ -33,13 +33,20 @@ use Psr\Clock\ClockInterface;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionProperty;
+use RuntimeException;
 use Swoole\Server;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\VarDumper\VarDumper;
 
 use function array_column;
 use function array_filter;
 use function array_key_exists;
+use function get_error_handler;
+use function Hypervel\Coroutine\wait;
+use function restore_error_handler;
+use function set_error_handler;
 use function symlink;
+use function trigger_error;
 
 class FoundationServiceProviderTest extends TestCase
 {
@@ -236,6 +243,53 @@ class FoundationServiceProviderTest extends TestCase
             'blank' => ['', CliDumper::class],
             'unknown' => ['unknown', CliDumper::class],
         ];
+    }
+
+    #[TestWith([CliDumper::class])]
+    #[TestWith([HtmlDumper::class])]
+    public function testOverlappingDumpsKeepForwardingWarningsToTheOriginalHandler(string $dumperClass): void
+    {
+        $format = $_SERVER['VAR_DUMPER_FORMAT'] ?? null;
+        unset($_SERVER['VAR_DUMPER_FORMAT']);
+        $original = VarDumper::setHandler(null);
+        $warnings = [];
+        $previous = set_error_handler(static function (int $level, string $message) use (&$warnings): void {
+            $warnings[] = $message;
+        });
+
+        try {
+            $dumperClass::register(__DIR__, '');
+            $handler = (new ReflectionProperty(VarDumper::class, 'handler'))->getValue();
+            $dumper = (new ReflectionFunction($handler))->getStaticVariables()['dumper'];
+
+            if ($dumper instanceof CliDumper) {
+                (new ReflectionProperty($dumper, 'output'))->setValue($dumper, new NullOutput);
+            } else {
+                $dumper->setOutput('php://memory');
+            }
+
+            $value = new class {
+                public function __debugInfo(): array
+                {
+                    trigger_error('before', E_USER_WARNING);
+                    wait(static fn () => VarDumper::dump(new RuntimeException('nested')));
+                    trigger_error('after', E_USER_WARNING);
+
+                    return [];
+                }
+            };
+
+            VarDumper::dump($value);
+            $this->assertSame(['before', 'after'], $warnings);
+        } finally {
+            restore_error_handler();
+            VarDumper::setHandler($original);
+            if ($format !== null) {
+                $_SERVER['VAR_DUMPER_FORMAT'] = $format;
+            }
+        }
+
+        $this->assertSame($previous, get_error_handler());
     }
 
     #[TestWith([false], 'view inside the application')]

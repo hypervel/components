@@ -108,9 +108,8 @@ class EmptyMember extends Member
 {
 }
 
-class ClassCountedMember extends Member
+class ChildCountedMember extends CountedMember
 {
-    protected static string $collectionClass = CountingCollection::class;
 }
 
 class CollectionTraitMember extends Member
@@ -200,7 +199,7 @@ function collectionCalls(Member $member, Builder $query, string $column, int $li
     CountedMember::all()->count();
     KeylessMember::all()->modelKeys();
     EmptyMember::all()->isNotEmpty();
-    ClassCountedMember::all()->count();
+    ChildCountedMember::all()->count();
     KeyNamedMember::all()->modelKeys();
     OffsetMember::all()->pluck('id');
     MagicMember::all()->modelKeys();

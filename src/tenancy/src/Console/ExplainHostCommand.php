@@ -15,7 +15,6 @@ use Hypervel\Tenancy\Exceptions\TenancyException;
 use Hypervel\Tenancy\Http\Middleware\ResolveTenant;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -26,7 +25,6 @@ use function Hypervel\Coroutine\wait;
 use function in_array;
 use function is_string;
 
-#[AsCommand(name: 'tenancy:explain-host')]
 class ExplainHostCommand extends Command
 {
     protected ?string $signature = 'tenancy:explain-host {host : The hostname to resolve} {--role= : The route role to apply}';

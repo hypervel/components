@@ -9,9 +9,7 @@ use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\Passport\Enums\TenancyMode;
 use Hypervel\Passport\KeyGenerator;
 use Hypervel\Tenancy\TenancyManager;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'passport:install')]
 class InstallCommand extends Command
 {
     /**

@@ -191,7 +191,9 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 MEILISEARCH_KEY=masterKey
 ```
 
-Omitting the Meilisearch host uses `http://localhost:7700`. Retry settings may also be omitted; Scout then retries transient failures three times with an initial 100-millisecond delay.
+The host defaults to `http://localhost:7700`. By default, Scout retries transient failures up to three times with an initial 100-millisecond delay.
+
+In `config/scout.php`, set `meilisearch.connect_timeout` to limit how long Scout waits to connect and `meilisearch.timeout` to limit each attempt, including the connection. Specify both values in whole seconds. Omitting them or setting them to `null` allows 60 seconds to connect and leaves the total time unlimited. A server that stops responding can then hold the request indefinitely. Each retry starts a new timeout and may repeat a write.
 
 For more information regarding Meilisearch, please consult the [Meilisearch documentation](https://www.meilisearch.com/docs/getting_started/overview).
 
@@ -205,7 +207,7 @@ You can [self-host](https://typesense.org/docs/guide/install-typesense.html#opti
 To get started using Typesense with Scout, install the Typesense PHP SDK via the Composer package manager:
 
 ```shell
-composer require typesense/typesense-php
+composer require typesense/typesense-php:^6.1.1
 ```
 
 Then, set the `SCOUT_DRIVER` environment variable as well as your Typesense host and API key credentials within your application's .env file:
@@ -973,6 +975,14 @@ The UID identifies the parent key while the key signs the token, so both values 
 
 <a name="typesense-configuration"></a>
 ### Typesense
+
+By default, the Typesense client retries a failed connection or a 5xx response up to three times, waiting one second between attempts. You may change `num_retries` and `retry_interval_seconds` under `typesense.client-settings` in your `config/scout.php` file.
+
+The `connection_timeout_seconds` setting only limits how long Scout waits to connect. To limit each attempt, including the connection, set `typesense.timeout` in whole seconds. Each retry starts a new timeout. If you omit this setting or leave it at `null`, Scout's default HTTP client can wait indefinitely for a response.
+
+If a write succeeds but the response is lost, the client may send the write again. For example, when using the `create` import action, the second attempt may report that the document already exists. Set `num_retries` to `0` to disable retries.
+
+Scout's default HTTP client stops retries when a request is canceled. If you catch `TypesenseClientError` or use a custom queue exception reporter, [check for cancellation](/docs/{{version}}/coroutines#coroutine-cancellation) before handling the error. If you supply your own HTTP client, ensure the SDK doesn't retry canceled requests.
 
 <a name="typesense-searchable-data"></a>
 #### Preparing Searchable Data

@@ -8,7 +8,6 @@ use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Override;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_fill_keys;
 use function array_filter;
@@ -17,7 +16,6 @@ use function array_values;
 use function implode;
 use function is_file;
 
-#[AsCommand(name: 'test', description: 'Run the application tests')]
 class TestCommand extends TestCommandBase
 {
     use InteractsWithModules;

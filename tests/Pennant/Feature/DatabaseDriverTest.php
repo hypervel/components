@@ -37,6 +37,7 @@ use Hypervel\Tests\Pennant\Fixtures\User;
 use Hypervel\Tests\Pennant\Fixtures\UserFactory;
 use Hypervel\Tests\Pennant\TestCase;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
@@ -999,63 +1000,7 @@ class DatabaseDriverTest extends TestCase
         });
     }
 
-    public function testItCanUseUnregisteredClassFeaturesWithNameProperty(): void
-    {
-        Event::fake([DynamicallyRegisteringFeatureClass::class]);
-
-        Feature::value(UnregisteredFeatureWithName::class);
-        $value = Feature::value(UnregisteredFeatureWithName::class);
-        $registered = Feature::defined();
-
-        $this->assertSame('unregistered-value', $value);
-        $this->assertSame(['feature-name'], $registered);
-        Event::assertDispatched(DynamicallyRegisteringFeatureClass::class, 1);
-        Event::assertDispatched(function (DynamicallyRegisteringFeatureClass $event) {
-            $this->assertSame($event->feature, UnregisteredFeatureWithName::class);
-
-            return true;
-        });
-    }
-
-    public function testItCanDeleteUnregisteredClassFeaturesWithNameProperty(): void
-    {
-        Event::fake([DynamicallyRegisteringFeatureClass::class]);
-
-        Feature::value(UnregisteredFeatureWithName::class);
-        $this->assertSame(1, DB::table('features')->where('name', 'feature-name')->count());
-
-        Feature::forgetDrivers();
-
-        Feature::forget(UnregisteredFeatureWithName::class);
-        $this->assertSame(0, DB::table('features')->where('name', 'feature-name')->count());
-
-        Event::assertDispatched(DynamicallyRegisteringFeatureClass::class, 2);
-        Event::assertDispatched(function (DynamicallyRegisteringFeatureClass $event) {
-            $this->assertSame($event->feature, UnregisteredFeatureWithName::class);
-
-            return true;
-        });
-    }
-
-    public function testItCanActivateUnregisteredClassFeaturesWithNameProperty(): void
-    {
-        Event::fake([DynamicallyRegisteringFeatureClass::class]);
-
-        Feature::activate(UnregisteredFeatureWithName::class, 'expected-value');
-        $this->assertSame(1, DB::table('features')->where('name', 'feature-name')->where('value', '"expected-value"')->count());
-
-        Feature::forgetDrivers();
-
-        Feature::forget(UnregisteredFeatureWithName::class);
-        $this->assertSame(0, DB::table('features')->where('name', 'feature-name')->where('value', '"expected-value"')->count());
-
-        Event::assertDispatched(DynamicallyRegisteringFeatureClass::class, 2);
-        Event::assertDispatched(function (DynamicallyRegisteringFeatureClass $event) {
-            $this->assertSame($event->feature, UnregisteredFeatureWithName::class);
-
-            return true;
-        });
-    }
+    // REMOVED: Registration, deletion and activation through $name use the #[Name] cases below.
 
     public function testItCanUseUnregisteredClassFeaturesWithNameAttribute(): void
     {
@@ -1117,15 +1062,12 @@ class DatabaseDriverTest extends TestCase
         });
     }
 
-    public function testNameAttributeTakesPrecedenceOverNameProperty(): void
+    public function testDynamicRegistrationRejectsTheNameProperty(): void
     {
-        Event::fake([DynamicallyRegisteringFeatureClass::class]);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Use the #[Name] attribute');
 
-        $value = Feature::value(FeatureWithNameAttributeAndProperty::class);
-        $registered = Feature::defined();
-
-        $this->assertSame('from-attribute-and-property', $value);
-        $this->assertSame(['attribute-name'], $registered);
+        Feature::value(UnregisteredFeatureWithName::class);
     }
 
     public function testItCanConditionallyExecuteCodeBlockForInactiveFeature(): void
@@ -1803,7 +1745,7 @@ class DatabaseDriverTest extends TestCase
         Event::assertDispatchedTimes(UnexpectedNullScopeEncountered::class, 1);
     }
 
-    public function testItCanUseBeforeHookWhenUsingFeatureNameProperty(): void
+    public function testItCanUseBeforeHookWhenUsingFeatureNameAttribute(): void
     {
         $queries = 0;
         FeatureWithBeforeHookAndCustomName::$before = fn ($scope) => 'before';
@@ -1820,7 +1762,7 @@ class DatabaseDriverTest extends TestCase
         $this->assertSame(0, $queries);
     }
 
-    public function testItCanUseBeforeHookWhenUsingFeatureNamePropertyOnADynamicallyRegisteredFeature(): void
+    public function testItCanUseBeforeHookWhenUsingFeatureNameAttributeOnADynamicallyRegisteredFeature(): void
     {
         $queries = 0;
         FeatureWithBeforeHookAndCustomName::$before = fn ($scope) => 'before';
@@ -2194,10 +2136,9 @@ class FeatureWithBeforeHook
     }
 }
 
+#[Name('feature-with-before-hook-and-custom-name')]
 class FeatureWithBeforeHookAndCustomName
 {
-    public string $name = 'feature-with-before-hook-and-custom-name';
-
     public static ?Closure $before = null;
 
     public function resolve(): string
@@ -2211,10 +2152,9 @@ class FeatureWithBeforeHookAndCustomName
     }
 }
 
+#[Name('feature-with-before-hook-and-custom-name')]
 class FeatureWithTypedBeforeHookAndCustomName
 {
-    public string $name = 'feature-with-before-hook-and-custom-name';
-
     public function resolve(): string
     {
         return 'feature-value';
@@ -2249,10 +2189,9 @@ class FeatureWithoutName
     }
 }
 
+#[Name('feature-with-name')]
 class FeatureWithName
 {
-    public string $name = 'feature-with-name';
-
     public function __invoke(): string
     {
         return 'feature-with-name-value';
@@ -2265,16 +2204,5 @@ class UnregisteredFeatureWithNameAttribute
     public function __invoke(): string
     {
         return 'unregistered-value';
-    }
-}
-
-#[Name('attribute-name')]
-class FeatureWithNameAttributeAndProperty
-{
-    public string $name = 'property-name';
-
-    public function __invoke(): string
-    {
-        return 'from-attribute-and-property';
     }
 }

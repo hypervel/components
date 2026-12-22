@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CustomQueryCollections;
 
 use Hypervel\Database\Eloquent\Attributes\CollectedBy;
+use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\HasBuilder;
@@ -41,12 +42,11 @@ function legacyCollectionUnion(Collection $members): void
 }
 
 #[CollectedBy(Members::class)]
+#[UseEloquentBuilder(MemberBuilder::class)]
 class Member extends Model
 {
     /** @use HasBuilder<MemberBuilder<static>> */
     use HasBuilder;
-
-    protected static string $builder = MemberBuilder::class;
 
     /** @return HasMany<Member, $this> */
     public function children(): HasMany

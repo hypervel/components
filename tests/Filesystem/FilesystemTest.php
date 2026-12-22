@@ -15,11 +15,13 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PharData;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use SplFileInfo;
 use Symfony\Component\Process\Process;
 
 use function base_convert;
+use function basename;
 use function copy;
 use function dirname;
 use function escapeshellarg;
@@ -32,16 +34,20 @@ use function function_exists;
 use function getmypid;
 use function glob;
 use function Hypervel\Coroutine\go;
+use function Hypervel\Grpc\Resources\Proto\publishGrpcHealthProtocolFile;
+use function is_dir;
 use function is_link;
 use function is_writable;
 use function json_encode;
 use function mb_strlen;
 use function min;
 use function posix_geteuid;
+use function publishAaguids;
 use function readlink;
 use function realpath;
 use function sort;
 use function sprintf;
+use function stat;
 use function str_contains;
 use function str_ends_with;
 use function str_repeat;
@@ -161,14 +167,15 @@ class FilesystemTest extends TestCase
     public function testReplaceRejectsAMissingTargetDirectoryAndRemovesTheFallbackTempFile(): void
     {
         $prefix = 'hypervel-replace-' . getmypid() . '-missing-';
-        $path = $this->tempDir . '/missing/' . $prefix;
+        $directory = $this->tempDir . '/missing';
+        $path = $directory . '/' . $prefix;
         $before = $this->temporaryFilesWithPrefix($prefix);
 
         try {
             (new Filesystem)->replace($path, 'contents');
             $this->fail('Expected replacement into a missing directory to fail.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString("Unable to replace [{$path}] with temporary file", $exception->getMessage());
+            $this->assertSame("Unable to create a temporary file in [{$directory}].", $exception->getMessage());
         }
 
         $this->assertFileDoesNotExist($path);
@@ -193,13 +200,62 @@ class FilesystemTest extends TestCase
             (new Filesystem)->replace($path, 'contents');
             $this->fail('Expected replacement into an unwritable directory to fail.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString("Unable to replace [{$path}] with temporary file", $exception->getMessage());
+            $this->assertSame("Unable to create a temporary file in [{$directory}].", $exception->getMessage());
         } finally {
             chmod($directory, 0755);
         }
 
         $this->assertFileDoesNotExist($path);
         $this->assertSame($before, $this->temporaryFilesWithPrefix($prefix));
+    }
+
+    #[TestWith(['filesystem'])]
+    #[TestWith(['grpc'])]
+    #[TestWith(['passkeys'])]
+    public function testAtomicPublicationRejectsFallbackToAnotherFilesystem(string $publisher): void
+    {
+        if (! is_writable('/dev/shm') || stat('/dev/shm')['dev'] === stat(sys_get_temp_dir())['dev']) {
+            $this->markTestSkipped('A second writable filesystem is required.');
+        }
+
+        require_once dirname(__DIR__, 2) . '/src/grpc/resources/proto/sync-health-protocol.php';
+        require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';
+
+        $directory = '/dev/shm/' . basename($this->tempDir);
+        $name = 'hypervel-replace-' . getmypid();
+        $path = $directory . '/' . $name;
+        $files = new Filesystem;
+        [$publish, $prefix] = match ($publisher) {
+            'filesystem' => [$files->replace(...), $name],
+            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-'],
+            'passkeys' => [publishAaguids(...), '.aaguids-'],
+        };
+
+        if (! is_link($directory) && is_dir($directory)) {
+            chmod($directory, 0700);
+        }
+        $files->deleteDirectory($directory);
+        mkdir($directory, 0700);
+        try {
+            file_put_contents($path, 'original');
+            chmod($directory, 0555);
+            if (is_writable($directory)) {
+                $this->markTestSkipped('The current user can write to directories without write permission.');
+            }
+
+            $before = $this->temporaryFilesWithPrefix($prefix);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessageIs("Unable to create a temporary file in [{$directory}].");
+            try {
+                $publish($path, 'replacement');
+            } finally {
+                $this->assertSame('original', file_get_contents($path));
+                $this->assertSame($before, $this->temporaryFilesWithPrefix($prefix));
+            }
+        } finally {
+            chmod($directory, 0700);
+            $files->deleteDirectory($directory);
+        }
     }
 
     public function testReplaceInFileCorrectlyReplaces(): void

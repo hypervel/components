@@ -17,6 +17,7 @@ use Hypervel\Foundation\Application as HypervelApplication;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\Client\Guzzle\HandlerFactory;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
+use Hypervel\Log\Handlers\StreamHandler;
 use Hypervel\Scout\Console\DeleteAllIndexesCommand;
 use Hypervel\Scout\Console\DeleteIndexCommand;
 use Hypervel\Scout\Console\FlushCommand;
@@ -25,12 +26,15 @@ use Hypervel\Scout\Console\IndexCommand;
 use Hypervel\Scout\Console\QueueImportCommand;
 use Hypervel\Scout\Console\SyncIndexSettingsCommand;
 use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
+use Hypervel\Scout\Engines\TypesenseHttpClient;
 use Hypervel\Scout\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Scout\Integrations\Tenancy\TenantModelObserver;
 use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 use Meilisearch\Client as MeilisearchClient;
+use Monolog\Level;
+use Monolog\Logger as Monolog;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Typesense\Client as TypesenseClient;
@@ -158,6 +162,8 @@ class ScoutServiceProvider extends ServiceProvider
             $stack = $this->createHttpHandler();
             $guzzleOptions = [
                 'handler' => $stack,
+                'connect_timeout' => $config->nullableInteger('scout.meilisearch.connect_timeout', null),
+                'timeout' => $config->nullableInteger('scout.meilisearch.timeout', null),
                 'telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Meilisearch],
             ];
 
@@ -198,10 +204,21 @@ class ScoutServiceProvider extends ServiceProvider
             // Explicitly inject Guzzle as the HTTP client so Typesense never
             // falls back to PSR-18 auto-discovery, which may resolve to
             // Symfony's CurlHttpClient (unsafe with Swoole coroutines).
-            $settings['client'] ??= new GuzzleClient([
+            $settings['client'] ??= new TypesenseHttpClient(new GuzzleClient([
+                'connect_timeout' => $settings['connection_timeout_seconds'] ?? null,
+                'timeout' => $config->nullableInteger('scout.typesense.timeout', null),
                 'telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Typesense],
                 'handler' => $this->createHttpHandler(),
-            ]);
+            ]));
+
+            if (! isset($settings['logger'])) {
+                // Monolog counts concurrent stdout writes as recursive logging.
+                $settings['logger'] = (new Monolog('typesense', [
+                    new StreamHandler('php://stdout', $settings['log_level'] ?? Level::Warning),
+                ]))->useLoggingLoopDetection(false);
+
+                unset($settings['log_level']);
+            }
 
             return new TypesenseClient($settings);
         });

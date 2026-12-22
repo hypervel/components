@@ -171,6 +171,7 @@ $instance = Feature::instance(NewApi::class);
 > [!NOTE]
 > Feature classes are resolved via the [container](/docs/{{version}}/container), so you may inject dependencies into the feature class's constructor when needed. By default, each feature class is resolved once and shared by every request a worker handles, so don't store request-specific state in its properties.
 
+<a name="customizing-the-stored-feature-name"></a>
 #### Customizing the Stored Feature Name
 
 By default, Pennant will store the feature class's fully qualified class name. If you would like to decouple the stored feature name from the application's internal structure, you may add the `Name` attribute on the feature class. The value of this attribute will be stored in place of the class name:
@@ -188,6 +189,8 @@ class NewApi
     // ...
 }
 ```
+
+Subclasses do not inherit `#[Name]`. Each subclass uses its fully qualified class name unless you give it a custom name.
 
 <a name="checking-features"></a>
 ## Checking Features

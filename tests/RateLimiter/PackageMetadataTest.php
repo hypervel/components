@@ -42,7 +42,6 @@ class PackageMetadataTest extends TestCase
             'hypervel/redis',
             'hypervel/support',
             'psr/log',
-            'symfony/console',
         ] as $dependency) {
             $this->assertArrayHasKey($dependency, $composer['require']);
             $this->assertIsString($composer['require'][$dependency]);

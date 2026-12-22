@@ -12,6 +12,10 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Translation\Translator;
 use Hypervel\Contracts\Validation\Factory as ValidationFactoryContract;
 use Hypervel\Contracts\Validation\Validator;
+use Hypervel\Data\Attributes\ErrorBag as DataErrorBag;
+use Hypervel\Data\Attributes\RedirectTo as DataRedirectTo;
+use Hypervel\Data\Attributes\RedirectToRoute as DataRedirectToRoute;
+use Hypervel\Data\Attributes\StopOnFirstFailure as DataStopOnFirstFailure;
 use Hypervel\Foundation\Http\Attributes\ErrorBag;
 use Hypervel\Foundation\Http\Attributes\FailOnUnknownFields;
 use Hypervel\Foundation\Http\Attributes\RedirectTo;
@@ -32,6 +36,8 @@ use Hypervel\Validation\Rules\Numeric;
 use Hypervel\Validation\ValidationException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\InputBag;
 
@@ -137,9 +143,35 @@ class FoundationFormRequestTest extends TestCase
         $request->validateResolved();
     }
 
-    public function testValidateThrowsWhenValidationFailsWithConfiguredErrorBagAttribute(): void
+    #[DataProvider('unsupportedRequestAttributes')]
+    public function testUnsupportedAttributesPointToTheRequestProperty(Closure $create, string $property): void
     {
-        $request = $this->createRequest(['no' => 'name'], FoundationTestFormRequestWithErrorBagAttribute::class);
+        $request = $create();
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($property);
+
+        $request->validateResolved();
+    }
+
+    /**
+     * Provide request settings from both attribute namespaces.
+     */
+    public static function unsupportedRequestAttributes(): iterable
+    {
+        yield 'inherited error bag' => [fn () => new class extends RequestWithErrorBagAttribute {}, '$errorBag'];
+        yield 'redirect' => [fn () => new #[RedirectTo('/login')] class extends FormRequest {}, '$redirect'];
+        yield 'route' => [fn () => new #[RedirectToRoute('login')] class extends FormRequest {}, '$redirectRoute'];
+        yield 'first failure' => [fn () => new #[StopOnFirstFailure] class extends FormRequest {}, '$stopOnFirstFailure'];
+        yield 'data error bag' => [fn () => new #[DataErrorBag('login')] class extends FormRequest {}, '$errorBag'];
+        yield 'data redirect' => [fn () => new #[DataRedirectTo('/login')] class extends FormRequest {}, '$redirect'];
+        yield 'data route' => [fn () => new #[DataRedirectToRoute('login')] class extends FormRequest {}, '$redirectRoute'];
+        yield 'data first failure' => [fn () => new #[DataStopOnFirstFailure] class extends FormRequest {}, '$stopOnFirstFailure'];
+    }
+
+    public function testValidateThrowsWhenValidationFailsWithConfiguredErrorBag(): void
+    {
+        $request = $this->createRequest(['no' => 'name'], FoundationTestFormRequestWithErrorBag::class);
 
         $exception = $this->catchException(ValidationException::class, function () use ($request) {
             $request->validateResolved();
@@ -148,9 +180,9 @@ class FoundationFormRequestTest extends TestCase
         $this->assertSame('login', $exception->errorBag);
     }
 
-    public function testAttributesAreInheritedFromParentRequest(): void
+    public function testSettingsAreInheritedFromParentRequest(): void
     {
-        $request = $this->createRequest(['unexpected' => 'value'], FoundationTestFormRequestInheritingAttributesStub::class, 'POST');
+        $request = $this->createRequest(['unexpected' => 'value'], RequestInheritingValidationSettings::class, 'POST');
         $request->setRedirector($this->getRealRedirector());
 
         $exception = $this->catchException(ValidationException::class, function () use ($request): void {
@@ -164,9 +196,9 @@ class FoundationFormRequestTest extends TestCase
         $this->assertTrue($exception->validator->errors()->has('unexpected'));
     }
 
-    public function testChildAttributesOverrideParentAttributes(): void
+    public function testChildRequestOverridesInheritedSettings(): void
     {
-        $request = $this->createRequest(['unexpected' => 'value'], FoundationTestFormRequestOverridingParentAttributesStub::class, 'POST');
+        $request = $this->createRequest(['unexpected' => 'value'], RequestAllowingUnknownFields::class, 'POST');
         $request->setRedirector($this->getRealRedirector(['child.route' => '/child']));
 
         $exception = $this->catchException(ValidationException::class, function () use ($request): void {
@@ -178,9 +210,9 @@ class FoundationFormRequestTest extends TestCase
         $this->assertFalse($exception->validator->errors()->has('unexpected'));
     }
 
-    public function testChildPropertiesOverrideParentAttributes(): void
+    public function testChildPropertiesOverrideParentProperties(): void
     {
-        $request = $this->createRequest([], FoundationTestFormRequestOverridingParentAttributesWithPropertiesStub::class, 'POST');
+        $request = $this->createRequest([], RequestWithCustomRedirect::class, 'POST');
         $request->setRedirector($this->getRealRedirector());
 
         $exception = $this->catchException(ValidationException::class, function () use ($request): void {
@@ -193,9 +225,9 @@ class FoundationFormRequestTest extends TestCase
         $this->assertTrue($exception->validator->errors()->has('email'));
     }
 
-    public function testChildRouteAttributeOverridesParentRedirectProperty(): void
+    public function testChildCanSwitchFromAnInheritedRedirectToARoute(): void
     {
-        $request = $this->createRequest([], FoundationTestFormRequestOverridingParentPropertiesWithRouteAttributeStub::class, 'POST');
+        $request = $this->createRequest([], RequestWithRouteRedirect::class, 'POST');
 
         $this->mocks['generator']->expects('route')->with('grandchild.route')->returns('http://localhost/grandchild');
 
@@ -668,7 +700,7 @@ class FoundationFormRequestTest extends TestCase
         $this->assertTrue($exception->validator->errors()->has('items.1.id'));
     }
 
-    public function testFailOnUnknownFieldsStillRunsWithStopOnFirstFailureAttribute(): void
+    public function testFailOnUnknownFieldsStillRunsWithStopOnFirstFailure(): void
     {
         $request = $this->createRequest(
             ['unexpected' => 'value'],
@@ -953,7 +985,7 @@ class FoundationFormRequestTest extends TestCase
         return $this->mocks['redirect'] = Double::for(RedirectResponse::class)->strict();
     }
 
-    public function testAttributeConfigurationIsCachedPerClass(): void
+    public function testUnknownFieldSettingIsCachedPerClass(): void
     {
         FormRequest::flushState();
 
@@ -963,43 +995,35 @@ class FoundationFormRequestTest extends TestCase
         $request2 = $this->createRequest(['name' => 'Taylor']);
         $request2->validateResolved();
 
-        // Both used the same class — cache should have exactly one entry.
-        $reflection = new ReflectionProperty(FormRequest::class, 'attributeConfiguration');
+        $reflection = new ReflectionProperty(FormRequest::class, 'failOnUnknownFieldsByClass');
         $cache = $reflection->getValue();
 
         $this->assertArrayHasKey(FoundationTestFormRequestStub::class, $cache);
         $this->assertCount(1, $cache);
     }
 
-    public function testAttributeConfigurationCachedIndependentlyPerSubclass(): void
+    public function testUnknownFieldSettingIsCachedIndependentlyPerSubclass(): void
     {
         FormRequest::flushState();
 
-        $request1 = $this->createRequest(['name' => 'Taylor']);
-        $request1->validateResolved();
+        $payload = ['name' => 'Taylor', 'email' => 'taylor@example.com'];
+        $this->createRequest($payload, RequestInheritingValidationSettings::class)->validateResolved();
+        $this->createRequest($payload, RequestAllowingUnknownFields::class)->validateResolved();
 
-        $request2 = $this->createRequest(['no' => 'name'], FoundationTestFormRequestWithErrorBagAttribute::class);
-
-        try {
-            $request2->validateResolved();
-        } catch (ValidationException) {
-            // expected
-        }
-
-        $reflection = new ReflectionProperty(FormRequest::class, 'attributeConfiguration');
+        $reflection = new ReflectionProperty(FormRequest::class, 'failOnUnknownFieldsByClass');
         $cache = $reflection->getValue();
 
-        $this->assertArrayHasKey(FoundationTestFormRequestStub::class, $cache);
-        $this->assertArrayHasKey(FoundationTestFormRequestWithErrorBagAttribute::class, $cache);
+        $this->assertTrue($cache[RequestInheritingValidationSettings::class]);
+        $this->assertFalse($cache[RequestAllowingUnknownFields::class]);
         $this->assertCount(2, $cache);
     }
 
-    public function testFlushStateClearsAttributeConfigurationCache(): void
+    public function testFlushStateClearsUnknownFieldSettings(): void
     {
         $request = $this->createRequest(['name' => 'Taylor']);
         $request->validateResolved();
 
-        $reflection = new ReflectionProperty(FormRequest::class, 'attributeConfiguration');
+        $reflection = new ReflectionProperty(FormRequest::class, 'failOnUnknownFieldsByClass');
         $this->assertNotEmpty($reflection->getValue());
 
         FormRequest::flushState();
@@ -1135,25 +1159,24 @@ class FoundationTestFormRequestPassesWithResponseStub extends FormRequest
 }
 
 #[ErrorBag('login')]
-class FoundationTestFormRequestWithErrorBagAttribute extends FormRequest
+abstract class RequestWithErrorBagAttribute extends FormRequest
 {
-    public function rules(): array
-    {
-        return ['name' => 'required'];
-    }
-
-    public function authorize(): bool
-    {
-        return true;
-    }
 }
 
-#[ErrorBag('parent')]
-#[RedirectTo('/parent')]
-#[StopOnFirstFailure]
-#[FailOnUnknownFields]
-abstract class FoundationTestFormRequestParentWithAttributesStub extends FormRequest
+class FoundationTestFormRequestWithErrorBag extends FoundationTestFormRequestStub
 {
+    protected string $errorBag = 'login';
+}
+
+#[FailOnUnknownFields]
+abstract class ParentFormRequest extends FormRequest
+{
+    protected string $errorBag = 'parent';
+
+    protected ?string $redirect = '/parent';
+
+    protected bool $stopOnFirstFailure = true;
+
     /**
      * Get the validation rules.
      */
@@ -1171,18 +1194,21 @@ abstract class FoundationTestFormRequestParentWithAttributesStub extends FormReq
     }
 }
 
-class FoundationTestFormRequestInheritingAttributesStub extends FoundationTestFormRequestParentWithAttributesStub
+class RequestInheritingValidationSettings extends ParentFormRequest
 {
 }
 
-#[ErrorBag('child')]
-#[RedirectToRoute('child.route')]
 #[FailOnUnknownFields(false)]
-class FoundationTestFormRequestOverridingParentAttributesStub extends FoundationTestFormRequestParentWithAttributesStub
+class RequestAllowingUnknownFields extends ParentFormRequest
 {
+    protected string $errorBag = 'child';
+
+    protected ?string $redirect = null;
+
+    protected ?string $redirectRoute = 'child.route';
 }
 
-class FoundationTestFormRequestOverridingParentAttributesWithPropertiesStub extends FoundationTestFormRequestParentWithAttributesStub
+class RequestWithCustomRedirect extends ParentFormRequest
 {
     protected string $errorBag = 'child';
 
@@ -1191,9 +1217,11 @@ class FoundationTestFormRequestOverridingParentAttributesWithPropertiesStub exte
     protected bool $stopOnFirstFailure = false;
 }
 
-#[RedirectToRoute('grandchild.route')]
-class FoundationTestFormRequestOverridingParentPropertiesWithRouteAttributeStub extends FoundationTestFormRequestOverridingParentAttributesWithPropertiesStub
+class RequestWithRouteRedirect extends RequestWithCustomRedirect
 {
+    protected ?string $redirect = null;
+
+    protected ?string $redirectRoute = 'grandchild.route';
 }
 
 class InvokableAfterValidationRule
@@ -1476,10 +1504,11 @@ class FoundationTestFormRequestFailOnUnknownFieldsWildcardValidationDataOverride
     }
 }
 
-#[StopOnFirstFailure]
 #[FailOnUnknownFields]
 class FoundationTestFormRequestFailOnUnknownFieldsStopOnFirstFailureStub extends FormRequest
 {
+    protected bool $stopOnFirstFailure = true;
+
     public function rules(): array
     {
         return ['name' => 'required'];

@@ -13,14 +13,12 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Seeder;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
 use function microtime;
 use function number_format;
 use function str_contains;
 
-#[AsCommand(name: 'db:seed')]
 class SeedCommand extends Command
 {
     use ConfirmableTrait;

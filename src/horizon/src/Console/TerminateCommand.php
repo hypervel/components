@@ -12,12 +12,10 @@ use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function posix_get_last_error;
 use function posix_strerror;
 
-#[AsCommand(name: 'horizon:terminate')]
 class TerminateCommand extends Command
 {
     use InteractsWithTime;

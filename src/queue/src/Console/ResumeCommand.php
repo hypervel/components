@@ -7,9 +7,7 @@ namespace Hypervel\Queue\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Queue\Console\Concerns\ParsesQueue;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'queue:resume', aliases: ['queue:continue'])]
 class ResumeCommand extends Command
 {
     use ParsesQueue;

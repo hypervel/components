@@ -12,8 +12,6 @@ use Hypervel\ActivityLog\Models\Concerns\HasActivityTenancy;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Attributes\Scope;
-use Hypervel\Database\Eloquent\Attributes\Table;
-use Hypervel\Database\Eloquent\Attributes\Unguarded;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
@@ -39,11 +37,13 @@ use function is_array;
  * @property-read null|Model $causer
  * @property-read null|Model $subject
  */
-#[Table('activity_log')]
-#[Unguarded]
 class Activity extends Model implements ActivityContract
 {
     use HasActivityTenancy;
+
+    protected ?string $table = 'activity_log';
+
+    protected array $guarded = [];
 
     /**
      * Get the attributes that should be cast.

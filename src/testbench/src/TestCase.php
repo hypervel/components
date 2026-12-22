@@ -222,7 +222,7 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
     protected function refreshApplication(): void
     {
         try {
-            $this->app = $this->createApplication();
+            parent::refreshApplication();
         } catch (Throwable $exception) {
             // Failed creation flushes the replacement. Restore the previous container
             // and facades so framework teardown can run.

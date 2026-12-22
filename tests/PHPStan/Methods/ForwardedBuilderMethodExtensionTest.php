@@ -26,7 +26,6 @@ class ForwardedBuilderMethodExtensionTest extends TestCase
         $dependencyTracker = $this->createStub(DeclarationDependencyTracker::class);
         $builderHelper = new BuilderHelper(
             $reflectionProvider,
-            $dependencyTracker,
             $this->createStub(AttributeClassNameResolver::class),
         );
 

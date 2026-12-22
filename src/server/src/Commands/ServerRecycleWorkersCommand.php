@@ -8,12 +8,10 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function filter_var;
 use function trim;
 
-#[AsCommand(name: 'server:recycle-workers')]
 class ServerRecycleWorkersCommand extends Command
 {
     protected ?string $signature = 'server:recycle-workers';

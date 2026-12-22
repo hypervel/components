@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Workbench\Console;
 
 use Hypervel\Console\Command;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'workbench:create-sqlite-db', description: 'Create sqlite database file')]
 class CreateSqliteDbCommand extends Command
 {
     /**
@@ -17,6 +15,8 @@ class CreateSqliteDbCommand extends Command
                                 {--database=database.sqlite : Set the database name}
                                 {--force : Overwrite the database file}
                                 {--pretend : Outputs the operations but will not execute anything}';
+
+    protected string $description = 'Create sqlite database file';
 
     /**
      * Execute the console command.

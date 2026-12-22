@@ -858,12 +858,11 @@ $passkey->append(['authenticator_icon_light', 'authenticator_icon_dark']);
 Or on every passkey, by appending them on a [custom passkey model](#passkey-models):
 
 ```php
-use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Passkeys\Passkey as BasePasskey;
 
-#[Appends(['authenticator_icon_light', 'authenticator_icon_dark'])]
 class Passkey extends BasePasskey
 {
+    protected array $appends = ['authenticator', 'authenticator_icon_light', 'authenticator_icon_dark'];
 }
 ```
 

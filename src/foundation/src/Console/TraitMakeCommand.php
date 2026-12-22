@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 use function is_dir;
 use function trim;
 
-#[AsCommand(name: 'make:trait')]
 class TraitMakeCommand extends GeneratorCommand
 {
     /**

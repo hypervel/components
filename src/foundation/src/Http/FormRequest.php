@@ -11,11 +11,7 @@ use Hypervel\Contracts\Container\SelfBuilding;
 use Hypervel\Contracts\Validation\Factory as ValidationFactory;
 use Hypervel\Contracts\Validation\ValidatesWhenResolved;
 use Hypervel\Contracts\Validation\Validator;
-use Hypervel\Foundation\Http\Attributes\ErrorBag;
 use Hypervel\Foundation\Http\Attributes\FailOnUnknownFields;
-use Hypervel\Foundation\Http\Attributes\RedirectTo;
-use Hypervel\Foundation\Http\Attributes\RedirectToRoute;
-use Hypervel\Foundation\Http\Attributes\StopOnFirstFailure;
 use Hypervel\Foundation\Http\Concerns\HasCasts;
 use Hypervel\Foundation\Http\Concerns\InteractsWithModels;
 use Hypervel\Http\Request;
@@ -26,12 +22,14 @@ use Hypervel\Support\ValidatedInput;
 use Hypervel\Validation\UnknownFields;
 use Hypervel\Validation\ValidatesWhenResolvedTrait;
 use Hypervel\Validation\ValidationException;
+use LogicException;
 use ReflectionClass;
 
 use function array_key_exists;
 use function array_keys;
 use function is_array;
 use function method_exists;
+use function sprintf;
 
 class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
 {
@@ -40,11 +38,26 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     use ValidatesWhenResolvedTrait;
 
     /**
-     * The cached attribute configuration for each form request class.
-     *
-     * @var array<class-string, array<string, mixed>>
+     * The request properties that replace validation attributes.
+     * Include Data's matching names so a wrong import cannot silently bypass validation settings.
      */
-    protected static array $attributeConfiguration = [];
+    private const array UNSUPPORTED_ATTRIBUTES = [
+        'Hypervel\Foundation\Http\Attributes\StopOnFirstFailure' => '$stopOnFirstFailure',
+        'Hypervel\Foundation\Http\Attributes\ErrorBag' => '$errorBag',
+        'Hypervel\Foundation\Http\Attributes\RedirectTo' => '$redirect',
+        'Hypervel\Foundation\Http\Attributes\RedirectToRoute' => '$redirectRoute',
+        'Hypervel\Data\Attributes\StopOnFirstFailure' => '$stopOnFirstFailure',
+        'Hypervel\Data\Attributes\ErrorBag' => '$errorBag',
+        'Hypervel\Data\Attributes\RedirectTo' => '$redirect',
+        'Hypervel\Data\Attributes\RedirectToRoute' => '$redirectRoute',
+    ];
+
+    /**
+     * Whether each request rejects unknown fields, or null to use the global setting.
+     *
+     * @var array<class-string, null|bool>
+     */
+    protected static array $failOnUnknownFieldsByClass = [];
 
     /**
      * The container instance.
@@ -153,66 +166,38 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     }
 
     /**
-     * Configure the form request from class attributes.
+     * Resolve the nearest FailOnUnknownFields attribute and reject unsupported settings.
      */
     protected function configureFromAttributes(): void
     {
-        $class = static::class;
+        if (array_key_exists(static::class, static::$failOnUnknownFieldsByClass)) {
+            return;
+        }
 
-        if (! isset(static::$attributeConfiguration[$class])) {
-            $config = [];
+        $request = new ReflectionClass($this);
+        $failOnUnknownFields = null;
 
-            if ($this->nearestClassWithAttribute([StopOnFirstFailure::class], ['stopOnFirstFailure'])) {
-                $config['stopOnFirstFailure'] = true;
-            }
+        do {
+            foreach ($request->getAttributes() as $attribute) {
+                $name = $attribute->getName();
 
-            if ($reflection = $this->nearestClassWithAttribute([FailOnUnknownFields::class])) {
-                $config['failOnUnknownFields'] = $reflection->getAttributes(FailOnUnknownFields::class)[0]->newInstance()->value;
-            }
+                if (isset(self::UNSUPPORTED_ATTRIBUTES[$name])) {
+                    throw new LogicException(sprintf(
+                        'The #[%s] attribute on [%s] is not supported in Hypervel. Declare the request\'s %s property instead.',
+                        class_basename($name),
+                        $request->name,
+                        self::UNSUPPORTED_ATTRIBUTES[$name],
+                    ));
+                }
 
-            if ($reflection = $this->nearestClassWithAttribute([ErrorBag::class], ['errorBag'])) {
-                $config['errorBag'] = $reflection->getAttributes(ErrorBag::class)[0]->newInstance()->name;
-            }
-
-            $reflection = $this->nearestClassWithAttribute(
-                [RedirectTo::class, RedirectToRoute::class],
-                ['redirect', 'redirectRoute', 'redirectAction']
-            );
-
-            if ($reflection) {
-                $redirectTo = $reflection->getAttributes(RedirectTo::class);
-
-                // A null URI stops an inherited $redirect from outranking a nearer route attribute.
-                $config['redirect'] = $redirectTo !== [] ? $redirectTo[0]->newInstance()->url : null;
-
-                $redirectToRoute = $reflection->getAttributes(RedirectToRoute::class);
-
-                if ($redirectToRoute !== []) {
-                    $config['redirectRoute'] = $redirectToRoute[0]->newInstance()->route;
+                if ($name === FailOnUnknownFields::class) {
+                    $failOnUnknownFields ??= $attribute->newInstance()->value;
                 }
             }
+        } while ($request->name !== self::class && ($request = $request->getParentClass()));
 
-            // @phpstan-ignore hypervel.staticStateMutation (per-class attribute metadata, the same for every request and bounded by the form request classes)
-            static::$attributeConfiguration[$class] = $config;
-        }
-
-        $config = static::$attributeConfiguration[$class];
-
-        if (isset($config['stopOnFirstFailure'])) {
-            $this->stopOnFirstFailure = true;
-        }
-
-        if (isset($config['errorBag'])) {
-            $this->errorBag = $config['errorBag'];
-        }
-
-        if (array_key_exists('redirect', $config)) {
-            $this->redirect = $config['redirect'];
-        }
-
-        if (isset($config['redirectRoute'])) {
-            $this->redirectRoute = $config['redirectRoute'];
-        }
+        // @phpstan-ignore hypervel.staticStateMutation (immutable metadata bounded by form request classes)
+        static::$failOnUnknownFieldsByClass[static::class] = $failOnUnknownFields;
     }
 
     /**
@@ -267,11 +252,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
      */
     protected function shouldFailOnUnknownFields(): bool
     {
-        $config = static::$attributeConfiguration[static::class];
-
-        return array_key_exists('failOnUnknownFields', $config)
-            ? $config['failOnUnknownFields'] === true
-            : static::$globalFailOnUnknownFields;
+        return static::$failOnUnknownFieldsByClass[static::class] ?? static::$globalFailOnUnknownFields;
     }
 
     /**
@@ -390,35 +371,6 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     }
 
     /**
-     * Get the nearest class in the request's hierarchy that applies any of the given attributes.
-     *
-     * @param array<int, class-string> $attributes
-     * @param array<int, string> $properties
-     * @return null|ReflectionClass<FormRequest>
-     */
-    protected function nearestClassWithAttribute(array $attributes, array $properties = []): ?ReflectionClass
-    {
-        $reflection = new ReflectionClass($this);
-
-        do {
-            foreach ($attributes as $attribute) {
-                if ($reflection->getAttributes($attribute) !== []) {
-                    return $reflection;
-                }
-            }
-
-            foreach ($properties as $property) {
-                if ($reflection->hasProperty($property)
-                    && $reflection->getProperty($property)->class === $reflection->name) {
-                    return null;
-                }
-            }
-        } while (($reflection = $reflection->getParentClass()) && $reflection->name !== self::class);
-
-        return null;
-    }
-
-    /**
      * Enable or disable unknown-field rejection globally for all form requests.
      *
      * The flag persists in a static property for the worker lifetime and
@@ -471,7 +423,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
      */
     public static function flushState(): void
     {
-        static::$attributeConfiguration = [];
+        static::$failOnUnknownFieldsByClass = [];
         static::$globalFailOnUnknownFields = false;
     }
 }

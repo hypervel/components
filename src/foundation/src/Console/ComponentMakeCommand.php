@@ -9,7 +9,6 @@ use Hypervel\Console\GeneratorCommand;
 use Hypervel\Foundation\Inspiring;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
 use function array_pop;
@@ -21,7 +20,6 @@ use function sprintf;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'make:component')]
 class ComponentMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;

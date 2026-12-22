@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Session\Console;
 
 use Hypervel\Console\MigrationGeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'make:session-table', aliases: ['session:table'])]
 class SessionTableCommand extends MigrationGeneratorCommand
 {
     /**

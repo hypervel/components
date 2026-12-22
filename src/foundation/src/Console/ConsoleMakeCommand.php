@@ -7,13 +7,11 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'make:command')]
 class ConsoleMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;

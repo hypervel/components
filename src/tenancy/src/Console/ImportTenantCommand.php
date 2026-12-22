@@ -6,9 +6,7 @@ namespace Hypervel\Tenancy\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Tenancy\Actions\ImportTenant;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:import')]
 class ImportTenantCommand extends Command
 {
     protected ?string $signature = 'tenants:import {path : The relative archive prefix}';

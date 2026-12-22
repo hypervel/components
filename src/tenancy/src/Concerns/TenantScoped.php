@@ -6,7 +6,6 @@ namespace Hypervel\Tenancy\Concerns;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
@@ -85,11 +84,7 @@ trait TenantScoped
         $attributeBuilderClass = static::$resolvedBuilderClasses[static::class]
             ??= $this->resolveCustomBuilderClass();
 
-        $builderClass = $attributeBuilderClass !== false
-            ? $attributeBuilderClass
-            : (static::$builder !== EloquentBuilder::class
-                ? static::$builder
-                : TenantEloquentBuilder::class);
+        $builderClass = $attributeBuilderClass !== false ? $attributeBuilderClass : TenantEloquentBuilder::class;
 
         if (! is_a($builderClass, TenantEloquentBuilder::class, true)) {
             $model = static::class;

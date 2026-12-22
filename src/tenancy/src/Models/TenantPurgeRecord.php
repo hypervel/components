@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Models;
 
 use Carbon\CarbonInterface;
-use Hypervel\Database\Eloquent\Attributes\Fillable;
-use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
@@ -18,11 +16,13 @@ use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
  * @property array<class-string<TenantExternalStateCleaner>, array<string, mixed>|true> $cleaner_progress
  * @property ?CarbonInterface $completed_at
  */
-#[WithoutTimestamps]
-#[Fillable(['id', 'target_tenant_id', 'table_stats', 'cleaner_progress', 'completed_at'])]
 class TenantPurgeRecord extends Model
 {
     use HasUuids;
+
+    public bool $timestamps = false;
+
+    protected array $fillable = ['id', 'target_tenant_id', 'table_stats', 'cleaner_progress', 'completed_at'];
 
     /**
      * Get the attributes that should be cast.

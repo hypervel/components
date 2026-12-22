@@ -41,13 +41,16 @@ class InteractsWithExceptionHandlingTest extends TestCase
     public function testWithExceptionHandlingRestoresOriginalHandler(): void
     {
         $originalHandler = $this->app->make(ExceptionHandler::class);
+        $this->assertSame($originalHandler, Exceptions::getFacadeRoot());
 
         $this->withoutExceptionHandling();
+        $this->assertSame(app(ExceptionHandler::class), Exceptions::getFacadeRoot());
         $this->withExceptionHandling();
 
         $restoredHandler = $this->app->make(ExceptionHandler::class);
 
         $this->assertSame($originalHandler, $restoredHandler);
+        $this->assertSame($originalHandler, Exceptions::getFacadeRoot());
     }
 
     public function testWithoutExceptionHandlingAllowsExceptedExceptions(): void

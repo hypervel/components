@@ -108,9 +108,7 @@ class ReflectionHelper
     }
 
     /**
-     * Find a class attribute as the runtime reads it: on each class of the hierarchy, then the
-     * traits it uses directly, then its parent (`ClassMetadataCache::getAttribute()` and
-     * `Model::resolveClassAttribute()`).
+     * Find the nearest attribute on each class and its direct traits, as ClassMetadataCache does.
      *
      * Return the attribute, the class the runtime treats as declaring it (the using class for a
      * trait's attribute), and the class or trait whose source declares it.

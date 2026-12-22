@@ -7,18 +7,17 @@ namespace Hypervel\Mcp\Console\Commands;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
 use function file_exists;
 use function str_replace;
 
-#[AsCommand(
-    name: 'make:mcp-tool',
-    description: 'Create a new MCP tool class'
-)]
 class MakeToolCommand extends GeneratorCommand
 {
+    protected ?string $name = 'make:mcp-tool';
+
+    protected string $description = 'Create a new MCP tool class';
+
     protected string $type = 'Tool';
 
     /**

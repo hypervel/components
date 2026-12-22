@@ -13,14 +13,12 @@ use Hypervel\Telescope\EntryResult;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Storage\EntryQueryOptions;
 use Hypervel\Telescope\Telescope;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 use function array_keys;
 use function ctype_digit;
 use function implode;
 
-#[AsCommand(name: 'telescope:list')]
 class ListCommand extends Command
 {
     use FormatsOutput;

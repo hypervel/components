@@ -11,7 +11,6 @@ use Hypervel\Foundation\Inspiring;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function dirname;
 use function file_exists;
@@ -20,7 +19,6 @@ use function sprintf;
 use function str_replace;
 use function trim;
 
-#[AsCommand(name: 'make:view')]
 class ViewMakeCommand extends GeneratorCommand
 {
     use CreatesMatchingTest;

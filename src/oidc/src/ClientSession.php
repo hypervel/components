@@ -37,11 +37,9 @@ class ClientSession extends Model
 
     use HasUuids;
 
-    // @phpstan-ignore hypervel.legacyModelProperty (a replacement model's own #[Table] could drop this default table name)
     protected ?string $table = 'oidc_client_sessions';
 
     /** @var list<string> */
-    // @phpstan-ignore hypervel.legacyModelProperty (#[Unguarded] would override a replacement model's $guarded set before parent::__construct())
     protected array $guarded = [];
 
     /** @var array<string, string> */

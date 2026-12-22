@@ -8,12 +8,12 @@ use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
-use Hypervel\Mcp\Server\Attributes\Description;
 use Hypervel\Mcp\Server\Tool;
 
-#[Description('A description of what this tool does.')]
 class {{ class }} extends Tool
 {
+    protected string $description = 'A description of what this tool does.';
+
     /**
      * Handle the tool request.
      */

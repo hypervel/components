@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Saloon\Console\Commands;
 
 use Hypervel\Console\MigrationGeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'make:oauth-accounts-table', aliases: ['oauth-accounts:table'])]
 class OAuthAccountsTableCommand extends MigrationGeneratorCommand
 {
     /**

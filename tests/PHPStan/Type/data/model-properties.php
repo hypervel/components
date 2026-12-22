@@ -8,8 +8,7 @@ use App\Casts\BackedEnumeration;
 use App\Casts\BasicEnumeration;
 use App\Group;
 use App\GuardedModel;
-use App\MemberWithoutTimestampsAttribute;
-use App\MemberWithoutTimestampsTable;
+use App\MemberWithoutTimestamps;
 use App\Role;
 use App\RoleUser;
 use App\Team;
@@ -37,8 +36,7 @@ function test(
     Address $address,
     RoleUser $roleUser,
     ModelWithCasts $modelWithCasts,
-    MemberWithoutTimestampsAttribute $memberWithoutTimestampsAttribute,
-    MemberWithoutTimestampsTable $memberWithoutTimestampsTable,
+    MemberWithoutTimestamps $memberWithoutTimestamps,
 ): void {
     // Unlike upstream, the test connection is SQLite, which does not enforce unsigned, so unsigned
     // columns read int.
@@ -123,8 +121,7 @@ function test(
 
     assertType('bool', $modelWithCasts->integer);
     assertType(Stringable::class, $modelWithCasts->string);
-    assertType('string|null', $memberWithoutTimestampsAttribute->created_at);
-    assertType('string|null', $memberWithoutTimestampsTable->created_at);
+    assertType('string|null', $memberWithoutTimestamps->created_at);
 }
 
 function testUnknownSchema(UnknownSchemaUser $user): void

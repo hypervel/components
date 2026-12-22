@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Support\Env;
 use Hypervel\Tenancy\Exceptions\InvalidDomainException;
 use Hypervel\Tenancy\Resolution\DomainNormalizer;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\text;
@@ -16,7 +15,6 @@ use function in_array;
 use function is_string;
 use function trim;
 
-#[AsCommand(name: 'tenancy:install')]
 class InstallCommand extends Command
 {
     /**

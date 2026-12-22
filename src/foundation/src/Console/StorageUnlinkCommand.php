@@ -6,11 +6,9 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function is_link;
 
-#[AsCommand(name: 'storage:unlink')]
 class StorageUnlinkCommand extends Command
 {
     protected ?string $signature = 'storage:unlink';

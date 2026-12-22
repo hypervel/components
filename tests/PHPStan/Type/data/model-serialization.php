@@ -6,9 +6,6 @@ use Carbon\Carbon;
 use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
 use Hypervel\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Database\Eloquent\Attributes\Appends;
-use Hypervel\Database\Eloquent\Attributes\Hidden;
-use Hypervel\Database\Eloquent\Attributes\Visible;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
@@ -368,11 +365,14 @@ function customEnumSerialization(CustomEnumSerializationModel $model): void
     assertType('ModelSerialization\\SerializedStatus', $model->attributesToArray()['name']);
 }
 
-#[Appends('label', 'secret')]
-#[Hidden(['secret', 'name'])]
-#[Visible('id', 'name', 'label', 'secret')]
-class AttributeSerializationModel extends Model
+class VisibilitySerializationModel extends Model
 {
+    protected array $appends = ['label', 'secret'];
+
+    protected array $hidden = ['secret', 'name'];
+
+    protected array $visible = ['id', 'name', 'label', 'secret'];
+
     protected ?string $table = 'users';
 
     public function getLabelAttribute(): string
@@ -386,20 +386,19 @@ class AttributeSerializationModel extends Model
     }
 }
 
-class InheritedAttributeSerializationModel extends AttributeSerializationModel
+class InheritedVisibilitySerializationModel extends VisibilitySerializationModel
 {
 }
 
-#[Hidden('label')]
-class ReplacedAttributeSerializationModel extends AttributeSerializationModel
+class ReplacedVisibilitySerializationModel extends VisibilitySerializationModel
 {
-    protected array $hidden = ['secret'];
+    protected array $hidden = ['secret', 'label'];
 }
 
-function attributeSerialization(
-    AttributeSerializationModel $model,
-    InheritedAttributeSerializationModel $inherited,
-    ReplacedAttributeSerializationModel $replaced,
+function visibilitySerialization(
+    VisibilitySerializationModel $model,
+    InheritedVisibilitySerializationModel $inherited,
+    ReplacedVisibilitySerializationModel $replaced,
 ): void {
     // Unlike upstream, ids read int: the test connection is SQLite, which does not enforce unsigned.
     assertType('array{id?: int, label?: string, ...<string, mixed>}', $model->attributesToArray());

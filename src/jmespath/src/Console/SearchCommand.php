@@ -16,7 +16,6 @@ use Hypervel\JmesPath\Expression;
 use Hypervel\JmesPath\Factory;
 use JsonException;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -27,7 +26,6 @@ use function json_encode;
 use function str_replace;
 use function stream_get_contents;
 
-#[AsCommand(name: 'jmespath:search')]
 class SearchCommand extends Command
 {
     /**

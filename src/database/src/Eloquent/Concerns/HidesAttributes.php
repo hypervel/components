@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Concerns;
 
 use Closure;
-use Hypervel\Database\Eloquent\Attributes\Hidden;
-use Hypervel\Database\Eloquent\Attributes\Initialize;
-use Hypervel\Database\Eloquent\Attributes\Visible;
 
 use function array_diff;
 use function array_merge;
@@ -33,19 +30,7 @@ trait HidesAttributes
      */
     protected array $visible = [];
 
-    /**
-     * Initialize the HidesAttributes trait.
-     */
-    #[Initialize]
-    public function initializeHidesAttributes(): void
-    {
-        if ($this->modelClassAttributesInitialized) {
-            return;
-        }
-
-        $this->mergeHidden(static::resolveClassAttribute(Hidden::class, 'columns') ?? []);
-        $this->mergeVisible(static::resolveClassAttribute(Visible::class, 'columns') ?? []);
-    }
+    // PHP inherits $hidden and $visible without Laravel's initializeHidesAttributes().
 
     /**
      * Get the hidden attributes for the model.

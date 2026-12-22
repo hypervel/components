@@ -7,13 +7,11 @@ namespace Hypervel\Inertia\Commands;
 use Hypervel\Console\Command;
 use Hypervel\Inertia\Ssr\BundleDetector;
 use Hypervel\Inertia\Ssr\SsrException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 use function trim;
 
-#[AsCommand(name: 'inertia:start-ssr')]
 class StartSsr extends Command
 {
     /**

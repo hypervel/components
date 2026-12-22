@@ -10,12 +10,10 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\View\Component;
 use Hypervel\View\Engines\CompilerEngine;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
 use function Hypervel\Filesystem\glob_quote;
 
-#[AsCommand(name: 'view:clear')]
 class ViewClearCommand extends Command
 {
     /**

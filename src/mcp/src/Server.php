@@ -18,9 +18,6 @@ use Hypervel\Mcp\Schema\Icon;
 use Hypervel\Mcp\Schema\Implementation;
 use Hypervel\Mcp\Server\AppResource;
 use Hypervel\Mcp\Server\Attributes\Cacheable;
-use Hypervel\Mcp\Server\Attributes\Instructions;
-use Hypervel\Mcp\Server\Attributes\Name;
-use Hypervel\Mcp\Server\Attributes\Version;
 use Hypervel\Mcp\Server\Concerns\HasIcons;
 use Hypervel\Mcp\Server\Contracts\Method;
 use Hypervel\Mcp\Server\Contracts\StreamsMessages;
@@ -79,6 +76,15 @@ abstract class Server
 {
     use HasIcons;
     use ResolvesResources;
+
+    /**
+     * The server properties that replace Laravel's configuration attributes.
+     */
+    protected const array UNSUPPORTED_ATTRIBUTES = [
+        'Hypervel\Mcp\Server\Attributes\Name' => '$name property',
+        'Hypervel\Mcp\Server\Attributes\Version' => '$version property',
+        'Hypervel\Mcp\Server\Attributes\Instructions' => '$instructions property',
+    ];
 
     public const string CAPABILITY_TOOLS = 'tools';
 
@@ -324,19 +330,17 @@ abstract class Server
      */
     public function createContext(): ServerContext
     {
-        $name = $this->resolveAttribute(Name::class);
-        $version = $this->resolveAttribute(Version::class);
-        $instructions = $this->resolveAttribute(Instructions::class);
+        self::ensureSupportedAttributes(static::UNSUPPORTED_ATTRIBUTES);
 
         return new ServerContext(
             supportedProtocolVersions: $this->supportedProtocolVersion ?: ProtocolVersion::serverSupported(),
             serverCapabilities: $this->resolvedCapabilities(),
             implementation: new Implementation(
-                name: $name->value ?? $this->name,
-                version: $version->value ?? $this->version,
+                name: $this->name,
+                version: $this->version,
                 icons: $this->resolvedIcons(),
             ),
-            instructions: $instructions->value ?? $this->instructions,
+            instructions: $this->instructions,
             maxPaginationLength: $this->maxPaginationLength,
             defaultPaginationLength: $this->defaultPaginationLength,
             tools: $this->tools,

@@ -14,7 +14,6 @@ use Hypervel\Telescope\EntryResult;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Storage\EntryQueryOptions;
 use Hypervel\Telescope\Telescope;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -28,7 +27,6 @@ use function str_starts_with;
 use function trim;
 use function ucfirst;
 
-#[AsCommand(name: 'telescope:show')]
 class ShowCommand extends Command
 {
     use FormatsOutput;

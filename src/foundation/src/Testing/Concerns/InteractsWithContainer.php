@@ -259,8 +259,10 @@ trait InteractsWithContainer
      */
     protected function withVite(): static
     {
-        if ($this->originalVite) {
+        if ($this->originalVite !== null) {
+            ViteFacade::clearResolvedInstance();
             $this->app->instance(Vite::class, $this->originalVite);
+            $this->originalVite = null;
         }
 
         return $this;
@@ -276,8 +278,6 @@ trait InteractsWithContainer
         if ($this->originalDeferredCallbacksCollection === null) {
             $this->originalDeferredCallbacksCollection = $this->app->make(DeferredCallbackCollection::class);
         }
-
-        $this->app->forgetInstance(DeferredCallbackCollection::class);
 
         $this->swap(DeferredCallbackCollection::class, new class extends DeferredCallbackCollection {
             /**
@@ -299,10 +299,9 @@ trait InteractsWithContainer
      */
     protected function withDefer(): static
     {
-        $this->app->forgetInstance(DeferredCallbackCollection::class);
-
         if ($this->originalDeferredCallbacksCollection !== null) {
             $this->app->instance(DeferredCallbackCollection::class, $this->originalDeferredCallbacksCollection);
+            $this->originalDeferredCallbacksCollection = null;
         }
 
         return $this;

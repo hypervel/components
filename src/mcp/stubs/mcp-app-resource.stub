@@ -8,12 +8,12 @@ use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server\AppResource;
 use Hypervel\Mcp\Server\Attributes\AppMeta;
-use Hypervel\Mcp\Server\Attributes\Description;
 
-#[Description('A description of what this app resource does.')]
 #[AppMeta]
 class {{ class }} extends AppResource
 {
+    protected string $description = 'A description of what this app resource does.';
+
     /**
      * Handle the app resource request.
      */

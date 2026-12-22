@@ -6,20 +6,17 @@ namespace ModelAppendsHypervel;
 
 use App\Casts\BackedEnumeration;
 use App\Casts\Favorites;
-use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Model;
 
-#[Appends([
-    'favorites',
-    'missing',
-    'email',
-])]
 class Declarations extends Model
 {
     protected ?string $table = 'users';
 
     protected array $appends = [
+        'favorites',
+        'missing',
+        'email',
         'password',
         'backed_enum',
         'computed',
@@ -51,9 +48,10 @@ class ConstantAppends extends Model
     protected array $appends = self::APPENDS;
 }
 
-#[Appends('first_name', 'undetermined_cast')]
-class VariadicAppends extends Model
+class AppendsWithDynamicCast extends Model
 {
+    protected array $appends = ['first_name', 'undetermined_cast'];
+
     protected ?string $table = 'users';
 
     protected function casts(): array
@@ -89,18 +87,6 @@ class WithFullName extends AppendsFullName
 
 class WithoutFullName extends AppendsFullName
 {
-}
-
-#[Appends(['trait_name'])]
-trait AppendsTraitName
-{
-}
-
-class UsesTraitAppends extends Model
-{
-    use AppendsTraitName;
-
-    protected ?string $table = 'users';
 }
 
 class CustomSerialization extends Model

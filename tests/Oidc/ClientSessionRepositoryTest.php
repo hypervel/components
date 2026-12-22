@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Oidc;
 
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Oidc\BackChannelLogoutDispatcher;
 use Hypervel\Oidc\Client;
@@ -110,7 +109,7 @@ class ClientSessionRepositoryTest extends FeatureTestCase
     }
 }
 
-#[Table(key: 'participation_id')]
 class CustomKeyClientSession extends ClientSession
 {
+    protected ?string $primaryKey = 'participation_id';
 }

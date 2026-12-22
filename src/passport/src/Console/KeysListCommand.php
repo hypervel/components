@@ -9,9 +9,7 @@ use Hypervel\Passport\Bridge\ParsedKey;
 use Hypervel\Passport\SigningKey;
 use Hypervel\Passport\SigningKeyRepository;
 use Hypervel\Support\CarbonImmutable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'passport:keys:list')]
 class KeysListCommand extends Command
 {
     /**

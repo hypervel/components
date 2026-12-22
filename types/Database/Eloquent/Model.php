@@ -148,12 +148,11 @@ function test(User $user, Post $post, Comment $comment, Article $article, Databa
     );
 }
 
+#[CollectedBy(Posts::class)]
 class Post extends Model
 {
     /** @use HasCollection<Posts<array-key, static>> */
     use HasCollection;
-
-    protected static string $collectionClass = Posts::class;
 }
 
 /**

@@ -9,7 +9,6 @@ use Hypervel\Queue\Failed\FailedJobProviderInterface;
 use Hypervel\Queue\Jobs\JobName;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_splice;
@@ -21,7 +20,6 @@ use function json_decode;
 use function preg_match;
 use function sprintf;
 
-#[AsCommand(name: 'queue:failed')]
 class ListFailedCommand extends Command
 {
     /**

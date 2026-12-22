@@ -6,11 +6,11 @@ namespace Hypervel\Dogfood\TestbenchPackage;
 
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'dogfood:probe')]
 class DogfoodProbeCommand extends Command
 {
+    protected ?string $name = 'dogfood:probe';
+
     protected string $description = 'Probe the dogfood package runtime.';
 
     /**

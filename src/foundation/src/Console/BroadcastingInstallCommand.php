@@ -12,7 +12,6 @@ use Hypervel\Support\Env;
 use Hypervel\Support\Facades\Process;
 use JsonException;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_filter;
 use function array_keys;
@@ -44,7 +43,6 @@ use function strtolower;
 use function substr;
 use function trim;
 
-#[AsCommand(name: 'install:broadcasting')]
 class BroadcastingInstallCommand extends Command
 {
     use InteractsWithComposerPackages;

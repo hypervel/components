@@ -87,10 +87,7 @@ class ModelHelper
             throw new ReflectionException($error->getMessage(), 0, $error);
         }
 
-        // The trait initializers run before the class attributes, as in the constructor. Unique
-        // string ids decide the key type and incrementing, so they must not depend on call order.
-        $model->initializeHasTimestamps();
-
+        // Initialize key settings in construction order without running arbitrary trait initializers.
         if (method_exists($model, 'initializeHasUniqueStringIds')) {
             $model->initializeHasUniqueStringIds();
         }

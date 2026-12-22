@@ -1,5 +1,6 @@
 # Differences from upstream
 
+- Declare server and primitive metadata using the [inherited properties](https://hypervel.org/docs/porting-from-laravel#mcp) so a parent's attribute cannot override a child's value. This replaces `Name`, `Version`, `Instructions`, `Title`, `Description`, `MimeType` and, on resources, `Uri`. Skills still use `#[Uri]`.
 - HTTP servers do not trust loopback browser origins automatically, because a local web app is not necessarily one the server operator trusts. List a local frontend that calls the server directly, such as `http://localhost:5173`, in `mcp.allowed_origins`; see [allowed origins](https://hypervel.org/docs/mcp#allowed-origins).
 - Modern HTTP streams cancel their work when the client disconnects; legacy streams finish. Account for cancellation when performing streamed side effects; see [streaming responses](https://hypervel.org/docs/mcp#streaming-responses).
 - Servers do not negotiate protocol revision `2025-03-26`, which Laravel accepts in the `initialize` handshake without supporting the JSON-RPC batching it requires. Clients requesting it are offered `2025-11-25`, so use clients that support `2025-06-18` or newer; see [protocol versions](https://hypervel.org/docs/mcp#protocol-versions).

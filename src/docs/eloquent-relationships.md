@@ -1025,16 +1025,14 @@ class RoleUser extends Pivot
 <a name="custom-pivot-models-and-incrementing-ids"></a>
 #### Custom Pivot Models and Incrementing IDs
 
-If you have defined a many-to-many relationship that uses a custom pivot model, and that pivot model has an auto-incrementing primary key, you should ensure your custom pivot model class uses the `Table` attribute with `incrementing` set to `true`:
+If your custom pivot model has an auto-incrementing primary key, set its `$incrementing` property to `true`.
 
 ```php
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 
-#[Table(incrementing: true)]
 class RoleUser extends Pivot
 {
-    // ...
+    public bool $incrementing = true;
 }
 ```
 
@@ -2754,20 +2752,20 @@ $user->roles()->updateExistingPivot($roleId, [
 
 When a model defines a `belongsTo` or `belongsToMany` relationship to another model, such as a `Comment` which belongs to a `Post`, it is sometimes helpful to update the parent's timestamp when the child model is updated.
 
-For example, when a `Comment` model is updated, you may want to automatically "touch" the `updated_at` timestamp of the owning `Post` so that it is set to the current date and time. To accomplish this, you may use the `Touches` attribute on your child model containing the names of the relationships that should have their `updated_at` timestamps updated when the child model is updated:
+For example, when a `Comment` is updated, you may want to update the `updated_at` timestamp of the owning `Post`. Add the relationship name to the child model's `$touches` property.
 
 ```php
 <?php
 
 namespace App\Models;
 
-use Hypervel\Database\Eloquent\Attributes\Touches;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 
-#[Touches(['post'])]
 class Comment extends Model
 {
+    protected array $touches = ['post'];
+
     /**
      * Get the post that the comment belongs to.
      */

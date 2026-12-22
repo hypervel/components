@@ -25,6 +25,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Lottery;
 use Hypervel\Tests\Pennant\Fixtures\User;
 use Hypervel\Tests\Pennant\TestCase;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
@@ -667,15 +668,20 @@ class ArrayDriverTest extends TestCase
         $this->assertSame('shared-attribute', $value);
     }
 
-    public function testNameAttributeTakesPrecedenceOverNameProperty(): void
+    public function testAChildFeatureDoesNotInheritItsParentsStoredName(): void
     {
+        Feature::define(MyFeature::class);
+        Feature::define(ChildFeature::class);
+
+        $this->assertSame(['my-feature', ChildFeature::class], Feature::defined());
+    }
+
+    public function testDefiningAFeatureRejectsTheNamePropertyEvenWithANameAttribute(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Use the #[Name] attribute');
+
         Feature::define(MyFeatureWithBothNameAttributeAndProperty::class);
-
-        $defined = Feature::defined();
-        $value = Feature::for('shared')->value('attribute-takes-priority');
-
-        $this->assertSame(['attribute-takes-priority'], $defined);
-        $this->assertSame('shared-both', $value);
     }
 
     public function testItCanRegisterFeatureViaClassWithResolve(): void
@@ -1279,12 +1285,10 @@ class ArrayDriverTest extends TestCase
 
     public function testRedefiningAFeatureClassUsesItsCurrentName(): void
     {
-        $this->app->instance(MyFeature::class, $instance = new MyFeature);
-
         Feature::define(MyFeature::class);
         $this->assertSame('my-feature', Feature::name(MyFeature::class));
 
-        $instance->name = 'renamed-feature';
+        $this->app->instance(MyFeature::class, new #[Name('renamed-feature')] class extends MyFeature {});
         Feature::define(MyFeature::class);
 
         $this->assertSame('renamed-feature', Feature::name(MyFeature::class));
@@ -1491,10 +1495,9 @@ class ArrayDriverTest extends TestCase
     }
 }
 
+#[Name('my-feature')]
 class MyFeature
 {
-    public string $name = 'my-feature';
-
     public function __invoke($scope): string
     {
         return "{$scope}-123";
@@ -1507,6 +1510,10 @@ class MyUnnamedFeature
     {
         return "{$scope}-123";
     }
+}
+
+class ChildFeature extends MyFeature
+{
 }
 
 class MyFeatureWithResolveMethod
@@ -1606,7 +1613,7 @@ class MyFeatureWithNameAttribute
     }
 }
 
-#[Name('attribute-takes-priority')]
+#[Name('attribute-name')]
 class MyFeatureWithBothNameAttributeAndProperty
 {
     public string $name = 'property-name';

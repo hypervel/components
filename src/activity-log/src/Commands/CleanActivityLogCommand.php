@@ -8,13 +8,11 @@ use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use InvalidArgumentException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function filter_var;
 use function is_int;
 use function is_string;
 
-#[AsCommand(name: 'activity-log:clean')]
 class CleanActivityLogCommand extends Command
 {
     use ConfirmableTrait;
