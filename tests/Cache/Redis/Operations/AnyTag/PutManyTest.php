@@ -63,6 +63,23 @@ class PutManyTest extends RedisCacheTestCase
         $this->assertTrue($result);
     }
 
+    public function testClusterOnlyReplacesTagsForKeysThatWereWritten(): void
+    {
+        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        $client->expects('smembers')->times(2)->returns(['old']);
+        $client->expects('setex')->times(2)->returns(false, true);
+        $client->expects('multi')->returns($client);
+        $client->expects('del')->with('prefix:12:_any:tags')->returns($client);
+        $client->expects('sadd')->returns($client);
+        $client->expects('expire')->returns($client);
+        $client->expects('exec')->returns([1, 1, true]);
+        $client->expects('hdel')->with('prefix:_any:tag:old:entries', '12')->returns(1);
+        $client->expects('hsetex')->with('prefix:_any:tag:users:entries', [12 => '1'], ['EX' => 60])->returns(1);
+        $client->expects('zadd')->returns(0);
+
+        $this->assertFalse($store->tags(['users'])->putMany(['bad' => 'first', 12 => 'second'], 60));
+    }
+
     public function testPutManyNormalizesExpiringMetadata(): void
     {
         $connection = $this->mockConnection();

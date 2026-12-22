@@ -10,7 +10,6 @@ use Hypervel\Redis\RedisConnection;
 
 use function array_chunk;
 use function array_diff;
-use function array_fill_keys;
 use function array_keys;
 use function array_map;
 use function array_unique;
@@ -69,10 +68,9 @@ class PutMany
      */
     private function executeCluster(array $values, int $seconds, array $tags): bool
     {
-        return $this->context->withConnection(function (RedisConnection $connection) use ($values, $seconds, $tags) {
+        return $this->context->withConnection(function (RedisConnection $connection) use ($values, $seconds, $tags): bool {
             $prefix = $this->context->prefix();
-            $registryKey = $this->context->registryKey();
-            $expiry = time() + $seconds;
+            $success = true;
 
             foreach (array_chunk($values, self::CHUNK_SIZE, true) as $chunk) {
                 // Fail the whole chunk before writing if a reverse index cannot be read.
@@ -89,54 +87,32 @@ class PutMany
                 }
 
                 $keysToRemoveByTag = [];
+                $written = [];
 
                 foreach ($chunk as $key => $value) {
                     $key = (string) $key;
+                    if (! $connection->setex($prefix . $key, $seconds, $this->serialization->serialize($connection, $value))) {
+                        $success = false;
+                        continue;
+                    }
+
+                    $written[] = $key;
+                    $tagsKey = $this->context->reverseIndexKey($key);
+                    $success = ClusterTagIndex::replace($connection, $tagsKey, $tags, $seconds) && $success;
 
                     foreach (array_diff($oldTagsResults[$key], $tags) as $tag) {
                         $keysToRemoveByTag[$tag][] = $key;
                     }
-
-                    $connection->setex(
-                        $prefix . $key,
-                        $seconds,
-                        $this->serialization->serialize($connection, $value)
-                    );
-
-                    $tagsKey = $this->context->reverseIndexKey($key);
-
-                    // Use multi() for reverse index updates (same slot)
-                    $multi = $connection->multi();
-                    $multi->del($tagsKey); // Clear old tags
-
-                    if (! empty($tags)) {
-                        $multi->sadd($tagsKey, ...$tags);
-                        $multi->expire($tagsKey, $seconds);
-                    }
-
-                    $multi->exec();
                 }
 
                 foreach ($keysToRemoveByTag as $tag => $keys) {
-                    $tag = (string) $tag;
-                    $connection->hdel($this->context->tagHashKey($tag), ...$keys);
+                    $connection->hdel($this->context->tagHashKey((string) $tag), ...$keys);
                 }
 
-                if ($tags !== []) {
-                    $fields = array_fill_keys(array_keys($chunk), StoreContext::TAG_FIELD_VALUE);
-                    $zaddArgs = [];
-
-                    foreach ($tags as $tag) {
-                        $connection->hsetex($this->context->tagHashKey($tag), $fields, ['EX' => $seconds]);
-                        $zaddArgs[] = $expiry;
-                        $zaddArgs[] = $tag;
-                    }
-
-                    $connection->zadd($registryKey, ['GT'], ...$zaddArgs);
-                }
+                $success = ClusterTagIndex::publish($this->context, $connection, $written, $tags, $seconds) && $success;
             }
 
-            return true;
+            return $success;
         });
     }
 

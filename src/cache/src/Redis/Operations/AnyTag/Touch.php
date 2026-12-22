@@ -7,6 +7,7 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
+use function is_array;
 use function max;
 use function time;
 
@@ -57,27 +58,26 @@ class Touch
             $tagsKey = $this->context->reverseIndexKey($key);
             $tags = $connection->smembers($tagsKey);
 
-            if (empty($tags)) {
+            if (! is_array($tags)) {
+                return false;
+            }
+
+            if ($tags === []) {
                 return true;
             }
 
-            $connection->expire($tagsKey, $seconds);
-
-            foreach ($tags as $tag) {
-                $connection->hexpire($this->context->tagHashKey((string) $tag), $seconds, [$key]);
-            }
-
+            $success = $connection->expire($tagsKey, $seconds);
             $expiry = time() + $seconds;
-            $zaddArgs = [];
+            $members = [];
 
             foreach ($tags as $tag) {
-                $zaddArgs[] = $expiry;
-                $zaddArgs[] = (string) $tag;
+                $hash = $this->context->tagHashKey((string) $tag);
+                $success = $connection->hexpire($hash, $seconds, [$key]) !== false && $success;
+                $members[] = $expiry;
+                $members[] = (string) $tag;
             }
 
-            $connection->zadd($this->context->registryKey(), ['GT'], ...$zaddArgs);
-
-            return true;
+            return $connection->zadd($this->context->registryKey(), ['GT'], ...$members) !== false && $success;
         });
     }
 
