@@ -29,7 +29,7 @@
         "ext-openssl": "*",
         "defuse/php-encryption": "^2.4",
         "firebase/php-jwt": "^7.0",
-        "guzzlehttp/psr7": "^3.1",
+        "guzzlehttp/psr7": "^3.6.2",
         "hypervel/attributes": "^0.4",
         "hypervel/auth": "^0.4",
         "hypervel/cache": "^0.4",

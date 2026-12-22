@@ -36,7 +36,7 @@
         "ext-filter": "*",
         "ext-mbstring": "*",
         "ext-simplexml": "*",
-        "guzzlehttp/psr7": "^3.1",
+        "guzzlehttp/psr7": "^3.6.2",
         "guzzlehttp/uri-template": "^1.0 || ^2.0",
         "hypervel/attributes": "^0.4",
         "hypervel/cache": "^0.4",
