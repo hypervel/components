@@ -8,6 +8,7 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Redis\RedisPattern;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\TenancyManager;
@@ -58,14 +59,14 @@ class TenantExternalStatePurger
             },
         );
 
-        $prefix = $this->config->string('tenancy.redis.prefix');
+        $pattern = RedisPattern::escape($this->tenancy->tenantScopedKey('', $tenantKey)) . '*';
 
         foreach (
             $this->config->array('tenancy.redis.purge_connections') as $connection
         ) {
             $this->redis
                 ->connection($connection)
-                ->flushByPattern("{$prefix}:{$tenantKey}:*");
+                ->flushByPattern($pattern);
         }
     }
 

@@ -56,6 +56,11 @@ class TenantExternalStatePurgerTest extends TestCase
         $firstStore->expects('clear')->returns(true);
         $secondStore->expects('clear')->returns(true);
 
+        $tenancy = $this->tenantContext($tenant);
+        $tenancy->expects('tenantScopedKey')
+            ->with('', $tenant->getTenantKey())
+            ->returns('tenant:tenant-a:');
+
         $redis = Double::for(RedisFactory::class)->strict();
         foreach (['default', 'analytics'] as $connection) {
             $proxy = Double::for(RedisProxy::class)->strict();
@@ -70,7 +75,7 @@ class TenantExternalStatePurgerTest extends TestCase
         $this->externalState(
             cache: $cache,
             redis: $redis,
-            tenancy: $this->tenantContext($tenant),
+            tenancy: $tenancy,
             cacheStores: [
                 'global' => ['driver' => 'redis'],
                 'tenant' => ['driver' => 'tenant'],
@@ -123,7 +128,6 @@ class TenantExternalStatePurgerTest extends TestCase
             'cache' => ['stores' => $cacheStores],
             'tenancy' => [
                 'redis' => [
-                    'prefix' => 'tenant',
                     'purge_connections' => $redisConnections,
                 ],
             ],
