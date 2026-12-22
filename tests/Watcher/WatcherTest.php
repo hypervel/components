@@ -19,6 +19,7 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
+use function Hypervel\Coroutine\go;
 use function is_int;
 use function usleep;
 
@@ -102,6 +103,37 @@ class WatcherTest extends TestCase
         $this->assertStringContainsString('tail.php', $contents);
         $this->assertSame(1, $driver->stopCount);
         $this->assertSame(1, $strategy->stopCount);
+    }
+
+    public function testCancelingTheWatcherWithAPendingChangeStopsWithoutRestarting(): void
+    {
+        $stop = new Channel(1);
+        $driver = Double::for(DriverInterface::class)->strict();
+        $driver->expects('watch')->resolves(static function (Channel $changes) use ($stop): void {
+            $changes->push('changed.php');
+            $stop->pop(1);
+        });
+        $driver->expects('stop')->resolves(static fn () => $stop->close());
+        $strategy = new WatcherRestartStrategy;
+        $failure = null;
+        $owner = go(static function () use ($driver, $strategy, &$failure): void {
+            try {
+                (new Watcher($driver, new BufferedOutput, $strategy))->run();
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        try {
+            $this->assertTrue(EngineCoroutine::cancelById($owner));
+        } finally {
+            $stop->close();
+            Coroutine::join([$owner], 1);
+        }
+
+        $this->assertSame(0, $strategy->restartCount);
+        $this->assertSame(1, $strategy->stopCount);
+        $this->assertInstanceOf(CanceledException::class, $failure);
     }
 
     public function testRestartFailureStillStopsDriverAndStrategy(): void
