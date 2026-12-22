@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh\Support;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Ssh\Exceptions\TimeoutException;
@@ -50,12 +51,38 @@ class DeadlineTest extends TestCase
         $this->assertFalse((new Deadline)->run(static fn (): bool => false, 1, 'health check'));
     }
 
-    public function testOperationCancellationEscapesUnchanged(): void
+    public function testStartupCancellationIsReportedInsteadOfTimingOut(): void
+    {
+        $cancellation = new CanceledException('startup canceled');
+        Coroutine::afterCreated(static fn () => throw $cancellation);
+
+        try {
+            (new Deadline)->run(static fn () => true, 0.2, 'operation');
+            $this->fail('Expected startup to fail.');
+        } catch (ChildCancellationException $exception) {
+            $this->assertSame($cancellation, $exception->getPrevious());
+        }
+    }
+
+    public function testChildCleanupFailureDoesNotCancelTheCaller(): void
+    {
+        $failure = new RuntimeException('cleanup failed', previous: new CanceledException);
+
+        try {
+            (new Deadline)->run(static fn () => throw $failure, 1, 'health check');
+            $this->fail('The child failure must escape.');
+        } catch (ChildCancellationException $exception) {
+            $this->assertSame($failure, $exception->getPrevious());
+            $this->assertFalse(Coroutine::causedByCancellation($exception));
+        }
+    }
+
+    public function testInlineCancellationEscapesUnchanged(): void
     {
         $cancellation = new CanceledException('health check canceled');
 
         try {
-            (new Deadline)->run(static fn () => throw $cancellation, 1, 'health check');
+            (new Deadline)->run(static fn () => throw $cancellation, null, 'health check');
             $this->fail('The operation cancellation must escape.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);

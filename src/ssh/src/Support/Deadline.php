@@ -6,6 +6,7 @@ namespace Hypervel\Ssh\Support;
 
 use Closure;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ChildCancellationException;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
@@ -14,7 +15,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function hrtime;
-use function Hypervel\Coroutine\go;
 
 class Deadline
 {
@@ -47,13 +47,16 @@ class Deadline
         }
 
         $result = new Channel(1);
-        $started = go(function () use ($operation, $result): void {
-            try {
-                $result->push($operation(), 0.0);
-            } catch (Throwable $exception) {
-                $result->push(new FailedDeadlineOperation($exception), 0.0);
-            }
-        });
+        $started = Coroutine::createOwned(
+            static fn () => $result->push($operation()),
+            static function (Closure $run) use ($result): void {
+                try {
+                    $run();
+                } catch (Throwable $exception) {
+                    $result->push(new FailedDeadlineOperation($exception));
+                }
+            },
+        );
 
         try {
             $value = $result->pop($remaining);
@@ -80,7 +83,12 @@ class Deadline
         Coroutine::joinUninterruptibly([$started]);
 
         if ($value instanceof FailedDeadlineOperation) {
-            throw $value->throwable();
+            $failure = $value->throwable();
+            if (Coroutine::causedByCancellation($failure)) {
+                throw new ChildCancellationException("The SSH {$description} was canceled.", previous: $failure);
+            }
+
+            throw $failure;
         }
 
         return $value;
