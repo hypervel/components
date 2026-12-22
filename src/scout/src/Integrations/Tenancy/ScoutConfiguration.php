@@ -39,6 +39,12 @@ use function reset;
 use function spl_object_id;
 use function trim;
 
+/**
+ * @phpstan-type ValidatedModels array<class-string<Model&SearchableInterface>, array{
+ *     model: Model&SearchableInterface, engine: Engine, external: bool,
+ *     write: string, indexes: non-empty-list<string>
+ * }>
+ */
 class ScoutConfiguration
 {
     public const string TENANT_FIELD = '__tenant_id';
@@ -90,7 +96,7 @@ class ScoutConfiguration
      * Validate engine capabilities, index prefixes, and per-engine index ownership for a set of models.
      *
      * @param array<class-string<Model&SearchableInterface>, Model&SearchableInterface> $models
-     * @return array<class-string<Model&SearchableInterface>, array{model: Model&SearchableInterface, engine: Engine, external: bool, write: string, indexes: non-empty-list<string>}>
+     * @return ValidatedModels
      */
     public function validateModelSet(
         array $models,
@@ -203,7 +209,7 @@ class ScoutConfiguration
     /**
      * Resolve and validate the shared external engine and unique effective indexes for direct-search credentials.
      *
-     * @param null|array<class-string<Model&SearchableInterface>, array{model: Model&SearchableInterface, engine: Engine, external: bool, write: string, indexes: non-empty-list<string>}> $validatedModels
+     * @param null|ValidatedModels $validatedModels
      * @return null|array{engine: Engine&IssuesScopedSearchKeys, indexes: non-empty-list<string>}
      */
     public function resolveCredentialTarget(?array $validatedModels = null): ?array
@@ -407,7 +413,7 @@ class ScoutConfiguration
     /**
      * Validate configured direct-search credential models and TTL.
      *
-     * @param array<class-string<Model&SearchableInterface>, array{model: Model&SearchableInterface, engine: Engine, external: bool, write: string, indexes: non-empty-list<string>}> $validatedModels
+     * @param ValidatedModels $validatedModels
      */
     protected function validateCredentials(array $validatedModels): void
     {
