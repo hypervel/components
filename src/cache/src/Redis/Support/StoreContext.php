@@ -19,6 +19,7 @@ use Throwable;
 
 use function array_keys;
 use function array_map;
+use function in_array;
 use function is_array;
 use function is_int;
 
@@ -323,6 +324,22 @@ class StoreContext
         static::ensureNotQueuing($redis);
 
         return $redis->withConnection($callback, transform: $transform);
+    }
+
+    /**
+     * Run tag updates whose successful replies are counts, including zero.
+     *
+     * @param callable(Redis): void $commands
+     */
+    public function runTagPipeline(RedisConnection $connection, callable $commands): void
+    {
+        // Standalone PhpRedis retains the last error across successful commands.
+        $connection->clearLastError();
+        $results = $this->pipeline($connection, $commands);
+
+        if ($results === false || in_array(false, $results, true)) {
+            throw new RedisException($connection->getLastError() ?? 'Redis tag update failed.');
+        }
     }
 
     /**
