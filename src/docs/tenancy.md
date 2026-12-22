@@ -510,6 +510,12 @@ referencing data owned by another tenant. Add an index beginning with
 unique or query index already covers them. For scalar user-reference columns
 that follow your application's morph key type, use `Blueprint::morphKey`.
 
+> [!WARNING]
+> If a table has a composite foreign key that references the same table, use
+> MySQL 8.4 LTS until [MySQL bug #121444](https://bugs.mysql.com/bug.php?id=121444) is fixed.
+> With the default settings, MySQL 9.7.4 can accept an insert that references
+> a missing row or a row belonging to another tenant.
+
 <a name="tenant-ownership"></a>
 ### Tenant Ownership
 
