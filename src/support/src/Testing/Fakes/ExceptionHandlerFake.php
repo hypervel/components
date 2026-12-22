@@ -9,7 +9,6 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Testing\Concerns\WithoutExceptionHandlingHandler;
 use Hypervel\Http\Request;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -48,7 +47,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
     /**
      * Create a new exception handler fake.
      *
-     * @param list<class-string<Throwable>> $exceptions
+     * @param array<int, class-string<Throwable>> $exceptions
      */
     public function __construct(
         protected ExceptionHandler $handler,
@@ -73,28 +72,9 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     public function assertReported(Closure|string $exception): void
     {
-        $message = sprintf(
-            'The expected [%s] exception was not reported.',
-            is_string($exception) ? $exception : $this->firstClosureParameterType($exception)
-        );
+        [$class, $reported] = $this->findReportedException($exception);
 
-        if (is_string($exception)) {
-            PHPUnit::assertContains(
-                $exception,
-                array_map(get_class(...), $this->reported),
-                $message,
-            );
-
-            return;
-        }
-
-        PHPUnit::assertTrue(
-            (new Collection($this->reported))->contains(
-                fn (Throwable $e) => $this->firstClosureParameterType($exception) === $e::class
-                    && $exception($e) === true,
-            ),
-            $message,
-        );
+        PHPUnit::assertTrue($reported, "The expected [{$class}] exception was not reported.");
     }
 
     /**
@@ -122,16 +102,39 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     public function assertNotReported(Closure|string $exception): void
     {
+        // Keep callback assertions outside the catch so their failures reach the test.
+        [$class, $reported] = $this->findReportedException($exception);
+
         try {
-            $this->assertReported($exception);
+            PHPUnit::assertFalse($reported);
         } catch (ExpectationFailedException) {
-            return;
+            throw new ExpectationFailedException("The expected [{$class}] exception was reported.");
+        }
+    }
+
+    /**
+     * Get the expected exception class and whether a matching exception was reported.
+     *
+     * @template TException of Throwable
+     *
+     * @param class-string<TException>|(Closure(TException): bool) $exception
+     * @return array{string, bool}
+     */
+    private function findReportedException(Closure|string $exception): array
+    {
+        $class = is_string($exception) ? $exception : $this->firstClosureParameterType($exception);
+
+        foreach ($this->reported as $reported) {
+            if ($reported::class !== $class) {
+                continue;
+            }
+
+            if (is_string($exception) || $exception($reported) === true) {
+                return [$class, true];
+            }
         }
 
-        throw new ExpectationFailedException(sprintf(
-            'The expected [%s] exception was reported.',
-            is_string($exception) ? $exception : $this->firstClosureParameterType($exception)
-        ));
+        return [$class, false];
     }
 
     /**

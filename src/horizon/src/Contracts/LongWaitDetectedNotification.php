@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Contracts;
 
+use Hypervel\Notifications\Notification;
+
+/**
+ * @phpstan-require-extends Notification
+ */
 interface LongWaitDetectedNotification
 {
     /**

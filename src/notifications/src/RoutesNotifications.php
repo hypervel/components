@@ -14,6 +14,8 @@ trait RoutesNotifications
 {
     /**
      * Send the given notification.
+     *
+     * @param Notification $instance
      */
     public function notify(mixed $instance): void
     {
@@ -25,6 +27,7 @@ trait RoutesNotifications
     /**
      * Send the given notification immediately.
      *
+     * @param Notification $instance
      * @param null|array<array-key, string> $channels
      */
     public function notifyNow(mixed $instance, ?array $channels = null): void

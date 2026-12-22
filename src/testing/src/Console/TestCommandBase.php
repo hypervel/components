@@ -480,7 +480,7 @@ abstract class TestCommandBase extends Command
     /**
      * Get the environment variable names from the configured dotenv file.
      *
-     * @return array<int, string>
+     * @return list<non-empty-string>
      */
     protected static function getEnvironmentVariables(string $path, string $file): array
     {

@@ -264,6 +264,9 @@ class SupportMessageBagTest extends TestCase
 
         $container->setFormat(':key :message');
         $this->assertSame('foo bar', $container->first('foo'));
+
+        $container->add('pattern', 'Use :key in the format.');
+        $this->assertSame('pattern Use :key in the format.', $container->first('pattern'));
     }
 
     public function testUnique(): void
@@ -409,10 +412,12 @@ class SupportMessageBagTest extends TestCase
     {
         $container = new MessageBag(['empty' => []]);
         $this->assertFalse($container->any());
+        $this->assertSame('', $container->first('*'));
         $this->assertCount(0, $container);
 
         $container->merge(['field' => ['required' => 'A value is required.']]);
         $this->assertTrue($container->any());
+        $this->assertSame('A value is required.', $container->first('*'));
         $this->assertTrue($container->has('field'));
         $this->assertCount(1, $container);
     }

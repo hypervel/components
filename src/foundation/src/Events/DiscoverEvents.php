@@ -30,7 +30,7 @@ class DiscoverEvents
     /**
      * The callback to be used to guess class names.
      *
-     * @var null|(callable(SplFileInfo, string): class-string)
+     * @var null|(callable(SplFileInfo, string): string)
      */
     public static $guessClassNamesUsingCallback;
 
@@ -38,7 +38,7 @@ class DiscoverEvents
      * Get all of the events and listeners by searching the given listener directory.
      *
      * @param array<int, string>|string $listenerPath
-     * @return array<class-string, array<int, string>>
+     * @return array<string, list<string>>
      */
     public static function within(array|string $listenerPath, string $basePath): array
     {
@@ -68,7 +68,7 @@ class DiscoverEvents
      * Get all of the listeners and their corresponding events.
      *
      * @param iterable<string, SplFileInfo> $listeners
-     * @return array<string, array<int, class-string>>
+     * @return array<string, list<string>>
      */
     protected static function getListenerEvents(iterable $listeners, string $basePath): array
     {
@@ -110,8 +110,6 @@ class DiscoverEvents
 
     /**
      * Extract the class name from the given file path.
-     *
-     * @return class-string
      */
     protected static function classFromFile(SplFileInfo $file, string $basePath): string
     {
@@ -138,7 +136,7 @@ class DiscoverEvents
      * The callback persists in a static property used during event discovery;
      * runtime use has no effect on already-discovered listeners.
      *
-     * @param callable(SplFileInfo, string): class-string $callback
+     * @param callable(SplFileInfo, string): string $callback
      */
     #[BootOnly]
     public static function guessClassNamesUsing(callable $callback): void

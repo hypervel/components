@@ -17,6 +17,7 @@ use function class_exists;
 use function end;
 use function explode;
 use function get_debug_type;
+use function is_a;
 use function is_array;
 use function is_null;
 use function is_string;
@@ -168,7 +169,7 @@ trait InteractsWithQueue
     {
         $this->assertFailed();
 
-        if (is_string($exception) && class_exists($exception)) {
+        if (is_string($exception) && class_exists($exception) && is_a($exception, Throwable::class, true)) {
             PHPUnit::assertInstanceOf(
                 $exception,
                 $this->job->failedWith, // @phpstan-ignore property.notFound (FakeJob test-double property)

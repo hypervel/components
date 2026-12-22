@@ -428,11 +428,14 @@ class BusFake implements Fake, QueueingDispatcher
 
         PHPUnit::assertTrue(
             $this->dispatched($command, $callback)->contains(function ($job) use ($chain) {
-                if (count($chain) !== count($job->chained)) {
+                // A job without the Queueable trait can still be dispatched without a chain.
+                $chained = $job->chained ?? [];
+
+                if (count($chain) !== count($chained)) {
                     return false;
                 }
 
-                foreach ($job->chained as $index => $serializedChainedJob) {
+                foreach ($chained as $index => $serializedChainedJob) {
                     if ($chain[$index] instanceof ChainedBatchTruthTest) {
                         $chainedBatch = unserialize($serializedChainedJob);
 

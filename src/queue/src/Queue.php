@@ -574,6 +574,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Get the maximum number of attempts for an object-based queue handler.
+     *
+     * @param object $job
      */
     public function getJobTries(mixed $job): mixed
     {
@@ -588,6 +590,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Get the backoff for an object-based queue handler.
+     *
+     * @param object $job
      */
     public function getJobBackoff(mixed $job): mixed
     {
@@ -626,16 +630,20 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
     /**
      * Get the expiration timestamp for an object-based queue handler.
+     *
+     * @param object $job
      */
     public function getJobExpiration(mixed $job): mixed
     {
-        if (! method_exists($job, 'retryUntil') && ! isset($job->retryUntil)) {
+        if (isset($job->retryUntil)) {
+            $expiration = $job->retryUntil;
+        } elseif (method_exists($job, 'retryUntil')) {
+            $expiration = $job->retryUntil();
+        } else {
             $retryFor = $this->getAttributeValue($job, RetryFor::class);
 
             return is_null($retryFor) ? null : $this->availableAt($retryFor);
         }
-
-        $expiration = $job->retryUntil ?? $job->retryUntil();
 
         return $expiration instanceof DateTimeInterface
             ? $expiration->getTimestamp()

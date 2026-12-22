@@ -7,9 +7,12 @@ namespace Hypervel\Support;
 use Closure;
 use Hypervel\Support\Traits\Macroable;
 
+use function array_map;
+use function count;
 use function gc_collect_cycles;
 use function hrtime;
 use function number_format;
+use function range;
 
 class Benchmark
 {
@@ -25,21 +28,26 @@ class Benchmark
      */
     public static function measure(Closure|array $benchmarkables, int $iterations = 1): array|float
     {
-        return Collection::wrap($benchmarkables)->map(function ($callback) use ($iterations) {
-            return Collection::range(1, $iterations)->map(function () use ($callback) {
+        $measure = static function (callable $callback) use ($iterations): float|int {
+            $total = 0;
+            $range = range(1, $iterations);
+
+            foreach ($range as $iteration) {
                 gc_collect_cycles();
 
                 $start = hrtime(true);
 
                 $callback();
 
-                return (hrtime(true) - $start) / 1_000_000;
-            })->average();
-        })->when(
-            $benchmarkables instanceof Closure,
-            fn ($c) => $c->first(),
-            fn ($c) => $c->all(),
-        );
+                $total += (hrtime(true) - $start) / 1_000_000;
+            }
+
+            return $total / count($range);
+        };
+
+        return $benchmarkables instanceof Closure
+            ? $measure($benchmarkables)
+            : array_map($measure, $benchmarkables);
     }
 
     /**

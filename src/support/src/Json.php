@@ -26,6 +26,8 @@ class Json
     /**
      * Encode a value to JSON.
      *
+     * @param positive-int $depth
+     *
      * @throws JsonException
      */
     public static function encode(mixed $data, int $flags = JSON_UNESCAPED_UNICODE, int $depth = self::MAXIMUM_NESTING_DEPTH): string
@@ -45,6 +47,8 @@ class Json
     /**
      * Decode a JSON string.
      *
+     * @param positive-int $depth
+     *
      * @throws JsonException
      */
     public static function decode(string $json, bool $assoc = true, int $depth = self::MAXIMUM_NESTING_DEPTH, int $flags = 0): mixed
@@ -54,6 +58,8 @@ class Json
 
     /**
      * Decode JSON with every number preserved as its original string.
+     *
+     * @param positive-int $depth
      *
      * @throws JsonException
      */
@@ -107,6 +113,7 @@ class Json
     /**
      * Validate a JSON string.
      *
+     * @param positive-int $depth
      * @param int-mask<JSON_INVALID_UTF8_IGNORE> $flags
      */
     public static function validate(string $json, int $depth = self::MAXIMUM_NESTING_DEPTH, int $flags = 0): bool
@@ -116,6 +123,9 @@ class Json
 
     /**
      * Convert the public container limit to PHP's decoding depth unit.
+     *
+     * @param positive-int $depth
+     * @return positive-int
      */
     private static function nativeDecodingDepth(int $depth): int
     {

@@ -131,6 +131,7 @@ class SupportStrTest extends TestCase
         $this->assertSame('Sind Öde Und So', Str::headline('sindÖdeUndSo'));
 
         $this->assertSame('Orwell 1984', Str::headline('orwell 1984'));
+        $this->assertSame('Version 0', Str::headline('version_0'));
         $this->assertSame('Orwell 1984', Str::headline('orwell   1984'));
         $this->assertSame('Orwell 1984', Str::headline('-orwell-1984 -'));
         $this->assertSame('Orwell 1984', Str::headline(' orwell_- 1984 '));
@@ -143,6 +144,14 @@ class SupportStrTest extends TestCase
         $this->assertSame('Email Notification Sent', Str::headline(' EmailNotificationSent'));
         $this->assertSame('Email Notification Sent', Str::headline('EmailNotificationSent '));
         $this->assertSame('Email Notification Sent', Str::headline(' EmailNotificationSent '));
+    }
+
+    public function testHeadlineReportsMalformedUtf8(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('Malformed UTF-8');
+
+        Str::headline("bad\xfftext");
     }
 
     public function testStringInitials(): void
@@ -1247,6 +1256,18 @@ class SupportStrTest extends TestCase
         $this->assertSame('$1\X', Str::replace('ž.+?', '$1\X', 'Ž.+?', false));
         $this->assertSame(['label' => 'Xltý pes'], Str::replace(['first' => 'ž', 'second' => 'KÔŇ'], [10 => 'X', 20 => 'pes'], ['label' => 'Žltý kôň'], false));
         $this->assertSame('Xltý kň', Str::replace(['ž', 'ô'], ['X'], 'Žltý kôň', false));
+    }
+
+    public function testSequentialReplacementsKeepRepeatedIteratorKeys(): void
+    {
+        $terms = static function (string $first, string $second): Generator {
+            yield from [$first];
+            yield from [$second];
+        };
+
+        $this->assertSame('a/b', Str::replaceArray('?', $terms('a', 'b'), '?/?'));
+        $this->assertSame('xy', Str::replace($terms('a', 'b'), $terms('x', 'y'), 'ab'));
+        $this->assertSame('c', Str::remove($terms('a', 'b'), 'abc'));
     }
 
     public function testReplaceThrowsForScalarSearchAndArrayReplacement(): void

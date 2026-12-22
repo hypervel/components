@@ -74,7 +74,7 @@ class Kernel implements KernelContract
     /**
      * The Artisan commands provided by the application.
      *
-     * @var array<int, string|SymfonyCommand>
+     * @var array<int, string>
      */
     protected array $commands = [];
 

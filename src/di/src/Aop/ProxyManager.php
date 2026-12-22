@@ -250,7 +250,7 @@ class ProxyManager
     {
         $fingerprints = [];
 
-        foreach (AstVisitorRegistry::getQueue()->toArray() as $visitor) {
+        foreach (clone AstVisitorRegistry::getQueue() as $visitor) {
             $reflection = ClassMetadataCache::reflectClass($visitor);
             $path = $reflection->getFileName();
 

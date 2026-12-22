@@ -6,11 +6,8 @@ namespace Hypervel\Support;
 
 use InvalidArgumentException;
 
-use function array_map;
-use function array_reduce;
 use function array_reverse;
 use function implode;
-use function str_split;
 use function strlen;
 use function strpos;
 use function strspn;
@@ -52,14 +49,18 @@ class Base62
      */
     public static function decode(string $data): int
     {
-        if ($data === '' || strlen($data) !== strspn($data, self::CHARS)) {
+        $length = strlen($data);
+
+        if ($length === 0 || $length !== strspn($data, static::CHARS)) {
             throw new InvalidArgumentException('The decode data contains content outside of CHARS.');
         }
 
-        return array_reduce(
-            array_map(fn (string $character): int|false => strpos(static::CHARS, $character), str_split($data)),
-            fn (int $result, int $remain): int => $result * static::BASE + $remain,
-            0,
-        );
+        $result = 0;
+
+        for ($index = 0; $index < $length; ++$index) {
+            $result = $result * static::BASE + strpos(static::CHARS, $data[$index]);
+        }
+
+        return $result;
     }
 }

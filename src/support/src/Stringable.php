@@ -31,6 +31,7 @@ use function func_get_args;
 use function hash;
 use function implode;
 use function intval;
+use function is_int;
 use function is_null;
 use function mb_str_split;
 use function preg_replace;
@@ -250,6 +251,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
 
     /**
      * Get the parent directory's path.
+     *
+     * @param positive-int $levels
      */
     public function dirname(int $levels = 1): static
     {
@@ -301,6 +304,7 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
     /**
      * Explode the string into a collection.
      *
+     * @param non-empty-string $delimiter
      * @return Collection<int, string>
      */
     public function explode(string $delimiter, int $limit = PHP_INT_MAX): Collection
@@ -313,11 +317,14 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
      *
      * PREG_SPLIT_OFFSET_CAPTURE makes a pattern split return [segment, offset] pairs; a length split ignores flags.
      *
+     * @param positive-int|string $pattern
      * @return ($flags is int-mask<PREG_SPLIT_NO_EMPTY, PREG_SPLIT_DELIM_CAPTURE> ? Collection<int, string> : Collection<int, array{string, int<0, max>}|string>)
      */
     public function split(string|int $pattern, int $limit = -1, int $flags = 0): Collection
     {
-        if (($length = filter_var($pattern, FILTER_VALIDATE_INT)) !== false) {
+        $length = is_int($pattern) ? $pattern : filter_var($pattern, FILTER_VALIDATE_INT);
+
+        if ($length !== false) {
             return new Collection(mb_str_split($this->value, $length));
         }
 
@@ -654,7 +661,8 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
     /**
      * Replace a given value in the string sequentially with an array.
      *
-     * @param iterable<string> $replace
+     * @param non-empty-string $search
+     * @param iterable<mixed> $replace
      */
     public function replaceArray(string $search, iterable $replace): static
     {

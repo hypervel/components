@@ -53,6 +53,8 @@ class ChannelManager extends Manager implements FactoryContract
 
     /**
      * Send the given notification to the given notifiable entities.
+     *
+     * @param Notification $notification
      */
     public function send(mixed $notifiables, mixed $notification): void
     {
@@ -61,6 +63,8 @@ class ChannelManager extends Manager implements FactoryContract
 
     /**
      * Send the given notification immediately.
+     *
+     * @param Notification $notification
      */
     public function sendNow(mixed $notifiables, mixed $notification, ?array $channels = null): void
     {

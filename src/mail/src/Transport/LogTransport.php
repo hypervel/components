@@ -35,12 +35,7 @@ class LogTransport implements Stringable, TransportInterface
         $string = new SupportStringable($message->toString());
 
         if ($string->contains('Content-Type: multipart/')) {
-            $boundary = $string
-                ->after('boundary=')
-                ->before("\r\n")
-                ->prepend('--')
-                ->append("\r\n")
-                ->toString();
+            $boundary = '--' . $string->after('boundary=')->before("\r\n") . "\r\n";
 
             $string = $string
                 ->explode($boundary)

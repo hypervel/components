@@ -7,25 +7,30 @@ namespace Hypervel\Support;
 use Dotenv\Dotenv;
 use Hypervel\Support\Attributes\BootOnly;
 
-use function array_keys;
-
 class DotenvManager
 {
     /**
      * The keys and values loaded from the last load/reload call.
      *
-     * @var null|array<string, null|string>
+     * @var null|array<array-key, null|string>
      */
     protected static ?array $cachedValues = null;
 
     /**
      * Get the names loaded from dotenv, excluding external environment variables.
      *
-     * @return list<string>
+     * @return list<non-empty-string>
      */
     public static function getLoadedVariableNames(): array
     {
-        return array_keys(static::$cachedValues ?? []);
+        $names = [];
+
+        // Dotenv rejects empty names, but PHP converts integer strings to integer keys.
+        foreach (static::$cachedValues ?? [] as $name => $value) {
+            $names[] = (string) $name;
+        }
+
+        return $names;
     }
 
     /**
@@ -88,7 +93,7 @@ class DotenvManager
     public static function reload(array $paths, ?string $name = null): void
     {
         if (static::$cachedValues !== null) {
-            Env::deleteMany(array_keys(static::$cachedValues));
+            Env::deleteMany(static::getLoadedVariableNames());
         }
 
         Env::flushRepository();
@@ -115,7 +120,7 @@ class DotenvManager
         // Delete previously loaded env vars before clearing internal tracking,
         // so immutable repositories don't see stale values on next load().
         if (static::$cachedValues !== null) {
-            Env::deleteMany(array_keys(static::$cachedValues));
+            Env::deleteMany(static::getLoadedVariableNames());
         }
 
         Env::flushRepository();

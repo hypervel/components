@@ -183,6 +183,7 @@ class SupportBinaryCodecTest extends TestCase
         $uuid = Uuid::fromString('550e8400-e29b-41d4-a716-446655440000');
 
         $this->assertSame($uuid->toBinary(), BinaryCodec::encode($uuid, 'uuid'));
+        $this->assertSame($uuid->toBinary(), BinaryCodec::encode($uuid, 'ulid'));
     }
 
     public function testUuidDecodeFromBinary(): void
@@ -219,6 +220,7 @@ class SupportBinaryCodecTest extends TestCase
         $ulid = Ulid::fromString('01ARZ3NDEKTSV4RRFFQ69G5FAV');
 
         $this->assertSame($ulid->toBinary(), BinaryCodec::encode($ulid, 'ulid'));
+        $this->assertSame($ulid->toBinary(), BinaryCodec::encode($ulid, 'uuid'));
     }
 
     public function testUlidDecodeFromBinary(): void

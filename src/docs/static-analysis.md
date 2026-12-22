@@ -265,6 +265,8 @@ PHPStan reuses cached results for unchanged code. Changes to the environment, se
 <a name="helpers-and-factories"></a>
 ### Helpers and Factories
 
+Call `fluent()` without arguments when you plan to add attributes of different types. If you pass an array, PHPStan infers the types from its keys and values. You can also declare a specific type, such as `/** @var Fluent<string, int> $counts */`.
+
 Use typed request helpers such as `$request->string()`, `integer()` and `boolean()` when you need a specific type. Values read by key using `query()`, `post()` or `cookie()` may be strings, numbers, booleans, arrays or `Stringable` objects. Input arrays may also have integer keys, such as those from a JSON list body.
 
 The `now()` and `today()` helpers and the `Date` facade return `Carbon\CarbonImmutable` when creating dates, including when the application configures an immutable subclass.
@@ -293,6 +295,8 @@ Calling `str()` without arguments returns an object that passes method calls to 
 
 <a name="collection-types"></a>
 ### Collection Types
+
+Use `collect()` to start an empty collection when you plan to add items by key.
 
 Collections keep Laravel's declared types, so a collection of users may be passed where a collection of models is expected. Writes through the wider reference are checked against its model type, so the analysis can miss a value that violates the original collection's narrower user type.
 

@@ -50,15 +50,19 @@ use function sprintf;
 use function var_export;
 
 /**
- * @phpstan-type Recipe array{
+ * @phpstan-type PropertyRecipe<TKind, TTarget> array{
  *     name: string,
  *     input: string,
  *     output: string,
- *     kind: int,
- *     target: null|class-string,
+ *     kind: TKind,
+ *     target: TTarget,
  *     allowsNull: bool,
  *     hasDefault: bool
  * }
+ * @phpstan-type Recipe PropertyRecipe<self::KIND_ENUM, class-string<BackedEnum>>
+ *     |PropertyRecipe<self::KIND_DATA_OBJECT, class-string<self>>
+ *     |PropertyRecipe<self::KIND_DATE, class-string<DateTimeInterface>>
+ *     |PropertyRecipe<self::KIND_PASSTHROUGH|self::KIND_ARRAY|self::KIND_BOOLEAN|self::KIND_FLOAT|self::KIND_INTEGER|self::KIND_STRING, null>
  *
  * @implements Arrayable<array<string, mixed>>
  */
@@ -579,9 +583,6 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
      */
     private static function convert(mixed $value, array $property, string $class): mixed
     {
-        /** @var class-string $target */
-        $target = $property['target'];
-
         return match ($property['kind']) {
             self::KIND_ARRAY => is_array($value)
                 ? $value
@@ -594,9 +595,9 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
                 ?? self::throwInvalidValue($class, $property, 'int', $value),
             self::KIND_STRING => self::convertString($value)
                 ?? self::throwInvalidValue($class, $property, 'string', $value),
-            self::KIND_ENUM => $value instanceof $target ? $value : enum_from($target, $value),
-            self::KIND_DATA_OBJECT => is_array($value) ? $target::from($value) : $value,
-            self::KIND_DATE => self::convertDate($value, $target),
+            self::KIND_ENUM => $value instanceof $property['target'] ? $value : enum_from($property['target'], $value),
+            self::KIND_DATA_OBJECT => is_array($value) ? $property['target']::from($value) : $value,
+            self::KIND_DATE => self::convertDate($value, $property['target']),
             default => $value,
         };
     }

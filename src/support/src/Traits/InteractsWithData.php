@@ -112,7 +112,10 @@ trait InteractsWithData
     public function whenHas(string $key, callable $callback, ?callable $default = null): mixed
     {
         if ($this->has($key)) {
-            return $callback(data_get($this->all(), $key)) ?: $this;
+            /** @var null|TReturn $result */
+            $result = $callback(data_get($this->all(), $key));
+
+            return $result ?: $this;
         }
 
         if ($default) {
@@ -192,7 +195,10 @@ trait InteractsWithData
     public function whenFilled(string $key, callable $callback, ?callable $default = null): mixed
     {
         if ($this->filled($key)) {
-            return $callback(data_get($this->all(), $key)) ?: $this;
+            /** @var null|TReturn $result */
+            $result = $callback(data_get($this->all(), $key));
+
+            return $result ?: $this;
         }
 
         if ($default) {
@@ -217,7 +223,10 @@ trait InteractsWithData
     public function whenEnum(string $key, string $enumClass, callable $callback, ?callable $default = null): mixed
     {
         if ($this->filled($key) && ($enum = enum_try_from($enumClass, data_get($this->all(), $key))) !== null) {
-            return $callback($enum) ?: $this;
+            /** @var null|TReturn $result */
+            $result = $callback($enum);
+
+            return $result ?: $this;
         }
 
         if ($default) {
@@ -252,7 +261,10 @@ trait InteractsWithData
     public function whenMissing(string $key, callable $callback, ?callable $default = null): mixed
     {
         if ($this->missing($key)) {
-            return $callback(data_get($this->all(), $key)) ?: $this;
+            /** @var null|TReturn $result */
+            $result = $callback(data_get($this->all(), $key));
+
+            return $result ?: $this;
         }
 
         if ($default) {
@@ -564,6 +576,7 @@ trait InteractsWithData
             }
         }
 
+        // @phpstan-ignore return.type (A null key copies the entire input array, so the result stays an array.)
         return $results;
     }
 

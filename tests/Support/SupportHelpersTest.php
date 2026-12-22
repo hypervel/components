@@ -1105,6 +1105,13 @@ class SupportHelpersTest extends TestCase
         throw_if(true, 'test');
     }
 
+    public function testThrowIfTreatsANonThrowableClassNameAsAMessage(): void
+    {
+        $this->expectExceptionObject(new RuntimeException(stdClass::class));
+
+        throw_if(true, stdClass::class);
+    }
+
     public function testThrowExceptionAsStringWithMessage(): void
     {
         $this->expectExceptionObject(new LogicException('test'));

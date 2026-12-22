@@ -44,6 +44,8 @@ class SendQueuedNotifications implements ShouldQueue
 
     /**
      * The notification to be sent.
+     *
+     * @var Notification
      */
     public mixed $notification;
 
@@ -92,6 +94,7 @@ class SendQueuedNotifications implements ShouldQueue
     /**
      * Create a new job instance.
      *
+     * @param Notification $notification
      * @param null|array<array-key, string> $channels
      */
     public function __construct(mixed $notifiables, mixed $notification, ?array $channels = null)
@@ -187,11 +190,9 @@ class SendQueuedNotifications implements ShouldQueue
      */
     public function retryUntil(): ?DateTimeInterface
     {
-        if (! method_exists($this->notification, 'retryUntil') && ! isset($this->notification->retryUntil)) {
-            return $this->retryForDeadline($this->notification);
-        }
-
-        return $this->notification->retryUntil ?? $this->notification->retryUntil();
+        return $this->notification->retryUntil ?? (method_exists($this->notification, 'retryUntil')
+            ? $this->notification->retryUntil()
+            : $this->retryForDeadline($this->notification));
     }
 
     /**

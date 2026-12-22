@@ -30,6 +30,12 @@ class Base62Test extends TestCase
     public function testDecode(): void
     {
         $this->assertSame(145667762035560, Base62::decode('fMYsmVDc'));
+
+        $codec = new class extends Base62 {
+            public const string CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy-';
+        };
+
+        $this->assertSame(61, $codec::decode($codec::encode(61)));
     }
 
     public function testDecodeWithInvalidCharactersThrowsException(): void

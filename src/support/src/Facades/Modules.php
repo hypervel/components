@@ -8,7 +8,7 @@ use Hypervel\Support\Modules\ModuleRegistry;
 
 /**
  * @method static array<string, \Hypervel\Support\Modules\Module> all()
- * @method static null|string classFromFile(string $path)
+ * @method static string|null classFromFile(string $path)
  * @method static array<int, string> dependenciesOf(string $name)
  * @method static array<string, \Hypervel\Support\Modules\Module> enabled()
  * @method static \Hypervel\Support\Modules\Module|null find(string $name)
