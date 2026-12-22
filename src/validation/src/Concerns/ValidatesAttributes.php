@@ -19,6 +19,7 @@ use Egulias\EmailValidator\Validation\RFCValidation;
 use Exception;
 use Generator;
 use Hypervel\Container\Container;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
@@ -30,6 +31,7 @@ use Hypervel\Support\Str;
 use Hypervel\Validation\DatabaseCondition;
 use Hypervel\Validation\DatabaseConditions;
 use Hypervel\Validation\DatabaseRulePlan;
+use Hypervel\Validation\DnsGetRecordWrapper;
 use Hypervel\Validation\FakeDnsGetRecordWrapper;
 use Hypervel\Validation\Membership;
 use Hypervel\Validation\Rules\Exists;
@@ -201,11 +203,11 @@ trait ValidatesAttributes
             try {
                 $records = $this->getDnsRecords($url . '.', DNS_A | DNS_AAAA);
 
-                if (is_array($records) && $records !== []) {
-                    return true;
+                return is_array($records) && $records !== [];
+            } catch (Exception $exception) {
+                if (Coroutine::causedByCancellation($exception)) {
+                    throw $exception;
                 }
-            } catch (Exception) {
-                return false;
             }
         }
 
@@ -1451,7 +1453,9 @@ trait ValidatesAttributes
             ->map(fn ($validation) => match (true) {
                 $validation === 'rfc' => new RFCValidation,
                 $validation === 'strict' => new NoRFCWarningsValidation,
-                $validation === 'dns' => new DNSCheckValidation(static::$fakeDnsLookups ? new FakeDnsGetRecordWrapper : null),
+                $validation === 'dns' => new DNSCheckValidation(
+                    static::$fakeDnsLookups ? new FakeDnsGetRecordWrapper : new DnsGetRecordWrapper($this->getDnsRecords(...))
+                ),
                 $validation === 'spoof' => new SpoofCheckValidation,
                 $validation === 'filter' => new FilterEmailValidation,
                 $validation === 'filter_unicode' => FilterEmailValidation::unicode(),
