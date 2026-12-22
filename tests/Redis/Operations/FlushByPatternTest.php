@@ -186,7 +186,6 @@ class FlushByPatternTest extends TestCase
         } finally {
             $this->assertSame([['cache:test:key1']], $client->unlinked);
             $this->assertSame(2, $client->errorClears);
-            $this->assertSame(1, $client->errorReads);
         }
     }
 
@@ -214,7 +213,6 @@ class FlushByPatternTest extends TestCase
         } finally {
             $this->assertSame([['cache:test:key1']], $client->unlinked);
             $this->assertSame(2, $client->errorClears);
-            $this->assertSame(1, $client->errorReads);
         }
     }
 

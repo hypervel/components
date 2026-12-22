@@ -869,6 +869,7 @@ class RedisPoolHeartbeatTest extends TestCase
                 $this->assertSame(2, $connection->reconnectCount);
 
                 $client = $connection->nativeClientForTest();
+                $client->allows('getLastError')->returns(null);
                 $client->expects('get')->with('first')->returns(false);
                 $client->expects('get')->with('second')->returns(false);
                 $this->ageConnectionGeneration($connection);

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Redis;
 
 use Redis;
+use RedisCluster;
+use RedisException;
 use Throwable;
 
+use function str_starts_with;
 use function swoole_clear_error;
 
 /**
@@ -14,6 +17,20 @@ use function swoole_clear_error;
  */
 class PhpRedisClient extends Redis
 {
+    /**
+     * Distinguish a refused connection from an empty command result.
+     */
+    public static function throwIfClientLimitReached(Redis|RedisCluster $client, ?string $error): void
+    {
+        // @TODO Remove once the minimum PhpRedis throws for maxclients on both standalone and Cluster connections.
+        if ($error !== null && str_starts_with($error, 'ERR max number of clients')) {
+            // PhpRedis retains the error even after reconnecting successfully.
+            $client->clearLastError();
+
+            throw new RedisException($error);
+        }
+    }
+
     /**
      * Execute the queued commands.
      *
@@ -27,6 +44,11 @@ class PhpRedisClient extends Redis
 
         try {
             $result = parent::exec();
+
+            // A refusal supplies one reply. Reading a second reply on the closed socket already throws.
+            if ($mode === self::PIPELINE && $result === [false]) {
+                self::throwIfClientLimitReached($this, $this->getLastError());
+            }
         } catch (Throwable $exception) {
             return RedisCancellation::closeAfterFailedExec($this, $exception);
         }

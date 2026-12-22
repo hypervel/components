@@ -34,6 +34,7 @@ use function defined;
 use function ksort;
 use function phpversion;
 use function sort;
+use function uniqid;
 use function version_compare;
 
 class RedisConnectionTest extends TestCase
@@ -995,17 +996,23 @@ class RedisConnectionTest extends TestCase
         $this->assertArrayNotHasKey('used_memory', $info);
     }
 
-    public function testEvalshaLoadsAndExecutesScript(): void
+    public function testEvalshaPassesKeysAndArgumentsToTheScript(): void
     {
-        $redis = Redis::connection($this->createRedisConnectionWithPrefix(''));
-        $redis->flushdb();
-
+        $redis = $this->redisClient();
         $redis->set('evalsha_key', 'evalsha_value');
 
-        // Transform: evalsha(script, numKeys, key) → cached evalSha with an eval fallback.
-        $result = $redis->evalsha('return redis.call("GET", KEYS[1])', 1, 'evalsha_key');
+        $result = $redis->evalsha('return {redis.call("GET", KEYS[1]), false, ARGV[1]}', 1, 'evalsha_key', 'argument');
 
-        $this->assertSame('evalsha_value', $result);
+        $this->assertSame(['evalsha_value', false, 'argument'], $result);
+    }
+
+    public function testEvalshaReturnsFalseForScriptErrorsBeforeAndAfterCaching(): void
+    {
+        $redis = $this->redisClient();
+        $script = "return redis.error_reply('ERR invalid input') -- " . uniqid();
+
+        $this->assertFalse($redis->evalsha($script, 1, 'key'));
+        $this->assertFalse($redis->evalsha($script, 1, 'key'));
     }
 
     public function testStreamCommandsAcceptIntegerIdsAndThresholds(): void

@@ -54,6 +54,7 @@ use function phpversion;
 use function sha1;
 use function sprintf;
 use function str_contains;
+use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function swoole_clear_error;
@@ -420,6 +421,11 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $finishingTransaction = $this->watching && $name === 'exec' && $this->connection?->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->executeCommand($name, $arguments);
+
+            // A refused command may already have been transformed to null (GET) or zero (SETNX).
+            if ($result === false || ($this->shouldTransform && ($result === null || $result === 0))) {
+                PhpRedisClient::throwIfClientLimitReached($this->connection, $this->connection->getLastError());
+            }
         } catch (CanceledException $exception) {
             $this->markInvalid();
 
@@ -1937,30 +1943,21 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Prepare arguments for the evalsha command.
      *
-     * Falls back to eval in MULTI/PIPELINE mode because script('load')
-     * cannot execute synchronously while the connection is queueing.
+     * Queue the script itself since a queued EVALSHA cannot fall back on a cache miss.
      *
      * @return array{string, array<int, mixed>}
      */
     protected function prepareEvalsha(mixed ...$arguments): array
     {
-        $script = $arguments[0];
-        $numkeys = $arguments[1];
-        $args = array_slice($arguments, 2);
-
-        return ['eval', [$script, $args, $numkeys]];
+        return $this->prepareEval(...$arguments);
     }
 
     /**
-     * Evaluate a LUA script serverside, from the SHA1 hash of the script instead of the script itself.
+     * Evaluate a Lua script using its cached digest when available.
      */
     protected function callEvalsha(string $script, int $numkeys, mixed ...$arguments): mixed
     {
-        return $this->connection->evalSha(
-            $this->connection->script('load', $script),
-            $arguments,
-            $numkeys,
-        );
+        return $this->runCachedScript($script, $arguments, $numkeys);
     }
 
     /**
@@ -2170,54 +2167,23 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function evalWithShaCache(string $script, array $keys = [], array $args = []): mixed
     {
         $numKeys = count($keys);
-
-        // phpredis signature: evalSha(sha, combined_args, num_keys)
-        // combined_args = keys first, then other args
-        $combinedArgs = [...$keys, ...$args];
+        $arguments = [...$keys, ...$args];
 
         try {
             swoole_clear_error();
 
-            // Clear any stale error from previous commands to ensure getLastError()
-            // reflects this call, not a previous one
-            $this->connection->clearLastError();
-
-            // A queued EVALSHA cannot fall back to EVAL on NOSCRIPT, so a pipeline or transaction gets the script itself.
+            // Queued commands cannot fall back to EVAL after a cache miss.
             if ($this->isQueueingMode()) {
-                return $this->connection->eval($script, $combinedArgs, $numKeys);
+                return $this->connection->eval($script, $arguments, $numKeys);
             }
 
-            $cached = self::$scriptDigests[$script] ?? null;
-            $digest = $cached ?? sha1($script);
-            $result = $this->connection->evalSha($digest, $combinedArgs, $numKeys);
+            $result = $this->runCachedScript($script, $arguments, $numKeys);
 
-            if ($result === false) {
-                $error = $this->connection->getLastError();
-
-                // NOSCRIPT means script not cached yet - fall back to eval
-                if ($error !== null && str_contains($error, 'NOSCRIPT')) {
-                    $this->connection->clearLastError();
-                    $result = $this->connection->eval($script, $combinedArgs, $numKeys);
-
-                    if ($result === false) {
-                        $evalError = $this->connection->getLastError();
-                        if ($evalError !== null) {
-                            throw $this->scriptException($evalError);
-                        }
-                        // If no error, script legitimately returned nil (which becomes false)
-                    }
-                } elseif ($error !== null) {
-                    // Some other error (syntax, OOM, WRONGTYPE, etc.)
-                    throw $this->scriptException($error);
-                }
-                // If $error is null and $result is false, the script legitimately returned false
+            if ($result === false && ($error = $this->connection->getLastError()) !== null) {
+                throw $this->scriptException($error);
             }
 
-            if ($cached === null && count(self::$scriptDigests) < self::MAX_SCRIPT_DIGESTS && strlen($script) <= self::MAX_CACHED_SCRIPT_BYTES) {
-                self::$scriptDigests[$script] = $digest;
-            }
-
-            return $this->normalizeNullReplies($result);
+            return $result;
         } catch (RedisException|RedisClusterException|ErrorException $exception) {
             // Classify before invalidation reads the client's state.
             $cancellation = RedisCancellation::cancellationFrom($exception, 'Executing the Redis script was canceled.');
@@ -2231,10 +2197,41 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     }
 
     /**
+     * Run a script by digest, sending the source only when Redis has no cached copy.
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    private function runCachedScript(string $script, array $arguments, int $numberOfKeys): mixed
+    {
+        // Standalone PhpRedis retains the previous command's error.
+        $this->connection->clearLastError();
+
+        $cached = self::$scriptDigests[$script] ?? null;
+        $digest = $cached ?? sha1($script);
+        $result = $this->connection->evalSha($digest, $arguments, $numberOfKeys);
+        $error = $result === false ? $this->connection->getLastError() : null;
+
+        // An error mentioning NOSCRIPT in its message may come from a script that already wrote data.
+        if ($error !== null && str_starts_with($error, 'NOSCRIPT ')) {
+            $this->connection->clearLastError();
+            $result = $this->connection->eval($script, $arguments, $numberOfKeys);
+            $error = $result === false ? $this->connection->getLastError() : null;
+        }
+
+        if ($error === null && $cached === null && count(self::$scriptDigests) < self::MAX_SCRIPT_DIGESTS && strlen($script) <= self::MAX_CACHED_SCRIPT_BYTES) {
+            self::$scriptDigests[$script] = $digest;
+        }
+
+        return $this->normalizeNullReplies($result);
+    }
+
+    /**
      * Create an exception for a Lua script error.
      */
     protected function scriptException(string $error): Throwable
     {
+        PhpRedisClient::throwIfClientLimitReached($this->connection, $error);
+
         return new LuaScriptException('Lua script execution failed: ' . $error);
     }
 

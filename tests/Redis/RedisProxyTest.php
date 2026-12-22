@@ -1056,6 +1056,7 @@ class RedisProxyTest extends TestCase
     public function testRefusedStartPreservesTheExistingLease(bool $pinned): void
     {
         $connection = $this->createMockRedisConnection('multi', false);
+        $connection->nativeClientForTest()->allows('getLastError')->returns(null);
         $connection->expects('invalidate')->never();
         $connection->expects('release')->times($pinned ? 0 : 2);
         $redis = $this->createRedis($connection);
