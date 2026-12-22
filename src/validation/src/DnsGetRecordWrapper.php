@@ -7,9 +7,8 @@ namespace Hypervel\Validation;
 use Closure;
 use Egulias\EmailValidator\Validation\DNSGetRecordWrapper as BaseDnsGetRecordWrapper;
 use Egulias\EmailValidator\Validation\DNSRecords;
-use ErrorException;
+use Exception;
 use Hypervel\Coroutine\Coroutine;
-use RuntimeException;
 
 // @TODO: Remove when Egulias #378 ships and the minimum version handles hooked lookup failures without a shared error handler.
 class DnsGetRecordWrapper extends BaseDnsGetRecordWrapper
@@ -30,7 +29,7 @@ class DnsGetRecordWrapper extends BaseDnsGetRecordWrapper
     {
         try {
             $records = @($this->lookup)($host, $type);
-        } catch (ErrorException|RuntimeException $exception) {
+        } catch (Exception $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }

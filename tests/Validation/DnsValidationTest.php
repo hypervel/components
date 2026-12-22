@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Validation;
 
 use Closure;
-use ErrorException;
+use Exception;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Tests\TestCase;
@@ -58,7 +58,7 @@ class DnsValidationTest extends TestCase
         $wrapper = new DnsGetRecordWrapper(static fn (): array => []);
         $this->assertFalse($wrapper->getRecords('example.com', DNS_A)->withError());
 
-        foreach ([false, new ErrorException, new RuntimeException] as $failure) {
+        foreach ([false, new Exception] as $failure) {
             $wrapper = new DnsGetRecordWrapper(static fn (): false => $failure === false ? false : throw $failure);
             $result = $wrapper->getRecords('example.com', DNS_A);
             $this->assertTrue($result->withError());
