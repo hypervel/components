@@ -31,8 +31,8 @@ use function usort;
  *
  * @template TModel of Model
  *
- * @phpstan-type ResultBucket array{
- *     models: list<TModel>, keys: list<null|string>, lfts: list<int>,
+ * @phpstan-type ResultBucket<TNode of Model> array{
+ *     models: list<TNode>, keys: list<null|string>, lfts: list<int>,
  *     rgts: list<int>, positions: list<int>, ordered: bool
  * }
  *
@@ -373,7 +373,7 @@ abstract class BaseRelation extends Relation
      * Group eager results by scope in left-bound order, keeping their query positions.
      *
      * @param Collection<int, TModel> $results
-     * @return array<string, ResultBucket>
+     * @return array<string, ResultBucket<TModel>>
      */
     protected function sortedResultBuckets(Collection $results, bool $includeRgt): array
     {
@@ -421,7 +421,7 @@ abstract class BaseRelation extends Relation
     /**
      * Restore query order among matched bucket entries when the bucket was re-sorted.
      *
-     * @param ResultBucket $bucket
+     * @param ResultBucket<TModel> $bucket
      * @param list<int> $matches bucket indexes in left-bound order
      * @return list<TModel>
      */
