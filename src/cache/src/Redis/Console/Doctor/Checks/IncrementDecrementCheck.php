@@ -7,6 +7,8 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
+use function in_array;
+
 /**
  * Tests increment and decrement operations with and without tags.
  *
@@ -34,15 +36,15 @@ final class IncrementDecrementCheck implements CheckInterface
         $context->cache->put($context->prefixed('incr:counter1'), 0, 60);
         $incrementResult = $context->cache->increment($context->prefixed('incr:counter1'), 5);
         $result->assert(
-            $incrementResult === 5 && $context->cache->get($context->prefixed('incr:counter1')) === '5',
-            'increment() increases value (returns string)'
+            $incrementResult === 5 && in_array($context->cache->get($context->prefixed('incr:counter1')), [5, '5'], true),
+            'increment() increases value'
         );
 
         // Decrement without tags
         $decrementResult = $context->cache->decrement($context->prefixed('incr:counter1'), 3);
         $result->assert(
-            $decrementResult === 2 && $context->cache->get($context->prefixed('incr:counter1')) === '2',
-            'decrement() decreases value (returns string)'
+            $decrementResult === 2 && in_array($context->cache->get($context->prefixed('incr:counter1')), [2, '2'], true),
+            'decrement() decreases value'
         );
 
         // Increment with tags
@@ -51,19 +53,14 @@ final class IncrementDecrementCheck implements CheckInterface
         $context->cache->tags([$counterTag])->put($taggedKey, 10, 60);
         $taggedResult = $context->cache->tags([$counterTag])->increment($taggedKey, 15);
 
-        if ($context->isAnyMode()) {
-            // Any mode: direct get works
-            $result->assert(
-                $taggedResult === 25 && $context->cache->get($taggedKey) === '25',
-                'increment() works with tags'
-            );
-        } else {
-            // All mode: must use tagged get
-            $result->assert(
-                $taggedResult === 25 && $context->cache->tags([$counterTag])->get($taggedKey) === '25',
-                'increment() works with tags'
-            );
-        }
+        $value = $context->isAnyMode()
+            ? $context->cache->get($taggedKey)
+            : $context->cache->tags([$counterTag])->get($taggedKey);
+
+        $result->assert(
+            $taggedResult === 25 && in_array($value, [25, '25'], true),
+            'increment() works with tags'
+        );
 
         // Test increment on non-existent key (creates it)
         $context->cache->forget($context->prefixed('incr:new'));

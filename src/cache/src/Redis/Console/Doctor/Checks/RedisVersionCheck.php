@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisRequirements;
 use Throwable;
@@ -82,6 +83,10 @@ final class RedisVersionCheck implements EnvironmentCheckInterface
                 );
             }
         } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->connectionFailed = true;
             $result->assert(false, 'Redis/Valkey server is reachable: ' . $exception->getMessage());
         }
