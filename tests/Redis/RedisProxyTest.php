@@ -1454,6 +1454,29 @@ class RedisProxyTest extends TestCase
         }
     }
 
+    #[TestWith(['OOM command not allowed', 'OOM command not allowed', false])]
+    #[TestWith(['socket error on read socket', null, true])]
+    public function testHeldNativeFailureOnlyInvalidatesAnUnsafeConnection(string $message, ?string $lastError, bool $invalid): void
+    {
+        $failure = new RedisException($message);
+        $connection = $this->mockConnection();
+        $connection->expects('release');
+        $client = $connection->nativeClientForTest();
+        $client->expects('set')->with('key', 'value')->throws($failure);
+        $client->expects('getLastError')->returns($lastError);
+
+        try {
+            $this->createRedis($connection)->withConnection(
+                static fn (RedisConnection $held) => $held->client()->set('key', 'value'),
+            );
+            $this->fail('Expected the native failure to escape.');
+        } catch (RedisException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame($invalid, $connection->isInvalidForTest());
+    }
+
     public function testWithConnectionDoesNotReleaseContextConnectionOnException(): void
     {
         $connection = $this->mockConnection();
@@ -1579,6 +1602,7 @@ class RedisProxyTest extends TestCase
         $cancellation = new CanceledException('Callback canceled.');
         $connection = $this->mockConnection();
         $redis = $this->createRedis($connection);
+        $connection->expects('invalidate');
         $connection->expects('release')->resolves(function () use ($redis): void {
             $this->assertFalse(CoroutineContext::has($this->contextKey($redis)));
 

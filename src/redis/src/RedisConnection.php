@@ -56,6 +56,7 @@ use function str_contains;
 use function strlen;
 use function strtolower;
 use function swoole_clear_error;
+use function swoole_last_error;
 use function ucfirst;
 
 /**
@@ -417,6 +418,10 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $finishingTransaction = $this->watching && $name === 'exec' && $this->connection?->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->executeCommand($name, $arguments);
+        } catch (CanceledException $exception) {
+            $this->markInvalid();
+
+            throw $exception;
         } catch (RedisException|RedisClusterException|ErrorException $exception) {
             // Classify before invalidation reads the client's state; a macro's failure keeps its own meaning.
             $cancellation = $command
@@ -545,13 +550,15 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     }
 
     /**
-     * Mark the connection invalid before its next use.
+     * Mark the connection invalid unless the supplied failure left it synchronized.
      *
      * @internal
      */
-    public function invalidate(): void
+    public function invalidate(RedisException|RedisClusterException|ErrorException|null $failure = null): void
     {
-        $this->markInvalid();
+        if ($failure === null || $this->connection === null || $this->shouldInvalidateAfter($failure)) {
+            $this->markInvalid();
+        }
     }
 
     /**
@@ -1739,7 +1746,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function scan(mixed &$cursor, mixed ...$arguments): mixed
     {
-        return $this->__call('scan', array_merge([&$cursor], $arguments));
+        return $this->runScan('scan', array_merge([&$cursor], $arguments));
     }
 
     /**
@@ -1769,7 +1776,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function zscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
     {
-        return $this->__call('zScan', array_merge([$key, &$cursor], $arguments));
+        return $this->runScan('zScan', array_merge([$key, &$cursor], $arguments));
     }
 
     /**
@@ -1800,7 +1807,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function hscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
     {
-        return $this->__call('hScan', array_merge([$key, &$cursor], $arguments));
+        return $this->runScan('hScan', array_merge([$key, &$cursor], $arguments));
     }
 
     /**
@@ -1831,7 +1838,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function sscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
     {
-        return $this->__call('sScan', array_merge([$key, &$cursor], $arguments));
+        return $this->runScan('sScan', array_merge([$key, &$cursor], $arguments));
     }
 
     /**
@@ -1853,6 +1860,37 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         }
 
         return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+    }
+
+    /**
+     * Detect interrupted reads even when a transformed scan returns an empty page.
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    private function runScan(string $method, array $arguments): mixed
+    {
+        $result = $this->__call($method, $arguments);
+
+        // @TODO Remove once the minimum PhpRedis closes on partial reply headers (#2941, #2961).
+        // A timeout partway through the header can leave the rest of the reply on the socket.
+        $emptyPage = $this->shouldTransform && is_array($result) && ($result[1] ?? null) === [];
+        if (! $this->connection instanceof Redis || ($result !== false && ! $emptyPage)) {
+            return $result;
+        }
+
+        $canceled = RedisCancellation::socketWasCanceled();
+        if ((! $canceled && swoole_last_error() !== SOCKET_ETIMEDOUT) || static::hasMacro($method)) {
+            return $result;
+        }
+
+        $this->markInvalid();
+        if ($this->connection->isConnected()) {
+            $this->connection->close();
+        }
+
+        throw $canceled
+            ? new CanceledException('Scanning Redis was canceled.')
+            : new RedisException('Redis scan timed out.');
     }
 
     /**
