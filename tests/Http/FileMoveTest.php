@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 
 use function file_put_contents;
 use function get_error_handler;
+use function hex2bin;
 use function restore_error_handler;
 use function set_error_handler;
 use function stream_wrapper_unregister;
@@ -64,8 +65,8 @@ class FileMoveTest extends TestCase
         file_put_contents($target, 'existing');
         $source = new File($this->directory . '/missing', false);
         $warnings = [];
-        $handler = static function (int $level, string $message) use (&$warnings): void {
-            $warnings[] = $message;
+        $handler = static function (int $level) use (&$warnings): void {
+            $warnings[] = $level;
         };
         set_error_handler($handler);
 
@@ -79,7 +80,7 @@ class FileMoveTest extends TestCase
             });
             try {
                 $this->assertNotSame($handler, get_error_handler());
-                trigger_error('During move', E_USER_WARNING);
+                hex2bin('zz');
             } finally {
                 $this->assertTrue(Coroutine::joinUninterruptibly([$move], 2));
             }
@@ -90,7 +91,7 @@ class FileMoveTest extends TestCase
             restore_error_handler();
         }
 
-        $this->assertSame(['During move', 'After move'], $warnings);
+        $this->assertSame([E_WARNING, E_USER_WARNING], $warnings);
         $this->assertInstanceOf(FileException::class, $failure);
         $this->assertStringContainsString('"' . $source . '" to "' . $target . '"', $failure->getMessage());
         $this->assertStringContainsString('No such file or directory', $failure->getMessage());

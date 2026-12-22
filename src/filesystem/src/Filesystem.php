@@ -27,6 +27,7 @@ use function basename;
 use function class_exists;
 use function clearstatcache;
 use function copy;
+use function count;
 use function dirname;
 use function escapeshellarg;
 use function exec;
@@ -625,10 +626,18 @@ class Filesystem
      */
     public function files(array|string $directory, bool $hidden = false, array|string|int $depth = 0): array
     {
-        return iterator_to_array(
+        $files = iterator_to_array(
             Finder::create()->files()->ignoreDotFiles(! $hidden)->in($directory)->depth($depth)->sortByName(),
             false
         );
+
+        // Isolate getContents() warnings without keeping two sets of file objects in memory.
+        for ($index = 0, $count = count($files); $index < $count; ++$index) {
+            $file = $files[$index];
+            $files[$index] = new FileInfo($file->getPathname(), $file->getRelativePath(), $file->getRelativePathname());
+        }
+
+        return $files;
     }
 
     /**

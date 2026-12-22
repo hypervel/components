@@ -31,9 +31,12 @@ use function file_put_contents;
 use function filemtime;
 use function ftruncate;
 use function function_exists;
+use function get_error_handler;
 use function getmypid;
 use function glob;
+use function hex2bin;
 use function Hypervel\Coroutine\go;
+use function Hypervel\Coroutine\parallel;
 use function Hypervel\Grpc\Resources\Proto\publishGrpcHealthProtocolFile;
 use function is_dir;
 use function is_link;
@@ -45,6 +48,8 @@ use function posix_geteuid;
 use function publishAaguids;
 use function readlink;
 use function realpath;
+use function restore_error_handler;
+use function set_error_handler;
 use function sort;
 use function sprintf;
 use function stat;
@@ -57,6 +62,7 @@ use function substr;
 use function substr_replace;
 use function symlink;
 use function sys_get_temp_dir;
+use function touch;
 use function umask;
 use function var_export;
 
@@ -675,6 +681,45 @@ class FilesystemTest extends TestCase
         unset($files);
     }
 
+    public function testReadingListedFilesPreservesWarningsFromOtherCoroutines(): void
+    {
+        file_put_contents($this->tempDir . '/file.txt', 'contents');
+        [$file] = (new Filesystem)->files($this->tempDir);
+        $warnings = [];
+        $handler = static function (int $level) use (&$warnings): void {
+            $warnings[] = $level;
+        };
+        set_error_handler($handler);
+
+        try {
+            [$contents] = parallel([
+                $file->getContents(...),
+                function () use ($handler): void {
+                    $this->assertNotSame($handler, get_error_handler());
+                    hex2bin('zz');
+                },
+            ]);
+            $this->assertSame($handler, get_error_handler());
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame('contents', $contents);
+        $this->assertSame([E_WARNING], $warnings);
+    }
+
+    public function testReadingADeletedFileFromAListingReportsTheFailedRead(): void
+    {
+        $path = $this->tempDir . '/gone.txt';
+        touch($path);
+        [$file] = (new Filesystem)->allFiles($this->tempDir);
+        unlink($path);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("file_get_contents({$path}): Failed to open stream: No such file or directory");
+        $file->getContents();
+    }
+
     public function testCopyDirectoryReturnsFalseIfSourceIsntDirectory(): void
     {
         $files = new Filesystem;
@@ -1243,6 +1288,8 @@ PHP;
 
         $this->assertCount(1, $allFiles);
         $this->assertSame('test.txt', $allFiles[0]->getFilename());
+        $this->assertSame('sub_dir', $allFiles[0]->getRelativePath());
+        $this->assertSame('sub_dir/test.txt', $allFiles[0]->getRelativePathname());
     }
 
     public function testConcurrentCoroutineSharedGetAndLockedPut(): void
