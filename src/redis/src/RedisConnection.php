@@ -1785,11 +1785,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $options['count'] ?? 10
         );
 
-        if ($result === false) {
-            $result = [];
-        }
-
-        return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+        return $this->formatScanResult($cursor, $result);
     }
 
     /**
@@ -1816,11 +1812,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $options['count'] ?? 10
         );
 
-        if ($result === false) {
-            $result = [];
-        }
-
-        return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+        return $this->formatScanResult($cursor, $result);
     }
 
     /**
@@ -1847,11 +1839,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $options['count'] ?? 10
         );
 
-        if ($result === false) {
-            $result = [];
-        }
-
-        return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+        return $this->formatScanResult($cursor, $result);
     }
 
     /**
@@ -1878,11 +1866,27 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             $options['count'] ?? 10
         );
 
+        return $this->formatScanResult($cursor, $result);
+    }
+
+    /**
+     * Format a scan page while preserving a refusal on a later page.
+     *
+     * @return array{mixed, mixed}|false
+     */
+    private function formatScanResult(mixed $cursor, mixed $result): array|false
+    {
+        if ($cursor === 0 && empty($result)) {
+            return false;
+        }
+
         if ($result === false) {
+            // On error PhpRedis keeps the previous cursor, hiding the refusal from __call().
+            PhpRedisClient::throwIfClientLimitReached($this->connection, $this->connection->getLastError());
             $result = [];
         }
 
-        return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+        return [$cursor, $result];
     }
 
     /**

@@ -1780,6 +1780,7 @@ class RedisConnectionTest extends TestCase
     }
 
     #[TestWith(['get'])]
+    #[TestWith(['scan'])]
     #[TestWith(['pipeline'])]
     #[TestWith(['evalWithShaCache'])]
     public function testClientLimitRefusalIsNotAnEmptyResult(string $operation): void
@@ -1805,10 +1806,12 @@ class RedisConnectionTest extends TestCase
                 $this->standaloneConfig(['host' => $host, 'port' => $port, 'read_timeout' => 2.0]),
             );
             $connection->shouldTransform();
+            $cursor = 42;
 
             try {
                 match ($operation) {
                     'get' => $connection->get('key'),
+                    'scan' => $connection->scan($cursor),
                     'pipeline' => $connection->pipeline()->get('key')->exec(),
                     'evalWithShaCache' => $connection->evalWithShaCache('return 1'),
                 };
