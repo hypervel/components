@@ -1857,6 +1857,8 @@ rebuilt fields that are excluded from archive equality, and
 `ensureDestinationStateIsValid` to verify those fields on the candidate row
 before insertion and on the existing row during a replayed delivery. Preserve
 the tenant ID and every column of the portable key in both directions.
+Use scalars, arrays and `null` for exported values so Tenancy can estimate
+the size of each row.
 
 If a nullable foreign key breaks a cycle, return its value from `import`,
 even when the value is `null` or the destination owns the column. Tenancy
@@ -2148,10 +2150,13 @@ php artisan tenants:import archives/acme-2026-08-04
 
 Tenancy checks the archive against the destination schema and global
 references, then creates a `provisioning` tenant and restores rows in
-dependency order. It restores independent datasets after all row references
-are in place. The tenant can serve traffic only after restoration and
-destination setup succeed. Retry the same command to resume a failed
-import. Once the tenant has been activated, a new import cannot replace it.
+dependency order. If you listen for tenant model events, leave the archived
+attributes unchanged when Tenancy creates the tenant.
+
+Tenancy restores independent datasets after all row references are in place.
+The tenant can serve traffic only after restoration and destination setup
+succeed. Retry the same command to resume a failed import. Once the tenant
+has been activated, a new import cannot replace it.
 
 For archives with files or dataset chunks, the tenant's UUID path must be
 absent on every destination tenant disk, including fallback storage.
@@ -2198,7 +2203,9 @@ $this->app->tag(AuditLog::class, TenantArchiveParticipant::TAG);
 ```
 
 Give the dataset a stable, unique `key` such as `audit` and a positive integer
-`version` for its format. Keep these registrations consistent across workers.
+`version` for its format. Keep registrations consistent across workers and
+each key tied to the same store through import and cleanup.
+
 Tenancy calls your participant with the tenant in scope. Keep progress in
 your store or the supplied cursor. A worker may reuse the same participant
 for other tenants.
@@ -2328,6 +2335,7 @@ $this->app->tag(SetTenantRegion::class, TenantImportFinalizer::TAG);
 ```
 
 Finalizers run in registration order with the restored tenant in scope.
+Keep the same finalizers registered on all workers until activation.
 The `$skippedRows` array contains the number of rows skipped per table.
 Keep each step bounded and finish it before returning. A queued job or
 child coroutine does not inherit permission to write during setup.
