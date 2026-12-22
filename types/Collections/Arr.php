@@ -126,7 +126,6 @@ function generateArray(): iterable
 
 /* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable([]));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new class implements Arrayable {
     /**
      * Get the instance as an array.
@@ -136,7 +135,6 @@ assertType('true', Arr::arrayable(new class implements Arrayable {
         return [];
     }
 }));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new class implements Jsonable {
     /**
      * Convert the object to its JSON representation.
@@ -148,7 +146,6 @@ assertType('true', Arr::arrayable(new class implements Jsonable {
 }));
 /* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(generateArray()));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new class implements JsonSerializable {
     /**
      * Return data for JSON serialization.
@@ -159,7 +156,6 @@ assertType('true', Arr::arrayable(new class implements JsonSerializable {
         return '{"foo":"bar"}';
     }
 }));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new ArrayObject));
 /* @phpstan-ignore staticMethod.impossibleType (asserts the constant result) */
 assertType('false', Arr::arrayable(1));

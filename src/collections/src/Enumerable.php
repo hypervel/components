@@ -293,14 +293,10 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Ensure that every item in the collection is of the expected type.
      *
-     * Differs from Laravel's unbounded `@template TEnsureOfType` with `class-string<TEnsureOfType>`,
-     * which lets PHPStan collapse the built-in type-name literals into `class-string` and treat
-     * `'int'` as an object class name. Bounding `TEnsureOfType of object` preserves the literals,
-     * checking `class-string` first resolves generic `class-string<T>` callers cleanly, and the
-     * `array{}` branch keeps empty lists from matching the first conditional branch as `never`.
+     * Default the class template to never so ensure('int') infers int without object.
      *
-     * @template TEnsureOfType of object
      * @template TEnsureTypeName of 'array'|'bool'|'float'|'int'|'null'|'string'|class-string<TEnsureOfType>
+     * @template TEnsureOfType of object = never
      *
      * @param array<array-key, TEnsureTypeName>|TEnsureTypeName $type
      * @return ($type is array{} ? static<TKey, never> : static<TKey, (

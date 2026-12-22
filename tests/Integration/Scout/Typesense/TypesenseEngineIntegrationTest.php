@@ -194,6 +194,25 @@ class TypesenseEngineIntegrationTest extends TypesenseScoutIntegrationTestCase
         $this->assertCount(2, $keys);
     }
 
+    public function testGroupedSearchReturnsTheFirstHitOfEachGroupInSearchOrder(): void
+    {
+        $models = new EloquentCollection([
+            TypesenseSearchableModel::createQuietly(['title' => 'First']),
+            TypesenseSearchableModel::createQuietly(['title' => 'Second']),
+            TypesenseSearchableModel::createQuietly(['title' => 'First']),
+        ]);
+        $this->engine->update($models);
+
+        $search = TypesenseSearchableModel::search('*')
+            ->options(['group_by' => 'title', 'sort_by' => 'ranking:desc'])
+            ->take(250);
+
+        $this->assertSame([$models[2]->id, $models[1]->id], $search->get()->modelKeys());
+        $this->assertSame([(string) $models[2]->id, (string) $models[1]->id], $search->keys()->all());
+        $this->assertSame([$models[2]->id, $models[1]->id], $search->cursor()->pluck('id')->all());
+        $this->assertCount(0, $search->paginate(2, 'page', 2));
+    }
+
     public function testResolvedWriteTargetOverridesSchemaName(): void
     {
         $model = TypesenseReadWriteSearchableModel::create([

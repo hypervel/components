@@ -717,7 +717,6 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {
-        /** @var Model&SearchableInterface $model */
         if (empty($results['rows'])) {
             return $model->newCollection();
         }
@@ -728,21 +727,19 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
         /** @var array<int|string> $objectIds */
         $objectIdPositions = array_flip($objectIds);
 
-        $mapped = $model->getScoutModelsByIds($builder, $objectIds)
+        /** @var Model&SearchableInterface $model */
+        // @phpstan-ignore return.type (SearchableInterface hides the original model type from PHPStan.)
+        return $model->getScoutModelsByIds($builder, $objectIds)
             ->filter(fn (Model $model): bool => in_array($model->getScoutKey(), $objectIds, false))
-            ->map(function (Model $model) use ($rows, $objectIdPositions): Model {
+            ->each(function (Model $model) use ($rows, $objectIdPositions): void {
                 $row = $rows[$objectIdPositions[$model->getScoutKey()]];
 
                 if (array_key_exists('$dist', $row)) {
                     $model->withScoutMetadata('_turbopuffer_dist', $row['$dist']);
                 }
-
-                return $model;
             })
             ->sortBy(fn (Model $model): int => $objectIdPositions[$model->getScoutKey()])
             ->values();
-
-        return $model->newCollection($mapped->all());
     }
 
     /**
