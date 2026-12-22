@@ -7,10 +7,10 @@ namespace Hypervel\Cache\Redis\Operations\AnyTag;
 use Generator;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
+use RedisException;
 
 use function array_keys;
 use function is_array;
-use function is_int;
 
 /**
  * Get all keys associated with a tag.
@@ -48,13 +48,18 @@ class GetTaggedKeys
         $tagKey = $this->context->tagHashKey($tag);
 
         $fields = $this->context->withConnection(function (RedisConnection $connection) use ($tagKey): ?array {
-            $size = $connection->hlen($tagKey);
+            $size = $this->context->countReply($connection, $connection->hlen($tagKey));
 
-            return match (true) {
-                ! is_int($size) || $size <= 0 => [],
-                $size <= $this->scanThreshold => $connection->hkeys($tagKey) ?: [],
-                default => null,
-            };
+            if ($size > $this->scanThreshold) {
+                return null;
+            }
+
+            $fields = $size === 0 ? [] : $connection->hkeys($tagKey);
+            if (! is_array($fields)) {
+                throw new RedisException($connection->getLastError() ?? 'Redis HKEYS failed.');
+            }
+
+            return $fields;
         });
 
         if ($fields !== null) {
@@ -93,16 +98,12 @@ class GetTaggedKeys
         do {
             // Acquire connection just for this HSCAN batch
             $fields = $this->context->withConnection(
-                function (RedisConnection $connection) use ($tagKey, &$iterator, $count): mixed {
-                    return $connection->withoutScanPrefix(function () use ($connection, $tagKey, &$iterator, $count): mixed {
+                function (RedisConnection $connection) use ($tagKey, &$iterator, $count): array {
+                    return $this->context->scanPage($connection, static function () use ($connection, $tagKey, &$iterator, $count): mixed {
                         return $connection->hscan($tagKey, $iterator, null, $count);
                     });
                 }
             );
-
-            if ($fields === false || ! is_array($fields)) {
-                break;
-            }
 
             // HSCAN returns key-value pairs, we only need keys.
             foreach (array_keys($fields) as $key) {

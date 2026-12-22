@@ -100,6 +100,21 @@ class GetTagItemsTest extends RedisCacheTestCase
         $this->assertSame('v3', $items['baz']);
     }
 
+    public function testClusterTagItemsThrowsWhenTheMembershipCheckFails(): void
+    {
+        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        $client->expects('hlen')->returns(1);
+        $client->expects('hkeys')->returns(['report']);
+        $client->expects('mget')->returns(['value']);
+        $client->expects('sismember')->returns(false);
+        $client->expects('getLastError')->returns('BUSY');
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('BUSY');
+
+        iterator_to_array($store->anyTagOps()->getTagItems()->execute(['users']));
+    }
+
     public function testClusterTagItemsThrowsWhenMgetReturnsFalse(): void
     {
         [$redis, $client] = $this->createClusterStore(tagMode: 'any');

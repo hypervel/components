@@ -91,11 +91,8 @@ class FlushStale
             $timestamp = (string) now()->getTimestamp();
 
             foreach ($tagIds as $tagId) {
-                $connection->zRemRangeByScore(
-                    $prefix . $tagId,
-                    '0',
-                    $timestamp
-                );
+                $removed = $connection->zRemRangeByScore($prefix . $tagId, '0', $timestamp);
+                $this->context->countReply($connection, $removed);
             }
         });
     }

@@ -15,6 +15,8 @@ use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
+use RedisException;
 
 use function array_keys;
 use function array_slice;
@@ -253,7 +255,9 @@ class FlushTest extends RedisCacheTestCase
         $operation->execute(['_all:tag:my-special-tag:entries']);
     }
 
-    public function testFlushInClusterModeUsesSequentialDel(): void
+    #[TestWith([2])]
+    #[TestWith([false])]
+    public function testFlushInClusterModeChecksTheDeleteResult(int|false $deleted): void
     {
         [$store, $client] = $this->createClusterStore();
 
@@ -269,7 +273,13 @@ class FlushTest extends RedisCacheTestCase
 
         $client->expects('del')
             ->with('prefix:key1', 'prefix:key2')
-            ->returns(2)->ordered();
+            ->returns($deleted)->ordered();
+
+        if ($deleted === false) {
+            $client->expects('getLastError')->returns('BUSY');
+            $this->expectException(RedisException::class);
+            $this->expectExceptionMessageIs('BUSY');
+        }
 
         $operation = new Flush($store->getContext(), $getEntries);
         $operation->execute(['_all:tag:users:entries']);

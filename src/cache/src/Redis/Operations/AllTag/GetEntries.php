@@ -10,7 +10,6 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\LazyCollection;
 
 use function array_keys;
-use function is_array;
 
 class GetEntries
 {
@@ -39,16 +38,12 @@ class GetEntries
 
                 do {
                     $entries = $context->withConnection(
-                        function (RedisConnection $connection) use ($prefix, $tagId, &$cursor): mixed {
-                            return $connection->withoutScanPrefix(function () use ($connection, $prefix, $tagId, &$cursor): mixed {
+                        function (RedisConnection $connection) use ($context, $prefix, $tagId, &$cursor): array {
+                            return $context->scanPage($connection, static function () use ($connection, $prefix, $tagId, &$cursor): mixed {
                                 return $connection->zscan($prefix . $tagId, $cursor, '*', 1000);
                             });
                         }
                     );
-
-                    if (! is_array($entries)) {
-                        break;
-                    }
 
                     foreach (array_keys($entries) as $entry) {
                         yield (string) $entry;

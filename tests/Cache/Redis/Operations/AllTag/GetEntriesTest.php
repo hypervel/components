@@ -14,6 +14,7 @@ use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
+use RedisException;
 
 /**
  * Tests for the GetEntries operation.
@@ -83,20 +84,18 @@ class GetEntriesTest extends RedisCacheTestCase
         ], $client->getZScanCalls());
     }
 
-    public function testGetEntriesHandlesFalseScanResult(): void
+    public function testGetEntriesThrowsWhenTheScanFails(): void
     {
         $connection = $this->mockConnection();
-        // Native zScan returns false when no members are available.
         $connection->client()->expects('zScan')
             ->with('prefix:_all:tag:users:entries', null, '*', 1000)
             ->returns(false);
+        $connection->client()->expects('getLastError')->returns('WRONGTYPE');
 
-        $store = $this->createStore($connection);
-        $operation = new GetEntries($store->getContext());
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('WRONGTYPE');
 
-        $entries = $operation->execute(['_all:tag:users:entries']);
-
-        $this->assertSame([], $entries->all());
+        (new GetEntries($this->createStore($connection)->getContext()))->execute(['_all:tag:users:entries'])->all();
     }
 
     public function testGetEntriesWithEmptyTagIdsArrayReturnsEmptyCollection(): void

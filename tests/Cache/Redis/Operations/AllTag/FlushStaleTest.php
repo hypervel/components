@@ -8,6 +8,7 @@ use Hypervel\Cache\Redis\Operations\AllTag\FlushStale;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Matching\Argument;
+use RedisException;
 
 /**
  * Tests for the FlushStale operation.
@@ -158,6 +159,18 @@ class FlushStaleTest extends RedisCacheTestCase
         $operation = new FlushStale($store->getContext());
 
         $operation->execute(['_all:tag:users:entries']);
+    }
+
+    public function testClusterRefusalDoesNotReportSuccessfulPruning(): void
+    {
+        [$store, $client] = $this->createClusterStore();
+        $client->expects('zRemRangeByScore')->returns(false);
+        $client->expects('getLastError')->returns('BUSY');
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('BUSY');
+
+        (new FlushStale($store->getContext()))->execute(['_all:tag:users:entries']);
     }
 
     public function testFlushStaleEntriesClusterModeUsesSequentialCommands(): void

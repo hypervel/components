@@ -43,6 +43,7 @@ abstract class RedisCacheTestCase extends TestCase
     {
         // Unexpected commands must fail: an extra Redis round trip is a regression.
         $client = Double::for(Redis::class)->strict();
+        $client->allows('clearLastError')->returns(true);
         $client->allows('getMode')->returns(Redis::ATOMIC);
         $client->allows('getOption')->with(Redis::OPT_SERIALIZER)->returns(Redis::SERIALIZER_NONE);
         $client->allows('getOption')->with(Redis::OPT_COMPRESSION)->returns(Redis::COMPRESSION_NONE);

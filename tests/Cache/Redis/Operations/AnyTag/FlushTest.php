@@ -12,6 +12,7 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
+use RedisException;
 
 use function array_shift;
 
@@ -141,6 +142,22 @@ class FlushTest extends RedisCacheTestCase
 
         $result = $operation->execute(['users']);
         $this->assertTrue($result);
+    }
+
+    public function testClusterFlushReportsARefusedUnlink(): void
+    {
+        [$store, $client, $connection] = $this->createClusterStore(tagMode: 'any');
+        $client->expects('hlen')->returns(1);
+        $client->expects('hkeys')->returns(['key']);
+        $client->expects('hdel')->returns(1);
+        $connection->expects('evalWithShaCache')->returns(1);
+        $client->expects('unlink')->returns(false);
+        $client->expects('getLastError')->returns('BUSY');
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIs('BUSY');
+
+        $store->tags(['users'])->flush();
     }
 
     public function testClusterFlushOnlyUnlinksValuesWhoseIndexMatched(): void

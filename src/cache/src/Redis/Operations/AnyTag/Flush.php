@@ -105,7 +105,7 @@ class Flush
                     // Only the membership check and index removal can share a slot.
                     foreach ($positions as $position) {
                         if ($connection->evalWithShaCache($script, [$indexes[$position]], [$member]) === 1) {
-                            $connection->unlink($values[$position]);
+                            $this->context->countReply($connection, $connection->unlink($values[$position]));
                         }
                     }
 
