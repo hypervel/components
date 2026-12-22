@@ -550,7 +550,9 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
         }
 
         // Symfony prefixes hidden command names with a pipe.
-        return $name === null ? [] : [...explode('|', ltrim($name, '|')), ...$aliases];
+        $name = ltrim($name ?? '', '|');
+
+        return $name ? [...explode('|', $name), ...$aliases] : [];
     }
 
     /**

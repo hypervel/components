@@ -127,6 +127,15 @@ class ConsoleApplicationTest extends TestCase
         $this->assertArrayNotHasKey('test:dynamic', $this->getCommandMap($artisan));
     }
 
+    public function testEmptyNameDefaultFallsBackToTheConstructorName(): void
+    {
+        $app = $this->createApp($this->app);
+        $app->resolve(StubEmptyNameCommand::class);
+        $app->setContainerCommandLoader();
+
+        $this->assertInstanceOf(StubEmptyNameCommand::class, $app->get('test:constructor'));
+    }
+
     public function testHiddenSymfonyCommandResolvesByAliasBeforeItsPrimaryName(): void
     {
         $app = $this->createApp($this->app);
@@ -634,6 +643,19 @@ class StubDynamicCommand extends SymfonyCommand
     public function __construct()
     {
         parent::__construct('test:dynamic');
+    }
+}
+
+class StubEmptyNameCommand extends Command
+{
+    protected ?string $name = '';
+
+    /**
+     * Set the command name at construction.
+     */
+    public function __construct()
+    {
+        parent::__construct('test:constructor');
     }
 }
 
