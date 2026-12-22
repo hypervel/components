@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Redis;
 
 use Redis;
+use Throwable;
+
+use function swoole_clear_error;
 
 /**
  * @internal
@@ -18,17 +21,21 @@ class PhpRedisClient extends Redis
      */
     public function exec(): Redis|array|false
     {
-        $pipeline = $this->getMode() === self::PIPELINE;
-        $result = false;
+        // @TODO Remove once the minimum PhpRedis drains refused pipelines (#3027) and closes on partial replies (#2961).
+        $mode = $this->getMode();
+        swoole_clear_error();
 
         try {
-            return $result = parent::exec();
-        } finally {
-            // A refused MULTI block can leave unread pipeline replies. A WATCH conflict outside a pipeline is safe.
-            // @TODO Remove this override once the minimum PhpRedis includes phpredis/phpredis#3027.
-            if ($pipeline && $result === false && $this->isConnected()) {
-                $this->close();
-            }
+            $result = parent::exec();
+        } catch (Throwable $exception) {
+            return RedisCancellation::closeAfterFailedExec($this, $exception);
         }
+
+        // A WATCH conflict returns false but leaves the standalone connection healthy.
+        if ($result === false && ($mode === self::PIPELINE || RedisCancellation::socketWasCanceled())) {
+            return RedisCancellation::closeAfterFailedExec($this);
+        }
+
+        return $result;
     }
 }
