@@ -9,11 +9,12 @@ use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\DatabaseRefreshed;
 use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Support\Arr;
 use RuntimeException;
 
 use function array_diff;
-use function array_filter;
 use function array_keys;
+use function array_map;
 use function array_values;
 use function is_file;
 
@@ -90,7 +91,7 @@ class FreshCommand extends BaseCommand
 
         if ($missingDatabases !== []) {
             $this->components->warn('The following database connections will be created:');
-            $this->components->bulletList(array_keys($missingDatabases));
+            $this->components->bulletList(array_map(strval(...), array_keys($missingDatabases)));
         }
 
         if (! $this->confirmToProceed()) {
@@ -101,12 +102,12 @@ class FreshCommand extends BaseCommand
 
         foreach ($preExistingConnections as $connection) {
             $this->components->task("Dropping all tables on [{$connection}]", function () use ($connection): bool {
-                if ($this->callSilent('db:wipe', array_filter([
+                if ($this->callSilent('db:wipe', Arr::exceptValues([
                     '--database' => $connection,
                     '--drop-views' => $this->option('drop-views'),
                     '--drop-types' => $this->option('drop-types'),
                     '--force' => true,
-                ])) !== self::SUCCESS) {
+                ], [null, false, []], strict: true)) !== self::SUCCESS) {
                     throw new RuntimeException("Database wipe failed for connection [{$connection}].");
                 }
 
@@ -123,7 +124,7 @@ class FreshCommand extends BaseCommand
 
         $this->newLine();
 
-        if ($this->call('migrate', array_filter([
+        if ($this->call('migrate', Arr::exceptValues([
             '--database' => $database,
             '--path' => $this->input->getOption('path'),
             '--realpath' => $this->input->getOption('realpath'),
@@ -131,7 +132,7 @@ class FreshCommand extends BaseCommand
             '--schema-only' => $this->option('schema-only'),
             '--force' => true,
             '--step' => $this->option('step'),
-        ])) !== self::SUCCESS) {
+        ], [null, false, []], strict: true)) !== self::SUCCESS) {
             throw new RuntimeException('Migration command failed while refreshing the databases.');
         }
 
@@ -163,7 +164,7 @@ class FreshCommand extends BaseCommand
      */
     protected function runSeeder(?string $database): void
     {
-        if ($this->call('db:seed', array_filter([
+        if ($this->call('db:seed', Arr::whereNotNull([
             '--database' => $database,
             '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
             '--force' => true,

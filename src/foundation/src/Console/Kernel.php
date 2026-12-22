@@ -393,8 +393,6 @@ class Kernel implements KernelContract
      * Register a Closure based command with the application.
      *
      * Commands remain registered for the kernel's lifetime.
-     *
-     * @param-closure-this ClosureCommand $callback
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function command(string $signature, Closure $callback): ClosureCommand

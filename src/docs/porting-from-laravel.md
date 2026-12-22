@@ -904,6 +904,8 @@ Replace static `$builder`, `$collectionClass` and `$factory` with `#[UseEloquent
 
 Eloquent always throws when you read a [missing attribute](/docs/{{version}}/eloquent#missing-attributes) on a retrieved model. Remove calls to `preventAccessingMissingAttributes`, `preventsAccessingMissingAttributes`, and `handleMissingAttributeViolationUsing`. Review partial selects, including relationship keys. Load counters and JSON columns before incrementing a model or updating a JSON path, even after `create` when the database supplies a default. Mark [custom casts](/docs/{{version}}/eloquent-mutators#custom-casts) that require their column with `RequiresRetrievedAttribute`. Check [user models](/docs/{{version}}/authentication#introduction-database-considerations) without a password or remember token column. In tests, supply the attributes your guard reads or reload the user before calling `actingAs`.
 
+If you reuse a [model factory](/docs/{{version}}/eloquent-factories#persisting-models) after `createMany`, `createManyQuietly`, or `makeMany`, its count stays set. Use `createOne` or `makeOne` for a single model.
+
 Hypervel requires a newer MariaDB version than Laravel. Check the [supported database versions](/docs/{{version}}/database#introduction) and upgrade older servers before porting.
 
 PDO float bindings preserve precision instead of using PHP's rounded string conversion. Review decimal equality comparisons that relied on that implicit rounding; see [floating-point bindings](/docs/{{version}}/database#binding-floating-point-values).

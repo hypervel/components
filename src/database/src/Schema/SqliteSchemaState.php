@@ -34,16 +34,25 @@ class SqliteSchemaState extends SchemaState
             ->flip();
 
         // Each stored statement is read whole, in the order .schema prints, so no filtering can reach into its literals.
-        $schema = (new Collection($this->connection->selectFromWriteConnection(<<<'SQL'
+        $statements = $this->connection->selectFromWriteConnection(<<<'SQL'
             select name, sql from main.sqlite_master
             where sql is not null and name not like 'sqlite\_%' escape '\'
             order by rowid
-            SQL)))
-            ->reject(static fn (object $statement): bool => $shadowTables->has($statement->name))
+            SQL);
+
+        $schema = '';
+
+        foreach ($statements as $statement) {
+            $statement = (object) $statement;
+
+            if ($shadowTables->has($statement->name)) {
+                continue;
+            }
+
             // Like .schema, quoted table names get IF NOT EXISTS: SQLite before 3.37 cannot list shadow tables,
             // so they stay in the dump and must not fail after their virtual table has created them.
-            ->map(static fn (object $statement): string => preg_replace('/^CREATE TABLE (?=[\'"])/', 'CREATE TABLE IF NOT EXISTS ', $statement->sql) . ";\n")
-            ->implode('');
+            $schema .= preg_replace('/^CREATE TABLE (?=[\'"])/', 'CREATE TABLE IF NOT EXISTS ', $statement->sql) . ";\n";
+        }
 
         $this->files->put($path, $schema . PHP_EOL);
 

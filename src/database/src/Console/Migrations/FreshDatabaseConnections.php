@@ -12,6 +12,7 @@ use Hypervel\Database\DatabaseManager;
 use RuntimeException;
 
 use function array_keys;
+use function array_map;
 use function array_reverse;
 
 /**
@@ -24,7 +25,7 @@ class FreshDatabaseConnections implements NonCopyableContext
     private const string CONTEXT_KEY = '__database.fresh_connections';
 
     /**
-     * @var array<string, array{identity: array<mixed>, dropViews: bool, dropTypes: bool}>
+     * @var array<array-key, array{identity: array<mixed>, dropViews: bool, dropTypes: bool}>
      */
     private array $targets = [];
 
@@ -101,7 +102,7 @@ class FreshDatabaseConnections implements NonCopyableContext
      */
     public function names(): array
     {
-        return array_reverse(array_keys($this->targets));
+        return array_map(strval(...), array_reverse(array_keys($this->targets)));
     }
 
     /**

@@ -82,7 +82,7 @@ trait PerformsDatabaseVectorSearch
                 $vector = $vectors[$index];
 
                 $model->newModelQuery()
-                    ->where($model->getKeyName(), $model->getKey())
+                    ->whereKey($model)
                     ->toBase()
                     ->update([$column => json_encode($vector, JSON_THROW_ON_ERROR)]);
 
@@ -111,13 +111,11 @@ trait PerformsDatabaseVectorSearch
         // Generate embeddings for the query...
         $vector = $this->generateEmbeddings([$builder->query])[0];
 
-        $column = $builder->model->qualifyColumn(
-            $this->embeddingColumn($builder->model)
-        );
-
         $baseQuery = $this->newSearchQuery($builder);
+        $column = $baseQuery->qualifyColumn($this->embeddingColumn($builder->model));
+        $key = $baseQuery->qualifyColumn($builder->model->getQualifiedKeyName());
 
-        $textResults = $this->searchWithTrigramFallback($builder, function (Builder $builder, array $columns, ?Closure $onTrigramFallback) use ($baseQuery): EloquentCollection {
+        $textResults = $this->searchWithTrigramFallback($builder, function (Builder $builder, array $columns, ?Closure $onTrigramFallback) use ($baseQuery, $key): EloquentCollection {
             $textQuery = $this->constrainSearchQuery($builder, $this->addTextSearchConstraints(
                 clone $baseQuery,
                 $builder,
@@ -128,11 +126,11 @@ trait PerformsDatabaseVectorSearch
             )->take(1000));
 
             if (! $this->getFullTextColumns($builder)) {
-                $textQuery->orderBy($builder->model->getQualifiedKeyName(), 'desc');
+                $textQuery->orderBy($key, 'desc');
             } elseif ($this->shouldOrderByRelevance($builder)) {
                 $this->orderByRelevance($builder, $textQuery);
 
-                $textQuery->orderBy($builder->model->getQualifiedKeyName());
+                $textQuery->orderBy($key);
             }
 
             return $textQuery->get();
@@ -142,7 +140,7 @@ trait PerformsDatabaseVectorSearch
         $semanticQuery = $this->constrainSearchQuery($builder, (clone $baseQuery)
             ->whereVectorSimilarTo($column, $vector, $this->minimumSimilarity($builder), false)
             ->orderByVectorDistance($column, $vector)
-            ->orderBy($builder->model->getQualifiedKeyName())
+            ->orderBy($key)
             ->take(1000));
 
         return $this->fuseSearchResults(
@@ -210,14 +208,12 @@ trait PerformsDatabaseVectorSearch
 
         $vector = $this->generateEmbeddings([$builder->query])[0];
 
-        $column = $builder->model->qualifyColumn(
-            $this->embeddingColumn($builder->model)
-        );
+        $query = $this->newSearchQuery($builder);
+        $column = $query->qualifyColumn($this->embeddingColumn($builder->model));
 
-        $query = $this->newSearchQuery($builder)
-            ->whereVectorSimilarTo($column, $vector, $this->minimumSimilarity($builder), false)
+        $query->whereVectorSimilarTo($column, $vector, $this->minimumSimilarity($builder), false)
             ->orderByVectorDistance($column, $vector)
-            ->orderBy($builder->model->getQualifiedKeyName())
+            ->orderBy($query->qualifyColumn($builder->model->getQualifiedKeyName()))
             ->take($builder->limit);
 
         return $this->constrainSearchQuery($builder, $query);

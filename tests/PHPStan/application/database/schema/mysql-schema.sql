@@ -68,6 +68,7 @@ CREATE TABLE `model_with_casts` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `int` int NOT NULL,
   `integer` int NOT NULL,
+  `2024` int NOT NULL,
   `real` double NOT NULL,
   `float` double NOT NULL,
   `double` double NOT NULL,

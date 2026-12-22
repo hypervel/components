@@ -56,6 +56,6 @@ function test(): void
     assertType('float|int|string', DB::table('users')->sum(DB::raw('id')));
     assertType('float|int|string|null', DB::table('users')->avg(DB::raw('id')));
     assertType('float|int|string|null', DB::table('users')->average(DB::raw('id')));
-    // Unlike upstream, the bindings are keyed by the builder's TBindingType, which custom builders can extend.
-    assertType("array<'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', list<mixed>>", DB::table('users')->getRawBindings());
+    // Hypervel checks the binding keys and preserves sparse indexes from setBindings().
+    assertType("array<'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', array<int, mixed>>", DB::table('users')->getRawBindings());
 }

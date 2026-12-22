@@ -22,6 +22,7 @@ class ProxiedParameterReflection implements ParameterReflection
      */
     public function __construct(
         private readonly ParameterReflection $parameter,
+        private readonly ?Type $type = null,
     ) {
     }
 
@@ -64,7 +65,7 @@ class ProxiedParameterReflection implements ParameterReflection
      */
     public function getType(): Type
     {
-        return $this->parameter->getType();
+        return $this->type ?? $this->parameter->getType();
     }
 
     /**

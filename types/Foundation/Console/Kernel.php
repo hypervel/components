@@ -21,6 +21,9 @@ function (ConsoleApplication $console, KernelContract $contract, Kernel $kernel)
         assertType(ClosureCommand::class, $this);
     });
 
+    $contract->command('static', static fn (): int => 0);
+    Artisan::command('status', static fn (): int => 0);
+
     // Non-list keyed arrays (e.g. from Collection::partition()) are accepted by add* methods.
     $contract->addCommands([1 => 'App\Console\Commands\FirstCommand']);
     $contract->addCommandPaths([2 => '/app/Console/Commands']);

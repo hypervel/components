@@ -94,6 +94,7 @@ trait TransformsToResource
      */
     private static function findGuessedResource(): string|false
     {
+        // @phpstan-ignore return.type (An existing resource candidate must be a JsonResource class.)
         return array_find(
             static::guessResourceName(),
             static fn (mixed $resourceClass): bool => is_string($resourceClass) && class_exists($resourceClass)
@@ -103,7 +104,7 @@ trait TransformsToResource
     /**
      * Guess the resource class name for the model.
      *
-     * @return array<int, class-string<JsonResource>>
+     * @return array<int, string>
      */
     public static function guessResourceName(): array
     {

@@ -116,8 +116,6 @@ class DatabaseNotification extends Model
 
     /**
      * Get a new query builder for the model's table.
-     *
-     * @return Builder<static>
      */
     public function newQuery(): Builder
     {

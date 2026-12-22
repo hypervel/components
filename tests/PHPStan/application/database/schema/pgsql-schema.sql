@@ -165,6 +165,7 @@ CREATE TABLE public.model_with_casts (
     id bigint NOT NULL,
     "int" integer NOT NULL,
     "integer" integer NOT NULL,
+    "2024" integer NOT NULL,
     "real" double precision NOT NULL,
     "float" double precision NOT NULL,
     double double precision NOT NULL,

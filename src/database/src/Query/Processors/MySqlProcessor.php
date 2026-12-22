@@ -10,7 +10,6 @@ use Override;
 use function array_map;
 use function array_values;
 use function in_array;
-use function is_numeric;
 use function strtolower;
 
 class MySqlProcessor extends Processor
@@ -29,9 +28,7 @@ class MySqlProcessor extends Processor
         // @phpstan-ignore arguments.count (MySqlConnection::insert() accepts $sequence param)
         $query->getConnection()->insert($sql, $values, $sequence);
 
-        $id = $query->getConnection()->getLastInsertId();
-
-        return is_numeric($id) ? (int) $id : $id;
+        return $this->normalizeInsertId($query->getConnection()->getLastInsertId());
     }
 
     #[Override]

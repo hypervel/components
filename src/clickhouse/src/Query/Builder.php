@@ -51,7 +51,7 @@ use function strtolower;
  * @template TKey of array-key = int
  * @template TValue = stdClass
  *
- * @extends BaseBuilder<TKey, TValue, 'arrayJoin'|'expressions'|'from'|'groupBy'|'having'|'interpolate'|'join'|'order'|'prewhere'|'qualify'|'select'|'union'|'unionInterpolate'|'unionOrder'|'where'>
+ * @extends BaseBuilder<TKey, TValue, 'arrayJoin'|'expressions'|'interpolate'|'prewhere'|'qualify'|'unionInterpolate'>
  */
 class Builder extends BaseBuilder implements Transient
 {
@@ -115,14 +115,14 @@ class Builder extends BaseBuilder implements Transient
     /**
      * The pre-where clauses for the query (PREWHERE).
      *
-     * @var array<int, array<string, mixed>>
+     * @var list<array<string, mixed>>
      */
     public array $prewheres = [];
 
     /**
      * The predicates applied after window functions.
      *
-     * @var array<int, array<string, mixed>>
+     * @var list<array<string, mixed>>
      */
     public array $qualifies = [];
 
@@ -276,6 +276,7 @@ class Builder extends BaseBuilder implements Transient
             isset($this->groupLimit) ? $this->withoutGroupLimitKeys($rows) : $rows,
         );
 
+        // @phpstan-ignore return.type (The builder describes the processed rows, while selectResult only knows the driver's stdClass rows.)
         return $processed === $rows ? $result : $result->withRows($processed);
     }
 
@@ -518,7 +519,7 @@ class Builder extends BaseBuilder implements Transient
      * Count the full result while retaining cardinality-changing analytical clauses.
      *
      * @param array<ExpressionContract|string> $columns
-     * @return array<mixed>
+     * @return array<array-key, array<string, mixed>|object{aggregate: mixed}|stdClass>
      */
     protected function runPaginationCountQuery(array $columns = ['*']): array
     {
@@ -889,7 +890,7 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Rewrite matching data parts with explicit replica synchronization.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function updateMutation(array $values, MutationSync $sync = MutationSync::AllReplicas): MutationResult
     {
@@ -906,8 +907,8 @@ class Builder extends BaseBuilder implements Transient
     /**
      * Normalize update operands while retaining subquery binding lists.
      *
-     * @param array<string, mixed> $values
-     * @return array{array<string, mixed>, array<string, mixed>} The values to compile, then their bindings
+     * @param array<array-key, mixed> $values
+     * @return array{array<array-key, mixed>, array<array-key, mixed>} The values to compile, then their bindings
      */
     protected function prepareUpdateValues(array $values): array
     {
@@ -962,7 +963,7 @@ class Builder extends BaseBuilder implements Transient
         // ID to let developers to simply and quickly remove a single row from this
         // database without manually specifying the "where" clauses on the query.
         if (! is_null($id)) {
-            $this->where($this->from . '.id', '=', $id);
+            $this->where($this->grammar->qualifyRowIdentifier($this, 'id'), '=', $id);
         }
 
         $this->applyBeforeQueryCallbacks();

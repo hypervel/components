@@ -299,7 +299,7 @@ class PostgresGrammar extends Grammar
     {
         // DDL cannot take bound parameters, so the values are embedded as escaped literals.
         return implode(', ', array_map(
-            fn (mixed $value): string => $this->isExpression($value) ? (string) $this->getValue($value) : $this->escape($value),
+            fn (mixed $value): string => $this->isExpression($value) ? $this->getValue($value) : $this->escape($value),
             $values
         ));
     }

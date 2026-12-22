@@ -20,6 +20,8 @@ class Sequence implements Countable
 
     /**
      * The count of the sequence items.
+     *
+     * @var int<0, max>
      */
     public int $count;
 
@@ -48,7 +50,7 @@ class Sequence implements Countable
     /**
      * Get the next value in the sequence.
      *
-     * @param array<string, mixed>|Model $attributes
+     * @param array<array-key, mixed>|Model $attributes
      */
     public function __invoke(array|Model $attributes = [], ?Model $parent = null): mixed
     {

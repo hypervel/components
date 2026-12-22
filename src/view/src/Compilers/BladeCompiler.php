@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers;
 
-use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Support\Htmlable;
@@ -1141,7 +1140,10 @@ class BladeCompiler extends Compiler
             throw new InvalidArgumentException("The directive name [{$name}] is not valid. Directive names must only contain alphanumeric characters and underscores.");
         }
 
-        $this->customDirectives[$name] = $bind ? Closure::fromCallable($handler)->bindTo($this, self::class) : $handler;
+        // PHP warns when a valid directive cannot be rebound to the compiler.
+        $this->customDirectives[$name] = $bind
+            ? (@$handler(...)->bindTo($this, self::class) ?? $handler)
+            : $handler;
     }
 
     /**

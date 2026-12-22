@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Query\Processors;
 
-use Hypervel\Support\Arr;
 use Override;
 use UnexpectedValueException;
 
 use function array_filter;
+use function array_intersect_key;
 use function array_map;
 use function array_values;
 use function ctype_xdigit;
@@ -78,10 +78,15 @@ class SQLiteProcessor extends Processor
     public function processIndexes(array $results): array
     {
         return array_map(
-            static fn (array $index): array => Arr::only(
-                $index,
-                ['name', 'columns', 'key_columns', 'type', 'unique', 'primary', 'partial'],
-            ),
+            static fn (array $index): array => array_intersect_key($index, [
+                'name' => true,
+                'columns' => true,
+                'key_columns' => true,
+                'type' => true,
+                'unique' => true,
+                'primary' => true,
+                'partial' => true,
+            ]),
             $this->processIndexesForSchemaState($results),
         );
     }
@@ -90,7 +95,7 @@ class SQLiteProcessor extends Processor
      * Process indexes with the metadata required to reconstruct SQLite schema state.
      *
      * @internal
-     * @param array<array-key, mixed> $results
+     * @param list<mixed> $results
      * @return list<array{name: string, physical_name: string, columns: list<string>, key_columns: list<null|string>, type: null|string, unique: bool, primary: bool, partial: bool, sql: null|string, origin: null|string, reconstructible: bool, collations: null|list<string>, descending: null|list<bool>}>
      */
     public function processIndexesForSchemaState(array $results): array
@@ -171,10 +176,15 @@ class SQLiteProcessor extends Processor
     public function processForeignKeys(array $results): array
     {
         return array_map(
-            static fn (array $foreignKey): array => Arr::only(
-                $foreignKey,
-                ['name', 'columns', 'foreign_schema', 'foreign_table', 'foreign_columns', 'on_update', 'on_delete'],
-            ),
+            static fn (array $foreignKey): array => array_intersect_key($foreignKey, [
+                'name' => true,
+                'columns' => true,
+                'foreign_schema' => true,
+                'foreign_table' => true,
+                'foreign_columns' => true,
+                'on_update' => true,
+                'on_delete' => true,
+            ]),
             $this->processForeignKeysForSchemaState($results),
         );
     }
@@ -183,7 +193,7 @@ class SQLiteProcessor extends Processor
      * Process foreign keys while retaining their declared target form for rebuilds.
      *
      * @internal
-     * @param array<array-key, mixed> $results
+     * @param list<mixed> $results
      * @return list<array{name: null|string, columns: list<string>, foreign_schema: null|string, foreign_table: string, foreign_columns: list<string>, on_update: null|string, on_delete: null|string, implicit: bool}>
      */
     public function processForeignKeysForSchemaState(array $results): array

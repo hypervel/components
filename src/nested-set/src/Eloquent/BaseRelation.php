@@ -126,7 +126,7 @@ abstract class BaseRelation extends Relation
 
         $condition = $this->relationExistenceCondition(
             $grammar->wrapTable($hash),
-            $grammar->wrapTable($parentQuery->getModel()->getTable()),
+            $grammar->wrapTable($parentQuery->getSourceName()),
             $grammar->wrap($this->parent->getLftName()), /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
             $grammar->wrap($this->parent->getRgtName()) /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
         );
@@ -135,7 +135,7 @@ abstract class BaseRelation extends Relation
 
         foreach ($this->scopeAttributes($this->parent) as $attribute) {
             $relatedColumn = $hash . '.' . $attribute;
-            $parentColumn = $parentQuery->getModel()->getTable() . '.' . $attribute;
+            $parentColumn = $parentQuery->qualifyColumn($attribute);
 
             $query->where(function (EloquentBuilder $query) use ($relatedColumn, $parentColumn) {
                 $query->whereColumn($relatedColumn, '=', $parentColumn)
@@ -276,7 +276,7 @@ abstract class BaseRelation extends Relation
     /**
      * Deduplicate the parent models used to constrain an eager query.
      *
-     * @param array<int, TModel> $models
+     * @param array<array-key, TModel> $models
      * @return list<TModel>
      */
     protected function prepareEagerModels(array $models): array

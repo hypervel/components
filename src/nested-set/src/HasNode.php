@@ -26,6 +26,7 @@ use Stringable;
 use function array_key_exists;
 use function array_keys;
 use function array_merge;
+use function array_replace;
 use function array_slice;
 use function array_unique;
 use function array_values;
@@ -449,7 +450,7 @@ trait HasNode
     /**
      * Prepare an existing model for a structural mutation from its persisted row.
      *
-     * @param array<string, mixed> $persisted
+     * @param array<array-key, mixed> $persisted
      */
     protected function prepareFromPersistedAttributes(array $persisted): void
     {
@@ -461,11 +462,11 @@ trait HasNode
     /**
      * Apply an authoritative structural snapshot to this model.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     protected function applyPersistedNodeAttributes(array $attributes): void
     {
-        $this->attributes = array_merge($this->attributes, $attributes);
+        $this->attributes = array_replace($this->attributes, $attributes);
         $this->syncOriginalAttributes(array_keys($attributes));
         $this->unsetNestedSetRelations();
     }
@@ -474,7 +475,7 @@ trait HasNode
      * Read selected attributes from the exact persisted row.
      *
      * @param array<int, string> $columns
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function getPersistedNodeAttributes(array $columns): array
     {
@@ -486,7 +487,7 @@ trait HasNode
      * Read selected attributes from the exact persisted row, if it still exists.
      *
      * @param array<int, string> $columns
-     * @return null|array<string, mixed>
+     * @return null|array<array-key, mixed>
      */
     protected function findPersistedNodeAttributes(array $columns): ?array
     {
@@ -501,7 +502,7 @@ trait HasNode
         // A base read keeps internal reloads from firing retrieved listeners.
         $attributes = $this->newModelQuery()
             ->useWritePdo()
-            ->whereKey($this->getKey())
+            ->whereKey($this)
             ->toBase()
             ->first($columns);
 
@@ -1120,8 +1121,10 @@ trait HasNode
             return $query;
         }
 
-        if (! $table) {
-            $table = $this->getTable();
+        if ($table === null || $table === '') {
+            $table = $query instanceof EloquentBuilder
+                ? $query->getSourceName()
+                : ($query->getFromAlias() ?? $this->getTable());
         }
 
         foreach ($scope as $attribute => $value) {
@@ -1173,7 +1176,7 @@ trait HasNode
     /**
      * Ensure an existing model has not changed tree scope.
      *
-     * @param null|array<string, mixed> $persisted
+     * @param null|array<array-key, mixed> $persisted
      */
     protected function ensureNestedSetScopeIsUnchanged(?array $persisted = null): void
     {
@@ -1296,7 +1299,7 @@ trait HasNode
     /**
      * Begin a query for one concrete nested set scope.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return QueryBuilder<static>
      */
     public static function scoped(array $attributes): QueryBuilder
@@ -1322,7 +1325,7 @@ trait HasNode
     /**
      * Use `children` key on `$attributes` to create child nodes.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public static function create(array $attributes = [], ?self $parent = null): static
     {

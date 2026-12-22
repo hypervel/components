@@ -16,7 +16,7 @@ class IntervalCasts implements CastsAttributes
     /**
      * Transform an interval from its stored value.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function get(Model $model, string $key, mixed $value, array $attributes): ?string
     {
@@ -30,7 +30,7 @@ class IntervalCasts implements CastsAttributes
     /**
      * Transform an interval to its stored value.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): ?string
     {

@@ -821,7 +821,7 @@ class ConfigurationValidator
     protected function validatePasswordBrokers(): void
     {
         foreach ($this->config->array('auth.passwords', []) as $name => $broker) {
-            if (! is_string($name) || ! is_array($broker)) {
+            if (! is_array($broker)) {
                 continue;
             }
 
@@ -1160,8 +1160,7 @@ class ConfigurationValidator
 
         foreach ($connections as $name => $connection) {
             if (
-                ! is_string($name)
-                || ! is_array($connection)
+                ! is_array($connection)
                 || ($connection['driver'] ?? null) !== 'failover'
                 || ! is_array($connection['connections'] ?? null)
             ) {

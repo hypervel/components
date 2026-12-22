@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Models\Builders;
 
-use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -117,7 +116,7 @@ class TenantRootBuilder extends Builder
     /**
      * Increment a tenant-root column.
      */
-    public function increment(Expression|string $column, mixed $amount = 1, array $extra = []): int
+    public function increment(string $column, mixed $amount = 1, array $extra = []): int
     {
         $this->tenantForWrite('increment');
 
@@ -128,7 +127,7 @@ class TenantRootBuilder extends Builder
      * Increment several tenant-root columns.
      *
      * @param array<string, float|int|numeric-string> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     public function incrementEach(array $columns, array $extra = []): int
     {
@@ -140,7 +139,7 @@ class TenantRootBuilder extends Builder
     /**
      * Decrement a tenant-root column.
      */
-    public function decrement(Expression|string $column, mixed $amount = 1, array $extra = []): int
+    public function decrement(string $column, mixed $amount = 1, array $extra = []): int
     {
         $this->tenantForWrite('decrement');
 
@@ -151,7 +150,7 @@ class TenantRootBuilder extends Builder
      * Decrement several tenant-root columns.
      *
      * @param array<string, float|int|numeric-string> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      */
     public function decrementEach(array $columns, array $extra = []): int
     {

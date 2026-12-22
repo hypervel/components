@@ -31,8 +31,8 @@ class SerializationModel extends Model
 // Unlike upstream, ids read int throughout: the test connection is SQLite, which does not enforce unsigned.
 function serialization(SerializationModel $model): void
 {
-    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}', $model->attributesToArray());
-    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}', $model->toArray());
+    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}', $model->attributesToArray());
+    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}', $model->toArray());
     assertType('mixed', $model->attributesToArray()['posts_count']);
 }
 
@@ -173,7 +173,7 @@ function boundaries(
     Model $base,
     UnknownTableSerializationModel $unknownTable,
 ): void {
-    assertType('array{id?: int, email_verified_at?: string|null, ...<string, mixed>}', $hidden->attributesToArray());
+    assertType('array{id?: int, email_verified_at?: string|null, ...}', $hidden->attributesToArray());
     assertType('mixed', $hidden->attributesToArray()['name']);
     assertType('bool', $accessor->attributesToArray()['name']);
     assertType("'active'|'inactive'", $casts->attributesToArray()['backed_enum']);
@@ -182,17 +182,17 @@ function boundaries(
     assertType('string', $casts->attributesToArray()['date']);
     assertType('string', $casts->attributesToArray()['datetime']);
     assertType('array<mixed>', $casts->attributesToArray()['collection']);
-    assertType('array{modern_date?: string, legacy_date?: Carbon\\Carbon, tags?: array<int, string>, label?: string|null, ...<string, mixed>}', $appended->attributesToArray());
+    assertType('array{modern_date?: string, legacy_date?: Carbon\\Carbon, tags?: array<int, string>, label?: string|null, ...}', $appended->attributesToArray());
     assertType('array{custom: true}', $override->attributesToArray());
-    assertType('array<string, mixed>', $override->toArray());
+    assertType('array<mixed>', $override->toArray());
     assertType('array{custom: true}', $toArrayOverride->toArray());
-    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}', $toArrayOverride->attributesToArray());
+    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}', $toArrayOverride->attributesToArray());
     assertType("'date'|null", $dateOverride->attributesToArray()['email_verified_at']);
-    assertType('array<string, mixed>', $base->toArray());
-    assertType('array<string, mixed>', $unknownTable->toArray());
+    assertType('array<mixed>', $base->toArray());
+    assertType('array<mixed>', $unknownTable->toArray());
 
     $partial = SerializationModel::query()->select('id')->firstOrFail();
-    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}', $partial->toArray());
+    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}', $partial->toArray());
 
     if (isset($partial->toArray()['name'])) {
         assertType('string', $partial->toArray()['name']);
@@ -278,7 +278,7 @@ class GenericSerialization
     /** @param TModel $model */
     public function serialize(Model $model): void
     {
-        assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}', $model->attributesToArray());
+        assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}', $model->attributesToArray());
     }
 }
 
@@ -292,9 +292,9 @@ function additionalBoundaries(
     assertType('array{serialized: true}', $custom->attributesToArray()['name']);
     assertType('array{value: int}', $arrayable->attributesToArray()['value']);
     assertType('array<string, array{value: int}|string>', $arrayable->attributesToArray()['values']);
-    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}', $intersection->attributesToArray());
+    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}', $intersection->attributesToArray());
     assertType('bool|string', $union->attributesToArray()['name']);
-    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...<string, mixed>}|null', $nullable?->attributesToArray());
+    assertType('array{id?: int, name?: string, email_verified_at?: string|null, label?: string, ...}|null', $nullable?->attributesToArray());
 }
 
 class CustomCastAccessorSerializationModel extends CustomCastSerializationModel
@@ -401,9 +401,9 @@ function visibilitySerialization(
     ReplacedVisibilitySerializationModel $replaced,
 ): void {
     // Unlike upstream, ids read int: the test connection is SQLite, which does not enforce unsigned.
-    assertType('array{id?: int, label?: string, ...<string, mixed>}', $model->attributesToArray());
-    assertType('array{id?: int, label?: string, ...<string, mixed>}', $inherited->toArray());
-    assertType('array{id?: int, name?: string, ...<string, mixed>}', $replaced->attributesToArray());
+    assertType('array{id?: int, label?: string, ...}', $model->attributesToArray());
+    assertType('array{id?: int, label?: string, ...}', $inherited->toArray());
+    assertType('array{id?: int, name?: string, ...}', $replaced->attributesToArray());
 }
 
 class DateAccessorSerializationModel extends SerializationModel
@@ -452,7 +452,7 @@ class AppendedCastSerializationModel extends SerializationModel
 function mutatedCastSerialization(InboundCastAccessorSerializationModel $accessor, AppendedCastSerializationModel $appended): void
 {
     assertType('string', $accessor->attributesToArray()['name']);
-    assertType('array{name?: array{value: int}, email?: string, remember_token?: mixed, ...<string, mixed>}', $appended->attributesToArray());
+    assertType('array{name?: array{value: int}, email?: string, remember_token?: mixed, ...}', $appended->attributesToArray());
 }
 
 /** @extends Collection<int, string> */

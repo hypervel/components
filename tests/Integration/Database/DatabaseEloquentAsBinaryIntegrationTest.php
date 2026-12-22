@@ -11,6 +11,8 @@ use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelNotFoundException;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -20,11 +22,13 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\ExpectationFailedException;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 
 use function array_push;
 use function array_reverse;
+use function array_values;
 use function count;
 use function ftell;
 use function fwrite;
@@ -280,6 +284,15 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         ];
     }
 
+    public function testFillAndInsertGetIdReturnsTheDecodedBinaryKey(): void
+    {
+        $uuid = '00ff7f80-4048-43c2-b80b-40491d165946';
+        $id = AsBinaryPrimaryKeyModel::query()->fillAndInsertGetId(['id' => $uuid, 'name' => 'test']);
+
+        $this->assertSame($uuid, $id);
+        $this->assertSame($id, AsBinaryPrimaryKeyModel::sole()->getKey());
+    }
+
     public function testFactoryInsertPreparesGeneratedAndSuppliedBinaryPrimaryKeys(): void
     {
         $suppliedId = '00ff7f80-4048-43c2-b80b-40491d165946';
@@ -435,6 +448,60 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         }
 
         $this->assertSame([1, 2, 3], $actual);
+    }
+
+    public function testExcludingABinaryKeyModelProtectsItFromDeletion(): void
+    {
+        $first = AsBinaryPrimaryKeyModel::create(['id' => '00ff7f80-4048-43c2-b80b-40491d165946', 'name' => 'first']);
+        $second = AsBinaryPrimaryKeyModel::create(['id' => '11ff7f80-4048-43c2-b80b-40491d165946', 'name' => 'second']);
+
+        $first->id = $second->id;
+        $this->assertSame('second', AsBinaryPrimaryKeyModel::findOrFail($first)->name);
+        $this->assertSame(['first'], AsBinaryPrimaryKeyModel::query()->except([$first])->pluck('name')->all());
+        $this->assertSame(1, AsBinaryPrimaryKeyModel::whereKeyNot($first)->delete());
+        $this->assertSame('second', AsBinaryPrimaryKeyModel::sole()->name);
+    }
+
+    public function testBinaryKeysInModelCollections(): void
+    {
+        $model = SoftDeletingAsBinaryPrimaryKeyModel::create(['id' => '00ff7f80-4048-43c2-b80b-40491d165946', 'name' => 'first']);
+        $models = SoftDeletingAsBinaryPrimaryKeyModel::all();
+
+        $this->assertSame([$model->id], SoftDeletingAsBinaryPrimaryKeyModel::findOrFail($models)->modelKeys());
+        $this->assertSame(1, $models->toQuery()->update(['name' => 'updated']));
+        $this->assertSame('updated', $models->fresh()->sole()->name);
+        $this->assertSame(0, $models->loadCount('identifier')->sole()->identifier_count);
+        $this->assertModelExists($model);
+        $this->assertNotSoftDeleted($model);
+        $this->assertSame(1, SoftDeletingAsBinaryPrimaryKeyModel::destroy($models));
+        $this->assertSoftDeleted($model);
+        $this->assertSame(1, SoftDeletingAsBinaryPrimaryKeyModel::forceDestroy($models));
+        $this->assertModelMissing($model);
+    }
+
+    public function testMissingModelAssertionReportsAnExistingBinaryKey(): void
+    {
+        $model = AsBinaryPrimaryKeyModel::create(['id' => '00ff7f80-4048-43c2-b80b-40491d165946', 'name' => 'first']);
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage('0x00ff7f80404843c2b80b40491d165946');
+        $this->assertModelMissing($model);
+    }
+
+    public function testMissingBinaryKeysExcludeFoundRows(): void
+    {
+        $uuid = Uuid::fromString('00ff7f80-4048-43c2-b80b-40491d165946');
+        AsBinaryPrimaryKeyModel::create(['id' => $uuid, 'name' => 'first']);
+        $missing = new BinaryParameter(Uuid::fromString('11ff7f80-4048-43c2-b80b-40491d165946')->toBinary());
+
+        foreach ([$missing, [new BinaryParameter($uuid->toBinary()), $missing]] as $ids) {
+            try {
+                AsBinaryPrimaryKeyModel::findOrFail($ids);
+                $this->fail('Expected a missing model.');
+            } catch (ModelNotFoundException $exception) {
+                $this->assertSame(['0x11ff7f80404843c2b80b40491d165946'], array_values($exception->getIds()));
+            }
+        }
     }
 
     public function testBinaryPrimaryKeysPreserveBindingIntentAcrossModelOperations(): void
@@ -632,4 +699,12 @@ class AsBinaryPrimaryKeyFactory extends Factory
 class SoftDeletingAsBinaryPrimaryKeyModel extends AsBinaryPrimaryKeyModel
 {
     use SoftDeletes;
+
+    /**
+     * Get the identifier that owns this row.
+     */
+    public function identifier(): BelongsTo
+    {
+        return $this->belongsTo(AsBinaryIdentifierModel::class);
+    }
 }

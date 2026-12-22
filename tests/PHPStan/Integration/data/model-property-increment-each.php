@@ -1,6 +1,7 @@
 <?php
 
 use App\User;
+use Hypervel\Support\Facades\DB;
 
 User::query()->incrementEach(['foo' => 1]);
 User::query()->incrementEach(['id' => 1]);
@@ -14,3 +15,6 @@ User::query()->decrementEach(['id' => 1], ['name' => 'bar']);
 
 (new User())->accounts()->incrementEach(['foo' => 1]);
 (new User())->accounts()->decrementEach(['foo' => 1]);
+
+User::query()->increment(DB::raw('counter'));
+User::query()->decrement(DB::raw('counter'));

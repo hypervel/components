@@ -35,7 +35,7 @@ class CreateTenant
     /**
      * Create a tenant and its configured platform domains.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function handle(
         array $attributes,
@@ -60,11 +60,9 @@ class CreateTenant
             ): TenantContract&Model {
                 $tenant = $model->newInstance()
                     ->setConnection($connection->getName());
-                $tenant->fill([
-                    ...$attributes,
-                    'status' => $status,
-                    'settings' => $attributes['settings'] ?? [],
-                ]);
+                $attributes['status'] = $status;
+                $attributes['settings'] ??= [];
+                $tenant->fill($attributes);
                 ModelPersistence::save($tenant);
 
                 foreach (array_keys($this->config->array(

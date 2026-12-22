@@ -913,7 +913,7 @@ class Builder
     /**
      * Read schema metadata from the same write connection that migrations mutate.
      *
-     * @return array<array-key, mixed>
+     * @return list<mixed>
      */
     protected function selectMetadata(string $query): array
     {

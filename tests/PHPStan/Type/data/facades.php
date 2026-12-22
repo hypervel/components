@@ -3,6 +3,7 @@
 namespace FacadeTypes;
 
 use App\DummyFacade;
+use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\DB;
@@ -19,6 +20,11 @@ use function PHPStan\Testing\assertType;
 
 function test(): void
 {
+    Blade::directive(bind: true, name: 'custom', handler: function ($expression) {
+        assertType('Hypervel\View\Compilers\BladeCompiler', $this);
+        return $this->compileEchos($expression);
+    });
+
     // Hypervel: upstream dropped these cases with its fixtures for older Laravel releases. They still
     // describe Hypervel's facades.
     assertType('Hypervel\Http\Request', Request::instance());

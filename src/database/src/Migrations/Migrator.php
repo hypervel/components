@@ -7,6 +7,7 @@ namespace Hypervel\Database\Migrations;
 use Closure;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Console\View\Components\BulletList;
+use Hypervel\Console\View\Components\Component;
 use Hypervel\Console\View\Components\Info;
 use Hypervel\Console\View\Components\Task;
 use Hypervel\Console\View\Components\TwoColumnDetail;
@@ -36,14 +37,16 @@ use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
+use RuntimeException;
 use Throwable;
 use WeakReference;
 
-use function array_keys;
+use function array_map;
 use function array_merge;
 use function array_reverse;
 use function array_slice;
 use function array_unique;
+use function array_values;
 use function basename;
 use function call_user_func;
 use function class_exists;
@@ -56,6 +59,7 @@ use function is_callable;
 use function is_dir;
 use function is_null;
 use function is_object;
+use function is_string;
 use function method_exists;
 use function microtime;
 use function realpath;
@@ -196,9 +200,7 @@ class Migrator
      */
     protected function migrationsToSkip(): array
     {
-        return (new Collection(self::$withoutMigrations))
-            ->map($this->getMigrationName(...))
-            ->all();
+        return array_map($this->getMigrationName(...), self::$withoutMigrations);
     }
 
     /**
@@ -440,6 +442,8 @@ class Migrator
 
     /**
      * Run "down" a migration instance.
+     *
+     * @param object{migration: string} $migration
      */
     protected function runDown(string $file, object $migration, bool $pretend): void
     {
@@ -466,6 +470,8 @@ class Migrator
 
     /**
      * Run a migration inside a transaction if the database supports it.
+     *
+     * @param Migration $migration
      */
     protected function runMigration(object $migration, string $method, ?string $name = null): void
     {
@@ -512,6 +518,8 @@ class Migrator
 
     /**
      * Pretend to run the migrations.
+     *
+     * @param Migration $migration
      */
     protected function pretendToRun(object $migration, string $method): void
     {
@@ -534,6 +542,7 @@ class Migrator
     /**
      * Get all of the queries that would be run for a migration.
      *
+     * @param Migration $migration
      * @return list<array{query: string, bindings: array<array-key, mixed>, time: null|float, readWriteType: null|'read'|'write'}>
      */
     protected function getQueries(object $migration, string $method): array
@@ -590,6 +599,8 @@ class Migrator
 
     /**
      * Resolve a migration instance from a migration path.
+     *
+     * @return Migration
      */
     protected function resolvePath(string $path): object
     {
@@ -637,20 +648,19 @@ class Migrator
         }
 
         return $this->usingConnection($defaultConnection, function () use ($paths, $defaultConnection): array {
-            $connections = [$defaultConnection => true];
+            $connections = [$defaultConnection => $defaultConnection];
 
             foreach ($this->getMigrationFiles($paths) as $file) {
-                /** @var Migration $migration */
                 $migration = $this->resolvePath($file);
                 $connection = $migration->getConnection();
                 $connection = static::resolveMigrationConnectionName(
                     $connection === null || $connection === '' ? $defaultConnection : $connection
                 );
 
-                $connections[$connection] = true;
+                $connections[$connection] = $connection;
             }
 
-            return array_keys($connections);
+            return array_values($connections);
         });
     }
 
@@ -676,7 +686,14 @@ class Migrator
                     return [$path];
                 }
 
-                return $this->files->glob((is_dir($path) ? glob_quote($path) : $path) . '/*_*.php');
+                $pattern = (is_dir($path) ? glob_quote($path) : $path) . '/*_*.php';
+                $files = $this->files->glob($pattern);
+
+                if ($files === false) {
+                    throw new RuntimeException("Unable to read files matching [{$pattern}].");
+                }
+
+                return $files;
             })
             ->filter()
             ->values()
@@ -1033,16 +1050,16 @@ class Migrator
     /**
      * Write to the console's output.
      *
-     * @param class-string $component
+     * @param class-string<Component> $component
      */
     protected function write(string $component, mixed ...$arguments): void
     {
         if ($this->output) {
-            (new $component($this->output))->render(...$arguments);
+            (new $component($this->output))->render(...$arguments); // @phpstan-ignore method.notFound (Each console component defines its own render signature.)
         } else {
             // Still execute callbacks when there's no output (e.g., running programmatically)
             foreach ($arguments as $argument) {
-                if (is_callable($argument)) {
+                if (! is_string($argument) && is_callable($argument)) {
                     $argument();
                 }
             }

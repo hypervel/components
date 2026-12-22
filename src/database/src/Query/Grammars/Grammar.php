@@ -98,7 +98,7 @@ class Grammar extends BaseGrammar
     /**
      * Arrange binding groups in the order used by a select statement.
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, array<int, mixed>>
      */
     public function prepareBindingsForSelect(Builder $query): array
     {
@@ -328,7 +328,7 @@ class Grammar extends BaseGrammar
     /**
      * Get an array of all the where clauses for the query.
      *
-     * @return list<string>
+     * @return array<int, string>
      */
     protected function compileWheresToArray(Builder $query): array
     {
@@ -356,7 +356,7 @@ class Grammar extends BaseGrammar
     /**
      * Get the query parameter for a value compared with the given columns.
      */
-    protected function comparisonParameter(mixed $value, Expression|string ...$columns): string|int|float
+    protected function comparisonParameter(mixed $value, Expression|string ...$columns): string
     {
         return $this->parameter($value);
     }
@@ -378,7 +378,7 @@ class Grammar extends BaseGrammar
      */
     protected function whereRaw(Builder $query, array $where): string
     {
-        return $where['sql'] instanceof Expression ? $where['sql']->getValue($this) : $where['sql'];
+        return $where['sql'] instanceof Expression ? $this->getValue($where['sql']) : $where['sql'];
     }
 
     /**
@@ -906,7 +906,7 @@ class Grammar extends BaseGrammar
      */
     public function whereExpression(Builder $query, array $where): string
     {
-        return $where['column']->getValue($this);
+        return $this->getValue($where['column']);
     }
 
     /**
@@ -1050,7 +1050,7 @@ class Grammar extends BaseGrammar
      */
     protected function compileHavingExpression(array $having): string
     {
-        return $having['column']->getValue($this);
+        return $this->getValue($having['column']);
     }
 
     /**
@@ -1089,7 +1089,7 @@ class Grammar extends BaseGrammar
 
         foreach ($orders as $key => $order) {
             if (isset($order['sql']) && $order['sql'] instanceof Expression) {
-                $sql[$key] = $order['sql']->getValue($query->getGrammar());
+                $sql[$key] = $query->getGrammar()->getValue($order['sql']);
             } elseif (isset($order['type']) && $order['type'] === 'InOrderOf') {
                 $sql[$key] = $this->compileInOrderOf($order);
             } else {
@@ -1385,7 +1385,7 @@ class Grammar extends BaseGrammar
     /**
      * Compile an update statement into SQL.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function compileUpdate(Builder $query, array $values): string
     {
@@ -1410,7 +1410,7 @@ class Grammar extends BaseGrammar
     /**
      * Compile the columns for an update statement.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
@@ -1426,7 +1426,7 @@ class Grammar extends BaseGrammar
     /**
      * Compile the columns for an update statement whose targets cannot carry a table name.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     protected function compileUnqualifiedUpdateColumns(array $values): string
     {
@@ -1520,8 +1520,8 @@ class Grammar extends BaseGrammar
     /**
      * Prepare the bindings for an update statement.
      *
-     * @param array<string, list<mixed>> $bindings
-     * @param array<string, mixed> $values
+     * @param array<string, array<int, mixed>> $bindings
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     public function prepareBindingsForUpdate(array $bindings, array $values): array
@@ -1550,8 +1550,8 @@ class Grammar extends BaseGrammar
     /**
      * Prepare the bindings for an update statement with joins.
      *
-     * @param array<string, list<mixed>> $bindings
-     * @param array<string, mixed> $values
+     * @param array<string, array<int, mixed>> $bindings
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     public function prepareBindingsForUpdateWithJoins(array $bindings, array $values): array
@@ -1562,7 +1562,7 @@ class Grammar extends BaseGrammar
     /**
      * Prepare update values in column order, encoding JSON assignments.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     protected function prepareValueBindingsForUpdate(array $values): array
@@ -1602,7 +1602,7 @@ class Grammar extends BaseGrammar
     /**
      * Flatten the given binding groups into one list.
      *
-     * @param array<string, list<mixed>> $bindings
+     * @param array<string, array<int, mixed>> $bindings
      * @return list<mixed>
      */
     protected function flattenBindings(array $bindings): array
@@ -1665,11 +1665,13 @@ class Grammar extends BaseGrammar
     }
 
     /**
-     * Qualify the row identifier selected by a limited or joined write rewrite.
+     * Qualify the target column for deletes by ID and limited or joined writes.
+     *
+     * @internal
      *
      * @throws InvalidArgumentException
      */
-    protected function qualifyRowIdentifier(Builder $query, string $identifier): string
+    public function qualifyRowIdentifier(Builder $query, string $identifier): string
     {
         $alias = $query->getFromAlias();
 
@@ -1689,7 +1691,7 @@ class Grammar extends BaseGrammar
     /**
      * Prepare the bindings for a delete statement.
      *
-     * @param array<string, list<mixed>> $bindings
+     * @param array<string, array<int, mixed>> $bindings
      * @return list<mixed>
      */
     public function prepareBindingsForDelete(array $bindings): array

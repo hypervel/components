@@ -95,7 +95,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static \Hypervel\ClickHouse\Connection setEventDispatcher(\Hypervel\Contracts\Events\Dispatcher $events)
  * @method static \Hypervel\ClickHouse\Connection setPostProcessor(\Hypervel\Database\Query\Processors\Processor $processor)
  * @method static \Hypervel\ClickHouse\Connection setQueryGrammar(\Hypervel\Database\Query\Grammars\Grammar $grammar)
- * @method static \Hypervel\ClickHouse\Connection setReadWriteType(string|null $readWriteType)
+ * @method static \Hypervel\ClickHouse\Connection setReadWriteType(null|string $readWriteType)
  * @method static \Hypervel\ClickHouse\Connection setReconnector(callable $reconnector)
  * @method static \Hypervel\ClickHouse\Connection setRecordModificationState(bool $value)
  * @method static \Hypervel\ClickHouse\Connection setSchemaGrammar(\Hypervel\Database\Schema\Grammars\Grammar $grammar)

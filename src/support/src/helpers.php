@@ -98,7 +98,7 @@ if (! function_exists('class_uses_recursive')) {
     /**
      * Returns all traits used by a class, its parent classes and trait of their traits.
      *
-     * @return array<string, string>
+     * @return array<trait-string, trait-string>
      */
     function class_uses_recursive(object|string $class): array
     {
@@ -537,7 +537,7 @@ if (! function_exists('trait_uses_recursive')) {
     /**
      * Returns all traits used by a trait and its traits.
      *
-     * @return array<string, string>
+     * @return array<trait-string, trait-string>
      */
     function trait_uses_recursive(object|string $trait): array
     {

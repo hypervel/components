@@ -192,3 +192,18 @@ function genericMorphCallbacks(string $postType, Closure $postCallback, string $
     Comment::whereHasMorph('commentable', $modelType, $modelCallback);
     Comment::whereMorphRelation('commentable', $modelType, $modelCallback);
 }
+
+/**
+ * @template TModel of Model
+ *
+ * @param Relation<TModel, *, *> $relation
+ * @param Closure(Builder<TModel>): void $callback
+ * @param Relation<*, *, *> $unknown
+ * @param Relation<Post, *, *>|Relation<User, *, *> $either
+ */
+function forwardRelationships(Relation $relation, Closure $callback, Relation $unknown, Relation $either): void
+{
+    User::query()->whereHas($relation, $callback);
+    User::query()->has($unknown);
+    User::query()->has($either);
+}

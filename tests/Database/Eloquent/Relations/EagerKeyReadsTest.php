@@ -29,7 +29,7 @@ class EagerKeyReadsTest extends TestCase
         $connection = $this->useInMemoryConnection();
 
         $connection->statement('create table "countries" ("id" integer primary key)');
-        $connection->statement('create table "teams" ("id" integer primary key)');
+        $connection->statement('create table "teams" ("id" integer primary key, "code" text unique)');
         $connection->statement('create table "users" ("id" integer primary key, "country_id" integer, "team_id" integer)');
         $connection->statement('create table "posts" ("id" integer primary key, "user_id" integer)');
         $connection->statement('create table "roles" ("id" integer primary key)');
@@ -67,7 +67,7 @@ class EagerKeyReadsTest extends TestCase
 
     public function testCustomBelongsToKeysAndDefaultsAreUsedDuringEagerLoading(): void
     {
-        $users = User::query()->whereKey([1, 4])->orderBy('id')->get()->all();
+        $users = User::query()->whereKey([1, 4])->orderBy('id')->get()->keyBy(fn (User $user) => 'user-' . $user->id)->all();
         $relation = Relation::noConstraints(fn () => new class(Team::query(), new User, 'team_id', 'id', 'team') extends BelongsTo {
             /**
              * Redirect assigned users to the second team.
@@ -87,10 +87,10 @@ class EagerKeyReadsTest extends TestCase
         });
 
         $relation->addEagerConstraints($users);
-        $relation->match($relation->initRelation($users, 'team'), $relation->getEager(), 'team');
+        $matched = $relation->match($relation->initRelation($users, 'team'), $relation->getEager(), 'team');
 
-        $this->assertSame(2, $users[0]->team->id);
-        $this->assertSame(0, $users[1]->team->id);
+        $this->assertSame(2, $matched['user-1']->team->id);
+        $this->assertSame(0, $matched['user-4']->team->id);
     }
 
     public function testCustomInverseHooksRunWithoutAnExplicitChaperone(): void
@@ -143,6 +143,20 @@ class EagerKeyReadsTest extends TestCase
         unset($users);
 
         $this->assertNull($reference->get());
+    }
+
+    public function testNullKeysDoNotMatchUnrelatedRows(): void
+    {
+        $connection = Model::resolveConnection();
+        $connection->table('users')->where('id', 1)->update(['country_id' => null]);
+        $connection->table('role_user')->insert(['user_id' => null, 'role_id' => 1]);
+
+        $this->assertSame(0, (new Country)->posts()->delete());
+        $this->assertFalse(User::find(4)->belongsTo(Team::class, 'team_id', 'code')->exists());
+
+        $roles = (new User)->roles();
+        $this->assertFalse($roles->exists());
+        $this->assertSame(0, $roles->detach());
     }
 
     public function testEmptyRelationshipKeysUseTheConventionalColumns(): void

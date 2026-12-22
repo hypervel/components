@@ -133,10 +133,10 @@ class QueueInstrumentation extends AbstractInstrumentation
 
     protected bool $propagation = false;
 
-    /** @var array<string, string> */
+    /** @var array<array-key, string> */
     protected array $connectionDrivers = [];
 
-    /** @var array<string, true> */
+    /** @var array<array-key, true> */
     protected array $syncConnections = [];
 
     /** @var WeakMap<Job, QueueConsumerState> */
@@ -800,7 +800,7 @@ class QueueInstrumentation extends AbstractInstrumentation
     /**
      * Return configured connection drivers by connection name.
      *
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     protected function connectionDrivers(): array
     {
@@ -809,7 +809,7 @@ class QueueInstrumentation extends AbstractInstrumentation
         foreach ($this->config->array('queue.connections') as $connection => $configuration) {
             $driver = is_array($configuration) ? ($configuration['driver'] ?? null) : null;
 
-            if (is_string($connection) && is_string($driver)) {
+            if (is_string($driver)) {
                 $drivers[$connection] = match ($driver) {
                     'beanstalkd' => 'beanstalk',
                     'sqs' => self::SYSTEM_NAME_AWS_SQS,

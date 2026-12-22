@@ -193,13 +193,18 @@ class DatabaseQueryBuilderTest extends TestCase
 
     public function testReplacingTheSourceResetsItsDefaultSelectionAlias(): void
     {
-        $builder = $this->getBuilder(prefix: 'prefix_')->fromSub('select 1 as id', 'old');
+        $builder = $this->getBuilder(prefix: 'prefix_')->fromSub($this->getBuilder()->selectRaw('? as id', [1]), 'old');
 
         $plain = (clone $builder)->from('users')->addSelect(['bonus' => $this->getBuilder()->selectRaw('42')]);
         $this->assertSame('select "prefix_users".*, (select 42) as "bonus" from "prefix_users"', $plain->toSql());
+        $this->assertSame([], $plain->getBindings());
 
         $subquery = (clone $builder)->fromSub('select 2 as id', 'new')->addSelect(['bonus' => $this->getBuilder()->selectRaw('42')]);
         $this->assertSame('select "prefix_new".*, (select 42) as "bonus" from (select 2 as id) as "prefix_new"', $subquery->toSql());
+        $this->assertSame([], $subquery->getBindings());
+
+        $raw = $this->getBuilder()->from('users')->addBinding(2, 'from')->fromRaw('(select ? as id) as source');
+        $this->assertSame([2], $raw->getBindings());
 
         $this->expectException(InvalidArgumentException::class);
 
@@ -236,6 +241,17 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame('select 0, 1.5, "name" from "users" where 1 = ? or 1.5 = ?', $builder->toSql());
         $this->assertSame([1, 1.5], $builder->getBindings());
         $this->assertSame(['0', '1.5', 'name'], $builder->getColumns());
+    }
+
+    public function testNumericExpressionsInPredicatesAndOrdersCompileAsSql(): void
+    {
+        $condition = new class(1) extends Raw implements ConditionExpression {};
+        $query = $this->getMySqlBuilder()->from('users')
+            ->whereRaw(new Raw(1))->where($condition)
+            ->whereJsonLength('roles', new Raw(2))
+            ->groupBy('id')->having($condition)->orderByRaw(new Raw(1));
+
+        $this->assertSame('select * from `users` where 1 and 1 and json_length(`roles`) = 2 group by `id` having 1 order by 1', $query->toSql());
     }
 
     public function testColumnAndJoinShortcutsAcceptContractExpressions(): void
@@ -1920,6 +1936,16 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals([0 => 1, 1 => 'foo'], $builder->getBindings());
     }
 
+    public function testRawWhereAndOrderExpressionsKeepTheirBindings(): void
+    {
+        $query = $this->getBuilder()->from('users')->where('id', 1)
+            ->orWhereRaw(new Raw('email = ?'), ['foo'])
+            ->orderByRaw(new Raw('field(status, ?, ?)'), ['active', 'pending']);
+
+        $this->assertSame('select * from "users" where "id" = ? or email = ? order by field(status, ?, ?)', $query->toSql());
+        $this->assertSame([1, 'foo', 'active', 'pending'], $query->getBindings());
+    }
+
     public function testBasicWhereIns(): void
     {
         $builder = $this->getBuilder();
@@ -2051,6 +2077,14 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder = $this->getBuilder();
         $builder->from('users')->whereIntegerInRaw('id', [1, [], [[null], ['3']], new Collection([Bar::Foo])]);
         $this->assertSame([0 => 1, 2 => 3, 3 => 5], $builder->wheres[0]['values']);
+    }
+
+    public function testIntegerListsUseStringableValuesAndPreserveFloatTruncation(): void
+    {
+        $builder = $this->getBuilder();
+        $builder->from('users')->whereIntegerInRaw('id', [Str::of('2'), [Str::of('3')], 1.9999999999999998]);
+
+        $this->assertSame('select * from "users" where "id" in (2, 3, 1)', $builder->toSql());
     }
 
     public function testWhereInRejectsNestedValues(): void
@@ -3995,10 +4029,10 @@ class DatabaseQueryBuilderTest extends TestCase
     {
         $select = $this->getBuilder()
             ->from('parents')
-            ->select(['related_score' => $this->getRelationSubquery('other_database')]);
+            ->select(['related_score' => $this->getRelationSubquery('queryable')]);
 
         $this->assertSame(
-            'select (select "score" from "other_database"."queryable_subquery_related" where "queryable_subquery_related"."parent_id" = ? and "queryable_subquery_related"."parent_id" is not null) as "related_score" from "parents"',
+            'select (select "score" from "queryable"."queryable_subquery_related" where "queryable_subquery_related"."parent_id" = ? and "queryable_subquery_related"."parent_id" is not null) as "related_score" from "parents"',
             $select->toSql()
         );
         $this->assertSame([7], $select->getBindings());
@@ -6881,6 +6915,26 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
+    public function testDeleteByIdQualifiesTheTargetAlias(): void
+    {
+        $builder = $this->getBuilder('prefix_');
+        $builder->getConnection()->expects('delete')->with('delete from "prefix_users" as "prefix_target" where "prefix_target"."id" = ?', [1])->returns(1);
+
+        $this->assertSame(1, $builder->from('users as target')->delete(1));
+
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('delete')->with('delete `target` from `users` as `target` where `target`.`id` = ?', [1])->returns(1);
+        $this->assertSame(1, $builder->from('users AS target')->delete(1));
+
+        $builder = $this->getMariaDbBuilder();
+        $builder->getConnection()->expects('delete')->with('delete `target` from `users` as `target` where `target`.`id` = ?', [1])->returns(1);
+        $this->assertSame(1, $builder->from(new Raw('`users`'), 'target')->delete(1));
+
+        $builder = $this->getMySqlBuilder();
+        $builder->getConnection()->expects('delete')->with('delete from `users` as `target` where `target`.`id` = ? limit 1', [1])->returns(1);
+        $this->assertSame(1, $builder->from('users', 'target')->limit(1)->delete(1));
+    }
+
     public function testDeleteWithJoinMethod(): void
     {
         $builder = $this->getSqliteBuilder();
@@ -8090,6 +8144,18 @@ SQL, ['"John"'])->returns(1);
             ->selectExpression('2 + 2', 'expr2');
 
         $this->assertSame('select (1 + 1) as "expr", (2 + 2) as "expr2" from "one"', $builder->toSql());
+    }
+
+    public function testRawSelectionsAndGroupsKeepEachExpressionsBindings(): void
+    {
+        $expression = new Raw('sum(score + ?)');
+        $builder = $this->getBuilder()->from('scores')
+            ->selectRaw($expression, [1])
+            ->selectRaw($expression, [2])
+            ->groupByRaw(new Raw('score % ?'), [3]);
+
+        $this->assertSame('select sum(score + ?), sum(score + ?) from "scores" group by score % ?', $builder->toSql());
+        $this->assertSame([1, 2, 3], $builder->getBindings());
     }
 
     public function testSelectionAliasesAreSingleIdentifiers(): void

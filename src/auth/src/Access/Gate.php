@@ -1293,7 +1293,7 @@ class Gate implements GateContract
 
         $innerQuery->whereColumn(
             $innerModel->qualifyColumn($keyName),
-            $outerModel->getQualifiedKeyName(),
+            $query->qualifyColumn($outerModel->getQualifiedKeyName()),
         );
 
         $innerBaseQuery = $innerQuery->toBase();

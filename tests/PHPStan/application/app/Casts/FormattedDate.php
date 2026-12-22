@@ -10,7 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 /** @implements CastsAttributes<array{raw: string|null, formatted: string|null}, string|null> */
 class FormattedDate implements CastsAttributes
 {
-    /** @param  array<string, mixed>  $attributes */
+    /** @param  array<array-key, mixed>  $attributes */
     public function get(Model $model, string $key, mixed $value, array $attributes): array
     {
         return [
@@ -19,7 +19,7 @@ class FormattedDate implements CastsAttributes
         ];
     }
 
-    /** @param  array<string, mixed>  $attributes */
+    /** @param  array<array-key, mixed>  $attributes */
     public function set(Model $model, string $key, mixed $value, array $attributes): string|null
     {
         return is_string($value) ? $value : null;
