@@ -20,6 +20,7 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Events\QueryExecuted;
+use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
@@ -40,6 +41,7 @@ use Hypervel\Tenancy\Actions\ImportTenant;
 use Hypervel\Tenancy\Contracts\ConstrainsTenantExport;
 use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
 use Hypervel\Tenancy\Contracts\TenantCacheInvalidator;
+use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Contracts\TenantTableTransformer;
@@ -437,6 +439,11 @@ class TenantImporterTest extends TestCase
         $this->assertNull($tenant->fresh());
     }
 
+    #[WithConfig('database.connections.sessions', [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'pool' => ['testing_enabled' => true, 'max_connections' => 1],
+    ])]
     public function testDatasetRetriesTheSameVerifiedChunkAfterReferencesAndBeforeActivation(): void
     {
         $this->createOwnedTable('links', static function (Blueprint $table): void {
@@ -534,15 +541,21 @@ class TenantImporterTest extends TestCase
         $this->assertSame(1, $result->cursor->nextObject);
         $finalize = $deliver($result->cursor)->cursor;
         $this->assertSame(TenantImportStage::Finalize, $finalize->stage);
+        $firstSetup = Double::for(TenantImportFinalizer::class)->strict();
+        $firstSetup->expects('finalize')->times(2)->resolves(static function (): void {
+            DB::connection('sessions')->selectOne('select 1');
+        });
         $setup = Double::for(TenantImportFinalizer::class)->strict();
         $attempts = 0;
-        $setup->expects('finalize')->times(2)->resolves(static function () use (&$attempts): void {
+        $setup->expects('finalize')->times(2)->resolves(function () use (&$attempts): void {
+            $this->assertSame(0, $this->app->make(PoolManager::class)->pool('sessions')->getBorrowedCount());
             if (++$attempts === 1) {
                 throw new RuntimeException('Interrupted setup');
             }
         });
+        $this->app->instance('first-setup', $firstSetup);
         $this->app->instance('setup', $setup);
-        $this->app->tag('setup', TenantImportFinalizer::TAG);
+        $this->app->tag(['first-setup', 'setup'], TenantImportFinalizer::TAG);
         $this->assertThrows(fn () => $deliver($finalize), RuntimeException::class, 'Interrupted setup');
         $this->assertTrue($deliver($second)->completed);
         $this->assertSame(TenantStatus::Active, $tenant->refresh()->status);
@@ -551,7 +564,8 @@ class TenantImporterTest extends TestCase
 
     public function testRestoresOnlyMissingFilesInDeclarationOrderAndRollsBackFailedAttachments(): void
     {
-        $uploads = $this->configureUploads();
+        $uploads = $this->configureUploads(TenantTableTransformer::class);
+        $this->app->instance(TenantTableTransformer::class, $uploads);
         config()->set(['tenancy.data_operations.chunk_size' => 10, 'tenancy.data_operations.file_concurrency' => 2]);
         $tenant = $this->createArchivedTenant();
         $key = $tenant->getTenantKey();
@@ -633,6 +647,35 @@ class TenantImporterTest extends TestCase
             $this->assertSame("\0\xffbody", $this->disk()->get("{$key}/{$id}"));
         }
         $this->assertNull(Tenant::findOrFail($key)->import_finalization);
+    }
+
+    public function testCreationListenersCannotMoveAnImportToAnUncheckedDiskRoot(): void
+    {
+        $this->configureUploads();
+        $tenant = $this->createArchivedTenant();
+        $key = $tenant->getTenantKey();
+        $path = TenantArchivePath::from('imports/moved-root');
+        $this->disk()->put('source', 'body');
+        DB::table('uploads')->insert(['tenant_id' => $key, 'id' => (string) Str::uuid7(), 'row' => 'keep', 'files' => 'source']);
+        $manifest = $this->export($tenant, $path);
+        DB::table('uploads')->delete();
+        DB::table('tenant_domains')->where('tenant_id', $key)->delete();
+        DB::table('tenants')->where('id', $key)->delete();
+
+        $resolver = Double::for(TenantDiskConfigResolver::class)->strict();
+        $resolver->allows('resolve')->resolves(static function (Tenant $tenant, array $config): array {
+            $config['root'] = $tenant->settings['disk_root'] ?? $config['root'];
+
+            return $config;
+        });
+        $this->app->instance(TenantDiskConfigResolver::class, $resolver);
+        config()->set('filesystems.disks.uploads.config', TenantDiskConfigResolver::class);
+        Tenant::creating(function (Tenant $tenant): void {
+            $tenant->settings = ['disk_root' => $this->tempDir . '/other'];
+        });
+
+        $this->assertThrows(fn () => $this->importTenant($manifest, $path), TenantImportException::class, 'archive-owned projection');
+        $this->assertNull($tenant->fresh());
     }
 
     #[TestWith([true], 'omitted by import')]
@@ -748,8 +791,10 @@ class TenantImporterTest extends TestCase
 
     /**
      * Register an upload projection with row and files columns on a tenant disk.
+     *
+     * @param class-string<TenantTableTransformer> $transformer
      */
-    private function configureUploads(): UploadTransformer
+    private function configureUploads(string $transformer = UploadTransformer::class): UploadTransformer
     {
         config()->set('filesystems.disks.uploads', ['driver' => 'tenant', 'disk' => 'tenancy-export']);
         $this->createOwnedTable('uploads', static function (Blueprint $table): void {
@@ -759,7 +804,7 @@ class TenantImporterTest extends TestCase
             $table->uuid('parent_id')->nullable();
             $table->foreign(['tenant_id', 'parent_id'])->references(['tenant_id', 'id'])->on('uploads');
         });
-        $this->app->make(TenantTablePolicyRegistrar::class)->register('tests', new TenantTablePolicy(table: 'uploads', transformer: UploadTransformer::class));
+        $this->app->make(TenantTablePolicyRegistrar::class)->register('tests', new TenantTablePolicy(table: 'uploads', transformer: $transformer));
         $this->app->make(FilesystemManager::class)->disk('tenancy-export')->put('empty', '');
 
         return $this->app->make(UploadTransformer::class);

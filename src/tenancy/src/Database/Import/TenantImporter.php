@@ -568,6 +568,8 @@ class TenantImporter
                 $manifest,
                 $manifestHash,
                 $shell,
+                $node,
+                $archiveRow,
             ): TenantImportCursor {
                 $tenant = $this->findTenant(
                     $manifest->tenantKey,
@@ -590,6 +592,9 @@ class TenantImporter
                     throw TenantImportException::staleShellChanged($manifest->tenantKey);
                 }
                 $shell->withLifecycleMutation(static fn () => ModelPersistence::save($shell));
+
+                // Roll back before cleanup can use a destination changed by a creation listener.
+                $this->insertObject($node, $manifest->tenantKey, [$archiveRow], new TenantArchiveStatementLimits);
 
                 return new TenantImportCursor(
                     stage: TenantImportStage::Insert,
@@ -977,6 +982,7 @@ class TenantImporter
             $skippedRows = $tenant->import_finalization['skipped_rows'];
             $this->tenancy->withImportFinalization($tenant, $manifestHash, static function () use ($finalizers, $manifest, $skippedRows): void {
                 foreach ($finalizers as $finalizer) {
+                    ConnectionResolver::releaseIdleConnections();
                     $finalizer->finalize($manifest, $skippedRows);
                 }
             });
