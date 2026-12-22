@@ -191,6 +191,10 @@ When relying on Cache's [serializable class allowlist](/docs/{{version}}/cache#s
 
 Supported compression algorithms include: `Redis::COMPRESSION_NONE` (default), `Redis::COMPRESSION_LZF`, `Redis::COMPRESSION_ZSTD`, and `Redis::COMPRESSION_LZ4`.
 
+Hypervel rejects JSON serialization with compression on PhpRedis versions before 6.4.0RC1 because [values may be returned as raw JSON](https://github.com/phpredis/phpredis/issues/2352). Disable compression or use another serializer.
+
+On standalone Redis with PhpRedis 6.2 or 6.3, [reading sorted sets with scores can crash PHP](https://github.com/phpredis/phpredis/issues/2791) if a member decodes to a non-string value. If you use a serializer or combine compression with `pack_ignore_numbers`, use string members such as `"user:{$id}"` from the first write. Upgrade to PhpRedis 6.4 before reading scores for existing non-string members.
+
 <a name="clusters"></a>
 ### Clusters
 

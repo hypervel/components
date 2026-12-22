@@ -9,6 +9,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Redis\Events\CommandExecuted;
+use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
@@ -18,6 +19,7 @@ use RedisCluster;
 
 use function array_column;
 use function array_filter;
+use function array_find;
 use function array_find_key;
 use function array_flip;
 use function array_intersect_key;
@@ -27,9 +29,12 @@ use function array_replace;
 use function array_reverse;
 use function array_unique;
 use function array_values;
+use function constant;
 use function defined;
 use function ksort;
+use function phpversion;
 use function sort;
+use function version_compare;
 
 class RedisConnectionTest extends TestCase
 {
@@ -817,6 +822,28 @@ class RedisConnectionTest extends TestCase
 
             $redis->flushdb();
         }
+    }
+
+    public function testCompressedJsonRequiresAPhpRedisVersionThatDecodesItReliably(): void
+    {
+        $algorithm = array_find(['COMPRESSION_LZF', 'COMPRESSION_ZSTD', 'COMPRESSION_LZ4'], static fn (string $name): bool => defined(PhpRedis::class . '::' . $name));
+        if ($algorithm === null) {
+            $this->markTestSkipped('PhpRedis was built without compression.');
+        }
+
+        $connection = $this->createRedisConnectionWithOptions('compressed_json', [
+            'compression' => constant(PhpRedis::class . '::' . $algorithm),
+            PhpRedis::OPT_SERIALIZER => PhpRedis::SERIALIZER_JSON,
+        ]);
+
+        if (version_compare(phpversion('redis'), '6.4.0RC1', '<')) {
+            $this->expectException(InvalidRedisOptionException::class);
+            $this->expectExceptionMessage('JSON');
+        }
+
+        $redis = $this->redisClient($connection);
+        $redis->set('example', ['name' => 'Taylor']);
+        $this->assertSame(['name' => 'Taylor'], $redis->get('example'));
     }
 
     public function testPhpRedisScanOption(): void

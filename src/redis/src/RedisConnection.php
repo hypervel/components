@@ -50,6 +50,7 @@ use function is_int;
 use function is_string;
 use function max;
 use function method_exists;
+use function phpversion;
 use function sha1;
 use function sprintf;
 use function str_contains;
@@ -58,6 +59,7 @@ use function strtolower;
 use function swoole_clear_error;
 use function swoole_last_error;
 use function ucfirst;
+use function version_compare;
 
 /**
  * Abstract base class for pooled Redis connections with Laravel-style method transformations.
@@ -187,7 +189,7 @@ use function ucfirst;
  * @method array<array-key, mixed>|false|Redis|RedisCluster hgetex(string $key, array<int, int|string> $fields, string|array<array-key, mixed>|null $expiry = null)
  * @method false|int|Redis|RedisCluster hIncrBy(string $key, string $field, int $value)
  * @method false|float|Redis|RedisCluster hIncrByFloat(string $key, string $field, float $value)
- * @method array<array-key, mixed>|false|Redis|RedisCluster|string hRandField(string $key, array<array-key, mixed>|null $options = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster|string hRandField(string $key, array<array-key, mixed> $options = [])
  * @method false|int|Redis|RedisCluster hsetex(string $key, array<array-key, mixed> $fields, array<array-key, mixed>|null $expiry = null)
  * @method false|int|Redis|RedisCluster hStrLen(string $key, string $field)
  * @method array<int, mixed>|false|Redis|RedisCluster hVals(string $key)
@@ -201,7 +203,7 @@ use function ucfirst;
  * @method false|Redis|RedisCluster|string lMove(string $src, string $dst, string $wherefrom, string $whereto)
  * @method false|Redis|RedisCluster|string blmove(string $src, string $dst, string $wherefrom, string $whereto, float $timeout)
  * @method array<int, mixed>|bool|Redis|RedisCluster|string lPop(string $key, int $count = 0)
- * @method null|array<int, int>|bool|int|Redis|RedisCluster lPos(string $key, mixed $value, array<string, mixed>|null $options = null)
+ * @method null|array<int, int>|bool|int|Redis|RedisCluster lPos(string $key, mixed $value, array<string, mixed> $options = [])
  * @method false|int|Redis|RedisCluster lPush(string $key, mixed ...$elements)
  * @method false|int|Redis|RedisCluster rPush(string $key, mixed ...$elements)
  * @method false|int|Redis|RedisCluster lPushx(string $key, mixed $value)
@@ -265,8 +267,8 @@ use function ucfirst;
  * @method bool|Redis replicaof(string|null $host = null, int $port = 6379)
  * @method false|int|Redis|RedisCluster touch(array<int, string>|string $key_or_array, string ...$more_keys)
  * @method mixed slowlog(string $operation, int $length = 0)
- * @method mixed sort(string $key, array<array-key, mixed>|null $options = null)
- * @method mixed sort_ro(string $key, array<array-key, mixed>|null $options = null)
+ * @method mixed sort(string $key, array<array-key, mixed> $options = [])
+ * @method mixed sort_ro(string $key, array<array-key, mixed> $options = [])
  * @method false|int|Redis|RedisCluster strlen(string $key)
  * @method array<array-key, mixed>|bool|Redis sunsubscribe(array<int, string> $channels)
  * @method bool|Redis swapdb(int $src, int $dst)
@@ -314,7 +316,7 @@ use function ucfirst;
  * @method array<array-key, mixed>|false|Redis|RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
  * @method array<int, mixed>|false|Redis|RedisCluster zRangeByLex(string $key, string $min, string $max, int $offset = -1, int $count = -1)
  * @method false|int|Redis|RedisCluster zrangestore(string $dstkey, string $srckey, string $start, string $end, array<array-key, mixed>|bool|null $options = null)
- * @method array<array-key, mixed>|Redis|RedisCluster|string zRandMember(string $key, array<array-key, mixed>|null $options = null)
+ * @method array<array-key, mixed>|Redis|RedisCluster|string zRandMember(string $key, array<array-key, mixed> $options = [])
  * @method false|int|Redis|RedisCluster zRank(string $key, mixed $member)
  * @method false|int|Redis|RedisCluster zRemRangeByLex(string $key, string $min, string $max)
  * @method false|int|Redis|RedisCluster zRemRangeByRank(string $key, int $start, int $end)
@@ -323,11 +325,11 @@ use function ucfirst;
  * @method array<int, mixed>|false|Redis|RedisCluster zRevRangeByLex(string $key, string $max, string $min, int $offset = -1, int $count = -1)
  * @method false|int|Redis|RedisCluster zRevRank(string $key, mixed $member)
  * @method false|float|Redis|RedisCluster zScore(string $key, mixed $member)
- * @method array<array-key, mixed>|false|Redis|RedisCluster zdiff(array<int, string> $keys, array<array-key, mixed>|null $options = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zdiff(array<int, string> $keys, array<array-key, mixed> $options = [])
  * @method false|int|Redis|RedisCluster zdiffstore(string $dst, array<int, string> $keys)
- * @method array<array-key, mixed>|false|Redis|RedisCluster zinter(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed>|null $options = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zinter(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed> $options = [])
  * @method false|int|Redis|RedisCluster zintercard(array<int, string> $keys, int $limit = -1)
- * @method array<array-key, mixed>|false|Redis|RedisCluster zunion(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed>|null $options = null)
+ * @method array<array-key, mixed>|false|Redis|RedisCluster zunion(array<int, string> $keys, array<int, float|int>|null $weights = null, array<array-key, mixed> $options = [])
  */
 abstract class RedisConnection extends BaseConnection implements NonCopyableContext
 {
@@ -605,6 +607,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     protected function setOptions(Redis|RedisCluster $redis): void
     {
         $options = $this->configuredPhpRedisOptions();
+        $compressionConfigured = false;
 
         foreach ($options as $name => $value) {
             if (is_string($name)) {
@@ -637,6 +640,20 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             }
 
             $redis->setOption($name, $value);
+            if ($name === Redis::OPT_COMPRESSION) {
+                $compressionConfigured = true;
+            }
+        }
+
+        // @TODO Remove when the minimum PhpRedis version reaches 6.4.0. Before
+        // 6.4.0RC1, compressed JSON could be returned undecoded.
+        // https://github.com/phpredis/phpredis/commit/cf95cd0a79be69943292d34e7ec1d700cd06761d
+        if ($compressionConfigured && version_compare(phpversion('redis'), '6.4.0RC1', '<')
+            && $redis->getOption(Redis::OPT_SERIALIZER) === Redis::SERIALIZER_JSON
+            && $redis->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
+            throw new InvalidRedisOptionException(
+                'PhpRedis may return compressed JSON without decoding it. Disable compression, use another serializer or upgrade to PhpRedis 6.4.'
+            );
         }
     }
 
