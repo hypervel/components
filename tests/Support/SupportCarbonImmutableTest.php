@@ -120,6 +120,9 @@ class SupportCarbonImmutableTest extends TestCase
 
         $this->assertSame(CarbonImmutable::class, $date::class);
         $this->assertSame($expected, $date->toDateTimeString('microsecond'));
+
+        $this->expectException(ImmutableException::class);
+        $date->day = 20;
     }
 
     public static function timeBasedIdProvider(): array
@@ -237,6 +240,9 @@ class SupportCarbonImmutableTest extends TestCase
         $this->assertSame($immutable->format('Y-m-d H:i:s.u e'), $mutable->format('Y-m-d H:i:s.u e'));
         $this->assertSame('fr', $mutable->locale());
         $this->assertTrue(method_exists($mutable, 'plus'));
+
+        $mutable->day = 20;
+        $this->assertSame('2026-07-20', $mutable->toDateString());
     }
 
     public function testImmutableSubclassRetainsLateStaticTypeAndIdentity(): void
