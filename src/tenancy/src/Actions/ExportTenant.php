@@ -95,6 +95,7 @@ class ExportTenant
                 $diskName,
                 $archivePath,
             );
+            $job->expectedParticipants = DataOperationPreflight::participantVersions($this->preflight->archiveParticipants());
 
             $this->dispatcher->dispatch($job);
         } catch (Throwable $throwable) {

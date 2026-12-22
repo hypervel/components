@@ -50,6 +50,7 @@ use function filter_var;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
+use function intdiv;
 use function is_a;
 use function is_array;
 use function is_bool;
@@ -575,6 +576,8 @@ class ConfigurationValidator
             'tenancy.domains.disable_after_failures',
             'tenancy.purge.grace_days',
             'tenancy.data_operations.chunk_size',
+            'tenancy.data_operations.chunk_bytes',
+            'tenancy.data_operations.file_concurrency',
             'tenancy.data_operations.chunks_per_delivery',
             'tenancy.data_operations.tries',
             'tenancy.data_operations.timeout',
@@ -589,6 +592,15 @@ class ConfigurationValidator
                     "[{$key}] must be a positive integer.",
                 );
             }
+        }
+
+        if ($this->config->integer('tenancy.data_operations.chunk_bytes') > intdiv(
+            PHP_INT_MAX,
+            $this->config->integer('tenancy.data_operations.chunks_per_delivery'),
+        )) {
+            throw MisconfigurationException::because(
+                'data_operations.chunk_bytes multiplied by chunks_per_delivery must fit in an integer.',
+            );
         }
 
         if (

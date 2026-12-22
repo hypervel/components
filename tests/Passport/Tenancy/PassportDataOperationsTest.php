@@ -22,24 +22,31 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Actions\ArchiveTenant;
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
 use Hypervel\Tenancy\Database\Archive\TenantArchivePath;
 use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Export\TenantExporter;
+use Hypervel\Tenancy\Database\Import\ImportDeliveryResult;
 use Hypervel\Tenancy\Database\Import\TenantImportCursor;
 use Hypervel\Tenancy\Database\Import\TenantImporter;
 use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
 use Hypervel\Tenancy\Database\Purge\TenantPurger;
+use Hypervel\Tenancy\Enums\TenantImportStage;
+use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Tests\Passport\Tenancy\Fixtures\User;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function array_column;
 use function array_filter;
 use function array_values;
+use function count;
 use function hash;
 use function str_starts_with;
 
@@ -138,6 +145,7 @@ class PassportDataOperationsTest extends PassportTestCase
             });
         }
 
+        $this->app->make(TenantSettings::class)->set($tenants[0], 'region', 'east');
         $owner = $this->app->make(ArchiveTenant::class)->handle($tenants[0]);
         $path = TenantArchivePath::from('passport');
         $operation = (string) Str::uuid7();
@@ -192,23 +200,60 @@ class PassportDataOperationsTest extends PassportTestCase
             $this->assertNotNull($clients->find($credentials[1][0]->id));
         }
 
+        if (! $shared) {
+            $failure = new RuntimeException('Setup failed after Passport');
+            $keys = $this->app->make(SigningKeyRepository::class);
+            $identities = [];
+            $setup = Double::for(TenantImportFinalizer::class)->strict();
+            $setup->expects('finalize')->times(3)->resolves(function () use ($tenancy, $keys, $owner, &$identities, $failure): void {
+                $current = $tenancy->tenantOrFail();
+                $this->assertSame($owner->id, $current->getTenantKey());
+                $this->assertSame(TenantStatus::Provisioning, $current->getTenantStatus());
+                $this->assertSame(['skipped_rows' => []], $current->import_finalization);
+                $identity = $current->settings['passport']['keys_version'];
+                $this->assertNotSame($owner->settings['passport']['keys_version'], $identity);
+                $key = $keys->serverKeys()[0];
+                $this->assertNotNull($key->privateKey);
+                $identities[] = [$key->id, $identity];
+                if (count($identities) < 3) {
+                    throw $failure;
+                }
+            });
+            $this->app->instance('test.after-passport', $setup);
+            $this->app->tag('test.after-passport', TenantImportFinalizer::TAG);
+        }
+
         $cursor = new TenantImportCursor;
         $operation = (string) Str::uuid7();
         $deliveries = 0;
+        $importer = $this->app->make(TenantImporter::class);
+        $deliver = static fn (string $operation, TenantImportCursor $cursor): ImportDeliveryResult => $importer->import(
+            $owner->id,
+            $operation,
+            $manifest->hash(),
+            'tenancy-export',
+            $path,
+            $cursor,
+        );
         do {
-            $import = $this->app->make(TenantImporter::class)->import(
-                $owner->id,
-                $operation,
-                $manifest->hash(),
-                'tenancy-export',
-                $path,
-                $cursor,
-            );
+            if (! $shared && $cursor->stage === TenantImportStage::Finalize) {
+                // Redeliver the failed job, then start a new command on the same archive.
+                for ($retry = 0; $retry < 2; ++$retry) {
+                    $this->assertThrows(fn () => $deliver($operation, $cursor), static fn (RuntimeException $exception): bool => $exception === $failure);
+                    $this->assertFalse(Tenant::findOrFail($owner->id)->isActive());
+                }
+                $operation = (string) Str::uuid7();
+                $cursor = new TenantImportCursor;
+            }
+            $import = $deliver($operation, $cursor);
             $cursor = $import->cursor;
             $this->assertLessThan(100, ++$deliveries);
         } while (! $import->completed);
 
-        $this->assertTrue(Tenant::findOrFail($owner->id)->isActive());
+        $active = Tenant::findOrFail($owner->id);
+        $this->assertTrue($active->isActive());
+        $this->assertNull($active->import_finalization);
+        $this->assertSame('east', $active->settings['region']);
         RequestContext::set(Request::create('/after-import'));
         $this->assertNull(TenantToken::findToken($credentials[0][1]->id));
         $this->assertNotNull(TenantToken::findToken($credentials[1][1]->id));
@@ -220,9 +265,11 @@ class PassportDataOperationsTest extends PassportTestCase
             $this->assertTrue($sharedClient->belongsToTenant($owner));
             $this->assertTrue($sharedClient->belongsToTenant($tenants[1]));
         } else {
-            $this->assertSame(0, DB::table('oauth_signing_keys')->where('tenant_id', $owner->id)->count());
-            Queue::assertPushed(ProvisionPassportKeys::class, 1);
+            $this->assertSame(1, DB::table('oauth_signing_keys')->where('tenant_id', $owner->id)->count());
+            $this->assertSame([$identities[0], $identities[0], $identities[0]], $identities);
+            $this->assertSame($identities[0][1], $active->settings['passport']['keys_version']);
         }
+        Queue::assertNotPushed(ProvisionPassportKeys::class);
     }
 
     /**

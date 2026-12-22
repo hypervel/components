@@ -11,7 +11,9 @@ use Hypervel\Contracts\Filesystem\Cloud;
 use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
+use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\Filesystem\ScopedCloudFilesystemProxy;
 use Hypervel\Filesystem\ScopedFilesystemProxy;
 use Hypervel\Support\Attributes\BootOnly;
@@ -19,19 +21,27 @@ use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Contracts\TenantDiskConfigResolver;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
+use Hypervel\Tenancy\Exceptions\TenantImportException;
+use Hypervel\Tenancy\Models\Tenant as TenantModel;
 use Hypervel\Tenancy\TenancyManager;
+use League\Flysystem\FilesystemOperator;
 use League\Flysystem\WhitespacePathNormalizer;
 use RuntimeException;
 use TypeError;
 
+use function array_diff;
 use function array_filter;
+use function array_flip;
+use function array_intersect_key;
 use function array_key_exists;
+use function array_keys;
 use function array_values;
 use function get_debug_type;
 use function implode;
 use function is_a;
 use function is_array;
 use function is_string;
+use function reset;
 
 class TenantFilesystemDriver
 {
@@ -138,7 +148,7 @@ class TenantFilesystemDriver
      *
      * @return list<InvalidatesPool>
      */
-    public function capturePooledDisks(Tenant $tenant): array
+    public function capturePooledDisks(Tenant $tenant, ?Tenant $proposed = null): array
     {
         $pooled = [];
 
@@ -155,6 +165,7 @@ class TenantFilesystemDriver
                 $tenant,
                 $baseConfiguration,
                 $name,
+                $proposed,
             );
 
             if ($disk instanceof InvalidatesPool) {
@@ -178,16 +189,63 @@ class TenantFilesystemDriver
     }
 
     /**
-     * Delete every configured tenant disk root.
+     * Check the entire UUID root, including siblings outside a configured child prefix.
+     *
+     * @return list<string>
+     */
+    public function claimImportRoots(Model&Tenant $tenant): array
+    {
+        $disks = $this->tenantDiskConfigurations();
+        $this->visitRoots($tenant, $disks, deleting: false);
+
+        return array_keys($disks);
+    }
+
+    /**
+     * Require the same tenant disks before resuming writes.
+     *
+     * @param list<string> $roots
+     */
+    public function ensureImportRootsMatch(array $roots): void
+    {
+        $names = array_keys($this->tenantDiskConfigurations());
+        $changed = array_diff($names, $roots) ?: array_diff($roots, $names);
+        if ($changed !== []) {
+            throw TenantImportException::destinationConflict(reset($changed));
+        }
+    }
+
+    /**
+     * Delete all tenant roots on purge, or just the claimed roots on import discard.
      */
     public function deleteTenantRoot(Model&Tenant $tenant): void
     {
+        $disks = $this->tenantDiskConfigurations();
+        if ($tenant instanceof TenantModel && $tenant->isDiscardingImportShell()) {
+            $roots = $tenant->import_finalization['roots'] ?? [];
+            foreach ($roots as $name) {
+                if (! isset($disks[$name])) {
+                    throw TenantImportException::destinationConflict($name);
+                }
+            }
+            $disks = array_intersect_key($disks, array_flip($roots));
+        }
+
+        $this->visitRoots($tenant, $disks, deleting: true);
+    }
+
+    /**
+     * Resolve each root the same way for import admission and deletion.
+     *
+     * @param array<string, array<string, mixed>> $disks
+     */
+    private function visitRoots(Model&Tenant $tenant, array $disks, bool $deleting): void
+    {
+        ConnectionResolver::releaseIdleConnections();
         $this->tenancy->forTenant(
             $tenant,
-            function () use ($tenant): void {
-                foreach (
-                    $this->tenantDiskConfigurations() as $name => $configuration
-                ) {
+            function () use ($tenant, $disks, $deleting): void {
+                foreach ($disks as $name => $configuration) {
                     [
                         $baseName,
                         $baseConfiguration,
@@ -209,7 +267,17 @@ class TenantFilesystemDriver
                         $prefix,
                     );
 
-                    if (! $scoped->deleteDirectory('')) {
+                    if (! $deleting) {
+                        if (! $disk instanceof FlysystemFilesystem || ! $disk->supportsFlysystem()) {
+                            throw MisconfigurationException::because("tenant disk [{$name}] requires a Flysystem backing disk to check the import destination.");
+                        }
+
+                        // A read-through disk lists only its primary but deletes both sides.
+                        $root = $prefix();
+                        if ($disk->withDriver(static fn (FilesystemOperator $driver): bool => $driver->has($root))) {
+                            throw TenantImportException::destinationConflict($name);
+                        }
+                    } elseif (! $scoped->deleteDirectory('')) {
                         throw new RuntimeException(
                             "Unable to delete the root of tenant disk [{$name}]. Retry the purge after repairing the disk.",
                         );
@@ -296,6 +364,7 @@ class TenantFilesystemDriver
         Tenant $tenant,
         array $baseConfiguration,
         ?string $name,
+        ?Tenant $proposed = null,
     ): Filesystem {
         $configuration = $resolver->resolve(
             $tenant,
@@ -310,6 +379,10 @@ class TenantFilesystemDriver
 
         foreach ($this->resolutionValidators[$name] ?? [] as $validator) {
             $validator($configuration, $tenant);
+        }
+
+        if ($proposed !== null && $name !== null && $configuration !== $resolver->resolve($proposed, $baseConfiguration)) {
+            throw TenantImportException::destinationConflict($name);
         }
 
         return $this->filesystems->build($configuration);

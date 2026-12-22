@@ -246,6 +246,32 @@ class TenantSettingsTest extends TestCase
             ->set($tenant, 'enabled', true);
     }
 
+    public function testImportSettingsRefreshTheScopedTenantAndRequireTheSameLockedShell(): void
+    {
+        $tenant = Tenant::create(['name' => 'Setup', 'status' => TenantStatus::Provisioning]);
+        $hash = str_repeat('a', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['skipped_rows' => []],
+        ])->save());
+        $tenancy = $this->app->make(TenancyManager::class);
+        $settings = $this->app->make(TenantSettings::class);
+        $tenancy->setTenant($tenant);
+
+        $tenancy->withImportFinalization($tenant, $hash, function () use ($tenant, $tenancy, $settings): void {
+            $settings->set($tenant->id, 'step', 1);
+            $this->assertSame(1, $tenancy->tenantOrFail()->settings['step']);
+            $settings->set($tenant, 'step', 2);
+            $this->assertSame(2, $tenancy->tenantOrFail()->settings['step']);
+            $tenant->getConnection()->table('tenants')->where('id', $tenant->id)
+                ->update(['imported_manifest_hash' => str_repeat('b', 32)]);
+            $this->assertThrows(fn () => $settings->set($tenant, 'step', 3), TenantLifecycleException::class);
+        });
+
+        $this->assertSame(2, $tenancy->tenantOrFail()->settings['step']);
+        $this->assertThrows(fn () => $settings->set($tenant->id, 'step', 4), TenantLifecycleException::class);
+    }
+
     /**
      * Assert no-op settings writes still reject every frozen state.
      */

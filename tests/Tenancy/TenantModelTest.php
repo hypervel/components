@@ -15,6 +15,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\ActivateTenant;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
@@ -358,7 +359,14 @@ class TenantModelTest extends TestCase
      */
     public function testTenantRootRejectsDirectLifecycleWrites(): void
     {
+        $new = new Tenant(['name' => 'Shell', 'status' => TenantStatus::Provisioning]);
+        $new->import_finalization = ['skipped_rows' => []];
+        $this->assertThrows(fn () => $new->save(), TenantLifecycleException::class, 'Tenant column [import_finalization]');
+
         $tenant = $this->tenant('acme');
+        $tenant->import_finalization = ['skipped_rows' => []];
+        $this->assertThrows(fn () => $tenant->save(), TenantLifecycleException::class, 'Tenant column [import_finalization]');
+        $tenant->refresh();
         $tenant->status = TenantStatus::Suspended;
 
         $this->expectException(TenantLifecycleException::class);
@@ -387,6 +395,24 @@ class TenantModelTest extends TestCase
             TenantLifecycleException::class,
             'incomplete import shell',
         );
+    }
+
+    public function testSetupCanWriteScopedRowsButCannotChangeOrActivateTheRoot(): void
+    {
+        $tenant = Tenant::create(['name' => 'Setup', 'status' => TenantStatus::Provisioning]);
+        $hash = str_repeat('a', 32);
+        $tenant->withLifecycleMutation(static fn () => $tenant->forceFill([
+            'imported_manifest_hash' => $hash,
+            'import_finalization' => ['skipped_rows' => []],
+        ])->save());
+        $tenancy = $this->app->make(TenancyManager::class);
+        $write = static fn () => TenantOwnedRecord::create(['name' => 'Restored']);
+        $this->assertThrows(fn () => $tenancy->forTenant($tenant, $write), TenantLifecycleException::class);
+        $tenancy->withImportFinalization($tenant, $hash, function () use ($tenant, $write): void {
+            $this->assertSame($tenant->id, $write()->tenant_id);
+            $this->assertThrows(fn () => $tenant->update(['name' => 'Changed']), TenantLifecycleException::class);
+            $this->assertThrows(fn () => $this->app->make(ActivateTenant::class)->handle($tenant), TenantLifecycleException::class);
+        });
     }
 
     /**

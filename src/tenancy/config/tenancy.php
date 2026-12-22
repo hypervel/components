@@ -425,6 +425,8 @@ return [
 
     'data_operations' => [
         'chunk_size' => 1000,
+        'chunk_bytes' => 8_388_608,
+        'file_concurrency' => 8,
         'chunks_per_delivery' => 100,
         'connection' => env('TENANCY_DATA_OPERATIONS_CONNECTION', 'tenancy-data'),
         'queue' => env('TENANCY_DATA_OPERATIONS_QUEUE', 'tenancy-data'),

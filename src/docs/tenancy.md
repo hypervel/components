@@ -47,6 +47,8 @@
     - [Schema Checks](#schema-checks)
     - [Purge](#purge)
     - [Export and Import](#export-and-import)
+        - [Independent Datasets](#independent-datasets)
+        - [Import Finalizers](#import-finalizers)
     - [PostgreSQL Row-Level Security](#postgresql-row-level-security)
 - [Optional Integrations](#optional-integrations)
     - [Saloon](#saloon)
@@ -507,6 +509,12 @@ referencing data owned by another tenant. Add an index beginning with
 `tenant_id` and the related key, in that order, unless a wider tenant-prefixed
 unique or query index already covers them. For scalar user-reference columns
 that follow your application's morph key type, use `Blueprint::morphKey`.
+
+> [!WARNING]
+> If a table has a composite foreign key that references the same table, use
+> MySQL 8.4 LTS until [MySQL bug #121444](https://bugs.mysql.com/bug.php?id=121444) is fixed.
+> With the default settings, MySQL 9.7.4 can accept an insert that references
+> a missing row or a row belonging to another tenant.
 
 <a name="tenant-ownership"></a>
 ### Tenant Ownership
@@ -1636,6 +1644,11 @@ add the tenant's root path. Store any non-secret settings used by the resolver
 through `TenantSettings` so cached disks are refreshed correctly. Keep
 credentials in their encrypted store rather than tenant settings.
 
+For [imports with files](#archiving-files), resolve the same disk from the
+supplied tenant's identity, storage settings and base configuration throughout
+the import. The tenant's lifecycle status and progress will change. During
+setup, `TenantSettings` rejects changes that would alter the resolved disk.
+
 <a name="lifecycle-and-maintenance"></a>
 ## Lifecycle and Maintenance
 
@@ -1654,8 +1667,9 @@ The `activated_at` timestamp records when a tenant most recently became
 active. The package sets it during active tenant creation, activation, and
 import completion. Applications should not change it directly.
 
-A provisioning tenant created by an import is also read-only. It cannot be
-activated manually; resume the import or purge the failed import instead.
+An imported tenant remains read-only to ordinary callers while provisioning.
+Only the importer can activate it. If [destination setup](#import-finalizers)
+fails, resume the import or purge the failed tenant.
 
 Before archiving for export, run `php artisan tenants:maintenance <tenant>`
 and let existing tenant requests and jobs finish. They keep the tenant state
@@ -1702,6 +1716,10 @@ dispatched only after the result has been saved; an exception from a completion
 listener is reported without changing that result. These listeners should be
 idempotent because a queued operation may be delivered more than once.
 
+Use an [import finalizer](#import-finalizers) for work that must succeed
+before activation. `TenantImported` runs after activation and is not sent
+again if a worker retries the completed import.
+
 <a name="data-operations"></a>
 ## Data Operations
 
@@ -1715,6 +1733,8 @@ Configure the operation budget and queue in `tenancy.data_operations`:
 ```php
 'data_operations' => [
     'chunk_size' => 1000,
+    'chunk_bytes' => 8_388_608,
+    'file_concurrency' => 8,
     'chunks_per_delivery' => 100,
     'connection' => 'tenancy-data',
     'queue' => 'tenancy-data',
@@ -1835,7 +1855,19 @@ When a table needs a portable archive projection, set its policy's
 `import` rebuilds it for the destination. Use `destinationOwnedFields` to list
 rebuilt fields that are excluded from archive equality, and
 `ensureDestinationStateIsValid` to verify those fields on the candidate row
-before insertion and on the existing row during a replayed delivery.
+before insertion and on the existing row during a replayed delivery. Preserve
+the tenant ID and every column of the portable key in both directions.
+Use scalars, arrays and `null` for exported values so Tenancy can estimate
+the size of each row.
+
+If a nullable foreign key breaks a cycle, return its value from `import`,
+even when the value is `null` or the destination owns the column. Tenancy
+calls `import` again to restore these references after inserting the rows.
+
+Transformers receive binary columns in archive form. Inject
+`Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec` into your transformer
+and use `decodeBinary($value)` to read the bytes or `encodeBinary($contents)`
+to set a binary column.
 
 Archives identify the projection by the transformer class name and its
 `version`. If the class moves, set the table policy's `archiveName` to its
@@ -1872,6 +1904,98 @@ treats them as done. The counts, by table, are available on the
 `TenantImported` event's `skippedRows` property. Never skip a row that other
 imported rows reference through a foreign key.
 
+<a name="archiving-files"></a>
+#### Archiving Files
+
+To include files referenced by one of your application's tables, implement
+`ArchivesTenantFiles` on its [transformer](#archive-transformers). For a
+tenant logo, use a table that belongs to the tenant. For a domain logo, add
+`tenantUnique('id')` to `tenant_domains` in your [migration](#migrations)
+before referencing it with `sameTenantForeign`.
+
+For example, register an upload transformer in your service provider's
+`boot` method:
+
+```php
+use App\Tenancy\UploadTransformer;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
+use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
+
+$this->app->make(TenantTablePolicyRegistrar::class)->register(
+    self::class,
+    new TenantTablePolicy(table: 'uploads', transformer: UploadTransformer::class),
+);
+```
+
+The `files` method receives each exported row with its tenant in scope.
+Give each file a stable name unique within that row. Tenancy measures the
+file and calculates its checksum unless you supply them for verification.
+
+```php
+use Hypervel\Database\ConnectionInterface;
+use Hypervel\Support\Facades\Storage;
+use Hypervel\Tenancy\Contracts\ArchivesTenantFiles;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveFile;
+use RuntimeException;
+
+/** @implements ArchivesTenantFiles<string> */
+class UploadTransformer implements ArchivesTenantFiles
+{
+    // Other table transformer methods...
+
+    public function files(array $row): array
+    {
+        return [new TenantArchiveFile('original', 'tenant', $row['path'])];
+    }
+
+    public function restoreFile(array $row, TenantArchiveFile $file, mixed $contents): string
+    {
+        $disk = Storage::disk('tenant');
+        $path = 'uploads/'.$row['id'];
+
+        if (! $disk->writeStream($path, $contents, ['visibility' => 'private'])
+            || $disk->size($path) !== $file->size) {
+            throw new RuntimeException("Could not restore upload [{$row['id']}].");
+        }
+
+        return $path;
+    }
+
+    public function destinationOwnedFields(array $row): array
+    {
+        return ['path'];
+    }
+
+    public function attachFile(array $row, TenantArchiveFile $file, mixed $target, ConnectionInterface $connection): array
+    {
+        $row['path'] = $target;
+
+        return $row;
+    }
+}
+```
+
+Increment the transformer version when file declarations or reconstruction
+change. Store relative paths only. Keep credentials and temporary URLs out of
+the archive.
+
+Tenancy skips file transfers for skipped and previously inserted rows.
+For missing rows, `restoreFile` receives the result of `import` and a
+verified, rewound stream. Consume it before returning. Transfers run
+concurrently in tenant scope. Tenancy then passes each result to `attachFile`
+in declaration order, carrying the updated row from one call to the next.
+Only change destination-owned fields. Leave keys and deferred references
+unchanged. Use the supplied connection to attach reservations in the
+insert transaction and keep remote calls outside it.
+
+For inline files, use the [binary helpers](#archive-transformers) in
+`attachFile` and `ensureDestinationStateIsValid`.
+
+Storage writes can survive a rollback. Use repeatable paths or reserve
+objects before writing them. Outside tenant disks, check ownership before
+writing and register a [cleaner](#purge) that implements `CleansDiscardedImports`
+for abandoned reservations.
+
 <a name="schema-checks"></a>
 ### Schema Checks
 
@@ -1884,16 +2008,17 @@ php artisan tenancy:schema:check
 The command checks table ownership, composite tenant foreign keys, dependency
 cycles, configured models and connections, Permission and Scout settings, and
 the operation queue and lock store. When `tenancy.export.disk` is configured, it
-also checks archive portability (portable row identities, transformers, global
-references, and auto-increment restrictions). Basic configuration is checked
-when the application boots. Before the server starts, Tenancy also checks that
-no tenant domain overlaps the configured landlord domain.
+also checks portable row identities, transformers, global references,
+auto-increment restrictions, dataset participants and import finalizers.
+Tenancy checks basic configuration when the application boots. Before the
+server starts, it also checks that no tenant domain overlaps the configured
+landlord domain.
 
 After an upward migration batch runs on the tenant database, Tenancy also warns
 about any unclassified tables without failing the migration exit code.
 When `hypervel/doctor` is installed, Tenancy registers diagnostics under the
 `tenancy` group (`php artisan doctor --only=tenancy`) covering schema
-validity, data-operation queue and cleaners, and configured export storage.
+validity, the data-operation queue, cleaners and archive configuration.
 
 <a name="purge"></a>
 ### Purge
@@ -1959,9 +2084,19 @@ requires another bounded pass. Return `blocked()` when the pass could not make
 progress. Tenancy continues retrying. Prolonged blocked cleanup produces its
 first warning after at least the configured data-operation timeout. The warning
 names the first blocking cleaner, then repeats at exponentially wider intervals
-rather than every pass. Throw an exception only when automatic purge should
-stop, such as for invalid configuration. Cleaners run for ordinary purge only;
-discarding an incomplete import does not invoke them.
+rather than every pass. Throw an exception only when automatic cleanup should
+stop, such as for invalid configuration.
+
+When replacing an unfinished import, Tenancy first asks its [dataset
+participants](#independent-datasets) to discard their work. If the import
+claimed storage or began setup, Tenancy then runs only cleaners that implement
+`Hypervel\Tenancy\Contracts\CleansDiscardedImports`. Register these with the
+same cleaner tag. Remove only resources created by the unfinished import.
+A restored row may still refer to a resource owned by the source.
+
+Restarting the command resumes cleanup from the saved progress. Tenancy
+then removes the disk roots claimed by the import. An explicit purge runs
+all cleaners and removes all current tenant roots, even for a failed import.
 
 <a name="export-and-import"></a>
 ### Export and Import
@@ -1975,8 +2110,9 @@ php artisan tenants:export acme archives/acme-2026-08-04
 
 The archive is append-only and includes checksums, a manifest, and a schema
 fingerprint. It contains tenant-owned database rows and the identifiers needed
-for import. Sessions, single-use credentials, cache entries, files, and search
-documents are not included.
+for import. You can also include [files attached to rows](#archiving-files)
+or [independent datasets](#independent-datasets). Sessions, single-use
+credentials, cache entries and search documents are excluded.
 
 Exports read from the primary database by default. To offload the table scans,
 set `TENANCY_EXPORT_USE_READ_REPLICA=true` when every configured read host
@@ -1989,8 +2125,24 @@ a chunk, it checks whether its replica has reached that position. If the
 replica is behind, the primary serves that chunk. If the checked connection
 drops, the queue retries the delivery. Import checks use the primary.
 
-For very wide rows, lower `tenancy.data_operations.chunk_size` before export
-to reduce memory use per object.
+Each archive object holds up to `chunk_size` rows. Tenancy also targets
+`chunk_bytes` of decoded values per object, 8 MiB by default. A larger row
+gets its own object. Lower either setting before exporting to reduce memory
+use. Lowering `chunk_bytes` on import can split database statements, but the
+worker still reads and verifies each original object as a whole. Attached
+files have a separate `chunk_bytes` target. A row and its files stay together.
+
+A delivery finishes after `chunks_per_delivery` objects or when their total
+size reaches `chunks_per_delivery × chunk_bytes`. Publishing counts the bytes
+copied to storage. Export and insertion count decoded values and file bytes,
+including rows skipped or already present on import. Allow time to finish the last
+object and verify it, even if it exceeds the target. A timed-out job repeats
+the delivery and may never advance. Keep the queue visibility timeout and
+overlap lock longer than the job timeout.
+
+If a single row exceeds the destination's MySQL or MariaDB packet limit,
+increase `max_allowed_packet`, reconnect your workers and retry the import
+with the same archive.
 
 Treat archives as trusted administrator files. Their checksums detect
 corruption, but the files are not signed for untrusted input.
@@ -2001,11 +2153,27 @@ Import the finalized archive with:
 php artisan tenants:import archives/acme-2026-08-04
 ```
 
-Import creates a new tenant in the `provisioning` state, verifies that the
-archive is compatible with the current schema and global references, maps its
-portable identifiers, and inserts rows in dependency order. The tenant is not
-activated until every stage succeeds, so a partial import cannot serve
-traffic. Retrying the command resumes from its saved state.
+Tenancy checks the archive against the destination schema and global
+references, then creates a `provisioning` tenant and restores rows in
+dependency order. If you listen for tenant model events, leave the archived
+attributes unchanged when Tenancy creates the tenant.
+
+Tenancy restores independent datasets after all row references are in place.
+The tenant can serve traffic only after restoration and destination setup
+succeed. Retry the same command to resume a failed import. Once the tenant
+has been activated, a new import cannot replace it.
+
+For archives with files or dataset chunks, the tenant's UUID path must be
+absent on every destination tenant disk, including fallback storage.
+Even an empty directory belongs to the existing installation. Use
+Flysystem-backed disks and stop other file writers. Keep all disk names and
+backing locations stable across workers until activation or cleanup finishes.
+
+Allow temporary space for concurrent transfers. Set `file_concurrency` to
+fit the smallest shared storage pool, allowing for other jobs and requests.
+Configure your storage provider to expire incomplete multipart uploads.
+When retiring an archive, delete the entire archive prefix, including files
+left by interrupted exports.
 
 Export and import support restore and migration, not a live clone. Do not
 activate the source and imported copies at the same time when integrations own
@@ -2024,6 +2192,163 @@ Rebuild search indexes and other derived stores after import. For a shared
 Scout index, run one explicit global `scout:flush`, then use non-fresh
 `scout:import` inside `tenants:run`. Do not use `scout:import --fresh` on a
 tenant-scoped model because it would erase the shared index.
+
+<a name="independent-datasets"></a>
+#### Independent Datasets
+
+An audit log may outlive the rows it describes. To include it in tenant
+exports, implement `TenantArchiveParticipant` and tag the class in a service
+provider:
+
+```php
+use App\Tenancy\AuditLog;
+use Hypervel\Tenancy\Contracts\TenantArchiveParticipant;
+
+$this->app->tag(AuditLog::class, TenantArchiveParticipant::TAG);
+```
+
+Give the dataset a stable, unique `key` such as `audit` and a positive integer
+`version` for its format. Keep registrations consistent across workers and
+each key tied to the same store through import and cleanup.
+
+Tenancy calls your participant with the tenant in scope. Keep progress in
+your store or the supplied cursor. A worker may reuse the same participant
+for other tenants.
+
+For example, your audit store could record the last event ID for each export
+and stream a range of events at a time:
+
+```php
+use Closure;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Tenancy\Contracts\Tenant;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveDatasetChunk;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveResult;
+
+public function export(
+    Model&Tenant $tenant, string $operationUuid, ?array $cursor, Closure $write,
+): TenantArchiveResult {
+    $key = $tenant->getTenantKey();
+    $end = $this->events->cutoffForExport($key, $operationUuid);
+    $after = $cursor['after'] ?? 0;
+
+    while ($range = $this->events->nextRange($key, $after, $end, 1000)) {
+        $after = $range->lastId;
+
+        if (! $write(TenantArchiveDatasetChunk::stream(
+            ['after' => $after],
+            ['first' => $range->firstId, 'last' => $after],
+            $this->events->bytes($key, $range),
+        ))) {
+            return TenantArchiveResult::incomplete();
+        }
+    }
+
+    return TenantArchiveResult::complete(['through' => $end]);
+}
+```
+
+Advance the cursor after each chunk. Use small, string-keyed arrays for the
+cursor and metadata. Choose values that survive a JSON round trip. Yield byte
+strings and throw if the stream ends early. To archive an existing file,
+pass a `TenantArchiveFile` to `TenantArchiveDatasetChunk::file` in place
+of the stream. Finish the write outside a database transaction before
+returning. When `$write` returns `false`, the chunk is saved. Stop
+immediately, even on the last chunk. The next call may only need to
+return the same completion metadata.
+
+Use the export UUID to keep the cutoff stable across retries. If a row
+refers to that export, implement `UsesTenantExportOperation` on its
+[transformer](#archive-transformers). Return a copy bound to the UUID from
+`forExport`. Tenancy uses it to filter rows and their global dependencies,
+transform rows and declare files. Keep original expiry dates when moving
+retained data.
+
+Tenancy calls `validateImport` before creating a tenant or replacing an
+unfinished import. Check the source format and summary using
+`$manifest->participantOrFail('audit')`. Throw
+`TenantImportException::incompatibleDestination(...)` for an unsupported
+format. Even an empty dataset needs a matching participant. Before creating
+a tenant, Tenancy also calls `ensureDestinationIsEmpty` on every registered
+participant, including those absent from the archive. Check the primary
+store for existing data. Both checks must be read-only.
+
+Tenancy passes each verified chunk to `import` as a rewound stream. A retry
+can deliver it again. For example, your store can claim each range before
+writing, verify any existing copy and reject conflicting contents:
+
+```php
+use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
+
+public function import(
+    Model&Tenant $tenant, TenantArchiveManifest $manifest, array $metadata, mixed $contents,
+): TenantArchiveResult {
+    $this->events->restoreOnce(
+        $tenant->getTenantKey(), $manifest->hash(), $metadata, $contents,
+    );
+
+    return TenantArchiveResult::complete();
+}
+
+public function discard(Model&Tenant $tenant, string $manifestHash): TenantArchiveResult
+{
+    $more = $this->events->discardBatch($tenant->getTenantKey(), $manifestHash);
+
+    return $more ? TenantArchiveResult::incomplete() : TenantArchiveResult::complete();
+}
+```
+
+Finish reading before returning. Use the manifest hash to identify the
+import across commands. Ordinary tenant writes stay frozen. Use your store's
+own tenant-scoped writes and return `complete()` once the chunk is durable.
+Return `incomplete()` after making progress or `blocked()` while waiting
+on another service. Tenancy waits for the first configured backoff before
+retrying an unfinished import chunk, cleanup pass or blocked export.
+
+Make `discard` safe to repeat, even if the import never wrote a chunk.
+Delete only work owned by the supplied hash. Register a separate
+[purge cleaner](#purge) for explicit purges.
+
+<a name="import-finalizers"></a>
+#### Import Finalizers
+
+If your application needs to set up the destination before serving requests,
+implement `TenantImportFinalizer`. For example, you may need to record the
+region where you restored the tenant using your application's `app.region`
+setting:
+
+```php
+use Hypervel\Tenancy\Contracts\TenantImportFinalizer;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveManifest;
+use Hypervel\Tenancy\TenantSettings;
+
+class SetTenantRegion implements TenantImportFinalizer
+{
+    public function __construct(private TenantSettings $settings) {}
+
+    public function finalize(TenantArchiveManifest $manifest, array $skippedRows): void
+    {
+        $this->settings->set($manifest->tenantKey, 'region', config()->string('app.region'));
+    }
+}
+```
+
+Tag the finalizer in your service provider's `boot` method:
+
+```php
+$this->app->tag(SetTenantRegion::class, TenantImportFinalizer::TAG);
+```
+
+Finalizers run in registration order with the restored tenant in scope.
+Keep the same finalizers registered on all workers until activation.
+The `$skippedRows` array contains the number of rows skipped per table.
+Keep each step bounded and finish it before returning. A queued job or
+child coroutine does not inherit permission to write during setup.
+
+If a step throws, the tenant remains unavailable. Retrying the same archive
+runs all finalizers again without replaying rows or datasets. Make each step
+safe to repeat and register a [cleaner](#purge) that implements
+`CleansDiscardedImports` for external resources.
 
 <a name="postgresql-row-level-security"></a>
 ### PostgreSQL Row-Level Security
@@ -2701,12 +3026,11 @@ revocation is observed when cached tenant snapshots refresh; it is not an
 instantaneous cross-worker notification. OAuth code/refresh encryption and
 browser cookies continue to use the application's encryption key.
 
-New and imported tenants queue key provisioning. Run a real tenant-aware queue
-worker: the synchronous driver generates RSA keys in the calling process.
-Create new tenants in `provisioning` when OAuth must be ready before they become
-accessible, and activate them after all application setup finishes. Provisioning
-does not activate tenants automatically. Imported tenants become active before
-the key job runs, so keep OAuth traffic away until key provisioning completes.
+For separate servers, Passport queues key creation when you create a tenant.
+Run a tenant-aware queue worker. If OAuth must be ready before the tenant
+can serve traffic, create it in `provisioning` and activate it after setup.
+During import, Passport creates the destination key before activation and
+reuses it if setup needs to run again.
 
 For a shared server, initialize its global keys with ordinary `passport:keys`.
 For separate servers, initialize the landlord and any existing tenants:
@@ -3075,7 +3399,8 @@ global, activity records are tenant-owned automatically:
   cannot write after a purge write fence. When PostgreSQL RLS is enabled on the
   activity connection, the buffer flushes each consecutive owner group in its
   own restricted RLS session inside a single database transaction without
-  bypassing RLS.
+  bypassing RLS. During import setup, tenant-owned activities are saved
+  immediately while the finalizer has permission to write.
 - **Cleanup (`activity-log:clean`):** Running `activity-log:clean` under a
   selected tenant (such as through `tenants:run`) cleans only that tenant and
   enforces its write freeze. Running it centrally without a tenant cleans

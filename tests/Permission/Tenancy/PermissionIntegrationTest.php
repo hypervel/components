@@ -504,12 +504,22 @@ class PermissionIntegrationTest extends TestCase
             $this->assertNotNull($registrar->getCacheRepository()->get($catalogKey));
         }
 
-        // Provisioning import shells are also read-only.
+        // Only the finalizer may write to an incomplete import.
         $shell = Tenant::factory()->create(['slug' => 'shell', 'status' => TenantStatus::Provisioning]);
         DB::table('tenants')->where('id', $shell->id)->update([
             'imported_manifest_hash' => str_repeat('a', 32),
+            'import_finalization' => '{"skipped_rows":[]}',
         ]);
         $shell = Tenant::query()->findOrFail($shell->id);
+        $tenancy->withImportFinalization($shell, $shell->imported_manifest_hash, function (): void {
+            $admin = new PermissionTenantUser(['name' => 'Admin']);
+            $admin->assignRole(Role::create(['name' => 'admin']));
+            $admin->givePermissionTo(Permission::create(['name' => 'users.manage']));
+            $admin->saveOrFail();
+
+            $this->assertTrue($admin->hasRole('admin'));
+            $this->assertTrue($admin->hasDirectPermission('users.manage'));
+        });
         $tenancy->setTenant($shell);
         try {
             Role::create(['name' => 'shell-role']);

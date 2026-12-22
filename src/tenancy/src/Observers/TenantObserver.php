@@ -68,9 +68,12 @@ class TenantObserver
             throw TenantLifecycleException::directWrite('purge_started_at');
         }
 
-        if ($tenant->getAttribute('imported_manifest_hash') !== null
-            && ! $tenant->lifecycleMutationAllowed()) {
-            throw TenantLifecycleException::directWrite('imported_manifest_hash');
+        if (! $tenant->lifecycleMutationAllowed()) {
+            foreach (['imported_manifest_hash', 'import_finalization'] as $column) {
+                if ($tenant->getAttribute($column) !== null) {
+                    throw TenantLifecycleException::directWrite($column);
+                }
+            }
         }
     }
 
@@ -100,7 +103,7 @@ class TenantObserver
             throw TenantLifecycleException::importShellWrite($tenant::class);
         }
 
-        foreach (['status', 'activated_at', 'archived_at', 'purge_eligible_at', 'purge_started_at', 'imported_manifest_hash'] as $column) {
+        foreach (['status', 'activated_at', 'archived_at', 'purge_eligible_at', 'purge_started_at', 'imported_manifest_hash', 'import_finalization'] as $column) {
             if ($tenant->isDirty($column)) {
                 throw TenantLifecycleException::directWrite($column);
             }

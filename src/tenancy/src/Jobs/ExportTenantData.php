@@ -16,6 +16,8 @@ use Hypervel\Tenancy\Database\DataOperationLocks;
 use Hypervel\Tenancy\Database\Export\TenantArchivePublisher;
 use Hypervel\Tenancy\Database\Export\TenantExporter;
 use Hypervel\Tenancy\Exceptions\TenantDataOperationException;
+use Hypervel\Tenancy\Jobs\Concerns\ContinuesTenantDataOperation;
+use Psr\Log\LoggerInterface;
 
 use function count;
 use function min;
@@ -24,11 +26,13 @@ use function min;
 class ExportTenantData implements NotTenantAware, ShouldQueue
 {
     use Queueable;
+    use ContinuesTenantDataOperation;
 
     /**
      * Create a tenant-export delivery.
      *
      * @param list<int> $backoff
+     * @param null|list<array{key: string, version: int}> $expectedParticipants
      */
     public function __construct(
         public string $tenantKey,
@@ -42,6 +46,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
         public int $tries,
         public array $backoff,
         public ?string $commitId = null,
+        public ?array $expectedParticipants = null,
     ) {
     }
 
@@ -53,6 +58,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
         TenantExporter $exporter,
         TenantArchivePublisher $publisher,
         Dispatcher $dispatcher,
+        LoggerInterface $logger,
     ): void {
         $delivery = $locks->acquireDelivery(
             $this->tenantKey,
@@ -115,6 +121,7 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
                 candidate: $this->candidate,
                 initial: $this->initial,
                 commitId: $this->commitId,
+                expectedParticipants: $this->expectedParticipants,
             );
 
             if ($result->completed) {
@@ -129,23 +136,28 @@ class ExportTenantData implements NotTenantAware, ShouldQueue
                 return;
             }
 
-            $dispatcher->dispatch(
-                (new self(
-                    tenantKey: $this->tenantKey,
-                    operationUuid: $this->operationUuid,
-                    diskName: $this->diskName,
-                    path: $path->prefix,
-                    asOf: $this->asOf,
-                    candidate: $result->manifest,
-                    initial: false,
-                    timeout: $this->timeout,
-                    tries: $this->tries,
-                    backoff: $this->backoff,
-                    commitId: $this->commitId,
-                ))
-                    ->onConnection($this->connection)
-                    ->onQueue($this->queue),
-            );
+            $next = (new self(
+                tenantKey: $this->tenantKey,
+                operationUuid: $this->operationUuid,
+                diskName: $this->diskName,
+                path: $path->prefix,
+                asOf: $this->asOf,
+                candidate: $result->manifest,
+                initial: false,
+                timeout: $this->timeout,
+                tries: $this->tries,
+                backoff: $this->backoff,
+                commitId: $this->commitId,
+                expectedParticipants: $result->manifest === null ? $this->expectedParticipants : null,
+            ))
+                ->onConnection($this->connection)
+                ->onQueue($this->queue);
+
+            if ($result->blockedBy !== null) {
+                $this->continueAfterBackoff($next, $result->blockedBy, $dispatcher, $logger);
+            } else {
+                $dispatcher->dispatch($next);
+            }
         } finally {
             $delivery->release();
         }

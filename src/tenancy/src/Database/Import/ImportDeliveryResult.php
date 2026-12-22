@@ -12,6 +12,8 @@ final readonly class ImportDeliveryResult
     public function __construct(
         public bool $completed,
         public TenantImportCursor $cursor,
+        public ?string $blockedBy = null,
+        public bool $waiting = false,
     ) {
     }
 }

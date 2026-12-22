@@ -10,7 +10,9 @@ use RuntimeException;
 use UnexpectedValueException;
 
 use function array_is_list;
+use function count;
 use function fseek;
+use function ftell;
 use function fwrite;
 use function hash_final;
 use function hash_init;
@@ -19,6 +21,7 @@ use function is_array;
 use function is_resource;
 use function json_encode;
 use function ksort;
+use function max;
 use function str_repeat;
 use function strlen;
 use function substr;
@@ -36,7 +39,7 @@ class TenantArchiveObjectWriter
     /**
      * Write and verify one deterministic archive object.
      *
-     * @param iterable<array<string, mixed>> $rows
+     * @param iterable<array<string, mixed>|TenantArchiveRecord> $rows
      */
     public function write(
         Filesystem $disk,
@@ -63,15 +66,31 @@ class TenantArchiveObjectWriter
 
             $hash = hash_init('xxh128');
             $rowCount = 0;
+            $rowBytes = 0;
+            $largestRowBytes = 0;
+            $fileCount = 0;
+            $fileBytes = 0;
 
             foreach ($rows as $row) {
-                if (! is_array($row) || array_is_list($row)) {
+                if ($row instanceof TenantArchiveRecord) {
+                    $size = TenantArchiveRowCodec::rowBytes($row->row);
+                    $bytes = $row->fileBytes();
+                    if ($bytes > PHP_INT_MAX - $fileBytes) {
+                        throw new UnexpectedValueException('Tenant archive file sizes exceed the supported integer range.');
+                    }
+                    $fileBytes += $bytes;
+                    $fileCount += count($row->files);
+                } elseif (is_array($row) && ! array_is_list($row)) {
+                    ksort($row, SORT_STRING);
+                    $size = TenantArchiveRowCodec::rowBytes($row);
+                } else {
                     throw new UnexpectedValueException(
                         'Tenant archive rows must be associative arrays.',
                     );
                 }
 
-                ksort($row, SORT_STRING);
+                $rowBytes += $size;
+                $largestRowBytes = max($largestRowBytes, $size);
 
                 $line = json_encode(
                     $row,
@@ -80,7 +99,13 @@ class TenantArchiveObjectWriter
 
                 $this->writeAll($stream, $line);
                 hash_update($hash, $line);
+                unset($line);
                 ++$rowCount;
+            }
+
+            $objectBytes = ftell($stream);
+            if ($objectBytes === false) {
+                throw new RuntimeException('Unable to measure the tenant archive object buffer.');
             }
 
             $header = TenantArchiveObjectHeader::create(
@@ -90,7 +115,12 @@ class TenantArchiveObjectWriter
                 sequence: $object->sequence,
                 rowCount: $rowCount,
                 bodyChecksum: hash_final($hash),
+                objectBytes: $objectBytes,
+                rowBytes: $rowBytes,
+                largestRowBytes: $largestRowBytes,
                 previous: $previous,
+                fileBytes: $fileBytes,
+                fileCount: $fileCount,
             );
 
             if (fseek($stream, 0) !== 0) {

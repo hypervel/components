@@ -4,14 +4,48 @@ declare(strict_types=1);
 
 namespace Hypervel\Tenancy\Exceptions;
 
+use Throwable;
+
+use function json_encode;
+
 class TenantImportException extends TenancyException
 {
     /**
      * Create an exception for an invalid archive.
      */
-    public static function invalidArchive(string $reason): self
+    public static function invalidArchive(string $reason, ?Throwable $previous = null): self
     {
-        return new self("The tenant archive cannot be imported: {$reason}. Re-export it with a compatible package and schema, then retry.");
+        return new self("The tenant archive cannot be imported: {$reason}.", previous: $previous);
+    }
+
+    /**
+     * Report a missing or incompatible dataset implementation.
+     */
+    public static function incompatibleDestination(string $reason): self
+    {
+        return new self("The destination cannot import this archive: {$reason}. Register compatible dataset participants and retry.");
+    }
+
+    /**
+     * Explain how to resume an import with the same destination owners.
+     *
+     * @param list<string> $recorded
+     * @param list<string> $registered
+     */
+    public static function participantsChanged(array $recorded, array $registered): self
+    {
+        $before = json_encode($recorded, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $after = json_encode($registered, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return new self("Tenant dataset participants changed from {$before} to {$after}. Restore the original registrations and retry, or purge the unfinished tenant before starting a new import.");
+    }
+
+    /**
+     * Report a statement that cannot fit even in a batch of one.
+     */
+    public static function packetTooLarge(string $table, string $operation, int $bytes, int $limit): self
+    {
+        return new self("Tenant import {$operation} for [{$table}] requires at least {$bytes} bytes. The destination packet must be smaller than {$limit} bytes. Raise max_allowed_packet, reconnect the workers and retry the same archive.");
     }
 
     /**
@@ -36,6 +70,14 @@ class TenantImportException extends TenancyException
     public static function slugConflict(string $slug): self
     {
         return new self("Tenant slug [{$slug}] is already in use in this environment. Rename the conflicting destination tenant, or rename the tenant at the source and export a new archive.");
+    }
+
+    /**
+     * Create an exception for an occupied or changed storage destination.
+     */
+    public static function destinationConflict(string $disk): self
+    {
+        return new self("Cannot claim the tenant root on disk [{$disk}]. Use an absent root for a new import and keep the same disk configuration through activation or cleanup.");
     }
 
     /**

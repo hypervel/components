@@ -10,6 +10,7 @@ use Hypervel\Tenancy\Database\Archive\TenantArchiveObject;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectHeader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectReader;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveObjectWriter;
+use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
 use Hypervel\Tenancy\Exceptions\TenantImportException;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -21,6 +22,7 @@ use function fwrite;
 use function hash;
 use function rewind;
 use function stream_get_contents;
+use function strlen;
 use function substr;
 
 class TenantArchiveObjectWriterTest extends TestCase
@@ -74,6 +76,8 @@ class TenantArchiveObjectWriterTest extends TestCase
         );
 
         $this->assertSame(1, $header->rowCount);
+        $this->assertSame(strlen($stored), $header->objectBytes);
+        $this->assertSame(64, $header->rowBytes);
         $this->assertSame(hash('xxh128', "{\"a\":1,\"b\":2}\n"), $header->bodyChecksum);
         $this->assertSame(
             "{\"a\":1,\"b\":2}\n",
@@ -121,7 +125,7 @@ class TenantArchiveObjectWriterTest extends TestCase
             $firstObject,
             $this->operationUuid(),
             $groupIdentity,
-            [['id' => 'one']],
+            [['id' => 'one', 'details' => ['€', null, true, (new TenantArchiveRowCodec)->encodeBinary("\0a")]]],
         );
         $second = $writer->write(
             $disk,
@@ -134,6 +138,9 @@ class TenantArchiveObjectWriterTest extends TestCase
         );
 
         $this->assertSame(3, $second->cumulativeRowCount);
+        $this->assertSame(9, $first->rowBytes);
+        $this->assertSame(8, $second->rowBytes);
+        $this->assertSame(9, $second->largestRowBytes);
         $this->assertSame($first->operationUuid, $second->operationUuid);
         $this->assertNotSame(
             $first->headerChecksum,
