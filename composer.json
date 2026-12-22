@@ -457,10 +457,6 @@
             "cooldown": {
                 "period": "1 day",
                 "ignore": {
-                    "phpstan/phpstan": {
-                        "constraint": "2.4.1",
-                        "reason": "Use the PHPStan 2.4.1 type inference fixes during the level 7 upgrade."
-                    },
                     "hypervel/guzzle": null,
                     "hypervel/guzzle-promises": null,
                     "league/commonmark": {
