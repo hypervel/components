@@ -145,6 +145,7 @@ class RedisConnectionTest extends TestCase
         $redis->expects('select')->with($selectedDatabase)->returns(true);
         $redis->expects('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')->returns($selectedDatabase);
 
         $redis->allows('setOption')->returns(true);
@@ -183,6 +184,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')->returns(2);
         $redis->expects('select')->with(0)->returns(true);
         $connection = $this->mockRedisConnection(pool: $pool);
@@ -581,6 +583,7 @@ class RedisConnectionTest extends TestCase
         $redis->expects('isConnected')
             ->ordered()
             ->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')
             ->ordered()
             ->returns(2);
@@ -682,6 +685,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->allows('getMode')->returns(Redis::ATOMIC);
         $redis->expects('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->expects('getDBNum')->returns(0);
         $connection = $this->mockRedisConnection(container: $container, pool: $pool);
         $connection->setActiveConnection($redis);
@@ -807,11 +811,11 @@ class RedisConnectionTest extends TestCase
         $oldRedis->expects('getMode')->returns(Redis::ATOMIC);
         $oldRedis->expects('isConnected')->returns(true);
         $oldRedis->expects('getDBNum')->returns(2);
+        $oldRedis->allows('getLastError')->returns(null);
         $restore = $oldRedis->expects('select')->with(0);
 
         if ($failureMode === 'false') {
             $restore->returns(false);
-            $oldRedis->allows('getLastError')->returns(null);
         } else {
             $restore->throws(new RuntimeException('Select failed.'));
         }
@@ -4320,6 +4324,7 @@ class RedisConnectionTest extends TestCase
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('getMode')->times(count($modes))->returns(...$modes);
         $redis->allows('isConnected')->returns(true);
+        $redis->allows('getLastError')->returns(null);
         $redis->allows('getDBNum')->returns(0);
 
         return $redis;

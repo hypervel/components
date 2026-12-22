@@ -908,12 +908,16 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             if ($observed && ($this->isQueueingMode() || $this->watching)) {
                 $this->markInvalid();
             } elseif ($this->connection instanceof Redis) {
-                $defaultDatabase = $this->config['database'];
-
                 if (! $this->connection->isConnected()) {
                     $this->markInvalid();
-                } elseif ($this->connection->getDBNum() !== $defaultDatabase) {
-                    if ($this->select($defaultDatabase) !== true) {
+                } else {
+                    // A native refusal can turn the next borrower's cache miss into an exception.
+                    if (PhpRedisClient::isClientLimitError($this->connection->getLastError())) {
+                        $this->connection->clearLastError();
+                    }
+
+                    $defaultDatabase = $this->config['database'];
+                    if ($this->connection->getDBNum() !== $defaultDatabase && $this->select($defaultDatabase) !== true) {
                         throw new ConnectionException(
                             "Failed to select Redis database [{$defaultDatabase}] on connection [{$this->getName()}]."
                         );

@@ -18,12 +18,20 @@ use function swoole_clear_error;
 class PhpRedisClient extends Redis
 {
     /**
+     * Determine whether Redis refused a new connection.
+     */
+    public static function isClientLimitError(?string $error): bool
+    {
+        // @TODO Remove once the minimum PhpRedis throws for maxclients on both standalone and Cluster connections.
+        return $error !== null && str_starts_with($error, 'ERR max number of clients');
+    }
+
+    /**
      * Distinguish a refused connection from an empty command result.
      */
     public static function throwIfClientLimitReached(Redis|RedisCluster $client, ?string $error): void
     {
-        // @TODO Remove once the minimum PhpRedis throws for maxclients on both standalone and Cluster connections.
-        if ($error !== null && str_starts_with($error, 'ERR max number of clients')) {
+        if (self::isClientLimitError($error)) {
             // PhpRedis retains the error even after reconnecting successfully.
             $client->clearLastError();
 

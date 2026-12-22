@@ -313,6 +313,41 @@ class RedisCancellationLifecycleTest extends TestCase
         }
     }
 
+    public function testHandledNativeRefusalDoesNotTurnTheNextBorrowersMissIntoAFailure(): void
+    {
+        $server = new RespServer;
+        $server->start(static function ($client): void {
+            stream_set_timeout($client, 2);
+            foreach (["-ERR max number of clients reached\r\n", "$5\r\nvalue\r\n", "$-1\r\n", "-ERR script failed\r\n"] as $reply) {
+                if (fread($client, 4096) === '') {
+                    break;
+                }
+
+                fwrite($client, $reply);
+            }
+        });
+
+        [$host, $port] = $server->hostAndPort();
+        $this->configureConnection('native_error', $host, $port);
+        $redis = RedisFacade::connection('native_error');
+
+        try {
+            $redis->withConnection(function (RedisConnection $connection): void {
+                $client = $connection->client();
+                $this->assertFalse($client->get('key'));
+                $this->assertSame('ERR max number of clients reached', $client->getLastError());
+            });
+
+            $this->assertSame('value', $redis->get('key'));
+            $this->assertNull($redis->get('missing'));
+            $this->assertFalse($redis->eval('invalid', 0));
+            $this->assertSame('ERR script failed', $redis->getLastError());
+        } finally {
+            $this->app->make(PoolManager::class)->purge('native_error');
+            $server->wait();
+        }
+    }
+
     public function testTransformedScanDoesNotReturnAnEmptyPageAfterATimeout(): void
     {
         $server = new RespServer;
