@@ -474,6 +474,8 @@ Pooled database and Redis resources belong to the coroutine or callback that bor
 
 Hypervel configuration is loaded when the application boots. In a running Swoole server, configuration is process-global and shared by every coroutine in the worker. Do not mutate configuration at runtime to represent request-specific values.
 
+Commands such as `key:generate` replace the entire `.env` file so a failed write leaves the original intact. If you mount `.env` as a single file in a container, run these commands on the host before mounting it, or mount the containing directory instead.
+
 Hypervel's PHPStan extension reports keyed `config()` calls and untyped repository or facade reads by default. When converting a read, preserve any documented fallback. For example, a published migration that can run after its package configuration is removed can use `config()->nullableString('passport.connection', null)` to select the default database connection. See [Typed Configuration Getters](/docs/{{version}}/static-analysis#typed-configuration-getters).
 
 Custom configuration repositories must implement Hypervel's [typed getters](/docs/{{version}}/configuration#typed-configuration-values). Extending `Hypervel\Config\Repository` supplies them.
