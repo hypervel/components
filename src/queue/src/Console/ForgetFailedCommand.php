@@ -6,9 +6,7 @@ namespace Hypervel\Queue\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Queue\Failed\FailedJobProviderInterface;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'queue:forget')]
 class ForgetFailedCommand extends Command
 {
     /**

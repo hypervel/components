@@ -44,7 +44,6 @@ class PackageMetadataTest extends TestCase
             'hypervel/http',
             'laravel/serializable-closure',
             'psr/http-message',
-            'symfony/console',
             'hypervel/conditionable',
             'hypervel/macroable',
         ] as $dependency) {

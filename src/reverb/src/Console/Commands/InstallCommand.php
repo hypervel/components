@@ -8,12 +8,10 @@ use Hypervel\Console\Command;
 use Hypervel\Support\Env;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Prompts\confirm;
 use function random_int;
 
-#[AsCommand(name: 'reverb:install')]
 class InstallCommand extends Command
 {
     /**

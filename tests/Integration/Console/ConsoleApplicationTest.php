@@ -11,7 +11,6 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Foundation\Console\QueuedCommand;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\TestCase;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 class ConsoleApplicationTest extends TestCase
 {
@@ -48,14 +47,14 @@ class ConsoleApplicationTest extends TestCase
         ])->assertExitCode(0);
     }
 
-    public function testArtisanCallUsingCommandNameUsingAsCommandAttribute(): void
+    public function testArtisanCallUsingCommandWithUnprefixedName(): void
     {
         $this->artisan('zonda', [
             'id' => 1,
         ])->assertExitCode(0);
     }
 
-    public function testArtisanCallUsingCommandNameAliasesUsingAsCommandAttribute(): void
+    public function testArtisanCallUsingCommandAliasWithUnprefixedName(): void
     {
         $this->artisan('app:zonda', [
             'id' => 1,
@@ -123,7 +122,6 @@ class FooCommand extends Command
     }
 }
 
-#[AsCommand(name: 'zonda', aliases: ['app:zonda'])]
 class ZondaCommand extends Command
 {
     protected ?string $signature = 'zonda {id}';

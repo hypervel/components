@@ -8,13 +8,11 @@ use Hypervel\Console\Command;
 use Hypervel\Queue\Console\Concerns\FindsOutboxMessages;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use InvalidArgumentException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_unique;
 use function array_values;
 use function in_array;
 
-#[AsCommand(name: 'queue:outbox-retry')]
 class RetryOutboxCommand extends Command
 {
     use FindsOutboxMessages;

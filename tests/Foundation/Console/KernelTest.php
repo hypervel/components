@@ -29,7 +29,6 @@ use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\StringInput;
@@ -607,9 +606,10 @@ class KernelTestCommand extends Command
     }
 }
 
-#[AsCommand(name: 'kernel-test-lazy-command')]
 class KernelTestLazyCommand extends Command
 {
+    protected ?string $name = 'kernel-test-lazy-command';
+
     public static int $constructionAttempts = 0;
 
     /**

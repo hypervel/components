@@ -9,9 +9,7 @@ use Hypervel\Tenancy\Console\Concerns\ResolvesTenantArgument;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:domains:list')]
 class ListTenantDomainsCommand extends Command
 {
     use ResolvesTenantArgument;

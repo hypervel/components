@@ -6,9 +6,7 @@ namespace Hypervel\Auth\Console;
 
 use Hypervel\Auth\Passwords\PasswordBroker;
 use Hypervel\Console\Command;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'auth:clear-resets')]
 class ClearResetsCommand extends Command
 {
     /**

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Mcp\Server\Attributes;
+namespace Hypervel\Data\Attributes;
 
 use Attribute;
 
 #[Attribute(Attribute::TARGET_CLASS)]
-class Description extends ServerAttribute
+class StopOnFirstFailure
 {
 }

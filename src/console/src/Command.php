@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Console;
 
-use Hypervel\Console\Attributes\Aliases;
-use Hypervel\Console\Attributes\Description;
-use Hypervel\Console\Attributes\Help;
-use Hypervel\Console\Attributes\Hidden;
-use Hypervel\Console\Attributes\Signature;
 use Hypervel\Console\Attributes\Usage;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
@@ -26,15 +21,18 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Traits\Macroable;
+use LogicException;
 use ReflectionClass;
 use RuntimeException;
 use Swoole\ExitException;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_unique;
 use function class_exists;
 use function Hypervel\Coroutine\run;
 use function Hypervel\Support\swoole_hook_flags;
@@ -54,6 +52,19 @@ class Command extends SymfonyCommand
     use Concerns\InteractsWithSignals;
     use Concerns\PromptsForMissingInput;
     use Macroable;
+
+    /**
+     * The command properties that replace configuration attributes.
+     * AsCommand can register names and aliases that the constructed command does not recognize.
+     */
+    private const array UNSUPPORTED_ATTRIBUTES = [
+        'Hypervel\Console\Attributes\Signature' => '$signature and $aliases properties',
+        'Hypervel\Console\Attributes\Description' => '$description property',
+        'Hypervel\Console\Attributes\Help' => '$help property',
+        'Hypervel\Console\Attributes\Hidden' => '$hidden property',
+        'Hypervel\Console\Attributes\Aliases' => '$aliases property',
+        AsCommand::class => '$signature or $name, $description, $help, $aliases and $hidden properties',
+    ];
 
     /**
      * The name and signature of the console command.
@@ -130,7 +141,7 @@ class Command extends SymfonyCommand
             $this->hookFlags = swoole_hook_flags();
         }
 
-        $this->configureFromAttributes();
+        self::ensureSupportedCommandConfiguration(new ReflectionClass($this));
 
         // We will go ahead and set the name, description, and parameters on console
         // commands just to make things a little easier on the developer. This is
@@ -159,7 +170,8 @@ class Command extends SymfonyCommand
         $this->setHidden($this->isHidden());
 
         if (! empty($this->aliases)) {
-            $this->setAliases($this->aliases);
+            // Symfony has already registered any aliases in a pipe-separated name.
+            $this->setAliases(array_unique([...$this->getAliases(), ...$this->aliases]));
         }
 
         if (! isset($this->signature)) {
@@ -222,44 +234,24 @@ class Command extends SymfonyCommand
     }
 
     /**
-     * Configure the command from class attributes.
+     * Reject attributes that would give a command a second source of configuration.
+     *
+     * @internal
+     * @param ReflectionClass<covariant self> $command
      */
-    protected function configureFromAttributes(): void
+    public static function ensureSupportedCommandConfiguration(ReflectionClass $command): void
     {
-        $reflection = new ReflectionClass($this);
+        foreach ($command->getAttributes() as $attribute) {
+            $name = $attribute->getName();
 
-        $signature = $reflection->getAttributes(Signature::class);
-
-        if ($signature !== []) {
-            $signatureInstance = $signature[0]->newInstance();
-
-            $this->signature = $signatureInstance->signature;
-
-            if ($signatureInstance->aliases !== null) {
-                $this->aliases = $signatureInstance->aliases;
+            if (isset(self::UNSUPPORTED_ATTRIBUTES[$name])) {
+                throw new LogicException(sprintf(
+                    'The #[%s] attribute on [%s] is not supported in Hypervel. Declare the command\'s %s instead.',
+                    class_basename($name),
+                    $command->name,
+                    self::UNSUPPORTED_ATTRIBUTES[$name],
+                ));
             }
-        }
-
-        $description = $reflection->getAttributes(Description::class);
-
-        if ($description !== []) {
-            $this->description = $description[0]->newInstance()->description;
-        }
-
-        $help = $reflection->getAttributes(Help::class);
-
-        if ($help !== []) {
-            $this->help = $help[0]->newInstance()->help;
-        }
-
-        if ($reflection->getAttributes(Hidden::class) !== []) {
-            $this->hidden = true;
-        }
-
-        $aliases = $reflection->getAttributes(Aliases::class);
-
-        if ($aliases !== []) {
-            $this->aliases = $aliases[0]->newInstance()->aliases;
         }
     }
 

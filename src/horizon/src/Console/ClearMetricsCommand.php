@@ -6,9 +6,7 @@ namespace Hypervel\Horizon\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\MetricsRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'horizon:clear-metrics')]
 class ClearMetricsCommand extends Command
 {
     /**

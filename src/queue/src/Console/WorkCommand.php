@@ -25,7 +25,6 @@ use Hypervel\Queue\WorkerOptions;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
@@ -47,7 +46,6 @@ use function str_repeat;
 use function stream_isatty;
 use function Termwind\terminal;
 
-#[AsCommand(name: 'queue:work')]
 class WorkCommand extends Command
 {
     use InteractsWithTime;

@@ -7,11 +7,9 @@ namespace Hypervel\RateLimiter\Console;
 use Hypervel\Console\Command;
 use Hypervel\RateLimiter\Contracts\PrunableStore;
 use Hypervel\RateLimiter\RateLimiter;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_unique;
 
-#[AsCommand(name: 'rate-limiter:prune')]
 class PruneCommand extends Command
 {
     /**

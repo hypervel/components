@@ -10,14 +10,12 @@ use Hypervel\Passport\Passport;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
 use InvalidArgumentException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_filter;
 use function filter_var;
 use function implode;
 use function sprintf;
 
-#[AsCommand(name: 'passport:purge')]
 class PurgeCommand extends Command
 {
     protected const int BATCH_SIZE = 1000;

@@ -125,7 +125,7 @@ class NoLegacyQueuePropertiesRule implements Rule
         }
 
         $attributeClasses = array_column(self::ATTRIBUTES, 0);
-        $this->helper->trackSources($classReflection, $attributeClasses, null, $scope);
+        $this->helper->trackSources($classReflection, $attributeClasses, $scope);
 
         $declarations = $this->helper->declarations($classReflection, $node->getOriginalNode(), array_keys($settings), self::SETTERS);
 
@@ -133,7 +133,7 @@ class NoLegacyQueuePropertiesRule implements Rule
             return [];
         }
 
-        [$levels, $unknown] = $this->helper->attributeLevels($classReflection, $attributeClasses, null);
+        [$levels, $unknown] = $this->helper->attributeLevels($classReflection, $attributeClasses);
         $errors = [];
 
         foreach ($declarations as $property => $declaration) {

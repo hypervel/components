@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Workbench\Console;
 
 use Hypervel\Console\Command;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'workbench:purge-skeleton', description: 'Purge skeleton folder to original state')]
 class PurgeSkeletonCommand extends Command
 {
     /**
@@ -15,6 +13,8 @@ class PurgeSkeletonCommand extends Command
      */
     protected ?string $signature = 'workbench:purge-skeleton
                                 {--pretend : Outputs the operations but will not execute anything}';
+
+    protected string $description = 'Purge skeleton folder to original state';
 
     /**
      * Execute the console command.

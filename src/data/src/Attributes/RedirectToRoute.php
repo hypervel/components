@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Database\Eloquent\Attributes;
+namespace Hypervel\Data\Attributes;
 
 use Attribute;
-use UnitEnum;
 
 #[Attribute(Attribute::TARGET_CLASS)]
-class Connection
+class RedirectToRoute
 {
     /**
      * Create a new attribute instance.
      */
-    public function __construct(public UnitEnum|string $name)
-    {
+    public function __construct(
+        public string $route
+    ) {
     }
 }

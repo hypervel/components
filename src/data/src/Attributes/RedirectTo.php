@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Console\Attributes;
+namespace Hypervel\Data\Attributes;
 
 use Attribute;
 
 #[Attribute(Attribute::TARGET_CLASS)]
-class Help
+class RedirectTo
 {
     /**
      * Create a new attribute instance.
      */
     public function __construct(
-        public string $help,
+        public string $url
     ) {
     }
 }

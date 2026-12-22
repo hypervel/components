@@ -27,7 +27,6 @@ use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\SystemInfo;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
@@ -43,7 +42,6 @@ use function str_repeat;
 use function str_replace;
 use function strtolower;
 
-#[AsCommand(name: 'cache:redis-benchmark')]
 class BenchmarkCommand extends Command
 {
     use DetectsRedisStore;

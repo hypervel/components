@@ -175,14 +175,10 @@ trait HasActivityTenancy
         $tenancy = $this->activityTenancyIntegration();
 
         if ($tenancy !== null && $tenancy->ownsModel($this)) {
-            $attributeBuilderClass = static::$resolvedBuilderClasses[static::class]
+            $builderClass = static::$resolvedBuilderClasses[static::class]
                 ??= $this->resolveCustomBuilderClass();
 
-            $declaredBuilder = $attributeBuilderClass !== false
-                ? $attributeBuilderClass
-                : (static::$builder !== Builder::class ? static::$builder : null);
-
-            return $tenancy->newEloquentBuilder($query, $this, $declaredBuilder);
+            return $tenancy->newEloquentBuilder($query, $this, $builderClass !== false ? $builderClass : null);
         }
 
         return parent::newEloquentBuilder($query);

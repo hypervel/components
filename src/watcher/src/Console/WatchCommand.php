@@ -12,17 +12,17 @@ use Hypervel\Watcher\Option;
 use Hypervel\Watcher\ServerRestartStrategy;
 use Hypervel\Watcher\Watcher;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 
-#[AsCommand(name: 'watch')]
 class WatchCommand extends Command
 {
     use NullDisableEventDispatcher;
 
+    protected ?string $name = 'watch';
+
     public function __construct(protected Container $container)
     {
-        parent::__construct('watch');
+        parent::__construct();
         $this->setDescription('Watch for file changes and automatically restart the server.');
         $this->addOption('path', 'P', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Additional paths to watch', []);
         $this->addOption('no-restart', 'N', InputOption::VALUE_NONE, 'Detect changes without restarting the server');

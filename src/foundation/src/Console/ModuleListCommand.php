@@ -9,7 +9,6 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Json;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_flip;
@@ -18,7 +17,6 @@ use function basename;
 use function implode;
 use function trim;
 
-#[AsCommand(name: 'module:list')]
 class ModuleListCommand extends Command
 {
     /**

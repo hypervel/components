@@ -9,9 +9,7 @@ use Hypervel\Watcher\Driver\ScanFileDriver;
 use Hypervel\Watcher\Option;
 use Hypervel\Watcher\Watcher;
 use InvalidArgumentException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'horizon:listen')]
 class ListenCommand extends Command
 {
     /**

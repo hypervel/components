@@ -7,9 +7,7 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'route:clear')]
 class RouteClearCommand extends Command
 {
     /**

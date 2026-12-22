@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Contracts\Encryption\DecryptException;
-use Hypervel\Database\Eloquent\Attributes\Refreshes;
 use Hypervel\Database\Eloquent\Casts\ArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsEncryptedCollection;
@@ -613,8 +612,9 @@ class EncryptedCast extends Model
     ];
 }
 
-#[Refreshes('secret')]
 class RefreshingEncryptedCast extends EncryptedCast
 {
+    protected array $refreshes = ['secret'];
+
     protected ?string $table = 'encrypted_casts';
 }

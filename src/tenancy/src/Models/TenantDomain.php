@@ -6,8 +6,6 @@ namespace Hypervel\Tenancy\Models;
 
 use Carbon\CarbonInterface;
 use Closure;
-use Hypervel\Database\Eloquent\Attributes\Fillable;
-use Hypervel\Database\Eloquent\Attributes\Hidden;
 use Hypervel\Database\Eloquent\Attributes\ObservedBy;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
@@ -51,8 +49,6 @@ use Hypervel\Tenancy\Testing\Factories\TenantDomainFactory;
  */
 #[ObservedBy([TenantDomainObserver::class, TenantDomainCacheObserver::class])]
 #[UseFactory(TenantDomainFactory::class)]
-#[Fillable(['tenant_id', 'domain', 'platform_domain_key', 'subdomain', 'base_domain', 'type', 'is_primary', 'canonical_behavior', 'disabled_at'])]
-#[Hidden(['verification_token'])]
 class TenantDomain extends Model implements HasTenantAccess
 {
     /** @use HasFactory<TenantDomainFactory> */
@@ -60,6 +56,20 @@ class TenantDomain extends Model implements HasTenantAccess
 
     use HasUuids;
     use TenantScoped;
+
+    protected array $fillable = [
+        'tenant_id',
+        'domain',
+        'platform_domain_key',
+        'subdomain',
+        'base_domain',
+        'type',
+        'is_primary',
+        'canonical_behavior',
+        'disabled_at',
+    ];
+
+    protected array $hidden = ['verification_token'];
 
     /**
      * Whether a platform-domain composition is manager-owned.

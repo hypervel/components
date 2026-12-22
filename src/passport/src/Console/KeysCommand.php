@@ -10,11 +10,9 @@ use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\Passport\KeyGenerator;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\SigningKeyRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function file_exists;
 
-#[AsCommand(name: 'passport:keys')]
 class KeysCommand extends Command
 {
     /**

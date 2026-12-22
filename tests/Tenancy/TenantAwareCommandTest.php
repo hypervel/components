@@ -37,7 +37,6 @@ use Laravel\SerializableClosure\SerializableClosure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 
 use function array_keys;
@@ -571,10 +570,11 @@ class TenantAwareCommandTest extends TestCase
     }
 }
 
-#[AsCommand(name: 'tenancy:test-aware')]
 class TenantAwareCommandFixture extends Command
 {
     use TenantAwareCommand;
+
+    protected ?string $name = 'tenancy:test-aware';
 
     /** @var list<string> */
     public array $visited = [];
@@ -612,9 +612,9 @@ class TenantAwareCommandFixture extends Command
     }
 }
 
-#[AsCommand(name: 'tenancy:test-aware-isolated')]
 class IsolatedTenantAwareCommandFixture extends TenantAwareCommandFixture implements Isolatable
 {
+    protected ?string $name = 'tenancy:test-aware-isolated';
 }
 
 class TenantAwarePayloadRecordingQueue extends SyncQueue

@@ -33,11 +33,11 @@ trait HasPermissionPartition
     }
 
     /**
-     * Enable UUID primary keys when the stock tenant layout is active after class attributes are applied.
+     * Enable UUID primary keys when the stock tenant layout is active after trait initialization.
      */
     public function initializeModelAttributes(): void
     {
-        if ($this->modelClassAttributesInitialized) {
+        if ($this->modelInitialized) {
             return;
         }
 

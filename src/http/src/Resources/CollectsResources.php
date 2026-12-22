@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Resources;
 
-use Hypervel\Http\Resources\Attributes\Collects;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Pagination\AbstractCursorPaginator;
 use Hypervel\Pagination\AbstractPaginator;
@@ -15,20 +14,20 @@ use ReflectionClass;
 use ReflectionException;
 use Traversable;
 
-use function array_key_exists;
 use function class_exists;
 use function is_a;
 use function is_array;
+use function sprintf;
 use function str_ends_with;
 
 trait CollectsResources
 {
     /**
-     * The cached Collects attribute values.
+     * The resource collections checked for the unsupported Collects attribute.
      *
-     * @var array<class-string, class-string|false>
+     * @var array<class-string, true>
      */
-    protected static array $cachedCollectsAttributes = [];
+    protected static array $checkedResourceCollections = [];
 
     /**
      * Map the given collection resource into its individual resources.
@@ -63,19 +62,20 @@ trait CollectsResources
      */
     protected function collects(): ?string
     {
-        $collects = null;
+        if (! isset(static::$checkedResourceCollections[static::class])) {
+            if ((new ReflectionClass($this))->getAttributes('Hypervel\Http\Resources\Attributes\Collects') !== []) {
+                throw new LogicException(sprintf(
+                    'The #[Collects] attribute on [%s] is not supported in Hypervel. Declare the collection\'s $collects property instead.',
+                    static::class,
+                ));
+            }
 
-        if (! array_key_exists(static::class, static::$cachedCollectsAttributes)) {
-            $attribute = (new ReflectionClass($this))->getAttributes(Collects::class);
-
-            static::$cachedCollectsAttributes[static::class] = $attribute !== []
-                ? $attribute[0]->newInstance()->class
-                : false;
+            static::$checkedResourceCollections[static::class] = true;
         }
 
-        if (static::$cachedCollectsAttributes[static::class]) {
-            $collects = static::$cachedCollectsAttributes[static::class];
-        } elseif ($this->collects) {
+        $collects = null;
+
+        if ($this->collects) {
             $collects = $this->collects;
         } elseif (str_ends_with(class_basename($this), 'Collection')
             && (class_exists($class = Str::replaceLast('Collection', '', $this::class))

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Concerns;
 
 use Hypervel\Container\Container;
-use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\HasBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
@@ -91,11 +90,7 @@ trait TenantBoundCredential
         $attributeBuilderClass = static::$resolvedBuilderClasses[static::class]
             ??= $this->resolveCustomBuilderClass();
 
-        $builderClass = $attributeBuilderClass !== false
-            ? $attributeBuilderClass
-            : (static::$builder !== EloquentBuilder::class
-                ? static::$builder
-                : TenantCredentialBuilder::class);
+        $builderClass = $attributeBuilderClass !== false ? $attributeBuilderClass : TenantCredentialBuilder::class;
 
         if (! is_a($builderClass, TenantCredentialBuilder::class, true)) {
             $model = static::class;

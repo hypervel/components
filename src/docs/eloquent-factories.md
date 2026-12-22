@@ -123,17 +123,15 @@ protected static function newFactory(): FlightFactory
 }
 ```
 
-Then, use the `UseModel` attribute on the corresponding factory to specify the model:
+Then, specify the default model on the factory using its `$model` property.
 
 ```php
 use App\Administration\Flight;
-use Hypervel\Database\Eloquent\Factories\Attributes\UseModel;
 use Hypervel\Database\Eloquent\Factories\Factory;
 
-#[UseModel(Flight::class)]
 class FlightFactory extends Factory
 {
-    // ...
+    protected ?string $model = Flight::class;
 }
 ```
 
@@ -143,7 +141,7 @@ You may also choose the model for an individual factory instance using the `useM
 $factory = SeatFactory::new()->useModel(PremiumSeat::class);
 ```
 
-The `UseModel` attribute takes precedence over `useModel`. Models that use the `UseFactory` attribute are automatically bound to their own factory instance, so the same factory class may be shared by multiple models.
+The `useModel` method overrides the factory's default model. When a model declares `#[UseFactory]`, Eloquent calls `useModel` with that model's class, so several models may share the same factory. Subclasses can inherit a `newFactory` method. The attribute applies only to the class that declares it.
 
 <a name="factory-states"></a>
 ### Factory States

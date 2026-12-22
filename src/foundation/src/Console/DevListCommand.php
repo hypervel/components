@@ -9,7 +9,6 @@ use Hypervel\Foundation\DevCommand;
 use Hypervel\Foundation\DevCommands;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -29,7 +28,6 @@ use function str_contains;
 use function str_pad;
 use function str_repeat;
 
-#[AsCommand(name: 'dev:list')]
 class DevListCommand extends Command
 {
     /**

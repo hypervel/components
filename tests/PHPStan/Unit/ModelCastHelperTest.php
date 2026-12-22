@@ -33,7 +33,7 @@ class ModelCastHelperTest extends PHPStanTestCase
     }
 
     #[Test]
-    public function itUsesCustomPrimaryKeyFromTablePhpAttributeWhenResolvingCasts(): void
+    public function itUsesCustomPrimaryKeyWhenResolvingCasts(): void
     {
         $modelCastHelper = new ModelCastHelper(
             $this->reflectionProvider,
@@ -46,9 +46,6 @@ class ModelCastHelperTest extends PHPStanTestCase
 
         $classReflection = $this->reflectionProvider->getClass(MemberWithCustomKey::class);
 
-        // The model uses #[Table(key: 'uuid', keyType: 'string')], so getCasts() returns
-        // ['uuid' => 'string']. Without initializeModelAttributes(), primaryKey stays 'id'
-        // and the cast for 'uuid' is never registered.
         self::assertSame('string', $modelCastHelper->getCastForProperty($classReflection, 'uuid'));
         self::assertNull($modelCastHelper->getCastForProperty($classReflection, 'id'));
     }

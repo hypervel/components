@@ -6,6 +6,7 @@ namespace Hypervel\Notifications;
 
 use Carbon\CarbonInterface;
 use Hypervel\Container\Container;
+use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\HasCollection;
@@ -22,6 +23,7 @@ use function is_a;
 /**
  * @property null|CarbonInterface $read_at
  */
+#[CollectedBy(DatabaseNotificationCollection::class)]
 class DatabaseNotification extends Model
 {
     /** @use HasCollection<DatabaseNotificationCollection<array-key, static & self>> */
@@ -30,26 +32,18 @@ class DatabaseNotification extends Model
     public const string MODEL_BINDING = 'notifications.database_model';
 
     /**
-     * The type of collection that should be used for the model.
-     */
-    protected static string $collectionClass = DatabaseNotificationCollection::class;
-
-    /**
      * The "type" of the primary key ID.
      */
-    // @phpstan-ignore hypervel.legacyModelProperty (#[Table] would override a subclass's $keyType = 'int')
     protected string $keyType = 'string';
 
     /**
      * Indicates if the IDs are auto-incrementing.
      */
-    // @phpstan-ignore hypervel.legacyModelProperty (#[WithoutIncrementing] would override a subclass's $incrementing = true)
     public bool $incrementing = false;
 
     /**
      * The table associated with the model.
      */
-    // @phpstan-ignore hypervel.legacyModelProperty (a subclass's own #[Table] would drop this table name)
     protected ?string $table = 'notifications';
 
     /**
@@ -57,7 +51,6 @@ class DatabaseNotification extends Model
      *
      * @var array<string>
      */
-    // @phpstan-ignore hypervel.legacyModelProperty (#[Unguarded] would replace a $guarded = ['*'] a subclass constructor sets before parent::__construct())
     protected array $guarded = [];
 
     /**

@@ -8,13 +8,13 @@ use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
-use Hypervel\Mcp\Server\Attributes\Description;
 use Hypervel\Mcp\Server\Tool;
 use Override;
 
-#[Description('Fetches the current weather for a city.')]
 class FakeMcpServerTool extends Tool
 {
+    protected string $description = 'Fetches the current weather for a city.';
+
     public array $invocations = [];
 
     /**

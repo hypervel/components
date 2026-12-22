@@ -8,6 +8,8 @@ use Hypervel\Foundation\Testing\Attributes\Seed;
 use Hypervel\Foundation\Testing\Attributes\Seeder;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use Hypervel\Tests\TestCase;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
 class CanConfigureMigrationCommandsTest extends TestCase
@@ -67,28 +69,7 @@ class CanConfigureMigrationCommandsTest extends TestCase
         $this->assertEquals($expected, $migrateFreshUsingReflection->invoke($this->traitObject));
     }
 
-    public function testMigrateFreshUsingWithSeedProperty(): void
-    {
-        $this->traitObject->seed = true;
-
-        $this->assertSame([
-            '--drop-views' => false,
-            '--drop-types' => false,
-            '--seed' => true,
-        ], $this->invokeMigrationConfiguration($this->traitObject));
-    }
-
-    public function testMigrateFreshUsingWithSeederProperty(): void
-    {
-        $this->traitObject->seeder = TestSeeder::class;
-
-        $this->assertSame([
-            '--drop-views' => false,
-            '--drop-types' => false,
-            '--seeder' => TestSeeder::class,
-        ], $this->invokeMigrationConfiguration($this->traitObject));
-    }
-
+    // REMOVED: Test seeding uses attributes or method overrides.
     public function testMigrateFreshUsingWithSeedAttribute(): void
     {
         $test = new SeedAttributeTestClass;
@@ -133,26 +114,24 @@ class CanConfigureMigrationCommandsTest extends TestCase
         ], $this->invokeMigrationConfiguration($test));
     }
 
-    public function testSeedAttributeTakesPrecedenceOverSeedProperty(): void
+    #[DataProvider('unsupportedSeedingProperties')]
+    public function testBothReadersRejectUnsupportedSeedingProperties(string $class, string $method, string $replacement): void
     {
-        $test = new SeedAttributeWithFalseSeedPropertyTestClass;
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($replacement);
 
-        $this->assertSame([
-            '--drop-views' => false,
-            '--drop-types' => false,
-            '--seed' => true,
-        ], $this->invokeMigrationConfiguration($test));
+        (new ReflectionMethod($class, $method))->invoke(new $class);
     }
 
-    public function testSeederAttributeTakesPrecedenceOverSeederProperty(): void
+    /**
+     * Exercise both orders used by the migration and workbench helpers.
+     */
+    public static function unsupportedSeedingProperties(): iterable
     {
-        $test = new SeederAttributeWithSeederPropertyTestClass;
-
-        $this->assertSame([
-            '--drop-views' => false,
-            '--drop-types' => false,
-            '--seeder' => TestSeeder::class,
-        ], $this->invokeMigrationConfiguration($test));
+        foreach (['seeder', 'shouldSeed'] as $method) {
+            yield "seed via {$method}" => [SeedPropertyTestClass::class, $method, '#[Seed]'];
+            yield "seeder via {$method}" => [SeederPropertyTestClass::class, $method, '#[Seeder]'];
+        }
     }
 
     private function invokeMigrationConfiguration(object $test): array
@@ -166,10 +145,6 @@ class CanConfigureMigrationCommandsTestMockClass
     use CanConfigureMigrationCommands;
 
     public bool $dropViews = false;
-
-    public bool $seed = false;
-
-    public ?string $seeder = null;
 }
 
 #[Seed]
@@ -192,26 +167,16 @@ class ChildSeederAttributeTestClass extends SeederAttributeTestClass
 {
 }
 
-#[Seed]
-class SeedAttributeWithFalseSeedPropertyTestClass
+class SeedPropertyTestClass extends SeederAttributeTestClass
 {
-    use CanConfigureMigrationCommands;
-
-    public bool $seed = false;
+    protected bool $seed = false;
 }
 
-#[Seeder(TestSeeder::class)]
-class SeederAttributeWithSeederPropertyTestClass
+class SeederPropertyTestClass extends SeedAttributeTestClass
 {
-    use CanConfigureMigrationCommands;
-
-    public string $seeder = OtherTestSeeder::class;
+    protected string $seeder = TestSeeder::class;
 }
 
 class TestSeeder
-{
-}
-
-class OtherTestSeeder
 {
 }

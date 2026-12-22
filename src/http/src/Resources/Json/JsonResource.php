@@ -80,10 +80,8 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
     {
         $collection = static::newCollection($resource);
 
-        if (self::hasPreserveKeysAttribute()) {
+        if (self::preservesKeysByDefault()) {
             $collection->preserveKeys = true;
-        } elseif (property_exists(static::class, 'preserveKeys')) {
-            $collection->preserveKeys = ((new static([]))->preserveKeys ?? false) === true;
         }
 
         return $collection;
@@ -288,7 +286,7 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
     {
         static::$wrap = 'data';
         static::$forceWrapping = false;
-        static::$cachedPreserveKeysAttributes = [];
+        static::$preserveKeysDefaults = [];
         static::flushMacros();
     }
 }

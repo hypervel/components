@@ -8,11 +8,9 @@ use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\PrunableBatchRepository;
 use Hypervel\Console\Command;
 use Hypervel\Support\CarbonImmutable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function filter_var;
 
-#[AsCommand(name: 'queue:prune-batches')]
 class PruneBatchesCommand extends Command
 {
     /**

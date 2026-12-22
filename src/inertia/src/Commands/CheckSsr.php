@@ -7,9 +7,7 @@ namespace Hypervel\Inertia\Commands;
 use Hypervel\Console\Command;
 use Hypervel\Inertia\Ssr\Gateway;
 use Hypervel\Inertia\Ssr\HasHealthCheck;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'inertia:check-ssr')]
 class CheckSsr extends Command
 {
     /**

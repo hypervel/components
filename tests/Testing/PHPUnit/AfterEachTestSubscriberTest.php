@@ -239,15 +239,15 @@ class AfterEachTestSubscriberTest extends TestCase
         }
     }
 
-    public function testFrameworkCleanupClearsCachedResourceCollectionAttributes(): void
+    public function testFrameworkCleanupClearsCheckedResourceCollections(): void
     {
         new ResourceCollection([]);
-        $attributes = new ReflectionProperty(ResourceCollection::class, 'cachedCollectsAttributes');
-        $this->assertArrayHasKey(ResourceCollection::class, $attributes->getValue());
+        $collections = new ReflectionProperty(ResourceCollection::class, 'checkedResourceCollections');
+        $this->assertArrayHasKey(ResourceCollection::class, $collections->getValue());
 
         (new AfterEachTestSubscriber)->flushStateAfterTest();
 
-        $this->assertSame([], $attributes->getValue());
+        $this->assertSame([], $collections->getValue());
     }
 
     public function testFrameworkCleanupFlushesValidationDataPlaceholderState(): void

@@ -7,9 +7,7 @@ namespace Hypervel\Tenancy\Console;
 use Hypervel\Console\Command;
 use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Enums\TenantStatus;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:create')]
 class CreateTenantCommand extends Command
 {
     protected ?string $signature = 'tenants:create

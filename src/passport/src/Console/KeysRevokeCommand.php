@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\Passport\SigningKeyRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'passport:keys:revoke')]
 class KeysRevokeCommand extends Command
 {
     /**

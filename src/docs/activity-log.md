@@ -698,10 +698,11 @@ The configured activity model must extend Eloquent `Model`, implement `Contracts
 
 ```php
 use Hypervel\ActivityLog\Models\Activity as BaseActivity;
+use UnitEnum;
 
 class Activity extends BaseActivity
 {
-    protected ?string $connection = 'audit';
+    protected UnitEnum|string|null $connection = 'audit';
 
     protected ?string $table = 'audit_entries';
 }

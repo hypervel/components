@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
-use Hypervel\Database\Eloquent\Factories\Attributes\UseModel;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Model;
@@ -412,9 +411,10 @@ class FactorySubject extends Model
 /**
  * @extends Factory<FactorySubject>
  */
-#[UseModel(FactorySubject::class)]
 class FactorySubjectFactory extends Factory
 {
+    protected ?string $model = FactorySubject::class;
+
     /**
      * Define the model's default state.
      *

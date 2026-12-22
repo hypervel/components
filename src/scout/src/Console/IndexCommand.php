@@ -13,7 +13,6 @@ use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Scout;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function class_exists;
 use function in_array;
@@ -21,7 +20,6 @@ use function in_array;
 /**
  * Create a search index.
  */
-#[AsCommand(name: 'scout:index')]
 class IndexCommand extends Command
 {
     /**

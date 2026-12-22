@@ -17,7 +17,6 @@ use Hypervel\ActivityLog\Support\ActivityBuffer;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\ActivityLog\Support\LogOptions;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
@@ -332,7 +331,7 @@ class ActivityLogTenancyTest extends TestCase
         });
 
         foreach ([
-            'attributed-key-type' => AttributedKeyTypeIntegerTenantActivity::class,
+            'property-key-type' => PropertyKeyTypeIntegerTenantActivity::class,
             'property-incrementing' => PropertyIncrementingIntegerTenantActivity::class,
         ] as $description => $activityClass) {
             $integerActivity = $activityClass::create([
@@ -1386,9 +1385,11 @@ class GlobalCustomTableActivity extends Activity
     protected ?string $table = 'global_custom_activities';
 }
 
-#[Table('integer_tenant_activities', keyType: 'int')]
-class AttributedKeyTypeIntegerTenantActivity extends Activity
+class PropertyKeyTypeIntegerTenantActivity extends Activity
 {
+    protected ?string $table = 'integer_tenant_activities';
+
+    protected string $keyType = 'int';
 }
 
 class PropertyIncrementingIntegerTenantActivity extends Activity

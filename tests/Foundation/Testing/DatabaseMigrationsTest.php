@@ -24,9 +24,9 @@ class DatabaseMigrationsTest extends TestCase
 
     protected bool $dropTypes = false;
 
-    protected bool $seed = false;
+    private bool $runSeeder = false;
 
-    protected ?string $seeder = null;
+    private string|false $seederClass = false;
 
     public function setUp(): void
     {
@@ -39,9 +39,23 @@ class DatabaseMigrationsTest extends TestCase
     {
         $this->dropViews = false;
         $this->dropTypes = false;
-        $this->seed = false;
-        $this->seeder = null;
         parent::tearDown();
+    }
+
+    /**
+     * Determine whether to run the default seeder.
+     */
+    protected function shouldSeed(): bool
+    {
+        return $this->runSeeder;
+    }
+
+    /**
+     * Get the seeder selected by the test.
+     */
+    protected function seeder(): string|false
+    {
+        return $this->seederClass;
     }
 
     protected function setUpTraits(): array
@@ -119,7 +133,7 @@ class DatabaseMigrationsTest extends TestCase
 
     public function testRefreshTestDatabaseWithSeedOption(): void
     {
-        $this->seed = true;
+        $this->runSeeder = true;
 
         $kernel = new ConsoleKernelSpy;
         $this->app = new Application;
@@ -142,7 +156,7 @@ class DatabaseMigrationsTest extends TestCase
 
     public function testRefreshTestDatabaseWithSeederOption(): void
     {
-        $this->seeder = 'seeder';
+        $this->seederClass = 'seeder';
 
         $kernel = new ConsoleKernelSpy;
         $this->app = new Application;

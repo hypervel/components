@@ -10,11 +10,9 @@ use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Foundation\Console\Concerns\CopyTestbenchFiles;
 use Hypervel\Testbench\Workbench\Actions\AddAssetSymlinkFolders;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Hypervel\Testbench\package_path;
 
-#[AsCommand(name: 'package:sync-skeleton', description: 'Sync skeleton folder to be served externally')]
 class SyncSkeletonCommand extends Command
 {
     use CopyTestbenchFiles;
@@ -23,6 +21,8 @@ class SyncSkeletonCommand extends Command
      * The name and signature of the console command.
      */
     protected ?string $signature = 'package:sync-skeleton';
+
+    protected string $description = 'Sync skeleton folder to be served externally';
 
     /**
      * Execute the console command.

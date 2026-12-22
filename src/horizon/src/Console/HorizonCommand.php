@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Horizon\ProvisioningPlan;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'horizon')]
 class HorizonCommand extends Command
 {
     /**

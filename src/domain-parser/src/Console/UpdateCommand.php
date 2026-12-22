@@ -8,11 +8,11 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\DomainParser\Actions\UpdateDomainResources;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'domain-parser:update')]
 class UpdateCommand extends Command
 {
+    protected ?string $name = 'domain-parser:update';
+
     /**
      * The console command description.
      */

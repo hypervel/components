@@ -54,7 +54,6 @@ class PackageMetadataTest extends TestCase
             'hypervel/validation',
             'nesbot/carbon',
             'paragonie/constant_time_encoding',
-            'symfony/console',
             'symfony/http-foundation',
             'symfony/serializer',
             'web-auth/cose-lib',
@@ -68,7 +67,6 @@ class PackageMetadataTest extends TestCase
         foreach ([
             'nesbot/carbon',
             'paragonie/constant_time_encoding',
-            'symfony/console',
             'symfony/http-foundation',
             'symfony/serializer',
             'web-auth/cose-lib',

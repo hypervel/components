@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\RateLimiter\Console;
 
 use Hypervel\Console\MigrationGeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'make:rate-limiter-table', aliases: ['rate-limiter:table'])]
 class RateLimiterTableCommand extends MigrationGeneratorCommand
 {
     /**

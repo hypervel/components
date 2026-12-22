@@ -28,7 +28,7 @@ trait HasCollection
     public function newCollection(array $models = []): Collection
     {
         // @phpstan-ignore assign.propertyType (generic type narrowing loss with static property)
-        static::$resolvedCollectionClasses[static::class] ??= ($this->resolveCollectionFromAttribute() ?? static::$collectionClass);
+        static::$resolvedCollectionClasses[static::class] ??= $this->resolveCollectionFromAttribute() ?? Collection::class;
 
         /** @var TCollection $collection */
         $collection = new static::$resolvedCollectionClasses[static::class]($models);

@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Console;
 
 use Hypervel\Console\MigrationGeneratorCommand;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'make:queue-batches-table', aliases: ['queue:batches-table'])]
 class BatchesTableCommand extends MigrationGeneratorCommand
 {
     /**

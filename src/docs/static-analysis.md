@@ -62,7 +62,6 @@
     - [Model Relations](#model-relations)
     - [Model Columns](#model-columns)
     - [Model Scopes and Accessors](#model-scopes-and-accessors)
-    - [Model Configuration](#model-configuration)
     - [Model Observers](#model-observers)
     - [Appended Attributes](#appended-attributes)
     - [Creating Models](#creating-models)
@@ -201,7 +200,6 @@ Parameters that accept directories take absolute paths, or paths relative to the
 | `eloquentBuilderMacros` | The `SoftDeletes` and Scout `Searchable` macros | [Custom Builders and Collections](#custom-builders-and-collections) |
 | `noLegacyModelScopes` | `true` | [Model Scopes and Accessors](#model-scopes-and-accessors) |
 | `checkModelMethodVisibility` | `true` | [Model Scopes and Accessors](#model-scopes-and-accessors) |
-| `noLegacyModelProperties` | `true` | [Model Configuration](#model-configuration) |
 | `checkObserverAttributes` | `true` | [Model Observers](#model-observers) |
 | `checkModelAppends` | `true` | [Appended Attributes](#appended-attributes) |
 | `noModelMake` | `true` | [Creating Models](#creating-models) |
@@ -853,7 +851,6 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Model Relations](#model-relations) | `hypervel.relationExistence` |
 | [Model Columns](#model-columns) | `argument.type` for column names, `method.notFound` and `staticMethod.notFound` for dynamic wheres |
 | [Model Scopes and Accessors](#model-scopes-and-accessors) | `hypervel.legacyModelScope`, `hypervel.noPublicModelScopeMethod`, `hypervel.noPublicModelAccessorMethod` |
-| [Model Configuration](#model-configuration) | `hypervel.legacyModelProperty` |
 | [Model Observers](#model-observers) | `hypervel.observerAttribute` |
 | [Appended Attributes](#appended-attributes) | `hypervel.modelAppends` |
 | [Creating Models](#creating-models) | `hypervel.noModelMake` |
@@ -1488,32 +1485,6 @@ A scope declaring no return type, `void`, `null` or a builder remains chainable.
 
 The analysis skips the rename suggestion when the scope name cannot be declared as a PHP method or the model already has a method with that name, such as a notification's `read` method beside its `scopeRead` scope. It also skips scopes declared in traits, since a model using the trait may have a relationship or method with the same name. If other code calls a public scope or accessor directly, keep its public API and ignore the suggestion with a reason. You may disable these checks using the `noLegacyModelScopes` and `checkModelMethodVisibility` parameters.
 
-<a name="model-configuration"></a>
-### Model Configuration
-
-Configure a model with attributes rather than properties, such as its table, keys, timestamps and mass assignment:
-
-```php
-use Hypervel\Database\Eloquent\Attributes\Fillable;
-use Hypervel\Database\Eloquent\Attributes\Hidden;
-use Hypervel\Database\Eloquent\Attributes\Table;
-
-#[Table('flights', key: 'flight_id')]
-#[Fillable(['name', 'airline'])]
-#[Hidden(['secret'])]
-class Flight extends Model
-{
-}
-```
-
-The check recommends attributes for model settings such as the table, connection, keys, timestamps, mass assignment and serialization. It also identifies declarations that repeat an inherited or default value. Existing properties remain supported. The check skips final properties, properties with hooks, and declarations needed to preserve visibility or satisfy an interface. Settings assigned directly by the constructor or through setters such as `setTable` are not reported; assignments inside helper methods or trait initializers are not detected.
-
-Review subclasses before converting a model. Attributes and properties have different inheritance behavior: a child's `Hidden` attribute replaces the parent's `Hidden` attribute, but adds to a parent's `$hidden` property. An inherited `WithoutTimestamps` attribute also overrides a child's `$timestamps = true` property.
-
-When a parent model sets `$primaryKey`, `$keyType`, `$timestamps` or `$dateFormat` to a value other than Eloquent's default, the child keeps that value even if its `Table` attribute specifies another. The `incrementing` argument can override the parent's `$incrementing` property unless the model uses `#[WithoutIncrementing]`. For example, on a subclass of Passport's `RefreshToken`, `#[Table(keyType: 'int', incrementing: true)]` enables incrementing but keeps the parent's `string` key type. To use integer keys on that subclass, declare `protected string $keyType = 'int';`.
-
-Keep properties when consumers rely on this behavior, especially on models that applications extend, and ignore the diagnostic with a reason. You may disable the check using `noLegacyModelProperties`.
-
 <a name="model-observers"></a>
 ### Model Observers
 
@@ -1536,15 +1507,15 @@ The check reports `observe` calls with observer class names in a service provide
 <a name="appended-attributes"></a>
 ### Appended Attributes
 
-A model serializes each attribute it appends, using the `Appends` attribute or the `$appends` property, through the attribute's get accessor or class cast. The analysis reports an appended attribute the model does not have, and a column with neither a get accessor nor a class cast:
+Eloquent serializes the names in a model's `$appends` property through a get accessor or class cast. The analysis reports missing attributes and columns with neither a get accessor nor a class cast.
 
 ```php
-use Hypervel\Database\Eloquent\Attributes\Appends;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 
-#[Appends(['is_admin'])]
 class User extends Model
 {
+    protected array $appends = ['is_admin'];
+
     protected function isAdmin(): Attribute
     {
         return Attribute::get(fn () => $this->role === 'admin');

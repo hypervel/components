@@ -7,9 +7,6 @@ namespace Hypervel\Mcp\Server;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Mcp\Schema\Icon;
-use Hypervel\Mcp\Server\Attributes\Description;
-use Hypervel\Mcp\Server\Attributes\Name;
-use Hypervel\Mcp\Server\Attributes\Title;
 use Hypervel\Mcp\Server\Concerns\HasIcons;
 use Hypervel\Mcp\Server\Concerns\HasMeta;
 use Hypervel\Support\Str;
@@ -25,6 +22,15 @@ abstract class Primitive implements Arrayable
     use HasIcons;
     use HasMeta;
 
+    /**
+     * The primitive properties that replace Laravel's configuration attributes.
+     */
+    protected const array UNSUPPORTED_ATTRIBUTES = [
+        'Hypervel\Mcp\Server\Attributes\Name' => '$name property',
+        'Hypervel\Mcp\Server\Attributes\Title' => '$title property',
+        'Hypervel\Mcp\Server\Attributes\Description' => '$description property',
+    ];
+
     protected string $name = '';
 
     protected string $title = '';
@@ -36,9 +42,9 @@ abstract class Primitive implements Arrayable
      */
     public function name(): string
     {
-        $attribute = $this->resolveAttribute(Name::class);
+        self::ensureSupportedAttributes(static::UNSUPPORTED_ATTRIBUTES);
 
-        return $attribute->value ?? ($this->name !== '' ? $this->name : Str::kebab(class_basename($this)));
+        return $this->name !== '' ? $this->name : Str::kebab(class_basename($this));
     }
 
     /**
@@ -46,9 +52,9 @@ abstract class Primitive implements Arrayable
      */
     public function title(): string
     {
-        $attribute = $this->resolveAttribute(Title::class);
+        self::ensureSupportedAttributes(static::UNSUPPORTED_ATTRIBUTES);
 
-        return $attribute->value ?? ($this->title !== '' ? $this->title : Str::headline(class_basename($this)));
+        return $this->title !== '' ? $this->title : Str::headline(class_basename($this));
     }
 
     /**
@@ -56,9 +62,9 @@ abstract class Primitive implements Arrayable
      */
     public function description(): string
     {
-        $attribute = $this->resolveAttribute(Description::class);
+        self::ensureSupportedAttributes(static::UNSUPPORTED_ATTRIBUTES);
 
-        return $attribute->value ?? ($this->description !== '' ? $this->description : Str::headline(class_basename($this)));
+        return $this->description !== '' ? $this->description : Str::headline(class_basename($this));
     }
 
     /**

@@ -449,24 +449,7 @@ public function after(): array
 <a name="request-stopping-on-first-validation-rule-failure"></a>
 #### Stopping on the First Validation Failure
 
-By adding the `StopOnFirstFailure` attribute to your request class, you may inform the validator that it should stop validating all attributes once a single validation failure has occurred:
-
-```php
-<?php
-
-namespace App\Http\Requests;
-
-use Hypervel\Foundation\Http\Attributes\StopOnFirstFailure;
-use Hypervel\Foundation\Http\FormRequest;
-
-#[StopOnFirstFailure]
-class StorePostRequest extends FormRequest
-{
-    // ...
-}
-```
-
-Alternatively, you may define a `$stopOnFirstFailure` property on the form request:
+To stop validating all fields after the first failure, set the `$stopOnFirstFailure` property to `true` on your form request.
 
 ```php
 /**
@@ -536,61 +519,53 @@ Rejecting unknown fields can provide additional protection against mass-assignme
 <a name="customizing-the-redirect-location"></a>
 #### Customizing the Redirect Location
 
-When form request validation fails, a redirect response will be generated to send the user back to their previous location. However, you are free to customize this behavior. To do so, you may use the `RedirectTo` attribute on your form request:
+When validation fails, Hypervel redirects the user to their previous location. To redirect to a different URL, define the `$redirect` property on your form request.
 
 ```php
 <?php
 
 namespace App\Http\Requests;
 
-use Hypervel\Foundation\Http\Attributes\RedirectTo;
 use Hypervel\Foundation\Http\FormRequest;
 
-#[RedirectTo('/dashboard')]
 class StorePostRequest extends FormRequest
 {
-    // ...
+    protected ?string $redirect = '/dashboard';
 }
 ```
 
-Or, if you would like to redirect users to a named route, you may use the `RedirectToRoute` attribute instead:
+To redirect to a named route, define `$redirectRoute` instead. If your request inherits a `$redirect` URL, set it to `null` so the route takes effect.
 
 ```php
 <?php
 
 namespace App\Http\Requests;
 
-use Hypervel\Foundation\Http\Attributes\RedirectToRoute;
 use Hypervel\Foundation\Http\FormRequest;
 
-#[RedirectToRoute('dashboard')]
 class StorePostRequest extends FormRequest
 {
-    // ...
+    protected ?string $redirectRoute = 'dashboard';
 }
 ```
 
 <a name="customizing-the-error-bag"></a>
 #### Customizing the Error Bag
 
-When form request validation fails, the errors are flashed to the `default` error bag. If you need to store the errors in a different [named error bag](#named-error-bags), you may use the `ErrorBag` attribute on your form request:
+By default, Hypervel flashes validation errors to the `default` error bag. To use a [named error bag](#named-error-bags), define the `$errorBag` property on your form request.
 
 ```php
 <?php
 
 namespace App\Http\Requests;
 
-use Hypervel\Foundation\Http\Attributes\ErrorBag;
 use Hypervel\Foundation\Http\FormRequest;
 
-#[ErrorBag('login')]
 class LoginRequest extends FormRequest
 {
-    // ...
+    protected string $errorBag = 'login';
 }
 ```
-
-Form request attributes are inherited from parent request classes. A child attribute or an explicitly declared configuration property takes precedence over the corresponding parent attribute.
 
 <a name="authorizing-form-requests"></a>
 ### Authorizing Form Requests

@@ -8,9 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Tenancy\Models\ImpersonationToken;
 use Hypervel\Tenancy\Models\SessionHandoffToken;
 use Hypervel\Tenancy\TenancyManager;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenancy:prune-credentials')]
 class PruneCredentialsCommand extends Command
 {
     protected ?string $signature = 'tenancy:prune-credentials {--pretend : Count the eligible credentials without deleting them}';

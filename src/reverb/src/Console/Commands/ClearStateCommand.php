@@ -10,11 +10,9 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function iterator_count;
 
-#[AsCommand(name: 'reverb:clear-state')]
 class ClearStateCommand extends Command
 {
     use ConfirmableTrait;

@@ -563,8 +563,7 @@ class NestedSetIntegrationTest extends TestCase
 
     public function testCustomBuildersMustKeepTenantTreeGuards(): void
     {
-        $this->assertInstanceOf(CategoryBuilder::class, PropertyBuilderCategory::query());
-        $this->assertInstanceOf(AttributeCategoryBuilder::class, AttributeBuilderCategory::query());
+        $this->assertInstanceOf(CategoryBuilder::class, CustomBuilderCategory::query());
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage('does not retain tenant tree guards');
@@ -809,22 +808,12 @@ class CategoryBuilder extends TenantNestedSetBuilder
 {
 }
 
-class AttributeCategoryBuilder extends TenantNestedSetBuilder
+#[UseEloquentBuilder(CategoryBuilder::class)]
+class CustomBuilderCategory extends Category
 {
 }
 
-class PropertyBuilderCategory extends Category
-{
-    protected static string $builder = CategoryBuilder::class;
-}
-
-#[UseEloquentBuilder(AttributeCategoryBuilder::class)]
-class AttributeBuilderCategory extends Category
-{
-    protected static string $builder = CategoryBuilder::class;
-}
-
+#[UseEloquentBuilder(QueryBuilder::class)]
 class IncompatibleBuilderCategory extends Category
 {
-    protected static string $builder = QueryBuilder::class;
 }

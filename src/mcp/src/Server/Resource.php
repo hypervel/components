@@ -6,7 +6,6 @@ namespace Hypervel\Mcp\Server;
 
 use Hypervel\Mcp\Server\Annotations\Annotation;
 use Hypervel\Mcp\Server\Attributes\Cacheable;
-use Hypervel\Mcp\Server\Attributes\MimeType;
 use Hypervel\Mcp\Server\Attributes\Uri;
 use Hypervel\Mcp\Server\Concerns\HasAnnotations;
 use Hypervel\Mcp\Server\Contracts\HasUriTemplate;
@@ -15,6 +14,12 @@ use Hypervel\Support\Str;
 abstract class Resource extends Primitive
 {
     use HasAnnotations;
+
+    // Skills still use #[Uri], while resources own their URI or template.
+    protected const array UNSUPPORTED_ATTRIBUTES = parent::UNSUPPORTED_ATTRIBUTES + [
+        Uri::class => '$uri property or implement uriTemplate()',
+        'Hypervel\Mcp\Server\Attributes\MimeType' => '$mimeType property',
+    ];
 
     protected string $uri = '';
 
@@ -27,13 +32,13 @@ abstract class Resource extends Primitive
      */
     public function uri(): string
     {
+        self::ensureSupportedAttributes(static::UNSUPPORTED_ATTRIBUTES);
+
         if ($this instanceof HasUriTemplate) {
             return (string) $this->uriTemplate();
         }
 
-        $attribute = $this->resolveAttribute(Uri::class);
-
-        return $attribute->value ?? ($this->uri !== '' ? $this->uri : $this->defaultUriScheme . '://resources/' . Str::kebab(class_basename($this)));
+        return $this->uri !== '' ? $this->uri : $this->defaultUriScheme . '://resources/' . Str::kebab(class_basename($this));
     }
 
     /**
@@ -49,9 +54,9 @@ abstract class Resource extends Primitive
      */
     public function mimeType(): string
     {
-        $attribute = $this->resolveAttribute(MimeType::class);
+        self::ensureSupportedAttributes(static::UNSUPPORTED_ATTRIBUTES);
 
-        return $attribute->value ?? ($this->mimeType !== '' ? $this->mimeType : 'text/plain');
+        return $this->mimeType !== '' ? $this->mimeType : 'text/plain';
     }
 
     /**

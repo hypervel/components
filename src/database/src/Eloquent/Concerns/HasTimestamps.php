@@ -7,9 +7,6 @@ namespace Hypervel\Database\Eloquent\Concerns;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\Eloquent\Attributes\Initialize;
-use Hypervel\Database\Eloquent\Attributes\Table;
-use Hypervel\Database\Eloquent\Attributes\WithoutTimestamps;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Date;
 
@@ -30,29 +27,7 @@ trait HasTimestamps
      */
     public bool $timestamps = true;
 
-    /**
-     * Initialize the HasTimestamps trait.
-     */
-    #[Initialize]
-    public function initializeHasTimestamps(): void
-    {
-        if ($this->modelClassAttributesInitialized) {
-            return;
-        }
-
-        if ($this->timestamps === true) {
-            if (static::resolveClassAttribute(WithoutTimestamps::class) !== null) {
-                $this->timestamps = false;
-            } else {
-                /** @var null|Table $table */
-                $table = static::resolveClassAttribute(Table::class);
-
-                if ($table && $table->timestamps !== null) {
-                    $this->timestamps = $table->timestamps;
-                }
-            }
-        }
-    }
+    // Subclasses can override $timestamps directly without Laravel's initializeHasTimestamps().
 
     /**
      * Update the model's update timestamp.

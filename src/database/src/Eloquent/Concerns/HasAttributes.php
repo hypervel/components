@@ -19,10 +19,7 @@ use Hypervel\Contracts\Database\Eloquent\RequiresRetrievedAttribute;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\BinaryParameter;
-use Hypervel\Database\Eloquent\Attributes\Appends;
-use Hypervel\Database\Eloquent\Attributes\DateFormat;
 use Hypervel\Database\Eloquent\Attributes\Initialize;
-use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Casts\AsArrayObject;
 use Hypervel\Database\Eloquent\Casts\AsBinary;
 use Hypervel\Database\Eloquent\Casts\AsCollection;
@@ -521,7 +518,7 @@ trait HasAttributes
     #[Initialize]
     protected function initializeHasAttributes(): void
     {
-        if ($this->modelClassAttributesInitialized) {
+        if ($this->modelInitialized) {
             return;
         }
 
@@ -532,16 +529,6 @@ trait HasAttributes
         $this->casts = $normalized;
 
         static::$declaredCasts[static::class] ??= self::declaredCastTypes($casts, $methodCasts, $normalized);
-
-        /** @var null|string $dateFormat */
-        $dateFormat = static::resolveClassAttribute(DateFormat::class, 'format');
-
-        /** @var null|Table $table */
-        $table = static::resolveClassAttribute(Table::class);
-
-        $this->dateFormat ??= $dateFormat ?? $table?->dateFormat;
-
-        $this->mergeAppends(static::resolveClassAttribute(Appends::class, 'columns') ?? []);
 
         $this->flushCastCaches();
     }

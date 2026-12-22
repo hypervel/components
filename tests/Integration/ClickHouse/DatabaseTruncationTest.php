@@ -8,16 +8,16 @@ use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\ClickHouse\Query\InsertOptions;
 use Hypervel\ClickHouse\Schema\Blueprint;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Foundation\Testing\Attributes\Seeder;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Tests\Integration\ClickHouse\Fixtures\NativeRecordSeeder;
 
+#[Seeder(NativeRecordSeeder::class)]
 class DatabaseTruncationTest extends TestCase
 {
     use DatabaseTruncation;
 
     protected array $exceptTables = ['native_preserved'];
-
-    protected string $seeder = NativeRecordSeeder::class;
 
     protected int $truncated = 0;
 

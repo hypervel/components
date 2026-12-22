@@ -6,12 +6,10 @@ namespace Hypervel\Passkeys\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Passkeys\Actions\PruneOrphanedPasskeys as PruneOrphanedPasskeysAction;
-use Symfony\Component\Console\Attribute\AsCommand;
 
 use function array_sum;
 use function max;
 
-#[AsCommand(name: 'passkeys:prune-orphans')]
 class PruneOrphanedPasskeys extends Command
 {
     /**

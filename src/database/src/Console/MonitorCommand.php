@@ -9,9 +9,7 @@ use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Events\DatabaseBusy;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Stringable;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'db:monitor')]
 class MonitorCommand extends DatabaseInspectionCommand
 {
     /**

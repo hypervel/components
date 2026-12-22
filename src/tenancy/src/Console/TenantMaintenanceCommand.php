@@ -9,9 +9,7 @@ use Hypervel\Tenancy\Actions\EnterMaintenance;
 use Hypervel\Tenancy\Actions\ExitMaintenance;
 use Hypervel\Tenancy\Console\Concerns\ResolvesTenantArgument;
 use Hypervel\Tenancy\TenantRepository;
-use Symfony\Component\Console\Attribute\AsCommand;
 
-#[AsCommand(name: 'tenants:maintenance')]
 class TenantMaintenanceCommand extends Command
 {
     use ResolvesTenantArgument;
