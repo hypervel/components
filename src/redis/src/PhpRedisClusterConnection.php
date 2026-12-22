@@ -395,7 +395,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
             }
 
             swoole_clear_error();
-            $redis = new RedisCluster(...$parameters);
+            $redis = new PhpRedisClusterClient(...$parameters);
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,
