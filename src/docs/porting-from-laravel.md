@@ -411,6 +411,8 @@ Static properties and singleton object properties persist (are cached) for the w
 
 If a public method mutates static or singleton-held state, make sure that state is intended to affect the worker lifetime. If the mutation should only affect one request or job, move the state to context or bind the service as scoped.
 
+Check [buffered Monolog handlers](/docs/{{version}}/logging#customizing-monolog-for-channels) that rely on PHP shutdown to flush each request. Hypervel workers can serve many requests before shutdown.
+
 <a name="container-lifecycles"></a>
 ### Container Lifecycles
 
@@ -455,8 +457,6 @@ For inherited methods invoked through `call()`, register contextual bindings aga
 Hypervel's framework clients are designed to cooperate with Swoole coroutines, but a third-party library or PHP extension may perform blocking I/O. Swoole can hook many stream-based operations, while an extension that cannot yield will block the entire worker process until its work finishes.
 
 Before porting an integration that performs network, filesystem, subprocess, or other external I/O, verify that its client is safe to use with Swoole's coroutine hooks. Prefer a coroutine-aware client. For unusual work that requires an unhookable extension or full process isolation, use the `process` concurrency driver described in the [concurrency documentation](/docs/{{version}}/concurrency#choosing-a-driver).
-
-Check [buffered Monolog handlers](/docs/{{version}}/logging#customizing-monolog-for-channels) that rely on PHP shutdown to flush each request. Hypervel workers can serve many requests before shutdown.
 
 Hypervel's [asynchronous Process API](/docs/{{version}}/processes#asynchronous-processes) stops a process when its starting coroutine exits. Start it in the coroutine that will wait for it. When using Symfony Process directly, wait for or stop it before that coroutine exits, using `finally` when intervening work can throw.
 
