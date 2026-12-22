@@ -79,8 +79,9 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      */
     protected function refreshApplication(): void
     {
-        $this->app = $this->createApplication();
+        // Boot callbacks can save the new application's exception handler.
         $this->forgetOriginalBindings();
+        $this->app = $this->createApplication();
     }
 
     /**

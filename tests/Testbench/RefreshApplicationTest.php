@@ -10,9 +10,11 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Vite;
 use Hypervel\Support\Facades\Config;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Testbench\Exceptions\Handler;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -64,7 +66,7 @@ class RefreshApplicationTest extends TestCase
             $this->refreshApplication();
         }
 
-        $report = static fn () => trigger_error('Deprecated', E_USER_DEPRECATED);
+        $report = static fn (): bool => trigger_error('Deprecated', E_USER_DEPRECATED);
         $this->assertThrows($report, ErrorException::class);
         $this->withDeprecationHandling();
         $this->assertTrue($report());
@@ -83,6 +85,23 @@ class RefreshApplicationTest extends TestCase
         $this->assertSame($callbacks, defer());
     }
 
+    /**
+     * Disable exception rendering before providers boot.
+     */
+    protected function fakeExceptionsWithoutHandling(): void
+    {
+        Exceptions::fake();
+        $this->withoutExceptionHandling();
+    }
+
+    #[DefineEnvironment('fakeExceptionsWithoutHandling')]
+    public function testRestoresExceptionHandlerSavedDuringBoot(): void
+    {
+        $this->withExceptionHandling();
+
+        $this->assertInstanceOf(Handler::class, Exceptions::handler());
+    }
+
     public function testReloadReleasesThePreviousApplicationsErrorHandler(): void
     {
         $handler = WeakReference::create(get_error_handler());
@@ -97,8 +116,6 @@ class RefreshApplicationTest extends TestCase
     {
         $previousApplication = $this->app;
         $previousConfig = Config::getFacadeRoot();
-        $previousHandler = app(ExceptionHandler::class);
-        $this->withoutExceptionHandling();
         $this->bootstrapFailure = new RuntimeException('Replacement application failed to boot.');
 
         try {
@@ -113,8 +130,6 @@ class RefreshApplicationTest extends TestCase
         $this->assertSame($previousApplication, Facade::getFacadeApplication());
         $this->assertSame($previousApplication, app());
         $this->assertSame($previousConfig, Config::getFacadeRoot());
-        $this->withExceptionHandling();
-        $this->assertSame($previousHandler, app(ExceptionHandler::class));
     }
 }
 
