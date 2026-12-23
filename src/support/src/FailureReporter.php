@@ -42,14 +42,20 @@ final class FailureReporter
         }
 
         try {
-            Container::getInstance()->make(ExceptionHandler::class)->report($exception);
+            $container = Container::getInstance();
+
+            if ($container->has(ExceptionHandler::class)) {
+                $container->make(ExceptionHandler::class)->report($exception);
+
+                return;
+            }
         } catch (Throwable $reportingFailure) {
             if (Coroutine::causedByCancellation($reportingFailure)) {
                 throw $reportingFailure;
             }
-
-            self::log($exception, $reportingFailure);
         }
+
+        self::log($exception, $reportingFailure ?? null);
     }
 
     /**

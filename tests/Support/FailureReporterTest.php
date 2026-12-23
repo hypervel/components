@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Support;
 
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\CoroutineCleanup;
@@ -104,8 +105,12 @@ class FailureReporterTest extends TestCase
         $this->routeErrorsToTempFile();
 
         FailureReporter::report(new RuntimeException('fallback without handler'));
+        FailureReporter::reportUnlessCanceled(new RuntimeException('operation without handler'));
 
-        $this->assertStringContainsString('fallback without handler', $this->errorLogContents());
+        $contents = $this->errorLogContents();
+        $this->assertStringContainsString('fallback without handler', $contents);
+        $this->assertStringContainsString('operation without handler', $contents);
+        $this->assertStringNotContainsString(BindingResolutionException::class, $contents);
     }
 
     public function testHandlerFailureFallsBackWithoutPropagating(): void
