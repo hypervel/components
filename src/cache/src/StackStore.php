@@ -184,7 +184,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      *
      * @internal
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function putManyAcrossBackends(array $values, int $seconds): bool
     {
@@ -497,8 +497,8 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      * Mirrors getOrRestoreRecord(), filling the deepest layer first, but writes
      * each layer's records with one putMany() per remaining TTL.
      *
-     * @param array<string, array<array-key, mixed>> $records
-     * @param array<string, int> $layers the index of the layer each record was found in
+     * @param array<array-key, array<array-key, mixed>> $records
+     * @param array<array-key, int> $layers the index of the layer each record was found in
      */
     protected function restoreRecords(array $records, array $layers): void
     {

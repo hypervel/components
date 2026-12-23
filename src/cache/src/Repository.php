@@ -451,7 +451,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      *
      * @internal
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function putManyAcrossBackends(array $values, DateInterval|DateTimeInterface|int $ttl): bool
     {

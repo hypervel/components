@@ -26,7 +26,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool isCluster()
  * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
- * @method static ($callback is null ? false|\Redis : array<int, mixed>|false) pipeline(null|(callable(\Redis): mixed) $callback = null)
+ * @method static ($callback is null ? \Redis : array<int, mixed>|false) pipeline(null|(callable(\Redis): mixed) $callback = null)
  * @method static mixed scan(mixed $cursor, mixed ...$arguments)
  * @method static mixed sScan(mixed $key, mixed $cursor, mixed ...$arguments)
  * @method static \Hypervel\Redis\Subscriber\Subscriber subscriber()

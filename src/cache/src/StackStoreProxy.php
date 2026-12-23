@@ -62,7 +62,7 @@ class StackStoreProxy implements Store
      *
      * @internal
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function putManyAcrossBackends(array $values, int $seconds): bool
     {

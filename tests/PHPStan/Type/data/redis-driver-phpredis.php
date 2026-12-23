@@ -13,7 +13,7 @@ use function PHPStan\Testing\assertType;
 function test(): void
 {
     // #2251 / #2622 — Laravel PhpRedisConnection pipeline/transaction
-    // PhpRedis can refuse a raw start or abort EXEC on a watched-key conflict.
+    // PhpRedis can refuse MULTI or abort EXEC on a watched-key conflict.
     assertType('array<int, mixed>|false', Redis::pipeline(function ($pipe): void {
         assertType('Redis', $pipe);
         $pipe->set('foo', 'bar');
@@ -22,7 +22,7 @@ function test(): void
         assertType('Redis|RedisCluster', $transaction);
         $transaction->incr('foo');
     }));
-    assertType('Redis|false', Redis::pipeline());
+    assertType('Redis', Redis::pipeline());
     assertType('Redis|RedisCluster|false', Redis::transaction());
 
     // #907 — Laravel set arity (not ext-redis's 2–3 arg set)
