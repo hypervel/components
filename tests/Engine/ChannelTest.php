@@ -139,8 +139,12 @@ class ChannelTest extends TestCase
     {
         /** @var ChannelInterface $channel */
         $channel = new Channel(1);
-        $channel->pop(0.001);
+        $this->assertFalse($channel->pop(0.001));
         $this->assertTrue($channel->timedOut());
+
+        $channel->push(true);
+        $this->assertTrue($channel->pop(0.001));
+        $this->assertFalse($channel->isClosed());
     }
 
     public function testChannelCancellationIsReportedImmediately(): void
