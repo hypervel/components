@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Testing;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\Connection;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabaseTransactions;
@@ -300,7 +301,12 @@ trait RefreshDatabase
      */
     protected function rollbackDatabaseTransactionWork(): void
     {
-        $this->rollbackTestTransactions(checkForImplicitCommit: true);
+        $this->rollbackTestTransactions(static function (Connection $connection): void {
+            // An implicit commit leaves the test's changes behind, so migrate again before the next test.
+            if (! $connection->inTransaction()) {
+                RefreshDatabaseState::$migrated = false;
+            }
+        });
     }
 
     /**

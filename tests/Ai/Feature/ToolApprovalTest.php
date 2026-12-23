@@ -109,7 +109,8 @@ class ToolApprovalTest extends TestCase
     public static function invalidDecisionMaps(): array
     {
         return [
-            'wildcard edit' => [fn (): array => Decision::normalize(['*' => Decision::edit(['path' => '/tmp/file'])]), 'The wildcard decision may not use the edit action.'],
+            'wildcard edit' => [fn (): array => Decision::normalize(['*' => Decision::edit(['path' => '/tmp/file'])]), 'The wildcard decision may only approve or reject.'],
+            'wildcard submission' => [fn (): array => Decision::normalize(['*' => Decision::submit(['answer' => 'Pro'])]), 'The wildcard decision may only approve or reject.'],
             'string decision' => [fn (): array => Decision::normalize(['call-1' => 'approve']), 'Tool approval decisions must be Decision instances or booleans.'],
             'nested map' => [fn (): array => Decision::normalize(['call-1' => ['call-1' => false]]), 'Tool approval decisions must be Decision instances or booleans.'],
             'empty decisions' => [fn (): AgentResponse => (new RememberingApprovableAgent)->forUser((object) ['id' => 1])->prompt(Decisions::from([])), 'Tool approval decisions may not be empty.'],

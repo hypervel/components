@@ -18,6 +18,7 @@ use Hypervel\Tests\Scout\Fixtures\Models\SearchableAsChildModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableAsModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SoftDeletableSearchableModel;
+use Hypervel\Tests\Scout\Fixtures\Models\UuidSearchableModel;
 use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -411,6 +412,13 @@ class SearchableModelTest extends TestCase
         $model = new SearchableModel;
 
         $this->assertSame('int', $model->getScoutKeyType());
+    }
+
+    public function testIntegerIdsAreQueriedAsTextForATextScoutKey(): void
+    {
+        $query = (new UuidSearchableModel)->queryScoutModelsByIds(UuidSearchableModel::search(), [12, '0012']);
+
+        $this->assertSame(['12', '0012'], $query->getQuery()->getBindings());
     }
 
     public function testMakeSearchableUsingReturnsModelsUnchangedByDefault(): void

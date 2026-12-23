@@ -65,7 +65,7 @@ class DatabaseEloquentHasManyTest extends TestCase
         $relation->addEagerConstraints($this->modelsWithCodes([3, 1, 3, 2, 1]));
 
         // Each key stays under the position of the first model that holds it.
-        $this->assertSame([1 => 1, 3 => 2, 0 => 3], last($relation->getBaseQuery()->wheres)['values']);
+        $this->assertSame([1 => '1', 3 => '2', 0 => '3'], last($relation->getBaseQuery()->wheres)['values']);
     }
 
     public function testEagerConstraintsCompareKeysStrictly(): void
@@ -74,7 +74,7 @@ class DatabaseEloquentHasManyTest extends TestCase
 
         $relation->addEagerConstraints($this->modelsWithCodes([1, '1', '1', null, null, 0.0, 0.0]));
 
-        $this->assertSame([3 => null, 5 => 0.0, 0 => 1, 1 => '1'], last($relation->getBaseQuery()->wheres)['values']);
+        $this->assertSame([3 => null, 5 => '0', 0 => '1', 1 => '1'], last($relation->getBaseQuery()->wheres)['values']);
     }
 
     public function testModelsAreProperlyMatchedToParents(): void

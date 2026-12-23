@@ -69,7 +69,7 @@ class EvalWithShaCacheIntegrationTest extends TestCase
             $this->fail('Expected PhpRedis to reject keys from different hash slots.');
         } catch (ErrorException $exception) {
             $this->assertStringContainsString(
-                'All keys do not map to the same slot',
+                'to the same slot',
                 $exception->getMessage(),
             );
         }

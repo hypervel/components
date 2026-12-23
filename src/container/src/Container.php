@@ -318,6 +318,13 @@ class Container implements ContainerContract
     protected array $beforeResolvingCallbacks = [];
 
     /**
+     * The before resolving callback types that apply to each abstract.
+     *
+     * @var array<string, list<string>>
+     */
+    protected array $beforeResolvingTypes = [];
+
+    /**
      * All of the resolving callbacks by class type.
      *
      * @var array<string, list<Closure>>
@@ -2499,6 +2506,8 @@ class Container implements ContainerContract
             $this->globalBeforeResolvingCallbacks[] = $abstract;
         } else {
             $this->beforeResolvingCallbacks[$abstract][] = $callback;
+
+            $this->beforeResolvingTypes = [];
         }
     }
 
@@ -2571,11 +2580,42 @@ class Container implements ContainerContract
 
         $this->fireBeforeCallbackArray($abstract, $parameters, $this->globalBeforeResolvingCallbacks);
 
+        if ($this->beforeResolvingCallbacks === []) {
+            return;
+        }
+
+        $callbacksPerType = $this->beforeResolvingCallbacks;
+
+        foreach ($this->getBeforeResolvingTypes($abstract) as $type) {
+            $this->fireBeforeCallbackArray($abstract, $parameters, $callbacksPerType[$type]);
+        }
+    }
+
+    /**
+     * Get the before resolving callback types that apply to the given abstract.
+     *
+     * @return list<string>
+     */
+    protected function getBeforeResolvingTypes(string $abstract): array
+    {
+        if (isset($this->beforeResolvingTypes[$abstract])) {
+            return $this->beforeResolvingTypes[$abstract];
+        }
+
+        $types = [];
+
         foreach ($this->beforeResolvingCallbacks as $type => $callbacks) {
             if ($type === $abstract || is_subclass_of($abstract, $type)) {
-                $this->fireBeforeCallbackArray($abstract, $parameters, $callbacks);
+                $types[] = $type;
             }
         }
+
+        // Names that resolve to nothing have no natural limit, so a worker must not remember them.
+        if ($this->bound($abstract) || class_exists($abstract, false) || interface_exists($abstract, false)) {
+            $this->beforeResolvingTypes[$abstract] = $types;
+        }
+
+        return $types;
     }
 
     /**
@@ -2587,13 +2627,8 @@ class Container implements ContainerContract
             return true;
         }
 
-        foreach ($this->beforeResolvingCallbacks as $type => $callbacks) {
-            if ($type === $abstract || is_subclass_of($abstract, $type)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->beforeResolvingCallbacks !== []
+            && $this->getBeforeResolvingTypes($abstract) !== [];
     }
 
     /**
@@ -2912,6 +2947,7 @@ class Container implements ContainerContract
         $this->scopedContextKeys = [];
         $this->checkedForAttributeBindings = [];
         $this->checkedForSingletonOrScopedAttributes = [];
+        $this->beforeResolvingTypes = [];
 
         static::flushState();
         BoundMethod::flushState();

@@ -19,14 +19,19 @@ class Breadcrumbs extends SchemaObject
      */
     public function item(string $name, string $url): static
     {
-        $this->items[] = [
+        $item = [
             '@type' => 'ListItem',
             'position' => count($this->items) + 1,
             'name' => $name,
             'item' => $url,
         ];
 
-        return $this->set('itemListElement', $this->items);
+        // Appending while the properties share the list would copy it, so release it first. Items are plain data and skip set().
+        $this->properties['itemListElement'] = null;
+        $this->items[] = $item;
+        $this->properties['itemListElement'] = $this->items;
+
+        return $this;
     }
 
     /**

@@ -302,7 +302,7 @@ $user->mergeCasts([
 ```
 
 > [!WARNING]
-> Attributes that are `null` remain `null` when using casts such as `integer`, `boolean`, or `array`. Custom cast classes handle `null` values themselves. In addition, you should never define a cast (or an attribute) that has the same name as a relationship or assign a cast to the model's primary key.
+> Attributes that are `null` remain `null` when using casts such as `integer`, `boolean`, or `array`. Custom cast classes handle `null` values themselves. In addition, you should never define a cast (or an attribute) that has the same name as a relationship or assign a cast to the model's primary key, except for [`AsBinary`](#binary-casting) on a non-incrementing key.
 
 <a name="stringable-casting"></a>
 #### Stringable Casting

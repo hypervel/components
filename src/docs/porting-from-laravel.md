@@ -543,7 +543,7 @@ For `artisan dev`, install `@laravel/multiplex` locally when using pnpm or Yarn.
 <a name="doctor"></a>
 ### Doctor
 
-Replace `laravel/doctor` with `hypervel/doctor` and the `Laravel\Doctor` namespace with `Hypervel\Doctor`. Rename calls to `EnvironmentMode::fromLaravelEnvironment()` to `fromHypervelEnvironment()`. Remove explicit registrations of `ApplicationTimezoneIsValid`: Hypervel rejects invalid timezones during startup, before Doctor can run. Register custom diagnostics during provider boot, and run programmatic repairs without concurrent application traffic. See [Doctor](/docs/{{version}}/doctor).
+Replace `laravel/doctor` with `hypervel/doctor` and the `Laravel\Doctor` namespace with `Hypervel\Doctor`. Rename calls to `EnvironmentMode::fromLaravelEnvironment()` to `fromHypervelEnvironment()`. Register custom diagnostics during provider boot, and run programmatic repairs without concurrent application traffic. See [Doctor](/docs/{{version}}/doctor).
 
 <a name="static-analysis"></a>
 ### Static Analysis
@@ -602,6 +602,8 @@ Remote attachments share the HTTP client's destination checks instead of `Untrus
 Tools that throw to tell the model why they failed only pass that message along when `app.debug` is enabled; in production the model receives a generic failure such as `The tool call failed.` Return the explanation as the tool's result instead. See [handling tool failures](/docs/{{version}}/ai-sdk#handling-tool-failures).
 
 Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. `Skill::fromDirectory()` parses `SKILL.md` frontmatter with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so update catch blocks expecting `Symfony\Component\Yaml\Exception\ParseException` to handle `Hypervel\Yaml\Exceptions\ParseException`, `ConversionException`, and `DepthLimitException`. See [skills](/docs/{{version}}/ai-sdk#skills).
+
+AG-UI approval interrupts use the protocol's `tool_call` reason instead of `approval_required`. Update clients that check the reason, or check `metadata.kind`, which is `approval` in both. See [stream protocols](/docs/{{version}}/ai-sdk#stream-protocols).
 
 Existing conversation data needs a schema migration. Compare column types and indexes with Hypervel's migration, add the approval claim and replay columns, and resolve messages whose conversations no longer exist before adding the foreign key. See [migrating conversation data](/docs/{{version}}/ai-sdk#migrating-conversation-data).
 

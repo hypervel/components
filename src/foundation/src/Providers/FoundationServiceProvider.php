@@ -91,6 +91,7 @@ use Hypervel\Foundation\Exceptions\Renderer\Renderer;
 use Hypervel\Foundation\Http\HtmlDumper;
 use Hypervel\Foundation\MaintenanceModeManager;
 use Hypervel\Foundation\Precognition;
+use Hypervel\Foundation\Validation\InputFileCollisions;
 use Hypervel\Foundation\WorkerCachedMaintenanceMode;
 use Hypervel\Http\Request;
 use Hypervel\Log\Events\MessageLogged;
@@ -350,6 +351,8 @@ class FoundationServiceProvider extends ServiceProvider
     {
         Request::macro('validate', function (array $rules, ...$params) {
             return tap(validator($this->all(), $rules, ...$params), function ($validator) {
+                InputFileCollisions::reject($validator, $this);
+
                 if ($this->isPrecognitive()) {
                     $validator->after(Precognition::afterValidationHook($this))
                         ->retainRules(array_keys(

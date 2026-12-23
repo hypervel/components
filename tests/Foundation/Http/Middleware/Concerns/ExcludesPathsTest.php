@@ -47,7 +47,7 @@ class ExcludesPathsTest extends TestCase
         $excluder = new ExcludesPathsTestExcluder(['http://other.test/*', '*/missing', 'also-missing', 'api/*']);
 
         $this->assertTrue($excluder->check($request));
-        $this->assertSame(1, $request->fullUrlCalls);
+        $this->assertSame(1, $request->urlCalls);
         $this->assertSame(1, $request->decodedPathCalls);
     }
 
@@ -57,7 +57,7 @@ class ExcludesPathsTest extends TestCase
         $excluder = new ExcludesPathsTestExcluder(['missing', 'horizon/*', 'api/*']);
 
         $this->assertTrue($excluder->check($request));
-        $this->assertSame(0, $request->fullUrlCalls);
+        $this->assertSame(0, $request->urlCalls);
         $this->assertSame(1, $request->decodedPathCalls);
     }
 
@@ -93,7 +93,7 @@ class ExcludesPathsTest extends TestCase
         $excluder = new ExcludesPathsTestExcluder(['http://example.com/admin/*']);
 
         $this->assertTrue($excluder->check($request));
-        $this->assertSame(1, $request->fullUrlCalls);
+        $this->assertSame(1, $request->urlCalls);
         $this->assertSame(0, $request->decodedPathCalls);
     }
 
@@ -165,15 +165,15 @@ class ExcludesPathsTestExcluder
 
 class CountingRequest extends Request
 {
-    public int $fullUrlCalls = 0;
+    public int $urlCalls = 0;
 
     public int $decodedPathCalls = 0;
 
-    public function fullUrl(): string
+    public function url(): string
     {
-        ++$this->fullUrlCalls;
+        ++$this->urlCalls;
 
-        return parent::fullUrl();
+        return parent::url();
     }
 
     public function decodedPath(): string

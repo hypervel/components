@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Head\SchemaType;
+use Hypervel\Support\Traits\Conditionable;
 use JsonSerializable;
 use ReflectionClass;
 
@@ -16,6 +17,7 @@ use function array_key_first;
 use function array_map;
 use function count;
 use function is_array;
+use function is_null;
 use function sprintf;
 
 /**
@@ -23,6 +25,8 @@ use function sprintf;
  */
 abstract class SchemaObject implements Arrayable, JsonSerializable, Transient
 {
+    use Conditionable;
+
     protected string $type;
 
     /** @var array<string, mixed> */
@@ -40,13 +44,25 @@ abstract class SchemaObject implements Arrayable, JsonSerializable, Transient
     }
 
     /**
-     * Set a schema property, coercing nested schema objects and dates.
+     * Set a schema property, skipping nulls and coercing nested schema objects and dates.
      */
     public function set(string $property, mixed $value): static
     {
+        if (is_null($value)) {
+            return $this;
+        }
+
         $this->properties[$property] = $this->coerce($value);
 
         return $this;
+    }
+
+    /**
+     * Set the node identifier other schemas can reference with Schema::ref().
+     */
+    public function id(string $id): static
+    {
+        return $this->set('@id', $id);
     }
 
     /**
@@ -110,7 +126,7 @@ abstract class SchemaObject implements Arrayable, JsonSerializable, Transient
      */
     protected function coerce(mixed $value): mixed
     {
-        if ($value instanceof SchemaObject) {
+        if ($value instanceof SchemaObject || $value instanceof SchemaReference) {
             return $value->toArray();
         }
 

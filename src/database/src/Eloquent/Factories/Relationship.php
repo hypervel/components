@@ -43,12 +43,12 @@ class Relationship
         $relationship = $parent->{$this->relationship}();
 
         if ($relationship instanceof MorphOneOrMany) {
-            $this->factory->state([
+            $this->factoryFor($relationship, $parent)->state([
                 $relationship->getMorphType() => $relationship->getMorphClass(),
                 $relationship->getForeignKeyName() => $relationship->getParentKey(),
             ])->prependState($relationship->getQuery()->pendingAttributes)->create([], $parent);
         } elseif ($relationship instanceof HasOneOrMany) {
-            $this->factory->state([
+            $this->factoryFor($relationship, $parent)->state([
                 $relationship->getForeignKeyName() => $relationship->getParentKey(),
             ])->prependState($relationship->getQuery()->pendingAttributes)->create([], $parent);
         } elseif ($relationship instanceof BelongsToMany) {
@@ -56,6 +56,35 @@ class Relationship
                 $this->factory->prependState($relationship->getQuery()->pendingAttributes)->create([], $parent)
             );
         }
+    }
+
+    /**
+     * Get the related factory, linking each model back to the parent when the relationship defines an inverse.
+     *
+     * @param HasOneOrMany<*, *, *> $relationship
+     * @return Factory<*>
+     */
+    protected function factoryFor(HasOneOrMany $relationship, Model $parent): Factory
+    {
+        $inverse = $relationship->getInverseRelationship();
+
+        if ($inverse === null) {
+            return $this->factory;
+        }
+
+        return $this->factory
+            ->prependAfterMaking(fn (Model $model): Model => $model->setRelation($inverse, $parent))
+            ->afterMaking(function (Model $model) use ($relationship, $parent, $inverse): void {
+                $foreignKey = $model->getAttribute($relationship->getForeignKeyName());
+
+                // Unlike upstream, avoid a loose comparison: text keys such as "0012" and "12" name different parents.
+                $belongsToParent = $parent->matchesForeignKey($relationship->getLocalKeyName(), $relationship->getParentKey(), $foreignKey)
+                    && (! $relationship instanceof MorphOneOrMany || $model->getAttribute($relationship->getMorphType()) === $relationship->getMorphClass());
+
+                if (! $belongsToParent && $model->relationLoaded($inverse) && $model->getRelation($inverse) === $parent) {
+                    $model->unsetRelation($inverse);
+                }
+            });
     }
 
     /**

@@ -13,6 +13,7 @@ use Hypervel\Database\Eloquent\Attributes\Fillable;
 use Hypervel\Database\Eloquent\Attributes\Guarded;
 use Hypervel\Database\Eloquent\Attributes\Hidden;
 use Hypervel\Database\Eloquent\Attributes\Refreshes;
+use Hypervel\Database\Eloquent\Attributes\RouteKey;
 use Hypervel\Database\Eloquent\Attributes\Table;
 use Hypervel\Database\Eloquent\Attributes\Touches;
 use Hypervel\Database\Eloquent\Attributes\Unguarded;
@@ -535,6 +536,26 @@ class DatabaseEloquentModelAttributesTest extends TestCase
     }
 
     // REMOVED: Model configuration attributes on traits and their precedence over properties.
+
+    public function testClassAttributesAreNotResolvedAgainAfterClearingBootedModels(): void
+    {
+        $routeKey = ModelWithAttributesResolvedOnce::routeKeyAttribute();
+
+        Model::clearBootedModels();
+        $model = new ModelWithAttributesResolvedOnce;
+
+        $this->assertSame($routeKey, ModelWithAttributesResolvedOnce::routeKeyAttribute());
+        $this->assertSame('slug', $model->getRouteKeyName());
+    }
+}
+
+#[RouteKey('slug')]
+class ModelWithAttributesResolvedOnce extends Model
+{
+    public static function routeKeyAttribute(): ?RouteKey
+    {
+        return static::resolveClassAttribute(RouteKey::class);
+    }
 }
 
 enum ConnectionUnitEnum

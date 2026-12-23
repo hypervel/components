@@ -7,7 +7,7 @@ namespace Hypervel\Support\Facades;
 /**
  * @method static \Hypervel\Http\RedirectResponse action(array<int, string>|string $action, mixed $parameters = [], int $status = 302, array<string, mixed> $headers = [])
  * @method static \Hypervel\Http\RedirectResponse away(\Hypervel\Support\Uri|string $path, int $status = 302, array<string, mixed> $headers = [])
- * @method static \Hypervel\Http\RedirectResponse back(int $status = 302, array<string, mixed> $headers = [], string|bool $fallback = false)
+ * @method static \Hypervel\Http\RedirectResponse back(int $status = 302, array<string, mixed> $headers = [], string|bool $fallback = false, bool $enforceSameOrigin = true)
  * @method static void flushMacros()
  * @method static void flushState()
  * @method static string|null getIntendedUrl()

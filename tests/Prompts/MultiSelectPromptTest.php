@@ -9,6 +9,7 @@ use Hypervel\Prompts\Key;
 use Hypervel\Prompts\MultiSelectPrompt;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_map;
 use function count;
@@ -101,6 +102,42 @@ class MultiSelectPromptTest extends TestCase
         );
 
         $this->assertSame(['green'], $result);
+    }
+
+    #[TestWith([['0012', '12'], ['0012', '12']])]
+    #[TestWith([['0012' => 'North', '12' => 'South'], ['0012', 12]])]
+    public function testSelectsNumericTextOptionsSeparately(array $options, array $expected): void
+    {
+        Prompt::fake([Key::SPACE, Key::DOWN, Key::SPACE, Key::ENTER]);
+
+        $this->assertSame($expected, multiselect('Stores', $options));
+    }
+
+    public function testNumericTextDefaultsCanBeDeselected(): void
+    {
+        Prompt::fake([Key::DOWN, Key::SPACE, Key::ENTER]);
+
+        $this->assertSame(['5'], multiselect('Stores', [5 => 'North', 12 => 'South'], default: ['5', '12']));
+    }
+
+    public function testSelectingAllOptionsIgnoresUnknownDefaults(): void
+    {
+        Prompt::fake([Key::CTRL_A, Key::ENTER]);
+
+        $this->assertSame(['North', 'South'], multiselect('Stores', ['North', 'South'], default: ['North', 'East']));
+    }
+
+    public function testChecksIntegerOptionKeysByTheirText(): void
+    {
+        $prompt = new MultiSelectPrompt('Stores', ['0012' => 'North', '12' => 'South'], default: ['0012']);
+
+        $this->assertTrue($prompt->isHighlighted('0012'));
+        $this->assertTrue($prompt->isSelected('0012'));
+        $this->assertFalse($prompt->isSelected('12'));
+
+        $prompt->highlighted = 1;
+
+        $this->assertTrue($prompt->isHighlighted('12'));
     }
 
     public function testAcceptsCollections(): void
@@ -281,6 +318,13 @@ class MultiSelectPromptTest extends TestCase
         ], default: ['Green']);
 
         $this->assertSame(['Green'], $result);
+    }
+
+    public function testKeepsDefaultsAsGivenWhenNonInteractive(): void
+    {
+        Prompt::interactive(false);
+
+        $this->assertSame(['5', 5], multiselect('Stores', [5 => 'North'], default: ['5', 5]));
     }
 
     public function testValidatesDefaultValueWhenNonInteractive(): void

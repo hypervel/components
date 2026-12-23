@@ -33,6 +33,7 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function base64_encode;
@@ -150,8 +151,14 @@ class AgentUserInteraction
                 continue;
             }
 
-            if ($status === 'resolved' && is_bool($approved = $entry['payload']['approved'] ?? null)) {
-                $decisions[$id] = $approved;
+            if ($status !== 'resolved' || ! is_array($payload = $entry['payload'] ?? null)) {
+                continue;
+            }
+
+            if (array_keys($payload) === ['approved'] && is_bool($payload['approved'])) {
+                $decisions[$id] = $payload['approved'];
+            } else {
+                $decisions[$id] = Decision::submit($payload);
             }
         }
 
@@ -252,6 +259,8 @@ class AgentUserInteraction
                     is_string($call['approval_reason']) ? $call['approval_reason'] : null,
                     is_string($call['name'] ?? null) ? $call['name'] : null,
                     is_array($call['arguments'] ?? null) ? $call['arguments'] : [],
+                    is_array($call['approval_input_schema'] ?? null) ? $call['approval_input_schema'] : null,
+                    is_array($call['approval_data'] ?? null) ? $call['approval_data'] : null,
                 );
             }
         }
@@ -260,24 +269,27 @@ class AgentUserInteraction
     }
 
     /**
-     * Get the interrupt that represents a pending tool approval.
+     * Get the interrupt that represents a pending tool approval, or the values a paused tool waits on.
      *
      * @param array<string, mixed> $arguments
+     * @param null|array<string, mixed> $inputSchema
+     * @param null|array<string, mixed> $data
      * @return array<string, mixed>
      */
-    public static function interrupt(string $id, ?string $reason = null, ?string $tool = null, array $arguments = []): array
+    public static function interrupt(string $id, ?string $reason = null, ?string $tool = null, array $arguments = [], ?array $inputSchema = null, ?array $data = null): array
     {
         return [
             'id' => $id,
-            'reason' => 'tool_call',
+            'reason' => $inputSchema === null ? 'tool_call' : 'input_required',
             ...(filled($reason) ? ['message' => $reason] : []),
             'toolCallId' => $id,
             'metadata' => [
-                'kind' => 'approval',
+                'kind' => $inputSchema === null ? 'approval' : 'input',
                 'toolName' => (string) $tool,
                 'input' => (object) $arguments,
+                ...($data === null ? [] : ['data' => $data]),
             ],
-            'responseSchema' => [
+            'responseSchema' => $inputSchema ?? [
                 'type' => 'object',
                 'properties' => ['approved' => ['type' => 'boolean']],
                 'required' => ['approved'],
@@ -309,6 +321,8 @@ class AgentUserInteraction
             'content' => $content,
             ...($denied || $failed ? ['error' => $content] : []),
             ...($denied ? ['metadata' => ['denied' => true]] : []),
+            // Unlike upstream, the data a tool returned for the client is sent to AG-UI clients too...
+            ...(! $denied && isset($toolResult['data']) ? ['metadata' => ['data' => $toolResult['data']]] : []),
         ];
     }
 
@@ -442,7 +456,8 @@ class AgentUserInteraction
         $call = $calls[$id] ?? null;
 
         $content = $message['content'] ?? null;
-        $error = $message['error'] ?? null;
+        // Clients merge a streamed result's metadata into the tool message, so its failure arrives there instead...
+        $error = $message['error'] ?? $message['metadata']['error'] ?? null;
         $denied = ($message['metadata']['denied'] ?? false) === true;
 
         // Unlike upstream, the tool message id is not used as the result id: clients assign message ids and hydration composes them, so calls and results pair on toolCallId instead.

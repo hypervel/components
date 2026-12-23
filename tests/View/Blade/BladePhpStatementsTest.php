@@ -124,12 +124,12 @@ class BladePhpStatementsTest extends AbstractBladeTestCase
     public function testUnclosedParenthesisForBladeTags(): void
     {
         $string = "<span @class(['(']></span>";
-        $expected = "<span class=\"<?php echo \\Hypervel\\Support\\Arr::toCssClasses([]); ?>\"(['(']></span>";
+        $expected = "<span class=\"<?php echo e(\\Hypervel\\Support\\Arr::toCssClasses([]), false); ?>\"(['(']></span>";
 
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
         $string = "<span @class(['']></span>";
-        $expected = "<span class=\"<?php echo \\Hypervel\\Support\\Arr::toCssClasses([]); ?>\"(['']></span>";
+        $expected = "<span class=\"<?php echo e(\\Hypervel\\Support\\Arr::toCssClasses([]), false); ?>\"(['']></span>";
 
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
@@ -147,27 +147,27 @@ class BladePhpStatementsTest extends AbstractBladeTestCase
     public function testNestedTagCalls(): void
     {
         $string = "<span @class(['k' => @empty(\$v)])></span>";
-        $expected = '<span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v)]); ?>"></span>';
+        $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
         $string = "<span @class(['k))' => @empty(\$v)])></span>";
-        $expected = '<span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k))\' => @empty($v)]); ?>"></span>';
+        $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k))\' => @empty($v)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
         $string = "<span @class(['k' => @empty(\$v), 't' => @empty(\$v1)])></span>";
-        $expected = '<span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1)]); ?>"></span>';
+        $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
         $string = "<span @class(['k' => @empty(\$v), 't' => @empty(\$v1), 'r' => @empty(\$v2)])></span>";
-        $expected = '<span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1), \'r\' => @empty($v2)]); ?>"></span>';
+        $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1), \'r\' => @empty($v2)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
         $string = "<span @class(['k' => @empty(\$v), 't))' => @empty(\$v1), 'r' => @empty(\$v2)])></span>";
-        $expected = '<span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t))\' => @empty($v1), \'r\' => @empty($v2)]); ?>"></span>';
+        $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t))\' => @empty($v1), \'r\' => @empty($v2)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
 
         $string = "<span @class(['k' => @empty(\$v), 't' => @empty(\$v1), 'r' => @empty(\$v2), 'l' => 'l'])></span><span @class(['k' => @empty(\$v)])></span>";
-        $expected = '<span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1), \'r\' => @empty($v2), \'l\' => \'l\']); ?>"></span><span class="<?php echo \Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v)]); ?>"></span>';
+        $expected = '<span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v), \'t\' => @empty($v1), \'r\' => @empty($v2), \'l\' => \'l\']), false); ?>"></span><span class="<?php echo e(\Hypervel\Support\Arr::toCssClasses([\'k\' => @empty($v)]), false); ?>"></span>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
     }
 

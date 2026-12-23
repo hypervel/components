@@ -10,6 +10,7 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\SelectPrompt;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Prompts\select;
 use function strtolower;
@@ -136,6 +137,15 @@ class SelectPromptTest extends TestCase
         );
 
         $this->assertSame('green', $result);
+    }
+
+    #[TestWith([['0012', '12'], '12', '12'])]
+    #[TestWith([['0012' => 'North', '12' => 'South'], '12', 12])]
+    public function testDefaultMatchesOnlyTheSameNumericText(array $options, string $default, int|string $expected): void
+    {
+        Prompt::fake([Key::ENTER]);
+
+        $this->assertSame($expected, select('Store', $options, default: $default));
     }
 
     public function testTransformsValues(): void

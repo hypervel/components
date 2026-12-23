@@ -22,6 +22,15 @@ use function str_ends_with;
 trait TestDatabases
 {
     /**
+     * The test databases known to exist, keyed by connection and database name.
+     *
+     * Databases are only recreated or dropped by the runner's own process, so a worker never has to forget one.
+     *
+     * @var array<string, array<string, true>>
+     */
+    protected static array $existingTestDatabases = [];
+
+    /**
      * Boot a test database.
      */
     protected function bootTestDatabase(): void
@@ -87,6 +96,13 @@ trait TestDatabases
     protected function ensureTestDatabaseExists(string $database): array
     {
         $testDatabase = $this->testDatabase($database);
+        $connection = config()->string('database.default');
+
+        if (isset(static::$existingTestDatabases[$connection][$testDatabase])) {
+            return [$testDatabase, false];
+        }
+
+        $created = false;
 
         try {
             $this->usingDatabase($testDatabase, function () {
@@ -98,10 +114,12 @@ trait TestDatabases
                 Schema::createDatabase($testDatabase);
             });
 
-            return [$testDatabase, true];
+            $created = true;
         }
 
-        return [$testDatabase, false];
+        static::$existingTestDatabases[$connection][$testDatabase] = true;
+
+        return [$testDatabase, $created];
     }
 
     /**

@@ -236,6 +236,14 @@ Route::post('/user/profile', function () {
 });
 ```
 
+If the user's previous location is on a different origin than the current request, the `back` function redirects to your application's root URL instead. You may provide another location using the `fallback` argument. If your application spans several origins, such as multiple subdomains, you may allow these redirects by setting the `enforceSameOrigin` argument to `false`:
+
+```php
+return back(fallback: '/dashboard');
+
+return back(enforceSameOrigin: false);
+```
+
 <a name="redirecting-named-routes"></a>
 ### Redirecting to Named Routes
 

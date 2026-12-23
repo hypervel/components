@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Container;
 
 use Hypervel\Container\Container;
+use Hypervel\Container\EntryNotFoundException;
 use Hypervel\Contracts\Container\CircularDependencyException;
 use Hypervel\Tests\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 use stdClass;
+
+use function array_keys;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
 
 class ResolvingCallbackTest extends TestCase
 {
@@ -148,6 +154,63 @@ class ResolvingCallbackTest extends TestCase
 
         $container->make(ResolvingImplementationStub::class);
         $this->assertEquals(1, $callCounter);
+    }
+
+    public function testResolvingCallbacksAddedAfterTheirTypeWasResolvedAreCalled(): void
+    {
+        $container = new Container;
+        $container->bind(ResolvingContractStub::class, ResolvingImplementationStub::class);
+
+        $calls = [];
+        $container->resolving(ResolvingContractStub::class, function () use (&$calls): void {
+            $calls[] = 'one';
+        });
+        $container->make(ResolvingContractStub::class);
+
+        $container->resolving(ResolvingImplementationStub::class, function () use (&$calls): void {
+            $calls[] = 'two';
+        });
+        $calls = [];
+        $container->make(ResolvingContractStub::class);
+
+        $this->assertSame(['one', 'two'], $calls);
+    }
+
+    public function testAfterResolvingCallbacksAddedAfterTheirTypeWasResolvedAreCalled(): void
+    {
+        $container = new Container;
+        $container->bind(ResolvingContractStub::class, ResolvingImplementationStub::class);
+
+        $calls = [];
+        $container->afterResolving(ResolvingContractStub::class, function () use (&$calls): void {
+            $calls[] = 'one';
+        });
+        $container->make(ResolvingContractStub::class);
+
+        $container->afterResolving(ResolvingImplementationStub::class, function () use (&$calls): void {
+            $calls[] = 'two';
+        });
+        $calls = [];
+        $container->make(ResolvingContractStub::class);
+
+        $this->assertSame(['one', 'two'], $calls);
+    }
+
+    public function testCallbacksAreMatchedAgainstEachResolvedClass(): void
+    {
+        $container = new Container;
+
+        $resolved = [];
+        $container->afterResolving(ResolvingImplementationStubTwo::class, function (object $object) use (&$resolved): void {
+            $resolved[] = $object::class;
+        });
+
+        $container->bind('stub', ResolvingImplementationStub::class);
+        $container->make('stub');
+        $container->bind('stub', ResolvingImplementationStubTwo::class);
+        $container->make('stub');
+
+        $this->assertSame([ResolvingImplementationStubTwo::class], $resolved);
     }
 
     public function testResolvingCallbacksAreCanceledWhenInterfaceGetsBoundToSomeOtherConcrete(): void
@@ -538,6 +601,78 @@ class ResolvingCallbackTest extends TestCase
         // Then resolving anything increases the counter by one.
         $container->make(ResolvingImplementationStub::class);
         $this->assertEquals(1, $callCounter);
+    }
+
+    public function testBeforeResolvingCallbacksRegisteredAfterResolvingAreCalled(): void
+    {
+        $container = new Container;
+        $calls = [];
+
+        $container->beforeResolving(ResolvingContractStub::class, function () use (&$calls): void {
+            $calls[] = 'contract';
+        });
+
+        $container->make(ResolvingImplementationStub::class);
+        $this->assertSame(['contract'], $calls);
+
+        $container->beforeResolving(ResolvingImplementationStub::class, function () use (&$calls): void {
+            $calls[] = 'implementation';
+        });
+        $container->beforeResolving(ResolvingContractStub::class, function () use (&$calls): void {
+            $calls[] = 'contract again';
+        });
+
+        $calls = [];
+        $container->make(ResolvingImplementationStub::class);
+        $this->assertSame(['contract', 'contract again', 'implementation'], $calls);
+
+        $calls = [];
+        $container->make(ResolvingImplementationStubTwo::class);
+        $this->assertSame(['contract', 'contract again'], $calls);
+    }
+
+    public function testBeforeResolvingCallbacksForTypesDoNotAutoloadTheSameAbstractTwice(): void
+    {
+        $container = new Container;
+        $container->singleton('config', fn () => new stdClass);
+        $container->beforeResolving(ResolvingContractStub::class, function (): void {
+            $this->fail('The callback should not be called for an unrelated abstract.');
+        });
+
+        $autoloaded = [];
+        $autoloader = function (string $class) use (&$autoloaded): void {
+            $autoloaded[] = $class;
+        };
+
+        spl_autoload_register($autoloader);
+
+        try {
+            $container->make('config');
+            $container->make('config');
+        } finally {
+            spl_autoload_unregister($autoloader);
+        }
+
+        $this->assertSame(['config'], $autoloaded);
+    }
+
+    public function testMissingAbstractsAreNotRememberedForBeforeResolvingCallbacks(): void
+    {
+        $container = new Container;
+        $container->beforeResolving(ResolvingContractStub::class, function (): void {
+        });
+        $container->make(ResolvingImplementationStub::class);
+
+        try {
+            $container->get('missing');
+            $this->fail('The missing service should not resolve.');
+        } catch (EntryNotFoundException) {
+        }
+
+        $this->assertSame(
+            [ResolvingImplementationStub::class],
+            array_keys((new ReflectionProperty($container, 'beforeResolvingTypes'))->getValue($container))
+        );
     }
 
     public function testCallbacksFireInDeterministicOrderAcrossBuckets(): void

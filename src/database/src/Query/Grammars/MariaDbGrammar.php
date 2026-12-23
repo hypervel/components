@@ -25,6 +25,27 @@ class MariaDbGrammar extends MySqlGrammar
     }
 
     /**
+     * Compile an insert statement with a returning clause into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     */
+    #[Override]
+    public function compileInsertReturning(Builder $query, array $values, array $returning): string
+    {
+        return $this->compileInsert($query, $values) . ' returning ' . $this->columnize($returning);
+    }
+
+    /**
+     * Determine if the grammar supports insert statements with a returning clause.
+     */
+    #[Override]
+    public function supportsInsertReturning(): bool
+    {
+        return true;
+    }
+
+    /**
      * Compile an insert or ignore statement with a returning clause into SQL.
      *
      * @param array<array-key, mixed> $values

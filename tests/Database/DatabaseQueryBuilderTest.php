@@ -6009,6 +6009,95 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals(1, $result);
     }
 
+    public function testInsertReturningMethod(): void
+    {
+        $this->expectExceptionObject(new RuntimeException('does not support'));
+        $builder = $this->getBuilder();
+        $this->assertFalse($builder->getGrammar()->supportsInsertReturning());
+        $builder->from('users')->insertReturning(['email' => 'foo']);
+    }
+
+    public function testInsertReturningMethodWithEmptyValues(): void
+    {
+        $builder = $this->getPostgresBuilder();
+        $result = $builder->from('users')->insertReturning([]);
+        $this->assertInstanceOf(Collection::class, $result);
+        $this->assertTrue($result->isEmpty());
+    }
+
+    public function testInsertReturningWithEmptyReturningColumns(): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException('The returning columns must not be empty.'));
+        $builder = $this->getPostgresBuilder();
+        $builder->from('users')->insertReturning(['email' => 'foo'], []);
+    }
+
+    public function testPostgresInsertReturningMethod(): void
+    {
+        $builder = $this->getPostgresBuilder();
+        $this->assertTrue($builder->getGrammar()->supportsInsertReturning());
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')->with(
+            'insert into "users" ("email") values (?) returning "id", "name"',
+            ['foo']
+        )->returns([['id' => 1, 'name' => 'Foo']]);
+        $result = $builder->from('users')->insertReturning(['email' => 'foo'], ['id', 'name']);
+        $this->assertInstanceOf(Collection::class, $result);
+        $this->assertEquals([['id' => 1, 'name' => 'Foo']], $result->all());
+    }
+
+    public function testPostgresInsertReturningMethodWithMultipleRecords(): void
+    {
+        $builder = $this->getPostgresBuilder();
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')->with(
+            'insert into "users" ("email", "name") values (?, ?), (?, ?) returning *',
+            ['foo', 'Foo', 'bar', 'Bar']
+        )->returns([['id' => 1, 'email' => 'foo', 'name' => 'Foo'], ['id' => 2, 'email' => 'bar', 'name' => 'Bar']]);
+        $result = $builder->from('users')->insertReturning([
+            ['name' => 'Foo', 'email' => 'foo'],
+            ['email' => 'bar', 'name' => 'Bar'],
+        ]);
+        $this->assertEquals([['id' => 1, 'email' => 'foo', 'name' => 'Foo'], ['id' => 2, 'email' => 'bar', 'name' => 'Bar']], $result->all());
+    }
+
+    public function testSqliteInsertReturningMethod(): void
+    {
+        $builder = $this->getSQLiteBuilder();
+        $builder->getConnection()->expects('getServerVersion')->times(2)->returns('3.34.1', '3.35.0');
+        $this->assertFalse($builder->getGrammar()->supportsInsertReturning());
+        $this->assertTrue($builder->getGrammar()->supportsInsertReturning());
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')->with(
+            'insert into "users" ("email") values (?) returning "id"',
+            ['foo']
+        )->returns([['id' => 1]]);
+        $result = $builder->from('users')->insertReturning(['email' => 'foo'], ['id']);
+        $this->assertInstanceOf(Collection::class, $result);
+        $this->assertEquals([['id' => 1]], $result->all());
+    }
+
+    public function testMySqlInsertReturningMethod(): void
+    {
+        $this->expectExceptionObject(new RuntimeException('does not support'));
+        $builder = $this->getMySqlBuilder();
+        $this->assertFalse($builder->getGrammar()->supportsInsertReturning());
+        $builder->from('users')->insertReturning(['email' => 'foo']);
+    }
+
+    public function testMariaDbInsertReturningMethod(): void
+    {
+        $builder = $this->getMariaDbBuilder();
+        $this->assertTrue($builder->getGrammar()->supportsInsertReturning());
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')->with(
+            'insert into `users` (`email`) values (?) returning `id`',
+            ['foo']
+        )->returns([['id' => 1]]);
+        $result = $builder->from('users')->insertReturning(['email' => 'foo'], ['id']);
+        $this->assertEquals([['id' => 1]], $result->all());
+    }
+
     public function testInsertOrIgnoreReturningMethod(): void
     {
         $this->expectExceptionObject(new RuntimeException('does not support insert or ignore with returning'));

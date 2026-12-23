@@ -73,6 +73,65 @@ class TwitterTest extends TestCase
         ], Head::toArray()['twitter']['image']);
     }
 
+    public function testRendersTwitterPlayerCardTags(): void
+    {
+        Head::twitterPlayer(
+            url: 'https://example.com/embed/video-123',
+            width: 1280,
+            height: 720,
+            stream: 'https://example.com/videos/stream.mp4',
+        );
+
+        $html = Head::toHtml();
+        $this->assertStringContainsString('<meta name="twitter:card" content="player">', $html);
+        $this->assertStringContainsString('<meta name="twitter:player" content="https://example.com/embed/video-123">', $html);
+        $this->assertStringContainsString('<meta name="twitter:player:width" content="1280">', $html);
+        $this->assertStringContainsString('<meta name="twitter:player:height" content="720">', $html);
+        $this->assertStringContainsString('<meta name="twitter:player:stream" content="https://example.com/videos/stream.mp4">', $html);
+
+        $this->assertSame([
+            'card' => 'player',
+            'player' => [
+                'url' => 'https://example.com/embed/video-123',
+                'width' => 1280,
+                'height' => 720,
+                'stream' => 'https://example.com/videos/stream.mp4',
+            ],
+        ], Head::toArray()['twitter']);
+    }
+
+    public function testReplacesTheWholeTwitterPlayerWhenSetAgain(): void
+    {
+        Head::twitterPlayer('https://example.com/embed/1', 1280, 720, 'https://example.com/videos/1.mp4');
+        Head::twitterPlayer('https://example.com/embed/2', 640, 360);
+
+        $html = Head::toHtml();
+        $this->assertStringContainsString('<meta name="twitter:player" content="https://example.com/embed/2">', $html);
+        $this->assertStringNotContainsString('twitter:player:stream', $html);
+
+        $this->assertSame([
+            'url' => 'https://example.com/embed/2',
+            'width' => 640,
+            'height' => 360,
+        ], Head::toArray()['twitter']['player']);
+    }
+
+    public function testSwitchesAnExistingTwitterCardToPlayerWhenAPlayerIsSet(): void
+    {
+        Head::twitter(card: TwitterCard::SummaryWithLargeImage);
+        Head::twitterPlayer('https://example.com/embed/1', 1280, 720);
+
+        $this->assertSame('player', Head::toArray()['twitter']['card']);
+    }
+
+    public function testAllowsTheTwitterCardToBeOverriddenAfterSettingAPlayer(): void
+    {
+        Head::twitterPlayer('https://example.com/embed/1', 1280, 720);
+        Head::twitter(card: TwitterCard::Summary);
+
+        $this->assertSame('summary', Head::toArray()['twitter']['card']);
+    }
+
     #[TestWith([false])]
     #[TestWith([true])]
     public function testPreservesZeroInExplicitAndInferredProperties(bool $explicit): void

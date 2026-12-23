@@ -9,7 +9,6 @@ use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
 use function array_keys;
 use function array_map;
-use function array_search;
 use function array_values;
 use function count;
 use function implode;
@@ -70,10 +69,10 @@ class SelectPromptRenderer extends Renderer implements Scrolling
     protected function renderOptions(SelectPrompt $prompt): string
     {
         return implode(PHP_EOL, $this->scrollbar(
-            array_values(array_map(function ($label, $key) use ($prompt) {
+            array_values(array_map(function ($label, $position) use ($prompt) {
                 $label = $this->truncate($label, $prompt->terminal()->cols() - 12);
 
-                $index = array_search($key, array_keys($prompt->options));
+                $index = $prompt->firstVisible + $position;
 
                 if ($prompt->state === 'cancel') {
                     return $this->dim(
@@ -86,7 +85,7 @@ class SelectPromptRenderer extends Renderer implements Scrolling
                 return $prompt->highlighted === $index
                     ? "{$this->cyan('›')} {$this->cyan('●')} {$label}  "
                     : "  {$this->dim('○')} {$this->dim($label)}  ";
-            }, $visible = $prompt->visible(), array_keys($visible))),
+            }, $visible = array_values($prompt->visible()), array_keys($visible))),
             $prompt->firstVisible,
             $prompt->scroll,
             count($prompt->options),

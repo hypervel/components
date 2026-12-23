@@ -3927,7 +3927,15 @@ Queue::assertPushed(ShipOrder::class, ['order' => $order]);
 Queue::assertPushedOn('shipping', ShipOrder::class, ['order' => $order]);
 ```
 
-All specified properties must match. Values are compared using strict equality, while Eloquent models are compared using their `is` method. The `Bus` facade's `assertDispatched`, `assertNotDispatched`, `assertDispatchedSync`, and `assertDispatchedAfterResponse` methods also accept an array of expected property values as their second argument.
+You may also pass the class name of a [queued event listener](/docs/{{version}}/events#queued-event-listeners) to these methods. In this case, the truth test receives the event instead of the job:
+
+```php
+Queue::assertPushed(SendShipmentNotification::class, function (OrderShipped $event) use ($order) {
+    return $event->order->id === $order->id;
+});
+```
+
+When passing an array, all specified properties must match. Values are compared using strict equality, while Eloquent models are compared using their `is` method. The `Bus` facade's `assertDispatched`, `assertNotDispatched`, `assertDispatchedSync`, and `assertDispatchedAfterResponse` methods also accept an array of expected property values as their second argument.
 
 <a name="testing-bus-dispatches"></a>
 ### Testing Bus Dispatches

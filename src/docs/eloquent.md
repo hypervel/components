@@ -173,7 +173,7 @@ class Flight extends Model
 }
 ```
 
-By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`.
+By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`. When a non-incrementing key is an integer, assign integer values to it instead of numeric strings.
 
 ```php
 <?php
@@ -409,6 +409,8 @@ class User extends Model
 ```
 
 Eloquent reads the row back using its primary key. Models without a primary key must override `setKeysForSelectQuery`.
+
+When you create a model on PostgreSQL, MariaDB, or SQLite, Eloquent may receive these values from the insert itself instead of running another query. They do not include changes made by `AFTER INSERT` triggers, so call the `refresh` method after creating the model if a trigger changes its row.
 
 <a name="configuring-eloquent-strictness"></a>
 ### Configuring Eloquent Strictness

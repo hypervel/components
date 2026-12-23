@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testing\Concerns;
 
+use Exception;
 use Hypervel\Config\Repository as Config;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\QueryException;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Testbench\Attributes\ResetRefreshDatabaseState;
 use Hypervel\Testing\Concerns\TestDatabases;
@@ -155,6 +157,35 @@ class TestDatabasesTest extends TestCase
                 'charset' => 'utf8',
             ],
         ];
+    }
+
+    public function testEnsureTestDatabaseExistsChecksTheDatabaseOnce(): void
+    {
+        $instance = new TestDatabasesTestDatabases('existing_database_test_1');
+
+        $this->assertSame(['existing_database_test_1', false], $instance->ensureTestDatabaseExists('existing_database'));
+        $this->assertSame(['existing_database_test_1', false], $instance->ensureTestDatabaseExists('existing_database'));
+        $this->assertSame(['existing_database_test_1'], $instance->usedDatabases);
+    }
+
+    public function testEnsureTestDatabaseExistsChecksTheDatabaseOnceAfterCreatingIt(): void
+    {
+        $instance = new TestDatabasesTestDatabases('missing_database_test_1', exists: false);
+
+        $this->assertSame(['missing_database_test_1', true], $instance->ensureTestDatabaseExists('missing_database'));
+        $this->assertSame(['missing_database_test_1', false], $instance->ensureTestDatabaseExists('missing_database'));
+        $this->assertSame(['missing_database_test_1', 'missing_database'], $instance->usedDatabases);
+    }
+
+    public function testEnsureTestDatabaseExistsChecksTheSameDatabaseNameOnEachConnection(): void
+    {
+        $instance = new TestDatabasesTestDatabases('shared_database_test_1');
+
+        $instance->ensureTestDatabaseExists('shared_database');
+        Container::getInstance()->make('config')->set('database.default', 'pgsql');
+        $instance->ensureTestDatabaseExists('shared_database');
+
+        $this->assertSame(['shared_database_test_1', 'shared_database_test_1'], $instance->usedDatabases);
     }
 
     public function testWorkerMigratesOnlyWhenTheDatabaseChangesOrStateIsReset(): void
@@ -478,5 +509,34 @@ class TestDatabasesTest extends TestCase
 
         $method = new ReflectionMethod($instance, 'whenNotUsingInMemoryDatabase');
         $method->invoke($instance, $callback);
+    }
+}
+
+class TestDatabasesTestDatabases
+{
+    use TestDatabases {
+        ensureTestDatabaseExists as public;
+    }
+
+    public array $usedDatabases = [];
+
+    public function __construct(
+        protected string $testDatabaseName,
+        protected bool $exists = true,
+    ) {
+    }
+
+    protected function testDatabase(string $database): string
+    {
+        return $this->testDatabaseName;
+    }
+
+    protected function usingDatabase(string $database, callable $callable): void
+    {
+        $this->usedDatabases[] = $database;
+
+        if ($database === $this->testDatabaseName && ! $this->exists) {
+            throw new QueryException('testing', 'select 1', [], new Exception);
+        }
     }
 }

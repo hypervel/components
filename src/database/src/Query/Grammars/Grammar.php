@@ -1331,6 +1331,19 @@ class Grammar extends BaseGrammar
     }
 
     /**
+     * Compile an insert statement with a returning clause into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     *
+     * @throws RuntimeException
+     */
+    public function compileInsertReturning(Builder $query, array $values, array $returning): string
+    {
+        throw new RuntimeException('This database engine does not support insert with returning.');
+    }
+
+    /**
      * Compile an insert or ignore statement with a returning clause into SQL.
      *
      * @param array<array-key, mixed> $values
@@ -1735,6 +1748,14 @@ class Grammar extends BaseGrammar
     public function compileThreadCount(): ?string
     {
         return null;
+    }
+
+    /**
+     * Determine if the grammar supports insert statements with a returning clause.
+     */
+    public function supportsInsertReturning(): bool
+    {
+        return false;
     }
 
     /**

@@ -257,7 +257,7 @@ class Validator implements ValidatorContract
     /**
      * All of the registered "after" callbacks.
      *
-     * @var list<Closure>
+     * @var list<callable>
      */
     protected array $after = [];
 
@@ -576,7 +576,9 @@ class Validator implements ValidatorContract
             return $this;
         }
 
-        $this->after[] = fn () => $callback($this);
+        // Unlike Laravel, store the callback itself. A closure over the validator would keep it in memory until
+        // PHP next collects cycles.
+        $this->after[] = $callback;
 
         return $this;
     }
@@ -630,7 +632,7 @@ class Validator implements ValidatorContract
             }
 
             foreach ($this->after as $after) {
-                $after();
+                $after($this);
             }
 
             return $this->messages->isEmpty();

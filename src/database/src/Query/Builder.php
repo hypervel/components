@@ -5441,10 +5441,48 @@ class Builder implements BuilderContract
     }
 
     /**
+     * Insert new records into the database and return the specified columns.
+     *
+     * @param array<array-key, mixed> $values
+     * @param non-empty-array<string> $returning
+     * @return Collection<int, object>
+     */
+    public function insertReturning(array $values, array $returning = ['*']): Collection
+    {
+        if ($values === []) {
+            return new Collection;
+        }
+
+        if ($returning === []) {
+            throw new InvalidArgumentException('The returning columns must not be empty.');
+        }
+
+        if (! is_array(array_first($values))) {
+            $values = [$values];
+        } else {
+            foreach ($values as $key => $value) {
+                ksort($value, SORT_STRING);
+
+                $values[$key] = $value;
+            }
+        }
+
+        $this->applyBeforeQueryCallbacks();
+
+        $sql = $this->grammar->compileInsertReturning($this, $values, $returning);
+
+        $this->connection->recordsHaveBeenModified();
+
+        return new Collection(
+            $this->connection->selectFromWriteConnection($sql, $this->recordBindings($values))
+        );
+    }
+
+    /**
      * Insert records while ignoring conflicts and return the inserted rows.
      *
      * @param array<array-key, mixed> $values
-     * @param non-empty-array<non-empty-string> $returning
+     * @param non-empty-array<string> $returning
      * @param null|non-empty-array<non-empty-string>|non-empty-string $uniqueBy
      * @return Collection<int, object>
      */

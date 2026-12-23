@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature;
 
+use Closure;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Doctor\Console\DoctorCommand;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Diagnostics\ApplicationKeyIsSet;
+use Hypervel\Doctor\Diagnostics\ApplicationTimezoneIsValid;
+use Hypervel\Doctor\Diagnostics\ApplicationTrustedHostIsConfigured;
 use Hypervel\Doctor\Diagnostics\BootstrapCacheMatchesEnvironment;
 use Hypervel\Doctor\Diagnostics\CacheStoreIsReachable;
 use Hypervel\Doctor\Diagnostics\ComposerAuditPasses;
@@ -51,6 +54,7 @@ use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Status;
 use Hypervel\Prompts\Elements\Element;
+use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixableDiagnostic;
@@ -64,6 +68,7 @@ use Hypervel\Tests\Doctor\Fixtures\Diagnostics\SharedStateWasFixedDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\WarningDiagnostic;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -71,6 +76,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
 use function array_column;
+use function date_default_timezone_get;
 use function dirname;
 use function file_put_contents;
 use function is_file;
@@ -131,7 +137,70 @@ class DoctorServiceProviderTest extends TestCase
         ], config('doctor.environments'));
     }
 
-    // REMOVED: timezone command termination; Hypervel rejects invalid timezones during boot.
+    #[TestWith(['doctor'])]
+    #[TestWith(['doct'])]
+    public function testAllowsHypervelToTerminateTheCommandWhenTheApplicationTimezoneIsInvalid(string $command): void
+    {
+        config(['app.timezone' => 'Invalid/Timezone']);
+
+        [$output, $exitCode] = $this->runDoctorProcess($command);
+
+        $this->assertStringContainsString('Invalid/Timezone', $output);
+        $this->assertStringContainsString('valid PHP timezone.', $output);
+        $this->assertSame(1, $exitCode);
+        $this->assertSame(date_default_timezone_get(), config('app.timezone'));
+    }
+
+    #[TestWith(['utc'])]
+    #[TestWith(['GmT'])]
+    public function testKeepsAValidTimezoneWhenTerminatingTheCommand(string $timezone): void
+    {
+        $this->skipUnlessTimezoneIsInstalled($timezone);
+
+        config(['app.timezone' => $timezone]);
+
+        $this->runDoctorProcess();
+
+        $this->assertSame($timezone, config('app.timezone'));
+    }
+
+    public function testKeepsAnInvalidTimezoneWhenAnotherProcessRunsTheCommand(): void
+    {
+        config(['app.timezone' => 'Invalid/Timezone']);
+
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', ['--only' => 'ApplicationTimezoneIsValid']);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame('Invalid/Timezone', config('app.timezone'));
+    }
+
+    /**
+     * Run and terminate the timezone diagnostic as its own Artisan process does.
+     *
+     * @return array{string, int}
+     */
+    private function runDoctorProcess(string $command = 'doctor'): array
+    {
+        $arguments = $_SERVER['argv'];
+        $_SERVER['argv'] = ['artisan', $command];
+
+        try {
+            $input = new ArrayInput([
+                'command' => $command,
+                '--only' => ['ApplicationTimezoneIsValid'],
+                '--no-interaction' => true,
+            ]);
+            $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+            $kernel = $this->app->make(Kernel::class);
+
+            $exitCode = $kernel->handle($input, $output);
+            $kernel->terminate($input, $exitCode);
+
+            return [$output->fetch(), $exitCode];
+        } finally {
+            $_SERVER['argv'] = $arguments;
+        }
+    }
 
     public function testDoesNotRepeatDiagnosticsThatWereFixed(): void
     {
@@ -291,6 +360,64 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertSame(['The diagnostic failed.'], $renderer->content($outcome));
         $this->assertSame('Fix the testing diagnostic?', $command->prompt($outcome));
         $this->assertSame('Fix "Testing diagnostic is fixable"?', $command->prompt($outcomeWithoutConfirmation));
+    }
+
+    public function testShowsASpinnerWhileAFixIsApplied(): void
+    {
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+        $observer = $this->fixObserver($output);
+        $outcome = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check());
+        $applied = false;
+
+        $observer($outcome, function () use (&$applied): DiagnosticFixOutcome {
+            $applied = true;
+
+            return new DiagnosticFixOutcome(new FixableDiagnostic, FixResult::pass('The testing diagnostic was fixed.'));
+        });
+
+        $this->assertTrue($applied);
+        $this->assertStringContainsString('Fixing "Testing diagnostic is fixable"...', $output->fetch());
+    }
+
+    public function testRestoresThePromptsOutputBeforeTheFixSpinnerErasesItself(): void
+    {
+        $nestedOutput = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+        $observer = $this->fixObserver(new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false));
+        $outcome = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check());
+
+        $observer($outcome, function () use ($nestedOutput): DiagnosticFixOutcome {
+            Prompt::setOutput($nestedOutput);
+
+            return new DiagnosticFixOutcome(new FixableDiagnostic, FixResult::pass('The testing diagnostic was fixed.'));
+        });
+
+        $this->assertSame('', $nestedOutput->fetch());
+    }
+
+    /**
+     * Get the fix observer from a command writing to the given output.
+     */
+    private function fixObserver(BufferedOutput $output): Closure
+    {
+        $command = new class extends DoctorCommand {
+            /**
+             * Expose the fix observer.
+             */
+            public function observer(): Closure
+            {
+                return $this->fixObserver();
+            }
+        };
+
+        $style = new OutputStyle(new ArrayInput([]), $output);
+
+        $command->setHypervel($this->app);
+        $command->setInput(new ArrayInput([]));
+        $command->setOutput($style);
+
+        Prompt::setOutput($style);
+
+        return $command->observer();
     }
 
     public function testRendersIssueDetailsUnderAHeadingDistinctFromTheSuggestedFix(): void
@@ -1138,6 +1265,7 @@ class DoctorServiceProviderTest extends TestCase
             RecommendedPhpExtensionsAreLoaded::class,
             OpcacheIsEnabledForCli::class,
             PhpAssertionsAreDisabled::class,
+            ApplicationTimezoneIsValid::class,
             ComposerAutoloadIsValid::class,
             ComposerAutoloadIsAuthoritative::class,
             ComposerLockIsFresh::class,
@@ -1162,6 +1290,7 @@ class DoctorServiceProviderTest extends TestCase
             StorageIsWritable::class,
             DebugModeMatchesEnvironment::class,
             EnvironmentFileIsGitIgnored::class,
+            ApplicationTrustedHostIsConfigured::class,
             ComposerAuditPasses::class,
             PassingDiagnostic::class,
         ], $this->app->make(DoctorService::class)->registered());
@@ -1177,6 +1306,7 @@ class DoctorServiceProviderTest extends TestCase
             RecommendedPhpExtensionsAreLoaded::class,
             OpcacheIsEnabledForCli::class,
             PhpAssertionsAreDisabled::class,
+            ApplicationTimezoneIsValid::class,
             ComposerAutoloadIsValid::class,
             ComposerAutoloadIsAuthoritative::class,
             ComposerLockIsFresh::class,
@@ -1201,6 +1331,7 @@ class DoctorServiceProviderTest extends TestCase
             StorageIsWritable::class,
             DebugModeMatchesEnvironment::class,
             EnvironmentFileIsGitIgnored::class,
+            ApplicationTrustedHostIsConfigured::class,
             ComposerAuditPasses::class,
         ], $this->app->make(DoctorService::class)->registered());
     }

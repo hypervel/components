@@ -730,7 +730,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
         /** @var Model&SearchableInterface $model */
         // @phpstan-ignore return.type (SearchableInterface hides the original model type from PHPStan.)
         return $model->getScoutModelsByIds($builder, $objectIds)
-            ->filter(fn (Model $model): bool => in_array($model->getScoutKey(), $objectIds, false))
+            ->filter(fn (Model $model): bool => isset($objectIdPositions[$model->getScoutKey()]))
             ->each(function (Model $model) use ($rows, $objectIdPositions): void {
                 $row = $rows[$objectIdPositions[$model->getScoutKey()]];
 
@@ -760,7 +760,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
 
         return $model->queryScoutModelsByIds($builder, $objectIds)
             ->cursor()
-            ->filter(fn (Model $model): bool => in_array($model->getScoutKey(), $objectIds, false))
+            ->filter(fn (Model $model): bool => isset($objectIdPositions[$model->getScoutKey()]))
             ->map(function (Model $model) use ($rows, $objectIdPositions): Model {
                 $row = $rows[$objectIdPositions[$model->getScoutKey()]];
 
