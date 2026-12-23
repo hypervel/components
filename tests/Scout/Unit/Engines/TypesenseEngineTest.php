@@ -20,10 +20,12 @@ use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
+use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Scout\Scout;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Scout\Fixtures\Models\EnumKeySearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModelWithNativeEmbedding;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModelWithPrecomputedEmbedding;
@@ -53,6 +55,8 @@ use function array_map;
 use function array_shift;
 use function array_slice;
 use function range;
+use function serialize;
+use function unserialize;
 
 #[WithConfig('ai.caching.embeddings.store', 'array')]
 class TypesenseEngineTest extends TestCase
@@ -658,28 +662,45 @@ class TypesenseEngineTest extends TestCase
 
     public function testDeleteUsesStoredScoutKeyFromRemoveableCollection(): void
     {
-        $document = Double::for(Document::class)->strict();
-        $document->expects('delete')->returns([]);
-
-        $documents = Double::for(Documents::class)->strict();
-        $documents->expects('offsetGet')->with('stored-scout-key')->returns($document);
-
-        $collection = Double::for(TypesenseCollection::class)->strict();
-        $collection->expects('getDocuments')->returns($documents);
-
-        $collections = Double::for(Collections::class)->strict();
-        $collections->expects('offsetGet')->with('write_index')->returns($collection);
-        $collections->expects('offsetUnset')->with('write_index');
-
-        $client = Double::for(TypesenseClient::class)->strict();
-        $client->expects('getCollections')->returns($collections);
-
         $model = $this->createSearchableModelDouble();
         $model->allows('getScoutKeyName')->returns('scout_id');
         $model->allows('getAttribute')->with('scout_id')->returns('stored-scout-key');
         $model->allows('indexableAs')->returns('write_index');
 
-        $this->createEngine($client)->delete(new RemoveableScoutCollection([$model]));
+        $this->expectDocumentDeletion('write_index', 'stored-scout-key')->delete(new RemoveableScoutCollection([$model]));
+    }
+
+    #[WithConfig('scout.prefix', '')]
+    public function testQueuedDeleteUsesTheStoredValueOfAnEnumKey(): void
+    {
+        $model = new EnumKeySearchableModel(['id' => 1]);
+        $job = unserialize(serialize(new RemoveFromSearch(new EloquentCollection([$model]))));
+
+        $this->expectDocumentDeletion('searchable_models', '1')->delete($job->models);
+    }
+
+    /**
+     * Create an engine expecting one document deletion.
+     */
+    private function expectDocumentDeletion(string $index, string $id): TypesenseEngine
+    {
+        $document = Double::for(Document::class)->strict();
+        $document->expects('delete')->returns([]);
+
+        $documents = Double::for(Documents::class)->strict();
+        $documents->expects('offsetGet')->with($id)->returns($document);
+
+        $collection = Double::for(TypesenseCollection::class)->strict();
+        $collection->expects('getDocuments')->returns($documents);
+
+        $collections = Double::for(Collections::class)->strict();
+        $collections->expects('offsetGet')->with($index)->returns($collection);
+        $collections->expects('offsetUnset')->with($index);
+
+        $client = Double::for(TypesenseClient::class)->strict();
+        $client->expects('getCollections')->returns($collections);
+
+        return $this->createEngine($client);
     }
 
     public function testDeleteWithEmptyCollectionDoesNothing(): void

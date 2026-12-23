@@ -9,6 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Engines\DatabaseEngine;
+use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\TestCase;
 
 use function array_map;
@@ -145,6 +146,19 @@ class DatabaseEngineHybridTest extends TestCase
         $this->assertSame(2, $results->currentPage());
         $this->assertSame(2, $results->perPage());
         $this->assertSame([3, 4], $results->getCollection()->modelKeys());
+    }
+
+    public function testHybridFusionMatchesEnumKeysToTheirStoredValues(): void
+    {
+        $model = (new DatabaseHybridModel(['id' => 1]))->mergeCasts(['id' => IntegerStatus::class]);
+
+        $results = $this->fuse(
+            (new Builder($model, 'query'))->hybrid(),
+            $model->newCollection([$model]),
+            $model->newCollection([new DatabaseHybridModel(['id' => 1])]),
+        );
+
+        $this->assertCount(1, $results);
     }
 
     public function testHybridFusionUsesDatabaseIdentityInsteadOfACustomScoutKey(): void

@@ -143,10 +143,10 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         $firstModel = $models->first();
 
         $keys = $models instanceof RemoveableScoutCollection
-            ? $models->pluck($firstModel->getScoutKeyName())
-            : $models->map(fn (Model $model) => $model->getScoutKey());
+            ? $this->pluckScoutKeys($models, $firstModel->getScoutKeyName())
+            : $models->map(fn (Model $model) => $model->getScoutKey())->all();
 
-        $this->algolia->deleteObjects($firstModel->indexableAs(), $keys->all());
+        $this->algolia->deleteObjects($firstModel->indexableAs(), $keys);
     }
 
     /**

@@ -206,7 +206,6 @@ class AlgoliaEngineTest extends TestCase
 
         $engine = new AlgoliaEngine($client);
 
-        // RemoveableScoutCollection reads attributes through pluck(), so use a real model.
         $model = new AlgoliaTestChirpModel;
         $model->setRawAttributes(['scout_id' => 'my-key']);
 
@@ -1375,10 +1374,8 @@ class AlgoliaTestSoftDeleteModel extends Model
 /**
  * Test model with a custom scout key for AlgoliaEngine tests.
  *
- * Exercises the RemoveableScoutCollection delete path, which uses
- * pluck($scoutKeyName) — reading attribute values directly rather than
- * calling getScoutKey(). Needs a real Eloquent model so setRawAttributes
- * populates the attributes array for data_get to find.
+ * Queued deletes read the stored attribute directly to avoid calling
+ * getScoutKey() on an already transformed value.
  *
  * Deliberately does NOT use the Searchable trait: bootSearchable()
  * instantiates ModelObserver, which in its constructor reads from the

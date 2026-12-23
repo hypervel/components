@@ -433,15 +433,21 @@ class FeatureManager
      */
     public function serializeScope(mixed $scope): string
     {
+        if ($scope instanceof FeatureScopeSerializeable) {
+            return $scope->featureScopeSerialize();
+        }
+
+        if ($scope instanceof Model) {
+            // Every unsaved model would otherwise share one stored value.
+            $key = $scope->getKey() ?? throw new RuntimeException('Unable to serialize a model without a key as the feature scope. Save the model or pass a scope that identifies it.');
+
+            return ($this->useMorphMap ? $scope->getMorphClass() : $scope::class) . '|' . enum_value($key);
+        }
+
         return match (true) {
-            $scope instanceof FeatureScopeSerializeable => $scope->featureScopeSerialize(),
             $scope === null => '__hypervel_null',
             is_string($scope) => $scope,
             is_numeric($scope) => (string) $scope,
-            // Every unsaved model would otherwise share one stored value.
-            $scope instanceof Model && $scope->getKey() === null => throw new RuntimeException('Unable to serialize a model without a key as the feature scope. Save the model or pass a scope that identifies it.'),
-            $scope instanceof Model && $this->useMorphMap => $scope->getMorphClass() . '|' . $scope->getKey(),
-            $scope instanceof Model && ! $this->useMorphMap => $scope::class . '|' . $scope->getKey(),
             default => throw new RuntimeException('Unable to serialize the feature scope to a string. You should implement the FeatureScopeSerializeable contract.')
         };
     }

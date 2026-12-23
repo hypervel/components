@@ -11,6 +11,7 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Pennant\Drivers\DatabaseDriver;
 use Hypervel\Pennant\Feature;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Testbench\Attributes\WithConfig;
 use RuntimeException;
 
 use function json_encode;
@@ -92,6 +93,7 @@ class TransactionTest extends TestCase
         $this->assertSame('after', Feature::for('taylor')->value(TransactionFeatureWithBeforeHook::class));
     }
 
+    #[WithConfig('database.default', 'testing')]
     public function testRollingBackForgetsValuesOfEveryConnectionSharingTheTransaction(): void
     {
         Feature::store('writer')->define('foo', fn () => 'resolved');

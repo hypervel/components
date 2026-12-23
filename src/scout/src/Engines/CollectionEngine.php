@@ -15,8 +15,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
 
+use function array_first;
 use function array_flip;
-use function array_values;
 use function call_user_func;
 use function count;
 use function get_class;
@@ -240,14 +240,14 @@ class CollectionEngine extends Engine
      */
     public function mapIds(mixed $results): Collection
     {
-        /** @var array<int, Model&SearchableInterface> $resultModels */
-        $resultModels = array_values($results['results']);
+        /** @var array<Model&SearchableInterface> $resultModels */
+        $resultModels = $results['results'];
 
         if (count($resultModels) === 0) {
             return collect();
         }
 
-        return collect($resultModels)->pluck($resultModels[0]->getScoutKeyName());
+        return collect($this->pluckScoutKeys($resultModels, array_first($resultModels)->getScoutKeyName()));
     }
 
     /**
@@ -268,12 +268,7 @@ class CollectionEngine extends Engine
         }
 
         /** @var Model&SearchableInterface $model */
-        $objectIds = collect($results)
-            ->pluck($model->getScoutKeyName())
-            ->values()
-            ->all();
-
-        /** @var array<int|string> $objectIds */
+        $objectIds = $this->pluckScoutKeys($results, $model->getScoutKeyName());
         $objectIdPositions = array_flip($objectIds);
 
         $scoutModels = $model->getScoutModelsByIds($builder, $objectIds);
@@ -298,12 +293,7 @@ class CollectionEngine extends Engine
             return LazyCollection::empty();
         }
 
-        $objectIds = collect($results)
-            ->pluck($model->getScoutKeyName())
-            ->values()
-            ->all();
-
-        /** @var array<int|string> $objectIds */
+        $objectIds = $this->pluckScoutKeys($results, $model->getScoutKeyName());
         $objectIdPositions = array_flip($objectIds);
 
         $cursor = $model->queryScoutModelsByIds($builder, $objectIds)->cursor();

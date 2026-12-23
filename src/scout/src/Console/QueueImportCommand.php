@@ -14,6 +14,7 @@ use Hypervel\Scout\Jobs\MakeRangeSearchable;
 use Hypervel\Scout\Scout;
 
 use function filter_var;
+use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_int;
 use function is_string;
@@ -170,8 +171,8 @@ class QueueImportCommand extends Command
             ->when($max !== null, fn ($q) => $q->where($qualified, '<=', $max));
 
         $dispatch = function ($keys) use ($class, $keyName, $order, $queueName, $connection, &$jobsDispatched): void {
-            $start = (string) ($order === 'asc' ? $keys->first()->{$keyName} : $keys->last()->{$keyName});
-            $end = (string) ($order === 'asc' ? $keys->last()->{$keyName} : $keys->first()->{$keyName});
+            $start = (string) enum_value(($order === 'asc' ? $keys->first() : $keys->last())->{$keyName});
+            $end = (string) enum_value(($order === 'asc' ? $keys->last() : $keys->first())->{$keyName});
 
             MakeRangeSearchable::dispatch($class, $start, $end)
                 ->onQueue($queueName)

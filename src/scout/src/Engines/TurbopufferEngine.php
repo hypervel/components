@@ -227,13 +227,13 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
         $model = $models->first();
 
         $keys = $models instanceof RemoveableScoutCollection
-            ? $models->pluck($model->getScoutKeyName())
-            : $models->map(fn (Model $model): mixed => $model->getScoutKey());
+            ? $this->pluckScoutKeys($models, $model->getScoutKeyName())
+            : $models->map(fn (Model $model): mixed => $model->getScoutKey())->values()->all();
 
         $namespace = $this->turbopuffer->namespace($model->indexableAs());
 
         $this->ignoringMissingNamespace(
-            fn (): array => $namespace->write(['deletes' => $keys->values()->all()])
+            fn (): array => $namespace->write(['deletes' => $keys])
         );
     }
 

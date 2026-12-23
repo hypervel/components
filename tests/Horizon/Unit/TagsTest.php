@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Tags;
+use Hypervel\Tests\Database\Fixtures\Enums\StringStatus;
 use Hypervel\Tests\Horizon\UnitTestCase;
 use LogicException;
 
@@ -74,6 +75,10 @@ class TagsTest extends UnitTestCase
 
         $this->assertSame($expected, $payload->tags());
         $this->assertSame($expected, json_decode($payload->value, true)['tags']);
+
+        $team->mergeCasts(['id' => StringStatus::class]);
+        $team->id = StringStatus::Pending;
+        $this->assertContains(TagsTestTeamModel::class . ':pending', Tags::for($job));
     }
 }
 

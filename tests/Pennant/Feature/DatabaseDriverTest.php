@@ -32,6 +32,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Concerns\WithHypervelMigrations;
+use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Pennant\Fixtures\Team;
 use Hypervel\Tests\Pennant\Fixtures\User;
 use Hypervel\Tests\Pennant\Fixtures\UserFactory;
@@ -421,6 +422,16 @@ class DatabaseDriverTest extends TestCase
         $scope = DB::table('features')->value('scope');
 
         $this->assertStringContainsString('Hypervel\Tests\Pennant\Fixtures\User|1', $scope);
+    }
+
+    public function testItSerializesAnEnumModelKeyAsItsStoredValue(): void
+    {
+        $team = (new Team)->mergeCasts(['id' => IntegerStatus::class]);
+        $team->id = IntegerStatus::Draft;
+
+        Feature::for($team)->activate('foo');
+
+        $this->assertSame(Team::class . '|0', DB::table('features')->value('scope'));
     }
 
     public function testItRejectsModelsWithoutAKeyAsScope(): void

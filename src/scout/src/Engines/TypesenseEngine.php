@@ -62,6 +62,7 @@ use function count;
 use function explode;
 use function filter_var;
 use function get_class;
+use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_array;
@@ -275,7 +276,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $models->each(function (Model $model) use ($models): void {
             $modelId = $models instanceof RemoveableScoutCollection
-                ? $model->getAttribute($model->getScoutKeyName())
+                ? enum_value($model->getAttribute($model->getScoutKeyName()))
                 : $model->getScoutKey();
 
             $this->deleteDocument(

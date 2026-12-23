@@ -7,6 +7,8 @@ namespace Hypervel\Database\Eloquent;
 use Hypervel\Http\Resources\Json\JsonResource;
 use RuntimeException;
 
+use function Hypervel\Support\enum_value;
+
 class JsonEncodingException extends RuntimeException
 {
     /**
@@ -14,7 +16,7 @@ class JsonEncodingException extends RuntimeException
      */
     public static function forModel(Model $model, string $message): static
     {
-        return new static('Error encoding model [' . $model::class . '] with ID [' . $model->getKey() . '] to JSON: ' . $message);
+        return new static('Error encoding model [' . $model::class . '] with ID [' . enum_value($model->getKey()) . '] to JSON: ' . $message);
     }
 
     /**
@@ -27,7 +29,7 @@ class JsonEncodingException extends RuntimeException
         $model = $resource->resource;
 
         if ($model instanceof Model) {
-            return new static('Error encoding resource [' . $resource::class . '] with model [' . $model::class . '] with ID [' . $model->getKey() . '] to JSON: ' . $message);
+            return new static('Error encoding resource [' . $resource::class . '] with model [' . $model::class . '] with ID [' . enum_value($model->getKey()) . '] to JSON: ' . $message);
         }
 
         return new static('Error encoding resource [' . $resource::class . '] to JSON: ' . $message);

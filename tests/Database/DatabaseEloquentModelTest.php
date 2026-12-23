@@ -1275,6 +1275,14 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('id', $model->getKeyName());
     }
 
+    public function testBroadcastChannelUsesTheValueOfAnEnumKey(): void
+    {
+        $model = (new ModelStub)->mergeCasts(['id' => StringStatus::class]);
+        $model->id = StringStatus::Draft;
+
+        $this->assertSame('Hypervel.Tests.Database.DatabaseEloquentModelTest.ModelStub.draft', $model->broadcastChannel());
+    }
+
     public function testConnectionManagement(): void
     {
         $db = new DB;

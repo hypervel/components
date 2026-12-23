@@ -20,6 +20,7 @@ use ReflectionProperty;
 use stdClass;
 
 use function get_class;
+use function Hypervel\Support\enum_value;
 use function is_object;
 use function method_exists;
 
@@ -39,7 +40,7 @@ class Tags
         }
 
         return static::modelsFor(static::targetsFor($job))->map(function ($model) {
-            return get_class($model) . ':' . $model->getKey();
+            return get_class($model) . ':' . enum_value($model->getKey());
         })->all();
     }
 
@@ -80,7 +81,7 @@ class Tags
     /**
      * Determine tags for the given job.
      *
-     * @param array<int, mixed> $jobs
+     * @param array<int, object> $jobs
      * @return array<int, string>
      */
     protected static function explicitTags(array $jobs): array
