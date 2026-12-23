@@ -208,6 +208,7 @@ function customPivotAccessors(User $user, Post $post, string $accessor, bool $co
     assertType('Hypervel\Types\Relations\Tenant', $roles->findOrFail(1)->tenant);
     // These methods do not guarantee a hydrated pivot on the returned model.
     assertType('Hypervel\Types\Relations\Role', $roles->firstOrNew());
+    assertType('Hypervel\Types\Relations\Role', $roles->firstOrCreate());
     assertType('Hypervel\Types\Relations\Role', $roles->create());
     assertType('Hypervel\Types\Relations\Role', $roles->save(new Role));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{tenant: Hypervel\Types\Relations\Tenant}>', $roles->get());
