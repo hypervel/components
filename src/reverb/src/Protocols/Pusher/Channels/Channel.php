@@ -229,20 +229,37 @@ class Channel
                 return null;
             }
 
+            // Disconnect retries a failed unsubscribe, but the worker must drop a closed socket even if Redis fails.
+            $disconnecting = $connection->isDisconnecting();
+
+            if ($disconnecting) {
+                $this->removeConnection($connection);
+            }
+
             $result = app(SharedState::class)->unsubscribe(
                 $connection->app()->id(),
                 $this->name,
                 $userId,
             );
 
-            $this->connections->remove($connection);
-            $connection->removeChannel($this->name);
+            if (! $disconnecting) {
+                $this->removeConnection($connection);
+            }
 
             return $result;
         } finally {
             --$this->membershipOperations;
             $this->removeIfIdle($connection);
         }
+    }
+
+    /**
+     * Remove both sides of the local channel membership.
+     */
+    private function removeConnection(Connection $connection): void
+    {
+        $this->connections->remove($connection);
+        $connection->removeChannel($this->name);
     }
 
     /**
