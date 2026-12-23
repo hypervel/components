@@ -160,11 +160,11 @@ class WebSocketHandlerTest extends TestCase
 
         try {
             $this->app->make(WebSocketHandler::class)->onOpen($server, $request);
-        } catch (RuntimeException $caught) {
+        } catch (WebSocketMessageException $caught) {
         }
 
-        $this->assertSame($failure, $caught ?? null);
-        Exceptions::assertReported(WebSocketMessageException::class);
+        $this->assertInstanceOf(WebSocketMessageException::class, $caught ?? null);
+        Exceptions::assertReported(static fn (RuntimeException $exception): bool => $exception === $failure);
         $this->assertEmpty(WebSocketHandler::connections());
     }
 
