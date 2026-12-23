@@ -351,6 +351,12 @@ class UnusedViewsRuleTest extends RuleTestCase
             'unless-facade',
             'each-facade',
             'empty-facade',
+            'mcp-response',
+            'response-facade',
+            'response-fallback',
+            'response-helper',
+            'response-factory',
+            'router',
             'unused-helper',
         ] as $name) {
             touch($root . "/views/{$name}.blade.php");
@@ -362,7 +368,11 @@ class UnusedViewsRuleTest extends RuleTestCase
 
             declare(strict_types=1);
 
+            use Hypervel\Contracts\Routing\ResponseFactory;
             use Hypervel\Contracts\View\Factory;
+            use Hypervel\Mcp\Response as McpResponse;
+            use Hypervel\Routing\Router;
+            use Hypervel\Support\Facades\Response;
             use Hypervel\Support\Facades\View;
 
             function renderViews(Factory $factory, bool $flag, array $items, string $dynamic): void
@@ -376,6 +386,15 @@ class UnusedViewsRuleTest extends RuleTestCase
                 View::renderUnless($flag, 'unless-facade');
                 View::renderEach('each-facade', $items, 'item', 'raw|unused-helper');
                 View::renderEach('each-facade', $items, 'item', 'empty-facade');
+            }
+
+            function renderResponses(ResponseFactory $responses, Router $router): void
+            {
+                McpResponse::view('mcp-response');
+                Response::view(view: ['response-facade', 'response-fallback']);
+                response()->view('response-helper');
+                $responses->view(['missing', 'response-factory']);
+                $router->view('/page', 'router');
             }
             PHP);
 

@@ -16,7 +16,7 @@ class HttpExchange
 {
     public ?Response $response = null;
 
-    /** @var list<string> */
+    /** @var array<int, string> */
     public array $queue = [];
 
     public bool $closed = false;

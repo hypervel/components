@@ -28,6 +28,8 @@ trait InteractsWithOAuthEndpoints
 
     /**
      * Prepare a buffered OAuth request without following redirects.
+     *
+     * @return PendingRequest<false>
      */
     protected function oAuthRequest(): PendingRequest
     {

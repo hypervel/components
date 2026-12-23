@@ -2,11 +2,15 @@
 
 namespace ViewStringSignatures;
 
+use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Contracts\Routing\ResponseFactory;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
 use Hypervel\Mail\Mailable;
+use Hypervel\Mcp\Response as McpResponse;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Facades\Response;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\View;
 use Hypervel\Testing\TestResponse;
@@ -75,4 +79,15 @@ function mailableText(Mailable $mailable): void
 {
     $mailable->text('emails.mailable.view');
     $mailable->text('emails.mailable.text-does-not-exist');
+}
+
+function responseViews(ResponseFactory $responses, Registrar $routes): void
+{
+    McpResponse::view('home');
+    McpResponse::view('home-does-not-exist');
+    response()->view(['home-does-not-exist', 'home']);
+    response()->view('home-does-not-exist');
+    $responses->view('home-does-not-exist');
+    Response::view('home-does-not-exist');
+    $routes->view('/uri', 'route-view-does-not-exist');
 }

@@ -148,6 +148,11 @@ class AuthServerDiscovery
 
     /**
      * Validate each request hop against the OAuth destination policy and pin it to the vetted addresses.
+     *
+     * @template TRequest of PendingRequest<*>
+     *
+     * @param TRequest $request
+     * @return TRequest
      */
     public function pin(PendingRequest $request): PendingRequest
     {

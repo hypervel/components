@@ -44,9 +44,9 @@ class ServerContext
      *
      * @param array<int, string> $supportedProtocolVersions
      * @param array<string, mixed> $serverCapabilities
-     * @param array<int|string, array<int, string|Tool>|string|Tool> $tools
-     * @param array<int, McpResource|string> $resources
-     * @param array<int, Prompt|string> $prompts
+     * @param array<int|string, array<int, class-string<Tool>|Tool>|class-string<Tool>|Tool> $tools
+     * @param array<int, class-string<McpResource>|McpResource> $resources
+     * @param array<int, class-string<Prompt>|Prompt> $prompts
      * @param array<int, class-string<Skill>|Skill|string> $skills
      */
     public function __construct(
@@ -89,7 +89,6 @@ class ServerContext
 
         $hasToolSearch = $configuredTools->contains(fn (Tool|ToolSearch|string $tool): bool => $tool instanceof ToolSearch);
 
-        /** @var Collection<int, string|Tool> $tools */
         $tools = $configuredTools->flatMap(fn (Tool|ToolSearch|string $tool): array => $tool instanceof ToolSearch
             ? $tool->tools()
             : [$tool]);
@@ -114,11 +113,10 @@ class ServerContext
      */
     public function resources(): Collection
     {
-        /** @var Collection<int,McpResource> $resourceTemplates */
-        $resourceTemplates = collect($this->resources)
+        $resources = collect($this->resources)
             ->filter(fn (McpResource|string $resource): bool => ! $this->isResourceTemplate($resource));
 
-        return $this->resolvePrimitives($resourceTemplates);
+        return $this->resolvePrimitives($resources);
     }
 
     /**
@@ -188,7 +186,6 @@ class ServerContext
      */
     public function resourceTemplates(): Collection
     {
-        /** @var Collection<int,HasUriTemplate&McpResource> $resourceTemplates */
         $resourceTemplates = collect($this->resources)
             ->filter(fn (McpResource|string $resource): bool => $this->isResourceTemplate($resource));
 
@@ -202,10 +199,7 @@ class ServerContext
      */
     public function prompts(): Collection
     {
-        /** @var Collection<int,Prompt> $prompts */
-        $prompts = collect($this->prompts);
-
-        return $this->resolvePrimitives($prompts);
+        return $this->resolvePrimitives(collect($this->prompts));
     }
 
     /**
@@ -229,7 +223,7 @@ class ServerContext
      *
      * @template T of Primitive
      *
-     * @param Collection<int, string|T> $primitive
+     * @param Collection<int, class-string<T>|T> $primitive
      * @return Collection<int, T>
      */
     private function resolvePrimitives(Collection $primitive): Collection
@@ -242,6 +236,8 @@ class ServerContext
 
     /**
      * Determine whether a resource uses a URI template.
+     *
+     * @phpstan-assert-if-true class-string<HasUriTemplate&McpResource>|(HasUriTemplate&McpResource) $resource
      */
     private function isResourceTemplate(McpResource|string $resource): bool
     {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Collectors;
 
+use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Contracts\Routing\ResponseFactory;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\PHPStan\Concerns\CollectsViewNames;
 use PhpParser\Node;
@@ -29,7 +31,7 @@ class UsedViewMakeCollector implements Collector
     }
 
     /**
-     * Collect the view made through a view factory.
+     * Collect views used by factories and route registrations.
      *
      * @param MethodCall $node
      * @return null|list<string>
@@ -43,6 +45,16 @@ class UsedViewMakeCollector implements Collector
         }
 
         $method = $name->toLowerString();
+
+        if ($method === 'view') {
+            $type = $scope->getType($node->var);
+
+            return match (true) {
+                (new ObjectType(Registrar::class))->isSuperTypeOf($type)->yes() => $this->getViewNames($node->getArg('view', 1)?->value, $scope),
+                (new ObjectType(ResponseFactory::class))->isSuperTypeOf($type)->yes() => $this->getViewNamesWithFallbacks($node->getArg('view', 0)?->value, $scope),
+                default => null,
+            };
+        }
 
         if (! $this->isFactoryViewMethod($method)) {
             return null;

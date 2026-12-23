@@ -44,7 +44,7 @@ trait CollectsViewNames
     {
         return match ($method) {
             'make' => $this->getViewNames($node->getArg('view', 0)?->value, $scope),
-            'first' => $this->getViewNameList($node->getArg('views', 0)?->value, $scope),
+            'first' => $this->getViewNamesWithFallbacks($node->getArg('views', 0)?->value, $scope),
             'renderwhen', 'renderunless' => $this->getViewNames($node->getArg('view', 1)?->value, $scope),
             'rendereach' => $this->getRenderEachViewNames($node, $scope),
             default => null,
@@ -74,11 +74,11 @@ trait CollectsViewNames
     }
 
     /**
-     * Get the views named by an array or iterable argument such as Factory::first().
+     * Get the views named by a single name or a list of fallbacks.
      *
      * @return null|list<string>
      */
-    private function getViewNameList(?Expr $views, Scope $scope): ?array
+    private function getViewNamesWithFallbacks(?Expr $views, Scope $scope): ?array
     {
         if ($views === null) {
             return null;
@@ -89,6 +89,7 @@ trait CollectsViewNames
         $valueTypes = $constantArrays !== []
             ? array_merge(...array_map(static fn (ConstantArrayType $array): array => $array->getValueTypes(), $constantArrays))
             : ($type->isIterable()->yes() ? [$type->getIterableValueType()] : []);
+        $valueTypes[] = $type;
 
         $names = [];
 
