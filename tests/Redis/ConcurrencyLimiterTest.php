@@ -16,6 +16,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RedisException;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -255,6 +256,17 @@ class ConcurrencyLimiterTest extends TestCase
         $this->assertSame(5.0, $lease->getRemainingLifetime());
     }
 
+    public function testLeaseRejectsFailedLifetimeRead(): void
+    {
+        $redis = $this->mockRedis();
+        $this->expectSlotClaim($redis, 'test-lock1');
+        $redis->expects('ttl')->with('test-lock1')->returns(false);
+        $lease = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->acquire(5);
+
+        $this->expectException(RedisException::class);
+        $lease->getRemainingLifetime();
+    }
+
     public function testAcquireUsesHashTagsOnPhpRedisClusterConnection(): void
     {
         $redis = $this->mockRedis(cluster: true);
@@ -443,5 +455,5 @@ abstract class ConcurrencyLimiterRedisProxy extends RedisProxy
     /**
      * Get the remaining key lifetime.
      */
-    abstract public function ttl(string $key): int;
+    abstract public function ttl(string $key): int|false;
 }

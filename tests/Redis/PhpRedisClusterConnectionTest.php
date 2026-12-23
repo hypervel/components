@@ -19,6 +19,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
@@ -201,6 +202,17 @@ class PhpRedisClusterConnectionTest extends TestCase
         $this->assertCount(2, $rawCalls);
         $this->assertSame([['127.0.0.1', 6379], 'flushdb', 'async'], $rawCalls[0]['args']);
         $this->assertSame([['127.0.0.1', 6380], 'flushdb', 'async'], $rawCalls[1]['args']);
+    }
+
+    public function testClusterTransactionCannotFlushAllMasters(): void
+    {
+        $client = Double::for(RedisCluster::class)->strict();
+        $client->expects('getMode')->returns(Redis::MULTI);
+        $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client)->shouldTransform();
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('outside the transaction');
+        $connection->flushdb('ASYNC');
     }
 
     public function testFlushdbAttemptsEveryMasterAndAggregatesFailures(): void

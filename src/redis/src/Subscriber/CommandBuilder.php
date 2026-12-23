@@ -15,7 +15,7 @@ class CommandBuilder
     /**
      * Build a RESP (Redis Serialization Protocol) command string.
      *
-     * @param null|array<int, mixed>|int|string $args
+     * @param null|array<array-key, mixed>|int|string $args
      */
     public static function build(int|string|array|null $args): string
     {
@@ -29,7 +29,7 @@ class CommandBuilder
     /**
      * Encode a RESP value, treating every string inside an array as data.
      *
-     * @param null|array<int, mixed>|int|string $value
+     * @param null|array<array-key, mixed>|int|string $value
      */
     private static function encode(int|string|array|null $value): string
     {

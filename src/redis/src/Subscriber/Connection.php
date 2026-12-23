@@ -292,8 +292,8 @@ class Connection
     {
         $result = '';
 
-        while (strlen($result) < $length) {
-            $chunk = fread($this->stream, $length - strlen($result));
+        while (($remaining = $length - strlen($result)) > 0) {
+            $chunk = fread($this->stream, $remaining);
 
             if ($chunk === false || $chunk === '') {
                 throw new SocketException(

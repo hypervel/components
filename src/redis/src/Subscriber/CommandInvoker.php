@@ -76,7 +76,7 @@ class CommandInvoker
     /**
      * Invoke a Redis subscriber command.
      *
-     * @param null|array<int, mixed>|int|string $command
+     * @param null|array<array-key, mixed>|int|string $command
      * @return list<array<int, mixed>|string>
      */
     public function invoke(int|string|array|null $command, int $number): array

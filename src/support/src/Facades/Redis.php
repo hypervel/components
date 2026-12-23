@@ -94,7 +94,7 @@ namespace Hypervel\Support\Facades;
  * @method static mixed georadius_ro(string $key, float $lng, float $lat, float $radius, string $unit, array<array-key, mixed> $options = [])
  * @method static mixed georadiusbymember(string $key, string $member, float $radius, string $unit, array<array-key, mixed> $options = [])
  * @method static mixed georadiusbymember_ro(string $key, string $member, float $radius, string $unit, array<array-key, mixed> $options = [])
- * @method static array<array-key, mixed> geosearch(string $key, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
+ * @method static array<array-key, mixed>|false|\Redis|\RedisCluster geosearch(string $key, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
  * @method static array<int, mixed>|false|int|\Redis|\RedisCluster geosearchstore(string $dst, string $src, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
  * @method static mixed get(string $key) Get the value of a key
  * @method static mixed getAuth()
@@ -150,7 +150,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<string, mixed>|false|\Redis|\RedisCluster info(string ...$sections)
  * @method static bool isConnected()
  * @method static array<int, string>|false|\Redis|\RedisCluster keys(string $pattern)
- * @method static int lastSave()
+ * @method static false|int|\Redis|\RedisCluster lastSave()
  * @method static array<int, mixed>|false|int|\Redis|\RedisCluster|string lcs(string $key1, string $key2, array<array-key, mixed>|null $options = null)
  * @method static mixed lindex(string $key, int $index)
  * @method static false|int|\Redis|\RedisCluster lInsert(string $key, string $pos, mixed $pivot, mixed $value)
@@ -162,7 +162,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster lPush(string $key, mixed ...$elements)
  * @method static false|int|\Redis|\RedisCluster lPushx(string $key, mixed $value)
  * @method static array<int, mixed>|false|\Redis|\RedisCluster lrange(string $key, int $start, int $end)
- * @method static false|int lrem(string $key, int $count, mixed $value) Remove list elements
+ * @method static false|int|\Redis|\RedisCluster lrem(string $key, int $count, mixed $value) Remove list elements
  * @method static bool|\Redis|\RedisCluster lSet(string $key, int $index, mixed $value)
  * @method static bool|\Redis|\RedisCluster ltrim(string $key, int $start, int $end)
  * @method static bool lz4Compressed()
@@ -177,7 +177,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster|string object(string $subcommand, string $key)
  * @method static array<int|string, string> pack(array<int|string, mixed> $values)
  * @method static bool|\Redis|\RedisCluster persist(string $key)
- * @method static bool pexpire(string $key, int $timeout, string|null $mode = null)
+ * @method static bool|\Redis|\RedisCluster pexpire(string $key, int $timeout, string|null $mode = null)
  * @method static bool|\Redis|\RedisCluster pexpireAt(string $key, int $timestamp, string|null $mode = null)
  * @method static false|int|\Redis|\RedisCluster pexpiretime(string $key)
  * @method static int|\Redis|\RedisCluster pfadd(string $key, array<int, mixed> $elements)
@@ -201,7 +201,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster rPush(string $key, mixed ...$elements)
  * @method static false|int|\Redis|\RedisCluster rPushx(string $key, mixed $value)
  * @method static false|int|\Redis|\RedisCluster sAdd(string $key, mixed $value, mixed ...$other_values)
- * @method static int sAddArray(string $key, array<int, mixed> $values)
+ * @method static false|int|\Redis|\RedisCluster sAddArray(string $key, array<int, mixed> $values)
  * @method static bool|\Redis|\RedisCluster save()
  * @method static false|int|\Redis|\RedisCluster scard(string $key)
  * @method static mixed script(string $command, mixed ...$args)
@@ -254,10 +254,10 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster vrem(string $key, mixed $member)
  * @method static false|int|\Redis|\RedisCluster vsetattr(string $key, mixed $member, array<array-key, mixed>|string $attributes)
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster vsim(string $key, mixed $member, array<array-key, mixed>|null $options = null)
- * @method static false|int wait(int $numreplicas, int $timeout)
+ * @method static false|int|\Redis|\RedisCluster wait(int $numreplicas, int $timeout)
  * @method static array<int, int>|false|\Redis|\RedisCluster waitaof(int $numlocal, int $numreplicas, int $timeout)
  * @method static bool|\Redis|\RedisCluster watch(array<int, string>|string $key, string ...$other_keys)
- * @method static false|int xack(string $key, string $group, array<int, string> $ids)
+ * @method static false|int|\Redis|\RedisCluster xack(string $key, string $group, array<int, string> $ids)
  * @method static false|\Redis|\RedisCluster|string xadd(string $key, int|string $id, array<array-key, mixed> $values, int $maxlen = 0, bool $approx = false, bool $nomkstream = false)
  * @method static array<int, mixed>|bool|\Redis|\RedisCluster xautoclaim(string $key, string $group, string $consumer, int $min_idle, int|string $start, int $count = -1, bool $justid = false)
  * @method static array<array-key, mixed>|bool|\Redis|\RedisCluster xclaim(string $key, string $group, string $consumer, int $min_idle, array<int, string> $ids, array<array-key, mixed> $options)
@@ -272,7 +272,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<array-key, mixed>|bool|\Redis|\RedisCluster xreadgroup(string $group, string $consumer, array<array-key, int|string> $streams, int $count = 1, int $block = 1)
  * @method static array<string, mixed>|bool|\Redis|\RedisCluster xrevrange(string $key, int|string $end, int|string $start, int $count = -1)
  * @method static false|int|\Redis|\RedisCluster xtrim(string $key, int|string $threshold, bool $approx = false, bool $minid = false, int $limit = -1)
- * @method static false|float|int|\Redis|\RedisCluster zadd(string $key, array<array-key, mixed>|float $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
+ * @method static false|float|int|\Redis|\RedisCluster zadd(string $key, array<array-key, mixed>|float|string $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
  * @method static false|int|\Redis|\RedisCluster zcard(string $key) Get sorted set cardinality
  * @method static false|int|\Redis|\RedisCluster zcount(string $key, float|int|string $start, float|int|string $end) Count sorted set members by score range
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zdiff(array<int, string> $keys, array<array-key, mixed> $options = [])

@@ -35,8 +35,6 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_replace;
-use function array_shift;
-use function array_slice;
 use function array_values;
 use function count;
 use function defined;
@@ -74,13 +72,13 @@ use function version_compare;
  * @method bool|int|Redis|RedisCluster hsetnx(string $hash, string $key, mixed $value) Set hash field if not exists
  * @method mixed hget(string $key, string $member) Get hash field value
  * @method false|int|Redis|RedisCluster hset(string $key, mixed ...$fields_and_vals) Set hash field values
- * @method false|int lrem(string $key, int $count, mixed $value) Remove list elements
+ * @method false|int|Redis|RedisCluster lrem(string $key, int $count, mixed $value) Remove list elements
  * @method false|int|Redis|RedisCluster llen(string $key) Get list length
  * @method null|array<int, mixed>|false|Redis|RedisCluster blpop(array<int, string>|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking left pop from list
  * @method null|array<int, mixed>|false|Redis|RedisCluster brpop(array<int, string>|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking right pop from list
  * @method mixed spop(string $key, int $count = 0) Remove and return random set member
  * @method false|int|Redis|RedisCluster sRem(string $key, mixed $value, mixed ...$other_values) Remove members from set
- * @method false|float|int|Redis|RedisCluster zadd(string $key, array<array-key, mixed>|float $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
+ * @method false|float|int|Redis|RedisCluster zadd(string $key, array<array-key, mixed>|float|string $score_or_options, mixed ...$more_scores_and_mems) Add members to sorted set
  * @method false|int|Redis|RedisCluster zcard(string $key) Get sorted set cardinality
  * @method false|int|Redis|RedisCluster zcount(string $key, float|int|string $start, float|int|string $end) Count sorted set members by score range
  * @method array<array-key, mixed>|false|Redis|RedisCluster zrangebyscore(string $key, float|int|string $min, float|int|string $max, array<array-key, mixed> $options = []) Get sorted set members by score range
@@ -153,7 +151,7 @@ use function version_compare;
  * @method mixed georadius_ro(string $key, float $lng, float $lat, float $radius, string $unit, array<array-key, mixed> $options = [])
  * @method mixed georadiusbymember(string $key, string $member, float $radius, string $unit, array<array-key, mixed> $options = [])
  * @method mixed georadiusbymember_ro(string $key, string $member, float $radius, string $unit, array<array-key, mixed> $options = [])
- * @method array<array-key, mixed> geosearch(string $key, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
+ * @method array<array-key, mixed>|false|Redis|RedisCluster geosearch(string $key, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
  * @method array<int, mixed>|false|int|Redis|RedisCluster geosearchstore(string $dst, string $src, array<int, float|int>|string $position, array<int, float|int>|int|float $shape, string $unit, array<array-key, mixed> $options = [])
  * @method mixed getAuth()
  * @method false|int|Redis|RedisCluster getBit(string $key, int $idx)
@@ -210,7 +208,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster lPushx(string $key, mixed $value)
  * @method false|int|Redis|RedisCluster rPushx(string $key, mixed $value)
  * @method bool|Redis|RedisCluster lSet(string $key, int $index, mixed $value)
- * @method int lastSave()
+ * @method false|int|Redis|RedisCluster lastSave()
  * @method mixed lindex(string $key, int $index)
  * @method array<int, mixed>|false|Redis|RedisCluster lrange(string $key, int $start, int $end)
  * @method bool|Redis|RedisCluster ltrim(string $key, int $start, int $end)
@@ -223,7 +221,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster|string object(string $subcommand, string $key)
  * @method bool pconnect(string $host, int $port = 6379, float $timeout = 0, string|null $persistent_id = null, int $retry_interval = 0, float $read_timeout = 0, array<string, mixed>|null $context = null)
  * @method bool|Redis|RedisCluster persist(string $key)
- * @method bool pexpire(string $key, int $timeout, string|null $mode = null)
+ * @method bool|Redis|RedisCluster pexpire(string $key, int $timeout, string|null $mode = null)
  * @method bool|Redis|RedisCluster pexpireAt(string $key, int $timestamp, string|null $mode = null)
  * @method int|Redis|RedisCluster pfadd(string $key, array<int, mixed> $elements)
  * @method false|int|Redis|RedisCluster pfcount(array<int, string>|string $key_or_keys)
@@ -243,7 +241,7 @@ use function version_compare;
  * @method mixed role()
  * @method false|Redis|RedisCluster|string rpoplpush(string $srckey, string $dstkey)
  * @method false|int|Redis|RedisCluster sAdd(string $key, mixed $value, mixed ...$other_values)
- * @method int sAddArray(string $key, array<int, mixed> $values)
+ * @method false|int|Redis|RedisCluster sAddArray(string $key, array<int, mixed> $values)
  * @method array<int, mixed>|false|Redis|RedisCluster sDiff(string $key, string ...$other_keys)
  * @method false|int|Redis|RedisCluster sDiffStore(string $dst, string $key, string ...$other_keys)
  * @method array<int, mixed>|false|Redis|RedisCluster sInter(array<int, string>|string $key, string ...$other_keys)
@@ -293,8 +291,8 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster vsetattr(string $key, mixed $member, array<array-key, mixed>|string $attributes)
  * @method array<array-key, mixed>|false|Redis|RedisCluster vsim(string $key, mixed $member, array<array-key, mixed>|null $options = null)
  * @method bool|Redis|RedisCluster watch(array<int, string>|string $key, string ...$other_keys)
- * @method false|int wait(int $numreplicas, int $timeout)
- * @method false|int xack(string $key, string $group, array<int, string> $ids)
+ * @method false|int|Redis|RedisCluster wait(int $numreplicas, int $timeout)
+ * @method false|int|Redis|RedisCluster xack(string $key, string $group, array<int, string> $ids)
  * @method false|Redis|RedisCluster|string xadd(string $key, int|string $id, array<array-key, mixed> $values, int $maxlen = 0, bool $approx = false, bool $nomkstream = false)
  * @method array<int, mixed>|bool|Redis|RedisCluster xautoclaim(string $key, string $group, string $consumer, int $min_idle, int|string $start, int $count = -1, bool $justid = false)
  * @method array<array-key, mixed>|bool|Redis|RedisCluster xclaim(string $key, string $group, string $consumer, int $min_idle, array<int, string> $ids, array<array-key, mixed> $options)
@@ -1227,13 +1225,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareSet(mixed ...$arguments): array
+    protected function prepareSet(string $key, mixed $value, mixed $expireResolution = null, ?int $expireTTL = null, ?string $flag = null): array
     {
-        [$key, $value] = $arguments;
-        $expireResolution = $arguments[2] ?? null;
-        $expireTTL = $arguments[3] ?? null;
-        $flag = $arguments[4] ?? null;
-
         return ['set', [$key, $value, is_string($expireResolution) ? [$flag, $expireResolution => $expireTTL] : $expireResolution]];
     }
 
@@ -1261,12 +1254,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareHmget(mixed ...$arguments): array
+    protected function prepareHmget(string $key, mixed $fields, mixed ...$otherFields): array
     {
-        $key = array_shift($arguments);
-        $dictionary = count($arguments) === 1 && is_array($arguments[0]) ? $arguments[0] : $arguments;
-
-        return ['hMGet', [$key, $dictionary]];
+        return ['hMGet', [$key, $otherFields === [] && is_array($fields) ? $fields : [$fields, ...$otherFields]]];
     }
 
     /**
@@ -1274,9 +1264,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return false|list<mixed>
      */
-    protected function callHmget(string $key, mixed ...$dictionary): array|false
+    protected function callHmget(string $key, mixed $fields, mixed ...$otherFields): array|false
     {
-        [$method, $args] = $this->prepareHmget($key, ...$dictionary);
+        [$method, $args] = $this->prepareHmget($key, $fields, ...$otherFields);
 
         $values = $this->connection->{$method}(...$args);
 
@@ -1292,29 +1282,34 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareHmset(mixed ...$arguments): array
+    protected function prepareHmset(string $key, mixed $fieldValues, mixed ...$otherValues): array
     {
-        $key = array_shift($arguments);
-
-        if (count($arguments) === 1) {
-            $dictionary = $arguments[0];
-        } else {
-            $input = new Collection($arguments);
-
-            $dictionary = $input->nth(2)->combine($input->nth(2, 1))->toArray();
+        if ($otherValues !== []) {
+            $input = new Collection([$fieldValues, ...$otherValues]);
+            $fieldValues = $input->nth(2)->combine($input->nth(2, 1))->toArray();
         }
 
-        return ['hMSet', [$key, $dictionary]];
+        return ['hMSet', [$key, $fieldValues]];
     }
 
     /**
      * Set the given hash fields to their respective values.
      */
-    protected function callHmset(string $key, mixed ...$dictionary): bool
+    protected function callHmset(string $key, mixed $fieldValues, mixed ...$otherValues): bool
     {
-        [$method, $args] = $this->prepareHmset($key, ...$dictionary);
+        [$method, $args] = $this->prepareHmset($key, $fieldValues, ...$otherValues);
 
         return $this->connection->{$method}(...$args);
+    }
+
+    /**
+     * Bind the hash and field positionally for both native clients.
+     *
+     * @return array{string, array<int, mixed>}
+     */
+    protected function prepareHsetnx(string $hash, string $key, mixed $value): array
+    {
+        return ['hSetNx', [$hash, $key, $value]];
     }
 
     /**
@@ -1330,10 +1325,8 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareLrem(mixed ...$arguments): array
+    protected function prepareLrem(string $key, int $count, mixed $value): array
     {
-        [$key, $count, $value] = $arguments;
-
         return ['lRem', [$key, $value, $count]];
     }
 
@@ -1559,25 +1552,24 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareZadd(mixed ...$arguments): array
+    protected function prepareZadd(string $key, mixed ...$dictionary): array
     {
-        $key = array_shift($arguments);
-        $dictionary = $arguments;
+        $options = [];
+
+        // After the first score, even an option name is a member.
+        foreach ($dictionary as $index => $value) {
+            if (! in_array($value, ['nx', 'xx', 'ch', 'incr', 'gt', 'lt', 'NX', 'XX', 'CH', 'INCR', 'GT', 'LT'], true)) {
+                break;
+            }
+
+            $options[] = $value;
+            unset($dictionary[$index]);
+        }
 
         if (is_array(end($dictionary))) {
             foreach (array_pop($dictionary) as $member => $score) {
                 $dictionary[] = $score;
                 $dictionary[] = $member;
-            }
-        }
-
-        $options = [];
-
-        foreach (array_slice($dictionary, 0, 3) as $i => $value) {
-            if (in_array($value, ['nx', 'xx', 'ch', 'incr', 'gt', 'lt', 'NX', 'XX', 'CH', 'INCR', 'GT', 'LT'], true)) {
-                $options[] = $value;
-
-                unset($dictionary[$i]);
             }
         }
 
@@ -1637,13 +1629,11 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Prepare arguments for the zrangebyscore command.
      *
+     * @param array<array-key, mixed> $options
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareZrangebyscore(mixed ...$arguments): array
+    protected function prepareZrangebyscore(string $key, float|int|string $min, float|int|string $max, array $options = []): array
     {
-        [$key, $min, $max] = $arguments;
-        $options = $arguments[3] ?? [];
-
         if (isset($options['limit']) && ! array_is_list($options['limit'])) {
             $options['limit'] = [
                 $options['limit']['offset'],
@@ -1670,13 +1660,11 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Prepare arguments for the zrevrangebyscore command.
      *
+     * @param array<array-key, mixed> $options
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareZrevrangebyscore(mixed ...$arguments): array
+    protected function prepareZrevrangebyscore(string $key, float|int|string $max, float|int|string $min, array $options = []): array
     {
-        [$key, $max, $min] = $arguments;
-        $options = $arguments[3] ?? [];
-
         if (isset($options['limit']) && ! array_is_list($options['limit'])) {
             $options['limit'] = [
                 $options['limit']['offset'],
@@ -1703,13 +1691,12 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Prepare arguments for the zinterstore command.
      *
+     * @param array<int, string> $keys
+     * @param array<string, mixed> $options
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareZinterstore(mixed ...$arguments): array
+    protected function prepareZinterstore(string $output, array $keys, array $options = []): array
     {
-        [$output, $keys] = $arguments;
-        $options = $arguments[2] ?? [];
-
         return ['zinterstore', [$output, $keys, $options['weights'] ?? null, $options['aggregate'] ?? 'sum']];
     }
 
@@ -1729,13 +1716,12 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Prepare arguments for the zunionstore command.
      *
+     * @param array<int, string> $keys
+     * @param array<string, mixed> $options
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareZunionstore(mixed ...$arguments): array
+    protected function prepareZunionstore(string $output, array $keys, array $options = []): array
     {
-        [$output, $keys] = $arguments;
-        $options = $arguments[2] ?? [];
-
         return ['zunionstore', [$output, $keys, $options['weights'] ?? null, $options['aggregate'] ?? 'sum']];
     }
 
@@ -1914,9 +1900,10 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             return $result;
         }
 
+        $connection = $this->connection;
         $this->markInvalid();
-        if ($this->connection->isConnected()) {
-            $this->connection->close();
+        if ($connection->isConnected()) {
+            $connection->close();
         }
 
         throw $canceled
@@ -1929,13 +1916,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareEval(mixed ...$arguments): array
+    protected function prepareEval(string $script, int $numberOfKeys, mixed ...$arguments): array
     {
-        $script = $arguments[0];
-        $numberOfKeys = $arguments[1];
-        $args = array_slice($arguments, 2);
-
-        return ['eval', [$script, $args, $numberOfKeys]];
+        return ['eval', [$script, $arguments, $numberOfKeys]];
     }
 
     /**
@@ -1955,9 +1938,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareEvalsha(mixed ...$arguments): array
+    protected function prepareEvalsha(string $script, int $numkeys, mixed ...$arguments): array
     {
-        return $this->prepareEval(...$arguments);
+        return $this->prepareEval($script, $numkeys, ...$arguments);
     }
 
     /**
@@ -1971,11 +1954,12 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     /**
      * Prepare arguments for the executeRaw command.
      *
+     * @param array<int, mixed> $parameters
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareExecuteRaw(mixed ...$arguments): array
+    protected function prepareExecuteRaw(array $parameters): array
     {
-        return ['rawCommand', $arguments[0]];
+        return ['rawCommand', $parameters];
     }
 
     /**
