@@ -308,7 +308,7 @@ class ReadThroughFilesystemAdapter implements FilesystemAdapter
     {
         $options = $config->toArray();
 
-        if ($config->get(Config::OPTION_RETAIN_VISIBILITY, true) && ! isset($options[Config::OPTION_VISIBILITY])) {
+        if ($config->get(Config::OPTION_RETAIN_VISIBILITY, $this->retainVisibility) && ! isset($options[Config::OPTION_VISIBILITY])) {
             $options = [...$options, ...$this->fallbackVisibilityOptions($source)];
         }
 

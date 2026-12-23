@@ -1471,6 +1471,9 @@ class FilesystemManagerTest extends TestCase
             $this->assertTrue($fallback->fileExists('source.txt'));
         }
 
+        (new Flysystem(new ReadThroughFilesystemAdapter($primary, $fallback, retainVisibility: false)))->copy('source.txt', 'copied.txt');
+        $this->assertSame('contents', $primary->read('copied.txt'));
+
         $this->assertSame('contents', $readThrough->read('source.txt'));
         $this->assertTrue($primary->fileExists('source.txt'));
     }
