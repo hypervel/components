@@ -9,7 +9,6 @@ use Hypervel\Console\Scheduling\PendingEventAttributes;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\PHPStan\Reflection\DynamicMethodReflection;
 use Hypervel\PHPStan\Reflection\ProxiedMethodReflection;
-use Hypervel\PHPStan\Reflection\ReflectionHelper;
 use Hypervel\PHPStan\Reflection\StaticMethodReflection;
 use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\Support\Facades\Schedule as ScheduleFacade;
@@ -22,6 +21,7 @@ use PHPStan\Reflection\MethodsClassReflectionExtension;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\Type;
 
 use function array_map;
 use function in_array;
@@ -40,19 +40,23 @@ class ScheduleMethodsExtension implements MethodsClassReflectionExtension
     }
 
     /**
-     * Determine whether the scheduler records the call for each event in a group.
+     * Determine whether the scheduler forwards the call to a pending group or records it for each event.
      */
     public function hasMethod(ClassReflection $classReflection, string $methodName): bool
     {
         if ($classReflection->is(PendingEventAttributes::class)) {
             $this->runtimeInputs->track($classReflection);
         } elseif ($classReflection->is(Schedule::class) || $classReflection->is(ScheduleFacade::class)) {
-            // Before a group starts, the scheduler and its pending attributes handle their own methods first.
-            if ($this->macros->hasMacro($classReflection, $methodName) || ReflectionHelper::hasMethodTag($classReflection, $methodName)) {
+            if ($this->macros->hasMacro($classReflection, $methodName)
+                || ($classReflection->is(ScheduleFacade::class) && $this->hasPublicMethod($classReflection, Schedule::class, $methodName))
+            ) {
                 return false;
             }
 
-            $this->runtimeInputs->trackClass($classReflection, PendingEventAttributes::class);
+            // PHPStan makes mixin methods static when it sees Macroable's __callStatic.
+            if ($this->hasPublicMethod($classReflection, PendingEventAttributes::class, $methodName)) {
+                return $classReflection->is(Schedule::class);
+            }
         } else {
             return false;
         }
@@ -64,10 +68,34 @@ class ScheduleMethodsExtension implements MethodsClassReflectionExtension
     }
 
     /**
-     * Keep the event's parameters but return the group, since the event runs the call later.
+     * Determine whether the target handles the call before __call runs.
+     *
+     * @param class-string $target
+     */
+    private function hasPublicMethod(ClassReflection $receiver, string $target, string $methodName): bool
+    {
+        $this->runtimeInputs->trackClass($receiver, $target);
+        $class = $this->reflectionProvider->getClass($target);
+
+        return $class->hasNativeMethod($methodName) && $class->getNativeMethod($methodName)->isPublic();
+    }
+
+    /**
+     * Forward group methods and keep the group as the result of deferred event calls.
      */
     public function getMethod(ClassReflection $classReflection, string $methodName): MethodReflection
     {
+        if ($classReflection->is(Schedule::class)) {
+            $attributes = $this->reflectionProvider->getClass(PendingEventAttributes::class);
+            if ($attributes->hasNativeMethod($methodName)) {
+                return new ProxiedMethodReflection(
+                    $classReflection,
+                    $attributes->getNativeMethod($methodName),
+                    static fn (Type $returnType): Type => $returnType,
+                );
+            }
+        }
+
         $target = $this->reflectionProvider->getClass(Event::class)->getMethod($methodName, new OutOfClassScope);
         $group = new ObjectType(PendingEventAttributes::class);
         $method = new DynamicMethodReflection($classReflection, $methodName, array_map(
