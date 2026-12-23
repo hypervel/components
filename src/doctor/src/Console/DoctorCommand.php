@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Console;
 
 use Closure;
+use DateTimeZone;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Doctor\Diagnostic;
@@ -16,25 +17,32 @@ use Hypervel\Doctor\Renderers\GithubRenderer;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Doctor\Results\Status;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\Support\Logger;
 use Laravel\AgentDetector\AgentDetector;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_any;
 use function array_filter;
 use function array_values;
+use function date_default_timezone_get;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\info;
 use function Hypervel\Prompts\select;
+use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\task;
 use function Hypervel\Prompts\warning;
 use function in_array;
 use function json_encode;
 use function sprintf;
+use function strcasecmp;
+use function timezone_identifiers_list;
 use function ucfirst;
 
 /**
  * @phpstan-import-type GroupContinuation from PendingRun
+ * @phpstan-import-type FixContinuation from PendingRun
  */
 class DoctorCommand extends Command
 {
@@ -63,21 +71,46 @@ class DoctorCommand extends Command
      */
     public function handle(Doctor $doctor, Repository $config): int
     {
-        // Keep $config for signature compatibility; Hypervel rejects invalid timezones
-        // during boot, so upstream's timezone recovery is unnecessary.
-        $format = $this->format();
-        $failOn = $this->failOn();
+        try {
+            $format = $this->format();
+            $failOn = $this->failOn();
 
-        if ($format === null || $failOn === null || ! $this->fixOptionIsValidFor($format)) {
-            return self::FAILURE;
+            if ($format === null || $failOn === null || ! $this->fixOptionIsValidFor($format)) {
+                return self::FAILURE;
+            }
+
+            return match ($format) {
+                'cli' => $this->runCli($doctor, $failOn),
+                'json' => $this->runJson($doctor, $failOn),
+                'github' => $this->runGithub($doctor, $failOn),
+                'agent' => $this->runAgent($doctor, $failOn),
+            };
+        } finally {
+            $this->ensureValidTimezoneForTermination($config);
+        }
+    }
+
+    /**
+     * Prevent an invalid application timezone from crashing Hypervel's command termination.
+     */
+    protected function ensureValidTimezoneForTermination(Repository $config): void
+    {
+        // Configuration is shared by the whole process, so leave it alone when another command or a worker runs Doctor.
+        // Compare the name as typed, because Artisan also accepts abbreviations such as "doct".
+        if (! $this->hypervel->runningConsoleCommand($this->input->getFirstArgument() ?? 'doctor')) {
+            return;
         }
 
-        return match ($format) {
-            'cli' => $this->runCli($doctor, $failOn),
-            'json' => $this->runJson($doctor, $failOn),
-            'github' => $this->runGithub($doctor, $failOn),
-            'agent' => $this->runAgent($doctor, $failOn),
-        };
+        $timezone = Configured::string('app.timezone');
+
+        if ($timezone !== null && array_any(
+            timezone_identifiers_list(DateTimeZone::ALL_WITH_BC),
+            static fn (string $identifier): bool => strcasecmp($identifier, $timezone) === 0,
+        )) {
+            return;
+        }
+
+        $config->set('app.timezone', date_default_timezone_get());
     }
 
     /**
@@ -144,7 +177,9 @@ class DoctorCommand extends Command
     protected function runCli(Doctor $doctor, string $failOn): int
     {
         $report = $this->runner($doctor)
-            ->when($this->shouldUseTasks(), fn (PendingRun $runner) => $runner->observeUsing($this->taskObserver()))
+            ->when($this->shouldUseTasks(), fn (PendingRun $runner) => $runner
+                ->observeUsing($this->taskObserver())
+                ->observeFixesUsing($this->fixObserver()))
             ->fixUsing(fn (DiagnosticOutcome $outcome): bool|string => $this->fixDecision($outcome))
             ->beforeRerun(function (): void {
                 $this->restorePrompts();
@@ -258,6 +293,28 @@ class DoctorCommand extends Command
                 limit: 0,
                 keepSummary: true,
                 callback: fn (Logger $logger) => $this->observeGroupTask($next, $logger),
+            );
+        };
+    }
+
+    /**
+     * Get the callback that shows a spinner while each fix is applied.
+     *
+     * @return Closure(DiagnosticOutcome, FixContinuation): void
+     */
+    protected function fixObserver(): Closure
+    {
+        return function (DiagnosticOutcome $outcome, Closure $apply): void {
+            spin(
+                callback: function () use ($apply): void {
+                    try {
+                        $apply();
+                    } finally {
+                        // Restore before the spinner erases itself, so it erases from Doctor's output.
+                        $this->restorePrompts();
+                    }
+                },
+                message: sprintf('Fixing "%s"...', $outcome->diagnostic->name),
             );
         };
     }

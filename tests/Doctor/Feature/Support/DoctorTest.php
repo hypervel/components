@@ -579,6 +579,40 @@ class DoctorTest extends TestCase
             ->run();
     }
 
+    public function testAllowsAppliedFixesToBeObserved(): void
+    {
+        $observed = [];
+
+        $report = (new Doctor($this->app))
+            ->diagnostic(FixableDiagnostic::class)
+            ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
+            ->observeFixesUsing(function (DiagnosticOutcome $outcome, Closure $apply) use (&$observed): void {
+                $observed[] = 'fixing:' . class_basename($outcome->diagnostic);
+
+                $observed[] = 'fixed:' . $apply()->result->status->value;
+            })
+            ->run();
+
+        $this->assertCount(1, $report->fixes());
+        $this->assertSame([
+            'fixing:FixableDiagnostic',
+            'fixed:pass',
+        ], $observed);
+    }
+
+    public function testRequiresFixObserversToApplyTheFix(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('must invoke its continuation');
+        (new Doctor($this->app))
+            ->diagnostic(FixableDiagnostic::class)
+            ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
+            ->observeFixesUsing(function (DiagnosticOutcome $outcome, Closure $apply): void {
+                // Intentionally do not apply the fix.
+            })
+            ->run();
+    }
+
     public function testAppendsFixesToAnExistingDiagnosticReport(): void
     {
         $diagnostic = new PassingDiagnostic;
