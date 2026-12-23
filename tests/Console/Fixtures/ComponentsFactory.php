@@ -49,5 +49,5 @@ abstract class ComponentsFactory extends Factory
     /**
      * Render two columns of detail.
      */
-    abstract public function twoColumnDetail(Stringable|string|int|float $first, Stringable|string|int|float|null $second = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL): void;
+    abstract public function twoColumnDetail(Stringable|string|int|float $first, Stringable|string|int|float|bool|null $second = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL): void;
 }

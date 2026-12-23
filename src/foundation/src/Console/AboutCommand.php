@@ -43,7 +43,7 @@ class AboutCommand extends Command
     /**
      * The data to display.
      *
-     * @var array<string, list<array{array-key, mixed}|callable|string>>
+     * @var array<array-key, list<array{array-key, mixed}|callable|string>>
      */
     protected static array $data = [];
 
@@ -94,7 +94,7 @@ class AboutCommand extends Command
                 return $index === false ? 99 : $index;
             })
             ->filter(function ($data, $key) {
-                return $this->option('only') ? in_array($this->toSearchKeyword($key), $this->sections()) : true;
+                return $this->option('only') ? in_array($this->toSearchKeyword((string) $key), $this->sections()) : true;
             })
             ->pipe(fn ($data) => $this->display($data));
 
@@ -106,7 +106,7 @@ class AboutCommand extends Command
     /**
      * Display the application information.
      *
-     * @param Collection<string, Collection<int, mixed>> $data
+     * @param Collection<array-key, Collection<int, mixed>> $data
      */
     protected function display(Collection $data): void
     {
@@ -116,7 +116,7 @@ class AboutCommand extends Command
     /**
      * Display the application information as a detail view.
      *
-     * @param Collection<string, Collection<int, mixed>> $data
+     * @param Collection<array-key, Collection<int, mixed>> $data
      */
     protected function displayDetail(Collection $data): void
     {
@@ -136,17 +136,21 @@ class AboutCommand extends Command
     /**
      * Display the application information as JSON.
      *
-     * @param Collection<string, Collection<int, mixed>> $data
+     * @param Collection<array-key, Collection<int, mixed>> $data
      */
     protected function displayJson(Collection $data): void
     {
         $formatter = new OutputFormatter;
 
-        $output = $data->flatMap(fn ($data, $section) => [
+        $output = $data->mapWithKeys(fn ($data, $section) => [
             (new Stringable($section))->snake()->value() => $data->mapWithKeys(function ($item) use ($formatter) {
                 $value = value($item[1], true);
 
-                return [$this->toSearchKeyword($item[0]) => is_string($value) ? $formatter->format($value) : $value];
+                if (is_string($value) || $value instanceof Stringable) {
+                    $value = $formatter->format((string) $value);
+                }
+
+                return [$this->toSearchKeyword((string) $item[0]) => $value];
             }),
         ]);
 
@@ -263,7 +267,7 @@ class AboutCommand extends Command
     /**
      * Determine storage symbolic link status.
      *
-     * @param Closure(mixed): string $formatStorageLinkedStatus
+     * @param callable(bool): string $formatStorageLinkedStatus
      * @return array<string, mixed>
      */
     protected function determineStoragePathLinkStatus(callable $formatStorageLinkedStatus): array
@@ -272,7 +276,7 @@ class AboutCommand extends Command
             ->mapWithKeys(function ($target, $link) use ($formatStorageLinkedStatus) {
                 $path = Str::replace(public_path(), '', $link);
 
-                return [public_path($path) => static::format(is_link($link), console: $formatStorageLinkedStatus)];
+                return [public_path($path) => static::format(is_link($link), console: $formatStorageLinkedStatus(...))];
             })
             ->all();
     }
@@ -293,7 +297,7 @@ class AboutCommand extends Command
      * The data resolver persists in a static property for the worker lifetime
      * and affects every subsequent about command run.
      *
-     * @param array<string, mixed>|callable|string $data
+     * @param array<array-key, mixed>|callable|string $data
      */
     #[BootOnly]
     public static function add(string $section, callable|string|array $data, ?string $value = null): void
@@ -304,7 +308,7 @@ class AboutCommand extends Command
     /**
      * Add additional data to the output of the "about" command.
      *
-     * @param array<string, mixed>|callable|string $data
+     * @param array<array-key, mixed>|callable|string $data
      */
     protected static function addToSection(string $section, callable|string|array $data, ?string $value = null): void
     {

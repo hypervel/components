@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Foundation\Console;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\AboutCommand;
 use Hypervel\Support\Facades\Artisan;
+use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\Assert;
@@ -85,7 +86,8 @@ class AboutCommandTest extends TestCase
         config(['app.url' => null]);
         AboutCommand::add('My Package', [
             'Requires PHP' => '>=8.5 <9.0',
-            'Status' => '<fg=green;options=bold>ENABLED</>',
+            'Status' => Str::of('<fg=green;options=bold>ENABLED</>'),
+            '9200' => 'Active',
         ]);
         $this->withoutMockingConsoleOutput();
 
@@ -96,6 +98,7 @@ class AboutCommandTest extends TestCase
         $this->assertSame('', $output['environment']['url']);
         $this->assertSame('>=8.5 <9.0', $output['my_package']['requires_php']);
         $this->assertSame('ENABLED', $output['my_package']['status']);
+        $this->assertSame('Active', $output['my_package'][9200]);
     }
 
     #[DataProvider('proxyCacheStates')]

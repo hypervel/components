@@ -198,6 +198,9 @@ class ComponentsTest extends TestCase
         $result = $output->fetch();
         $this->assertStringContainsString('42', $result);
         $this->assertStringContainsString('1.5', $result);
+
+        (new TwoColumnDetail($output))->render('Enabled', true);
+        $this->assertStringContainsString('1', $output->fetch());
     }
 
     public function testTwoColumnDetailPreservesTrailingPunctuationInValue(): void
