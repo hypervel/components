@@ -13,7 +13,7 @@ use Throwable;
 use function error_log;
 
 /**
- * Reports secondary failures at boundaries that must keep the failure they are already handling.
+ * Report failures without letting a broken exception handler mask the original error or interrupt unrelated work.
  */
 final class FailureReporter
 {
@@ -30,6 +30,26 @@ final class FailureReporter
     public static function report(Throwable $exception): void
     {
         self::reportDisplaced($exception);
+    }
+
+    /**
+     * Report a failure and propagate cancellation from the operation or its exception handler.
+     */
+    public static function reportUnlessCanceled(Throwable $exception): void
+    {
+        if (Coroutine::causedByCancellation($exception)) {
+            throw $exception;
+        }
+
+        try {
+            Container::getInstance()->make(ExceptionHandler::class)->report($exception);
+        } catch (Throwable $reportingFailure) {
+            if (Coroutine::causedByCancellation($reportingFailure)) {
+                throw $reportingFailure;
+            }
+
+            self::log($exception, $reportingFailure);
+        }
     }
 
     /**

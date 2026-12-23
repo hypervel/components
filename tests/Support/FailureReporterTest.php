@@ -19,6 +19,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
+use Throwable;
 
 use function ini_set;
 
@@ -122,6 +123,43 @@ class FailureReporterTest extends TestCase
         $contents = $this->errorLogContents();
         $this->assertStringContainsString('original cleanup failure', $contents);
         $this->assertStringNotContainsString('handler failed', $contents);
+    }
+
+    public function testReportUnlessCanceledLogsBothFailuresWhenReportingFails(): void
+    {
+        $exception = new RuntimeException('Listener failed.');
+        $this->bindReportingHandler()->expects('report')->with(Argument::same($exception))->throws(new RuntimeException('Reporter failed.'));
+        $this->routeErrorsToTempFile();
+
+        FailureReporter::reportUnlessCanceled($exception);
+
+        $contents = $this->errorLogContents();
+        $this->assertStringContainsString('Listener failed.', $contents);
+        $this->assertStringContainsString('Reporter failed.', $contents);
+    }
+
+    #[TestWith([false], 'operation canceled')]
+    #[TestWith([true], 'reporting canceled')]
+    public function testReportUnlessCanceledPropagatesCancellationThroughCleanup(bool $whileReporting): void
+    {
+        $cancellation = new RuntimeException('Cleanup failed.', previous: new CanceledException);
+        $exception = $whileReporting ? new RuntimeException('Listener failed.') : $cancellation;
+        $handler = $this->bindReportingHandler();
+        $this->routeErrorsToTempFile();
+
+        if ($whileReporting) {
+            $handler->expects('report')->with(Argument::same($exception))->throws($cancellation);
+        } else {
+            $handler->expects('report')->never();
+        }
+
+        try {
+            FailureReporter::reportUnlessCanceled($exception);
+        } catch (Throwable $caught) {
+        }
+
+        $this->assertSame($cancellation, $caught ?? null);
+        $this->assertFileDoesNotExist($this->errorLog);
     }
 
     public function testCancellationIsNotReportedOrLogged(): void
