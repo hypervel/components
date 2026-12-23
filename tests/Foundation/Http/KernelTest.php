@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Foundation\Http;
 
 use Closure;
 use Hypervel\Config\Repository;
+use Hypervel\Container\Attributes\CurrentUser;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Events\Dispatcher;
@@ -23,6 +24,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -447,6 +449,104 @@ class KernelTest extends TestCase
 
         $this->assertSame(2, $first->terminated);
         $this->assertSame(1, $second->terminated);
+    }
+
+    public function testItDoesNotResolveMiddlewareWithoutTerminateMethodWhenTerminating(): void
+    {
+        $app = new Application;
+        $events = new Dispatcher($app);
+        $app->instance('events', $events);
+        $kernel = new Kernel($app, new Router($events, $app));
+        $resolved = 0;
+        $app->afterResolving(KernelTestMiddlewareWithoutTerminate::class, function () use (&$resolved): void {
+            ++$resolved;
+        });
+        $kernel->setGlobalMiddleware([
+            KernelTestMiddlewareWithoutTerminate::class,
+            KernelTestTerminableMiddleware::class,
+        ]);
+
+        KernelTestTerminableMiddleware::$terminated = 0;
+
+        $kernel->terminate(new Request, new Response);
+
+        $this->assertSame(0, $resolved);
+        $this->assertSame(1, KernelTestTerminableMiddleware::$terminated);
+    }
+
+    public function testItTerminatesMiddlewareBoundToTerminableImplementation(): void
+    {
+        $app = new Application;
+        $events = new Dispatcher($app);
+        $app->instance('events', $events);
+        $kernel = new Kernel($app, new Router($events, $app));
+        $app->bind(KernelTestMiddlewareWithoutTerminate::class, KernelTestTerminableMiddleware::class);
+        $kernel->setGlobalMiddleware([
+            KernelTestMiddlewareWithoutTerminate::class,
+        ]);
+
+        KernelTestTerminableMiddleware::$terminated = 0;
+
+        $kernel->terminate(new Request, new Response);
+
+        $this->assertSame(1, KernelTestTerminableMiddleware::$terminated);
+    }
+
+    public function testItTerminatesExtendedMiddlewareAfterAnEarlierRequestNeverReachedIt(): void
+    {
+        $app = new Application;
+        $events = new Dispatcher($app);
+        $app->instance('events', $events);
+        $kernel = new Kernel($app, new Router($events, $app));
+        $app->extend(KernelTestMiddlewareWithoutTerminate::class, fn (): object => new KernelTestTerminableMiddleware);
+        $kernel->setGlobalMiddleware([
+            KernelTestMiddlewareWithoutTerminate::class,
+        ]);
+
+        KernelTestTerminableMiddleware::$terminated = 0;
+
+        $kernel->terminate(new Request, new Response);
+
+        // The next request reaches the middleware, so the pipeline resolves it.
+        $app->make(KernelTestMiddlewareWithoutTerminate::class);
+        $kernel->terminate(new Request, new Response);
+
+        $this->assertSame(1, KernelTestTerminableMiddleware::$terminated);
+    }
+
+    public function testItDoesNotRebuildScopedMiddlewareForRequestsThatNeverReachedIt(): void
+    {
+        $app = new Application;
+        $events = new Dispatcher($app);
+        $app->instance('events', $events);
+        $app->instance('auth', $auth = new class {
+            public ?stdClass $user = null;
+
+            public function userResolver(): Closure
+            {
+                return fn (): ?stdClass => $this->user;
+            }
+        });
+        $kernel = new Kernel($app, new Router($events, $app));
+        $app->extend(KernelTestUserMiddleware::class, fn (): object => new KernelTestTerminableMiddleware);
+        $kernel->setGlobalMiddleware([KernelTestUserMiddleware::class]);
+
+        KernelTestTerminableMiddleware::$terminated = 0;
+
+        foreach ([new stdClass, null, new stdClass] as $user) {
+            parallel([function () use ($app, $auth, $kernel, $user): void {
+                $auth->user = $user;
+
+                // Guests are rejected before the pipeline resolves the middleware.
+                if ($user !== null) {
+                    $app->make(KernelTestUserMiddleware::class);
+                }
+
+                $kernel->terminate(new Request, new Response);
+            }]);
+        }
+
+        $this->assertSame(2, KernelTestTerminableMiddleware::$terminated);
     }
 
     public function testHandleReportsAndRendersRouterFailures(): void
@@ -973,5 +1073,40 @@ class KernelTest extends TestCase
             new Application,
             Double::for(Router::class)->strict(),
         );
+    }
+}
+
+class KernelTestMiddlewareWithoutTerminate
+{
+    public function handle(Request $request, Closure $next): mixed
+    {
+        return $next($request);
+    }
+}
+
+class KernelTestUserMiddleware
+{
+    public function __construct(#[CurrentUser] public stdClass $user)
+    {
+    }
+
+    public function handle(Request $request, Closure $next): mixed
+    {
+        return $next($request);
+    }
+}
+
+class KernelTestTerminableMiddleware
+{
+    public static int $terminated = 0;
+
+    public function handle(Request $request, Closure $next): mixed
+    {
+        return $next($request);
+    }
+
+    public function terminate(Request $request, Response $response): void
+    {
+        ++static::$terminated;
     }
 }

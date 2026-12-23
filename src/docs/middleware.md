@@ -572,7 +572,7 @@ class TerminatingMiddleware
 
 The `terminate` method should receive both the request and the response. Once you have defined a terminable middleware, you should add it to the list of routes or global middleware in your application's `bootstrap/app.php` file.
 
-When calling the `terminate` method on your middleware, Hypervel will resolve a fresh instance of the middleware from the [service container](/docs/{{version}}/container). If you would like to use the same middleware instance when the `handle` and `terminate` methods are called, register the middleware with the container using the container's `singleton` method. Typically this should be done in the `register` method of your `AppServiceProvider`:
+By default, Hypervel shares one instance of each middleware between all of the requests handled by a worker, so you should not use the middleware's properties to pass data from the `handle` method to the `terminate` method. If you would like to do so, register the middleware with the [service container](/docs/{{version}}/container) using the container's `scoped` method. Each request will then use its own instance of the middleware for both methods. Typically this should be done in the `register` method of your `AppServiceProvider`:
 
 ```php
 use App\Http\Middleware\TerminatingMiddleware;
@@ -582,6 +582,6 @@ use App\Http\Middleware\TerminatingMiddleware;
  */
 public function register(): void
 {
-    $this->app->singleton(TerminatingMiddleware::class);
+    $this->app->scoped(TerminatingMiddleware::class);
 }
 ```
