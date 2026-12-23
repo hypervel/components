@@ -97,7 +97,7 @@ trait AssertsPolicyQueryConsistency
 
         $expected = $models
             ->mapWithKeys(fn (Model $model) => [
-                $model->getKey() => $queryGate->allows($ability, $model),
+                enum_value($model->getKey()) => $queryGate->allows($ability, $model),
             ])
             ->sortKeys()
             ->all();
@@ -108,7 +108,7 @@ trait AssertsPolicyQueryConsistency
             ->withCan($abilityName . ' as ' . $columnName, $user)
             ->get()
             ->mapWithKeys(fn (Model $model) => [
-                $model->getKey() => $model->getAttribute($columnName),
+                enum_value($model->getKey()) => $model->getAttribute($columnName),
             ])
             ->sortKeys()
             ->all();

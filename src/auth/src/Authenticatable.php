@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Auth;
 
+use function Hypervel\Support\enum_value;
+
 trait Authenticatable
 {
     /**
@@ -29,7 +31,7 @@ trait Authenticatable
      */
     public function getAuthIdentifier(): mixed
     {
-        return $this->{$this->getAuthIdentifierName()};
+        return enum_value($this->{$this->getAuthIdentifierName()});
     }
 
     /**

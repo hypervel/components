@@ -13,6 +13,7 @@ use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\PasskeyAuthenticatable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
 use ParagonIE\ConstantTime\Base64UrlSafe;
@@ -89,6 +90,18 @@ class PasskeyAuthenticatableTest extends TestCase
         $this->assertNotSame((string) $user->getKey(), $handle);
         $this->assertSame($handle, User::find($user->id)->getPasskeyUserHandle());
         $this->assertSame(64, strlen($handle));
+    }
+
+    public function testCastingTheOwnerKeyToAnEnumPreservesTheHandleAndOwnership(): void
+    {
+        config(['passkeys.user_handle_secret' => 'test-secret']);
+        $user = (new User)->setRawAttributes(['id' => 1]);
+        $handle = $user->getPasskeyUserHandle();
+        $passkey = (new Passkey)->setRawAttributes(['user_id' => 1, 'user_type' => $user->getMorphClass()]);
+
+        $user->mergeCasts(['id' => IntegerStatus::class]);
+        (new VerifyPasskey)->ensurePasskeyBelongsToUser($passkey, $user);
+        $this->assertSame($handle, $user->getPasskeyUserHandle());
     }
 
     public function testItDerivesAnAsciiSafeUserHandle(): void

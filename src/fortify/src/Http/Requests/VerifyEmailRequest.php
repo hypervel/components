@@ -7,6 +7,7 @@ namespace Hypervel\Fortify\Http\Requests;
 use Hypervel\Foundation\Http\FormRequest;
 
 use function hash_equals;
+use function Hypervel\Support\enum_value;
 use function sha1;
 
 class VerifyEmailRequest extends FormRequest
@@ -16,7 +17,7 @@ class VerifyEmailRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        if (! hash_equals((string) $this->user()->getKey(), (string) $this->route('id'))) {
+        if (! hash_equals((string) enum_value($this->user()->getKey()), (string) $this->route('id'))) {
             return false;
         }
 

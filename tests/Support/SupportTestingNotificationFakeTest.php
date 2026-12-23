@@ -13,6 +13,7 @@ use Hypervel\Notifications\AnonymousNotifiable;
 use Hypervel\Notifications\Notification;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Testing\Fakes\NotificationFake;
+use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Notifications\Fixtures\NotificationStub;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -55,6 +56,19 @@ class SupportTestingNotificationFakeTest extends TestCase
         $this->fake->send($this->user, new NotificationStub);
 
         $this->fake->assertSentTo($this->user, NotificationStub::class);
+    }
+
+    public function testNotificationsMatchTheSameUserWithAndWithoutAnEnumCast(): void
+    {
+        $this->user->setRawAttributes(['id' => 1]);
+        $cast = (clone $this->user)->mergeCasts(['id' => IntegerStatus::class]);
+
+        $this->fake->send($cast, $this->notification);
+        $this->fake->assertSentTo($this->user, NotificationStub::class);
+        $this->fake->assertSentTo($cast, NotificationStub::class);
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->fake->assertNothingSentTo($cast);
     }
 
     public function testAssertSentToClosure(): void

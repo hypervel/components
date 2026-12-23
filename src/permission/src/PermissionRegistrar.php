@@ -1054,7 +1054,7 @@ class PermissionRegistrar
     ): void {
         $this->invalidateModelRoleCacheForIdentityAfterMutation(
             $model->getMorphClass(),
-            (string) $model->getKey(),
+            (string) enum_value($model->getKey()),
             $partition,
             $team,
         );
@@ -1102,7 +1102,7 @@ class PermissionRegistrar
     ): void {
         $this->invalidateModelPermissionCacheForIdentityAfterMutation(
             $model->getMorphClass(),
-            (string) $model->getKey(),
+            (string) enum_value($model->getKey()),
             $partition,
             $team,
         );
@@ -1235,7 +1235,7 @@ class PermissionRegistrar
         return $this->modelCacheKeyForIdentity(
             $prefix,
             $model->getMorphClass(),
-            (string) $model->getKey(),
+            (string) enum_value($model->getKey()),
             $this->resolvePartition(),
             $this->teams ? $this->getPermissionsTeamId() : null,
         );
@@ -1267,7 +1267,7 @@ class PermissionRegistrar
     {
         return $this->modelRuntimeCacheKeyForIdentity(
             $model->getMorphClass(),
-            (string) $model->getKey(),
+            (string) enum_value($model->getKey()),
             $this->resolvePartition(),
             $this->teams ? $this->getPermissionsTeamId() : null,
         );

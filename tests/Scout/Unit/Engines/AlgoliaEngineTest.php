@@ -32,6 +32,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
 use function Hypervel\Coroutine\go;
@@ -1026,19 +1027,21 @@ class AlgoliaEngineTest extends TestCase
         $engine->search($builder);
     }
 
-    public function testIdentifyEnabledWithAuthenticatedUserAddsUserToken(): void
+    #[TestWith([42, '42'])]
+    #[TestWith([AlgoliaIntegerPriority::High, '1'])]
+    public function testIdentifyEnabledWithAuthenticatedUserAddsUserToken(AlgoliaIntegerPriority|int $key, string $token): void
     {
         $client = Double::for(AlgoliaSearchClient::class)->strict();
 
         $client->expects('searchSingleIndex')
-            ->with('users', Argument::any(), Argument::satisfies(function ($requestOptions) {
+            ->with('users', Argument::any(), Argument::satisfies(function ($requestOptions) use ($token) {
                 return isset($requestOptions['headers']['X-Algolia-UserToken'])
-                    && $requestOptions['headers']['X-Algolia-UserToken'] === '42';
+                    && $requestOptions['headers']['X-Algolia-UserToken'] === $token;
             }));
 
         $engine = new AlgoliaEngine($client, identify: true);
 
-        $user = new AlgoliaTestUser(42);
+        $user = new AlgoliaTestUser($key);
 
         $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '203.0.113.10']);
         $request->setUserResolver(fn () => $user);

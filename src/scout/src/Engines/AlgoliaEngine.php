@@ -40,6 +40,7 @@ use function array_values;
 use function call_user_func;
 use function count;
 use function filter_var;
+use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_array;
 use function is_bool;
@@ -243,7 +244,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         if ($user !== null && method_exists($user, 'getKey')) {
             $key = $user->getKey();
             if ($key !== null) {
-                $headers['X-Algolia-UserToken'] = (string) $key;
+                $headers['X-Algolia-UserToken'] = (string) enum_value($key);
             }
         }
 

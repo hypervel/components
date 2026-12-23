@@ -12,6 +12,8 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use InvalidArgumentException;
 use Override;
 
+use function Hypervel\Support\enum_value;
+
 class Conversation extends Model
 {
     use HasConversationPartition;
@@ -84,7 +86,7 @@ class Conversation extends Model
     public static function participantKey(object $participant): string|int
     {
         if ($participant instanceof Model) {
-            return $participant->getKey();
+            return enum_value($participant->getKey());
         }
 
         return $participant->id ?? throw new InvalidArgumentException(

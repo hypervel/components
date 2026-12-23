@@ -26,6 +26,7 @@ use function array_all;
 use function array_filter;
 use function array_values;
 use function hash_equals;
+use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
 use function is_string;
@@ -510,6 +511,7 @@ class EloquentUserProvider implements UserProvider
         $scope = static::$cacheKeyScopeResolver !== null
             ? (static::$cacheKeyScopeResolver)($model, $user)
             : null;
+        $identifier = enum_value($identifier);
         $segment = static::$cacheKeyResolver !== null
             ? (static::$cacheKeyResolver)($identifier, $model, $user)
             : (string) $identifier;

@@ -16,6 +16,7 @@ use Hypervel\Support\Collection;
 use LogicException;
 
 use function array_merge;
+use function Hypervel\Support\enum_value;
 use function is_string;
 use function method_exists;
 use function str_replace;
@@ -86,7 +87,7 @@ class BroadcastNotificationCreated implements ShouldBroadcast
 
         $class = str_replace('\\', '.', $this->notifiable::class);
 
-        return $class . '.' . $this->notifiable->getKey();
+        return $class . '.' . enum_value($this->notifiable->getKey());
     }
 
     /**

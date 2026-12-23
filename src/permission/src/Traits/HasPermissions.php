@@ -115,7 +115,7 @@ trait HasPermissions
             }
 
             $registrar = Container::getInstance()->make(PermissionRegistrar::class);
-            $modelKey = $model->getKey();
+            $modelKey = enum_value($model->getKey());
 
             if ($model instanceof Role) {
                 $partition = static::permissionRecordDeletionPartition($model, $registrar);
@@ -462,7 +462,7 @@ trait HasPermissions
                 ->setMorphClass($model->getMorphClass());
             $pivotAttributes = [
                 $registrar->pivotPermission => null,
-                Config::morphKey() => $model->getKey(),
+                Config::morphKey() => enum_value($model->getKey()),
                 Config::MORPH_TYPE => $model->getMorphClass(),
                 'is_denied' => false,
             ];

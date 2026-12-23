@@ -43,6 +43,7 @@ use function basename;
 use function count;
 use function explode;
 use function get_object_vars;
+use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_int;
 use function is_null;
@@ -177,7 +178,7 @@ trait ResolvesJsonApiElements
             throw ResourceIdentificationException::attemptingToDetermineIdFor($this);
         }
 
-        return (string) $resourceId;
+        return (string) enum_value($resourceId);
     }
 
     /**

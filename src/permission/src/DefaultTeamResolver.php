@@ -9,6 +9,8 @@ use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\PermissionsTeamResolver;
 
+use function Hypervel\Support\enum_value;
+
 class DefaultTeamResolver implements PermissionsTeamResolver
 {
     protected const string TEAM_ID_CONTEXT_KEY = '__permission.team_id';
@@ -20,7 +22,7 @@ class DefaultTeamResolver implements PermissionsTeamResolver
     {
         if ($id instanceof Model) {
             $model = $id;
-            $id = $model->getKey();
+            $id = enum_value($model->getKey());
 
             if ($id === null) {
                 throw new MissingAttributeException($model, $model->getKeyName());

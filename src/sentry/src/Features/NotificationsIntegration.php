@@ -20,6 +20,7 @@ use Sentry\Tracing\SpanStatus;
 use function array_pop;
 use function end;
 use function get_class;
+use function Hypervel\Support\enum_value;
 use function is_numeric;
 use function is_object;
 use function is_string;
@@ -141,7 +142,7 @@ class NotificationsIntegration extends Feature
             $result = get_class($notifiable);
 
             if ($notifiable instanceof Model) {
-                $result .= "({$notifiable->getKey()})";
+                $result .= '(' . enum_value($notifiable->getKey()) . ')';
             }
 
             return $result;
