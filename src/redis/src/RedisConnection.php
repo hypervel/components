@@ -91,7 +91,7 @@ use function version_compare;
  * @method mixed executeRaw(array<int, mixed> $parameters) Execute raw Redis command
  * @method Redis pipeline() Execute commands in a pipeline
  * @method array<int, mixed>|false|Redis|RedisCluster smembers(string $key) Get all set members
- * @method false|int|Redis|RedisCluster hdel(string $key, string $field, string ...$other_fields) Delete hash fields
+ * @method false|int|Redis|RedisCluster hdel(string $key, int|string $field, int|string ...$other_fields) Delete hash fields
  * @method false|int|Redis|RedisCluster zrem(mixed $key, mixed $member, mixed ...$other_members) Remove sorted set members
  * @method false|int|Redis|RedisCluster hlen(string $key) Get number of hash fields
  * @method array<int, string>|false|Redis|RedisCluster hkeys(string $key) Get all hash field names
@@ -201,7 +201,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster lInsert(string $key, string $pos, mixed $pivot, mixed $value)
  * @method false|Redis|RedisCluster|string lMove(string $src, string $dst, string $wherefrom, string $whereto)
  * @method false|Redis|RedisCluster|string blmove(string $src, string $dst, string $wherefrom, string $whereto, float $timeout)
- * @method array<int, mixed>|bool|Redis|RedisCluster|string lPop(string $key, int $count = 0)
+ * @method mixed lPop(string $key, int $count = 0)
  * @method null|array<int, int>|bool|int|Redis|RedisCluster lPos(string $key, mixed $value, array<string, mixed> $options = [])
  * @method false|int|Redis|RedisCluster lPush(string $key, mixed ...$elements)
  * @method false|int|Redis|RedisCluster rPush(string $key, mixed ...$elements)
@@ -232,7 +232,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster publish(string $channel, string $message)
  * @method mixed pubsub(string $command, mixed $arg = null)
  * @method array<array-key, mixed>|bool|Redis punsubscribe(array<int, string> $patterns)
- * @method array<int, mixed>|bool|Redis|RedisCluster|string rPop(string $key, int $count = 0)
+ * @method mixed rPop(string $key, int $count = 0)
  * @method false|Redis|RedisCluster|string randomKey()
  * @method mixed rawcommand(string $command, mixed ...$args)
  * @method bool|Redis|RedisCluster rename(string $old_name, string $new_name)

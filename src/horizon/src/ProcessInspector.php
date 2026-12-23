@@ -6,10 +6,11 @@ namespace Hypervel\Horizon;
 
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 
+use function array_column;
 use function array_diff;
+use function array_merge;
+use function array_push;
 
 class ProcessInspector
 {
@@ -53,17 +54,13 @@ class ProcessInspector
      */
     public function monitoring(): array
     {
-        return collect(app(SupervisorRepository::class)->all())
-            ->pluck('pid')
-            ->pipe(function (Collection $processes) {
-                foreach ($processes as $process) {
-                    $processes = $processes->merge($this->exec->run('pgrep -P ' . (string) $process));
-                }
+        $supervisors = array_column(app(SupervisorRepository::class)->all(), 'pid');
+        $processes = $supervisors;
 
-                return $processes;
-            })
-            ->merge(
-                Arr::pluck(app(MasterSupervisorRepository::class)->all(), 'pid')
-            )->all();
+        foreach ($supervisors as $processId) {
+            array_push($processes, ...$this->exec->run('pgrep -P ' . $processId));
+        }
+
+        return array_merge($processes, array_column(app(MasterSupervisorRepository::class)->all(), 'pid'));
     }
 }

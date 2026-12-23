@@ -116,7 +116,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<int, int> getTransferredBytes()
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster getWithMeta(string $key)
  * @method static bool hasHashTag(string $key)
- * @method static false|int|\Redis|\RedisCluster hdel(string $key, string $field, string ...$other_fields) Delete hash fields
+ * @method static false|int|\Redis|\RedisCluster hdel(string $key, int|string $field, int|string ...$other_fields) Delete hash fields
  * @method static bool|\Redis|\RedisCluster hExists(string $key, string $field)
  * @method static array<int, int>|false|\Redis|\RedisCluster hexpire(string $key, int $ttl, array<int, int|string> $fields, string|null $mode = null)
  * @method static array<int, int>|false|\Redis|\RedisCluster hexpireat(string $key, int $time, array<int, int|string> $fields, string|null $mode = null)
@@ -157,7 +157,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster llen(string $key) Get list length
  * @method static false|\Redis|\RedisCluster|string lMove(string $src, string $dst, string $wherefrom, string $whereto)
  * @method static null|array<array-key, mixed>|false|\Redis|\RedisCluster lmpop(array<int, string> $keys, string $from, int $count = 1)
- * @method static array<int, mixed>|bool|\Redis|\RedisCluster|string lPop(string $key, int $count = 0)
+ * @method static mixed lPop(string $key, int $count = 0)
  * @method static null|array<int, int>|bool|int|\Redis|\RedisCluster lPos(string $key, mixed $value, array<string, mixed> $options = [])
  * @method static false|int|\Redis|\RedisCluster lPush(string $key, mixed ...$elements)
  * @method static false|int|\Redis|\RedisCluster lPushx(string $key, mixed $value)
@@ -196,7 +196,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool|\Redis replicaof(string|null $host = null, int $port = 6379)
  * @method static bool|\Redis|\RedisCluster restore(string $key, int $ttl, string $value, array<array-key, mixed>|null $options = null)
  * @method static mixed role()
- * @method static array<int, mixed>|bool|\Redis|\RedisCluster|string rPop(string $key, int $count = 0)
+ * @method static mixed rPop(string $key, int $count = 0)
  * @method static false|\Redis|\RedisCluster|string rpoplpush(string $srckey, string $dstkey)
  * @method static false|int|\Redis|\RedisCluster rPush(string $key, mixed ...$elements)
  * @method static false|int|\Redis|\RedisCluster rPushx(string $key, mixed $value)

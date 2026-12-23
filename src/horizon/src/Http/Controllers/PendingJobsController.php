@@ -29,7 +29,7 @@ class PendingJobsController extends Controller
      */
     public function index(Request $request): array
     {
-        $startingAt = $request->query('starting_at') ?: -1;
+        $startingAt = $request->query->get('starting_at') ?: -1;
 
         $jobs = $this->jobs->getPending((int) $startingAt)->map(function ($job) {
             $job->payload = json_decode($job->payload);
@@ -45,6 +45,9 @@ class PendingJobsController extends Controller
 
     /**
      * Decode the given job.
+     *
+     * @param stdClass $job
+     * @return stdClass
      */
     protected function decode(object $job): object
     {

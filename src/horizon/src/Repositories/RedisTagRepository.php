@@ -7,8 +7,10 @@ namespace Hypervel\Horizon\Repositories;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Horizon\Contracts\TagRepository;
 use Hypervel\Redis\RedisProxy;
+use RedisException;
 
 use function array_intersect;
+use function is_array;
 use function microtime;
 use function str_replace;
 
@@ -31,7 +33,7 @@ class RedisTagRepository implements TagRepository
      */
     public function monitoring(): array
     {
-        return (array) $this->connection()->ensureNotQueueing()->sMembers('monitoring');
+        return $this->connection()->ensureNotQueueing()->sMembers('monitoring');
     }
 
     /**
@@ -101,7 +103,7 @@ class RedisTagRepository implements TagRepository
      */
     public function jobs(string $tag): array
     {
-        return (array) $this->connection()->ensureNotQueueing()->zRange($tag, 0, -1);
+        return $this->connection()->ensureNotQueueing()->zRange($tag, 0, -1);
     }
 
     /**
@@ -109,15 +111,23 @@ class RedisTagRepository implements TagRepository
      */
     public function paginate(string $tag, int $startingAt = 0, int $limit = 25): array
     {
-        $tags = (array) $this->connection()->ensureNotQueueing()->zRevRange(
+        $ids = $this->connection()->ensureNotQueueing()->zRevRange(
             $tag,
             $startingAt,
             $startingAt + $limit - 1
         );
 
-        return collect($tags)->values()->mapWithKeys(function ($tag, $index) use ($startingAt) {
-            return [$index + $startingAt => $tag];
-        })->all();
+        // Casting false to [false] would advance the tag cleanup cursor.
+        if (! is_array($ids)) {
+            throw new RedisException('Redis ZREVRANGE failed.');
+        }
+
+        $page = [];
+        foreach ($ids as $id) {
+            $page[$startingAt++] = $id;
+        }
+
+        return $page;
     }
 
     /**

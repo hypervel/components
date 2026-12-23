@@ -126,11 +126,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function queueWithMaximumRuntime(): ?string
     {
-        return collect($this->measuredQueues())->sortBy(function ($queue) {
-            if ($snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:queue:' . $queue, -1, -1)) {
-                return json_decode($snapshots[0])->runtime;
-            }
-        })->last();
+        return $this->queueWithMaximum('runtime');
     }
 
     /**
@@ -138,11 +134,34 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function queueWithMaximumThroughput(): ?string
     {
-        return collect($this->measuredQueues())->sortBy(function ($queue) {
-            if ($snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:queue:' . $queue, -1, -1)) {
-                return json_decode($snapshots[0])->throughput;
+        return $this->queueWithMaximum('throughput');
+    }
+
+    /**
+     * Find the largest measurement in the latest queue snapshots.
+     *
+     * @param 'runtime'|'throughput' $metric
+     */
+    private function queueWithMaximum(string $metric): ?string
+    {
+        $maximum = 0;
+        $name = null;
+
+        foreach ($this->measuredQueues() as $queue) {
+            $snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:queue:' . $queue, -1, -1);
+            if ($snapshots === []) {
+                continue;
             }
-        })->last();
+
+            // An idle snapshot stores false, which would tie with a recorded runtime of "0".
+            $value = json_decode($snapshots[0])->{$metric};
+            if ($value !== false && $value >= $maximum) {
+                $maximum = $value;
+                $name = $queue;
+            }
+        }
+
+        return $name;
     }
 
     /**

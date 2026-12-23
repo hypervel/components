@@ -130,7 +130,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
     /**
      * Load current progress for the requested batches in descending ID order.
      *
-     * @param list<string> $ids
+     * @param array<int, string> $ids
      * @return list<Batch>
      */
     public function findMany(array $ids): array

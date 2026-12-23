@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Horizon\Http\Controllers;
 
 use Hypervel\Horizon\Contracts\JobRepository;
+use stdClass;
 
 use function json_decode;
 
@@ -33,6 +34,9 @@ class JobsController extends Controller
 
     /**
      * Decode the given job.
+     *
+     * @param stdClass $job
+     * @return stdClass
      */
     protected function decode(object $job): object
     {

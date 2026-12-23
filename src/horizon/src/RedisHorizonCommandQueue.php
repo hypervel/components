@@ -6,16 +6,14 @@ namespace Hypervel\Horizon;
 
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
-use Hypervel\Horizon\Repositories\UsesClusterAwarePipeline;
 use Hypervel\Redis\RedisProxy;
+use RedisException;
 
 use function json_decode;
 use function json_encode;
 
 class RedisHorizonCommandQueue implements HorizonCommandQueue
 {
-    use UsesClusterAwarePipeline;
-
     /**
      * Create a new command queue instance.
      */
@@ -29,10 +27,14 @@ class RedisHorizonCommandQueue implements HorizonCommandQueue
      */
     public function push(string $name, string $command, array $options = []): void
     {
-        $this->connection()->rPush('commands:' . $name, json_encode([
+        $result = $this->connection()->rPush('commands:' . $name, json_encode([
             'command' => $command,
             'options' => $options,
         ]));
+
+        if ($result === false) {
+            throw new RedisException('Redis RPUSH failed.');
+        }
     }
 
     /**
@@ -40,22 +42,22 @@ class RedisHorizonCommandQueue implements HorizonCommandQueue
      */
     public function pending(string $name): array
     {
-        /** @var int */
-        $length = $this->connection()->ensureNotQueueing()->lLen('commands:' . $name);
+        $connection = $this->connection()->ensureNotQueueing();
+        $key = 'commands:' . $name;
+        $length = $connection->lLen($key);
 
-        if ($length < 1) {
+        if ($length === 0) {
             return [];
         }
 
-        $results = $this->pipeline(function ($pipe) use ($name, $length) {
-            $pipe->lRange('commands:' . $name, 0, $length - 1);
+        $commands = [];
 
-            $pipe->lTrim('commands:' . $name, $length, -1);
-        });
+        // Read and remove commands together so a failed read cannot discard them.
+        foreach ($connection->lPop($key, $length) as $command) {
+            $commands[] = (object) json_decode($command, true);
+        }
 
-        return collect($results[0])->map(function ($result) {
-            return (object) json_decode($result, true);
-        })->all();
+        return $commands;
     }
 
     /**

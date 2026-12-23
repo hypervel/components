@@ -26,7 +26,7 @@ class ForgetJobTimer
     public function handle(JobExceptionOccurred|JobFailed $event): void
     {
         if (($jobId = $event->job->getJobId()) !== null) {
-            $this->watch->forget($jobId);
+            $this->watch->forget((string) $jobId);
         }
     }
 }
