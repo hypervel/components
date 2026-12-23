@@ -15,6 +15,7 @@ use Hypervel\Database\Eloquent\Attributes\CollectedBy;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
@@ -675,6 +676,220 @@ class DatabaseEloquentFactoryTest extends TestCase
 
         $this->assertCount(1, Post::all());
         $this->assertCount(3, Comment::all());
+    }
+
+    public function testBelongsToRelationshipWithExistingModelInstanceSetsTheRelation(): void
+    {
+        $user = UserFactory::new()->create();
+        $posts = PostFactory::times(2)->for($user, 'user')->create();
+
+        DB::connection()->enableQueryLog();
+
+        foreach ($posts as $post) {
+            $this->assertTrue($post->relationLoaded('user'));
+            $this->assertSame($user, $post->user);
+        }
+
+        $this->assertEmpty(DB::connection()->getQueryLog());
+    }
+
+    public function testBelongsToRelationshipWithFactorySetsTheCreatedParentAsTheRelation(): void
+    {
+        $posts = PostFactory::times(2)->for(UserFactory::new(), 'user')->make();
+
+        $this->assertTrue($posts[0]->relationLoaded('user'));
+        $this->assertTrue($posts[0]->user->is(User::sole()));
+        $this->assertSame($posts[0]->user, $posts[1]->user);
+    }
+
+    public function testBelongsToRelationshipSharesTheCreatedParentWhenItsKeyIsZero(): void
+    {
+        Post::resolveRelationUsing('namesake', fn (Post $post) => $post->belongsTo(User::class, 'title', 'name'));
+
+        $posts = PostFactory::times(2)->for(UserFactory::new()->state(['name' => '0']), 'namesake')->make(['user_id' => 1]);
+
+        $this->assertSame(1, User::count());
+        $this->assertSame($posts[0]->namesake, $posts[1]->namesake);
+    }
+
+    #[TestWith([Name::class])]
+    #[TestWith([AsStringable::class])]
+    public function testBelongsToRelationshipSetsTheRelationWhenTheParentKeyIsCastToAnObject(string $cast): void
+    {
+        Post::resolveRelationUsing('namesake', fn (Post $post) => $post->belongsTo(User::class, 'title', 'name'));
+
+        $user = UserFactory::new()->create(['name' => 'totwell'])->mergeCasts(['name' => $cast]);
+        $post = PostFactory::new()->for($user, 'namesake')->make(['user_id' => 1]);
+
+        $this->assertTrue($post->relationLoaded('namesake'));
+        $this->assertSame($user, $post->namesake);
+        $this->assertEquals($user->name, $post->title);
+    }
+
+    public function testMorphToRelationshipWithExistingModelInstanceSetsTheRelation(): void
+    {
+        $post = PostFactory::new()->create();
+        $comment = CommentFactory::new()->for($post, 'commentable')->create();
+
+        $this->assertTrue($comment->relationLoaded('commentable'));
+        $this->assertSame($post, $comment->commentable);
+    }
+
+    public function testBelongsToRelationshipSetsTheRecycledModelAsTheRelation(): void
+    {
+        $user = UserFactory::new()->create();
+        $post = PostFactory::new()->for(UserFactory::new(), 'user')->recycle($user)->create();
+
+        $this->assertSame($user, $post->user);
+        $this->assertSame(1, User::count());
+    }
+
+    public function testBelongsToRelationshipIsNotSetWhenAStateChangesTheForeignKey(): void
+    {
+        [$user, $other] = UserFactory::times(2)->create();
+        $post = PostFactory::new()->for($user, 'user')->state(['user_id' => $other->id])->create();
+
+        $this->assertFalse($post->relationLoaded('user'));
+        $this->assertTrue($post->user->is($other));
+    }
+
+    public function testBelongsToRelationshipIsNotSetWhenAnAfterMakingCallbackChangesTheForeignKey(): void
+    {
+        [$user, $other] = UserFactory::times(2)->create();
+        $post = PostFactory::new()
+            ->for($user, 'user')
+            ->afterMaking(fn ($post) => $post->user_id = $other->id)
+            ->create();
+
+        $this->assertFalse($post->relationLoaded('user'));
+        $this->assertTrue($post->user->is($other));
+    }
+
+    #[TestWith(['0012', '12'])]
+    #[TestWith(['', null])]
+    public function testBelongsToRelationshipIsNotSetWhenAnAfterMakingCallbackChangesTheKeyToALooselyEqualValue(string $parentKey, ?string $childKey): void
+    {
+        Post::resolveRelationUsing('namesake', fn (Post $post) => $post->belongsTo(User::class, 'title', 'name'));
+
+        $post = PostFactory::new()
+            ->for(UserFactory::new()->create(['name' => $parentKey]), 'namesake')
+            ->afterMaking(fn ($post) => $post->title = $childKey)
+            ->make();
+
+        $this->assertFalse($post->relationLoaded('namesake'));
+    }
+
+    public function testBelongsToRelationshipIsNotSetWhenAnAfterMakingCallbackChangesAnUnsavedParentKeyToZero(): void
+    {
+        $post = PostFactory::new()
+            ->for(UserFactory::new()->make(), 'user')
+            ->afterMaking(fn ($post) => $post->user_id = 0)
+            ->make();
+
+        $this->assertFalse($post->relationLoaded('user'));
+    }
+
+    public function testBelongsToRelationshipIsKeptWhenAnAfterMakingCallbackCastsTheForeignKeyToAString(): void
+    {
+        $user = UserFactory::new()->create();
+        $post = PostFactory::new()
+            ->for($user, 'user')
+            ->afterMaking(fn ($post) => $post->user_id = (string) $post->user_id)
+            ->make();
+
+        $this->assertTrue($post->relationLoaded('user'));
+        $this->assertSame($user, $post->user);
+    }
+
+    public function testBelongsToRelationshipIsSetBeforeConfiguredAfterMakingCallbacks(): void
+    {
+        $factory = new class extends PostFactory {
+            public function configure(): static
+            {
+                return $this->afterMaking(fn ($post) => $post->title = $post->user->name);
+            }
+        };
+
+        $user = UserFactory::new()->create();
+
+        DB::connection()->enableQueryLog();
+
+        $posts = $factory::new()->count(2)->for($user, 'user')->make();
+
+        $this->assertEmpty(DB::connection()->getQueryLog());
+
+        foreach ($posts as $post) {
+            $this->assertSame($user, $post->user);
+            $this->assertSame($user->name, $post->title);
+        }
+    }
+
+    public function testBelongsToRelationshipKeepsTheParentAssociatedByAnAfterMakingCallback(): void
+    {
+        [$user, $other] = UserFactory::times(2)->create();
+        $post = PostFactory::new()
+            ->for($user, 'user')
+            ->afterMaking(fn ($post) => $post->user()->associate($other))
+            ->create();
+
+        $this->assertTrue($post->relationLoaded('user'));
+        $this->assertSame($other, $post->user);
+        $this->assertEquals($other->id, $post->user_id);
+    }
+
+    public function testBelongsToRelationshipSetsAnUnsavedParentSavedByAnAfterMakingCallback(): void
+    {
+        $user = UserFactory::new()->make();
+        $post = PostFactory::new()
+            ->for($user, 'user')
+            ->afterMaking(function ($post) {
+                $post->user->save();
+                $post->user()->associate($post->user);
+            })
+            ->create();
+
+        $this->assertTrue($post->relationLoaded('user'));
+        $this->assertSame($user, $post->user);
+    }
+
+    public function testMultipleBelongsToRelationshipsAreCheckedIndependentlyAfterMaking(): void
+    {
+        [$user, $other] = UserFactory::times(2)->create();
+        $post = PostFactory::new()->for($user, 'user')->create();
+
+        $comment = CommentFactory::new()
+            ->for($post, 'commentable')
+            ->for($user, 'user')
+            ->afterMaking(fn ($comment) => $comment->user_id = $other->id)
+            ->create();
+
+        $this->assertSame($post, $comment->commentable);
+        $this->assertFalse($comment->relationLoaded('user'));
+        $this->assertTrue($comment->user->is($other));
+    }
+
+    public function testMorphToRelationshipIsNotSetWhenAnAfterMakingCallbackChangesTheMorphType(): void
+    {
+        $user = UserFactory::new()->create();
+        $post = PostFactory::new()->for($user, 'user')->create();
+        $this->assertEquals($user->id, $post->id);
+
+        $comment = CommentFactory::new()
+            ->for($post, 'commentable')
+            ->afterMaking(fn ($comment) => $comment->commentable_type = $user->getMorphClass())
+            ->create();
+
+        $this->assertFalse($comment->relationLoaded('commentable'));
+        $this->assertTrue($comment->commentable->is($user));
+    }
+
+    public function testBelongsToRelationshipDoesNotAffectRawAttributes(): void
+    {
+        $user = UserFactory::new()->create();
+        $attributes = PostFactory::new()->for($user, 'user')->raw();
+
+        $this->assertSame($user->id, $attributes['user_id']);
+        $this->assertArrayNotHasKey('user', $attributes);
     }
 
     public function testBelongsToManyRelationship(): void
