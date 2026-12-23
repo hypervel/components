@@ -32,6 +32,7 @@ use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_null;
+use function is_string;
 
 /**
  * @template TRelatedModel of Model
@@ -252,11 +253,15 @@ abstract class HasOneOrManyThrough extends Relation
 
         $isAssociative = Arr::isAssoc($results->all());
 
+        // The through key is the database's text, which can differ from the parent's.
+        $readDate = $this->farParent->getDateKeyReader($this->localKey);
+
         // First we will create a dictionary of models keyed by the foreign key of the
         // relationship as this will allow us to quickly access all of the related
         // models without having to do nested looping which will be quite slow.
         foreach ($results as $key => $result) {
-            $throughKey = $this->getDictionaryKey($result->hypervel_through_key); // @phpstan-ignore property.notFound (through key alias the relation's query selects)
+            $throughKey = $result->hypervel_through_key; // @phpstan-ignore property.notFound (through key alias the relation's query selects)
+            $throughKey = $this->getDictionaryKey($readDate !== null && is_string($throughKey) ? $readDate($throughKey) : $throughKey);
 
             if ($isAssociative) {
                 $dictionary[$throughKey][$key] = $result;

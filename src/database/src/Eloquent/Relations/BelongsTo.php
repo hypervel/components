@@ -245,9 +245,7 @@ class BelongsTo extends Relation
                 $integers = false;
                 $keys[$value] = $value;
             } elseif ($value instanceof DateTimeInterface) {
-                // The connection binds the dates, so their text only tells them apart.
-                $dateFormat ??= $this->getBaseQuery()->getConnection()->getQueryGrammar()->getDateFormat();
-                $dates[$value->format($dateFormat)] = $value;
+                $dates[Model::normalizeKeyValue($value)] = $value;
             } else {
                 if ($integers || $strings) {
                     $keys = array_values($keys);
@@ -324,6 +322,10 @@ class BelongsTo extends Relation
     public function associate(Model|int|string|null $model): Model
     {
         $ownerKey = $model instanceof Model ? $model->getAttribute($this->ownerKey) : $model;
+
+        if ($ownerKey instanceof DateTimeInterface) {
+            $this->related->ensureDateKeyIsExact($ownerKey);
+        }
 
         $this->child->setAttribute($this->foreignKey, $ownerKey);
 

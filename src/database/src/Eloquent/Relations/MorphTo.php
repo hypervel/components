@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Relations;
 
 use BadMethodCallException;
+use DateTimeInterface;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -322,6 +323,10 @@ class MorphTo extends BelongsTo
         if ($model instanceof Model) {
             $foreignKeyValue = $model->{$this->getDeclaredOwnerKeyName() ?? $model->getKeyName()};
             $morphClass = $model->getMorphClass();
+
+            if ($foreignKeyValue instanceof DateTimeInterface) {
+                $model->ensureDateKeyIsExact($foreignKeyValue);
+            }
         }
 
         $this->parent->setAttribute($this->foreignKey, $foreignKeyValue);

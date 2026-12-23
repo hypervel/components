@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
+use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -13,6 +14,7 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
+use InvalidArgumentException;
 use ReflectionMethod;
 use Throwable;
 
@@ -150,7 +152,15 @@ trait InteractsWithPivotTable
             ], true)
             ? $this->newPivotQuery()->pluck($this->relatedPivotKey)->all()
             : $this->getCurrentlyAttachedPivots()
-                ->pluck(fn (Model $pivot) => $this->getDictionaryKey($pivot->getAttribute($this->relatedPivotKey)))
+                ->pluck(function (Model $pivot) use ($records): mixed {
+                    $value = $pivot->getAttribute($this->relatedPivotKey);
+                    $key = $this->getDictionaryKey($value);
+
+                    // The stored text of a date is its key, unless the given keys use the default format.
+                    return $value instanceof DateTimeInterface && ! isset($records[$key])
+                        ? $pivot->getAttributes()[$this->relatedPivotKey]
+                        : $key;
+                })
                 ->all();
 
         $type = $this->getRelatedKeyType($current);
@@ -226,7 +236,7 @@ trait InteractsWithPivotTable
     public function syncWithPivotValues(BaseCollection|Model|array|int|string|null $ids, array $values, bool $detaching = true): array
     {
         return $this->sync((new BaseCollection($this->parseIds($ids)))->mapWithKeys(function ($id) use ($values) {
-            return [$this->getDictionaryKey($id) => $values];
+            return [$this->getRecordKey($id) => $values];
         }), $detaching);
     }
 
@@ -252,13 +262,33 @@ trait InteractsWithPivotTable
      */
     protected function formatRecordsList(array $records): array
     {
-        return (new BaseCollection($records))->mapWithKeys(function (mixed $attributes, int|string $id): array {
+        $list = [];
+
+        // Avoid a callback and a temporary array per ID.
+        foreach ($records as $id => $attributes) {
             if (! is_array($attributes)) {
                 [$id, $attributes] = [$attributes, []];
             }
 
-            return [$this->getDictionaryKey($id) => $attributes];
-        })->all();
+            $list[is_int($id) || is_string($id) ? $id : $this->getRecordKey($id)] = $attributes;
+        }
+
+        return $list;
+    }
+
+    /**
+     * Get the key of a sync / toggle record for the given ID.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function getRecordKey(mixed $id): int|string|null
+    {
+        // The attached keys can hold the same date as other text, so its link would be replaced.
+        if ($id instanceof DateTimeInterface) {
+            throw new InvalidArgumentException('Dates cannot be synced or toggled. Pass the stored keys instead, such as from getRawOriginal().');
+        }
+
+        return $this->getDictionaryKey($id);
     }
 
     /**
@@ -503,7 +533,7 @@ trait InteractsWithPivotTable
      */
     protected function baseAttachRecord(mixed $id, bool $timed): array
     {
-        $record[$this->relatedPivotKey] = $id;
+        $record[$this->relatedPivotKey] = $id instanceof DateTimeInterface ? $this->related->ensureDateKeyIsExact($id) : $id;
 
         $record[$this->foreignPivotKey] = $this->parent->{$this->parentKey};
 

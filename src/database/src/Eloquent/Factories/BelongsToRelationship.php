@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Factories;
 
 use Closure;
+use DateTimeInterface;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Support\Collection;
@@ -66,7 +67,13 @@ class BelongsToRelationship
 
                 $this->resolvedInstance = $instance;
 
-                return $this->resolved = $key !== null ? $instance->{$key} : $instance->getKey();
+                $ownerKey = $key !== null ? $instance->{$key} : $instance->getKey();
+
+                if ($ownerKey instanceof DateTimeInterface) {
+                    $instance->ensureDateKeyIsExact($ownerKey);
+                }
+
+                return $this->resolved = $ownerKey;
             }
 
             return $this->resolved;

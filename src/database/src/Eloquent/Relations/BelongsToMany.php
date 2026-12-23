@@ -328,8 +328,12 @@ class BelongsToMany extends Relation
 
         $isAssociative = Arr::isAssoc($results->all());
 
+        // Default pivots return the database's text, which can differ from the parent's.
+        $readDate = $this->parent->getDateKeyReader($this->parentKey);
+
         foreach ($results as $key => $result) {
-            $value = $this->getDictionaryKey($result->{$this->accessor}->{$this->foreignPivotKey});
+            $value = $result->{$this->accessor}->{$this->foreignPivotKey};
+            $value = $this->getDictionaryKey($readDate !== null && is_string($value) ? $readDate($value) : $value);
 
             if ($value === null) {
                 continue;

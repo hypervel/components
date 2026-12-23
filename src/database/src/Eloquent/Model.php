@@ -8,6 +8,7 @@ use ArrayAccess;
 use Brick\Math\BigInteger;
 use Brick\Math\Exception\MathException;
 use Brick\Math\NumberSyntax;
+use Carbon\CarbonInterface;
 use Closure;
 use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
@@ -53,6 +54,7 @@ use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Support\Stringable as SupportStringable;
 use Hypervel\Support\Traits\ForwardsCalls;
+use InvalidArgumentException;
 use JsonException;
 use JsonSerializable;
 use LogicException;
@@ -3537,7 +3539,60 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function prepareKeysForQuery(string $column, array $keys): array
     {
-        return $this->shouldBindKeyAsString($column) ? self::normalizeKeyValues($keys, 'string') : $keys;
+        if (! $this->shouldBindKeyAsString($column)) {
+            return $keys;
+        }
+
+        foreach ($keys as $index => $key) {
+            if ($key instanceof DateTimeInterface) {
+                $this->ensureDateKeyIsExact($key);
+            } elseif ($key !== null && ! is_string($key)) {
+                $keys[$index] = self::normalizeKeyValue($key, 'string');
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Ensure that a date can be used as a relationship key.
+     *
+     * Most connections bind a date without its fraction of a second, which would select the rows of another date.
+     * Keys with a fraction still work as text, when neither model casts them to a date.
+     *
+     * Text keys are compared as the database returns them. Reading them all as dates would spread date rules
+     * through every relationship, so both models need the cast, and columns without it need the same type.
+     * SQLite compares dates as text, so there they need the default date format.
+     *
+     * @internal
+     *
+     * @throws InvalidArgumentException
+     */
+    public function ensureDateKeyIsExact(DateTimeInterface $date): DateTimeInterface
+    {
+        if ($date->getMicrosecond() !== 0) {
+            throw new InvalidArgumentException(sprintf(
+                'The date [%s] of [%s] cannot be used as a relationship key, because it has a fraction of a second.',
+                $date->format('Y-m-d H:i:s.u'),
+                static::class,
+            ));
+        }
+
+        return $date;
+    }
+
+    /**
+     * Get the callback that reads the raw keys of a date column, or null when the column has other keys.
+     *
+     * @internal
+     *
+     * @return null|Closure(string): CarbonInterface
+     */
+    public function getDateKeyReader(string $column): ?Closure
+    {
+        return $this->isDateAttribute($column) || $this->isDateCastableWithCustomFormat($column)
+            ? $this->asDateTime(...)
+            : null;
     }
 
     /**
@@ -3547,21 +3602,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function matchesForeignKey(string $column, mixed $key, mixed $foreignKey): bool
     {
-        $key = $this->getComparableKey($key);
-        $foreignKey = $this->getComparableKey($foreignKey);
+        if ((is_int($key) && is_int($foreignKey)) || (is_string($key) && is_string($foreignKey))) {
+            return $key === $foreignKey;
+        }
+
+        $key = self::normalizeKeyValue($key);
+        $foreignKey = self::normalizeKeyValue($foreignKey);
         $type = ! $this->shouldBindKeyAsString($column) && (is_int($key) || is_int($foreignKey)) ? 'int' : 'string';
 
         return self::normalizeKeyValue($key, $type) === self::normalizeKeyValue($foreignKey, $type);
-    }
-
-    /**
-     * Get the value to compare a key by, which for a date is the text that the database holds.
-     */
-    private function getComparableKey(mixed $key): mixed
-    {
-        return $key instanceof DateTimeInterface
-            ? $key->format($this->getConnectionDateFormat())
-            : self::normalizeKeyValue($key);
     }
 
     /**
@@ -3576,6 +3625,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         if ($key instanceof UnitEnum) {
             $key = enum_value($key);
+        } elseif ($key instanceof DateTimeInterface) {
+            // Applications can change how dates convert to text.
+            $key = $key->format($key->getMicrosecond() === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u');
         } elseif ($key instanceof Stringable && ! $key instanceof BinaryParameter) {
             $key = (string) $key;
         } elseif (is_bool($key)) {
@@ -3609,8 +3661,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Resolve a list of cast keys to scalar values of the given type.
      *
-     * Dates are left for the connection to format.
-     *
      * @internal
      *
      * @param array<array-key, mixed> $keys
@@ -3625,7 +3675,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $isText = $type === 'string';
 
         foreach ($keys as $index => $key) {
-            if ($key !== null && ! ($isText ? is_string($key) || $key instanceof DateTimeInterface : is_int($key))) {
+            if ($key !== null && ! ($isText ? is_string($key) : is_int($key))) {
                 $keys[$index] = self::normalizeKeyValue($key, $type);
             }
         }

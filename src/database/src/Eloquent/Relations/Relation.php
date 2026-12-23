@@ -265,7 +265,11 @@ abstract class Relation implements BuilderContract
      */
     protected function prepareOwnerKey(Model $owner, string $name, mixed $key): mixed
     {
-        return $key === null || is_string($key) || $key instanceof DateTimeInterface || ! $owner->shouldBindKeyAsString($name)
+        if ($key instanceof DateTimeInterface) {
+            return $owner->ensureDateKeyIsExact($key);
+        }
+
+        return $key === null || is_string($key) || ! $owner->shouldBindKeyAsString($name)
             ? $key
             : Model::normalizeKeyValue($key, 'string');
     }
