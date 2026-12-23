@@ -21,18 +21,21 @@ use function is_string;
  * @phpstan-consistent-constructor
  *
  * @phpstan-type ImageAttributes array<string, string>
+ * @phpstan-type PlayerAttributes array<string, int|string>
  */
 class Twitter extends GroupedTagBuilder
 {
     /**
-     * Create the Twitter card properties and image.
+     * Create the Twitter card properties, image, and player.
      *
      * @param array<string, string> $properties
      * @param null|ImageAttributes $image
+     * @param null|PlayerAttributes $player
      */
     public function __construct(
         protected array $properties = [],
         protected ?array $image = null,
+        protected ?array $player = null,
     ) {
     }
 
@@ -51,7 +54,7 @@ class Twitter extends GroupedTagBuilder
      */
     public static function routeAttributeKeys(): array
     {
-        return ['twitter', 'twitterImage'];
+        return ['twitter', 'twitterImage', 'twitterPlayer'];
     }
 
     /**
@@ -90,6 +93,7 @@ class Twitter extends GroupedTagBuilder
         return match ($key) {
             'twitter' => is_array($value) ? self::fromAttributes($value) : null,
             'twitterImage' => self::fromImageAttributes($value),
+            'twitterPlayer' => is_array($value) ? self::fromPlayerAttributes($value) : null,
             default => null,
         };
     }
@@ -130,6 +134,25 @@ class Twitter extends GroupedTagBuilder
     }
 
     /**
+     * Build a Twitter player from route values.
+     *
+     * @param array<mixed, mixed> $values
+     */
+    public static function fromPlayerAttributes(array $values): self
+    {
+        $twitter = new self;
+        $url = self::string($values['url'] ?? null);
+        $width = self::int($values['width'] ?? null);
+        $height = self::int($values['height'] ?? null);
+
+        if (is_null($url) || is_null($width) || is_null($height)) {
+            return $twitter;
+        }
+
+        return $twitter->player($url, $width, $height, self::string($values['stream'] ?? null));
+    }
+
+    /**
      * Set the Twitter card image.
      */
     public function image(string $url, ?string $alt = null): static
@@ -143,7 +166,27 @@ class Twitter extends GroupedTagBuilder
     }
 
     /**
-     * Overlay these card properties and image onto the lower layer.
+     * Set the Twitter card player and switch to the player card.
+     */
+    public function player(
+        string $url,
+        int $width,
+        int $height,
+        ?string $stream = null,
+    ): static {
+        $this->properties['card'] = TwitterCard::Player->value;
+        $this->player = Arr::whereNotNull([
+            'url' => $url,
+            'width' => $width,
+            'height' => $height,
+            'stream' => $stream,
+        ]);
+
+        return $this;
+    }
+
+    /**
+     * Overlay these card properties, image, and player onto the lower layer.
      */
     public function overlayOn(?TagBuilder $base): static
     {
@@ -154,15 +197,16 @@ class Twitter extends GroupedTagBuilder
         return new static(
             array_replace($base->properties, $this->properties),
             $this->image ?? $base->image,
+            $this->player ?? $base->player,
         );
     }
 
     /**
-     * Determine whether no card properties or image are defined.
+     * Determine whether no card properties, image, or player are defined.
      */
     public function isEmpty(): bool
     {
-        return $this->properties === [] && is_null($this->image);
+        return $this->properties === [] && is_null($this->image) && is_null($this->player);
     }
 
     /**
@@ -209,6 +253,11 @@ class Twitter extends GroupedTagBuilder
             $properties,
         );
 
+        foreach ($this->player ?? [] as $attribute => $value) {
+            $name = $attribute === 'url' ? 'twitter:player' : 'twitter:player:' . $attribute;
+            $rendered[] = $tags->meta('name', $name, $value, $name);
+        }
+
         if (is_null($image = $this->headArrayImage($head->openGraphImage()))) {
             return $rendered;
         }
@@ -234,7 +283,7 @@ class Twitter extends GroupedTagBuilder
     }
 
     /**
-     * Get nonempty Twitter card properties and the resolved image.
+     * Get nonempty Twitter card properties, the resolved image, and the player.
      *
      * @param null|ImageAttributes $fallbackImage
      * @return array<string, mixed>
@@ -244,6 +293,7 @@ class Twitter extends GroupedTagBuilder
         return array_filter([
             ...$this->render($title, $description),
             'image' => $this->headArrayImage($fallbackImage),
+            'player' => $this->player,
         ], fn (string|array|null $value): bool => $value !== null && $value !== '' && $value !== []);
     }
 

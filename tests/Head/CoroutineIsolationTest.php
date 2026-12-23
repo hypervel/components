@@ -14,6 +14,7 @@ use Hypervel\Head\HeadData;
 use Hypervel\Head\HeadManager;
 use Hypervel\Head\Inertia\ShareHead;
 use Hypervel\Head\Schema\Article;
+use Hypervel\Head\Schema\Person;
 use Hypervel\Head\Tags\MetaTags;
 use Hypervel\Head\Tags\Schemas;
 use Hypervel\Http\Request;
@@ -116,7 +117,9 @@ class CoroutineIsolationTest extends TestCase
     public function testCopiedContextsHaveIndependentBuildersSchemasAndStatus(): void
     {
         $schema = (new Article)->headline('Parent');
+        $author = (new Person)->name('Parent');
         Head::title('Parent')->meta('source', 'parent')->schema($schema)->status(404);
+        Head::schema(['@context' => 'https://schema.org', '@type' => 'WebPage', 'author' => [$author]]);
 
         $copy = fn (string $name, int $status): Closure => function () use ($name, $status): array {
             $state = $this->app->make(CurrentHead::class);
@@ -128,6 +131,7 @@ class CoroutineIsolationTest extends TestCase
             $copiedSchema = reset($stored);
             $copiedSchema->headline($name);
             $schemas->schema($copiedSchema);
+            Head::toArray()['schemas'][1]['author'][0]->name($name);
 
             Head::title($name)->status($status);
             usleep(5000);
@@ -143,8 +147,9 @@ class CoroutineIsolationTest extends TestCase
             $this->assertSame($status, $currentStatus);
             $this->assertSame($name, $data['title']);
             $this->assertSame([['key' => 'source', 'content' => $name]], $data['meta']);
-            $this->assertCount(1, $data['schemas']);
+            $this->assertCount(2, $data['schemas']);
             $this->assertSame($name, $data['schemas'][0]['headline']);
+            $this->assertSame($name, $data['schemas'][1]['author'][0]->toArray()['name']);
         }
 
         $parent = Head::toArray();
@@ -152,6 +157,8 @@ class CoroutineIsolationTest extends TestCase
         $this->assertSame([['key' => 'source', 'content' => 'parent']], $parent['meta']);
         $this->assertSame('Parent', $parent['schemas'][0]['headline']);
         $this->assertSame('Parent', $schema->toArray()['headline']);
+        $this->assertSame($author, $parent['schemas'][1]['author'][0]);
+        $this->assertSame('Parent', $author->toArray()['name']);
         $this->assertSame(404, $this->app->make(CurrentHead::class)->status());
     }
 }

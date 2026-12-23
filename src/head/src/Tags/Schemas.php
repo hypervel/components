@@ -8,12 +8,18 @@ use Hypervel\Head\Rendering\ResolvedHead;
 use Hypervel\Head\Rendering\TagRenderer;
 use Hypervel\Head\Schema\SchemaObject;
 
+use function array_any;
+use function array_filter;
 use function array_is_list;
 use function array_map;
+use function array_push;
 use function array_replace;
 use function array_values;
+use function array_walk_recursive;
+use function count;
 use function hash;
 use function is_array;
+use function is_string;
 use function json_encode;
 use function spl_object_id;
 
@@ -114,17 +120,25 @@ class Schemas extends GroupedTagBuilder
      */
     public function toHeadArray(ResolvedHead $head): array
     {
-        return array_map(function (SchemaObject|array $schema) use ($head): array {
+        $schemas = array_map(function (SchemaObject|array $schema) use ($head): array {
             $schemaData = $schema instanceof SchemaObject ? $schema->toJsonLd() : $schema;
 
             $head->validateSchema($schemaData);
 
             return $schemaData;
         }, $this->headArray());
+
+        if (count($schemas) < 2) {
+            return $schemas;
+        }
+
+        $nodes = $this->nodes($schemas);
+
+        return $this->hasIdentifiedNode($nodes) ? [$this->graph($nodes)] : $schemas;
     }
 
     /**
-     * Render each schema as JSON-LD.
+     * Render the schemas as JSON-LD.
      *
      * @return array<int, string>
      */
@@ -134,6 +148,62 @@ class Schemas extends GroupedTagBuilder
             fn (array $schema): string => $tags->jsonLd($schema),
             $this->toHeadArray($head),
         );
+    }
+
+    /**
+     * List the nodes of every schema, unpacking @graph documents.
+     *
+     * @param array<int, SchemaData> $schemas
+     * @return array<int, SchemaData>
+     */
+    protected function nodes(array $schemas): array
+    {
+        $nodes = [];
+
+        foreach ($schemas as $schema) {
+            // Production only logs invalid schemas, so a malformed @graph can still reach this point.
+            array_push($nodes, ...is_array($schema['@graph'] ?? null)
+                ? array_values(array_filter($schema['@graph'], is_array(...)))
+                : [$schema]);
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * Determine whether any node has an identifier.
+     *
+     * @param array<int, SchemaData> $nodes
+     */
+    protected function hasIdentifiedNode(array $nodes): bool
+    {
+        return array_any($nodes, static fn (array $node): bool => isset($node['@id']));
+    }
+
+    /**
+     * Combine the nodes into one @graph, merging those that share an @id.
+     *
+     * @param array<int, SchemaData> $nodes
+     * @return SchemaData
+     */
+    protected function graph(array $nodes): array
+    {
+        $graph = [];
+
+        foreach ($nodes as $node) {
+            if (($node['@context'] ?? null) === 'https://schema.org') {
+                unset($node['@context']);
+            }
+
+            if (is_string($node['@id'] ?? null)) {
+                $key = 'id:' . $node['@id'];
+                $graph[$key] = array_replace($graph[$key] ?? [], $node);
+            } else {
+                $graph[] = $node;
+            }
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => array_values($graph)];
     }
 
     /**
@@ -158,6 +228,12 @@ class Schemas extends GroupedTagBuilder
                 $schema = clone $schema;
                 // Original identities can be reused after their objects are released.
                 $key = 'object:' . spl_object_id($schema);
+            } else {
+                array_walk_recursive($schema, static function (mixed &$value): void {
+                    if ($value instanceof SchemaObject) {
+                        $value = clone $value;
+                    }
+                });
             }
 
             $schemas[$key] = $schema;
