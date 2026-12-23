@@ -11,6 +11,7 @@ use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Mail\Mailable;
 use Hypervel\Mail\Markdown;
+use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Factories\UserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -263,5 +264,30 @@ TABLE, false);
         yield 'single quote' => ["Taylor' onerror='alert(1)"];
         yield 'entities and ampersands' => ['Taylor &quot; &#39; &amp; & test'];
         yield 'markdown and html' => ['[Taylor] <example>'];
+    }
+
+    #[DataProvider('markdownActionTextDataProvider')]
+    public function testNotificationMarkdownActionTextIsEncodedInSubcopy(string $actionText): void
+    {
+        $html = (string) (new MailMessage)
+            ->line('You have been invited to a team.')
+            ->action($actionText, 'https://hypervel.org/accept')
+            ->render();
+
+        $xpath = $this->xpathFor($html);
+
+        $this->assertSame(0, $xpath->query('//img[contains(@src, "evil.example")]')->length);
+        $this->assertSame(0, $xpath->query('//a[contains(@href, "evil.example")]')->length);
+
+        $this->assertStringContainsString(
+            'If you\'re having trouble clicking the "' . $actionText . '" button',
+            $xpath->query('//table[contains(@class, "subcopy")]')->item(0)->textContent
+        );
+    }
+
+    public static function markdownActionTextDataProvider(): iterable
+    {
+        yield 'markdown link' => ['[View invite](https://evil.example)'];
+        yield 'markdown image' => ['![x](https://evil.example/t.gif)'];
     }
 }
