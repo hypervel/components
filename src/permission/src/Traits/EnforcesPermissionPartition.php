@@ -6,7 +6,6 @@ namespace Hypervel\Permission\Traits;
 
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Exceptions\PermissionPartitionViolation;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\PermissionRelationContext;
@@ -55,8 +54,8 @@ trait EnforcesPermissionPartition
      * Format attachment records once for the batch after verifying mutation permissions.
      *
      * @param array<array-key, mixed> $ids
-     * @param array<string, mixed> $attributes
-     * @return list<array<string, mixed>>
+     * @param array<array-key, mixed> $attributes
+     * @return list<array<array-key, mixed>>
      */
     protected function formatAttachRecords(array $ids, array $attributes): array
     {
@@ -138,9 +137,6 @@ trait EnforcesPermissionPartition
 
     /**
      * Match and mark eager-loaded relation collections.
-     *
-     * @param array<int, Model> $models
-     * @return array<int, Model>
      */
     public function match(array $models, EloquentCollection $results, string $relation): array
     {
@@ -162,7 +158,7 @@ trait EnforcesPermissionPartition
     /**
      * Reject conflicting caller-supplied partition attributes.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     protected function ensurePivotMatchesPermissionPartition(array $attributes): void
     {

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 use Hypervel\Contracts\Routing\UrlRoutable;
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\RecordsNotFoundException;
 use Hypervel\Support\Arr;
+use Stringable;
 use UnitEnum;
 
 use function array_map;
@@ -28,7 +30,7 @@ class ModelNotFoundException extends RecordsNotFoundException
     /**
      * The affected model IDs.
      *
-     * @var array<int, int|string>
+     * @var array<array-key, int|string>
      */
     protected array $ids = [];
 
@@ -36,13 +38,17 @@ class ModelNotFoundException extends RecordsNotFoundException
      * Set the missing model or route binding and its identifiers.
      *
      * @param class-string<TModel> $model
-     * @param null|array<int, int|string|UnitEnum>|int|string|UnitEnum $ids
+     * @param null|array<array-key, int|string|Stringable|UnitEnum>|int|string|Stringable|UnitEnum $ids
      * @return $this
      */
-    public function setModel(string $model, array|int|string|UnitEnum|null $ids = []): static
+    public function setModel(string $model, array|int|string|Stringable|UnitEnum|null $ids = []): static
     {
         $this->model = $model;
-        $this->ids = array_map(enum_value(...), Arr::wrap($ids));
+        $this->ids = array_map(static fn ($id) => match (true) {
+            $id instanceof BinaryParameter => $id->jsonSerialize(),
+            $id instanceof Stringable => (string) $id,
+            default => enum_value($id),
+        }, Arr::wrap($ids));
 
         $this->message = "No query results for model [{$model}]";
 
@@ -68,7 +74,7 @@ class ModelNotFoundException extends RecordsNotFoundException
     /**
      * Get the missing identifiers.
      *
-     * @return array<int, int|string>
+     * @return array<array-key, int|string>
      */
     public function getIds(): array
     {

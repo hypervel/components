@@ -11,14 +11,16 @@ use Hypervel\Support\StrCache;
 
 use function array_key_exists;
 use function array_replace;
-use function array_values;
 use function explode;
 use function is_array;
+use function is_int;
+use function is_string;
 use function rawurldecode;
 use function rawurlencode;
 use function sprintf;
 use function str_contains;
 use function str_replace;
+use function substr;
 
 trait AsPivot
 {
@@ -59,7 +61,7 @@ trait AsPivot
     /**
      * Create a new pivot model instance.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public static function fromAttributes(Model $parent, array $attributes, string $table, bool $exists = false): static
     {
@@ -101,7 +103,7 @@ trait AsPivot
     /**
      * Create a new pivot model from raw values returned from a query.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public static function fromRawAttributes(Model $parent, array $attributes, string $table, bool $exists = false): static
     {
@@ -213,7 +215,7 @@ trait AsPivot
     /**
      * Read original values using the timestamp columns configured by the relationship.
      *
-     * @return ($key is null ? array<string, mixed> : mixed)
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     public function getOriginal(?string $key = null, mixed $default = null): mixed
     {
@@ -235,7 +237,7 @@ trait AsPivot
     /**
      * Prepare the compound key for database binding.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function getPivotKeysForQuery(): array
     {
@@ -364,7 +366,7 @@ trait AsPivot
     /**
      * Determine whether the pivot or the given attributes have timestamp columns.
      *
-     * @param null|array<string, mixed> $attributes
+     * @param null|array<array-key, mixed> $attributes
      */
     public function hasTimestampAttributes(?array $attributes = null): bool
     {
@@ -420,7 +422,10 @@ trait AsPivot
     public function getQueueableId(): mixed
     {
         if (isset($this->attributes[$this->getKeyName()])) {
-            return $this->getKey();
+            $key = parent::getQueueableId();
+
+            // A compound ID starts with a column name, never a colon.
+            return is_string($key) && str_contains($key, ':') ? ':' . $key : $key;
         }
 
         $keys = $this->getPivotKeysForQuery();
@@ -445,41 +450,72 @@ trait AsPivot
             return $this->newQueryForCollectionRestoration($ids);
         }
 
-        if (! str_contains((string) $ids, ':')) {
-            return parent::newQueryForRestoration($ids);
-        }
+        $id = $this->parseQueueableId($ids);
 
-        return $this->applyPivotRestorationConstraints($this->newQueryWithoutScopes(), explode(':', $ids, 6));
+        return is_array($id)
+            ? $this->applyPivotRestorationConstraints($this->newQueryWithoutScopes(), $id)
+            : parent::newQueryForRestoration($id);
     }
 
     /**
      * Get a new query to restore multiple models by their queueable IDs.
      *
-     * @param int[]|string[] $ids
+     * @param array<array-key, int|string> $ids
      * @return Builder<static>
      */
     protected function newQueryForCollectionRestoration(array $ids): Builder
     {
-        $ids = array_values($ids);
+        $primaryKeys = [];
+        $constraints = null;
 
-        if (! str_contains((string) $ids[0], ':')) {
-            return parent::newQueryForRestoration($ids);
-        }
-
-        $query = $this->newQueryWithoutScopes();
-
+        // Only some pivots in the collection may have been loaded with their primary key.
         foreach ($ids as $id) {
-            $query->orWhere(fn ($query) => $this->applyPivotRestorationConstraints($query, explode(':', $id, 6)));
+            $key = $this->parseQueueableId($id);
+
+            if (! is_array($key)) {
+                $primaryKeys[] = $key;
+                continue;
+            }
+
+            $boolean = $constraints === null ? 'and' : 'or';
+            $constraints ??= $this->newModelQuery();
+            $constraints->where(fn ($query) => $this->applyPivotRestorationConstraints($query, $key), boolean: $boolean);
         }
+
+        if ($constraints === null) {
+            return parent::newQueryForRestoration($primaryKeys);
+        }
+
+        if ($primaryKeys !== []) {
+            $constraints->orWhereKey($primaryKeys);
+        }
+
+        // Additional restoration constraints must apply to every alternative.
+        $query = $this->newQueryWithoutScopes();
+        $query->getQuery()->addNestedWhereQuery($constraints->getQuery());
 
         return $query;
+    }
+
+    /**
+     * Parse a primary key or the segments of a compound pivot ID.
+     *
+     * @return array<int, string>|int|string
+     */
+    private function parseQueueableId(int|string $id): array|int|string
+    {
+        if (is_int($id) || ! str_contains($id, ':')) {
+            return $id;
+        }
+
+        return $id[0] === ':' ? substr($id, 1) : explode(':', $id, 6);
     }
 
     /**
      * Constrain the query to the stored keys in a compound queueable ID.
      *
      * @param Builder<static> $query
-     * @param list<string> $segments
+     * @param array<int, string> $segments
      * @return Builder<static>
      */
     protected function applyPivotRestorationConstraints(Builder $query, array $segments): Builder

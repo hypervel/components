@@ -21,8 +21,9 @@ use function sprintf;
 use function strlen;
 
 /**
- * @TODO: Remove once the minimum OpenTelemetry SDK no longer installs a global
- * error handler around stream I/O that can suspend and capture another request's warnings.
+ * @TODO: Remove once the minimum OpenTelemetry SDK leaves other coroutines' warnings
+ * alone and propagates cancellation without wrapping it in a failed future.
+ * See https://github.com/open-telemetry/opentelemetry-php/pull/2232 for warning handling.
  *
  * @implements TransportInterface<'application/json'>
  */

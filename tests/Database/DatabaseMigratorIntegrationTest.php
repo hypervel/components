@@ -13,8 +13,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function array_values;
 use function touch;
@@ -35,6 +38,11 @@ class DatabaseMigratorIntegrationTest extends TestCase
         ]);
 
         $app->make('config')->set('database.connections.sqlite2', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+        ]);
+
+        $app->make('config')->set('database.connections.0', [
             'driver' => 'sqlite',
             'database' => ':memory:',
         ]);
@@ -99,6 +107,28 @@ class DatabaseMigratorIntegrationTest extends TestCase
 
         $this->assertStringContainsString('users', $ran[0]);
         $this->assertStringContainsString('password_resets', $ran[1]);
+    }
+
+    #[TestWith(['migrate:refresh'])]
+    #[TestWith(['migrate:fresh'])]
+    public function testRefreshKeepsTheSelectedNumericConnection(string $command): void
+    {
+        $this->artisan($command, [
+            '--database' => '0',
+            '--path' => [__DIR__ . '/Fixtures/migrations/one'],
+            '--realpath' => true,
+        ])->assertExitCode(0);
+
+        $this->assertFalse(DB::connection('sqlite')->getSchemaBuilder()->hasTable('users'));
+        $this->assertTrue(DB::connection('0')->getSchemaBuilder()->hasTable('users'));
+    }
+
+    public function testRefreshRejectsAnEmptyConnectionName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Migration connection name cannot be empty.');
+
+        $this->artisan('migrate:refresh', ['--database' => ''])->run();
     }
 
     public function testMigrationsDefaultConnectionCanBeChanged(): void
@@ -260,6 +290,18 @@ class DatabaseMigratorIntegrationTest extends TestCase
         ];
 
         $this->assertEquals($expected, $migrationsFilesFullPaths);
+    }
+
+    public function testMigrationDiscoveryReportsAnUnreadablePattern(): void
+    {
+        $files = Double::for(Filesystem::class)->strict();
+        $files->expects('glob')->with('missing/*_*.php')->returns(false);
+        $migrator = new Migrator($this->migrator->getRepository(), $this->app->make('db'), $files);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unable to read files matching [missing/*_*.php].');
+
+        $migrator->getMigrationFiles('missing');
     }
 
     public function testMigrationDiscoveryDistinguishesLiteralDirectoriesFromPatterns(): void

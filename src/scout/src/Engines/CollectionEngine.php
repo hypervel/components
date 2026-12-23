@@ -129,7 +129,7 @@ class CollectionEngine extends Engine
                 }
             }, function (EloquentBuilder $query) use ($builder) {
                 $query->orderBy(
-                    $builder->model->qualifyColumn($builder->model->getScoutKeyName()),
+                    $query->qualifyColumn($builder->model->getScoutKeyName()),
                     'desc'
                 );
             });

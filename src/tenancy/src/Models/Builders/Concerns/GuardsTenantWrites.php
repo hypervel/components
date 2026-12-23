@@ -88,7 +88,7 @@ trait GuardsTenantWrites
     /**
      * Insert a tenant-owned row and return its key.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
@@ -191,8 +191,8 @@ trait GuardsTenantWrites
     /**
      * Insert or update one tenant-owned row.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(callable(bool): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(callable(bool): array<array-key, mixed>) $values
      */
     public function updateOrInsert(
         array $attributes,
@@ -262,7 +262,7 @@ trait GuardsTenantWrites
      * Increment a tenant-owned column.
      */
     public function increment(
-        Expression|string $column,
+        string $column,
         mixed $amount = 1,
         array $extra = [],
     ): int {
@@ -289,7 +289,7 @@ trait GuardsTenantWrites
      * Decrement a tenant-owned column.
      */
     public function decrement(
-        Expression|string $column,
+        string $column,
         mixed $amount = 1,
         array $extra = [],
     ): int {
@@ -368,8 +368,8 @@ trait GuardsTenantWrites
     /**
      * Add current ownership to an insert payload.
      *
-     * @param array<string, mixed> $values
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
      */
     protected function ownedRow(array $values): array
     {
@@ -474,9 +474,9 @@ trait GuardsTenantWrites
     /**
      * Reject assignments to the physical ownership column, including qualified names.
      *
-     * @param null|array<int, array-key>|Expression|string $column
+     * @param null|array<int, array-key>|string $column
      */
-    protected function rejectOwnershipColumnName(array|Expression|string|null $column): void
+    protected function rejectOwnershipColumnName(array|string|null $column): void
     {
         foreach (Arr::wrap($column) as $name) {
             if (! is_string($name)) {

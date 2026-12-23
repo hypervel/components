@@ -62,3 +62,10 @@ function getKey(): string
 
     return 'bar';
 }
+
+function pivotColumn(User $user): mixed
+{
+    return $user->roles()
+        ->wherePivot(fn (Builder $query) => $query->where('approved', 1))
+        ->firstOrFail()->pivot->approved;
+}

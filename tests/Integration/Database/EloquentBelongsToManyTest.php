@@ -505,6 +505,7 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $this->assertEquals($tag->id, $post->tags()->findSole($tag->id)->id);
 
         $this->assertEquals($tag->id, $post->tags()->findSole($tag)->id);
+        $this->assertSame($tag->id, $post->tags()->findSole([$tag->id + 1, $tag->id])->id);
 
         // Test with no records
         $post->tags()->detach($tag);
@@ -1602,6 +1603,8 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
 
         $this->assertSame($tag->id, $post->tagsWithCustomRelatedKey()->find($tag)->id);
         $this->assertSame($tag->id, $post->tagsWithCustomRelatedKey()->findSole($tag)->id);
+        $this->assertSame([$tag->id], $post->tagsWithCustomRelatedKey()->findMany($tag)->modelKeys());
+        $this->assertSame([$tag->id], Tag::query()->findMany($tag)->modelKeys());
         $this->assertSame($tag->id, $post->tagsWithCustomRelatedKey()->findOrFail($tag)->id);
         $this->assertSame($tag->id, $post->tagsWithCustomRelatedKey()->findOr($tag, fn (): string => 'missing')->id);
 

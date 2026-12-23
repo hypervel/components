@@ -2373,6 +2373,9 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertInstanceOf(MassAssignmentException::class, $callbackException);
         $this->assertSame('Add [Foo] to fillable property to allow mass assignment on [' . ModelStub::class . '].', $callbackException->getMessage());
 
+        $model->fillable(['name'])->fill(['name' => 'Taylor', '2024' => 1]);
+        $this->assertSame([1 => '2024'], $callbackKeys);
+
         Model::preventSilentlyDiscardingAttributes(false);
         Model::handleDiscardedAttributeViolationUsing(null);
     }

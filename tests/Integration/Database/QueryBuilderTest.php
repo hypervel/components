@@ -54,6 +54,7 @@ class QueryBuilderTest extends DatabaseTestCase
         $identifier = DB::table('precise_balances')->insertGetId([]);
         $account = DB::table('precise_balances')->where('id', $identifier);
 
+        $this->assertSame(1.000000000000001, (float) $account->value(new Expression(1.000000000000001)));
         $this->assertSame(1.234567890123456, (float) $account->value('balance'));
 
         $account->update(['balance' => 0]);
@@ -332,6 +333,13 @@ class QueryBuilderTest extends DatabaseTestCase
     public function testFromWithAlias(): void
     {
         $this->assertCount(2, DB::table('posts', 'alias')->select('alias.*')->get());
+    }
+
+    #[DefineEnvironment('definePrefixedEnvironment')]
+    public function testDeleteByIdWithTableAlias(): void
+    {
+        $this->assertSame(1, DB::table('posts', 'target')->delete(1));
+        $this->assertSame(['Bar Post'], DB::table('posts')->pluck('title')->all());
     }
 
     #[DefineEnvironment('definePrefixedEnvironment')]

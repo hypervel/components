@@ -37,7 +37,7 @@ class BelongsToRelationship
     /**
      * Get the parent model attributes and resolvers for the given child model.
      *
-     * @return array<string, Closure|string>
+     * @return array<array-key, Closure|string>
      */
     public function attributesFor(Model $model): array
     {
@@ -64,7 +64,7 @@ class BelongsToRelationship
 
                 $this->resolvedInstance = $instance;
 
-                return $this->resolved = $key ? $instance->{$key} : $instance->getKey();
+                return $this->resolved = $key !== null ? $instance->{$key} : $instance->getKey();
             }
 
             return $this->resolved;

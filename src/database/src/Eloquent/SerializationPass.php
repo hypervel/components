@@ -55,7 +55,7 @@ class SerializationPass implements NonCopyableContext
      *
      * A WeakMap keeps no model alive and cannot confuse two models, as reused object ids could.
      *
-     * @var WeakMap<Model, array<string, mixed>>
+     * @var WeakMap<Model, array<array-key, mixed>>
      */
     public WeakMap $related;
 

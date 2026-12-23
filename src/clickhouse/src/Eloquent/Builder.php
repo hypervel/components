@@ -196,7 +196,7 @@ class Builder extends BaseBuilder
     /**
      * Run a heavyweight update with model timestamps and query scopes.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function updateMutation(array $values, MutationSync $sync = MutationSync::AllReplicas): MutationResult
     {
@@ -240,6 +240,7 @@ class Builder extends BaseBuilder
     /**
      * Attach the model while keeping read and insert destinations separate.
      */
+    // @phpstan-ignore selfOut.type (@TODO: Remove once PHPStan checks inherited static out types against the overriding class.)
     public function setModel(BaseModel $model): static
     {
         $this->insertTable = $model instanceof Model ? $model->getInsertTable() : null;

@@ -231,6 +231,10 @@ class DatabaseManagerTest extends TestCase
         $manager->purge(DatabaseManagerConnectionName::Zero);
 
         $this->assertNotSame($connection, $manager->connection(DatabaseManagerConnectionName::Zero));
+
+        Container::getInstance()->instance('db', $manager);
+        DatabaseManager::purgeConnections();
+        $this->assertSame([], $manager->getConnections());
     }
 
     public function testEmptyConnectionNamesUseTheDefaultAcrossManagerLifecycle(): void

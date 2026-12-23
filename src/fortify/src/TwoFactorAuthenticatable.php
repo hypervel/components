@@ -92,7 +92,7 @@ trait TwoFactorAuthenticatable
         $consumed = $this->getConnection()->transaction(function () use ($code): bool {
             /** @var null|(Model&TwoFactorAuthenticationUser) $user */
             $user = $this->newQuery()
-                ->whereKey($this->getKey())
+                ->whereKey($this)
                 ->lockForUpdate()
                 ->first();
 

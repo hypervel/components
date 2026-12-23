@@ -351,6 +351,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
             if ($canSearchIntegerKeys) {
                 foreach ($searchableIntegerKeyColumns as $keyColumn) {
+                    $keyColumn = $query->qualifyColumn($keyColumn);
+
                     if ($connectionType === 'pgsql') {
                         // Cast to bigint so values outside smallint/integer ranges evaluate to false instead of throwing 22003.
                         $query->orWhereRaw("{$this->wrapColumn($builder, $keyColumn)} = ?::bigint", [$integerKeyValue]);
@@ -392,7 +394,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                     : '%' . $builder->query . '%';
 
                 $query->orWhere(
-                    $qualifiedColumn,
+                    $query->qualifyColumn($column),
                     $likeOperator,
                     $pattern
                 );
@@ -403,6 +405,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                     $this->addRelatedTextSearchConstraints($query, $builder, $group['columns'], $group['prefixColumns'] ?? [], $onTrigramFallback);
                 });
             }
+
+            $fullTextColumns = $query->qualifyColumns($fullTextColumns);
 
             if ($this->searchesStoredVectors($builder)) {
                 foreach ($fullTextColumns as $column) {
@@ -423,7 +427,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                 $query->orWhereRaw("({$vectors}) @@ {$this->tsQueryExpression($builder)}", $this->tsQueryBindings($builder));
             } elseif (count($fullTextColumns) > 0) {
                 $query->orWhereFullText(
-                    array_map(fn (string $column): string => $builder->model->qualifyColumn($column), $fullTextColumns),
+                    $fullTextColumns,
                     $builder->query,
                     $this->getFullTextOptions($builder)
                 );
@@ -438,7 +442,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
                 if (($options['trigram_mode'] ?? 'fallback') === 'blend') {
                     foreach ($resolvedTrigrams as $column) {
-                        $query->orWhereRaw("{$this->wrapColumn($builder, $column)} % ?", [$builder->query]);
+                        $query->orWhereRaw("{$this->wrapColumn($builder, $query->qualifyColumn($column))} % ?", [$builder->query]);
                     }
                 } elseif ($onTrigramFallback !== null) {
                     $onTrigramFallback();
@@ -636,12 +640,12 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                 $query->orderBy($order['column'], $order['direction']);
             }
         })->when(count($this->getFullTextColumns($builder)) === 0, function (EloquentBuilder $query) use ($builder): void {
-            $query->orderBy($builder->model->qualifyColumn($builder->model->getScoutKeyName()), 'desc');
+            $query->orderBy($query->qualifyColumn($builder->model->getScoutKeyName()), 'desc');
         })->when($this->shouldOrderByRelevance($builder), function (EloquentBuilder $query) use ($builder): void {
             $this->orderByRelevance($builder, $query);
 
             $query->orderBy(
-                $builder->model->qualifyColumn($builder->model->getKeyName() ?? $builder->model->getScoutKeyName()),
+                $query->qualifyColumn($builder->model->getKeyName() ?? $builder->model->getScoutKeyName()),
                 'desc'
             );
         });
@@ -679,7 +683,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             default => 'ts_rank',
         };
 
-        $vectors = collect($this->getFullTextColumns($builder))
+        $vectors = collect($query->qualifyColumns($this->getFullTextColumns($builder)))
             ->map(fn (string $column): string => "coalesce({$this->tsVectorExpression($builder, $column)}, ''::tsvector)")
             ->implode(' || ');
 
@@ -692,7 +696,9 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             return $query->orderByRaw("{$score} desc", $bindings);
         }
 
-        $similarity = collect($trigramColumns)->map(fn (string $column): string => "similarity({$this->wrapColumn($builder, $column)}, ?)")->implode(', ');
+        $similarity = collect($query->qualifyColumns($trigramColumns))
+            ->map(fn (string $column): string => "similarity({$this->wrapColumn($builder, $column)}, ?)")
+            ->implode(', ');
 
         $score = "{$score} + (coalesce(greatest({$similarity}), 0) * 0.25)";
 

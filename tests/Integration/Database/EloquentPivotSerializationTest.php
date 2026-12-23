@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\EloquentPivotSerializationTest;
 
+use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Collection as DatabaseCollection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
@@ -51,6 +52,7 @@ class EloquentPivotSerializationTest extends DatabaseTestCase
         });
 
         Schema::create('taggables', function (Blueprint $table) {
+            $table->string('id')->nullable();
             $table->integer('tag_id');
             $table->integer('taggable_id');
             $table->string('taggable_type');
@@ -157,6 +159,37 @@ class EloquentPivotSerializationTest extends DatabaseTestCase
             $this->assertTrue($pivot->relationLoaded('tag'));
             $this->assertSame($pivot->tag_id, $pivot->tag->getKey());
         }
+    }
+
+    public function testPrimaryAndCompoundPivotIdsRemainDistinctDuringRestoration(): void
+    {
+        $project = PivotSerializationTestProject::forceCreate(['name' => 'Test Project']);
+        $first = PivotSerializationTestTag::forceCreate(['name' => 'First']);
+        $second = PivotSerializationTestTag::forceCreate(['name' => 'Second']);
+        $project->tags()->attach($first, ['id' => 'first']);
+        $compound = $project->tags()->firstOrFail()->pivot;
+        $project->tags()->attach($second, ['id' => $compound->getQueueableId()]);
+        $primary = $project->tags()->withPivot('id')->findOrFail($second->id)->pivot;
+
+        $job = unserialize(serialize(new PivotSerializationTestClass($primary)));
+        $this->assertSame($second->id, $job->pivot->tag_id);
+
+        $pivots = new DatabaseCollection([$primary, $compound]);
+        $job = unserialize(serialize(new PivotSerializationTestCollectionClass($pivots)));
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], $job->pivots->pluck('tag_id')->all());
+    }
+
+    public function testRestorationConstraintsApplyToEveryPivot(): void
+    {
+        $project = PivotSerializationTestProject::forceCreate(['name' => 'Test Project']);
+        $first = PivotSerializationTestUser::forceCreate(['email' => 'first@example.com']);
+        $second = PivotSerializationTestUser::forceCreate(['email' => 'second@example.com']);
+        $project->collaborators()->attach([$first->id, $second->id]);
+        $pivots = $project->collaborators()->orderBy('users.id')->get()->map->pivot;
+
+        $query = (new PivotSerializationTestCollaborator)->newQueryForRestoration($pivots->getQueueableIds());
+
+        $this->assertSame([$second->id], $query->where('user_id', $second->id)->pluck('user_id')->all());
     }
 
     #[DataProvider('morphPivotCompoundKeyColumns')]
@@ -316,6 +349,10 @@ class PivotSerializationTestInheritedCollaborator extends PivotSerializationTest
 class PivotSerializationTestTagAttachment extends MorphPivot
 {
     public ?string $table = 'taggables';
+
+    protected string $keyType = 'string';
+
+    protected array $casts = ['id' => AsStringable::class];
 
     public bool $timestamps = false;
 

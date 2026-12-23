@@ -14,7 +14,7 @@ interface QueueableCollection
     /**
      * Get the identifiers for all of the entities.
      *
-     * @return array<int, mixed>
+     * @return array<array-key, mixed>
      */
     public function getQueueableIds(): array;
 

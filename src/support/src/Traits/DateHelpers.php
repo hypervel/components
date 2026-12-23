@@ -6,6 +6,7 @@ namespace Hypervel\Support\Traits;
 
 use Carbon\OverflowMode;
 use DateTimeImmutable;
+use DateTimeInterface;
 use InvalidArgumentException;
 use Symfony\Component\Uid\TimeBasedUidInterface;
 use Symfony\Component\Uid\Ulid;
@@ -17,12 +18,27 @@ use function implode;
 use function is_float;
 use function is_string;
 use function number_format;
+use function spl_object_id;
 use function str_contains;
 
 trait DateHelpers
 {
     use Conditionable;
     use Dumpable;
+
+    /**
+     * Preserve Carbon's property setters when converting a native date.
+     *
+     * @TODO: Remove once our minimum Carbon initializes the object ID in instance().
+     * Native conversion skips it for mutable dates and, since 3.16.1, immutable dates.
+     */
+    public static function instance(DateTimeInterface $date): static
+    {
+        $instance = parent::instance($date);
+        $instance->constructedObjectId ??= spl_object_id($instance);
+
+        return $instance;
+    }
 
     /**
      * Create a date from a specific format.
@@ -61,7 +77,7 @@ trait DateHelpers
             );
         }
 
-        return static::createFromInterface($id->getDateTime());
+        return static::instance($id->getDateTime());
     }
 
     /**

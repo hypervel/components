@@ -62,6 +62,7 @@ use function array_key_exists;
 use function array_key_first;
 use function array_key_last;
 use function array_keys;
+use function array_last;
 use function array_map;
 use function array_merge;
 use function array_merge_recursive;
@@ -109,7 +110,9 @@ use function usort;
 /**
  * @template TKey of array-key = int
  * @template TValue = stdClass
- * @template TBindingType of string = 'select'|'from'|'join'|'where'|'groupBy'|'having'|'order'|'union'|'unionOrder'
+ * @template TBindingType of string = never
+ *
+ * @phpstan-type BaseBindingType 'select'|'from'|'join'|'where'|'groupBy'|'having'|'order'|'union'|'unionOrder'
  */
 class Builder implements BuilderContract
 {
@@ -151,7 +154,7 @@ class Builder implements BuilderContract
     /**
      * The current query value bindings.
      *
-     * @var array<TBindingType, list<mixed>>
+     * @var array<BaseBindingType|TBindingType, array<int, mixed>>
      */
     public array $bindings = [
         'select' => [],
@@ -449,9 +452,10 @@ class Builder implements BuilderContract
      * @param array<array-key, mixed> $bindings
      * @return $this
      */
-    public function selectRaw(string $expression, array $bindings = []): static
+    public function selectRaw(ExpressionContract|string $expression, array $bindings = []): static
     {
-        $this->addSelect(new Expression($expression));
+        // addSelect would drop a repeated expression but keep its bindings.
+        $this->columns[] = $expression instanceof ExpressionContract ? $expression : new Expression($expression);
 
         if ($bindings) {
             $this->addBinding($bindings, 'select');
@@ -486,6 +490,10 @@ class Builder implements BuilderContract
      */
     public function fromRaw(ExpressionContract|string $expression, mixed $bindings = []): static
     {
+        if ($this->from instanceof ExpressionContract) {
+            $this->bindings['from'] = [];
+        }
+
         $this->from = $expression instanceof ExpressionContract
             ? $expression
             : new Expression($expression);
@@ -505,16 +513,35 @@ class Builder implements BuilderContract
      */
     protected function createSub(Closure|self|EloquentBuilder|Relation|string $query): array
     {
-        // If the given query is a Closure, we will execute it while passing in a new
-        // query instance to the Closure. This will give the developer a chance to
-        // format and work with the query before we cast it to a raw SQL string.
-        if ($query instanceof Closure) {
-            $callback = $query;
+        return $this->parseSub($query instanceof Closure ? $this->buildSubquery($query) : $query);
+    }
 
-            $callback($query = $this->forSubQuery());
-        }
+    /**
+     * Build a subquery using a fresh query for the callback.
+     */
+    private function buildSubquery(Closure $callback): self
+    {
+        $callback($query = $this->forSubQuery());
 
-        return $this->parseSub($query);
+        return $query;
+    }
+
+    /**
+     * Compile a subquery condition that may later refer to an aliased outer table.
+     *
+     * @param Closure|self|EloquentBuilder<*>|Relation<*, *, *> $query
+     * @return array{SubqueryExpression, list<mixed>}
+     */
+    protected function createSubExpression(Closure|self|EloquentBuilder|Relation $query, string $prefix = '', string $suffix = ''): array
+    {
+        $query = $query instanceof Closure
+            ? $this->prepareSubquery($this->buildSubquery($query))
+            : $this->prepareSubquery($query, snapshot: true);
+
+        // Result callbacks never run on an embedded select.
+        $query->afterQueryCallbacks = [];
+
+        return [new SubqueryExpression($query, $prefix, $suffix), $query->getBindings()];
     }
 
     /**
@@ -526,6 +553,20 @@ class Builder implements BuilderContract
      */
     protected function parseSub(mixed $query): array
     {
+        if (is_string($query)) {
+            return [$query, []];
+        }
+
+        $query = $this->prepareSubquery($query);
+
+        return [$query->toSql(), $query->getBindings()];
+    }
+
+    /**
+     * Resolve and prepare a builder for use as a subquery.
+     */
+    private function prepareSubquery(mixed $query, bool $snapshot = false): self
+    {
         if ($query instanceof Relation) {
             $query = $query->getQuery();
         }
@@ -535,15 +576,12 @@ class Builder implements BuilderContract
         }
 
         if ($query instanceof self) {
-            $query = $this->prepareQueryForEmbedding($query);
+            // Consume one-shot callbacks on the original before isolating the captured query.
+            $prepared = $this->prependDatabaseNameIfCrossDatabaseQuery($this->prepareQueryForEmbedding($query));
 
-            $query = $this->prependDatabaseNameIfCrossDatabaseQuery($query);
+            return $snapshot && $prepared === $query ? clone $prepared : $prepared;
+        }
 
-            return [$query->toSql(), $query->getBindings()];
-        }
-        if (is_string($query)) {
-            return [$query, []];
-        }
         throw new InvalidArgumentException(
             'A subquery must be a query builder instance, a Closure, or a string.'
         );
@@ -554,15 +592,11 @@ class Builder implements BuilderContract
      */
     protected function prependDatabaseNameIfCrossDatabaseQuery(self $query): self
     {
-        if ($query->getConnection()->getDatabaseName()
-            !== $this->getConnection()->getDatabaseName()) {
-            $databaseName = $query->getConnection()->getDatabaseName();
+        $databaseName = $query->getConnection()->getDatabaseName();
 
-            if (is_string($query->from)
-                && ! str_starts_with($query->from, $databaseName)
-                && ! str_contains($query->from, '.')) {
-                $query->from($databaseName . '.' . $query->from);
-            }
+        if ($databaseName !== $this->getConnection()->getDatabaseName()
+            && $databaseName !== '' && is_string($query->from) && ! str_contains($query->from, '.')) {
+            return (clone $query)->from($databaseName . '.' . $query->from);
         }
 
         return $query;
@@ -642,7 +676,7 @@ class Builder implements BuilderContract
 
         // An alias is a single identifier, even when derived from a qualified column or expression.
         $as = $this->getGrammar()->wrapIdentifier(
-            $as ?? last(explode('.', (string) $this->getGrammar()->getValue($column))) . '_distance'
+            $as ?? last(explode('.', $this->getGrammar()->getValue($column))) . '_distance'
         );
 
         return $this->addSelect(
@@ -681,15 +715,35 @@ class Builder implements BuilderContract
             return $this->fromSub($table, $as ?? 'hypervel_table');
         }
 
-        if ($table instanceof ExpressionContract && $as !== null && $as !== '') {
-            $this->fromRaw($table->getValue($this->grammar) . ' as ' . $this->grammar->wrapTable($as));
+        // A plain table has no placeholders. Its bindings may be for the incoming expression.
+        if ($this->from instanceof ExpressionContract) {
+            $this->bindings['from'] = [];
+        }
+
+        if ($as === null || $as === '') {
+            $this->from = $table;
+        } elseif ($table instanceof ExpressionContract) {
+            $this->fromRaw($this->grammar->getValue($table) . ' as ' . $this->grammar->wrapTable($as));
         } else {
-            $this->from = $as !== null && $as !== '' ? "{$table} as {$as}" : $table;
+            $this->from = "{$table} as {$as}";
         }
 
         $this->fromAlias = $as !== '' ? $as : null;
 
         return $this;
+    }
+
+    /**
+     * Copy the source of a query without its selection or constraints.
+     *
+     * @internal
+     * @param self<*, *, *> $source
+     */
+    public function copyFromClause(self $source): void
+    {
+        $this->from = $source->from;
+        $this->fromAlias = $source->fromAlias;
+        $this->bindings['from'] = $source->bindings['from'];
     }
 
     /**
@@ -706,7 +760,15 @@ class Builder implements BuilderContract
         // A name without whitespace cannot hold an alias.
         return strpbrk($this->from, " \t\n\r\v\f") === false
             ? $this->from
-            : last(preg_split('/\s+as\s+/i', $this->from));
+            : static::tableAlias($this->from);
+    }
+
+    /**
+     * Get the alias or table name from a plain source or join.
+     */
+    protected static function tableAlias(string $table): string
+    {
+        return array_last(preg_split('/\s+as\s+/i', $table));
     }
 
     /**
@@ -1077,18 +1139,16 @@ class Builder implements BuilderContract
         // assume the developer wants to run a subquery and then compare the result
         // of that subquery with the given value that was provided to the method.
         if ($isSubqueryColumn) {
-            [$sub, $bindings] = $this->createSub($column);
-
             // Emit subquery null checks directly so literal arrows in subquery SQL are not parsed as JSON selectors.
             if (is_null($value)) {
-                $not = ! in_array($operator, ['=', '<=>'], true);
+                $suffix = in_array($operator, ['=', '<=>'], true) ? ') is null' : ') is not null';
+                [$sub, $bindings] = $this->createSubExpression($column, '(', $suffix);
 
-                return $this->whereRaw('(' . $sub . ')' . ($not ? ' is not null' : ' is null'), $bindings, $boolean);
+                return $this->whereRaw($sub, $bindings, $boolean);
             }
 
+            [$column, $bindings] = $this->createSubExpression($column, '(', ')');
             $this->addBinding($bindings, 'where');
-
-            $column = new Expression('(' . $sub . ')');
         }
 
         // If the value is a Closure, it means the developer is performing an entire
@@ -1111,7 +1171,7 @@ class Builder implements BuilderContract
         // is a boolean. If it is, we'll add the raw boolean string as an actual
         // value to the query to ensure this is properly handled by the query.
         if (! $isSubqueryColumn && is_bool($value) && str_contains(
-            $column instanceof ExpressionContract ? (string) $this->grammar->getValue($column) : $column,
+            $column instanceof ExpressionContract ? $this->grammar->getValue($column) : $column,
             '->'
         )) {
             $value = new Expression($value ? 'true' : 'false');
@@ -1412,7 +1472,7 @@ class Builder implements BuilderContract
      *
      * @return $this
      */
-    public function orWhereRaw(string $sql, mixed $bindings = []): static
+    public function orWhereRaw(ExpressionContract|string $sql, mixed $bindings = []): static
     {
         return $this->whereRaw($sql, $bindings, 'or');
     }
@@ -1560,11 +1620,11 @@ class Builder implements BuilderContract
         // look for any values that exist within this given query. So, we will add the
         // query accordingly so that this query is properly executed when it is run.
         if ($this->isQueryable($values)) {
-            [$query, $bindings] = $this->createSub($values);
+            [$query, $bindings] = $this->createSubExpression($values);
 
-            $values = [new Expression($query)];
+            $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => [$query], 'boolean' => $boolean];
 
-            $this->addBinding($bindings, 'where');
+            return $this->addBinding($bindings, 'where');
         }
 
         // Next, if the value is Arrayable we need to cast it to its raw array form so we
@@ -1675,7 +1735,7 @@ class Builder implements BuilderContract
             if (is_array($value) || $value instanceof Enumerable) {
                 foreach (Arr::flatten($value instanceof Enumerable ? $value->all() : $value) as $nested) {
                     if ($nested !== null) {
-                        $integers[$index] = is_int($nested) ? $nested : (int) enum_value($nested);
+                        $integers[$index] = is_int($nested) ? $nested : (int) ($nested instanceof BaseStringable ? (string) $nested : enum_value($nested));
                     }
 
                     ++$index;
@@ -1685,7 +1745,7 @@ class Builder implements BuilderContract
             }
 
             if ($value !== null) {
-                $integers[$index] = is_int($value) ? $value : (int) enum_value($value);
+                $integers[$index] = is_int($value) ? $value : (int) ($value instanceof BaseStringable ? (string) $value : enum_value($value));
             }
 
             ++$index;
@@ -1780,10 +1840,10 @@ class Builder implements BuilderContract
         $type = 'between';
 
         if ($this->isQueryable($column)) {
-            [$sub, $bindings] = $this->createSub($column);
+            [$sub, $bindings] = $this->createSubExpression($column, '(', ')');
 
             return $this->addBinding($bindings, 'where')
-                ->whereBetween(new Expression('(' . $sub . ')'), $values, $boolean, $not);
+                ->whereBetween($sub, $values, $boolean, $not);
         }
 
         if ($values instanceof DatePeriod) {
@@ -1812,10 +1872,10 @@ class Builder implements BuilderContract
         $type = 'betweenColumns';
 
         if ($this->isQueryable($column)) {
-            [$sub, $bindings] = $this->createSub($column);
+            [$sub, $bindings] = $this->createSubExpression($column, '(', ')');
 
             return $this->addBinding($bindings, 'where')
-                ->whereBetweenColumns(new Expression('(' . $sub . ')'), $values, $boolean, $not);
+                ->whereBetweenColumns($sub, $values, $boolean, $not);
         }
 
         $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean, 'not' => $not];
@@ -2241,10 +2301,7 @@ class Builder implements BuilderContract
     public function forNestedWhere(): static
     {
         $query = $this->newQuery();
-
-        if (! is_null($this->from)) {
-            $query->from($this->from);
-        }
+        $query->copyFromClause($this);
 
         return $query;
     }
@@ -2841,9 +2898,9 @@ class Builder implements BuilderContract
      * @param array<array-key, mixed> $bindings
      * @return $this
      */
-    public function groupByRaw(string $sql, array $bindings = []): static
+    public function groupByRaw(ExpressionContract|string $sql, array $bindings = []): static
     {
-        $this->groups[] = new Expression($sql);
+        $this->groups[] = $sql instanceof ExpressionContract ? $sql : new Expression($sql);
 
         $this->addBinding($bindings, 'groupBy');
 
@@ -3260,7 +3317,7 @@ class Builder implements BuilderContract
      *
      * @return $this
      */
-    public function orderByRaw(string $sql, mixed $bindings = []): static
+    public function orderByRaw(ExpressionContract|string $sql, mixed $bindings = []): static
     {
         $type = 'Raw';
 
@@ -3482,7 +3539,7 @@ class Builder implements BuilderContract
      * Remove matching orders and only their owned parameters.
      *
      * @param list<array<string, mixed>> $orders
-     * @param list<mixed> $bindings
+     * @param array<int, mixed> $bindings
      * @return list<array<string, mixed>>
      */
     protected function removeOrdersFor(array $orders, array &$bindings, string $column): array
@@ -3850,7 +3907,7 @@ class Builder implements BuilderContract
      * @internal
      *
      * @param array<ExpressionContract|string>|string $columns
-     * @return array<TKey, array<string, mixed>|TValue>
+     * @return array<TKey, array<array-key, mixed>|TValue>
      */
     public function getForModels(array|string $columns = ['*']): array
     {
@@ -3869,7 +3926,7 @@ class Builder implements BuilderContract
      * Execute a select with the requested columns and process its rows.
      *
      * @param array<ExpressionContract|string>|ExpressionContract|string $columns
-     * @return ($forModels is true ? array<TKey, array<string, mixed>|TValue> : array<TKey, TValue>)
+     * @return ($forModels is true ? array<TKey, array<array-key, mixed>|TValue> : array<TKey, TValue>)
      */
     private function selectRows(ExpressionContract|array|string $columns, bool $forModels = false): array
     {
@@ -3925,7 +3982,7 @@ class Builder implements BuilderContract
     /**
      * Run the query as a "select" statement once its callbacks are applied and it is prepared.
      *
-     * @return ($forModels is true ? array<TKey, array<string, mixed>|TValue> : array<TKey, TValue>)
+     * @return ($forModels is true ? array<TKey, array<array-key, mixed>|TValue> : array<TKey, TValue>)
      */
     private function runPreparedSelect(bool $forModels = false): array
     {
@@ -4075,7 +4132,7 @@ class Builder implements BuilderContract
     /**
      * Ensure the proper order by required for cursor pagination.
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<int, array{column: string, direction: string, ...}>
      */
     protected function ensureOrderForCursorPagination(bool $shouldReverse = false): Collection
     {
@@ -4245,7 +4302,7 @@ class Builder implements BuilderContract
         // index path. Other raw expressions retain isolation without parsing their SQL.
         $this->hasKeysetExpressions = $this->hasKeysetExpressions
             || array_any($orders, fn (array $order): bool => $order['original'] instanceof ExpressionContract
-                && preg_match('/\A[\w.]+\z/', (string) $this->grammar->getValue($order['original'])) !== 1);
+                && preg_match('/\A[\w.]+\z/', $this->grammar->getValue($order['original'])) !== 1);
 
         return $this;
     }
@@ -4575,6 +4632,9 @@ class Builder implements BuilderContract
             && $this->connection === $member->connection
             && preg_split('/\s+as\s+/i', $this->from)[0] === preg_split('/\s+as\s+/i', $member->from)[0];
 
+        $columns = array_values($this->columns ?? []);
+        $memberColumns = array_values($member->columns ?? []);
+
         foreach ($parameters as $parameter) {
             $parameter = (string) $parameter;
             if ($sameLayout) {
@@ -4582,27 +4642,19 @@ class Builder implements BuilderContract
                 continue;
             }
 
-            $position = null;
-            foreach ($this->columns ?? [] as $index => $column) {
-                if (! is_string($column) || $column === '*' || str_ends_with($column, '.*')) {
+            foreach ($columns as $position => $column) {
+                $memberColumn = $memberColumns[$position] ?? null;
+                if (! is_string($column) || $column === '*' || str_ends_with($column, '.*')
+                    || ! is_string($memberColumn) || $memberColumn === '*' || str_ends_with($memberColumn, '.*')) {
                     break;
                 }
-                [, $alias] = $this->getKeysetSelection($column);
-                if ($parameter === $alias) {
-                    $position = $index;
+
+                if ($this->getKeysetSelection($column)[1] === $parameter) {
+                    $mapping[$parameter] = $member->getKeysetSelection($memberColumn);
                     break;
                 }
             }
-            if ($position !== null) {
-                foreach (array_slice($member->columns ?? [], 0, $position + 1) as $index => $column) {
-                    if (! is_string($column) || $column === '*' || str_ends_with($column, '.*')) {
-                        break;
-                    }
-                    if ($index === $position) {
-                        $mapping[$parameter] = $member->getKeysetSelection($column);
-                    }
-                }
-            }
+
             if (! isset($mapping[$parameter])) {
                 // Raw SQL can select several columns. Guessing its width can skip rows.
                 throw new InvalidArgumentException('Cannot automatically paginate this union. Select explicit plain columns in corresponding positions, or wrap the union with fromSub() and paginate its output.');
@@ -4617,8 +4669,14 @@ class Builder implements BuilderContract
      */
     protected function selectsAllSourceColumns(): bool
     {
-        return ! $this->joins
-            && ($this->columns === null || $this->columns === ['*'] || $this->columns === [$this->getFromAlias() . '.*']);
+        $columns = $this->columns ?? ['*'];
+        if ($this->joins || count($columns) !== 1) {
+            return false;
+        }
+
+        $column = array_first($columns);
+
+        return $column === '*' || $column === $this->getFromAlias() . '.*';
     }
 
     /**
@@ -4798,7 +4856,7 @@ class Builder implements BuilderContract
      * Run a pagination count query.
      *
      * @param array<ExpressionContract|string> $columns
-     * @return array<mixed>
+     * @return array<array-key, array<string, mixed>|object{aggregate: mixed}|stdClass>
      */
     protected function runPaginationCountQuery(array $columns = ['*']): array
     {
@@ -5476,7 +5534,7 @@ class Builder implements BuilderContract
     /**
      * Insert a new record and get the value of the primary key.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function insertGetId(array $values, ?string $sequence = null): int|string
     {
@@ -5528,7 +5586,7 @@ class Builder implements BuilderContract
     /**
      * Update records in the database.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      * @return int<0, max>
      */
     public function update(array $values): int
@@ -5570,7 +5628,7 @@ class Builder implements BuilderContract
     /**
      * Update records in a PostgreSQL database using the update from syntax.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      *
      * @throws LogicException
      */
@@ -5616,8 +5674,8 @@ class Builder implements BuilderContract
     /**
      * Insert or update a record matching the attributes, and fill it with values.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed>|(callable(bool): array<string, mixed>) $values
+     * @param array<array-key, mixed> $attributes
+     * @param array<array-key, mixed>|(callable(bool): array<array-key, mixed>) $values
      */
     public function updateOrInsert(array $attributes, array|callable $values = []): bool
     {
@@ -5696,7 +5754,7 @@ class Builder implements BuilderContract
     /**
      * Increment a column's value by a given amount.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5721,7 +5779,7 @@ class Builder implements BuilderContract
      * Increment the given column's values by the given amounts.
      *
      * @param array<string, float|int|numeric-string> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5745,7 +5803,7 @@ class Builder implements BuilderContract
     /**
      * Decrement a column's value by a given amount.
      *
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5769,7 +5827,7 @@ class Builder implements BuilderContract
      * Decrement the given column's values by the given amounts.
      *
      * @param array<string, float|int|numeric-string> $columns
-     * @param array<string, mixed> $extra
+     * @param array<array-key, mixed> $extra
      * @return int<0, max>
      *
      * @throws InvalidArgumentException
@@ -5809,7 +5867,7 @@ class Builder implements BuilderContract
         // ID to let developers to simply and quickly remove a single row from this
         // database without manually specifying the "where" clauses on the query.
         if (! is_null($id)) {
-            $this->where($this->from . '.id', '=', $id);
+            $this->where($this->grammar->qualifyRowIdentifier($this, 'id'), '=', $id);
         }
 
         $this->applyBeforeQueryCallbacks();
@@ -5856,12 +5914,12 @@ class Builder implements BuilderContract
     /**
      * Get all of the query builder's columns in a text-only array with all expressions evaluated.
      *
-     * @return list<string>
+     * @return array<array-key, string>
      */
     public function getColumns(): array
     {
         return ! is_null($this->columns)
-            ? array_map(fn ($column) => (string) $this->grammar->getValue($column), $this->columns)
+            ? array_map(fn ($column) => $this->grammar->getValue($column), $this->columns)
             : [];
     }
 
@@ -5931,7 +5989,7 @@ class Builder implements BuilderContract
     /**
      * Get the binding groups in the order used by this select statement.
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, array<int, mixed>>
      */
     protected function getBindingsForSelect(): array
     {
@@ -5941,7 +5999,7 @@ class Builder implements BuilderContract
     /**
      * Get the raw array of bindings.
      *
-     * @return array<TBindingType, list<mixed>>
+     * @return array<BaseBindingType|TBindingType, array<int, mixed>>
      */
     public function getRawBindings(): array
     {
@@ -5951,8 +6009,8 @@ class Builder implements BuilderContract
     /**
      * Set the bindings on the query builder.
      *
-     * @param list<mixed> $bindings
-     * @param TBindingType $type
+     * @param array<int, mixed> $bindings
+     * @param BaseBindingType|TBindingType $type
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -5975,7 +6033,7 @@ class Builder implements BuilderContract
     /**
      * Add a binding to the query.
      *
-     * @param TBindingType $type
+     * @param BaseBindingType|TBindingType $type
      * @return $this
      *
      * @throws InvalidArgumentException
@@ -6206,6 +6264,8 @@ class Builder implements BuilderContract
 
     /**
      * Determine if the value is a query builder instance or a Closure.
+     *
+     * @phpstan-assert-if-true Closure|self|EloquentBuilder<*>|Relation<*, *, *> $value
      */
     protected function isQueryable(mixed $value): bool
     {
@@ -6213,6 +6273,19 @@ class Builder implements BuilderContract
                || $value instanceof EloquentBuilder
                || $value instanceof Relation
                || $value instanceof Closure;
+    }
+
+    /**
+     * Prepare a relationship query owned by Eloquent for use in an outer statement.
+     *
+     * @internal
+     */
+    public function prepareRelationshipSubquery(self $query): self
+    {
+        $query = $this->prepareQueryForEmbedding($query);
+        $query->afterQueryCallbacks = [];
+
+        return $query;
     }
 
     /**
@@ -6280,7 +6353,7 @@ class Builder implements BuilderContract
     /**
      * Clone the query without the given bindings.
      *
-     * @param list<TBindingType> $except
+     * @param array<int, BaseBindingType|TBindingType> $except
      */
     public function cloneWithoutBindings(array $except): static
     {
@@ -6297,7 +6370,7 @@ class Builder implements BuilderContract
      * Clone the query without the given properties and bindings.
      *
      * @param array<int, string> $properties
-     * @param list<TBindingType> $bindings
+     * @param list<BaseBindingType|TBindingType> $bindings
      */
     private function cloneWithoutClauses(array $properties, array $bindings): static
     {

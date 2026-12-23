@@ -402,7 +402,7 @@ class Grammar extends BaseGrammar
     /**
      * Compile an explicit heavyweight update with optional partition targeting.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function compileUpdateMutation(Builder $query, array $values): string
     {
@@ -443,7 +443,7 @@ class Grammar extends BaseGrammar
     /**
      * Bind SET values, then the partition, then the mutation predicates.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     public function prepareBindingsForMutation(Builder $query, array $values = []): array

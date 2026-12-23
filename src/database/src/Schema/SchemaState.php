@@ -50,7 +50,7 @@ abstract class SchemaState
 
         $this->files = $files ?: new Filesystem;
 
-        $this->processFactory = $processFactory ?: function (...$arguments) {
+        $this->processFactory = $processFactory !== null ? $processFactory(...) : static function (...$arguments): Process {
             return Process::fromShellCommandline(...$arguments)->setTimeout(null);
         };
 

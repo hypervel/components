@@ -326,6 +326,8 @@ $users = User::factory()->createMany([
 ]);
 ```
 
+When you reuse a factory, `createMany`, `createManyQuietly`, and `makeMany` preserve its configured count. For example, calling `createMany()` twice on a `User::factory(3)` instance creates six users.
+
 To insert multiple models in a single query, you may use the `insert` method:
 
 ```php

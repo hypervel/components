@@ -20,7 +20,8 @@ class ModelPropertyMutatorAndCastingInClass extends \Hypervel\Database\Eloquent\
     protected function address(): Attribute
     {
         return Attribute::make(
-            get: fn(mixed $value, array $attributes) => new Address(
+            // @TODO: Restore the array hint once PHPStan preserves explicit mixed when intersecting equal arrays.
+            get: fn(mixed $value, $attributes) => new Address(
                 $attributes['address_line_one'],
                 $attributes['address_line_two'],
             ),

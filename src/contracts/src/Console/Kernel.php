@@ -38,8 +38,6 @@ interface Kernel
 
     /**
      * Register a Closure based command with the application.
-     *
-     * @param-closure-this ClosureCommand $callback
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function command(string $signature, Closure $callback): ClosureCommand;

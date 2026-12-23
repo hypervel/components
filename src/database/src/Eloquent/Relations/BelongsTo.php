@@ -33,6 +33,8 @@ class BelongsTo extends Relation
 {
     use ComparesRelatedModels;
     use InteractsWithDictionary;
+
+    /** @use SupportsDefaultModels<TRelatedModel, TDeclaringModel> */
     use SupportsDefaultModels;
 
     /**
@@ -97,7 +99,7 @@ class BelongsTo extends Relation
             // of the related models matching on the foreign key that's on a parent.
             $key = $this->getQualifiedOwnerKeyName();
 
-            $this->query->where($key, '=', $this->getForeignKeyFrom($this->child));
+            $this->addKeyConstraint($this->query, $key, $this->getForeignKeyFrom($this->child));
         }
     }
 
@@ -193,7 +195,7 @@ class BelongsTo extends Relation
     /**
      * Gather the keys from an array of related models.
      *
-     * @param array<int, TDeclaringModel> $models
+     * @param array<array-key, TDeclaringModel> $models
      * @return list<mixed>
      */
     protected function getEagerModelKeys(array $models): array
@@ -351,12 +353,12 @@ class BelongsTo extends Relation
 
     public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
-        if ($parentQuery->getQuery()->from == $query->getQuery()->from) {
+        if ($parentQuery->getSourceName() === $query->getSourceName()) {
             return $this->getRelationExistenceQueryForSelfRelation($query, $parentQuery, $columns);
         }
 
         return $query->select($columns)->whereColumn(
-            $this->getQualifiedForeignKeyName(),
+            $parentQuery->qualifyColumn($this->getQualifiedForeignKeyName()),
             '=',
             $query->qualifyColumn($this->ownerKey)
         );
@@ -365,9 +367,11 @@ class BelongsTo extends Relation
     /**
      * Add the constraints for a relationship query on the same table.
      *
-     * @param Builder<TRelatedModel> $query
+     * @template TQuery of Builder<TRelatedModel>
+     *
+     * @param TQuery $query
      * @param Builder<TDeclaringModel> $parentQuery
-     * @return Builder<TRelatedModel>
+     * @return TQuery
      */
     public function getRelationExistenceQueryForSelfRelation(Builder $query, Builder $parentQuery, mixed $columns = ['*']): Builder
     {
@@ -380,7 +384,7 @@ class BelongsTo extends Relation
         return $query->whereColumn(
             $hash . '.' . $this->ownerKey,
             '=',
-            $this->getQualifiedForeignKeyName()
+            $parentQuery->qualifyColumn($this->getQualifiedForeignKeyName())
         );
     }
 
@@ -447,8 +451,6 @@ class BelongsTo extends Relation
 
     /**
      * Get the value of the model's foreign key.
-     *
-     * @param TRelatedModel $model
      */
     protected function getRelatedKeyFrom(Model $model): mixed
     {

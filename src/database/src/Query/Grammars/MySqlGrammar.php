@@ -75,7 +75,7 @@ class MySqlGrammar extends Grammar
      * Get the query parameter for a value compared with the given columns.
      */
     #[Override]
-    protected function comparisonParameter(mixed $value, Expression|string ...$columns): string|int|float
+    protected function comparisonParameter(mixed $value, Expression|string ...$columns): string
     {
         foreach ($columns as $column) {
             if ($this->needsJsonValueCollation($column)) {
@@ -110,7 +110,7 @@ class MySqlGrammar extends Grammar
     /**
      * Get the query parameter for a value compared with a JSON value.
      */
-    private function jsonComparisonParameter(mixed $value): string|int|float
+    private function jsonComparisonParameter(mixed $value): string
     {
         $parameter = $this->parameter($value);
 
@@ -178,7 +178,7 @@ class MySqlGrammar extends Grammar
      */
     protected function whereNull(Builder $query, array $where): string
     {
-        $columnValue = (string) $this->getValue($where['column']);
+        $columnValue = $this->getValue($where['column']);
 
         if ($this->isJsonSelector($columnValue)) {
             [$field, $path] = $this->wrapJsonFieldAndPath($columnValue);
@@ -196,7 +196,7 @@ class MySqlGrammar extends Grammar
      */
     protected function whereNotNull(Builder $query, array $where): string
     {
-        $columnValue = (string) $this->getValue($where['column']);
+        $columnValue = $this->getValue($where['column']);
 
         if ($this->isJsonSelector($columnValue)) {
             [$field, $path] = $this->wrapJsonFieldAndPath($columnValue);
@@ -285,7 +285,7 @@ class MySqlGrammar extends Grammar
     /**
      * Arrange select bindings while retaining legacy group-limit ordering.
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, array<int, mixed>>
      */
     public function prepareBindingsForSelect(Builder $query): array
     {
@@ -527,7 +527,7 @@ class MySqlGrammar extends Grammar
     /**
      * Compile the columns for an update statement.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     protected function compileUpdateColumns(Builder $query, array $values): string
     {
@@ -713,8 +713,8 @@ class MySqlGrammar extends Grammar
      *
      * Booleans, integers, and doubles are inserted into JSON updates as raw values.
      *
-     * @param array<string, list<mixed>> $bindings
-     * @param array<string, mixed> $values
+     * @param array<string, array<int, mixed>> $bindings
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     #[Override]
@@ -736,8 +736,8 @@ class MySqlGrammar extends Grammar
     /**
      * Prepare the bindings for an update statement with joins.
      *
-     * @param array<string, list<mixed>> $bindings
-     * @param array<string, mixed> $values
+     * @param array<string, array<int, mixed>> $bindings
+     * @param array<array-key, mixed> $values
      * @return list<mixed>
      */
     public function prepareBindingsForUpdateWithJoins(array $bindings, array $values): array
@@ -764,10 +764,11 @@ class MySqlGrammar extends Grammar
      */
     protected function compileDeleteWithoutJoins(Builder $query, string $table, string $where): string
     {
-        // MySQL and older MariaDB versions accept DELETE hints only in the
-        // multi-table form, which cannot preserve single-table ORDER BY/LIMIT.
-        if ($query->indexHint !== null && empty($query->orders) && ! isset($query->limit)) {
-            return $this->compileDeleteWithIndexHint($query, $table, $where);
+        // Older servers require the multi-table form for aliases and index hints.
+        // That form cannot preserve single-table ORDER BY or LIMIT.
+        if (empty($query->orders) && ! isset($query->limit)
+            && ($query->indexHint !== null || (str_contains($table, ' as ') && $query->getFromAlias() !== null))) {
+            return $this->compileMultiTableDelete($query, $table, $where);
         }
 
         $sql = parent::compileDeleteWithoutJoins($query, $table, $where);
@@ -794,9 +795,7 @@ class MySqlGrammar extends Grammar
      */
     protected function compileDeleteWithJoins(Builder $query, string $table, string $where): string
     {
-        $sql = $query->indexHint === null
-            ? parent::compileDeleteWithJoins($query, $table, $where)
-            : $this->compileDeleteWithIndexHint($query, $table, $where);
+        $sql = $this->compileMultiTableDelete($query, $table, $where);
 
         if (! empty($query->orders)) {
             $sql .= ' ' . $this->compileOrders($query, $query->orders);
@@ -810,9 +809,9 @@ class MySqlGrammar extends Grammar
     }
 
     /**
-     * Compile a hinted delete with its target separate from the table reference.
+     * Compile a delete statement using the multi-table syntax.
      */
-    protected function compileDeleteWithIndexHint(Builder $query, string $table, string $where): string
+    protected function compileMultiTableDelete(Builder $query, string $table, string $where): string
     {
         $alias = Str::afterLast($table, ' as ');
         $table = $this->compileTableWithIndexHint($query, $table);

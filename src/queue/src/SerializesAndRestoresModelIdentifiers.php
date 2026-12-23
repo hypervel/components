@@ -144,7 +144,7 @@ trait SerializesAndRestoresModelIdentifiers
      * @template TModel of Model
      *
      * @param TModel $model
-     * @param array<int, mixed>|int|string $ids
+     * @param array<array-key, mixed>|int|string $ids
      * @return Builder<TModel>
      */
     protected function getQueryForModelRestoration(Model $model, array|int|string $ids): Builder

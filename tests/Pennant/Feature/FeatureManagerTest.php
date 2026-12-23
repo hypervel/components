@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Pennant\Feature;
 
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
+use Hypervel\Pennant\Drivers\ArrayDriver;
 use Hypervel\Pennant\Feature;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Lottery;
@@ -16,6 +17,15 @@ use stdClass;
 class FeatureManagerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function testCustomDriverAcceptsAStaticClosure(): void
+    {
+        $driver = new ArrayDriver('custom', null, []);
+        config(['pennant.stores.custom' => ['driver' => 'custom']]);
+        Feature::extend('custom', static fn () => $driver);
+
+        $this->assertSame($driver, Feature::driver('custom')->getDriver());
+    }
 
     public function testItCanChainScopeAdditions(): void
     {

@@ -8,8 +8,10 @@ use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
+use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Support\Str;
 use Hypervel\Tests\Database\Fixtures\Enums\Bar;
 use Hypervel\Tests\TestCase;
 
@@ -84,6 +86,23 @@ class DatabaseEloquentBelongsToManyPivotEnumKeyTest extends TestCase
         );
     }
 
+    public function testSyncComparesCastPivotKeysByValue(): void
+    {
+        $user = PivotEnumKeyTestUser::create();
+        $roles = $user->roles()->using(EnumRolePivot::class);
+
+        $roles->syncWithPivotValues([Bar::Foo], []);
+        $this->assertSame([], $roles->syncWithoutDetaching([5])['attached']);
+        $this->assertSame([5], $roles->sync([])['detached']);
+    }
+
+    public function testToggleAcceptsStringableKeys(): void
+    {
+        $user = PivotEnumKeyTestUser::create();
+
+        $this->assertSame([5], $user->roles()->toggle([Str::of('5')])['attached']);
+    }
+
     public function testToggleAcceptsBackedEnumIds(): void
     {
         $user = PivotEnumKeyTestUser::create();
@@ -115,6 +134,11 @@ class DatabaseEloquentBelongsToManyPivotEnumKeyTest extends TestCase
     {
         return $this->connection()->getSchemaBuilder();
     }
+}
+
+class EnumRolePivot extends Pivot
+{
+    protected array $casts = ['role_id' => Bar::class];
 }
 
 class PivotEnumKeyTestUser extends Eloquent

@@ -23,7 +23,7 @@ class AsTenantSettings implements CastsAttributes, RequiresRetrievedAttribute
     /**
      * Cast the stored JSON object to a keyed array.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return array<string, mixed>
      */
     public function get(Model $model, string $key, mixed $value, array $attributes): array
@@ -44,7 +44,7 @@ class AsTenantSettings implements CastsAttributes, RequiresRetrievedAttribute
     /**
      * Encode a keyed settings array as a JSON object.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): string
     {

@@ -20,6 +20,7 @@ class CreateModelWithCastsTable extends Migration
             // Testing property casts
             $table->integer('int');
             $table->integer('integer');
+            $table->integer('2024');
             $table->float('real');
             $table->float('float');
             $table->double('double');

@@ -82,7 +82,7 @@ class Role extends Model implements RoleContract
     /**
      * Create a new role.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return Role|RoleContract
      *
      * @throws RoleAlreadyExists

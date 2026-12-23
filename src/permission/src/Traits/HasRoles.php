@@ -375,7 +375,7 @@ trait HasRoles
         $query->{! $without ? 'whereExists' : 'whereNotExists'}(
             function ($subQuery) use ($pivotTable, $morphKey, $query, $teamsKey, $teamIds, $partition) {
                 $subQuery->from($pivotTable)
-                    ->whereColumn($morphKey, $query->getModel()->getQualifiedKeyName())
+                    ->whereColumn($morphKey, $query->qualifyColumn($query->getModel()->getQualifiedKeyName()))
                     ->where(Config::MORPH_TYPE, $query->getModel()->getMorphClass())
                     ->whereIn($teamsKey, $teamIds);
 

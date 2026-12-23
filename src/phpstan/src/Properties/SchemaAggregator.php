@@ -31,14 +31,13 @@ use WeakMap;
 
 use function array_any;
 use function array_filter;
+use function array_first;
 use function array_intersect_key;
 use function array_key_exists;
-use function array_keys;
 use function array_map;
 use function array_pop;
 use function array_reverse;
 use function array_slice;
-use function array_values;
 use function class_uses_recursive;
 use function count;
 use function in_array;
@@ -3571,14 +3570,12 @@ class SchemaAggregator
             return $name;
         }
 
-        $matches = array_values(array_filter(
-            array_keys($table->columns),
-            static fn (string $column): bool => mb_strtolower($column) === mb_strtolower($name),
-        ));
+        $lowerName = mb_strtolower($name);
+        $matches = array_filter($table->columns, static fn (SchemaColumn $column): bool => mb_strtolower($column->name) === $lowerName);
 
         return match (count($matches)) {
             0 => $name,
-            1 => $matches[0],
+            1 => array_first($matches)->name,
             default => null,
         };
     }
@@ -3794,11 +3791,14 @@ class SchemaAggregator
     private function getColumnNames(PhpParser\Node\Expr\MethodCall $call, SchemaTable $table, array $scope): array
     {
         $columns = $this->getArgument($call, 0, 'columns');
-        $values = $columns instanceof PhpParser\Node\Expr\Array_
-            ? array_map(static fn (PhpParser\Node\ArrayItem $item): ?PhpParser\Node\Expr => $item->unpack ? null : $item->value, $columns->items)
-            : array_map(static fn (PhpParser\Node\Arg $argument): ?PhpParser\Node\Expr => $argument->unpack ? null : $argument->value, $call->getArgs());
+        $items = $columns instanceof PhpParser\Node\Expr\Array_ ? $columns->items : $call->getArgs();
+        $names = [];
 
-        return array_map(fn (?PhpParser\Node\Expr $value): ?string => $value === null ? null : $this->resolveName($value, $table, $scope), $values) ?: [null];
+        foreach ($items as $item) {
+            $names[] = $item->unpack ? null : $this->resolveName($item->value, $table, $scope);
+        }
+
+        return $names ?: [null];
     }
 
     /**

@@ -29,11 +29,12 @@ trait BroadcastsEvents
         });
 
         if (method_exists(static::class, 'bootSoftDeletes')) {
-            static::softDeleted(function ($model) {
+            // PHPStan also checks these calls on models without the SoftDeletes registration methods.
+            static::registerModelEvent('trashed', function ($model) {
                 $model->broadcastTrashed();
             });
 
-            static::restored(function ($model) {
+            static::registerModelEvent('restored', function ($model) {
                 $model->broadcastRestored();
             });
         }

@@ -26,7 +26,7 @@ class RemoveableScoutCollection extends Collection
     /**
      * Get the Scout identifiers for all of the entities.
      *
-     * @return array<mixed>
+     * @return array<TKey, mixed>
      */
     public function getQueueableIds(): array
     {

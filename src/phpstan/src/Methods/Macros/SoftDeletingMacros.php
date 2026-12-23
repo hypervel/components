@@ -38,8 +38,8 @@ interface SoftDeletingMacros
     /**
      * Get the first matching model or create it, then restore it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed> $values
+     * @param array<model-property-key<TModel>, mixed> $attributes
+     * @param array<model-property-key<TModel>, mixed> $values
      * @return TModel
      */
     public function restoreOrCreate(array $attributes = [], array $values = []): Model;
@@ -47,8 +47,8 @@ interface SoftDeletingMacros
     /**
      * Create the model or get the matching one, then restore it.
      *
-     * @param array<string, mixed> $attributes
-     * @param array<string, mixed> $values
+     * @param array<model-property-key<TModel>, mixed> $attributes
+     * @param array<model-property-key<TModel>, mixed> $values
      * @return TModel
      */
     public function createOrRestore(array $attributes = [], array $values = []): Model;

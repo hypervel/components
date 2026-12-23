@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Factories;
 
 use Hypervel\Database\Eloquent\Attributes\UseFactory;
+use Hypervel\Database\Eloquent\Model;
 use LogicException;
 use ReflectionClass;
 use ReflectionProperty;
@@ -22,14 +23,17 @@ trait HasFactory
     /**
      * Get a new factory instance for the model.
      *
-     * @param null|array<string, mixed>|(callable(array<string, mixed>, null|static): array<string, mixed>)|int $count
-     * @param array<string, mixed>|(callable(array<string, mixed>, null|static): array<string, mixed>) $state
+     * @template TParent of Model|null
+     *
+     * @param null|array<array-key, mixed>|(callable(array<array-key, mixed>, TParent): array<array-key, mixed>)|int $count
+     * @param array<array-key, mixed>|(callable(array<array-key, mixed>, TParent): array<array-key, mixed>) $state
      * @return TFactory
      */
     public static function factory(callable|array|int|null $count = null, callable|array $state = []): Factory
     {
         $factory = static::newFactory() ?? Factory::factoryForModel(static::class);
 
+        // @phpstan-ignore return.type (The fallback looks up the concrete factory by model name.)
         return $factory
             ->count(is_numeric($count) ? $count : null)
             ->state(is_callable($count) || is_array($count) ? $count : $state);

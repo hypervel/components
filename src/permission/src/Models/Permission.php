@@ -78,7 +78,7 @@ class Permission extends Model implements PermissionContract
     /**
      * Create a new permission.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return Permission|PermissionContract
      *
      * @throws PermissionAlreadyExists

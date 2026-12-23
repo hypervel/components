@@ -10538,6 +10538,10 @@ class ValidationValidatorTest extends TestCase
         $this->assertNull($explicit_model_with_prefix[0]);
         $this->assertSame('prefix.explicits', $explicit_model_with_prefix[1]);
 
+        $this->assertSame(['prefix', 'prefix.explicits', 'id'], $v->parseTable('prefix.' . ExplicitPrefixedTableModel::class));
+        $this->assertSame(['pre', 'prefix.explicits', 'id'], $v->parseTable('pre.' . ExplicitPrefixedTableModel::class));
+        $this->assertSame('0.explicits', ValidationRule::exists(ZeroConnectionTableModel::class)->queryParameters()[0]);
+
         $explicit_table_with_connection_prefix = $v->parseTable('connection.table');
         $this->assertSame('connection', $explicit_table_with_connection_prefix[0]);
         $this->assertSame('table', $explicit_table_with_connection_prefix[1]);
@@ -12929,6 +12933,11 @@ class ExplicitTableModel extends Model
     protected array $guarded = [];
 
     public bool $timestamps = false;
+}
+
+class ZeroConnectionTableModel extends ExplicitTableModel
+{
+    protected UnitEnum|string|null $connection = '0';
 }
 
 class ExplicitPrefixedTableModel extends Model

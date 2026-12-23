@@ -10,11 +10,12 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Events\SchemaLoaded;
 use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Support\Arr;
 use RuntimeException;
 use Throwable;
 
-use function array_filter;
 use function array_keys;
+use function array_map;
 use function Hypervel\Prompts\confirm;
 use function implode;
 use function is_file;
@@ -133,7 +134,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
             // Forwards the user-supplied --database so seeders run on the chosen app
             // connection rather than silently falling back to database.default.
             if ($this->option('seed') && ! $this->option('pretend')) {
-                if ($this->call('db:seed', array_filter([
+                if ($this->call('db:seed', Arr::whereNotNull([
                     '--database' => $this->option('database'),
                     '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
                     '--force' => true,
@@ -147,7 +148,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
     /**
      * Authorize creation of all missing migration databases.
      *
-     * @param array<string, Throwable> $missingDatabases
+     * @param array<array-key, Throwable> $missingDatabases
      */
     protected function authorizeMissingDatabases(array $missingDatabases): void
     {
@@ -155,7 +156,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
             return;
         }
 
-        $connections = array_keys($missingDatabases);
+        $connections = array_map(strval(...), array_keys($missingDatabases));
 
         if ($this->option('no-interaction')) {
             throw new RuntimeException(sprintf(
@@ -183,7 +184,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
             $this->components->info('Preparing database.');
 
             $this->components->task('Creating migration table', function () {
-                return $this->callSilent('migrate:install', array_filter([
+                return $this->callSilent('migrate:install', Arr::whereNotNull([
                     '--database' => $this->option('database'),
                 ])) === 0;
             });

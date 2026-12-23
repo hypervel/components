@@ -12,6 +12,7 @@ use Hypervel\Database\Eloquent\Casts\AsVector;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Scout\Attributes\SearchUsing;
+use Hypervel\Scout\Attributes\SearchUsingFullText;
 use Hypervel\Scout\Searchable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -115,6 +116,16 @@ class DatabaseVectorSearchTest extends TestCase
         $this->assertSame(['id', 'title'], array_keys($hybrid->first()->getAttributes()));
     }
 
+    public function testHybridSearchQualifiesTextAndVectorColumnsWithTheQueryAlias(): void
+    {
+        DB::table('searchable_models')->insert(['title' => 'Document', 'embedding' => '[1,0,0]']);
+        Embeddings::fake([[[1, 0, 0]]])->preventStrayEmbeddings();
+
+        $models = AliasedVectorSearchModel::search('Document')->hybrid()->get();
+
+        $this->assertSame(['Document'], $models->pluck('title')->all());
+    }
+
     public function testSearchableWritesGeneratedVectors(): void
     {
         Embeddings::fake([[[1, 0, 0]]])->preventStrayEmbeddings();
@@ -141,5 +152,17 @@ class VectorSearchModel extends Model
     public function toSearchableEmbedding(): string|array
     {
         return $this->embedding ?? $this->title;
+    }
+}
+
+#[SearchUsingFullText(['title'])]
+class AliasedVectorSearchModel extends VectorSearchModel
+{
+    /**
+     * Query the model through an alias.
+     */
+    public function newScoutQuery(): Builder
+    {
+        return $this->newQuery()->from('searchable_models', 'documents');
     }
 }

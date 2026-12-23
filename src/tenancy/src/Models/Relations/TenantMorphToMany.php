@@ -8,14 +8,13 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
-use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Tenancy\Models\Relations\Concerns\GuardsTenantPivotWrites;
 use Hypervel\Tenancy\TenancyManager;
 
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model
- * @template TPivotModel of Pivot = MorphPivot
+ * @template TPivotModel of MorphPivot = MorphPivot
  * @template TAccessor of string = 'pivot'
  *
  * @extends MorphToMany<TRelatedModel, TDeclaringModel, TPivotModel, TAccessor>

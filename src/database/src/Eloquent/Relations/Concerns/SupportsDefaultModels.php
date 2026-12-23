@@ -11,6 +11,10 @@ use function call_user_func;
 use function is_array;
 use function is_callable;
 
+/**
+ * @template TRelatedModel of Model
+ * @template TDeclaringModel of Model
+ */
 trait SupportsDefaultModels
 {
     /**
@@ -18,17 +22,17 @@ trait SupportsDefaultModels
      *
      * Alternatively, may be a Closure or array.
      *
-     * @var array<string, mixed>|bool|Closure
+     * @var array<array-key, mixed>|bool|(Closure(TRelatedModel, TDeclaringModel): mixed)
      */
     protected Closure|array|bool $withDefault = false;
 
     /**
      * Initialize each parent with its default related model.
      *
-     * @template TModel of Model
+     * @template TKey of array-key
      *
-     * @param array<int, TModel> $models
-     * @return array<int, TModel>
+     * @param array<TKey, TDeclaringModel> $models
+     * @return array<TKey, TDeclaringModel>
      */
     private function initializeDefaultRelation(array $models, string $relation): array
     {
@@ -44,13 +48,16 @@ trait SupportsDefaultModels
 
     /**
      * Make a new related instance for the given model.
+     *
+     * @param TDeclaringModel $parent
+     * @return TRelatedModel
      */
     abstract protected function newRelatedInstanceFor(Model $parent): Model;
 
     /**
      * Return a new model instance in case the relationship does not exist.
      *
-     * @param array<string, mixed>|bool|Closure $callback
+     * @param array<array-key, mixed>|bool|(Closure(TRelatedModel, TDeclaringModel): mixed) $callback
      * @return $this
      */
     public function withDefault(Closure|array|bool $callback = true): static
@@ -62,6 +69,9 @@ trait SupportsDefaultModels
 
     /**
      * Get the default value for this relation.
+     *
+     * @param TDeclaringModel $parent
+     * @return null|TRelatedModel
      */
     protected function getDefaultFor(Model $parent): ?Model
     {

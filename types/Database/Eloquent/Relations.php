@@ -13,6 +13,7 @@ use Hypervel\Database\Eloquent\Relations\HasOne;
 use Hypervel\Database\Eloquent\Relations\HasOneThrough;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Database\Eloquent\Relations\MorphOne;
+use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -130,6 +131,12 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
 
     assertType('Hypervel\Database\Eloquent\Relations\HasOneThrough<Hypervel\Types\Relations\Car, Hypervel\Types\Relations\Mechanic, Hypervel\Types\Relations\User>', $user->car());
     assertType('Hypervel\Types\Relations\Car|null', $user->car()->getResults());
+    assertType('Hypervel\Types\Relations\Mechanic', $user->car()->getParent());
+    assertType("array<'owner', Hypervel\\Types\\Relations\\User>", $user->car()->initRelation(['owner' => $user], 'car'));
+    $user->car()->withDefault(function ($car, $owner): void {
+        assertType('Hypervel\Types\Relations\Car', $car);
+        assertType('Hypervel\Types\Relations\User', $owner);
+    });
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Car>', $user->car()->find([1]));
     assertType('42|Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Car>', $user->car()->findOr([1], fn () => 42));
     assertType('42|Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Car>', $user->car()->findOr([1], callback: fn () => 42));
@@ -153,8 +160,10 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
     assertType('Hypervel\Contracts\Pagination\CursorPaginator<int, Hypervel\Types\Relations\Part>', $user->parts()->cursorPaginate(cursor: new Cursor(['id' => 1])));
     // The parent query of a through relation's existence query is the declaring model's, not the intermediate's.
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Relations\Part>', $user->parts()->getRelationExistenceQuery(Part::query(), User::query()));
+    assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Relations\Part>', $user->parts()->getRelationExistenceCountQuery(Part::query(), User::query()));
 
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Relations\User>', $user->resolveRouteBindingQuery($user, 1));
+    assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Relations\Post>', $user->resolveRouteBindingQuery($post, 1));
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<Hypervel\Types\Relations\Post, Hypervel\Types\Relations\User>', $user->resolveRouteBindingQuery($user->posts(), 1));
     $user->parts()->chunk(1, function ($parts, $page) {
         assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Part>', $parts);
@@ -185,7 +194,7 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
 
     assertType('Hypervel\Database\Eloquent\Relations\MorphTo<Hypervel\Database\Eloquent\Model, Hypervel\Types\Relations\Comment>', $comment->commentable());
     assertType('Hypervel\Database\Eloquent\Model|null', $comment->commentable()->getResults());
-    assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Comment>', $comment->commentable()->getEager());
+    assertType('Hypervel\Database\Eloquent\Collection<(int|string), Hypervel\Types\Relations\Comment>', $comment->commentable()->getEager());
     assertType('Hypervel\Database\Eloquent\Model', $comment->commentable()->createModelByType('foo'));
     assertType('Hypervel\Types\Relations\Comment', $comment->commentable()->associate(new Post));
     assertType('Hypervel\Types\Relations\Comment', $comment->commentable()->dissociate());
@@ -220,6 +229,17 @@ function customPivotAccessors(User $user, Post $post, string $accessor, bool $co
     assertType('Hypervel\Types\Relations\Tenant', $user->tenantRoles()->as('tenant')->firstOrFail()->tenant);
     assertType('Hypervel\Database\Eloquent\Relations\MorphPivot', $post->tags()->as('tagging')->firstOrFail()->tagging);
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Tag&object{tagging: Hypervel\Database\Eloquent\Relations\MorphPivot}>', $post->tags()->as('tagging')->get());
+
+    $tags = $post->tags();
+    assertType('class-string<Hypervel\Database\Eloquent\Relations\Pivot>', $tags->getPivotClass());
+    $tags->wherePivot(function ($query): void {
+        assertType('Hypervel\Database\Eloquent\Relations\Pivot', $query->getModel());
+    });
+    $tags->using(Tagging::class);
+    assertType('Hypervel\Types\Relations\Tagging', $tags->newPivot());
+    $tags->orWherePivot(function ($query): void {
+        assertType('Hypervel\Types\Relations\Tagging', $query->getModel());
+    });
 
     assertType('Hypervel\Types\Relations\Role|null', $user->roles()->as($accessor)->first());
     assertType('(Hypervel\Types\Relations\Role&object{one?: Hypervel\Database\Eloquent\Relations\Pivot, two?: Hypervel\Database\Eloquent\Relations\Pivot})|null', $user->roles()->as($condition ? 'one' : 'two')->first());
@@ -492,6 +512,9 @@ class Role extends Model
 {
 }
 class Tenant extends Pivot
+{
+}
+class Tagging extends MorphPivot
 {
 }
 class Car extends Model

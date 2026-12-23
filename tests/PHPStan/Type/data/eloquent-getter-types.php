@@ -20,7 +20,7 @@ class UserWithArrayableAttributes extends User
 {
     protected function getArrayableAttributes(): array
     {
-        assertType('array<string, mixed>', parent::getArrayableAttributes());
+        assertType('array<mixed>', parent::getArrayableAttributes());
 
         return parent::getArrayableAttributes();
     }

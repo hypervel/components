@@ -13,8 +13,6 @@ use Hypervel\Validation\DatabaseConditionOperator;
 use Hypervel\Validation\DatabaseConditions;
 
 use function array_chunk;
-use function array_filter;
-use function array_map;
 use function class_exists;
 use function implode;
 use function is_array;
@@ -71,14 +69,15 @@ trait DatabaseRule
 
         if (is_subclass_of($table, Model::class)) {
             $model = new $table;
+            $name = $model->getTable();
 
-            if (str_contains($model->getTable(), '.')) {
+            if (str_contains($name, '.')) {
                 return $table;
             }
 
-            return implode('.', array_map(function (string $part) {
-                return trim($part, '.');
-            }, array_filter([$model->getConnectionName(), $model->getTable()])));
+            $connection = $model->getConnectionName();
+
+            return $connection === null || $connection === '' ? $name : trim($connection, '.') . '.' . $name;
         }
 
         return $table;

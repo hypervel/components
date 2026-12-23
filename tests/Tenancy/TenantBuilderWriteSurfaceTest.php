@@ -31,7 +31,7 @@ class TenantBuilderWriteSurfaceTest extends TestCase
     private const string QUERY_BUILDER_PUBLIC_METHODS = <<<'METHODS'
 __call __callStatic __construct addBinding addCursorPaginationConditions addNestedHavingQuery addNestedWhereQuery addSelect addWhereExistsQuery
 afterQuery aggregate applyAfterQueryCallbacks applyBeforeQueryCallbacks average avg beforeQuery canIterateById castBinding
-chunk chunkById chunkByIdDesc chunkMap cleanBindings clone cloneWithout cloneWithoutBindings
+chunk chunkById chunkByIdDesc chunkMap cleanBindings clone cloneWithout cloneWithoutBindings copyFromClause
 count crossJoin crossJoinSub cursor cursorPaginate dd ddRawSql decrement
 decrementEach delete distinct doesntExist doesntExistOr dump dumpRawSql dynamicWhere
 each eachById ensureLimitedIterationOrdersById exists existsOr explain fetchUsing find findOr
@@ -51,7 +51,7 @@ orWhereJsonDoesntContainKey orWhereJsonDoesntOverlap orWhereJsonLength orWhereJs
 orWhereNotBetween orWhereNotBetweenColumns orWhereNotBinary orWhereNotExists orWhereNotIn orWhereNotLike orWhereNotNull orWhereNowOrFuture orWhereNowOrPast
 orWhereNull orWhereNullSafeEquals orWherePast orWhereRaw orWhereRowValues orWhereTime orWhereToday orWhereTodayOrAfter
 orWhereTodayOrBefore orWhereValueBetween orWhereValueNotBetween orWhereVectorDistanceLessThan orWhereYear orderBy orderByDesc orderByRaw
-orderByVectorDistance orderedChunkById paginate pipe pluck pluckWithColumn prepareCursorOrdering prepareValueAndOperator prioritizeKeysetOrders raw rawValue
+orderByVectorDistance orderedChunkById paginate pipe pluck pluckWithColumn prepareCursorOrdering prepareRelationshipSubquery prepareValueAndOperator prioritizeKeysetOrders raw rawValue
 reorder reorderDesc restoreKeysetOrdersFrom rightJoin rightJoinSub rightJoinWhere select selectExpression selectRaw
 selectSub selectVectorDistance setBindings sharedLock simplePaginate skip skipLocked sole soleValue
 straightJoin straightJoinSub straightJoinWhere sum supportsAttributeRows take tap timeout toRawSql
@@ -73,7 +73,7 @@ each eachById eagerLoadArguments eagerLoadRelations ensureCanCreateOrFirst excep
 find findMany findOr findOrFail findOrNew findSole first firstOr
 firstOrCreate firstOrFail firstOrNew firstWhere flushState forceCreate forceCreateQuietly forceDelete
 fromQuery get getEagerLoads getForArrayReader getGlobalMacro getLimit getMacro getModel getModels
-getOffset getQuery getRelation has hasGlobalMacro hasMacro hasMorph hasNamedScope
+getOffset getQuery getRelation getSourceName has hasGlobalMacro hasMacro hasMorph hasNamedScope
 hydrate increment incrementEach incrementOrCreate latest lazy lazyById lazyByIdDesc
 make mergeConstraintsFrom modelKeys newModelInstance newQuery oldest onClone onDelete orDoesntHave orDoesntHaveMorph
 orHas orHasMorph orWhere orWhereAttachedTo orWhereBelongsTo orWhereDoesntHave orWhereDoesntHaveMorph orWhereDoesntHaveRelation

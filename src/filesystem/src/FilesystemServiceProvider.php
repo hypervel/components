@@ -94,6 +94,8 @@ class FilesystemServiceProvider extends ServiceProvider
         uasort($disks, $this->uriComparator(...));
 
         foreach ($disks as $disk => $config) {
+            $disk = (string) $disk;
+
             $this->app->booted(function ($app) use ($disk, $config): void {
                 $uri = $this->serveFilesUri($config);
 

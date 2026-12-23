@@ -10,7 +10,6 @@ use Override;
 use function array_map;
 use function array_values;
 use function in_array;
-use function is_numeric;
 use function is_object;
 use function str_starts_with;
 use function strtolower;
@@ -33,9 +32,7 @@ class PostgresProcessor extends Processor
 
         $sequence = $sequence !== null && $sequence !== '' ? $sequence : 'id';
 
-        $id = is_object($result) ? $result->{$sequence} : $result[$sequence];
-
-        return is_numeric($id) ? (int) $id : $id;
+        return $this->normalizeInsertId(is_object($result) ? $result->{$sequence} : $result[$sequence]);
     }
 
     #[Override]

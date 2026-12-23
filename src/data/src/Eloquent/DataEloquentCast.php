@@ -28,7 +28,7 @@ class DataEloquentCast extends AbstractDataEloquentCast implements CastsAttribut
     /**
      * Transform the stored attribute into data.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return null|TData
      */
     public function get(Model $model, string $key, mixed $value, array $attributes): ?BaseData
@@ -51,7 +51,7 @@ class DataEloquentCast extends AbstractDataEloquentCast implements CastsAttribut
      * Transform data into its stored representation.
      *
      * @param null|array<array-key, mixed>|TData $value
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): ?string
     {

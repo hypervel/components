@@ -60,6 +60,18 @@ class QueryBuilderTerminalTest extends TestCase
         yield ['PLAN', [1]];
     }
 
+    public function testDeleteByIdOnARawTableUsesTheUnqualifiedColumn(): void
+    {
+        $builder = $this->builder()->fromRaw('`analytics`.`events`');
+        $builder->connection->expects('statementResult')->with(
+            'delete from `analytics`.`events` where `id` = ?',
+            [42],
+            Argument::any(),
+        )->returns(new Result(new Collection, [], 'delete-id'));
+
+        $this->assertSame(0, $builder->delete(42));
+    }
+
     public function testTruncateKeepsClusterAndOptionsButDoesNotBecomeAFilteredDelete(): void
     {
         $builder = $this->builder()->from('initial')->where('id', 42);

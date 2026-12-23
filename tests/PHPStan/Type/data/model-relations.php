@@ -247,7 +247,7 @@ function test(
     assertType('Hypervel\Database\Eloquent\Relations\MorphTo<Hypervel\Database\Eloquent\Model, App\Comment>', $comment->commentable());
     assertType('Hypervel\Database\Eloquent\Model|null', $comment->commentable()->getResults());
     assertType('Hypervel\Database\Eloquent\Model|null', $comment->commentable);
-    assertType('Hypervel\Database\Eloquent\Collection<int, App\Comment>', $comment->commentable()->getEager());
+    assertType('Hypervel\Database\Eloquent\Collection<(int|string), App\Comment>', $comment->commentable()->getEager());
     assertType('Hypervel\Database\Eloquent\Model', $comment->commentable()->createModelByType('foo'));
     assertType('App\Comment', $comment->commentable()->associate(new Post()));
     assertType('App\Comment', $comment->commentable()->dissociate());

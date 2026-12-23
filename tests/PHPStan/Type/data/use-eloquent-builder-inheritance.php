@@ -5,11 +5,13 @@ namespace UseEloquentBuilderInheritance;
 use Hypervel\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Notifications\DatabaseNotification;
 use function PHPStan\Testing\assertType;
 
 function test(): void
 {
     assertType('UseEloquentBuilderInheritance\BaseBuilder<UseEloquentBuilderInheritance\Post>', Post::query());
+    assertType('UseEloquentBuilderInheritance\BaseBuilder<UseEloquentBuilderInheritance\Notification>', (new Notification)->newQuery());
     assertType('UseEloquentBuilderInheritance\BaseBuilder<UseEloquentBuilderInheritance\Post>', Post::where('id', 1));
     assertType('UseEloquentBuilderInheritance\BaseBuilder<UseEloquentBuilderInheritance\Comment>', Comment::query());
     assertType('UseEloquentBuilderInheritance\VideoBuilder<UseEloquentBuilderInheritance\Video>', Video::query());
@@ -19,6 +21,11 @@ function test(): void
     assertType('UseEloquentBuilderInheritance\VideoBuilder<UseEloquentBuilderInheritance\TraitChild>', TraitChild::query());
     assertType('Hypervel\Database\Eloquent\Builder<UseEloquentBuilderInheritance\NestedTraitModel>', NestedTraitModel::query());
     assertType('Hypervel\Database\Eloquent\Builder<UseEloquentBuilderInheritance\InvalidBuilderChild>', InvalidBuilderChild::query());
+}
+
+#[UseEloquentBuilder(BaseBuilder::class)]
+class Notification extends DatabaseNotification
+{
 }
 
 #[UseEloquentBuilder(BaseBuilder::class)]

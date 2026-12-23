@@ -85,6 +85,15 @@ class EloquentThroughTest extends DatabaseTestCase
         $this->assertCount(2, $post->commentProfiles);
     }
 
+    public function testRepliesUseTheMorphTypeOfEachSideOfTheJoin(): void
+    {
+        $post = Post::firstOrFail();
+        $comment = $post->comments()->firstOrFail();
+        $reply = tap((new Comment)->commentable()->associate($comment))->save();
+
+        $this->assertTrue($reply->is($post->through('comments')->has('replies')->sole()));
+    }
+
     public function testDistantMorphManyExcludesOtherMorphTypes(): void
     {
         $post = Post::firstOrFail();
@@ -130,6 +139,14 @@ class Comment extends Model
     public function commentable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * Get replies to the comment.
+     */
+    public function replies(): MorphMany
+    {
+        return $this->morphMany(self::class, 'commentable');
     }
 
     public function likes(): HasMany

@@ -35,11 +35,13 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
 
@@ -282,6 +284,20 @@ class EloquentBuilderTest extends TestCase
         yield ['insertUsing'];
     }
 
+    public function testFillAndInsertGetIdReturnsTheAssignedKeyFromAnInsertIntoTheWriteTable(): void
+    {
+        $connection = $this->connection();
+        $connection->expects('insertBatch')->with(
+            'insert into `events_ingest` (`id`) format JSONEachRow',
+            ['id'],
+            [['id' => 'event']],
+            Argument::any(),
+        )->returns(true);
+        $builder = (new ClickHouseBuilderEvent)->setInsertTable('events_ingest')->newQuery();
+
+        $this->assertSame('event', $builder->fillAndInsertGetId(['id' => 'event']));
+    }
+
     public function testUnconfiguredInsertDestinationHonorsFromAndLeavesRawValuesUncast(): void
     {
         $connection = $this->connection();
@@ -347,7 +363,7 @@ class EloquentBuilderTest extends TestCase
         yield ['incrementOrCreate', [['id' => 'event']]];
         yield ['updateOrInsert', [['id' => 'event'], ['name' => 'event']]];
         yield ['upsert', [[['id' => 'event']], ['id']]];
-        yield ['fillAndInsertGetId', [['id' => 'event']]];
+        yield ['fillAndInsertGetId', [['name' => 'event']]];
         yield ['fillAndInsertOrIgnore', [[['id' => 'event']]]];
         yield ['insertOrIgnoreReturning', [[['id' => 'event']]]];
         yield ['insertReturning', [[['id' => 'event']]]];
@@ -415,6 +431,24 @@ class EloquentBuilderTest extends TestCase
             QueryOptions::make()->settings(['date_time_output_format' => 'basic']),
         )->returns(new Result(new Collection, [], 'override'));
         (new ClickHouseBuilderEvent)->newQuery()->settings(['date_time_output_format' => 'basic'])->get();
+    }
+
+    #[TestWith(['whereHas'])]
+    #[TestWith(['withExists'])]
+    public function testRelationshipSubqueriesRejectSettingsAddedBeforeCompilation(string $method): void
+    {
+        $this->connection();
+        $builder = (new ClickHouseBuilderEvent)->newQuery();
+        $constraint = fn (Builder $query) => $query->beforeQuery(fn (QueryBuilder $query) => $query->settings(['max_threads' => 2]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Request options belong to the outer statement');
+
+        if ($method === 'whereHas') {
+            $builder->whereHas('details', $constraint, '>=', 2);
+        } else {
+            $builder->withExists(['details' => $constraint]);
+        }
     }
 
     public function testScopesIsolatePrewhereAndQualifyOrConditionsWithinNestedGroups(): void
