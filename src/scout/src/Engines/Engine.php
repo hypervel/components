@@ -15,8 +15,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 
-use function Hypervel\Support\enum_value;
-
 /**
  * Abstract base class for search engine implementations.
  *
@@ -318,23 +316,6 @@ abstract class Engine
             ),
             $callback,
         );
-    }
-
-    /**
-     * Read the named Scout keys without reapplying custom key logic to queued deletions.
-     *
-     * @param iterable<array-key, Model> $models
-     * @return list<int|string>
-     */
-    protected function pluckScoutKeys(iterable $models, string $keyName): array
-    {
-        $keys = [];
-
-        foreach ($models as $model) {
-            $keys[] = enum_value($model->getAttribute($keyName));
-        }
-
-        return $keys;
     }
 
     /**

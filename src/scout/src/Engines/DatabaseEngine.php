@@ -1060,8 +1060,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         /** @var Model&SearchableInterface $first */
         $first = $collection->first();
 
-        // Unlike upstream's modelKeys(), use the named Scout key to support keyless models.
-        return collect($this->pluckScoutKeys($collection, $first->getScoutKeyName()));
+        // Unlike upstream's modelKeys(), pluck the Scout key to match the other engines and support keyless models.
+        return $collection->pluck($first->getScoutKeyName());
     }
 
     /**

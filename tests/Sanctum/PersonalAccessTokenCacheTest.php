@@ -17,7 +17,6 @@ use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -793,7 +792,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
 
         $this->assertInstanceOf(TestUser::class, PersonalAccessToken::findTokenable($accessToken));
 
-        PersonalAccessToken::clearTokenableCache($token->tokenable->mergeCasts(['id' => IntegerStatus::class]));
+        PersonalAccessToken::clearTokenableCache($token->tokenable);
 
         $this->assertNull($this->cacheRepository()->getRaw($this->tokenableCacheKey($token)));
 

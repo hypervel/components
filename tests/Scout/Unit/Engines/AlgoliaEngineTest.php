@@ -32,7 +32,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
 use function Hypervel\Coroutine\go;
@@ -207,6 +206,7 @@ class AlgoliaEngineTest extends TestCase
 
         $engine = new AlgoliaEngine($client);
 
+        // RemoveableScoutCollection reads attributes through pluck(), so use a real model.
         $model = new AlgoliaTestChirpModel;
         $model->setRawAttributes(['scout_id' => 'my-key']);
 
@@ -1027,21 +1027,19 @@ class AlgoliaEngineTest extends TestCase
         $engine->search($builder);
     }
 
-    #[TestWith([42, '42'])]
-    #[TestWith([AlgoliaIntegerPriority::High, '1'])]
-    public function testIdentifyEnabledWithAuthenticatedUserAddsUserToken(AlgoliaIntegerPriority|int $key, string $token): void
+    public function testIdentifyEnabledWithAuthenticatedUserAddsUserToken(): void
     {
         $client = Double::for(AlgoliaSearchClient::class)->strict();
 
         $client->expects('searchSingleIndex')
-            ->with('users', Argument::any(), Argument::satisfies(function ($requestOptions) use ($token) {
+            ->with('users', Argument::any(), Argument::satisfies(function ($requestOptions) {
                 return isset($requestOptions['headers']['X-Algolia-UserToken'])
-                    && $requestOptions['headers']['X-Algolia-UserToken'] === $token;
+                    && $requestOptions['headers']['X-Algolia-UserToken'] === '42';
             }));
 
         $engine = new AlgoliaEngine($client, identify: true);
 
-        $user = new AlgoliaTestUser($key);
+        $user = new AlgoliaTestUser(42);
 
         $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '203.0.113.10']);
         $request->setUserResolver(fn () => $user);
@@ -1377,8 +1375,10 @@ class AlgoliaTestSoftDeleteModel extends Model
 /**
  * Test model with a custom scout key for AlgoliaEngine tests.
  *
- * Queued deletes read the stored attribute directly to avoid calling
- * getScoutKey() on an already transformed value.
+ * Exercises the RemoveableScoutCollection delete path, which uses
+ * pluck($scoutKeyName) — reading attribute values directly rather than
+ * calling getScoutKey(). Needs a real Eloquent model so setRawAttributes
+ * populates the attributes array for data_get to find.
  *
  * Deliberately does NOT use the Searchable trait: bootSearchable()
  * instantiates ModelObserver, which in its constructor reads from the

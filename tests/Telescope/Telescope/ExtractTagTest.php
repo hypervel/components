@@ -10,7 +10,6 @@ use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\Storage\EntryModel;
-use Hypervel\Tests\Database\Fixtures\Enums\NonBackedStatus;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
 class ExtractTagTest extends FeatureTestCase
@@ -32,14 +31,6 @@ class ExtractTagTest extends FeatureTestCase
         $expected = [FormatModel::given($entry)];
         $this->assertSame($expected, ExtractTags::fromArray([$target->items]));
         $this->assertSame($expected, ExtractTags::fromJob($target));
-    }
-
-    public function testModelTagUsesTheCaseNameForANonBackedEnumKey(): void
-    {
-        $entry = (new EntryModel)->mergeCasts(['uuid' => NonBackedStatus::class]);
-        $entry->uuid = NonBackedStatus::pending;
-
-        $this->assertSame(EntryModel::class . ':pending', FormatModel::given($entry));
     }
 
     public function testExtractTagFromArrayContainingFlatCollection(): void

@@ -8,8 +8,6 @@ use Hypervel\Permission\Guard;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 
-use function Hypervel\Support\enum_value;
-
 if (! function_exists('getModelForGuard')) {
     /**
      * Get the model class for a guard.
@@ -54,7 +52,7 @@ if (! function_exists('runOnAnotherTeam')) {
             throw new InvalidArgumentException('The team must be an instance of the configured team model.');
         }
 
-        $teamId = $team instanceof Model ? enum_value($team->getKey()) : $team;
+        $teamId = $team instanceof Model ? $team->getKey() : $team;
 
         if (! $teamModel::query()->whereKey($teamId)->exists()) {
             throw new InvalidArgumentException("Team with ID {$teamId} does not exist.");

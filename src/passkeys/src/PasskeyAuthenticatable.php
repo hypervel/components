@@ -9,7 +9,6 @@ use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 
 use function hash_hmac;
-use function Hypervel\Support\enum_value;
 use function method_exists;
 
 /**
@@ -75,7 +74,7 @@ trait PasskeyAuthenticatable
     {
         return hash_hmac(
             'sha256',
-            $this->getMorphClass() . '|' . $this->getTable() . '|' . enum_value($this->getKey()),
+            $this->getMorphClass() . '|' . $this->getTable() . '|' . $this->getKey(),
             Passkeys::userHandleSecret(),
         );
     }

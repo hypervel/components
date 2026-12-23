@@ -30,7 +30,6 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Foundation\Auth\User;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -253,14 +252,14 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         });
 
         $repo = $this->stubCache(RedisStore::class);
-        $this->expectCoordinatorFill($repo, $this->buildDefaultKey(1), Double::for(Authenticatable::class)->strict());
+        $this->expectCoordinatorFill($repo, $this->buildDefaultKey(42), Double::for(Authenticatable::class)->strict());
 
         $provider = $this->providerWithoutDbFetch();
         $provider->enableCache(null);
 
-        $provider->retrieveById(IntegerStatus::Pending);
+        $provider->retrieveById(42);
 
-        $this->assertSame([1, self::MODEL, null], $received);
+        $this->assertSame([42, self::MODEL, null], $received);
     }
 
     public function testCacheKeyAlwaysIncludesFqcnEvenWithCustomResolver(): void

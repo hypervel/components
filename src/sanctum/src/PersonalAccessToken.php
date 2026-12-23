@@ -227,7 +227,7 @@ class PersonalAccessToken extends Model implements HasAbilities
         $cache = static::getCache();
         $coordinator = static::getCacheCoordinator();
         /** @var int|string $morphId */
-        $morphId = enum_value($tokenable->getKey());
+        $morphId = $tokenable->getKey();
         $cacheKey = static::getTokenableCacheKey($tokenable->getMorphClass(), $morphId);
 
         $tokenable->getConnection()->afterCommitOrNow(

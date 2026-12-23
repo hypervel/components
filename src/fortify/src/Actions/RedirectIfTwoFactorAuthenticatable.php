@@ -23,7 +23,6 @@ use Hypervel\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
-use function Hypervel\Support\enum_value;
 use function in_array;
 
 class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenticatable
@@ -161,7 +160,7 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
     protected function twoFactorChallengeResponse(Request $request, Authenticatable&Model $user): Response
     {
         $request->session()->put([
-            'login.id' => enum_value($user->getKey()),
+            'login.id' => $user->getKey(),
             'login.remember' => $request->boolean('remember'),
             'login.guard' => Fortify::guardName(),
             'login.tenant' => Fortify::currentTenantKey(),

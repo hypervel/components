@@ -15,7 +15,6 @@ use Hypervel\Http\Resources\JsonApi\Exceptions\ResourceIdentificationException;
 use Hypervel\Http\Resources\JsonApi\JsonApiRequest;
 use Hypervel\Http\Resources\JsonApi\JsonApiResource;
 use Hypervel\Support\Collection;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\TestCase;
 use JsonSerializable;
 use Override;
@@ -92,7 +91,6 @@ class JsonApiResourceTest extends TestCase
         return [
             'integer zero model key' => [(new JsonApiResourceTestModel)->forceFill(['id' => 0]), '0'],
             'string zero model key' => [(new JsonApiResourceTestModel)->forceFill(['id' => '0']), '0'],
-            'enum key' => [new JsonApiResourceTestKeyObject(IntegerStatus::Draft), '0'],
             'generic key object' => [new JsonApiResourceTestKeyObject('generic-id'), 'generic-id'],
         ];
     }

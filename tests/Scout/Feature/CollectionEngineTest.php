@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Scout\Feature;
 
 use Hypervel\Scout\Engines\CollectionEngine;
-use Hypervel\Tests\Scout\Fixtures\Models\EnumKeySearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\Scout\TestCase;
 
@@ -21,17 +20,6 @@ class CollectionEngineTest extends TestCase
 
         $this->assertCount(1, $results);
         $this->assertEquals('Hello World', $results->first()->title);
-    }
-
-    public function testSearchMatchesEnumKeysByTheirStoredValues(): void
-    {
-        SearchableModel::create(['id' => 1, 'title' => 'First', 'body' => 'Body']);
-        SearchableModel::create(['id' => 2, 'title' => 'Second', 'body' => 'Body']);
-
-        $search = EnumKeySearchableModel::search('');
-
-        $this->assertSame(['Second', 'First'], $search->get()->pluck('title')->all());
-        $this->assertSame([2, 1], $search->keys()->all());
     }
 
     public function testSearchReturnsAllModelsWithEmptyQuery(): void

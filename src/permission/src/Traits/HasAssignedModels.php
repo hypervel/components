@@ -19,7 +19,6 @@ use Hypervel\Support\Collection;
 
 use function array_diff;
 use function count;
-use function Hypervel\Support\enum_value;
 use function in_array;
 
 trait HasAssignedModels
@@ -215,7 +214,7 @@ trait HasAssignedModels
      */
     private function requireAssignedModelKey(Model $model): mixed
     {
-        $key = enum_value($model->getKey());
+        $key = $model->getKey();
 
         if ($key === null) {
             throw new MissingAttributeException($model, $model->getKeyName());

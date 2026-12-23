@@ -215,7 +215,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
         $index = $this->meilisearch->index($firstModel->indexableAs());
 
         $keys = $models instanceof RemoveableScoutCollection
-            ? $this->pluckScoutKeys($models, $firstModel->getScoutKeyName())
+            ? $models->pluck($firstModel->getScoutKeyName())->values()->all()
             : $models->map(fn (Model $model) => $model->getScoutKey())->values()->all();
 
         $index->deleteDocuments($keys);

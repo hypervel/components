@@ -8,7 +8,6 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Str;
 
-use function Hypervel\Support\enum_value;
 use function is_int;
 use function is_string;
 use function preg_match;
@@ -38,7 +37,7 @@ trait ValidatesAuthenticatableIdentifiers
             return null;
         }
 
-        return $this->normalizeIdentifier(enum_value($model->getKey()));
+        return $this->normalizeIdentifier($model->getKey());
     }
 
     /**

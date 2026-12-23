@@ -13,7 +13,6 @@ use Hypervel\Foundation\Auth\User;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
@@ -43,22 +42,6 @@ class EmailVerificationRequestTest extends TestCase
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
             ->assertOk();
-    }
-
-    public function testEmailVerificationUsesTheStoredEnumIdentifier(): void
-    {
-        $user = (new User)->mergeCasts(['id' => IntegerStatus::class])->setRawAttributes([
-            'id' => 1,
-            'email' => 'user@example.com',
-            'email_verified_at' => now(),
-        ]);
-
-        $this->actingAs($user)
-            ->get('/email/verify/1/' . sha1('user@example.com'))
-            ->assertOk();
-
-        $this->assertSame(1, auth()->id());
-        $this->assertSame(IntegerStatus::Pending, $user->getKey());
     }
 
     public function testAuthorizeReturnsFalseWhenIdDoesNotMatch(): void

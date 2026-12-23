@@ -24,7 +24,6 @@ use Webauthn\Exception\WebauthnException;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
-use function Hypervel\Support\enum_value;
 use function is_scalar;
 use function is_string;
 use function json_decode;
@@ -133,7 +132,7 @@ class VerifyPasskey
             return;
         }
 
-        $identifier = enum_value($user->getKey());
+        $identifier = $user->getKey();
 
         if (! is_scalar($identifier)
             || $passkey->user_type !== $user->getMorphClass()

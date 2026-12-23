@@ -27,7 +27,6 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Scout\Fixtures\Models\EnumKeySearchableModel;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModelWithNativeEmbedding;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModelWithPrecomputedEmbedding;
 use InvalidArgumentException;
@@ -837,19 +836,6 @@ class MeilisearchEngineTest extends TestCase
         ], $model);
 
         $this->assertCount(1, $results);
-    }
-
-    public function testMapKeepsHitsForModelsWithEnumKeys(): void
-    {
-        $result = new EnumKeySearchableModel(['id' => 1]);
-        $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
-        $model->allows('getScoutKeyName')->returns('id');
-        $model->expects('getScoutModelsByIds')->returns(new EloquentCollection([$result]));
-
-        $engine = new MeilisearchEngine(Double::for(Client::class)->strict());
-        $models = $engine->map(new Builder($model, ''), ['hits' => [['id' => '1']]], $model);
-
-        $this->assertSame($result, $models->sole());
     }
 
     public function testMapReturnsEmptyCollectionWhenNoHits(): void

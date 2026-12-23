@@ -20,7 +20,6 @@ use function array_map;
 use function array_values;
 use function class_exists;
 use function count;
-use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_string;
 use function json_encode;
@@ -171,7 +170,7 @@ trait PerformsDatabaseVectorSearch
             $seen = [];
 
             foreach ($rankedModels->values() as $position => $model) {
-                $key = (string) enum_value($model->getKey());
+                $key = (string) $model->getKey();
 
                 if (isset($seen[$key])) {
                     continue;

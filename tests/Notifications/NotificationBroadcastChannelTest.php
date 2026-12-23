@@ -6,13 +6,11 @@ namespace Hypervel\Tests\Notifications;
 
 use Hypervel\Broadcasting\PrivateChannel;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Foundation\Auth\User;
 use Hypervel\Notifications\AnonymousNotifiable;
 use Hypervel\Notifications\Channels\BroadcastChannel;
 use Hypervel\Notifications\Events\BroadcastNotificationCreated;
 use Hypervel\Notifications\Messages\BroadcastMessage;
 use Hypervel\Notifications\Notification;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -98,14 +96,6 @@ class NotificationBroadcastChannelTest extends TestCase
         $this->assertEquals([
             new PrivateChannel('Hypervel.Tests.Notifications.NotificationBroadcastChannelTestNotifiable.1'),
         ], $event->broadcastOn());
-    }
-
-    public function testDefaultChannelUsesTheStoredEnumKey(): void
-    {
-        $user = (new User)->mergeCasts(['id' => IntegerStatus::class])->setRawAttributes(['id' => 1]);
-        $event = new BroadcastNotificationCreated($user, new Notification);
-
-        $this->assertEquals([new PrivateChannel('Hypervel.Foundation.Auth.User.1')], $event->broadcastOn());
     }
 
     public function testNotificationIsBroadcastedWithCustomEventName(): void

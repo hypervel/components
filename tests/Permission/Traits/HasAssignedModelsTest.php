@@ -9,7 +9,6 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\DefineDatabase;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Permission\Fixtures\Models\SoftDeletingUser;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
@@ -109,20 +108,6 @@ class HasAssignedModelsTest extends TestCase
         $this->testUserRole->assignToModels($user1);
 
         $this->assertTrue($user1->fresh()->hasRole($this->testUserRole));
-    }
-
-    public function testEnumKeyedSubjectsShareAssignmentsWithTheStoredId(): void
-    {
-        $user = $this->testUser->mergeCasts(['id' => IntegerStatus::class]);
-        $this->testUserRole->assignToModels($user);
-        $user->givePermissionTo($this->testUserPermission);
-
-        $this->assertTrue($user->hasRole($this->testUserRole));
-        $this->assertTrue($user->hasDirectPermission($this->testUserPermission));
-
-        $user->delete();
-        $this->assertDatabaseMissing(Config::modelHasRolesTable(), [Config::morphKey() => $user->getKey()->value]);
-        $this->assertDatabaseMissing(Config::modelHasPermissionsTable(), [Config::morphKey() => $user->getKey()->value]);
     }
 
     public function testItCanAssignARoleToModelsUsingIds(): void

@@ -3710,7 +3710,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannel(): string
     {
-        return str_replace('\\', '.', $this::class) . '.' . enum_value($this->getKey());
+        return str_replace('\\', '.', $this::class) . '.' . $this->getKey();
     }
 
     /**

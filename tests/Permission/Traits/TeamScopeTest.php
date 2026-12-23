@@ -11,7 +11,6 @@ use Hypervel\Permission\Exceptions\TeamModelNotConfigured;
 use Hypervel\Permission\Exceptions\TeamsNotEnabled;
 use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Hypervel\Tests\Permission\Fixtures\Models\Team;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
@@ -183,7 +182,7 @@ class TeamScopeTest extends TestCase
     public function testItAcceptsTeamModelsAndRestoresNestedAndNullContexts(): void
     {
         Team::create(['id' => 1, 'name' => 'Team One']);
-        $team = Team::create(['id' => 2, 'name' => 'Team Two'])->mergeCasts(['id' => IntegerStatus::class]);
+        $team = Team::create(['id' => 2, 'name' => 'Team Two']);
         setPermissionsTeamId(null);
 
         $teamId = runOnAnotherTeam($team, $this->testUser, function (): int|string|null {

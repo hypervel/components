@@ -36,7 +36,6 @@ use function array_values;
 use function call_user_func;
 use function explode;
 use function get_class;
-use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -750,7 +749,7 @@ trait Searchable
             ));
         }
 
-        return enum_value($key);
+        return $key;
     }
 
     /**

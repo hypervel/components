@@ -72,7 +72,7 @@ trait HasRoles
             }
 
             $registrar = Container::getInstance()->make(PermissionRegistrar::class);
-            $modelKey = enum_value($model->getKey());
+            $modelKey = $model->getKey();
 
             if ($model instanceof Permission) {
                 $partition = static::permissionRecordDeletionPartition($model, $registrar);

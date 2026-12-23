@@ -40,7 +40,6 @@ use function array_values;
 use function call_user_func;
 use function count;
 use function filter_var;
-use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_array;
 use function is_bool;
@@ -144,10 +143,10 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         $firstModel = $models->first();
 
         $keys = $models instanceof RemoveableScoutCollection
-            ? $this->pluckScoutKeys($models, $firstModel->getScoutKeyName())
-            : $models->map(fn (Model $model) => $model->getScoutKey())->all();
+            ? $models->pluck($firstModel->getScoutKeyName())
+            : $models->map(fn (Model $model) => $model->getScoutKey());
 
-        $this->algolia->deleteObjects($firstModel->indexableAs(), $keys);
+        $this->algolia->deleteObjects($firstModel->indexableAs(), $keys->all());
     }
 
     /**
@@ -244,7 +243,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         if ($user !== null && method_exists($user, 'getKey')) {
             $key = $user->getKey();
             if ($key !== null) {
-                $headers['X-Algolia-UserToken'] = (string) enum_value($key);
+                $headers['X-Algolia-UserToken'] = (string) $key;
             }
         }
 

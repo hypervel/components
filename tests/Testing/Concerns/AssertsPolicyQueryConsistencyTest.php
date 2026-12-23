@@ -15,7 +15,6 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\Concerns\AssertsPolicyQueryConsistency;
-use Hypervel\Tests\Database\Fixtures\Enums\IntegerStatus;
 use PHPUnit\Framework\AssertionFailedError;
 use stdClass;
 
@@ -204,14 +203,6 @@ class AssertsPolicyQueryConsistencyTest extends TestCase
             ConsistencyPost::query()->orderByDesc('id')->get(),
             $user,
         );
-    }
-
-    public function testWithCanMatchesPolicyForEnumKeys(): void
-    {
-        $this->registerPolicy(SelectOnlyConsistencyPostPolicy::class);
-        $query = ConsistencyPost::query()->whereKey([1, 2])->withCasts(['id' => IntegerStatus::class]);
-
-        $this->assertWithCanMatchesPolicy('edit', $query, $query->get(), $this->user(1));
     }
 
     public function testWithCanMatchesPolicyRegardlessOfStringKeyOrder(): void
