@@ -7,6 +7,7 @@ use Hypervel\Auth\RequestGuard;
 use Hypervel\Auth\SessionGuard;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\ClickHouse\Connection as ClickHouseConnection;
+use Hypervel\Console\Scheduling\Event as ScheduledEvent;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
@@ -180,6 +181,9 @@ CacheRepository::macro('cacheRepositoryMacro', function () {
 Schedule::macro('scheduleMacro', function (): array {
     return $this->events();
 });
+
+ScheduledEvent::macro('tagEvent', fn (string $tag) => $this->withAttributes(['tag' => $tag]));
+ScheduledEvent::macro('scheduleMacro', static fn (): string => 'event');
 
 DatabaseManager::macro('databaseManagerMacro', function (): string {
     return $this->getDefaultConnection();

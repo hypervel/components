@@ -15,6 +15,7 @@ use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\ClickHouse\ClickHouseManager;
 use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\ClickHouse\Facades\ClickHouse;
+use Hypervel\Console\Scheduling\PendingEventAttributes;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
@@ -43,6 +44,7 @@ use Hypervel\Support\Facades\Process;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Support\Facades\Request as RequestFacade;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Optional;
@@ -152,6 +154,20 @@ function test(CacheManager $cache, ClickHouseManager $clickHouse): void
 
     assertType('5', User::accounts()->macroOnRelation());
     assertType("'aa'", User::query()->macroOnRelation());
+}
+
+function scheduleGroups(Schedule $schedule): void
+{
+    assertType(PendingEventAttributes::class, $schedule->tagEvent('reports'));
+    assertType(PendingEventAttributes::class, ScheduleFacade::tagEvent(tag: 'reports')->daily());
+    assertType(PendingEventAttributes::class, ScheduleFacade::daily()->tagEvent('reports'));
+    assertType(PendingEventAttributes::class, $schedule->daily()->after(static function (): void {}));
+    assertType(PendingEventAttributes::class, ScheduleFacade::sendOutputTo('reports.log'));
+    assertType('*ERROR*', $schedule->daily()->unknownEventMethod());
+
+    // Schedule macros win before a group starts. A pending group records the event macro first.
+    assertType('list<Hypervel\Console\Scheduling\Event>', ScheduleFacade::scheduleMacro());
+    assertType(PendingEventAttributes::class, $schedule->daily()->scheduleMacro());
 }
 
 /** Classes that use Macroable but define their own __call. */
