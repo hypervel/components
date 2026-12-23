@@ -12,12 +12,14 @@ use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Eloquent\SerializationPlan;
+use Hypervel\Support\Number;
 use UnitEnum;
 
 use function array_key_exists;
 use function array_unique;
 use function array_values;
 use function Hypervel\Support\enum_value;
+use function is_float;
 use function is_int;
 use function is_null;
 use function is_string;
@@ -99,7 +101,11 @@ class BelongsTo extends Relation
             // of the related models matching on the foreign key that's on a parent.
             $key = $this->getQualifiedOwnerKeyName();
 
-            $this->addKeyConstraint($this->query, $key, $this->getForeignKeyFrom($this->child));
+            $this->addKeyConstraint(
+                $this->query,
+                $key,
+                $this->prepareOwnerKey($this->related, $this->ownerKey, $this->getForeignKeyFrom($this->child))
+            );
         }
     }
 
@@ -134,6 +140,8 @@ class BelongsTo extends Relation
 
         $keys = $values = [];
         $integers = null;
+        $type = $this->related->getColumnKeyType($this->ownerKey);
+        $isText = $type === 'string';
 
         foreach ($batch->rows as $index => $row) {
             $value = $row[$key] ?? null;
@@ -147,6 +155,10 @@ class BelongsTo extends Relation
                     $value = (int) $value;
                 } elseif ($cast === SerializationPlan::STRING) {
                     $value = (string) $value;
+                }
+
+                if ($type !== null && ! ($isText ? is_string($value) : is_int($value))) {
+                    $value = Model::normalizeKeyValue($value, $type);
                 }
 
                 // Mixed keys need the full comparison rules in getEagerModelKeys().
@@ -202,6 +214,8 @@ class BelongsTo extends Relation
     {
         $keys = $values = [];
         $integers = $strings = true;
+        $type = $this->related->getColumnKeyType($this->ownerKey);
+        $isText = $type === 'string';
 
         // Inline getForeignKeyFrom() for the base relation, preserving public properties and magic reads.
         $foreignKey = static::class === self::class ? $this->foreignKey : null;
@@ -218,6 +232,11 @@ class BelongsTo extends Relation
                 if ($value instanceof UnitEnum) {
                     $value = enum_value($value);
                 }
+            }
+
+            // The query and the match both need keys of the type the owner declares.
+            if ($type !== null && ! ($isText ? is_string($value) : is_int($value))) {
+                $value = Model::normalizeKeyValue($value, $type);
             }
 
             $values[$index] = $value;
@@ -242,7 +261,8 @@ class BelongsTo extends Relation
                     $integers = $strings = false;
                 }
 
-                $keys[] = $value;
+                // Comparing floats as text below would round them.
+                $keys[] = is_float($value) ? Number::toString($value) : $value;
             }
         }
 

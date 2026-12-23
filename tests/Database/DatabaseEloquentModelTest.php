@@ -4154,6 +4154,14 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertTrue($firstInstance->isNot($secondInstance));
     }
 
+    public function testIsOnANewModelDoesNotReadAMissingKeyFromTheOtherModel(): void
+    {
+        $partial = (new ModelStub)->setRawAttributes(['name' => 'Taylor'], true);
+        $partial->exists = true;
+
+        $this->assertFalse((new ModelStub)->is($partial));
+    }
+
     public function testIsWithTheSameModelInstance(): void
     {
         $firstInstance = new ModelStub(['id' => 1]);

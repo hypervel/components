@@ -27,7 +27,6 @@ use Hypervel\Support\LazyCollection;
 use function array_map;
 use function array_merge;
 use function array_replace;
-use function array_unique;
 use function count;
 use function func_num_args;
 use function Hypervel\Support\enum_value;
@@ -130,7 +129,11 @@ abstract class HasOneOrManyThrough extends Relation
         $this->performJoin($query);
 
         if (static::shouldAddConstraints()) {
-            $this->addKeyConstraint($query, $this->getQualifiedFirstKeyName(), $this->farParent[$this->localKey]);
+            $this->addKeyConstraint(
+                $query,
+                $this->getQualifiedFirstKeyName(),
+                $this->prepareOwnerKey($this->farParent, $this->localKey, $this->farParent[$this->localKey])
+            );
         }
     }
 
@@ -253,10 +256,12 @@ abstract class HasOneOrManyThrough extends Relation
         // relationship as this will allow us to quickly access all of the related
         // models without having to do nested looping which will be quite slow.
         foreach ($results as $key => $result) {
+            $throughKey = $this->getDictionaryKey($result->hypervel_through_key); // @phpstan-ignore property.notFound (through key alias the relation's query selects)
+
             if ($isAssociative) {
-                $dictionary[$result->hypervel_through_key][$key] = $result; // @phpstan-ignore property.notFound (through key alias the relation's query selects)
+                $dictionary[$throughKey][$key] = $result;
             } else {
-                $dictionary[$result->hypervel_through_key][] = $result; // @phpstan-ignore property.notFound (through key alias the relation's query selects)
+                $dictionary[$throughKey][] = $result;
             }
         }
 
@@ -547,7 +552,7 @@ abstract class HasOneOrManyThrough extends Relation
         if ($result instanceof EloquentCollection) {
             $id = array_map(enum_value(...), $this->parseFindIds($id));
 
-            if (count($result) === count(array_unique($id))) {
+            if ($result->missingKeys($id, forDatabase: true) === []) {
                 return $result;
             }
         } elseif (! is_null($result)) {
@@ -589,9 +594,7 @@ abstract class HasOneOrManyThrough extends Relation
         $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
         if ($result instanceof EloquentCollection) {
-            $id = array_map(enum_value(...), $this->parseFindIds($id));
-
-            if (count($result) === count(array_unique($id))) {
+            if ($result->missingKeys($this->parseFindIds($id), forDatabase: true) === []) {
                 return $result;
             }
         } elseif (! is_null($result)) {

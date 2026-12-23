@@ -7,6 +7,7 @@ namespace Hypervel\Database\Eloquent\Relations\Concerns;
 use Hypervel\Contracts\Database\Eloquent\SupportsPartialRelations;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 
 use function is_int;
 use function is_null;
@@ -59,14 +60,13 @@ trait ComparesRelatedModels
             return false;
         }
 
-        $parentKey = Model::normalizeKeyValue($parentKey);
-        $relatedKey = Model::normalizeKeyValue($relatedKey);
+        [$owner, $name, $ownerKey] = $this instanceof BelongsTo
+            ? [$this->related, $this->ownerKey, $relatedKey]
+            : [$this->parent, $this->localKey, $parentKey];
 
-        if (is_int($parentKey) || is_int($relatedKey)) {
-            // Accept numeric strings without truncating unrelated keys to an integer.
-            return $parentKey == $relatedKey;
-        }
+        // An uncast owner column takes the type of its value.
+        $type = $owner->getColumnKeyType($name) ?? (is_int(Model::normalizeKeyValue($ownerKey)) ? 'int' : 'string');
 
-        return $parentKey === $relatedKey;
+        return Model::normalizeKeyValue($parentKey, $type) === Model::normalizeKeyValue($relatedKey, $type);
     }
 }

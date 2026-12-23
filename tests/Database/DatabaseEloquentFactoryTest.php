@@ -623,8 +623,9 @@ class DatabaseEloquentFactoryTest extends TestCase
     }
 
     #[TestWith(['0012', '12'])]
+    #[TestWith([1.0, 1.000000000000001])]
     #[TestWith(['', null])]
-    public function testHasManyRelationshipWithInverseDoesNotSetTheParentWhenTheKeyChangesToALooselyEqualValue(string $parentKey, ?string $childKey): void
+    public function testHasManyRelationshipWithInverseDoesNotSetTheParentWhenTheKeyChangesToALooselyEqualValue(float|string $parentKey, float|string|null $childKey): void
     {
         User::resolveRelationUsing('parent', fn (User $user) => $user->belongsTo(User::class, 'options', 'name'));
         User::resolveRelationUsing('children', fn (User $user) => $user->hasMany(User::class, 'options', 'name')->chaperone('parent'));
@@ -833,8 +834,9 @@ class DatabaseEloquentFactoryTest extends TestCase
     }
 
     #[TestWith(['0012', '12'])]
+    #[TestWith([1.0, 1.000000000000001])]
     #[TestWith(['', null])]
-    public function testBelongsToRelationshipIsNotSetWhenAnAfterMakingCallbackChangesTheKeyToALooselyEqualValue(string $parentKey, ?string $childKey): void
+    public function testBelongsToRelationshipIsNotSetWhenAnAfterMakingCallbackChangesTheKeyToALooselyEqualValue(float|string $parentKey, float|string|null $childKey): void
     {
         Post::resolveRelationUsing('namesake', fn (Post $post) => $post->belongsTo(User::class, 'title', 'name'));
 
@@ -866,6 +868,28 @@ class DatabaseEloquentFactoryTest extends TestCase
 
         $this->assertTrue($post->relationLoaded('user'));
         $this->assertSame($user, $post->user);
+    }
+
+    public function testParentRelationshipIsSetWhenItsIntegerKeyIsWrittenDifferently(): void
+    {
+        $posts = new Collection;
+        $post = PostFactory::new()
+            ->afterMaking(fn ($post) => $post->mergeCasts(['user_id' => 'integer']))
+            ->afterCreating(fn ($post) => $posts->push($post));
+
+        $user = UserFactory::new(['id' => '01'])
+            ->afterMaking(fn ($user) => $user->setIncrementing(false))
+            ->has($post, 'postsWithInverse')
+            ->create();
+
+        $post->for($user, 'user')->create();
+
+        $this->assertCount(2, $posts);
+
+        foreach ($posts as $post) {
+            $this->assertTrue($post->relationLoaded('user'));
+            $this->assertSame($user, $post->user);
+        }
     }
 
     public function testBelongsToRelationshipIsSetBeforeConfiguredAfterMakingCallbacks(): void

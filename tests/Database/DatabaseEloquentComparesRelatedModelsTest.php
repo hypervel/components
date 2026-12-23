@@ -18,6 +18,8 @@ use Hypervel\Tests\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function in_array;
+
 class DatabaseEloquentComparesRelatedModelsTest extends TestCase
 {
     #[DataProvider('relationTypes')]
@@ -86,6 +88,14 @@ class DatabaseEloquentComparesRelatedModelsTest extends TestCase
             foreach ($scenarios as $name => $scenario) {
                 yield "{$type}: {$name}" => [$type, ...$scenario];
             }
+
+            // The owner is the related model for inverse relations and the parent for the others.
+            $keys = static fn (mixed $ownerKey, mixed $foreignKey): array => in_array($type, ['BelongsTo', 'MorphTo'], true)
+                ? [$foreignKey, $ownerKey]
+                : [$ownerKey, $foreignKey];
+
+            yield "{$type}: different text owner key" => [$type, ...$keys('0012', 12), 'table', 'connection', false];
+            yield "{$type}: integer owner key" => [$type, ...$keys(12, '0012'), 'table', 'connection', true];
         }
     }
 

@@ -389,6 +389,30 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame(['id' => 1, 'status' => 'active'], $user->getAttributes());
     }
 
+    public function testInsertedStringKeysArePreservedWhenAttributesAreRefreshed(): void
+    {
+        $user = new class extends Eloquent {
+            public bool $timestamps = false;
+
+            protected ?string $table = 'users_with_generated_keys';
+
+            protected string $keyType = 'string';
+
+            protected array $refreshes = ['status'];
+        };
+
+        $this->schema('default')->create('users_with_generated_keys', function (Blueprint $table): void {
+            $table->string('id')->default('12e45678')->primary();
+            $table->string('name');
+            $table->string('status')->default('active');
+        });
+
+        $user->name = 'Taylor';
+
+        $this->assertTrue($user->save());
+        $this->assertSame(['name' => 'Taylor', 'id' => '12e45678', 'status' => 'active'], $user->getAttributes());
+    }
+
     public function testInsertOrIgnoreRefreshesAttributesChangedByTriggers(): void
     {
         $this->connection()->statement(
@@ -895,6 +919,14 @@ class DatabaseEloquentIntegrationTest extends TestCase
         User::create(['email' => 'taylorotwell@gmail.com']);
 
         $this->assertSame(0, User::destroy([]));
+        $this->assertSame(1, User::count());
+    }
+
+    public function testDestroyDoesNotReadAMalformedIdentifierAsAnInteger(): void
+    {
+        User::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
+
+        $this->assertSame(0, User::destroy('1 .0'));
         $this->assertSame(1, User::count());
     }
 
@@ -2249,6 +2281,32 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertInstanceOf(Collection::class, $multiple);
         $this->assertInstanceOf(User::class, $multiple[0]);
         $this->assertInstanceOf(User::class, $multiple[1]);
+    }
+
+    public function testFindOrFailComparesDistinctKeys(): void
+    {
+        User::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
+        Post::insert([['user_id' => 1, 'name' => 'First'], ['user_id' => 1, 'name' => 'Second']]);
+
+        $query = User::join('posts', 'users.id', '=', 'posts.user_id')->select('users.*');
+
+        $this->assertSame([1], User::findOrFail([1, '01'])->modelKeys());
+        $this->assertSame([1, 1], (clone $query)->findOrFail([1])->modelKeys());
+
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel(User::class, [2]));
+
+        $query->findOrFail([1, 2]);
+    }
+
+    public function testFindOrFailWithoutSelectingTheKeyThrowsModelNotFoundException(): void
+    {
+        User::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
+
+        $this->assertSame('taylorotwell@gmail.com', User::findOrFail([1], ['email'])->sole()->email);
+
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel(User::class, [1, 2]));
+
+        User::findOrFail([1, 2], ['email']);
     }
 
     public function testFindOrAndFindOrFailWithBackedEnumIds(): void

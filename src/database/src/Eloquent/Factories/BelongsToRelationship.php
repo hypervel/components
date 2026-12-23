@@ -9,7 +9,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Support\Collection;
 
-use function Hypervel\Support\enum_value;
+use function assert;
 
 class BelongsToRelationship
 {
@@ -62,6 +62,8 @@ class BelongsToRelationship
                     ? ($this->factory->getRandomRecycledModel($this->factory->modelName()) ?? $this->factory->create())
                     : $this->factory;
 
+                assert($instance instanceof Model);
+
                 $this->resolvedInstance = $instance;
 
                 return $this->resolved = $key !== null ? $instance->{$key} : $instance->getKey();
@@ -107,16 +109,11 @@ class BelongsToRelationship
         }
 
         $key = $relationship->getOwnerKeyName() ?? $this->resolvedInstance->getKeyName();
+        $type = $this->resolvedInstance->getColumnKeyType($key) ?? 'string';
 
-        $foreignKey = $relationship->getParentKey();
-        $ownerKey = enum_value($this->resolvedInstance->{$key});
-
-        if ($foreignKey === null || $ownerKey === null) {
-            return $foreignKey === $ownerKey;
-        }
-
-        // The same ID can be an integer on one model and a string on the other, but string keys such as "0012" and "12" differ.
-        return (string) $foreignKey === (string) $ownerKey;
+        // The same ID can be an integer on one model and a string on the other, but text keys such as "0012" and "12" differ.
+        return Model::normalizeKeyValue($relationship->getParentKey(), $type)
+            === Model::normalizeKeyValue($this->resolvedInstance->{$key}, $type);
     }
 
     /**

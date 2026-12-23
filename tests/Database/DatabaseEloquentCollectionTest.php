@@ -179,7 +179,11 @@ class DatabaseEloquentCollectionTest extends TestCase
 
         $this->assertTrue((new Collection([$integerKey]))->contains('05'));
         $this->assertTrue((new Collection([$integerKey]))->contains('5.0'));
+        $this->assertTrue((new Collection([$integerKey]))->contains('5e0'));
         $this->assertTrue((new Collection([$leadingZeroKey]))->contains(5));
+
+        $this->assertFalse((new Collection([$integerKey]))->contains('5 .0'));
+        $this->assertFalse((new Collection([(new CollectionModel)->forceFill(['id' => 9007199254740992])]))->contains('9007199254740993.0'));
     }
 
     public function testContainsKeyAndValueIndicatesIfModelInArray(): void
@@ -277,6 +281,75 @@ class DatabaseEloquentCollectionTest extends TestCase
         $this->assertNull((new Collection([(new CollectionModel)->forceFill(['id' => 1])]))->find(Str::of('2')));
     }
 
+    public function testLookupsDistinguishNumericTextKeys(): void
+    {
+        $first = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => '0012']);
+        $second = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => '12']);
+        $models = new Collection([$first, $second]);
+
+        $this->assertSame($second, $models->find('12'));
+        $this->assertSame($second, $models->find(12));
+        $this->assertNull($models->find('012'));
+        $this->assertSame([$second], $models->find([12])->values()->all());
+        $this->assertSame([$second], $models->findOrFail(['12'])->values()->all());
+        $this->assertFalse((new Collection([$first]))->contains('12'));
+    }
+
+    public function testLookupsReadKeysByTheTypeOfEachModel(): void
+    {
+        $order = (new CollectionModel)->forceFill(['id' => 1]);
+        $first = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => '0012']);
+        $second = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => '12']);
+
+        foreach ([[$order, $first, $second], [$first, $second, $order]] as $items) {
+            $models = new Collection($items);
+
+            $this->assertSame($first, $models->find('0012'));
+            $this->assertSame($order, $models->find('01'));
+            $this->assertSame([$first], $models->find(['0012'])->values()->all());
+            $this->assertSame([$first], $models->only(['0012'])->all());
+            $this->assertNotContains($first, $models->except(['0012'])->all());
+            $this->assertCount(2, $models->except(['0012']));
+        }
+
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel(CollectionModel::class, [99]));
+
+        // Both models have the key "0012", which must not hide that 99 is missing.
+        (new Collection([(new CollectionModel)->forceFill(['id' => 12]), $first]))->findOrFail(['0012', 99]);
+    }
+
+    public function testLookupsKeepTheFractionsOfFloatKeys(): void
+    {
+        $model = (new NonIncrementingModel)->setKeyType('string')->mergeCasts(['id' => 'float'])->forceFill(['id' => 1.25]);
+        $models = new Collection([$model]);
+
+        $this->assertSame([], $models->find([1])->all());
+        $this->assertSame([$model], $models->find(['1.25'])->all());
+        $this->assertSame($model, $models->find(1.25));
+    }
+
+    public function testExceptDoesNotReadAKeyAsAPathIntoAModel(): void
+    {
+        $model = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => 'shop', 'name' => 'North']);
+
+        $this->assertSame([$model], (new Collection([$model]))->except(['shop.name'])->all());
+        $this->assertSame('North', $model->name);
+    }
+
+    public function testIntegerKeysWrittenDifferentlyIdentifyTheSameModel(): void
+    {
+        $assigned = new Collection([(new NonIncrementingModel)->forceFill(['id' => '01'])]);
+        $stored = new Collection([(new NonIncrementingModel)->forceFill(['id' => 1])]);
+
+        $this->assertCount(0, $assigned->diff($stored));
+        $this->assertCount(1, $assigned->intersect($stored));
+        $this->assertCount(1, $assigned->merge($stored));
+        $this->assertCount(1, $assigned->concat($stored)->unique());
+        $this->assertCount(1, $assigned->only([1]));
+        $this->assertCount(1, $stored->only(['01']));
+        $this->assertCount(0, $assigned->except([1]));
+    }
+
     public function testFindDoesNotMatchNullModelKeys(): void
     {
         $keyless = new CollectionModel;
@@ -294,6 +367,13 @@ class DatabaseEloquentCollectionTest extends TestCase
         $this->assertSame([$zero], $collection->find([0])->values()->all());
 
         $this->assertSame([], (new Collection([$keyless]))->find([''])->all());
+        $this->assertFalse($collection->contains(null));
+
+        $empty = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => '']);
+
+        $this->expectException(ModelNotFoundException::class);
+
+        (new Collection([$empty]))->findOrFail(['', null]);
     }
 
     public function testFindOrFailFindsModelById(): void
@@ -333,6 +413,18 @@ class DatabaseEloquentCollectionTest extends TestCase
         $this->expectExceptionObject(new ModelNotFoundException('No query results for model [Hypervel\Tests\Database\DatabaseEloquentCollectionTest\CollectionModel] 3'));
 
         $c->findOrFail([1, 2, 3]);
+    }
+
+    public function testFindOrFailComparesDistinctKeys(): void
+    {
+        $model = (new CollectionModel)->forceFill(['id' => 1]);
+        $models = new Collection([$model, $model]);
+
+        $this->assertSame([$model, $model], $models->findOrFail([1, '01'])->all());
+
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel(CollectionModel::class, [2]));
+
+        $models->findOrFail([1, 2]);
     }
 
     public function testFindOrFailFindsManyModelsByArrayableIds(): void

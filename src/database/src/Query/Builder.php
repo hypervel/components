@@ -5444,7 +5444,7 @@ class Builder implements BuilderContract
      * Insert new records into the database and return the specified columns.
      *
      * @param array<array-key, mixed> $values
-     * @param non-empty-array<non-empty-string> $returning
+     * @param non-empty-array<string> $returning
      * @return Collection<int, object>
      */
     public function insertReturning(array $values, array $returning = ['*']): Collection
@@ -5482,7 +5482,7 @@ class Builder implements BuilderContract
      * Insert records while ignoring conflicts and return the inserted rows.
      *
      * @param array<array-key, mixed> $values
-     * @param non-empty-array<non-empty-string> $returning
+     * @param non-empty-array<string> $returning
      * @param null|non-empty-array<non-empty-string>|non-empty-string $uniqueBy
      * @return Collection<int, object>
      */

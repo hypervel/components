@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
+use Hypervel\Support\Number;
 use InvalidArgumentException;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
+use function is_float;
 use function is_int;
 use function is_null;
 use function is_object;
@@ -39,6 +41,6 @@ trait InteractsWithDictionary
             throw new InvalidArgumentException('Model attribute value is an object but does not have a __toString method.');
         }
 
-        return (string) $attribute;
+        return is_float($attribute) ? Number::toString($attribute) : (string) $attribute;
     }
 }

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 use ArrayAccess;
+use Brick\Math\BigInteger;
+use Brick\Math\Exception\MathException;
+use Brick\Math\NumberSyntax;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
@@ -44,6 +47,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Support\Stringable as SupportStringable;
@@ -74,6 +78,7 @@ use function array_merge;
 use function array_replace;
 use function array_unique;
 use function array_values;
+use function assert;
 use function call_user_func;
 use function count;
 use function ctype_lower;
@@ -85,6 +90,7 @@ use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_float;
 use function is_int;
 use function is_null;
 use function is_numeric;
@@ -104,6 +110,7 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function substr;
+use function trim;
 use function ucfirst;
 
 /**
@@ -2134,7 +2141,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $keyName = $this->getKeyName();
 
-        return $this->prepareBinaryAttributesForDatabase([$keyName => $key])[$keyName];
+        return $this->prepareBinaryAttributesForDatabase([$keyName => self::normalizeKeyValue($key, $this->getKeyType())])[$keyName];
     }
 
     /**
@@ -2266,6 +2273,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $keyName = $this->getKeyName();
 
+        assert($keyName !== null);
+
         // Only insertGetId() inserts a row of column defaults when there are no attributes.
         if ($this->refreshes === [] || $attributes === [] || ! $query->getQuery()->getGrammar()->supportsInsertReturning()) {
             $this->setAttribute($keyName, $query->insertGetId($attributes, $keyName));
@@ -2277,9 +2286,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // Eloquent builder so custom builders that guard inserts, such as tenant builders, apply.
         $row = (array) $query->insertReturning([$attributes], [$keyName, ...$this->refreshes])->first();
 
-        $id = $row[$keyName];
-
-        $this->setAttribute($keyName, is_numeric($id) ? (int) $id : $id);
+        $this->setAttribute($keyName, $query->getQuery()->getProcessor()->normalizeInsertId($row[$keyName]));
 
         unset($row[$keyName]);
 
@@ -2344,7 +2351,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $count = 0;
 
-        foreach ($instance->whereIn($key, $ids)->get() as $model) {
+        foreach ($instance->whereIn($key, $instance->getKeyType() === 'string' ? self::normalizeKeyValues($ids, 'string') : $ids)->get() as $model) {
             if ($model->delete()) {
                 ++$count;
             }
@@ -3041,7 +3048,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $key = $this->getKey();
 
         return $key !== null
-            && self::normalizeKeyValue($key) === self::normalizeKeyValue($model->getKey())
+            && self::normalizeKeyValue($key, $type = $this->getKeyType()) === self::normalizeKeyValue($model->getKey(), $type)
             && $this->getTable() === $model->getTable()
             && ConnectionName::withoutWriteType($this->getConnectionName()) === ConnectionName::withoutWriteType($model->getConnectionName());
     }
@@ -3470,21 +3477,88 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         return $keyName !== null && $this->hasRawBinaryKey($keyName)
             ? $this->prepareKeyForDatabase($this->attributes[$keyName])
-            : $this->getKey();
+            : self::normalizeKeyValue($this->getKey(), $this->getKeyType());
+    }
+
+    /**
+     * Get the declared type of the primary key, or the integer or string cast of another column.
+     *
+     * @internal
+     */
+    public function getColumnKeyType(string $column): ?string
+    {
+        if ($column === $this->getKeyName()) {
+            return $this->getKeyType();
+        }
+
+        $cast = $this->casts[$column] ?? null;
+
+        return in_array($cast, ['int', 'integer', 'string'], true) ? $cast : null;
     }
 
     /**
      * Resolve a cast key to its scalar value without stripping binary binding information.
      *
+     * With a key type, the value also takes that type. MySQL and MariaDB compare text with an
+     * integer as numbers, so an integer 12 would match the text keys "12" and "0012".
+     *
      * @internal
      */
-    public static function normalizeKeyValue(mixed $key): mixed
+    public static function normalizeKeyValue(mixed $key, ?string $type = null): mixed
     {
         if ($key instanceof UnitEnum) {
-            return enum_value($key);
+            $key = enum_value($key);
+        } elseif ($key instanceof Stringable && ! $key instanceof BinaryParameter) {
+            $key = (string) $key;
         }
 
-        return $key instanceof Stringable && ! $key instanceof BinaryParameter ? (string) $key : $key;
+        if (is_int($key)) {
+            return $type === 'string' ? (string) $key : $key;
+        }
+
+        if ($type !== null && is_float($key)) {
+            $key = Number::toString($key);
+        }
+
+        if (! is_string($key) || ! in_array($type, ['int', 'integer'], true) || ! is_numeric($key)) {
+            return $key;
+        }
+
+        if (is_int($number = $key + 0)) {
+            return $number;
+        }
+
+        // Read forms such as "1.0" and "1e1" exactly, but leave fractions and numbers beyond PHP's integer range alone.
+        try {
+            return BigInteger::parse(trim($key), NumberSyntax::SCIENTIFIC, maxDigits: 65)->toInt();
+        } catch (MathException) {
+            return $key;
+        }
+    }
+
+    /**
+     * Resolve a list of cast keys to scalar values of the given type.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $keys
+     * @return ($keys is list ? list<mixed> : array<array-key, mixed>)
+     */
+    public static function normalizeKeyValues(array $keys, ?string $type): array
+    {
+        if ($type === null) {
+            return $keys;
+        }
+
+        $isText = $type === 'string';
+
+        foreach ($keys as $index => $key) {
+            if ($key !== null && ! ($isText ? is_string($key) : is_int($key))) {
+                $keys[$index] = self::normalizeKeyValue($key, $type);
+            }
+        }
+
+        return $keys;
     }
 
     /**

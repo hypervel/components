@@ -249,7 +249,11 @@ class BelongsToMany extends Relation
      */
     protected function addWhereConstraints(): static
     {
-        $this->addKeyConstraint($this->query, $this->getQualifiedForeignPivotKeyName(), $this->parent->{$this->parentKey});
+        $this->addKeyConstraint(
+            $this->query,
+            $this->getQualifiedForeignPivotKeyName(),
+            $this->prepareOwnerKey($this->parent, $this->parentKey, $this->parent->{$this->parentKey})
+        );
 
         return $this;
     }
@@ -923,7 +927,7 @@ class BelongsToMany extends Relation
         if ($result instanceof EloquentCollection) {
             $ids = array_map(enum_value(...), $ids);
 
-            if (count($result) === count(array_unique($ids))) {
+            if ($result->missingKeys($ids, forDatabase: true) === []) {
                 return $result;
             }
         } elseif (! is_null($result)) {
@@ -962,9 +966,7 @@ class BelongsToMany extends Relation
         $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
         if ($result instanceof EloquentCollection) {
-            $id = array_map(enum_value(...), $id);
-
-            if (count($result) === count(array_unique($id))) {
+            if ($result->missingKeys($id, forDatabase: true) === []) {
                 return $result;
             }
         } elseif (! is_null($result)) {

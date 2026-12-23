@@ -27,6 +27,7 @@ use Stringable;
 
 use function array_chunk;
 use function array_combine;
+use function array_first;
 use function array_is_list;
 use function array_map;
 use function array_search;
@@ -257,6 +258,16 @@ abstract class Relation implements BuilderContract
     }
 
     /**
+     * Prepare a key that links two models for a query, using the owner's key type when it's known.
+     */
+    protected function prepareOwnerKey(Model $owner, string $name, mixed $key): mixed
+    {
+        return $key === null || is_string($key)
+            ? $key
+            : Model::normalizeKeyValue($key, $owner->getColumnKeyType($name));
+    }
+
+    /**
      * Set the constraints for an eager load of the relation.
      *
      * @param array<array-key, TDeclaringModel> $models
@@ -468,10 +479,21 @@ abstract class Relation implements BuilderContract
         $keys = $integers = $strings = $others = $values = [];
         $position = 0;
 
+        $owner = array_first($models);
+        $type = $owner?->getColumnKeyType($key ?? $owner->getKeyName());
+        $isText = $type === 'string';
+
         // Unlike Laravel, integer and string keys are deduplicated through array lookups, so the cost
         // does not grow with the square of the model count. Each key keeps the position of its first model.
         foreach ($models as $index => $model) {
-            $value = $values[$index] = $key !== null ? $model->getAttribute($key) : $model->getKey();
+            $value = $key !== null ? $model->getAttribute($key) : $model->getKey();
+
+            // The query and the match both need keys of the type the owner declares.
+            if ($type !== null && ! ($isText ? is_string($value) : is_int($value))) {
+                $value = Model::normalizeKeyValue($value, $type);
+            }
+
+            $values[$index] = $value;
 
             if (is_int($value)) {
                 if (! isset($integers[$value])) {

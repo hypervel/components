@@ -380,17 +380,17 @@ class Builder implements BuilderContract
         if (is_array($id) || $id instanceof Arrayable) {
             $id = $this->normalizeFindIds($id);
 
-            if (in_array($this->model->getKeyType(), ['int', 'integer'], true)) {
+            if (in_array($type = $this->model->getKeyType(), ['int', 'integer'], true)) {
                 $this->query->whereIntegerInRaw($key, $id, $boolean, $not);
             } else {
-                $this->query->whereIn($key, $id, $boolean, $not);
+                $this->query->whereIn($key, Model::normalizeKeyValues($id, $type), $boolean, $not);
             }
 
             return $this;
         }
 
-        if ($id !== null && $this->model->getKeyType() === 'string' && ! $id instanceof BinaryParameter) {
-            $id = (string) ($id instanceof UnitEnum ? enum_value($id) : $id);
+        if ($id !== null && $this->model->getKeyType() === 'string') {
+            $id = Model::normalizeKeyValue($id, 'string');
         }
 
         return $this->where($key, $not ? '!=' : '=', $id, $boolean);
@@ -769,13 +769,8 @@ class Builder implements BuilderContract
         $result = $this->find($id, $columns);
 
         if ($result instanceof Collection) {
-            $id = $this->normalizeFindIds($id);
-
-            if (count($result) !== count(array_unique($id))) {
-                throw (new ModelNotFoundException)->setModel(
-                    $this->model::class,
-                    array_diff($id, $this->normalizeFindIds($result))
-                );
+            if (($missing = $result->missingKeys($this->normalizeFindIds($id), forDatabase: true)) !== []) {
+                throw (new ModelNotFoundException)->setModel($this->model::class, $missing);
             }
 
             return $result;
@@ -837,7 +832,7 @@ class Builder implements BuilderContract
         $result = $this->find($id, $columns);
 
         if ($result instanceof Collection) {
-            if (count($result) === count(array_unique($this->normalizeFindIds($id)))) {
+            if ($result->missingKeys($this->normalizeFindIds($id), forDatabase: true) === []) {
                 return $result;
             }
         } elseif ($result !== null) {

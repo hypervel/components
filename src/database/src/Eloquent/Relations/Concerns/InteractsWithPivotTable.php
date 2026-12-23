@@ -15,12 +15,12 @@ use Hypervel\Support\Collection as BaseCollection;
 use ReflectionMethod;
 use Throwable;
 
+use function array_combine;
 use function array_diff;
 use function array_diff_key;
 use function array_flip;
 use function array_intersect;
 use function array_keys;
-use function array_map;
 use function array_merge;
 use function array_replace;
 use function array_values;
@@ -63,15 +63,16 @@ trait InteractsWithPivotTable
         // Next, we will determine which IDs should get removed from the join table by
         // checking which of the given ID/records is in the list of current records
         // and removing all of those rows from this "intermediate" joining table.
-        $detach = array_values(array_intersect(
-            $this->newPivotQuery()->pluck($this->relatedPivotKey)->all(),
-            array_keys($records)
-        ));
+        $current = $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
+        $type = $this->getRelatedKeyType($current);
+        $current = Model::normalizeKeyValues($current, $type);
+        $records = $this->castRecordKeys($records, $type);
+        $detach = array_values(array_intersect($current, array_keys($records)));
 
         if ($detach !== []) {
             $this->detach($detach, false);
 
-            $changes['detached'] = $this->castKeys($detach);
+            $changes['detached'] = $detach;
         }
 
         // Finally, for all of the records which were not "detached", we'll attach the
@@ -82,7 +83,7 @@ trait InteractsWithPivotTable
         if ($attach !== []) {
             $this->attach($attach, [], false);
 
-            $changes['attached'] = array_keys($attach);
+            $changes['attached'] = $this->castKeys(array_keys($attach));
         }
 
         // Once we have finished attaching or detaching the records, we will see if we
@@ -151,6 +152,10 @@ trait InteractsWithPivotTable
                 ->pluck(fn (Model $pivot) => Model::normalizeKeyValue($pivot->getAttribute($this->relatedPivotKey)))
                 ->all();
 
+        $type = $this->getRelatedKeyType($current);
+        $current = Model::normalizeKeyValues($current, $type);
+        $records = $this->castRecordKeys($records, $type);
+
         // Next, we will take the differences of the currents and given IDs and detach
         // all of the entities that exist in the "current" array but are not in the
         // array of the new IDs given to the method which will complete the sync.
@@ -160,7 +165,7 @@ trait InteractsWithPivotTable
             if ($detach !== []) {
                 $this->detach($detach, false);
 
-                $changes['detached'] = $this->castKeys($detach);
+                $changes['detached'] = $detach;
             }
         }
 
@@ -220,7 +225,7 @@ trait InteractsWithPivotTable
     public function syncWithPivotValues(BaseCollection|Model|array|int|string|null $ids, array $values, bool $detaching = true): array
     {
         return $this->sync((new BaseCollection($this->parseIds($ids)))->mapWithKeys(function ($id) use ($values) {
-            return [Model::normalizeKeyValue($id) => $values];
+            return [$this->getDictionaryKey($id) => $values];
         }), $detaching);
     }
 
@@ -251,8 +256,31 @@ trait InteractsWithPivotTable
                 [$id, $attributes] = [$attributes, []];
             }
 
-            return [Model::normalizeKeyValue($id) => $attributes];
+            return [$this->getDictionaryKey($id) => $attributes];
         })->all();
+    }
+
+    /**
+     * Get the type of the related key, which the stored keys show when its column has no cast.
+     *
+     * @param array<int, mixed> $current
+     */
+    private function getRelatedKeyType(array $current): string
+    {
+        return $this->related->getColumnKeyType($this->relatedKey) ?? (is_int($current[0] ?? null) ? 'int' : 'string');
+    }
+
+    /**
+     * Combine records whose IDs name the same integer key, such as 1 and "01".
+     *
+     * @param array<int|string, array<array-key, mixed>> $records
+     * @return array<int|string, array<array-key, mixed>>
+     */
+    private function castRecordKeys(array $records, string $type): array
+    {
+        return $type === 'string'
+            ? $records
+            : array_combine(Model::normalizeKeyValues(array_keys($records), $type), $records);
     }
 
     /**
@@ -267,11 +295,11 @@ trait InteractsWithPivotTable
         $changes = ['attached' => [], 'updated' => []];
 
         $existing = [];
-        if (count($records) > 1) {
-            foreach ($current as $key) {
-                if (is_int($key) || is_string($key)) {
-                    $existing[$key] = true;
-                }
+
+        foreach ($current as $key) {
+            // PHP turns the array key "12" into an integer, so keep the attached value for updates.
+            if ((is_int($key) || is_string($key)) && isset($records[$key])) {
+                $existing[$key] = $key;
             }
         }
 
@@ -279,9 +307,7 @@ trait InteractsWithPivotTable
             // If the ID is not in the list of existing pivot IDs, we will insert a new pivot
             // record, otherwise, we will just update this existing record on this joining
             // table, so that the developers will easily update these records pain free.
-            // Exact keys cover ordinary resyncs. Keep loose matching for keys such as '01'
-            // and custom pivot casts that cannot be represented as PHP array keys.
-            if (! isset($existing[$id]) && ! in_array($id, $current)) {
+            if (! isset($existing[$id])) {
                 $this->attach($id, $attributes, $touch);
 
                 $changes['attached'][] = $this->castKey($id);
@@ -291,7 +317,7 @@ trait InteractsWithPivotTable
             // given to the method. If the model is actually updated we will add it to the
             // list of updated pivot records so we return them back out to the consumer.
             elseif (count($attributes) > 0
-                && $this->updateExistingPivot($id, $attributes, $touch)) {
+                && $this->updateExistingPivot($existing[$id], $attributes, $touch)) {
                 $changes['updated'][] = $this->castKey($id);
             }
         }
@@ -543,7 +569,7 @@ trait InteractsWithPivotTable
             // associations, otherwise all of the association ties will be broken.
             // We'll return the numbers of affected rows when we do the deletes.
             if (! is_null($ids)) {
-                $ids = $this->parseIds($ids);
+                $ids = $this->castKeys($this->parseIds($ids));
 
                 if (empty($ids)) {
                     return 0;
@@ -646,7 +672,7 @@ trait InteractsWithPivotTable
         return $this->newPivotQuery()
             ->when(! is_null($ids), fn ($query) => $query->whereIn(
                 $this->getQualifiedRelatedPivotKeyName(),
-                $this->parseIds($ids)
+                $this->castKeys($this->parseIds($ids))
             ))
             ->get()
             ->map(fn ($record) => $this->newExistingPivot((array) $record));
@@ -714,7 +740,7 @@ trait InteractsWithPivotTable
      */
     public function newPivotStatementForId(mixed $id): QueryBuilder
     {
-        return $this->newPivotQuery()->whereIn($this->getQualifiedRelatedPivotKeyName(), $this->parseIds($id));
+        return $this->newPivotQuery()->whereIn($this->getQualifiedRelatedPivotKeyName(), $this->castKeys($this->parseIds($id)));
     }
 
     /**
@@ -732,7 +758,11 @@ trait InteractsWithPivotTable
             });
         }
 
-        $this->addKeyConstraint($query, $this->getQualifiedForeignPivotKeyName(), $this->parent->{$this->parentKey});
+        $this->addKeyConstraint(
+            $query,
+            $this->getQualifiedForeignPivotKeyName(),
+            $this->prepareOwnerKey($this->parent, $this->parentKey, $this->parent->{$this->parentKey})
+        );
 
         return $query;
     }
@@ -795,16 +825,14 @@ trait InteractsWithPivotTable
     }
 
     /**
-     * Cast the given keys to integers if they are numeric and string otherwise.
+     * Cast the given keys to the type of the related key, when it's known.
      *
      * @param array<int, mixed> $keys
      * @return ($keys is list ? list<mixed> : array<int, mixed>)
      */
     protected function castKeys(array $keys): array
     {
-        return array_map(function ($v) {
-            return $this->castKey($v);
-        }, $keys);
+        return Model::normalizeKeyValues($keys, $this->related->getColumnKeyType($this->relatedKey));
     }
 
     /**
@@ -812,10 +840,8 @@ trait InteractsWithPivotTable
      */
     protected function castKey(mixed $key): mixed
     {
-        return $this->getTypeSwapValue(
-            $this->related->getKeyType(),
-            $key
-        );
+        // Unlike Laravel, the primary key's type isn't assumed for another related column.
+        return Model::normalizeKeyValue($key, $this->related->getColumnKeyType($this->relatedKey));
     }
 
     /**

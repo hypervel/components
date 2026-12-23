@@ -433,9 +433,9 @@ trait AsPivot
         return sprintf(
             '%s:%s:%s:%s',
             $this->foreignKey,
-            rawurlencode((string) $keys[$this->foreignKey]),
+            rawurlencode((string) self::normalizeKeyValue($keys[$this->foreignKey], 'string')),
             $this->relatedKey,
-            rawurlencode((string) $keys[$this->relatedKey])
+            rawurlencode((string) self::normalizeKeyValue($keys[$this->relatedKey], 'string'))
         );
     }
 
