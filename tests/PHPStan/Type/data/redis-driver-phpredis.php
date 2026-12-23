@@ -66,10 +66,14 @@ function commandCasing(PhpRedisConnection $held): void
     // The bootstrap registers zrank as a macro, which replaces the zRank command for that exact name.
     assertType("'macro'", $held->zrank('z', 'member'));
     assertType('int|Redis|RedisCluster|false', $held->ZRANK('z', 'member'));
+    assertType("'macro'", Redis::zrank('z', 'member'));
+    assertType('int|Redis|RedisCluster|false', Redis::ZRANK('z', 'member'));
 
     // Macro names are not case-folded.
     assertType('1', $held->customCommand());
     assertType('*ERROR*', $held->customcommand());
+    assertType('1', Redis::customCommand());
+    assertType('*ERROR*', Redis::customcommand());
 }
 
 /**

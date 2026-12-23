@@ -14,6 +14,7 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\ClickHouse\ClickHouseManager;
 use Hypervel\ClickHouse\Connection as ClickHouseConnection;
+use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
@@ -29,6 +30,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Mail\Mailable;
+use Hypervel\Pennant\Feature;
 use Hypervel\Process\Factory as ProcessFactory;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Routing\Router;
@@ -36,9 +38,12 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\File;
+use Hypervel\Support\Facades\Mail;
+use Hypervel\Support\Facades\Process;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Support\Facades\Request as RequestFacade;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Support\Facades\Session;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Optional;
 use Hypervel\Support\Str;
@@ -96,6 +101,12 @@ function test(CacheManager $cache, ClickHouseManager $clickHouse): void
     assertType('string', Str::asciiAliasMacro(''));
 
     assertType('mixed', Cache::rememberIf(true, 'key', 60, fn () => 'value'));
+    assertType('Hypervel\ClickHouse\Query\Builder', ClickHouse::eventsQuery());
+    assertType('string', Feature::featureName('search'));
+    assertType('Hypervel\Mail\PendingMail', Mail::toAdmin());
+    assertType('string', Session::sessionName());
+    assertType('Hypervel\Process\PendingProcess', Process::withTimeout());
+    assertType('Hypervel\Process\PendingProcess', Process::processFactoryMacro());
 
     assertVariableCertainty(TrinaryLogic::createMaybe(), $foo);
 

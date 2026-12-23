@@ -6,6 +6,7 @@ use App\MacroableWithOwnCall;
 use Hypervel\Auth\RequestGuard;
 use Hypervel\Auth\SessionGuard;
 use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
@@ -19,11 +20,15 @@ use Hypervel\Http\Client\Response as HttpClientResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Resources\Json\JsonResource;
 use Hypervel\Mail\Mailable;
+use Hypervel\Mail\Mailer;
+use Hypervel\Pennant\Drivers\Decorator;
 use Hypervel\Process\Factory as ProcessFactory;
+use Hypervel\Process\PendingProcess;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Routing\ResponseFactory;
 use Hypervel\Routing\Router;
 use Hypervel\Routing\RouteRegistrar;
+use Hypervel\Session\Store as SessionStore;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Event;
@@ -215,6 +220,13 @@ JsonResource::macro('jsonResourceMacro', function () {
 Mailable::macro('mailableMacro', function () {
     return $this->subject('Welcome');
 });
+
+Mailer::macro('toAdmin', fn () => $this->to('admin@example.com'));
+ClickHouseConnection::macro('eventsQuery', fn () => $this->table('events'));
+Decorator::macro('featureName', fn (string $feature) => $this->name($feature));
+SessionStore::macro('sessionName', fn () => $this->getName());
+PendingProcess::macro('withTimeout', fn () => $this->timeout(30));
+PendingProcess::macro('processFactoryMacro', static fn (): string => 'pending');
 
 ProcessFactory::macro('processFactoryMacro', function () {
     return $this->newPendingProcess()->timeout(30);
