@@ -1932,13 +1932,13 @@ DB::table('users')
     ->get();
 ```
 
-On PostgreSQL, a "for update" lock also blocks inserts of rows that reference the locked rows through a foreign key. If you only need to prevent concurrent updates, you may use the `lockForNoKeyUpdate` method, which still locks the rows against other writers but allows those foreign key checks. MySQL and MariaDB use a regular "for update" lock, while SQLite does not add a locking clause:
+When using PostgreSQL, you may use the `lockForNoKeyUpdate` method to acquire a weaker "for no key update" lock. This lock still prevents the selected records from being modified, but it does not block inserts into other tables whose foreign keys reference those records. On other databases, this method behaves the same as `lockForUpdate`:
 
 ```php
-DB::table('teams')
-    ->where('id', $teamId)
+DB::table('users')
+    ->where('votes', '>', 100)
     ->lockForNoKeyUpdate()
-    ->first();
+    ->get();
 ```
 
 While not obligatory, it is recommended to wrap pessimistic locks within a [transaction](/docs/{{version}}/database#database-transactions). This ensures that the data retrieved remains unaltered in the database until the entire operation completes. In case of a failure, the transaction will roll back any changes and release the locks automatically:
