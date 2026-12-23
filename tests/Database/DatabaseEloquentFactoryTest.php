@@ -44,7 +44,9 @@ use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 
+use function array_filter;
 use function json_decode;
+use function str_starts_with;
 use function strtoupper;
 
 class DatabaseEloquentFactoryTest extends TestCase
@@ -474,6 +476,134 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertInstanceOf(Eloquent::class, $_SERVER['__test.post.state-user']);
 
         unset($_SERVER['__test.post.creating-post'], $_SERVER['__test.post.creating-user'], $_SERVER['__test.post.state-user']);
+    }
+
+    public function testHasManyRelationshipWithInverseSetsTheParentOnChildren(): void
+    {
+        $posts = new Collection;
+
+        $user = UserFactory::new()
+            ->has(PostFactory::times(2)->afterCreating(fn ($post) => $posts->push($post)), 'postsWithInverse')
+            ->create();
+
+        $this->assertCount(2, $posts);
+
+        foreach ($posts as $post) {
+            $this->assertTrue($post->relationLoaded('user'));
+            $this->assertSame($user, $post->user);
+        }
+    }
+
+    public function testMorphManyRelationshipWithInverseSetsTheParentOnChildren(): void
+    {
+        $comments = new Collection;
+
+        $post = PostFactory::new()
+            ->has(CommentFactory::times(2)->afterCreating(fn ($comment) => $comments->push($comment)), 'commentsWithInverse')
+            ->create();
+
+        $this->assertCount(2, $comments);
+
+        foreach ($comments as $comment) {
+            $this->assertTrue($comment->relationLoaded('commentable'));
+            $this->assertSame($post, $comment->commentable);
+        }
+    }
+
+    public function testHasManyRelationshipWithoutInverseDoesNotSetTheParentOnChildren(): void
+    {
+        $posts = new Collection;
+
+        UserFactory::new()
+            ->has(PostFactory::new()->afterCreating(fn ($post) => $posts->push($post)), 'posts')
+            ->create();
+
+        $this->assertFalse($posts->sole()->relationLoaded('user'));
+    }
+
+    public function testHasManyRelationshipWithInverseDoesNotSetTheParentWhenTheChildBelongsToAnotherModel(): void
+    {
+        $other = UserFactory::new()->create();
+        $posts = new Collection;
+
+        UserFactory::new()
+            ->has(
+                PostFactory::new()
+                    ->afterMaking(fn ($post) => $post->user_id = $other->id)
+                    ->afterCreating(fn ($post) => $posts->push($post)),
+                'postsWithInverse'
+            )
+            ->create();
+
+        $this->assertFalse($posts->sole()->relationLoaded('user'));
+        $this->assertTrue($posts->sole()->user->is($other));
+    }
+
+    public function testHasManyRelationshipWithInverseSetsTheParentBeforeConfiguredAfterMakingCallbacks(): void
+    {
+        $factory = new class extends PostFactory {
+            public static array $users = [];
+
+            public function configure(): static
+            {
+                return $this->afterMaking(function ($post): void {
+                    static::$users[] = $post->user;
+                });
+            }
+        };
+
+        DB::connection()->enableQueryLog();
+
+        // The child factory is shared by both parents...
+        $users = UserFactory::times(2)->has($factory::new()->count(2), 'postsWithInverse')->create();
+
+        $this->assertEmpty(array_filter(
+            DB::connection()->getQueryLog(),
+            fn ($query) => str_starts_with($query['query'], 'select'),
+        ));
+
+        $this->assertCount(4, $factory::$users);
+        $this->assertSame($users[0], $factory::$users[0]);
+        $this->assertSame($users[0], $factory::$users[1]);
+        $this->assertSame($users[1], $factory::$users[2]);
+        $this->assertSame($users[1], $factory::$users[3]);
+    }
+
+    public function testHasManyRelationshipWithInverseKeepsTheParentAssociatedByAnAfterMakingCallback(): void
+    {
+        $other = UserFactory::new()->create();
+        $posts = new Collection;
+
+        UserFactory::new()
+            ->has(
+                PostFactory::new()
+                    ->afterMaking(fn ($post) => $post->user()->associate($other))
+                    ->afterCreating(fn ($post) => $posts->push($post)),
+                'postsWithInverse'
+            )
+            ->create();
+
+        $this->assertTrue($posts->sole()->relationLoaded('user'));
+        $this->assertSame($other, $posts->sole()->user);
+        $this->assertEquals($other->id, $posts->sole()->user_id);
+    }
+
+    public function testMorphManyRelationshipWithInverseDoesNotSetTheParentWhenTheMorphTypeChanges(): void
+    {
+        $comments = new Collection;
+
+        $post = PostFactory::new()
+            ->has(
+                CommentFactory::new()
+                    ->afterMaking(fn ($comment) => $comment->commentable_type = User::class)
+                    ->afterCreating(fn ($comment) => $comments->push($comment)),
+                'commentsWithInverse'
+            )
+            ->create();
+
+        $this->assertEquals($post->id, $comments->sole()->commentable_id);
+        $this->assertFalse($comments->sole()->relationLoaded('commentable'));
+        $this->assertInstanceOf(User::class, $comments->sole()->commentable);
     }
 
     public function testBelongsToRelationship(): void
@@ -1612,6 +1742,11 @@ class User extends Eloquent
         return $this->hasMany(Post::class, 'user_id');
     }
 
+    public function postsWithInverse()
+    {
+        return $this->hasMany(Post::class, 'user_id')->chaperone('user');
+    }
+
     public function postsWithFooBarBazAsTitle()
     {
         return $this->hasMany(Post::class, 'user_id')->withAttributes(['title' => 'foo bar baz']);
@@ -1682,6 +1817,11 @@ class Post extends Eloquent
     public function comments()
     {
         return $this->morphMany(Comment::class, 'commentable');
+    }
+
+    public function commentsWithInverse()
+    {
+        return $this->morphMany(Comment::class, 'commentable')->chaperone('commentable');
     }
 
     public function commentsWithFooBarBazAsBody()
