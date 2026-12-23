@@ -14,6 +14,7 @@ use Hypervel\Support\Facades\Response;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\View;
 use Hypervel\Testing\TestResponse;
+use Hypervel\View\Component;
 
 function factoryMake(Factory $factory): void
 {
@@ -90,4 +91,21 @@ function responseViews(ResponseFactory $responses, Registrar $routes): void
     $responses->view('home-does-not-exist');
     Response::view('home-does-not-exist');
     $routes->view('/uri', 'route-view-does-not-exist');
+}
+
+function renderViews(Component $component, Factory $factory, bool $flag): void
+{
+    $component->view('home-does-not-exist');
+    $factory->renderWhen($flag, 'home-does-not-exist');
+    View::renderUnless($flag, 'home-does-not-exist');
+    View::renderEach('home-does-not-exist', [1], 'item');
+    View::renderEach('home', [], 'item', 'raw|No items');
+}
+
+function mailParts(MailMessage $message): void
+{
+    $message->view(['html' => null, 'raw' => 'Plain text']);
+    $message->view(['html' => 'home-does-not-exist']);
+    $message->view([null, 'home']);
+    $message->view([null, 'home-does-not-exist']);
 }

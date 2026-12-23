@@ -182,15 +182,13 @@ class Factory implements FactoryContract
      */
     public function first(array $views, Arrayable|array $data = [], array $mergeData = []): ViewContract
     {
-        $view = Arr::first($views, function ($view) {
-            return $this->exists($view);
-        });
-
-        if ($view === null) {
-            throw new InvalidArgumentException('None of the views in the given array exist.');
+        foreach ($views as $view) {
+            if ($this->exists($view)) {
+                return $this->make($view, $data, $mergeData);
+            }
         }
 
-        return $this->make($view, $data, $mergeData);
+        throw new InvalidArgumentException('None of the views in the given array exist.');
     }
 
     /**

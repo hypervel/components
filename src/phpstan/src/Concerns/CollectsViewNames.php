@@ -9,11 +9,10 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
-use PHPStan\Type\Constant\ConstantArrayType;
-use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\Type;
+use PHPStan\Type\UnionType;
 
-use function array_map;
-use function array_merge;
+use function array_push;
 use function in_array;
 use function str_starts_with;
 
@@ -61,16 +60,35 @@ trait CollectsViewNames
      */
     private function getViewNames(?Expr $view, Scope $scope): ?array
     {
-        if ($view === null) {
-            return null;
+        return $view === null ? null : ($this->viewNamesFromType($scope->getType($view)) ?: null);
+    }
+
+    /**
+     * Inspect each alternative without expanding optional array keys into every possible combination.
+     *
+     * @return list<Type>
+     */
+    private function viewTypes(Type $type): array
+    {
+        return $type instanceof UnionType ? $type->getTypes() : [$type];
+    }
+
+    /**
+     * Keep known view names even when another branch returns null or a different type.
+     *
+     * @return list<string>
+     */
+    private function viewNamesFromType(Type $type): array
+    {
+        $names = [];
+
+        foreach ($this->viewTypes($type) as $member) {
+            foreach ($member->getConstantStrings() as $name) {
+                $names[] = ViewName::normalize($name->getValue());
+            }
         }
 
-        $names = array_map(
-            static fn (ConstantStringType $name): string => ViewName::normalize($name->getValue()),
-            $scope->getType($view)->getConstantStrings(),
-        );
-
-        return $names === [] ? null : $names;
+        return $names;
     }
 
     /**
@@ -85,17 +103,19 @@ trait CollectsViewNames
         }
 
         $type = $scope->getType($views);
-        $constantArrays = $type->getConstantArrays();
-        $valueTypes = $constantArrays !== []
-            ? array_merge(...array_map(static fn (ConstantArrayType $array): array => $array->getValueTypes(), $constantArrays))
-            : ($type->isIterable()->yes() ? [$type->getIterableValueType()] : []);
-        $valueTypes[] = $type;
+        $names = $this->viewNamesFromType($type);
 
-        $names = [];
+        foreach ($this->viewTypes($type) as $member) {
+            $arrays = $member->getConstantArrays();
 
-        foreach ($valueTypes as $valueType) {
-            foreach ($valueType->getConstantStrings() as $name) {
-                $names[] = ViewName::normalize($name->getValue());
+            if ($arrays === [] && $member->isIterable()->yes()) {
+                array_push($names, ...$this->viewNamesFromType($member->getIterableValueType()));
+            }
+
+            foreach ($arrays as $array) {
+                foreach ($array->getValueTypes() as $value) {
+                    array_push($names, ...$this->viewNamesFromType($value));
+                }
             }
         }
 

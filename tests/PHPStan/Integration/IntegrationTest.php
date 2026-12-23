@@ -292,24 +292,32 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
+        $mailViewError = 'Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::view() expects array{Closure|Hypervel\Contracts\Support\Htmlable|view-string|null, Closure|Hypervel\Contracts\Support\Htmlable|view-string|null}|array{html?: Closure|Hypervel\Contracts\Support\Htmlable|view-string|null, text?: Closure|Hypervel\Contracts\Support\Htmlable|view-string|null, raw?: string|null, ...<string, mixed>}|view-string, ';
+
         yield [
             __DIR__ . '/data/view-string-signatures.php',
             [
-                21 => ['Parameter #1 $view of method Hypervel\Contracts\View\Factory::make() expects view-string, string given.'],
-                27 => ['Parameter #2 $view of method Hypervel\Routing\Router::view() expects view-string, string given.'],
-                33 => ['Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::view() expects array<view-string>|view-string, string given.'],
-                35 => ['Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::markdown() expects view-string, string given.'],
-                42 => ['Parameter #1 $value of method Hypervel\Testing\TestResponse<Hypervel\Http\Response>::assertViewIs() expects view-string, string given.'],
-                56 => ['Parameter #1 $view of method ViewStringSignatures\UsesInteractsWithViews::view() expects view-string, string given.'],
-                63 => ['Parameter #1 $view of static method Hypervel\View\Factory::make() expects view-string, string given.'],
-                69 => ['Parameter #2 $view of static method Hypervel\Routing\Router::view() expects view-string, string given.'],
-                75 => ['Parameter #1 $textView of method Hypervel\Notifications\Messages\MailMessage::text() expects view-string, string given.'],
-                81 => ['Parameter #1 $textView of method Hypervel\Mail\Mailable::text() expects view-string, string given.'],
-                87 => ['Parameter #1 $view of static method Hypervel\Mcp\Response::view() expects view-string, string given.'],
-                89 => ['Parameter #1 $view of method Hypervel\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
-                90 => ['Parameter #1 $view of method Hypervel\Contracts\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
-                91 => ['Parameter #1 $view of static method Hypervel\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
-                92 => ['Parameter #2 $view of method Hypervel\Contracts\Routing\Registrar::view() expects view-string, string given.'],
+                22 => ['Parameter #1 $view of method Hypervel\Contracts\View\Factory::make() expects view-string, string given.'],
+                28 => ['Parameter #2 $view of method Hypervel\Routing\Router::view() expects view-string, string given.'],
+                34 => [$mailViewError . "'emails.mail-message…' given."],
+                36 => ['Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::markdown() expects view-string, string given.'],
+                43 => ['Parameter #1 $value of method Hypervel\Testing\TestResponse<Hypervel\Http\Response>::assertViewIs() expects view-string, string given.'],
+                57 => ['Parameter #1 $view of method ViewStringSignatures\UsesInteractsWithViews::view() expects view-string, string given.'],
+                64 => ['Parameter #1 $view of static method Hypervel\View\Factory::make() expects view-string, string given.'],
+                70 => ['Parameter #2 $view of static method Hypervel\Routing\Router::view() expects view-string, string given.'],
+                76 => ['Parameter #1 $textView of method Hypervel\Notifications\Messages\MailMessage::text() expects view-string, string given.'],
+                82 => ['Parameter #1 $textView of method Hypervel\Mail\Mailable::text() expects view-string, string given.'],
+                88 => ['Parameter #1 $view of static method Hypervel\Mcp\Response::view() expects view-string, string given.'],
+                90 => ['Parameter #1 $view of method Hypervel\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
+                91 => ['Parameter #1 $view of method Hypervel\Contracts\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
+                92 => ['Parameter #1 $view of static method Hypervel\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
+                93 => ['Parameter #2 $view of method Hypervel\Contracts\Routing\Registrar::view() expects view-string, string given.'],
+                98 => ['Parameter #1 $view of method Hypervel\View\Component::view() expects view-string, string given.'],
+                99 => ['Parameter #2 $view of method Hypervel\Contracts\View\Factory::renderWhen() expects view-string, string given.'],
+                100 => ['Parameter #2 $view of static method Hypervel\View\Factory::renderUnless() expects view-string, string given.'],
+                101 => ['Parameter #1 $view of static method Hypervel\View\Factory::renderEach() expects view-string, string given.'],
+                108 => [$mailViewError . "array{html: 'home-does-not-exist'} given."],
+                110 => [$mailViewError . "array{null, 'home-does-not-exist'} given."],
             ],
         ];
 

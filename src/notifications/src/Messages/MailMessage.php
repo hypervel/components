@@ -143,10 +143,13 @@ class MailMessage extends SimpleMessage implements Renderable
      */
     public function text(string $textView, array $data = []): static
     {
+        // Unlike upstream, keep both forms of the HTML view and the data it still needs.
+        $html = is_array($this->view) ? ($this->view['html'] ?? $this->view[0] ?? null) : $this->view;
+
         return $this->view([
-            'html' => is_array($this->view) ? ($this->view['html'] ?? null) : $this->view,
+            'html' => $html,
             'text' => $textView,
-        ], $data);
+        ], $html === null ? $data : array_merge($this->viewData, $data));
     }
 
     /**

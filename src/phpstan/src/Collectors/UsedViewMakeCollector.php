@@ -8,6 +8,7 @@ use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\ResponseFactory;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\PHPStan\Concerns\CollectsViewNames;
+use Hypervel\View\Component;
 use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
@@ -52,6 +53,7 @@ class UsedViewMakeCollector implements Collector
             return match (true) {
                 (new ObjectType(Registrar::class))->isSuperTypeOf($type)->yes() => $this->getViewNames($node->getArg('view', 1)?->value, $scope),
                 (new ObjectType(ResponseFactory::class))->isSuperTypeOf($type)->yes() => $this->getViewNamesWithFallbacks($node->getArg('view', 0)?->value, $scope),
+                (new ObjectType(Component::class))->isSuperTypeOf($type)->yes() => $this->getViewNames($node->getArg('view', 0)?->value, $scope),
                 default => null,
             };
         }

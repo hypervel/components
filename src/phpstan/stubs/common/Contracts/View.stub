@@ -21,6 +21,32 @@ interface Factory
      * @param array<string, mixed> $mergeData
      */
     public function make(string $view, Arrayable|array $data = [], array $mergeData = []): View;
+
+    /**
+     * Render the view when the condition is true.
+     *
+     * @param view-string $view
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @param array<string, mixed> $mergeData
+     */
+    public function renderWhen(bool $condition, string $view, Arrayable|array $data = [], array $mergeData = []): string;
+
+    /**
+     * Render the view when the condition is false.
+     *
+     * @param view-string $view
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @param array<string, mixed> $mergeData
+     */
+    public function renderUnless(bool $condition, string $view, Arrayable|array $data = [], array $mergeData = []): string;
+
+    /**
+     * Render the view for each item.
+     *
+     * @param view-string $view
+     * @param array<array-key, mixed> $data
+     */
+    public function renderEach(string $view, array $data, string $iterator, string $empty = 'raw|'): string;
 }
 
 interface View

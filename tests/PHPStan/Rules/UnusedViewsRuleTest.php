@@ -356,7 +356,13 @@ class UnusedViewsRuleTest extends RuleTestCase
             'response-fallback',
             'response-helper',
             'response-factory',
+            'response-single',
             'router',
+            'component',
+            'mail-view',
+            'mail-html',
+            'mail-text',
+            'mail-single',
             'unused-helper',
         ] as $name) {
             touch($root . "/views/{$name}.blade.php");
@@ -370,10 +376,13 @@ class UnusedViewsRuleTest extends RuleTestCase
 
             use Hypervel\Contracts\Routing\ResponseFactory;
             use Hypervel\Contracts\View\Factory;
+            use Hypervel\Mail\Mailables\Content;
             use Hypervel\Mcp\Response as McpResponse;
             use Hypervel\Routing\Router;
+            use Hypervel\Support\Facades\Mail;
             use Hypervel\Support\Facades\Response;
             use Hypervel\Support\Facades\View;
+            use Hypervel\View\Component;
 
             function renderViews(Factory $factory, bool $flag, array $items, string $dynamic): void
             {
@@ -388,13 +397,20 @@ class UnusedViewsRuleTest extends RuleTestCase
                 View::renderEach('each-facade', $items, 'item', 'empty-facade');
             }
 
-            function renderResponses(ResponseFactory $responses, Router $router): void
+            function renderResponses(ResponseFactory $responses, Router $router, Component $component, bool $flag): void
             {
                 McpResponse::view('mcp-response');
                 Response::view(view: ['response-facade', 'response-fallback']);
                 response()->view('response-helper');
-                $responses->view(['missing', 'response-factory']);
+                $responses->view($flag ? ['missing', 'response-factory'] : 'response-single');
                 $router->view('/page', 'router');
+                $component->view('component');
+            }
+
+            function mailViews(bool $html, bool $plain): void
+            {
+                new Content(view: $html ? 'mail-view' : null);
+                Mail::send($html ? ['html' => 'mail-html', 'text' => $plain ? 'mail-text' : null] : 'mail-single', []);
             }
             PHP);
 
