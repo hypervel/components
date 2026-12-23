@@ -156,7 +156,7 @@ trait InteractsWithPivotTable
                     $value = $pivot->getAttribute($this->relatedPivotKey);
                     $key = $this->getDictionaryKey($value);
 
-                    // The stored text of a date is its key, unless the given keys use the default format.
+                    // The stored text of a date is its key, unless the given keys use the connection's format.
                     return $value instanceof DateTimeInterface && ! isset($records[$key])
                         ? $pivot->getAttributes()[$this->relatedPivotKey]
                         : $key;

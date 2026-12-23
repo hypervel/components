@@ -3562,7 +3562,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * Text keys are compared as the database returns them. Reading them all as dates would spread date rules
      * through every relationship, so both models need the cast, and columns without it need the same type.
-     * SQLite compares dates as text, so there they need the default date format.
+     * SQLite compares dates as text, so there they need the default date format. Except on ClickHouse, dates
+     * match without their UTC offset, so both passes of an hour that a clock change repeats match each other.
      *
      * @internal
      *
@@ -3590,7 +3591,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function getDateKeyReader(string $column): ?Closure
     {
-        return $this->isDateAttribute($column) || $this->isDateCastableWithCustomFormat($column)
+        return ($this->isDateAttribute($column) || $this->isDateCastableWithCustomFormat($column)) && ! $this->hasAnyGetMutator($column)
             ? $this->asDateTime(...)
             : null;
     }
@@ -3604,6 +3605,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         if ((is_int($key) && is_int($foreignKey)) || (is_string($key) && is_string($foreignKey))) {
             return $key === $foreignKey;
+        }
+
+        if ($key instanceof DateTimeInterface && $foreignKey instanceof DateTimeInterface) {
+            return $key == $foreignKey;
         }
 
         $key = self::normalizeKeyValue($key);

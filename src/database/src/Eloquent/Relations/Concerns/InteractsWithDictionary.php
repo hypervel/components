@@ -6,6 +6,7 @@ namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
 use DateTimeInterface;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Number;
 use InvalidArgumentException;
 use UnitEnum;
@@ -34,7 +35,10 @@ trait InteractsWithDictionary
 
         if (is_object($attribute)) {
             if ($attribute instanceof DateTimeInterface) {
-                return Model::normalizeKeyValue($attribute);
+                // Some connections keep the UTC offset, which tells the times of a repeated hour apart.
+                return $this instanceof Relation && $attribute->getMicrosecond() === 0
+                    ? $attribute->format($this->getBaseQuery()->getGrammar()->getDateFormat())
+                    : Model::normalizeKeyValue($attribute);
             }
 
             if (method_exists($attribute, '__toString')) {

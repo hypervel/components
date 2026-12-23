@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database\EloquentDateKeyTest;
 
 use Closure;
+use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
@@ -77,6 +78,16 @@ class EloquentDateKeyTest extends DatabaseTestCase
 
         $this->assertSame(1, $planner->days()->detach(Day::find(2)));
         $this->assertSame([1], $planner->days()->pluck('days.id')->all());
+    }
+
+    public function testDateKeysWithAnAccessorMatchTheValueItReturns(): void
+    {
+        $this->createDayTables();
+
+        DB::table('days')->insert(['date' => '2026-01-01']);
+        DB::table('day_planner')->insert(['planner_id' => Planner::create()->id, 'day_date' => '2026-01-01']);
+
+        $this->assertSame([[1]], $this->relatedIds(CalendarDay::class, 'planners'));
     }
 
     public function testSyncKeepsTheStoredTextOfDatesThatACustomPivotCasts(): void
@@ -338,6 +349,16 @@ class Day extends Model
     public function planners(): BelongsToMany
     {
         return $this->belongsToMany(Planner::class, 'day_planner', 'day_date', 'planner_id', 'date');
+    }
+}
+
+class CalendarDay extends Day
+{
+    protected ?string $table = 'days';
+
+    protected function date(): Attribute
+    {
+        return Attribute::get(fn (string $date): string => CarbonImmutable::parse($date)->format('Y-m-d'));
     }
 }
 

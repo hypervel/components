@@ -245,7 +245,7 @@ class BelongsTo extends Relation
                 $integers = false;
                 $keys[$value] = $value;
             } elseif ($value instanceof DateTimeInterface) {
-                $dates[Model::normalizeKeyValue($value)] = $value;
+                $dates[$this->getDictionaryKey($value)] = $value;
             } else {
                 if ($integers || $strings) {
                     $keys = array_values($keys);
