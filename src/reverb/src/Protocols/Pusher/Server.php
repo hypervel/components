@@ -11,7 +11,6 @@ use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Reverb\Events\ConnectionClosed;
 use Hypervel\Reverb\Events\ConnectionEstablished;
 use Hypervel\Reverb\Events\MessageReceived;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\ConnectionLimitExceeded;
@@ -20,6 +19,7 @@ use Hypervel\Reverb\Protocols\Pusher\Exceptions\InvalidOrigin;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\PusherException;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\RateLimitExceeded;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JsonException;
@@ -78,13 +78,18 @@ class Server
             }
 
             if (Coroutine::causedByCancellation($e)) {
-                throw $e;
+                throw $cleanupFailure === null ? $e : FailureReporter::preferCancellation($e, $cleanupFailure);
+            }
+
+            // A canceled slot release rules out sending an error frame. Only internal failures need reporting.
+            if ($cleanupFailure !== null && Coroutine::causedByCancellation($cleanupFailure)) {
+                throw $e instanceof PusherException ? $cleanupFailure : FailureReporter::preferCancellation($e, $cleanupFailure);
             }
 
             try {
                 $this->error($connection, $e);
             } catch (Throwable $throwable) {
-                $cleanupFailure = Coroutine::preferCancellation($cleanupFailure, $throwable);
+                $cleanupFailure = FailureReporter::preferCancellation($cleanupFailure, $throwable);
             }
 
             if ($cleanupFailure !== null) {
@@ -243,7 +248,7 @@ class Server
     public function error(Connection $connection, Throwable $exception): void
     {
         if ($exception instanceof WebSocketMessageException) {
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
 
             return;
         }
@@ -252,7 +257,7 @@ class Server
             $error = $exception;
             $description = 'a pusher error';
         } else {
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
             $error = new InvalidMessageFormat;
             $description = 'an unknown error';
         }
@@ -260,11 +265,7 @@ class Server
         try {
             $connection->send(json_encode($error->payload()));
         } catch (WebSocketMessageException $failure) {
-            if (Coroutine::causedByCancellation($failure)) {
-                throw $failure;
-            }
-
-            FailureReporter::report($failure);
+            FailureReporter::reportUnlessCanceled($failure);
         }
 
         Log::error('Message from ' . $connection->id() . ' resulted in ' . $description);
