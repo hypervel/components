@@ -20,8 +20,10 @@ use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Events\Terminating;
+use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Foundation\Console\Fixtures\CachedCommands\App\Console\Commands\DiscoveredCommand;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -38,6 +40,7 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use WeakReference;
 
+use function realpath;
 use function trim;
 
 class KernelTest extends TestCase
@@ -585,12 +588,84 @@ PHP);
         $this->assertFalse($this->makeKernel()->getArtisan()->has('kernel-test-closure-command'));
     }
 
+    public function testDiscoverCommandsRemembersTheCommandsFoundInTheCommandPaths(): void
+    {
+        $kernel = $this->makeDiscoveringKernel();
+
+        $this->assertNull($kernel->discoveredCommands());
+
+        $kernel->bootstrap();
+
+        $this->assertSame([DiscoveredCommand::class], $kernel->discoveredCommands());
+        $this->assertTrue($kernel->getArtisan()->has('discovered-command'));
+        $this->assertTrue($kernel->getArtisan()->has('route-closure-command'));
+    }
+
+    public function testDiscoverCommandsUsesTheGivenDiscoveredCommandsWithoutScanningTheCommandPaths(): void
+    {
+        $calls = 0;
+
+        Kernel::alwaysUseDiscoveredCommands(function () use (&$calls): array {
+            ++$calls;
+
+            return [KernelTestCommand::class];
+        });
+
+        $kernel = $this->makeDiscoveringKernel();
+        $artisan = $kernel->getArtisan();
+
+        $this->assertSame(1, $calls);
+        $this->assertSame([KernelTestCommand::class], $kernel->discoveredCommands());
+        $this->assertTrue($artisan->has('kernel-test-command'));
+        $this->assertFalse($artisan->has('discovered-command'));
+        $this->assertTrue($artisan->has('route-closure-command'));
+        $this->assertSame(
+            [realpath(__DIR__ . '/Fixtures/CachedCommands') . '/App/Console/Commands'],
+            (new ReflectionProperty($kernel, 'loadedPaths'))->getValue($kernel),
+        );
+    }
+
+    public function testRouteClosureCommandsAreRegisteredOnEveryKernelWhenUsingTheDiscoveredCommands(): void
+    {
+        $first = $this->makeDiscoveringKernel();
+        $first->bootstrap();
+
+        Kernel::alwaysUseDiscoveredCommands(fn (): array => $first->discoveredCommands());
+
+        $second = $this->makeDiscoveringKernel();
+
+        $firstClosure = $first->getArtisan()->get('route-closure-command');
+        $secondClosure = $second->getArtisan()->get('route-closure-command');
+
+        $this->assertTrue($second->getArtisan()->has('discovered-command'));
+        $this->assertNotSame($firstClosure, $secondClosure);
+    }
+
     /**
      * Create a console kernel.
      */
     protected function makeKernel(): Kernel
     {
         return new Kernel($this->app, $this->app->make('events'));
+    }
+
+    /**
+     * Create a console kernel that discovers the fixture commands when it is bootstrapped.
+     */
+    protected function makeDiscoveringKernel(): Kernel
+    {
+        $basePath = realpath(__DIR__ . '/Fixtures/CachedCommands');
+
+        $app = new Application($basePath);
+        $app->useAppPath($basePath . '/App');
+        $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
+        $app->bootstrapWith([]);
+        $events = new Dispatcher($app);
+        $app->instance('events', $events);
+
+        return (new Kernel($app, $events))
+            ->addCommandPaths([$basePath . '/App/Console/Commands'])
+            ->addCommandRoutePaths([$basePath . '/routes/console.php']);
     }
 }
 
