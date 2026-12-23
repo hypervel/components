@@ -179,7 +179,7 @@ trait InteractsWithPresenceChannels
             $snapshot = [
                 'users' => collect($this->connections->all())
                     ->map(fn (ChannelConnection $member): array => $member->data())
-                    ->unique('user_id')
+                    ->uniqueStrict(static fn (array $user): string => (string) ($user['user_id'] ?? ''))
                     ->values()
                     ->all(),
             ];
