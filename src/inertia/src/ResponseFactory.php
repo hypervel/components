@@ -37,6 +37,7 @@ use UnitEnum;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_replace;
 use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_string;
@@ -454,26 +455,14 @@ class ResponseFactory
      * flash data is not persisted in the browser's history state, making it
      * ideal for one-time notifications like toasts or highlights.
      *
-     * @param array<string, mixed>|BackedEnum|string|UnitEnum $key
+     * @param array<array-key, mixed>|BackedEnum|string|UnitEnum $key
      */
     public function flash(BackedEnum|UnitEnum|string|array $key, mixed $value = null): self
     {
-        $flash = $key;
+        $flash = is_array($key) ? $key : [enum_value($key) => $value];
 
-        if (! is_array($key)) {
-            $key = match (true) {
-                $key instanceof BackedEnum => $key->value,
-                $key instanceof UnitEnum => $key->name,
-                default => $key,
-            };
-
-            $flash = [$key => $value];
-        }
-
-        session()->flash(SessionKey::FLASH_DATA, [
-            ...$this->getFlashed(),
-            ...$flash,
-        ]);
+        // Array unpacking renumbers numeric keys, including integer-backed enum values.
+        session()->flash(SessionKey::FLASH_DATA, array_replace($this->getFlashed(), $flash));
 
         return $this;
     }
@@ -491,7 +480,7 @@ class ResponseFactory
     /**
      * Retrieve the flashed data from the session.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function getFlashed(?HttpRequest $request = null): array
     {
@@ -503,7 +492,7 @@ class ResponseFactory
     /**
      * Retrieve and remove the flashed data from the session.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function pullFlashed(?HttpRequest $request = null): array
     {

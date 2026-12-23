@@ -938,14 +938,16 @@ class ResponseFactoryTest extends TestCase
         Route::middleware([StartSession::class, ExampleMiddleware::class])->post('/flash-test', function () {
             Inertia::flash(StringBackedEnum::UsersIndex, 'Backed')
                 ->flash(UnitEnum::Index, 'Unit')
+                ->flash('42', 'Invoice')
+                ->flash(IntBackedEnum::Zero, 'Draft')
                 ->flash('message', 'User updated!');
 
-            return Inertia::forgetFlashed([StringBackedEnum::UsersIndex, UnitEnum::Index])->render('User/Edit');
+            return Inertia::forgetFlashed([StringBackedEnum::UsersIndex, UnitEnum::Index, IntBackedEnum::Zero])->render('User/Edit');
         });
 
         $response = $this->post('/flash-test', [], ['X-Inertia' => 'true']);
 
-        $response->assertJsonPath('flash', ['message' => 'User updated!']);
+        $response->assertJsonPath('flash', [42 => 'Invoice', 'message' => 'User updated!']);
     }
 
     public function testFlashedDataWithALiteralDottedKeyCanBeForgotten(): void

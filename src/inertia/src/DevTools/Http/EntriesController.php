@@ -36,15 +36,15 @@ class EntriesController
         $component = $request->query('component');
         $include = $this->typeList($request->query('type'));
         $exclude = $this->typeList($request->query('exclude'));
-        $offset = max(0, (int) $request->query('offset', '0'));
+        $offset = $request->query('offset');
         $limit = $request->query('limit');
 
         return collect($this->repository->all())
             ->when(is_string($component) && $component !== '', fn (Collection $entries): Collection => $entries->where('component', $component))
             ->when($include !== [], fn (Collection $entries): Collection => $entries->whereIn('requestType', $include))
             ->when($exclude !== [], fn (Collection $entries): Collection => $entries->whereNotIn('requestType', $exclude))
-            ->when($offset > 0, fn (Collection $entries): Collection => $entries->slice($offset))
-            ->when(is_numeric($limit), fn (Collection $entries): Collection => $entries->take(max(1, (int) $limit)))
+            ->when(is_numeric($offset) ? max(0, (int) $offset) : 0, fn (Collection $entries, int $offset): Collection => $entries->slice($offset))
+            ->when(is_numeric($limit) ? max(1, (int) $limit) : null, fn (Collection $entries, int $limit): Collection => $entries->take($limit))
             ->values();
     }
 

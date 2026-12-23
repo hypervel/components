@@ -23,7 +23,6 @@ use function json_encode;
 use function ltrim;
 use function str_contains;
 use function strripos;
-use function strstr;
 use function strtolower;
 use function substr_replace;
 
@@ -292,11 +291,7 @@ class RequestRecorder
     protected function topLevelSharedKeys(array $sharedProps): array
     {
         return collect(array_keys($sharedProps))
-            ->map(function (mixed $key): string {
-                $key = (string) $key;
-
-                return str_contains($key, '.') ? strstr($key, '.', true) : $key;
-            })
+            ->map(fn (int|string $key): string => Str::before((string) $key, '.'))
             ->unique()
             ->values()
             ->all();
