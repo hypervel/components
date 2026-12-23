@@ -287,7 +287,7 @@ namespace Hypervel\Support\Facades;
  * @method static array<array-key, float>|false|\Redis|\RedisCluster zPopMax(string $key, int|null $count = null)
  * @method static array<array-key, float>|false|\Redis|\RedisCluster zPopMin(string $key, int|null $count = null)
  * @method static array<array-key, mixed>|\Redis|\RedisCluster|string zRandMember(string $key, array<array-key, mixed> $options = [])
- * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
+ * @method static ($options is null|false ? array<int, mixed> : array<array-key, mixed>)|false|\Redis|\RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
  * @method static array<int, mixed>|false|\Redis|\RedisCluster zRangeByLex(string $key, string $min, string $max, int $offset = -1, int $count = -1)
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zrangebyscore(string $key, float|int|string $min, float|int|string $max, array<array-key, mixed> $options = []) Get sorted set members by score range
  * @method static false|int|\Redis|\RedisCluster zrangestore(string $dstkey, string $srckey, string $start, string $end, array<array-key, mixed>|bool|null $options = null)
@@ -296,7 +296,7 @@ namespace Hypervel\Support\Facades;
  * @method static false|int|\Redis|\RedisCluster zRemRangeByLex(string $key, string $min, string $max)
  * @method static false|int|\Redis|\RedisCluster zRemRangeByRank(string $key, int $start, int $end)
  * @method static false|int|\Redis|\RedisCluster zRemRangeByScore(string $key, float|int|string $start, float|int|string $end)
- * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zRevRange(string $key, int $start, int $end, mixed $scores = null)
+ * @method static ($scores is null|false ? array<int, mixed> : array<array-key, mixed>)|false|\Redis|\RedisCluster zRevRange(string $key, int $start, int $end, mixed $scores = null)
  * @method static array<int, mixed>|false|\Redis|\RedisCluster zRevRangeByLex(string $key, string $max, string $min, int $offset = -1, int $count = -1)
  * @method static array<array-key, mixed>|false|\Redis|\RedisCluster zrevrangebyscore(string $key, float|int|string $max, float|int|string $min, array<array-key, mixed> $options = []) Get sorted set members by score range (reverse)
  * @method static false|int|\Redis|\RedisCluster zRevRank(string $key, mixed $member)

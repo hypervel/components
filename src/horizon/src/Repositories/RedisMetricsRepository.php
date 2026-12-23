@@ -12,14 +12,17 @@ use Hypervel\Horizon\WaitTimeCalculator;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
+use RedisException;
 use stdClass;
 
 use function abs;
+use function is_array;
 use function json_decode;
 use function json_encode;
 use function max;
 use function preg_match;
 use function round;
+use function sort;
 
 class RedisMetricsRepository implements MetricsRepository
 {
@@ -36,11 +39,7 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function measuredJobs(): array
     {
-        $classes = (array) $this->connection()->ensureNotQueueing()->sMembers('measured_jobs');
-
-        return collect($classes)->map(function ($class) {
-            return preg_match('/job:(.*)$/', $class, $matches) ? $matches[1] : $class;
-        })->sort()->values()->all();
+        return $this->measuredNames('measured_jobs', '/job:(.*)$/');
     }
 
     /**
@@ -48,11 +47,28 @@ class RedisMetricsRepository implements MetricsRepository
      */
     public function measuredQueues(): array
     {
-        $queues = (array) $this->connection()->ensureNotQueueing()->sMembers('measured_queues');
+        return $this->measuredNames('measured_queues', '/queue:(.*)$/');
+    }
 
-        return collect($queues)->map(function ($class) {
-            return preg_match('/queue:(.*)$/', $class, $matches) ? $matches[1] : $class;
-        })->sort()->values()->all();
+    /**
+     * Get the measured names without their Redis key prefixes.
+     *
+     * @return list<string>
+     */
+    private function measuredNames(string $key, string $pattern): array
+    {
+        $members = $this->connection()->ensureNotQueueing()->sMembers($key);
+        if (! is_array($members)) {
+            throw new RedisException('Redis SMEMBERS failed.');
+        }
+
+        $names = [];
+        foreach ($members as $member) {
+            $names[] = preg_match($pattern, $member, $matches) ? $matches[1] : $member;
+        }
+        sort($names);
+
+        return $names;
     }
 
     /**
@@ -148,7 +164,7 @@ class RedisMetricsRepository implements MetricsRepository
         $name = null;
 
         foreach ($this->measuredQueues() as $queue) {
-            $snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:queue:' . $queue, -1, -1);
+            $snapshots = $this->snapshotRange('queue:' . $queue, -1);
             if ($snapshots === []) {
                 continue;
             }
@@ -223,10 +239,26 @@ class RedisMetricsRepository implements MetricsRepository
      */
     protected function snapshotsFor(string $key): array
     {
-        return collect($this->connection()->ensureNotQueueing()->zRange('snapshot:' . $key, 0, -1))
+        return collect($this->snapshotRange($key, 0))
             ->map(function ($snapshot) {
                 return (object) json_decode($snapshot, true);
             })->values()->all();
+    }
+
+    /**
+     * Read the stored snapshots from the given offset.
+     *
+     * @return list<string>
+     */
+    private function snapshotRange(string $key, int $start): array
+    {
+        $snapshots = $this->connection()->ensureNotQueueing()->zRange('snapshot:' . $key, $start, -1);
+
+        if (! is_array($snapshots)) {
+            throw new RedisException('Redis ZRANGE failed.');
+        }
+
+        return $snapshots;
     }
 
     /**

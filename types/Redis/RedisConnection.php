@@ -18,6 +18,10 @@ assertType("array<'field', string>", $connection->pack(['field' => 1]));
 $proxy = resolve(RedisProxy::class);
 
 assertType("'foo'", $proxy->withoutSerializationOrCompression(fn () => 'foo'));
+assertType('mixed', $proxy->lPop('commands'));
+assertType('list<mixed>|Redis|RedisCluster|false|null', $proxy->lPop('commands', 1));
+assertType('list<mixed>|Redis|RedisCluster|false', $proxy->zRange('snapshots', -1, -1));
+assertType('array<mixed>|Redis|RedisCluster|false', $proxy->zRevRange('snapshots', 0, -1, true));
 assertType('array<int, mixed>|false', $proxy->transaction(function (Redis $transaction): void {
     $transaction->set('foo', 'bar');
 }));

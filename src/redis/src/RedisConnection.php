@@ -73,7 +73,7 @@ use function version_compare;
  * @method mixed hget(string $key, string $member) Get hash field value
  * @method false|int|Redis|RedisCluster hset(string $key, mixed ...$fields_and_vals) Set hash field values
  * @method false|int|Redis|RedisCluster lrem(string $key, int $count, mixed $value) Remove list elements
- * @method false|int|Redis|RedisCluster llen(string $key) Get list length
+ * @method false|int<0, max>|Redis|RedisCluster llen(string $key) Get list length
  * @method null|array<int, mixed>|false|Redis|RedisCluster blpop(array<int, string>|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking left pop from list
  * @method null|array<int, mixed>|false|Redis|RedisCluster brpop(array<int, string>|string $key_or_keys, float|int|string $timeout_or_key, mixed ...$extra_args) Blocking right pop from list
  * @method mixed spop(string $key, int $count = 0) Remove and return random set member
@@ -201,7 +201,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster lInsert(string $key, string $pos, mixed $pivot, mixed $value)
  * @method false|Redis|RedisCluster|string lMove(string $src, string $dst, string $wherefrom, string $whereto)
  * @method false|Redis|RedisCluster|string blmove(string $src, string $dst, string $wherefrom, string $whereto, float $timeout)
- * @method mixed lPop(string $key, int $count = 0)
+ * @method ($count is positive-int ? null|false|list<mixed>|Redis|RedisCluster : mixed) lPop(string $key, int $count = 0)
  * @method null|array<int, int>|bool|int|Redis|RedisCluster lPos(string $key, mixed $value, array<string, mixed> $options = [])
  * @method false|int|Redis|RedisCluster lPush(string $key, mixed ...$elements)
  * @method false|int|Redis|RedisCluster rPush(string $key, mixed ...$elements)
@@ -232,7 +232,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster publish(string $channel, string $message)
  * @method mixed pubsub(string $command, mixed $arg = null)
  * @method array<array-key, mixed>|bool|Redis punsubscribe(array<int, string> $patterns)
- * @method mixed rPop(string $key, int $count = 0)
+ * @method ($count is positive-int ? null|false|list<mixed>|Redis|RedisCluster : mixed) rPop(string $key, int $count = 0)
  * @method false|Redis|RedisCluster|string randomKey()
  * @method mixed rawcommand(string $command, mixed ...$args)
  * @method bool|Redis|RedisCluster rename(string $old_name, string $new_name)
@@ -312,7 +312,7 @@ use function version_compare;
  * @method array<int, false|float>|false|Redis|RedisCluster zMscore(string $key, mixed $member, mixed ...$other_members)
  * @method array<array-key, float>|false|Redis|RedisCluster zPopMax(string $key, int|null $count = null)
  * @method array<array-key, float>|false|Redis|RedisCluster zPopMin(string $key, int|null $count = null)
- * @method array<array-key, mixed>|false|Redis|RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
+ * @method ($options is null|false ? list<mixed> : array<array-key, mixed>)|false|Redis|RedisCluster zRange(string $key, string|int $start, string|int $end, array<array-key, mixed>|bool|null $options = null)
  * @method array<int, mixed>|false|Redis|RedisCluster zRangeByLex(string $key, string $min, string $max, int $offset = -1, int $count = -1)
  * @method false|int|Redis|RedisCluster zrangestore(string $dstkey, string $srckey, string $start, string $end, array<array-key, mixed>|bool|null $options = null)
  * @method array<array-key, mixed>|Redis|RedisCluster|string zRandMember(string $key, array<array-key, mixed> $options = [])
@@ -320,7 +320,7 @@ use function version_compare;
  * @method false|int|Redis|RedisCluster zRemRangeByLex(string $key, string $min, string $max)
  * @method false|int|Redis|RedisCluster zRemRangeByRank(string $key, int $start, int $end)
  * @method false|int|Redis|RedisCluster zRemRangeByScore(string $key, float|int|string $start, float|int|string $end)
- * @method array<array-key, mixed>|false|Redis|RedisCluster zRevRange(string $key, int $start, int $end, mixed $scores = null)
+ * @method ($scores is null|false ? list<mixed> : array<array-key, mixed>)|false|Redis|RedisCluster zRevRange(string $key, int $start, int $end, mixed $scores = null)
  * @method array<int, mixed>|false|Redis|RedisCluster zRevRangeByLex(string $key, string $max, string $min, int $offset = -1, int $count = -1)
  * @method false|int|Redis|RedisCluster zRevRank(string $key, mixed $member)
  * @method false|float|Redis|RedisCluster zScore(string $key, mixed $member)

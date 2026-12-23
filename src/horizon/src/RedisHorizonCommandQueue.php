@@ -9,6 +9,8 @@ use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Redis\RedisProxy;
 use RedisException;
 
+use function is_array;
+use function is_int;
 use function json_decode;
 use function json_encode;
 
@@ -50,10 +52,18 @@ class RedisHorizonCommandQueue implements HorizonCommandQueue
             return [];
         }
 
-        $commands = [];
+        if (! is_int($length)) {
+            throw new RedisException('Redis LLEN failed.');
+        }
 
         // Read and remove commands together so a failed read cannot discard them.
-        foreach ($connection->lPop($key, $length) as $command) {
+        $pending = $connection->lPop($key, $length) ?? [];
+        if (! is_array($pending)) {
+            throw new RedisException('Redis LPOP failed.');
+        }
+
+        $commands = [];
+        foreach ($pending as $command) {
             $commands[] = (object) json_decode($command, true);
         }
 
