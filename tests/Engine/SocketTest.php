@@ -424,6 +424,22 @@ class SocketTest extends TestCase
         }
     }
 
+    public function testCancelingTheIdleSendLoopLeavesTheSocketUsable(): void
+    {
+        $nativeSocket = new RecordingSendSocket;
+        $socket = new SafeSocket($nativeSocket);
+
+        try {
+            $socket->sendAll('a');
+            $this->assertTrue(SwooleCoroutine::cancel($nativeSocket->senderId));
+
+            $socket->sendAll('b');
+            $this->assertSame('ab', $nativeSocket->sent);
+        } finally {
+            $socket->close();
+        }
+    }
+
     #[TestWith(['recvAll', ''])]
     #[TestWith(['recvAll', 'x'])]
     #[TestWith(['recvPacket', ''])]
@@ -653,6 +669,26 @@ class FailingSendSocket extends SwooleSocket
     public function sendAll(string $data, float $timeout = 0): false|int
     {
         throw $this->failure;
+    }
+}
+
+class RecordingSendSocket extends SwooleSocket
+{
+    public int $senderId = 0;
+
+    public string $sent = '';
+
+    public function __construct()
+    {
+        parent::__construct(AF_INET, SOCK_STREAM, 0);
+    }
+
+    public function sendAll(string $data, float $timeout = 0): false|int
+    {
+        $this->senderId = SwooleCoroutine::getCid();
+        $this->sent .= $data;
+
+        return strlen($data);
     }
 }
 
