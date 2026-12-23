@@ -6,11 +6,11 @@ namespace Hypervel\Console\Scheduling;
 
 use Closure;
 use DateTimeZone;
+use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use UnitEnum;
 
-use function array_values;
 use function count;
 use function explode;
 use function func_get_args;
@@ -580,13 +580,9 @@ trait ManagesFrequencies
      */
     public function daysOfMonth(int|array ...$days): static
     {
-        $days = array_values($days);
-        $days = count($days) === 1 && is_array($days[0]) ? $days[0] : $days;
-
-        /** @var array<int> $days */
         $this->dailyAt('0:0');
 
-        return $this->spliceIntoPosition(3, implode(',', $days));
+        return $this->spliceIntoPosition(3, implode(',', Arr::flatten($days, 1)));
     }
 
     /**

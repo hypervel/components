@@ -15,6 +15,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint as BaseBlueprint;
 use Hypervel\Database\Schema\Grammars\Grammar as BaseGrammar;
 use Hypervel\Database\Schema\IndexDefinition;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Fluent;
 use InvalidArgumentException;
@@ -23,9 +24,7 @@ use LogicException;
 use function array_any;
 use function array_key_exists;
 use function compact;
-use function count;
 use function in_array;
-use function is_array;
 use function method_exists;
 use function strtolower;
 use function strtoupper;
@@ -196,11 +195,7 @@ class Blueprint extends BaseBlueprint implements Transient
      */
     public function orderBy(array|Expression|string ...$columns): Fluent
     {
-        if (count($columns) === 1 && is_array($columns[0])) {
-            $columns = $columns[0];
-        }
-
-        return $this->addCommand('orderBy', compact('columns'));
+        return $this->addCommand('orderBy', ['columns' => Arr::flatten($columns, 1)]);
     }
 
     /**

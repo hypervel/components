@@ -289,8 +289,10 @@ class SchemaState extends BaseSchemaState implements Transient
                 continue;
             }
 
+            /** @var object{dictionary: stdClass}&stdClass $definition */
             $definition = clone $definitions[$name];
             $definition->dictionary = clone $definition->dictionary;
+            /** @var stdClass $source */
             $source = clone $definition->dictionary->source;
             $source->elements = clone $source->elements;
 
@@ -306,6 +308,7 @@ class SchemaState extends BaseSchemaState implements Transient
                     continue;
                 }
 
+                /** @var stdClass $pair */
                 $pair = clone $pair;
                 $pair->second = (object) ['type' => 'Literal', 'value' => (object) ['field_type' => 'String', 'value' => $value]];
                 $source->elements->children[$key] = $pair;

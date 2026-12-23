@@ -340,7 +340,7 @@ class Connection extends BaseConnection implements LeasableConnection
      * Dispatch stream completion only after the framework's successful lifecycle.
      *
      * @param array<array-key, mixed> $bindings
-     * @return Generator<int, stdClass|string>
+     * @return ($format is null ? Generator<int, stdClass> : Generator<int, string>)
      */
     protected function runQueryStream(string $sql, array $bindings, StreamContext $context, QueryOptions $options, bool $useReadPdo, ?string $format = null): Generator
     {
@@ -1015,6 +1015,7 @@ class Connection extends BaseConnection implements LeasableConnection
      * Capture resolved diagnostics consistently for preparation and transfer failures.
      *
      * @param array<array-key, mixed> $bindings
+     * @param 'read'|'write' $role
      */
     protected function newRequestQueryException(Request $request, array $bindings, ClickHouseException|ConnectionException $failure, string $queryId, string $role, ?Transport $transport): QueryException
     {

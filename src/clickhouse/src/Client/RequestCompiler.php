@@ -42,6 +42,7 @@ use function strtr;
 use function substr;
 
 /**
+ * @phpstan-import-type CompositeType from Type
  * @phpstan-type ResolvedBinding array{offset: int, length: int, name: ?string, wireName: ?string, parameter: Parameter}
  */
 class RequestCompiler
@@ -239,6 +240,7 @@ class RequestCompiler
                 return Parameter::of($type, null);
             }
 
+            /** @var Type $child */
             $child = $type->arguments[$type->name === 'SimpleAggregateFunction' ? 1 : 0];
 
             return Parameter::of($type, $this->normalizeNestedValue($value, $child, $depth + 1)->value);
@@ -298,6 +300,7 @@ class RequestCompiler
             $values = [];
             $named = $named || ($type->fieldNames !== [] && ! array_is_list($value));
 
+            /** @var Type $child */
             foreach ($type->arguments as $index => $child) {
                 $key = $named ? $type->fieldNames[$index] : $index;
 
@@ -321,6 +324,7 @@ class RequestCompiler
             }
 
             $values = [];
+            /** @var null|Type $child */
             $child = $type?->arguments[0] ?? null;
             $inferred = null;
 
@@ -394,6 +398,7 @@ class RequestCompiler
         }
 
         $pairs = [];
+        /** @var null|CompositeType $type */
         $keyType = $type?->arguments[0] ?? null;
         $valueType = $type?->arguments[1] ?? null;
         $inferredKey = null;
@@ -530,6 +535,7 @@ class RequestCompiler
         }
 
         if ($type->name === 'Nullable') {
+            /** @var CompositeType $type */
             return $this->encode($type->arguments[0], $value, $quoted);
         }
 
@@ -545,6 +551,7 @@ class RequestCompiler
         }
 
         if ($type->name === 'Map') {
+            /** @var CompositeType $type */
             $entries = [];
 
             foreach ($value->pairs() as [$key, $entry]) {
@@ -556,6 +563,7 @@ class RequestCompiler
         }
 
         if ($type->name === 'Array' || $type->name === 'Tuple') {
+            /** @var CompositeType $type */
             $entries = [];
 
             foreach ($value as $index => $entry) {

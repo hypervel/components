@@ -33,6 +33,7 @@ use LogicException;
 use RuntimeException;
 use stdClass;
 
+use function array_column;
 use function array_combine;
 use function array_map;
 use function array_replace;
@@ -306,12 +307,11 @@ class Builder extends BaseBuilder implements Transient
             return;
         }
 
-        $rows = $this->connection->selectResult(
+        $rows = $this->selectMetadataWithOptions(
             $this->grammar->compileTruncationTables(),
-            [$tables],
-            false,
             $this->metadataOptions(),
-        )->rows();
+            [$tables],
+        );
         $selected = [];
 
         foreach ($rows as $row) {
@@ -608,15 +608,15 @@ class Builder extends BaseBuilder implements Transient
      */
     public function getSchemaObjects(bool $displaySecrets = false): array
     {
-        return $this->connection->selectResult(
+        $rows = $this->selectMetadataWithOptions(
             $this->grammar->compileSchemaObjects($this->connection->getDatabaseName()),
-            [],
-            false,
             $this->metadataOptions()->settings([
                 'format_display_secrets_in_show_and_select' => (int) $displaySecrets,
                 'show_table_uuid_in_table_create_query_if_not_nil' => 0,
             ]),
-        )->rows()->map(static fn (stdClass $row): array => (array) $row)->all();
+        );
+
+        return array_map(static fn (stdClass $row): array => (array) $row, $rows);
     }
 
     /**
@@ -626,12 +626,7 @@ class Builder extends BaseBuilder implements Transient
      */
     public function getLocalClusters(): array
     {
-        return $this->connection->selectResult(
-            $this->grammar->compileLocalClusters(),
-            [],
-            false,
-            $this->metadataOptions(),
-        )->rows()->pluck('cluster')->all();
+        return array_column($this->selectMetadata($this->grammar->compileLocalClusters()), 'cluster');
     }
 
     /**
@@ -786,7 +781,18 @@ class Builder extends BaseBuilder implements Transient
      */
     protected function selectMetadata(string $query): array
     {
-        return $this->connection->selectResult($query, [], false, $this->metadataOptions())->rows()->all();
+        return $this->selectMetadataWithOptions($query, $this->metadataOptions());
+    }
+
+    /**
+     * Read native metadata on the writer with the query's execution settings.
+     *
+     * @param array<array-key, mixed> $bindings
+     * @return list<stdClass>
+     */
+    private function selectMetadataWithOptions(string $query, QueryOptions $options, array $bindings = []): array
+    {
+        return $this->connection->selectResult($query, $bindings, false, $options)->rows()->all();
     }
 
     /**
@@ -808,19 +814,17 @@ class Builder extends BaseBuilder implements Transient
      */
     public function describeColumns(string $table): array
     {
-        $rows = $this->connection->selectResult(
+        $rows = $this->selectMetadataWithOptions(
             $this->grammar->compileDescribeColumns($table),
-            [],
-            false,
             $this->metadataOptions()->settings([
                 'describe_include_subcolumns' => 0,
                 'describe_include_virtual_columns' => 0,
                 'describe_compact_output' => 0,
                 'describe_extend_object_types' => 0,
             ]),
-        )->rows();
+        );
 
-        return $rows->map(static fn (stdClass $row): ColumnInfo => new ColumnInfo(
+        return array_map(static fn (stdClass $row): ColumnInfo => new ColumnInfo(
             $row->name,
             Type::parse($row->type),
             $row->default_type,
@@ -828,7 +832,7 @@ class Builder extends BaseBuilder implements Transient
             $row->comment,
             $row->codec_expression,
             $row->ttl_expression,
-        ))->all();
+        ), $rows);
     }
 
     /**
@@ -941,9 +945,9 @@ class Builder extends BaseBuilder implements Transient
             $bindings[] = $id;
         }
 
-        $rows = $this->connection->selectResult($this->grammar->compileMutations($id !== null), $bindings, false, $this->metadataOptions($timeout))->rows();
+        $rows = $this->selectMetadataWithOptions($this->grammar->compileMutations($id !== null), $this->metadataOptions($timeout), $bindings);
 
-        return $rows->map(static fn (stdClass $row): MutationInfo => new MutationInfo(
+        return array_map(static fn (stdClass $row): MutationInfo => new MutationInfo(
             $row->mutation_id,
             $row->database,
             $row->table,
@@ -957,7 +961,7 @@ class Builder extends BaseBuilder implements Transient
             $row->latest_fail_time,
             $row->latest_fail_reason,
             $row->latest_fail_error_code_name,
-        ))->all();
+        ), $rows);
     }
 
     /**
