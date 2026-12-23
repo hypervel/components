@@ -31,6 +31,7 @@ class TenantRootBuilder extends Builder
         'insert',
         'insertOrIgnore',
         'insertOrIgnoreReturning',
+        'insertReturning',
         'insertGetId',
         'insertUsing',
         'insertOrIgnoreUsing',

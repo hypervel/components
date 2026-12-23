@@ -101,6 +101,7 @@ class QueryBuilderTerminalTest extends TestCase
         yield ['insertGetId', [['name' => 'event']]];
         yield ['insertOrIgnore', [[['id' => 'event']]]];
         yield ['insertOrIgnoreReturning', [[['id' => 'event']]]];
+        yield ['insertReturning', [[['id' => 'event']]]];
         yield ['insertOrIgnoreUsing', [['id'], 'select id from source']];
     }
 

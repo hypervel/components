@@ -86,6 +86,7 @@ use function in_array;
 use function is_array;
 use function is_int;
 use function is_null;
+use function is_numeric;
 use function is_object;
 use function is_scalar;
 use function is_string;
@@ -321,6 +322,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $traitInitializers = [];
 
     /**
+     * The resolved boot and initialize methods for each model.
+     *
+     * A class's methods cannot change at runtime, so these survive clearing the booted models and
+     * flushing static state. A test suite would otherwise scan every model's methods in every test.
+     *
+     * @var array<class-string<self>, array{boot: list<ReflectionMethod>, initialize: list<string>}>
+     */
+    protected static array $traitMethods = [];
+
+    /**
      * The array of global scopes on the model.
      *
      * @var array<class-string<self>, array<int|string, Closure|Scope<*>>>
@@ -374,6 +385,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Cache of resolved class attributes.
+     *
+     * A class's attributes cannot change at runtime, so these survive clearing the booted models.
      *
      * @var array<class-string, array<class-string, false|object>>
      */
@@ -705,32 +718,52 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class = static::class;
 
-        static::$traitInitializers[$class] = [];
+        $methods = static::$traitMethods[$class] ??= static::resolveTraitMethods();
 
+        static::$traitInitializers[$class] = $methods['initialize'];
+
+        foreach ($methods['boot'] as $method) {
+            $method->invoke(null);
+        }
+    }
+
+    /**
+     * Resolve the boot and initialize methods of the model's traits.
+     *
+     * @return array{boot: list<ReflectionMethod>, initialize: list<string>}
+     */
+    protected static function resolveTraitMethods(): array
+    {
+        $class = static::class;
         $reflection = new ReflectionClass($class);
         $uses = class_uses_recursive($class);
         static::ensureSupportedModelConfiguration($reflection, $uses);
 
-        $conventionalBootMethods = array_map(static fn ($trait) => 'boot' . class_basename($trait), $uses);
-        $conventionalInitMethods = array_map(static fn ($trait) => 'initialize' . class_basename($trait), $uses);
+        $conventionalBootMethods = array_flip(array_map(static fn ($trait) => 'boot' . class_basename($trait), $uses));
+        $conventionalInitMethods = array_flip(array_map(static fn ($trait) => 'initialize' . class_basename($trait), $uses));
+
+        $boot = [];
+        $initialize = [];
 
         foreach ($reflection->getMethods() as $method) {
             $name = $method->getName();
 
-            if (($method->isStatic() && in_array($name, $conventionalBootMethods, true))
+            if (($method->isStatic() && isset($conventionalBootMethods[$name]))
                 || $method->getAttributes(Boot::class) !== []) {
-                $method->invoke(null);
+                $boot[] = $method;
             }
 
-            if (in_array($name, $conventionalInitMethods, true)
+            if (isset($conventionalInitMethods[$name])
                 || $method->getAttributes(Initialize::class) !== []) {
                 if ($method->isPrivate()) {
                     throw new LogicException("Model initializer [{$class}::{$name}] must be protected or public.");
                 }
 
-                static::$traitInitializers[$class][] = $name;
+                $initialize[] = $name;
             }
         }
+
+        return ['boot' => $boot, 'initialize' => $initialize];
     }
 
     /**
@@ -829,7 +862,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         self::$supportsArrayBatches = [];
         self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
-        static::$classAttributes = [];
         static::$explicitPrimaryKeySettings = [];
         self::flushScopeCaches();
 
@@ -2125,8 +2157,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // table from the database. Not all tables have to be incrementing though.
         $attributes = $this->getDatabaseAttributesForInsert();
 
+        $refreshed = false;
+
         if ($this->getIncrementing()) {
-            $this->insertAndSetId($query, $attributes);
+            $refreshed = $this->insertAndSetId($query, $attributes);
         }
 
         // If the table isn't incrementing we'll simply insert these attributes as they
@@ -2148,7 +2182,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->wasRecentlyCreated = true;
 
-        $this->refreshSavedAttributes($this->attributes);
+        if (! $refreshed) {
+            $this->refreshSavedAttributes($this->attributes);
+        }
 
         $this->fireModelEvent('created', false);
 
@@ -2214,14 +2250,35 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Insert the given attributes and set the ID on the model.
      *
+     * Returns true when the refreshed attributes were also set from the insert.
+     *
      * @param Builder<static> $query
      * @param array<string, mixed> $attributes
      */
-    protected function insertAndSetId(Builder $query, array $attributes): void
+    protected function insertAndSetId(Builder $query, array $attributes): bool
     {
-        $id = $query->insertGetId($attributes, $keyName = $this->getKeyName());
+        $keyName = $this->getKeyName();
 
-        $this->setAttribute($keyName, $id);
+        // Only insertGetId() inserts a row of column defaults when there are no attributes.
+        if ($this->refreshes === [] || $attributes === [] || ! $query->getQuery()->getGrammar()->supportsInsertReturning()) {
+            $this->setAttribute($keyName, $query->insertGetId($attributes, $keyName));
+
+            return false;
+        }
+
+        // Keep array-valued attributes inside the model's single row. Unlike Laravel, call the
+        // Eloquent builder so custom builders that guard inserts, such as tenant builders, apply.
+        $row = (array) $query->insertReturning([$attributes], [$keyName, ...$this->refreshes])->first();
+
+        $id = $row[$keyName];
+
+        $this->setAttribute($keyName, is_numeric($id) ? (int) $id : $id);
+
+        unset($row[$keyName]);
+
+        $this->setRawAttributes(array_replace($this->attributes, $row));
+
+        return true;
     }
 
     /**

@@ -350,6 +350,7 @@ class EloquentBuilderTest extends TestCase
         yield ['fillAndInsertGetId', [['id' => 'event']]];
         yield ['fillAndInsertOrIgnore', [[['id' => 'event']]]];
         yield ['insertOrIgnoreReturning', [[['id' => 'event']]]];
+        yield ['insertReturning', [[['id' => 'event']]]];
     }
 
     public function testFirstOrNewRetainsItsNonPersistentContract(): void

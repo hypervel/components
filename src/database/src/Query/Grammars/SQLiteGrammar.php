@@ -23,6 +23,7 @@ use function preg_match;
 use function reset;
 use function str_replace;
 use function strtolower;
+use function version_compare;
 
 class SQLiteGrammar extends Grammar
 {
@@ -296,6 +297,27 @@ class SQLiteGrammar extends Grammar
     public function compileInsertOrIgnore(Builder $query, array $values): string
     {
         return Str::replaceFirst('insert', 'insert or ignore', $this->compileInsert($query, $values));
+    }
+
+    /**
+     * Compile an insert statement with a returning clause into SQL.
+     *
+     * @param array<array-key, mixed> $values
+     * @param array<array-key, Expression|string> $returning
+     */
+    #[Override]
+    public function compileInsertReturning(Builder $query, array $values, array $returning): string
+    {
+        return $this->compileInsert($query, $values) . ' returning ' . $this->columnize($returning);
+    }
+
+    /**
+     * Determine if the grammar supports insert statements with a returning clause.
+     */
+    #[Override]
+    public function supportsInsertReturning(): bool
+    {
+        return version_compare($this->connection->getServerVersion(), '3.35.0', '>=');
     }
 
     /**

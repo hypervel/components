@@ -54,6 +54,18 @@ trait GuardsTenantWrites
     }
 
     /**
+     * Insert tenant-owned rows and return the specified columns.
+     *
+     * @param array<array-key, mixed> $values
+     * @param non-empty-array<non-empty-string> $returning
+     * @return Collection<int, object>
+     */
+    public function insertReturning(array $values, array $returning = ['*']): Collection
+    {
+        return $this->toBase()->insertReturning($this->ownedRows($values), $returning);
+    }
+
+    /**
      * Insert tenant-owned rows while ignoring conflicts and return inserted rows.
      *
      * @param array<array-key, mixed> $values

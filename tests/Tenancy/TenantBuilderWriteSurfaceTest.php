@@ -40,7 +40,7 @@ forceIndex from fromRaw fromSub get getBindings getColumns getConnection
 getCountForPagination getDefaultSelectColumn getForModels getFromAlias getGrammar getKeysetOutputColumn getLimit getOffset getProcessor getRawBindings groupBy groupByRaw
 groupLimit hasMacro having havingBetween havingNested havingNotBetween havingNotNull havingNull
 havingRaw identifiedBy ignoreIndex implode inOrderOf inRandomOrder increment incrementEach insert
-insertGetId insertOrIgnore insertOrIgnoreReturning insertOrIgnoreUsing insertUsing join joinLateral joinSub
+insertGetId insertOrIgnore insertOrIgnoreReturning insertOrIgnoreUsing insertReturning insertUsing join joinLateral joinSub
 joinWhere latest lazy lazyById lazyByIdDesc leftJoin leftJoinLateral leftJoinSub
 leftJoinWhere limit lock lockForNoKeyUpdate lockForUpdate macro macroCall max mergeBindings
 mergeWheres min mixin newQuery numericAggregate offset oldest orHaving
@@ -134,6 +134,7 @@ METHODS;
         'insertOrIgnore',
         'insertOrIgnoreReturning',
         'insertOrIgnoreUsing',
+        'insertReturning',
         'insertUsing',
         'truncate',
         'update',
