@@ -67,16 +67,21 @@ class Server
 
             $connection->markEstablished();
         } catch (Throwable $e) {
+            $canceled = Coroutine::causedByCancellation($e);
             $cleanupFailure = null;
 
             // Reporting and error listeners can wait. Free the slot first since clients refused at the limit may not retry.
             try {
                 $this->releaseConnectionSlot($connection);
             } catch (Throwable $throwable) {
+                if ($canceled || Coroutine::causedByCancellation($throwable)) {
+                    throw FailureReporter::preferCancellation($e, $throwable);
+                }
+
                 $cleanupFailure = $throwable;
             }
 
-            if (Coroutine::causedByCancellation($e)) {
+            if ($canceled) {
                 throw $e;
             }
 
@@ -222,7 +227,7 @@ class Server
                     ConnectionClosed::dispatch($connection);
                 }
             } catch (Throwable $throwable) {
-                $exception = Coroutine::preferCancellation($exception, $throwable);
+                $exception = FailureReporter::preferCancellation($exception, $throwable);
             }
         }
 

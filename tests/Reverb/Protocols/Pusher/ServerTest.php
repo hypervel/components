@@ -12,6 +12,7 @@ use Hypervel\Coroutine\Waiter;
 use Hypervel\Reverb\Connection;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\WebSocketConnection;
+use Hypervel\Reverb\Events\ChannelRemoved;
 use Hypervel\Reverb\Events\ConnectionClosed;
 use Hypervel\Reverb\Events\ConnectionEstablished;
 use Hypervel\Reverb\Events\MessageReceived;
@@ -36,6 +37,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\WebSocket\Server as WebSocketServer;
+use Throwable;
 
 use function hash_hmac;
 use function json_decode;
@@ -90,24 +92,39 @@ class ServerTest extends TestCase
         Event::assertNotDispatched(ConnectionEstablished::class);
     }
 
-    public function testCanceledOpenReleasesItsSlotWithoutSendingAProtocolError(): void
+    #[TestWith([null], 'canceled listener')]
+    #[TestWith(['release'], 'canceled listener and failed release')]
+    #[TestWith(['listener'], 'failed listener and canceled release')]
+    public function testCanceledOpenReleasesItsSlotWithoutSendingAProtocolError(?string $failedStep): void
     {
         config()->set('reverb.apps.apps.0.max_connections', 1);
+        $failure = new RuntimeException('Handshake failed.');
+        $cancellation = $failedStep === 'listener'
+            ? new RuntimeException('Release cleanup failed.', previous: new CanceledException)
+            : new CanceledException;
+        $listenerFailure = $failedStep === 'listener' ? $failure : $cancellation;
+        Event::listen(ConnectionEstablished::class, static fn () => throw $listenerFailure);
+
         $state = Double::for(SharedState::class)->strict();
         $state->expects('acquireConnectionSlot')->with('123456', 1)->returns(true);
-        $state->expects('releaseConnectionSlot')->with('123456');
-        $this->app->instance(SharedState::class, $state);
+        $release = $state->expects('releaseConnectionSlot')->with('123456');
         $handler = Double::for(ExceptionHandler::class)->strict();
-        $handler->expects('report')->never();
+
+        if ($failedStep === null) {
+            $handler->expects('report')->never();
+        } else {
+            $release->throws($failedStep === 'release' ? $failure : $cancellation);
+            $handler->expects('report')->with(Argument::same($failure));
+        }
+
+        $this->app->instance(SharedState::class, $state);
         $this->app->instance(ExceptionHandler::class, $handler);
-        $cancellation = new CanceledException;
-        Event::listen(ConnectionEstablished::class, static fn () => throw $cancellation);
         $connection = new FakeConnection;
         $caught = null;
 
         try {
             $this->server->open($connection);
-        } catch (CanceledException $exception) {
+        } catch (Throwable $exception) {
             $caught = $exception;
         }
 
@@ -1288,6 +1305,26 @@ class ServerTest extends TestCase
         $this->server->open(new FakeConnection(origin: 'http://localhost'));
 
         Event::assertNotDispatched(ConnectionEstablished::class);
+    }
+
+    public function testCloseReportsAListenerFailureWithoutLosingTheChannelFailure(): void
+    {
+        $this->server->open($connection = new FakeConnection);
+        $this->channels()->findOrCreate('test-channel')->subscribe($connection);
+        $channelFailure = new RuntimeException('Channel removal failed.');
+        $closeFailure = new RuntimeException('Close listener failed.');
+        Event::listen(ChannelRemoved::class, static fn () => throw $channelFailure);
+        Event::listen(ConnectionClosed::class, static fn () => throw $closeFailure);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($closeFailure));
+        $this->app->instance(ExceptionHandler::class, $handler);
+
+        try {
+            $this->server->close($connection);
+        } catch (RuntimeException $caught) {
+        }
+
+        $this->assertSame($channelFailure, $caught ?? null);
     }
 
     public function testConnectionClosedEventIsDispatched(): void
