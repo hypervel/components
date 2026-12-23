@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb\Webhooks;
 
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Contracts\Connection;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookSender;
 use Hypervel\Reverb\Webhooks\Jobs\FlushWebhookBatchJob;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use Throwable;
 
@@ -75,7 +74,7 @@ class HttpWebhookDispatcher implements WebhookDispatcher
                             // The append is durable; release only the lock acquired by this call.
                             $buffer->clearFlushLock($application->id());
                         } catch (Throwable $cleanupFailure) {
-                            $exception = Coroutine::preferCancellation($exception, $cleanupFailure);
+                            $exception = FailureReporter::preferCancellation($exception, $cleanupFailure);
                         }
 
                         throw $exception;
@@ -91,12 +90,8 @@ class HttpWebhookDispatcher implements WebhookDispatcher
                 app(WebhookSender::class)->send($application, $webhooks, $payload);
             }
         } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
             // A delivery failure must not interrupt the WebSocket operation that triggered it.
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
         }
     }
 
