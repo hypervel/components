@@ -10,8 +10,10 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueProtocol;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\SafeCaller;
+use Throwable;
 use UnitEnum;
 
 use function hash;
@@ -87,10 +89,18 @@ class WithoutOverlapping
         if ($lock->get()) {
             try {
                 $next($job);
-            } finally {
-                // A release failure must not replace the job's result or exception.
-                $container->make(SafeCaller::class)->call($lock->release(...));
+            } catch (Throwable $failure) {
+                try {
+                    $lock->release();
+                } catch (Throwable $releaseFailure) {
+                    throw FailureReporter::preferCancellation($failure, $releaseFailure);
+                }
+
+                throw $failure;
             }
+
+            // A failed release must not cause a successful job to run again.
+            $container->make(SafeCaller::class)->call($lock->release(...));
         } elseif (! is_null($this->releaseAfter)) {
             $job->release($this->releaseAfter);
         }

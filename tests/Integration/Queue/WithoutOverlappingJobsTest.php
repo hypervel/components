@@ -22,6 +22,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 use function hash;
 use function serialize;
@@ -75,14 +76,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
     public function testLockReleaseFailureDoesNotReplaceTheJobOutcome(bool $jobFails): void
     {
         Exceptions::fake();
-        $lock = Double::for(Lock::class)->strict();
-        $lock->expects('get')->returns(true);
-        $lock->expects('release')->throws(new RuntimeException('Release failed.'));
-        $cache = Double::for(Cache::class)->strict();
-        $cache->expects('lock')->returns($lock);
-        $factory = Double::for(CacheFactory::class)->strict();
-        $factory->expects('store')->returns($cache);
-        $this->app->instance(CacheFactory::class, $factory->instance());
+        $this->failLockReleaseWith(new RuntimeException('Release failed.'));
 
         $job = new FakeJob;
         $failure = new Exception('Job failed.');
@@ -100,6 +94,44 @@ class WithoutOverlappingJobsTest extends QueueTestCase
             Exceptions::assertReported(RuntimeException::class);
             $this->assertFalse($job->isReleased());
         }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCanceledReleasePreservesTheFirstCancellationAndReportsDisplacedFailures(bool $jobCanceled): void
+    {
+        Exceptions::fake();
+        $failure = $jobCanceled ? new CanceledException('Job canceled.') : new RuntimeException('Job failed.');
+        $cancellation = new CanceledException('Release canceled.');
+        $this->failLockReleaseWith($cancellation);
+
+        try {
+            (new WithoutOverlapping)->handle(new FakeJob, static fn () => throw $failure);
+            $this->fail('Expected cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($jobCanceled ? $failure : $cancellation, $exception);
+        }
+
+        if ($jobCanceled) {
+            Exceptions::assertNothingReported();
+        } else {
+            Exceptions::assertReported(static fn (RuntimeException $reported): bool => $reported === $failure);
+        }
+    }
+
+    /**
+     * Fail the release after the job has acquired its lock.
+     */
+    private function failLockReleaseWith(Exception $failure): void
+    {
+        $lock = Double::for(Lock::class)->strict();
+        $lock->expects('get')->returns(true);
+        $lock->expects('release')->throws($failure);
+        $cache = Double::for(Cache::class)->strict();
+        $cache->expects('lock')->returns($lock);
+        $factory = Double::for(CacheFactory::class)->strict();
+        $factory->expects('store')->returns($cache);
+        $this->app->instance(CacheFactory::class, $factory->instance());
     }
 
     public function testOverlappingJobsAreReleased(): void
