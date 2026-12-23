@@ -9,8 +9,12 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
 
+use function array_filter;
+use function mb_strlen;
 use function parse_url;
-use function rtrim;
+use function strcmp;
+use function trim;
+use function uasort;
 
 class FilesystemServiceProvider extends ServiceProvider
 {
@@ -68,25 +72,30 @@ class FilesystemServiceProvider extends ServiceProvider
             return;
         }
 
+        $disks = array_filter(
+            $this->app->make('config')->array('filesystems.disks'),
+            $this->shouldServeFiles(...),
+        );
+
         $served = [];
 
-        foreach ($this->app->make('config')->array('filesystems.disks') as $disk => $config) {
-            if (! $this->shouldServeFiles($config)) {
-                continue;
+        foreach ($disks as $disk => $config) {
+            $uri = $this->serveFilesUri($config);
+
+            if (isset($served[$uri])) {
+                throw new InvalidArgumentException(
+                    "The [{$disk}] disk conflicts with the [{$served[$uri]}] disk at [{$uri}]. Each served disk must have a unique URL."
+                );
             }
 
-            $this->app->booted(function ($app) use ($disk, $config, &$served) {
-                $uri = isset($config['url'])
-                    ? rtrim(parse_url($config['url'], PHP_URL_PATH) ?? '', '/')
-                    : '/storage';
+            $served[$uri] = $disk;
+        }
 
-                if (isset($served[$uri])) {
-                    throw new InvalidArgumentException(
-                        "The [{$disk}] disk conflicts with the [{$served[$uri]}] disk at [{$uri}]. Each served disk must have a unique URL."
-                    );
-                }
+        uasort($disks, $this->uriComparator(...));
 
-                $served[$uri] = $disk;
+        foreach ($disks as $disk => $config) {
+            $this->app->booted(function ($app) use ($disk, $config): void {
+                $uri = $this->serveFilesUri($config);
 
                 $isProduction = $app->isProduction();
 
@@ -117,6 +126,30 @@ class FilesystemServiceProvider extends ServiceProvider
     protected function shouldServeFiles(array $config): bool
     {
         return ($config['serve'] ?? false) === true;
+    }
+
+    /**
+     * Compare disk configurations by descending URI length, then lexicographically.
+     *
+     * @param array<string, mixed> $firstConfig
+     * @param array<string, mixed> $secondConfig
+     */
+    protected function uriComparator(array $firstConfig, array $secondConfig): int
+    {
+        $firstUri = $this->serveFilesUri($firstConfig);
+        $secondUri = $this->serveFilesUri($secondConfig);
+
+        return (mb_strlen($secondUri) - mb_strlen($firstUri)) ?: strcmp($firstUri, $secondUri);
+    }
+
+    /**
+     * Get the serving URI from the disk URL path, defaulting to /storage.
+     *
+     * @param array<string, mixed> $config
+     */
+    protected function serveFilesUri(array $config): string
+    {
+        return '/' . trim(parse_url($config['url'] ?? '/storage', PHP_URL_PATH) ?? '', '/');
     }
 
     /**
