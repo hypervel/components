@@ -458,11 +458,7 @@
                 "period": "1 day",
                 "ignore": {
                     "hypervel/guzzle": null,
-                    "hypervel/guzzle-promises": null,
-                    "league/commonmark": {
-                        "constraint": "2.11.1",
-                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
-                    }
+                    "hypervel/guzzle-promises": null
                 }
             }
         }
