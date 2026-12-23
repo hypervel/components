@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Reverb;
 
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
+use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Core\Events\AfterWorkerStart;
@@ -62,9 +63,10 @@ use Hypervel\Server\Event;
 use Hypervel\Server\ServerInterface;
 use Hypervel\Server\TlsOptions;
 use Hypervel\Support\Facades\Log;
-use Hypervel\Support\FailureReporter as SupportFailureReporter;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\ServiceProvider;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Swoole\Table;
 use Throwable;
 
@@ -292,7 +294,7 @@ class ReverbServiceProvider extends ServiceProvider
             try {
                 $task();
             } catch (Throwable $exception) {
-                SupportFailureReporter::reportUnlessCanceled($exception);
+                FailureReporter::reportUnlessCanceled($exception);
             }
         }
     }
@@ -445,7 +447,21 @@ class ReverbServiceProvider extends ServiceProvider
      */
     protected function reportShutdownFailure(Throwable $throwable): void
     {
-        FailureReporter::report($throwable);
+        // @phpstan-ignore hypervel.cancellation.exactType (shutdown still reports cleanup failures carrying cancellation)
+        if ($throwable instanceof CanceledException) {
+            return;
+        }
+
+        try {
+            if ($this->app->bound(ExceptionHandler::class)) {
+                $this->app->make(ExceptionHandler::class)->report($throwable);
+
+                return;
+            }
+        } catch (Throwable $reportingFailure) {
+        }
+
+        FailureReporter::log($throwable, $reportingFailure ?? null);
     }
 
     /**
@@ -490,7 +506,7 @@ class ReverbServiceProvider extends ServiceProvider
                 }
             } catch (Throwable $exception) {
                 // An unavailable Redis Cluster slot must not stop other applications' flushes.
-                SupportFailureReporter::reportUnlessCanceled($exception);
+                FailureReporter::reportUnlessCanceled($exception);
             }
         }
     }
