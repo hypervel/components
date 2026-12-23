@@ -7,6 +7,8 @@ namespace Hypervel\Prompts;
 use Closure;
 use Hypervel\Support\Collection;
 
+use function array_any;
+use function array_diff;
 use function array_filter;
 use function array_flip;
 use function array_intersect_key;
@@ -16,7 +18,6 @@ use function array_map;
 use function array_slice;
 use function array_values;
 use function count;
-use function in_array;
 
 class MultiSelectPrompt extends Prompt
 {
@@ -88,11 +89,17 @@ class MultiSelectPrompt extends Prompt
             return null;
         }
 
-        if (array_is_list($this->options)) {
-            return $this->options[$this->highlighted] ?? null;
-        }
+        return $this->choices()[$this->highlighted] ?? null;
+    }
 
-        return array_keys($this->options)[$this->highlighted] ?? null;
+    /**
+     * Get the value that each option selects.
+     *
+     * @return list<int|string>
+     */
+    protected function choices(): array
+    {
+        return array_is_list($this->options) ? $this->options : array_keys($this->options);
     }
 
     /**
@@ -134,11 +141,7 @@ class MultiSelectPrompt extends Prompt
      */
     public function isHighlighted(string $value): bool
     {
-        if (array_is_list($this->options)) {
-            return $this->options[$this->highlighted] === $value;
-        }
-
-        return array_keys($this->options)[$this->highlighted] === $value;
+        return (string) $this->highlightedValue() === $value;
     }
 
     /**
@@ -146,7 +149,7 @@ class MultiSelectPrompt extends Prompt
      */
     public function isSelected(string $value): bool
     {
-        return in_array($value, $this->values);
+        return array_any($this->values, static fn (int|string $selected): bool => (string) $selected === $value);
     }
 
     /**
@@ -154,13 +157,9 @@ class MultiSelectPrompt extends Prompt
      */
     protected function toggleAll(): void
     {
-        if (count($this->values) === count($this->options)) {
-            $this->values = [];
-        } else {
-            $this->values = array_is_list($this->options)
-                ? array_values($this->options) // @phpstan-ignore arrayValues.list (intentional copy)
-                : array_keys($this->options);
-        }
+        $choices = $this->choices();
+
+        $this->values = array_diff($choices, $this->values) === [] ? [] : $choices;
     }
 
     /**
@@ -168,12 +167,10 @@ class MultiSelectPrompt extends Prompt
      */
     protected function toggleHighlighted(): void
     {
-        $value = array_is_list($this->options)
-            ? $this->options[$this->highlighted]
-            : array_keys($this->options)[$this->highlighted];
+        $value = $this->choices()[$this->highlighted];
 
-        if (in_array($value, $this->values)) {
-            $this->values = array_filter($this->values, fn ($v) => $v !== $value);
+        if ($this->isSelected((string) $value)) {
+            $this->values = array_filter($this->values, fn ($v) => (string) $v !== (string) $value);
         } else {
             $this->values[] = $value;
         }

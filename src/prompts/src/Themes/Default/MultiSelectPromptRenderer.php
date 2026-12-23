@@ -11,11 +11,9 @@ use function array_diff;
 use function array_is_list;
 use function array_keys;
 use function array_map;
-use function array_search;
 use function array_values;
 use function count;
 use function implode;
-use function in_array;
 use function min;
 
 class MultiSelectPromptRenderer extends Renderer implements Scrolling
@@ -71,18 +69,14 @@ class MultiSelectPromptRenderer extends Renderer implements Scrolling
      */
     protected function renderOptions(MultiSelectPrompt $prompt): string
     {
-        return implode(PHP_EOL, $this->scrollbar(
-            array_values(array_map(function ($label, $key) use ($prompt) {
-                $label = $this->truncate($label, $prompt->terminal()->cols() - 12);
+        $isList = array_is_list($prompt->options);
 
-                $index = array_search($key, array_keys($prompt->options));
-                $active = $index === $prompt->highlighted;
-                if (array_is_list($prompt->options)) {
-                    $value = $prompt->options[$index];
-                } else {
-                    $value = array_keys($prompt->options)[$index];
-                }
-                $selected = in_array($value, $prompt->value());
+        return implode(PHP_EOL, $this->scrollbar(
+            array_values(array_map(function ($label, $key, $position) use ($prompt, $isList) {
+                $active = $prompt->firstVisible + $position === $prompt->highlighted;
+                $selected = $prompt->isSelected((string) ($isList ? $label : $key));
+
+                $label = $this->truncate($label, $prompt->terminal()->cols() - 12);
 
                 if ($prompt->state === 'cancel') {
                     return $this->dim(match (true) {
@@ -99,7 +93,7 @@ class MultiSelectPromptRenderer extends Renderer implements Scrolling
                     $selected => "  {$this->cyan('◼')} {$this->dim($label)}  ",
                     default => "  {$this->dim('◻')} {$this->dim($label)}  ",
                 };
-            }, $visible = $prompt->visible(), array_keys($visible))),
+            }, $visible = $prompt->visible(), $keys = array_keys($visible), array_keys($keys))),
             $prompt->firstVisible,
             $prompt->scroll,
             count($prompt->options),
