@@ -246,6 +246,27 @@ class EventDispatcherTest extends TestCase
         return [[false], [true]];
     }
 
+    public function testCanceledWorkerFanOutReportsTheEarlierLocalFailure(): void
+    {
+        $app = app(ApplicationProvider::class)->findByKey('reverb-key');
+        $failure = new RuntimeException('Local broadcast failed.');
+        $channel = Double::for(Channel::class)->strict();
+        $channel->allows('name')->returns('presence-test');
+        $channel->expects('broadcastInternally')->throws($failure);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($failure));
+        $this->app->instance(ExceptionHandler::class, $handler);
+        $cancellation = new CanceledException;
+        $this->app->beforeResolving(Server::class, static fn () => throw $cancellation);
+
+        try {
+            EventDispatcher::dispatchInternalToChannel($app, $channel, ['event' => 'pusher_internal:member_added']);
+        } catch (CanceledException $caught) {
+        }
+
+        $this->assertSame($cancellation, $caught ?? null);
+    }
+
     public function testSynchronousDispatchAttemptsEveryChannelAndFanOutBeforeThrowing(): void
     {
         $app = app(ApplicationProvider::class)->findByKey('reverb-key');

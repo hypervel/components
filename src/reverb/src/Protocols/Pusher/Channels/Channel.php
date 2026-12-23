@@ -10,7 +10,6 @@ use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Reverb\Events\ChannelCreated;
 use Hypervel\Reverb\Events\ChannelRemoved;
 use Hypervel\Reverb\Events\MessageSent;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Protocols\Pusher\Concerns\SerializesChannels;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
@@ -19,6 +18,7 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\SubscriptionResult;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
+use Hypervel\Support\FailureReporter;
 use Throwable;
 
 use function json_decode;
@@ -429,7 +429,7 @@ class Channel
         }
 
         if ($exception !== null) {
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
         }
     }
 
