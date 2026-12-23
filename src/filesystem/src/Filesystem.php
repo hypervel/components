@@ -20,6 +20,7 @@ use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 use Symfony\Component\Mime\MimeTypes;
+use Symfony\Component\Process\Process;
 use Throwable;
 use UnexpectedValueException;
 
@@ -29,8 +30,6 @@ use function clearstatcache;
 use function copy;
 use function count;
 use function dirname;
-use function escapeshellarg;
-use function exec;
 use function extract;
 use function file_exists;
 use function file_put_contents;
@@ -424,9 +423,8 @@ class Filesystem
             return false;
         }
 
-        exec('ln -sn -- ' . escapeshellarg($target) . ' ' . escapeshellarg($link), $output, $exitCode);
-
-        return $exitCode === 0;
+        // Swoole can lose a successful command's exit code from PHP's shell functions once it has waited on another process.
+        return (new Process(['ln', '-sn', '--', $target, $link], timeout: null))->run() === 0;
     }
 
     /**
