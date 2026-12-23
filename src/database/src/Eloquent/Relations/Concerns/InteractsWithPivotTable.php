@@ -285,7 +285,7 @@ trait InteractsWithPivotTable
     {
         // The attached keys can hold the same date as other text, so its link would be replaced.
         if ($id instanceof DateTimeInterface) {
-            throw new InvalidArgumentException('Dates cannot be synced or toggled. Pass the stored keys instead, such as from getRawOriginal().');
+            throw new InvalidArgumentException('Dates cannot be synced or toggled. Pass the keys as DB::table() returns them instead.');
         }
 
         return $this->getDictionaryKey($id);

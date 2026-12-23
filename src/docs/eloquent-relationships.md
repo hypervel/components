@@ -435,11 +435,17 @@ protected function casts(): array
 
 Dates with a fraction of a second are not supported as relationship keys. An `InvalidArgumentException` is thrown when such a date is used in a query, since it could match another record without its fraction. If you need such keys, use the same column type for both columns and don't cast either of them to a date. The relationship will then match their exact text.
 
-The `sync` and `toggle` methods don't accept dates or models that use a date as their key. Instead, pass the keys as they are stored in the database. You may retrieve the stored key of a model that was loaded from the database using the `getRawOriginal` method:
+The `sync` and `toggle` methods don't accept dates or models that use a date as their key. Instead, pass the keys as the query builder returns them:
 
 ```php
-$planner->days()->sync([$day->getRawOriginal('date')]);
+use Hypervel\Support\Facades\DB;
+
+$planner->days()->sync(
+    DB::table('days')->whereIn('id', $dayIds)->pluck('date')
+);
 ```
+
+When using ClickHouse, you should not retrieve these keys with the `getRawOriginal` method. Models return dates in a different format than the pivot table, so `sync` would replace the existing records and lose their pivot data.
 
 SQLite compares dates as text, so models with date keys should use the default date format there.
 

@@ -65,6 +65,13 @@ class MorphTo extends BelongsTo
     protected array $dictionary = [];
 
     /**
+     * The date keys to query for, by type and dictionary key.
+     *
+     * @var array<int|string, array<int|string, DateTimeInterface>>
+     */
+    private array $dateKeys = [];
+
+    /**
      * A buffer of dynamic calls to query macros.
      *
      * @var list<array{method: string, parameters: array<array-key, mixed>}>
@@ -158,10 +165,16 @@ class MorphTo extends BelongsTo
                 continue;
             }
 
-            $foreignKeyKey = $this->getDictionaryKey($model->{$this->foreignKey});
+            $foreignKey = $model->{$this->foreignKey};
+            $foreignKeyKey = $this->getDictionaryKey($foreignKey);
 
             if ($foreignKeyKey === null) {
                 continue;
+            }
+
+            // Each type's connection binds dates in its own format. A fraction stays text, since binding can drop it.
+            if ($foreignKey instanceof DateTimeInterface && $foreignKey->getMicrosecond() === 0) {
+                $this->dateKeys[$morphTypeKey][$foreignKeyKey] = $foreignKey;
             }
 
             if ($isAssociative) {
@@ -211,11 +224,13 @@ class MorphTo extends BelongsTo
         }
 
         $whereIn = $this->whereInMethod($instance, $ownerKey);
+        $keys = $this->gatherKeysByType($type, $instance->shouldBindKeyAsString($ownerKey) ? 'string' : 'int');
 
-        return $query->{$whereIn}(
-            $query->qualifyColumn($ownerKey),
-            $this->gatherKeysByType($type, $instance->shouldBindKeyAsString($ownerKey) ? 'string' : 'int')
-        )->get();
+        if (isset($this->dateKeys[$type])) {
+            $keys = array_map(fn (int|string $key): DateTimeInterface|int|string => $this->dateKeys[$type][$key] ?? $key, $keys);
+        }
+
+        return $query->{$whereIn}($query->qualifyColumn($ownerKey), $keys)->get();
     }
 
     /**

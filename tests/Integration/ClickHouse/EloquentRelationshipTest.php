@@ -13,6 +13,7 @@ use Hypervel\Database\Eloquent\Factories\HasFactory;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\HasMany;
+use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Support\Facades\Event;
 
 use function array_keys;
@@ -109,15 +110,16 @@ class EloquentRelationshipTest extends TestCase
         try {
             // Both times are 01:30 in New York, before and after the clocks go back.
             date_default_timezone_set('America/New_York');
-            $connection->statement("CREATE TABLE eloquent_relationship_hours (id String, at DateTime('UTC')) ENGINE = MergeTree ORDER BY tuple()");
+            $connection->statement("CREATE TABLE eloquent_relationship_hours (id String, at DateTime('UTC'), type String) ENGINE = MergeTree ORDER BY tuple()");
             $connection->table('eloquent_relationship_hours')->insert([
-                ['id' => 'first', 'at' => '2026-11-01 05:30:00'],
-                ['id' => 'second', 'at' => '2026-11-01 06:30:00'],
+                ['id' => 'first', 'at' => '2026-11-01 05:30:00', 'type' => RelationshipClickHouseHour::class],
+                ['id' => 'second', 'at' => '2026-11-01 06:30:00', 'type' => RelationshipClickHouseHour::class],
             ]);
 
-            $hours = RelationshipClickHouseHour::with(['hour', 'readings'])->orderBy('id')->get();
+            $hours = RelationshipClickHouseHour::with(['hour', 'readings', 'rollup'])->orderBy('id')->get();
 
             $this->assertSame(['first', 'second'], $hours->pluck('hour.id')->all());
+            $this->assertSame(['first', 'second'], $hours->pluck('rollup.id')->all());
             $this->assertSame([['first'], ['second']], $hours->map(fn ($hour) => $hour->readings->modelKeys())->all());
             $this->assertTrue($hours[0]->hour()->is($hours[0]));
             $this->assertFalse($hours[0]->hour()->is($hours[1]));
@@ -195,6 +197,11 @@ class RelationshipClickHouseHour extends Model
     public function readings(): HasMany
     {
         return $this->hasMany(self::class, 'at', 'at');
+    }
+
+    public function rollup(): MorphTo
+    {
+        return $this->morphTo('rollup', 'type', 'at', 'at');
     }
 }
 
