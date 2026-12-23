@@ -265,7 +265,13 @@ class TestResponse implements ArrayAccess
             $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
         );
 
-        $this->assertLocation(app('url')->previous());
+        $previous = app('url')->previous();
+        $location = $this->headers->get('Location');
+
+        // back() rebuilds a same-origin URL, which encodes characters such as the brackets in "filter[status]".
+        $this->assertLocation(
+            $location !== $previous && $location === (string) Uri::of($previous) ? $location : $previous
+        );
 
         return $this;
     }

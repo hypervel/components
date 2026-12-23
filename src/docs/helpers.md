@@ -2444,7 +2444,7 @@ $user = auth('admin')->user();
 The `back` function generates a [redirect HTTP response](/docs/{{version}}/responses#redirects) to the user's previous location:
 
 ```php
-return back($status = 302, $headers = [], $fallback = '/');
+return back($status = 302, $headers = [], $fallback = '/', $enforceSameOrigin = true);
 
 return back();
 ```
