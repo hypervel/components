@@ -235,7 +235,7 @@ abstract class HasOneOrManyThrough extends Relation
         $this->whereInEager(
             $whereIn,
             $this->getQualifiedFirstKeyName(),
-            $this->getKeys($models, $this->localKey),
+            $this->getKeysForQuery($models, $this->localKey),
             $this->getRelationQuery(),
         );
     }

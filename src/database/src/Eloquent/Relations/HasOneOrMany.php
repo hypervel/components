@@ -111,7 +111,7 @@ abstract class HasOneOrMany extends Relation
         $this->whereInEager(
             $whereIn,
             $this->foreignKey,
-            $this->getKeys($models, $this->localKey),
+            $this->getKeysForQuery($models, $this->localKey),
             $this->getRelationQuery()
         );
     }

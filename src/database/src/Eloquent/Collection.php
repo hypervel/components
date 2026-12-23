@@ -20,7 +20,8 @@ use ReflectionMethod;
 use Stringable;
 use UnitEnum;
 
-use function array_filter;
+use function array_diff_key;
+use function array_flip;
 use function array_intersect;
 use function array_keys;
 use function array_last;
@@ -76,9 +77,17 @@ class Collection extends BaseCollection implements QueueableCollection
         $key = $this->normalizeFindKeys($key);
 
         if (is_array($key)) {
-            $matches = $this->keyMatcher($key);
+            $indexes = [];
 
-            return $this->filter(fn ($model) => $matches($model, $this->identifyKey($model->getKey(), $model->getKeyType())));
+            return $this->filter(function ($model) use ($key, &$indexes) {
+                $type = $model->getKeyType();
+                $modelKey = $this->identifyKey($model->getKey(), $type);
+
+                // Models of different classes, such as polymorphic targets, can read the same key differently.
+                $indexes[$type] ??= $this->indexKeys($key, $type);
+
+                return $modelKey !== null && isset($indexes[$type][$modelKey]);
+            });
         }
 
         if ($key === null) {
@@ -112,31 +121,22 @@ class Collection extends BaseCollection implements QueueableCollection
     }
 
     /**
-     * Get a callback that determines if one of the given keys identifies a model by its dictionary key.
+     * Index the given keys the way models with the given key type identify themselves.
      *
      * @param array<array-key, mixed> $keys
-     * @return Closure(TModel, null|int|string): bool
+     * @return array<array-key, true>
      */
-    private function keyMatcher(array $keys): Closure
+    private function indexKeys(array $keys, string $type): array
     {
-        $indexes = [];
+        $index = [];
 
-        return function (Model $model, int|string|null $modelKey) use ($keys, &$indexes): bool {
-            $type = $model->getKeyType();
-
-            // Models of different classes, such as polymorphic targets, can read the same key differently.
-            if (! isset($indexes[$type])) {
-                $indexes[$type] = [];
-
-                foreach ($keys as $key) {
-                    if (($key = $this->identifyKey($key, $type)) !== null) {
-                        $indexes[$type][$key] = true;
-                    }
-                }
+        foreach ($keys as $key) {
+            if (($key = $this->identifyKey($key, $type)) !== null) {
+                $index[$key] = true;
             }
+        }
 
-            return $modelKey !== null && isset($indexes[$type][$modelKey]);
-        };
+        return $index;
     }
 
     /**
@@ -631,7 +631,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $dictionary = $this->getDictionary();
 
         foreach ($items as $item) {
-            $key = $this->identifyKey($item->getKey(), $item->getKeyType());
+            $key = $this->getDictionaryKey($item->getKey());
 
             if ($key !== null) {
                 $dictionary[$key] = $item;
@@ -751,7 +751,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $dictionary = $this->getDictionary($items);
 
         foreach ($this->items as $item) {
-            $key = $this->identifyKey($item->getKey(), $item->getKeyType());
+            $key = $this->getDictionaryKey($item->getKey());
 
             if ($key === null || ! isset($dictionary[$key])) {
                 $diff->add($item);
@@ -778,7 +778,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $dictionary = $this->getDictionary($items);
 
         foreach ($this->items as $item) {
-            $key = $this->identifyKey($item->getKey(), $item->getKeyType());
+            $key = $this->getDictionaryKey($item->getKey());
 
             if ($key !== null && isset($dictionary[$key])) {
                 $intersect->add($item);
@@ -815,7 +815,10 @@ class Collection extends BaseCollection implements QueueableCollection
             return $this->newInstance($this->items);
         }
 
-        $dictionary = array_filter($this->getDictionary(), $this->keyMatcher((array) $keys), ARRAY_FILTER_USE_BOTH);
+        $dictionary = Arr::only(
+            $this->getDictionary(),
+            Arr::whereNotNull(array_map($this->getDictionaryKey(...), (array) $keys))
+        );
 
         return $this->newInstance(array_values($dictionary));
     }
@@ -832,13 +835,10 @@ class Collection extends BaseCollection implements QueueableCollection
             return $this->newInstance($this->items);
         }
 
-        $matches = $this->keyMatcher((array) $keys);
-
         // Unlike upstream, a key such as "shop.name" is never read as a path into the model "shop".
-        $dictionary = array_filter(
+        $dictionary = array_diff_key(
             $this->getDictionary(),
-            static fn (Model $model, int|string $key): bool => ! $matches($model, $key),
-            ARRAY_FILTER_USE_BOTH
+            array_flip(Arr::whereNotNull(array_map($this->getDictionaryKey(...), (array) $keys)))
         );
 
         return $this->newInstance(array_values($dictionary));
@@ -1010,7 +1010,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $dictionary = [];
 
         foreach ($items as $value) {
-            $key = $this->identifyKey($value->getKey(), $value->getKeyType());
+            $key = $this->getDictionaryKey($value->getKey());
 
             if ($key !== null) {
                 $dictionary[$key] = $value;

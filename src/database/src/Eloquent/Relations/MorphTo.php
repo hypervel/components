@@ -211,22 +211,9 @@ class MorphTo extends BelongsTo
 
         $whereIn = $this->whereInMethod($instance, $ownerKey);
 
-        // Morph IDs are usually text, which also suits an owner column whose type isn't known.
-        $keyType = $instance->getColumnKeyType($ownerKey) ?? 'string';
-
-        if ($keyType !== 'string') {
-            // An integer owner key also matches foreign keys such as "01".
-            foreach ($this->dictionary[$type] as $key => $models) {
-                if (($integer = Model::normalizeKeyValue($key, $keyType)) !== $key) {
-                    unset($this->dictionary[$type][$key]);
-                    $this->dictionary[$type][$integer] = array_merge($this->dictionary[$type][$integer] ?? [], $models);
-                }
-            }
-        }
-
         return $query->{$whereIn}(
             $query->qualifyColumn($ownerKey),
-            $this->gatherKeysByType($type, $keyType)
+            $this->gatherKeysByType($type, $instance->shouldBindKeyAsString($ownerKey) ? 'string' : 'int')
         )->get();
     }
 

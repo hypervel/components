@@ -109,11 +109,8 @@ class BelongsToRelationship
         }
 
         $key = $relationship->getOwnerKeyName() ?? $this->resolvedInstance->getKeyName();
-        $type = $this->resolvedInstance->getColumnKeyType($key) ?? 'string';
 
-        // The same ID can be an integer on one model and a string on the other, but text keys such as "0012" and "12" differ.
-        return Model::normalizeKeyValue($relationship->getParentKey(), $type)
-            === Model::normalizeKeyValue($this->resolvedInstance->{$key}, $type);
+        return $this->resolvedInstance->matchesForeignKey($key, $this->resolvedInstance->{$key}, $relationship->getParentKey());
     }
 
     /**

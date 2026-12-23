@@ -11,6 +11,7 @@ use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection as BaseCollection;
 use ReflectionMethod;
 use Throwable;
@@ -149,7 +150,7 @@ trait InteractsWithPivotTable
             ], true)
             ? $this->newPivotQuery()->pluck($this->relatedPivotKey)->all()
             : $this->getCurrentlyAttachedPivots()
-                ->pluck(fn (Model $pivot) => Model::normalizeKeyValue($pivot->getAttribute($this->relatedPivotKey)))
+                ->pluck(fn (Model $pivot) => $this->getDictionaryKey($pivot->getAttribute($this->relatedPivotKey)))
                 ->all();
 
         $type = $this->getRelatedKeyType($current);
@@ -261,7 +262,7 @@ trait InteractsWithPivotTable
     }
 
     /**
-     * Get the type of the related key, which the stored keys show when its column has no cast.
+     * Get the type of the related key, which the stored keys show when the related model doesn't settle it.
      *
      * @param array<int, mixed> $current
      */
@@ -569,7 +570,7 @@ trait InteractsWithPivotTable
             // associations, otherwise all of the association ties will be broken.
             // We'll return the numbers of affected rows when we do the deletes.
             if (! is_null($ids)) {
-                $ids = $this->castKeys($this->parseIds($ids));
+                $ids = $this->related->prepareKeysForQuery($this->relatedKey, $this->parseIds($ids));
 
                 if (empty($ids)) {
                     return 0;
@@ -672,7 +673,7 @@ trait InteractsWithPivotTable
         return $this->newPivotQuery()
             ->when(! is_null($ids), fn ($query) => $query->whereIn(
                 $this->getQualifiedRelatedPivotKeyName(),
-                $this->castKeys($this->parseIds($ids))
+                $this->related->prepareKeysForQuery($this->relatedKey, $this->parseIds($ids))
             ))
             ->get()
             ->map(fn ($record) => $this->newExistingPivot((array) $record));
@@ -740,7 +741,10 @@ trait InteractsWithPivotTable
      */
     public function newPivotStatementForId(mixed $id): QueryBuilder
     {
-        return $this->newPivotQuery()->whereIn($this->getQualifiedRelatedPivotKeyName(), $this->castKeys($this->parseIds($id)));
+        return $this->newPivotQuery()->whereIn(
+            $this->getQualifiedRelatedPivotKeyName(),
+            $this->related->prepareKeysForQuery($this->relatedKey, $this->parseIds($id))
+        );
     }
 
     /**
@@ -813,7 +817,8 @@ trait InteractsWithPivotTable
                 ->all();
         }
 
-        return (array) $value;
+        // Unlike Laravel, a single enum or date stays one ID instead of becoming an array of its properties.
+        return Arr::wrap($value);
     }
 
     /**

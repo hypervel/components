@@ -9,6 +9,7 @@ use Brick\Math\BigInteger;
 use Brick\Math\Exception\MathException;
 use Brick\Math\NumberSyntax;
 use Closure;
+use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Container\Transient;
@@ -90,6 +91,7 @@ use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_float;
 use function is_int;
 use function is_null;
@@ -2141,7 +2143,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $keyName = $this->getKeyName();
 
-        return $this->prepareBinaryAttributesForDatabase([$keyName => self::normalizeKeyValue($key, $this->getKeyType())])[$keyName];
+        if ($this->getKeyType() === 'string') {
+            $key = self::normalizeKeyValue($key, 'string');
+        }
+
+        return $this->prepareBinaryAttributesForDatabase([$keyName => $key])[$keyName];
     }
 
     /**
@@ -2351,7 +2357,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $count = 0;
 
-        foreach ($instance->whereIn($key, $instance->getKeyType() === 'string' ? self::normalizeKeyValues($ids, 'string') : $ids)->get() as $model) {
+        foreach ($instance->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
             if ($model->delete()) {
                 ++$count;
             }
@@ -3048,7 +3054,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $key = $this->getKey();
 
         return $key !== null
-            && self::normalizeKeyValue($key, $type = $this->getKeyType()) === self::normalizeKeyValue($model->getKey(), $type)
+            && self::normalizeKeyValue($key, 'string') === self::normalizeKeyValue($model->getKey(), 'string')
             && $this->getTable() === $model->getTable()
             && ConnectionName::withoutWriteType($this->getConnectionName()) === ConnectionName::withoutWriteType($model->getConnectionName());
     }
@@ -3475,25 +3481,87 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $keyName = $this->getKeyName();
 
-        return $keyName !== null && $this->hasRawBinaryKey($keyName)
-            ? $this->prepareKeyForDatabase($this->attributes[$keyName])
-            : self::normalizeKeyValue($this->getKey(), $this->getKeyType());
+        if ($keyName !== null && $this->hasRawBinaryKey($keyName)) {
+            return $this->prepareKeyForDatabase($this->attributes[$keyName]);
+        }
+
+        $key = $this->getKey();
+
+        return $this->getKeyType() === 'string' ? self::normalizeKeyValue($key, 'string') : $key;
     }
 
     /**
-     * Get the declared type of the primary key, or the integer or string cast of another column.
+     * Get the type of the keys that a column holds, or null when neither the key type nor a cast settles it.
+     *
+     * An integer key type isn't enough, since it is also the default of a model that forgot to declare text keys.
      *
      * @internal
+     *
+     * @return null|'int'|'string'
      */
     public function getColumnKeyType(string $column): ?string
     {
-        if ($column === $this->getKeyName()) {
-            return $this->getKeyType();
+        if ($this->getKeyType() === 'string' && $column === $this->getKeyName()) {
+            return 'string';
         }
 
-        $cast = $this->casts[$column] ?? null;
+        return match ($this->getCasts()[$column] ?? null) {
+            'int', 'integer' => 'int',
+            'string' => 'string',
+            default => null,
+        };
+    }
 
-        return in_array($cast, ['int', 'integer', 'string'], true) ? $cast : null;
+    /**
+     * Determine if the keys of a column are bound as strings.
+     *
+     * MySQL and MariaDB match an integer parameter with every text key of the same number, while a string
+     * also finds integers. A string therefore suits every column of an unknown type but the primary key.
+     *
+     * @internal
+     */
+    public function shouldBindKeyAsString(string $column): bool
+    {
+        $type = $this->getColumnKeyType($column);
+
+        return $type === 'string' || ($type === null && $column !== $this->getKeyName());
+    }
+
+    /**
+     * Prepare the keys of a column for a query.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, mixed>
+     */
+    public function prepareKeysForQuery(string $column, array $keys): array
+    {
+        return $this->shouldBindKeyAsString($column) ? self::normalizeKeyValues($keys, 'string') : $keys;
+    }
+
+    /**
+     * Determine if a foreign key points to the given value of one of this model's key columns.
+     *
+     * @internal
+     */
+    public function matchesForeignKey(string $column, mixed $key, mixed $foreignKey): bool
+    {
+        $key = $this->getComparableKey($key);
+        $foreignKey = $this->getComparableKey($foreignKey);
+        $type = ! $this->shouldBindKeyAsString($column) && (is_int($key) || is_int($foreignKey)) ? 'int' : 'string';
+
+        return self::normalizeKeyValue($key, $type) === self::normalizeKeyValue($foreignKey, $type);
+    }
+
+    /**
+     * Get the value to compare a key by, which for a date is the text that the database holds.
+     */
+    private function getComparableKey(mixed $key): mixed
+    {
+        return $key instanceof DateTimeInterface
+            ? $key->format($this->getConnectionDateFormat())
+            : self::normalizeKeyValue($key);
     }
 
     /**
@@ -3510,6 +3578,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $key = enum_value($key);
         } elseif ($key instanceof Stringable && ! $key instanceof BinaryParameter) {
             $key = (string) $key;
+        } elseif (is_bool($key)) {
+            $key = (int) $key;
         }
 
         if (is_int($key)) {
@@ -3539,6 +3609,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Resolve a list of cast keys to scalar values of the given type.
      *
+     * Dates are left for the connection to format.
+     *
      * @internal
      *
      * @param array<array-key, mixed> $keys
@@ -3553,7 +3625,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $isText = $type === 'string';
 
         foreach ($keys as $index => $key) {
-            if ($key !== null && ! ($isText ? is_string($key) : is_int($key))) {
+            if ($key !== null && ! ($isText ? is_string($key) || $key instanceof DateTimeInterface : is_int($key))) {
                 $keys[$index] = self::normalizeKeyValue($key, $type);
             }
         }

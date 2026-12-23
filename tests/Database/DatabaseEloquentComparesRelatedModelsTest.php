@@ -42,9 +42,9 @@ class DatabaseEloquentComparesRelatedModelsTest extends TestCase
     }
 
     #[DataProvider('comparisons')]
-    public function testIsComparesKeysTableAndConnection(string $type, mixed $parentKey, mixed $relatedKey, string $table, string $connection, bool $expected): void
+    public function testIsComparesKeysTableAndConnection(string $type, mixed $parentKey, mixed $relatedKey, string $table, string $connection, bool $expected, array $casts = []): void
     {
-        [$relation, $relatedKeyAttribute] = $this->newRelation($type, $parentKey);
+        [$relation, $relatedKeyAttribute] = $this->newRelation($type, $parentKey, $casts);
 
         $model = (new ComparesRelatedModelsStub)
             ->setTable($table)
@@ -95,7 +95,7 @@ class DatabaseEloquentComparesRelatedModelsTest extends TestCase
                 : [$ownerKey, $foreignKey];
 
             yield "{$type}: different text owner key" => [$type, ...$keys('0012', 12), 'table', 'connection', false];
-            yield "{$type}: integer owner key" => [$type, ...$keys(12, '0012'), 'table', 'connection', true];
+            yield "{$type}: integer owner key" => [$type, ...$keys(12, '0012'), 'table', 'connection', true, ['id' => 'integer']];
         }
     }
 
@@ -117,11 +117,11 @@ class DatabaseEloquentComparesRelatedModelsTest extends TestCase
      *
      * @return array{0: Relation, 1: string}
      */
-    protected function newRelation(string $type, mixed $parentKey): array
+    protected function newRelation(string $type, mixed $parentKey, array $casts = []): array
     {
-        $related = (new ComparesRelatedModelsStub)->setTable('table')->setConnection('connection');
+        $related = (new ComparesRelatedModelsStub)->setTable('table')->setConnection('connection')->mergeCasts($casts);
         $builder = (new Builder((new SQLiteConnection(new PDO('sqlite::memory:')))->query()))->setModel($related);
-        $parent = new ComparesRelatedModelsStub;
+        $parent = (new ComparesRelatedModelsStub)->mergeCasts($casts);
 
         return match ($type) {
             'HasOne' => [new HasOne($builder, $parent->forceFill(['id' => $parentKey]), 'foreign_key', 'id'), 'foreign_key'],

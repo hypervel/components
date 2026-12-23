@@ -9,7 +9,6 @@ use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 
-use function is_int;
 use function is_null;
 
 trait ComparesRelatedModels
@@ -60,13 +59,8 @@ trait ComparesRelatedModels
             return false;
         }
 
-        [$owner, $name, $ownerKey] = $this instanceof BelongsTo
-            ? [$this->related, $this->ownerKey, $relatedKey]
-            : [$this->parent, $this->localKey, $parentKey];
-
-        // An uncast owner column takes the type of its value.
-        $type = $owner->getColumnKeyType($name) ?? (is_int(Model::normalizeKeyValue($ownerKey)) ? 'int' : 'string');
-
-        return Model::normalizeKeyValue($parentKey, $type) === Model::normalizeKeyValue($relatedKey, $type);
+        return $this instanceof BelongsTo
+            ? $this->related->matchesForeignKey($this->ownerKey, $relatedKey, $parentKey)
+            : $this->parent->matchesForeignKey($this->localKey, $parentKey, $relatedKey);
     }
 }

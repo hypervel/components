@@ -114,7 +114,7 @@ trait SoftDeletes
         $count = 0;
 
         // Forward through the existing instance; a static call would construct another model first.
-        foreach ($instance->withTrashed()->whereIn($key, $instance->getKeyType() === 'string' ? self::normalizeKeyValues($ids, 'string') : $ids)->get() as $model) {
+        foreach ($instance->withTrashed()->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
             if ($model->forceDelete()) {
                 ++$count;
             }

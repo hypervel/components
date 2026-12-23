@@ -62,6 +62,7 @@ use function func_num_args;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_int;
 use function is_null;
 use function is_numeric;
@@ -390,7 +391,8 @@ class Builder implements BuilderContract
         }
 
         if ($id !== null && $this->model->getKeyType() === 'string') {
-            $id = Model::normalizeKeyValue($id, 'string');
+            // A failed lookup that returned false must not find the key "0".
+            $id = is_bool($id) ? (string) $id : Model::normalizeKeyValue($id, 'string');
         }
 
         return $this->where($key, $not ? '!=' : '=', $id, $boolean);

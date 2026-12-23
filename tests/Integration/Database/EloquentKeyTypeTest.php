@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\EloquentKeyTypeTest;
 
+use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
@@ -53,15 +55,22 @@ class EloquentKeyTypeTest extends DatabaseTestCase
 
         Schema::create('topics', function (Blueprint $table) {
             $table->integer('id')->primary();
+            $table->boolean('pinned')->default(false);
         });
 
         Schema::create('replies', function (Blueprint $table) {
             $table->id();
             $table->integer('topic_id');
+            $table->boolean('pinned')->default(false);
         });
 
         Schema::create('readings', function (Blueprint $table) {
             $table->double('id')->primary();
+        });
+
+        Schema::create('branches', function (Blueprint $table) {
+            $table->id();
+            $table->string('code');
         });
 
         Schema::create('posts', function (Blueprint $table) {
@@ -90,6 +99,17 @@ class EloquentKeyTypeTest extends DatabaseTestCase
         $this->assertSame(['12'], Store::find([12])->modelKeys());
         $this->assertSame(['12'], Store::findOrFail([12])->modelKeys());
         $this->assertSame(['0012'], Store::whereKeyNot([12])->pluck('code')->all());
+    }
+
+    public function testFalseMatchesTheKeyZeroOnlyInAList(): void
+    {
+        Store::create(['code' => 'east']);
+        Store::create(['code' => '0']);
+
+        $this->assertSame(0, Store::whereKey(false)->delete());
+        $this->assertSame(4, Store::whereKeyNot(false)->count());
+
+        $this->assertSame(['0'], Store::find([false])->modelKeys());
     }
 
     public function testModelsCreatedWithAnIntegerKeyChangeOnlyTheirOwnRow(): void
@@ -180,14 +200,54 @@ class EloquentKeyTypeTest extends DatabaseTestCase
         $this->assertSame(7, $retrieved);
     }
 
-    public function testNumericTextAssignedToAnIntegerKeyIdentifiesTheSameModel(): void
+    public function testKeysWithoutADeclaredTypeAreWrittenUnchanged(): void
     {
-        $topic = Topic::create(['id' => '01']);
-        $reply = Reply::create(['topic_id' => '1']);
-        $note = Note::create(['notable_type' => Topic::class, 'notable_id' => '01']);
+        $post = Post::create();
+        $post->belongsToMany(UndeclaredStore::class, 'post_store', 'post_id', 'store_code')->sync(['0012']);
 
-        $this->assertTrue($topic->is($topic->fresh()));
-        $this->assertTrue((new Collection([$topic]))->contains(1));
+        $this->assertSame(['0012'], DB::table('post_store')->where('post_id', $post->id)->pluck('store_code')->all());
+
+        $store = UndeclaredStore::find('0012');
+        $store->update(['name' => 'North']);
+
+        $this->assertSame(['0012' => 'North', '12' => null], Store::orderBy('code')->pluck('name', 'code')->all());
+
+        $store->delete();
+
+        $this->assertSame(['12'], Store::pluck('code')->all());
+    }
+
+    public function testIntegersAssignedToAnotherTextKeyMatchOnlyThatKey(): void
+    {
+        $first = Branch::create(['code' => '0012']);
+        $second = Branch::create(['code' => 12]);
+        $order = Order::create(['store_code' => 12]);
+
+        $this->assertTrue($order->branch->is($second));
+        $this->assertTrue($order->load('branch')->branch->is($second));
+        $this->assertFalse($order->branch()->is($first));
+        $this->assertFalse($first->orders()->one()->is($order));
+        $this->assertFalse($second->orders()->one()->is($first->orders->first()));
+
+        $this->assertSame(['12', '12'], $second->orders->pluck('store_code')->all());
+        $this->assertSame(['12', '12'], $second->load('orders')->orders->pluck('store_code')->all());
+        $this->assertSame(['12', '12'], Order::whereBelongsTo($second, 'branch')->pluck('store_code')->all());
+
+        $this->assertSame('12', (string) $order->branch(StringableBranch::class)->first()->code);
+        $this->assertFalse($order->branch(StringableBranch::class)->is(StringableBranch::find($first->id)));
+        $this->assertSame(1, Post::first()->branches(StringableBranch::class)->updateExistingPivot(12, ['note' => 'updated']));
+
+        $this->assertSame(1, Post::first()->branches()->detach(12));
+        $this->assertSame(2, $second->orders()->delete());
+        $this->assertSame(['0012'], Order::pluck('store_code')->all());
+    }
+
+    public function testNumericTextForeignKeysMatchIntegerKeys(): void
+    {
+        $topic = Topic::create(['id' => 1]);
+        $reply = Reply::create(['topic_id' => '1']);
+        $note = Note::create(['notable_type' => Topic::class, 'notable_id' => '1']);
+
         $this->assertTrue($topic->reply()->is($reply));
         $this->assertTrue($reply->topic()->is($topic));
 
@@ -195,10 +255,58 @@ class EloquentKeyTypeTest extends DatabaseTestCase
         $this->assertTrue($reply->load('topic')->topic->is($topic));
         $this->assertTrue($note->load('notable')->notable->is($topic));
 
-        $orders = Order::whereKey(Order::create(['store_code' => '01']))->with('topic');
+        $orders = Order::whereKey(Order::create(['store_code' => '1']))->with('topic');
 
         $this->assertTrue($orders->first()->topic->is($topic));
         $this->assertSame(1, $orders->asArray()->first()['topic']['id']);
+    }
+
+    public function testFalseKeysMatchTheStoredValue(): void
+    {
+        $topic = Topic::create(['id' => 1, 'pinned' => false]);
+        $reply = Reply::create(['topic_id' => 1, 'pinned' => 0]);
+
+        $this->assertTrue($topic->replyWithSamePin()->is($reply));
+        $this->assertTrue($topic->replyWithSamePin->is($reply));
+        $this->assertTrue($topic->load('replyWithSamePin')->replyWithSamePin->is($reply));
+    }
+
+    public function testDateKeysMatchWhateverTextFormatDatesHave(): void
+    {
+        Schema::create('shifts', function (Blueprint $table) {
+            $table->id();
+            $table->dateTime('starts_at');
+        });
+
+        Schema::create('bookings', function (Blueprint $table) {
+            $table->id();
+            $table->dateTime('shift_starts_at');
+        });
+
+        Schema::create('post_shift', function (Blueprint $table) {
+            $table->foreignId('post_id');
+            $table->dateTime('shift_starts_at');
+        });
+
+        CarbonImmutable::setToStringFormat('Y-m-d');
+
+        $shifts = collect(['2026-01-01 09:00:00', '2026-01-01 18:00:00'])
+            ->map(fn (string $start): Shift => Shift::create(['starts_at' => $start]));
+
+        $bookings = $shifts->map(fn (Shift $shift): Booking => $shift->bookings()->create());
+
+        $this->assertTrue($bookings[1]->shift()->is($shifts[1]));
+        $this->assertFalse($bookings[1]->shift()->is($shifts[0]));
+        $this->assertSame($shifts[1]->id, $bookings[1]->shift?->id);
+
+        $this->assertSame($shifts->pluck('id')->all(), Booking::with('shift')->orderBy('id')->get()->pluck('shift.id')->all());
+        $this->assertSame([[$bookings[0]->id], [$bookings[1]->id]], Shift::with('bookings')->orderBy('id')->get()->map(fn (Shift $shift): array => $shift->bookings->modelKeys())->all());
+
+        $relation = Post::first()->shifts();
+        $relation->attach($shifts[0]);
+
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync([$shifts[0]]));
+        $this->assertSame([$shifts[0]->id], $relation->pluck('shifts.id')->all());
     }
 
     public function testFloatKeysKeepTheirPrecision(): void
@@ -238,6 +346,9 @@ class EloquentKeyTypeTest extends DatabaseTestCase
 
         $this->assertSame(1, $stores->detach([Code::Twelve]));
         $this->assertSame(['0012' => null], $notes());
+
+        $stores->attach(Code::Twelve);
+        $this->assertSame(['0012' => null, '12' => null], $notes());
     }
 }
 
@@ -286,11 +397,48 @@ class Store extends Model
     }
 }
 
+class UndeclaredStore extends Model
+{
+    public bool $timestamps = false;
+
+    public bool $incrementing = false;
+
+    protected ?string $table = 'stores';
+
+    protected ?string $primaryKey = 'code';
+
+    protected array $guarded = [];
+}
+
+class Branch extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $guarded = [];
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'store_code', 'code');
+    }
+}
+
+class StringableBranch extends Branch
+{
+    protected ?string $table = 'branches';
+
+    protected array $casts = ['code' => AsStringable::class];
+}
+
 class Order extends Model
 {
     public bool $timestamps = false;
 
     protected array $guarded = [];
+
+    public function branch(string $related = Branch::class): BelongsTo
+    {
+        return $this->belongsTo($related, 'store_code', 'code');
+    }
 
     public function store(): BelongsTo
     {
@@ -338,11 +486,18 @@ class Topic extends Model
 
     public bool $incrementing = false;
 
+    protected array $casts = ['pinned' => 'boolean'];
+
     protected array $guarded = [];
 
     public function reply(): HasOne
     {
         return $this->hasOne(Reply::class);
+    }
+
+    public function replyWithSamePin(): HasOne
+    {
+        return $this->hasOne(Reply::class, 'pinned', 'pinned');
     }
 }
 
@@ -367,6 +522,44 @@ class Post extends Model
     public function stores(): BelongsToMany
     {
         return $this->belongsToMany(Store::class);
+    }
+
+    public function branches(string $related = Branch::class): BelongsToMany
+    {
+        return $this->belongsToMany($related, 'post_store', 'post_id', 'store_code', 'id', 'code');
+    }
+
+    public function shifts(): BelongsToMany
+    {
+        return $this->belongsToMany(Shift::class, 'post_shift', 'post_id', 'shift_starts_at', 'id', 'starts_at');
+    }
+}
+
+class Shift extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $casts = ['starts_at' => 'datetime'];
+
+    protected array $guarded = [];
+
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(Booking::class, 'shift_starts_at', 'starts_at');
+    }
+}
+
+class Booking extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $casts = ['shift_starts_at' => 'datetime'];
+
+    protected array $guarded = [];
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(Shift::class, 'shift_starts_at', 'starts_at');
     }
 }
 

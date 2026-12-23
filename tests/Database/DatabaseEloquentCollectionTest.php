@@ -336,18 +336,16 @@ class DatabaseEloquentCollectionTest extends TestCase
         $this->assertSame('North', $model->name);
     }
 
-    public function testIntegerKeysWrittenDifferentlyIdentifyTheSameModel(): void
+    public function testTextKeysWithoutADeclaredTypeIdentifyDifferentModels(): void
     {
-        $assigned = new Collection([(new NonIncrementingModel)->forceFill(['id' => '01'])]);
-        $stored = new Collection([(new NonIncrementingModel)->forceFill(['id' => 1])]);
+        $first = (new NonIncrementingModel)->forceFill(['id' => '0012']);
+        $second = (new NonIncrementingModel)->forceFill(['id' => '12']);
+        $models = new Collection([$first, $second]);
 
-        $this->assertCount(0, $assigned->diff($stored));
-        $this->assertCount(1, $assigned->intersect($stored));
-        $this->assertCount(1, $assigned->merge($stored));
-        $this->assertCount(1, $assigned->concat($stored)->unique());
-        $this->assertCount(1, $assigned->only([1]));
-        $this->assertCount(1, $stored->only(['01']));
-        $this->assertCount(0, $assigned->except([1]));
+        $this->assertFalse($first->is($second));
+        $this->assertCount(2, $models->unique());
+        $this->assertSame([$first], $models->diff([$second])->all());
+        $this->assertSame([$second], $models->except(['0012'])->all());
     }
 
     public function testFindDoesNotMatchNullModelKeys(): void

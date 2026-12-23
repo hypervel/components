@@ -808,10 +808,7 @@ trait QueriesRelationships
         $owner = $models->first();
         $name ??= $owner->getKeyName();
 
-        return Model::normalizeKeyValues(
-            array_map(static fn (Model $model): mixed => $model->getAttribute($name), $models->all()),
-            $owner->getColumnKeyType($name)
-        );
+        return $owner->prepareKeysForQuery($name, array_map(static fn (Model $model): mixed => $model->getAttribute($name), $models->all()));
     }
 
     /**

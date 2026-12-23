@@ -265,7 +265,7 @@ class BelongsToMany extends Relation
         $this->whereInEager(
             $whereIn,
             $this->getQualifiedForeignPivotKeyName(),
-            $this->getKeys($models, $this->parentKey)
+            $this->getKeysForQuery($models, $this->parentKey)
         );
     }
 

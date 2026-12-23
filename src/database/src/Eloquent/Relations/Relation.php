@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Relations;
 
 use Closure;
+use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
@@ -37,7 +38,9 @@ use function in_array;
 use function is_array;
 use function is_int;
 use function is_null;
+use function is_object;
 use function is_string;
+use function spl_object_id;
 use function strrpos;
 use function substr;
 
@@ -258,13 +261,13 @@ abstract class Relation implements BuilderContract
     }
 
     /**
-     * Prepare a key that links two models for a query, using the owner's key type when it's known.
+     * Prepare a key that links two models for a query.
      */
     protected function prepareOwnerKey(Model $owner, string $name, mixed $key): mixed
     {
-        return $key === null || is_string($key)
+        return $key === null || is_string($key) || $key instanceof DateTimeInterface || ! $owner->shouldBindKeyAsString($name)
             ? $key
-            : Model::normalizeKeyValue($key, $owner->getColumnKeyType($name));
+            : Model::normalizeKeyValue($key, 'string');
     }
 
     /**
@@ -472,28 +475,17 @@ abstract class Relation implements BuilderContract
      * Get all of the primary keys for an array of models.
      *
      * @param array<array-key, Model> $models
-     * @return array<int, null|int|string>
+     * @return array<int, mixed>
      */
     protected function getKeys(array $models, ?string $key = null): array
     {
-        $keys = $integers = $strings = $others = $values = [];
+        $keys = $integers = $strings = $objects = $others = $values = [];
         $position = 0;
 
-        $owner = array_first($models);
-        $type = $owner?->getColumnKeyType($key ?? $owner->getKeyName());
-        $isText = $type === 'string';
-
-        // Unlike Laravel, integer and string keys are deduplicated through array lookups, so the cost
+        // Unlike Laravel, integer, string and object keys are deduplicated through array lookups, so the cost
         // does not grow with the square of the model count. Each key keeps the position of its first model.
         foreach ($models as $index => $model) {
-            $value = $key !== null ? $model->getAttribute($key) : $model->getKey();
-
-            // The query and the match both need keys of the type the owner declares.
-            if ($type !== null && ! ($isText ? is_string($value) : is_int($value))) {
-                $value = Model::normalizeKeyValue($value, $type);
-            }
-
-            $values[$index] = $value;
+            $value = $values[$index] = $key !== null ? $model->getAttribute($key) : $model->getKey();
 
             if (is_int($value)) {
                 if (! isset($integers[$value])) {
@@ -503,6 +495,11 @@ abstract class Relation implements BuilderContract
             } elseif (is_string($value)) {
                 if (! isset($strings[$value])) {
                     $strings[$value] = true;
+                    $keys[$position] = $value;
+                }
+            } elseif (is_object($value)) {
+                if (! isset($objects[$id = spl_object_id($value)])) {
+                    $objects[$id] = true;
                     $keys[$position] = $value;
                 }
             } elseif (! in_array($value, $others, true)) {
@@ -518,6 +515,19 @@ abstract class Relation implements BuilderContract
         $this->rememberEagerKeys($models, $key, $values);
 
         return $keys;
+    }
+
+    /**
+     * Get the keys of an array of models as they are bound in a query.
+     *
+     * @param array<array-key, Model> $models
+     * @return array<int, mixed>
+     */
+    protected function getKeysForQuery(array $models, string $key): array
+    {
+        $keys = $this->getKeys($models, $key);
+
+        return $models === [] ? $keys : array_first($models)->prepareKeysForQuery($key, $keys);
     }
 
     /**

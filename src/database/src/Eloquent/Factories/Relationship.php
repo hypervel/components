@@ -75,11 +75,10 @@ class Relationship
         return $this->factory
             ->prependAfterMaking(fn (Model $model): Model => $model->setRelation($inverse, $parent))
             ->afterMaking(function (Model $model) use ($relationship, $parent, $inverse): void {
-                // Unlike upstream, compare as the parent's key type: an ID can be an integer on one model and a string on the other, but text keys such as "0012" and "12" differ.
-                $type = $parent->getColumnKeyType($relationship->getLocalKeyName()) ?? 'string';
-                $foreignKey = Model::normalizeKeyValue($model->getAttribute($relationship->getForeignKeyName()), $type);
+                $foreignKey = $model->getAttribute($relationship->getForeignKeyName());
 
-                $belongsToParent = $foreignKey === Model::normalizeKeyValue($relationship->getParentKey(), $type)
+                // Unlike upstream, avoid a loose comparison: text keys such as "0012" and "12" name different parents.
+                $belongsToParent = $parent->matchesForeignKey($relationship->getLocalKeyName(), $relationship->getParentKey(), $foreignKey)
                     && (! $relationship instanceof MorphOneOrMany || $model->getAttribute($relationship->getMorphType()) === $relationship->getMorphClass());
 
                 if (! $belongsToParent && $model->relationLoaded($inverse) && $model->getRelation($inverse) === $parent) {

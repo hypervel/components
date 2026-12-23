@@ -173,7 +173,7 @@ class Flight extends Model
 }
 ```
 
-By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`.
+By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`. When a non-incrementing key is an integer, assign integer values to it instead of numeric strings.
 
 ```php
 <?php

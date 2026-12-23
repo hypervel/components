@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations;
 
+use DateTimeInterface;
 use Hypervel\Database\Eloquent\ArrayBatch;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -100,12 +101,9 @@ class BelongsTo extends Relation
             // or has many relationships, we need to actually query on the primary key
             // of the related models matching on the foreign key that's on a parent.
             $key = $this->getQualifiedOwnerKeyName();
+            $foreignKey = $this->prepareOwnerKey($this->related, $this->ownerKey, $this->getForeignKeyFrom($this->child));
 
-            $this->addKeyConstraint(
-                $this->query,
-                $key,
-                $this->prepareOwnerKey($this->related, $this->ownerKey, $this->getForeignKeyFrom($this->child))
-            );
+            $this->addKeyConstraint($this->query, $key, $foreignKey);
         }
     }
 
@@ -118,7 +116,7 @@ class BelongsTo extends Relation
 
         $whereIn = $this->whereInMethod($this->related, $this->ownerKey);
 
-        $this->whereInEager($whereIn, $key, $this->getEagerModelKeys($models));
+        $this->whereInEager($whereIn, $key, $this->related->prepareKeysForQuery($this->ownerKey, $this->getEagerModelKeys($models)));
     }
 
     /**
@@ -140,8 +138,6 @@ class BelongsTo extends Relation
 
         $keys = $values = [];
         $integers = null;
-        $type = $this->related->getColumnKeyType($this->ownerKey);
-        $isText = $type === 'string';
 
         foreach ($batch->rows as $index => $row) {
             $value = $row[$key] ?? null;
@@ -155,10 +151,6 @@ class BelongsTo extends Relation
                     $value = (int) $value;
                 } elseif ($cast === SerializationPlan::STRING) {
                     $value = (string) $value;
-                }
-
-                if ($type !== null && ! ($isText ? is_string($value) : is_int($value))) {
-                    $value = Model::normalizeKeyValue($value, $type);
                 }
 
                 // Mixed keys need the full comparison rules in getEagerModelKeys().
@@ -175,7 +167,11 @@ class BelongsTo extends Relation
         }
 
         sort($keys);
-        $this->whereInEager($this->whereInMethod($this->related, $this->ownerKey), $this->getQualifiedOwnerKeyName(), $keys);
+        $this->whereInEager(
+            $this->whereInMethod($this->related, $this->ownerKey),
+            $this->getQualifiedOwnerKeyName(),
+            $this->related->prepareKeysForQuery($this->ownerKey, $keys)
+        );
 
         return $values;
     }
@@ -212,10 +208,8 @@ class BelongsTo extends Relation
      */
     protected function getEagerModelKeys(array $models): array
     {
-        $keys = $values = [];
+        $keys = $dates = $values = [];
         $integers = $strings = true;
-        $type = $this->related->getColumnKeyType($this->ownerKey);
-        $isText = $type === 'string';
 
         // Inline getForeignKeyFrom() for the base relation, preserving public properties and magic reads.
         $foreignKey = static::class === self::class ? $this->foreignKey : null;
@@ -234,11 +228,6 @@ class BelongsTo extends Relation
                 }
             }
 
-            // The query and the match both need keys of the type the owner declares.
-            if ($type !== null && ! ($isText ? is_string($value) : is_int($value))) {
-                $value = Model::normalizeKeyValue($value, $type);
-            }
-
             $values[$index] = $value;
 
             if ($value === null) {
@@ -255,6 +244,10 @@ class BelongsTo extends Relation
             } elseif ($strings && is_string($value)) {
                 $integers = false;
                 $keys[$value] = $value;
+            } elseif ($value instanceof DateTimeInterface) {
+                // The connection binds the dates, so their text only tells them apart.
+                $dateFormat ??= $this->getBaseQuery()->getConnection()->getQueryGrammar()->getDateFormat();
+                $dates[$value->format($dateFormat)] = $value;
             } else {
                 if ($integers || $strings) {
                     $keys = array_values($keys);
@@ -270,7 +263,11 @@ class BelongsTo extends Relation
 
         sort($keys);
 
-        return $integers || $strings ? $keys : array_values(array_unique($keys));
+        if (! $integers && ! $strings) {
+            $keys = array_values(array_unique($keys));
+        }
+
+        return $dates === [] ? $keys : [...$keys, ...array_values($dates)];
     }
 
     public function initRelation(array $models, string $relation): array
