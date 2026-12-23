@@ -15,6 +15,7 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToCopyFile;
 use League\Flysystem\UnableToMoveFile;
 use League\Flysystem\UnableToReadFile;
+use League\Flysystem\Visibility;
 use Throwable;
 
 use function is_resource;
@@ -31,6 +32,7 @@ class ReadThroughFilesystemAdapter implements FilesystemAdapter
         protected FilesystemOperator $fallback,
         protected bool $throwOnPromotionFailure = false,
         protected bool $copy = true,
+        protected bool $retainVisibility = true,
     ) {
     }
 
@@ -83,12 +85,14 @@ class ReadThroughFilesystemAdapter implements FilesystemAdapter
             return $contents;
         }
 
+        $options = $this->promotionOptions($path);
+
         if ($this->primary->fileExists($path)) { // @phpstan-ignore if.alwaysFalse (Fallback I/O may yield while another operation promotes the file.)
             return $this->primary->read($path);
         }
 
         try {
-            $this->primary->write($path, $contents);
+            $this->primary->write($path, $contents, $options);
         } catch (FilesystemException $exception) {
             $this->handlePromotionFailure($path, $exception);
         }
@@ -115,7 +119,9 @@ class ReadThroughFilesystemAdapter implements FilesystemAdapter
         $returned = false;
 
         try {
-            if ($this->primary->fileExists($path)) { // @phpstan-ignore if.alwaysFalse (Spooling may yield while another operation promotes the file.)
+            $options = $this->promotionOptions($path);
+
+            if ($this->primary->fileExists($path)) { // @phpstan-ignore if.alwaysFalse (Fallback I/O may yield while another operation promotes the file.)
                 return $this->primary->readStream($path);
             }
 
@@ -125,7 +131,7 @@ class ReadThroughFilesystemAdapter implements FilesystemAdapter
 
             try {
                 $uploadStream = StreamWrapper::getResource($upload);
-                $this->primary->writeStream($path, $uploadStream);
+                $this->primary->writeStream($path, $uploadStream, $options);
             } catch (FilesystemException $exception) {
                 $this->handlePromotionFailure($path, $exception);
             } finally {
@@ -300,15 +306,58 @@ class ReadThroughFilesystemAdapter implements FilesystemAdapter
      */
     protected function copyFromFallback(string $source, string $destination, Config $config): void
     {
+        $options = $config->toArray();
+
+        if ($config->get(Config::OPTION_RETAIN_VISIBILITY, true) && ! isset($options[Config::OPTION_VISIBILITY])) {
+            $options = [...$options, ...$this->fallbackVisibilityOptions($source)];
+        }
+
         $stream = $this->spoolFallback($source);
 
         try {
-            $this->primary->writeStream($destination, $stream, $config->toArray());
+            $this->primary->writeStream($destination, $stream, $options);
         } finally {
             if (is_resource($stream)) {
                 fclose($stream);
             }
         }
+    }
+
+    /**
+     * Get the write options for a file being promoted from the fallback filesystem.
+     *
+     * @return array{visibility?: string}
+     */
+    protected function promotionOptions(string $path): array
+    {
+        if (! $this->retainVisibility) {
+            return [];
+        }
+
+        try {
+            return $this->fallbackVisibilityOptions($path);
+        } catch (FilesystemException $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            return [];
+        }
+    }
+
+    /**
+     * Get the write options that preserve the visibility of a file on the fallback filesystem.
+     *
+     * @return array{visibility?: string}
+     */
+    protected function fallbackVisibilityOptions(string $path): array
+    {
+        $visibility = $this->fallback->visibility($path);
+
+        // Google Cloud buckets with uniform access report a visibility of their own, which other disks reject.
+        return $visibility === Visibility::PUBLIC || $visibility === Visibility::PRIVATE
+            ? [Config::OPTION_VISIBILITY => $visibility]
+            : [];
     }
 
     /**
