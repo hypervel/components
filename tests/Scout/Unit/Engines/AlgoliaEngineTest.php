@@ -885,7 +885,8 @@ class AlgoliaEngineTest extends TestCase
         $engine = new AlgoliaEngine($client);
 
         $mockModels = [];
-        foreach ([1, 2, 3, 4] as $id) {
+        // A database can also return "01" for the hit 1, which isn't the same key.
+        foreach ([1, 2, 3, 4, '01'] as $id) {
             $mock = Double::for(AlgoliaTestSearchableModel::class)->strict();
             $mock->allows('getScoutKey')->returns($id);
             $mockModels[] = $mock;
@@ -910,7 +911,7 @@ class AlgoliaEngineTest extends TestCase
 
         $this->assertCount(4, $results);
         $resultIds = $results->map(fn ($m) => $m->getScoutKey())->all();
-        $this->assertEquals([1, 2, 4, 3], $resultIds);
+        $this->assertSame([1, 2, 4, 3], $resultIds);
     }
 
     public function testLazyMapRespectsOrder(): void
@@ -919,7 +920,8 @@ class AlgoliaEngineTest extends TestCase
         $engine = new AlgoliaEngine($client);
 
         $mockModels = [];
-        foreach ([1, 2, 3, 4] as $id) {
+        // A database can also return "01" for the hit 1, which isn't the same key.
+        foreach ([1, 2, 3, 4, '01'] as $id) {
             $mock = Double::for(AlgoliaTestSearchableModel::class)->strict();
             $mock->allows('getScoutKey')->returns($id);
             $mockModels[] = $mock;
@@ -947,7 +949,7 @@ class AlgoliaEngineTest extends TestCase
 
         $this->assertInstanceOf(LazyCollection::class, $results);
         $resultIds = $results->map(fn ($m) => $m->getScoutKey())->all();
-        $this->assertEquals([1, 2, 4, 3], $resultIds);
+        $this->assertSame([1, 2, 4, 3], $resultIds);
     }
 
     public function testGetTotalCount(): void

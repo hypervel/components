@@ -412,7 +412,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         // Search engines serialize numeric Scout keys as strings.
         // @phpstan-ignore return.type (SearchableInterface hides the original model type from PHPStan.)
         return $scoutModels
-            ->filter(fn ($m) => in_array($m->getScoutKey(), $objectIds, false))
+            ->filter(fn ($m) => isset($objectIdPositions[$m->getScoutKey()]))
             ->each(function ($m) use ($results, $objectIdPositions): void {
                 $result = $results['hits'][$objectIdPositions[$m->getScoutKey()]] ?? [];
 
@@ -444,7 +444,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         $cursor = $model->queryScoutModelsByIds($builder, $objectIds)->cursor();
 
         return $cursor
-            ->filter(fn ($m) => in_array($m->getScoutKey(), $objectIds, false))
+            ->filter(fn ($m) => isset($objectIdPositions[$m->getScoutKey()]))
             ->map(function ($m) use ($results, $objectIdPositions) {
                 $result = $results['hits'][$objectIdPositions[$m->getScoutKey()]] ?? [];
 
