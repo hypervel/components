@@ -397,7 +397,6 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {
-        /** @var Model&SearchableInterface $model */
         if (count($results['hits']) === 0) {
             return $model->newCollection();
         }
@@ -407,12 +406,14 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         /** @var array<int|string> $objectIds */
         $objectIdPositions = array_flip($objectIds);
 
+        /** @var Model&SearchableInterface $model */
         $scoutModels = $model->getScoutModelsByIds($builder, $objectIds);
 
         // Search engines serialize numeric Scout keys as strings.
-        $mapped = $scoutModels
+        // @phpstan-ignore return.type (SearchableInterface hides the original model type from PHPStan.)
+        return $scoutModels
             ->filter(fn ($m) => in_array($m->getScoutKey(), $objectIds, false))
-            ->map(function ($m) use ($results, $objectIdPositions) {
+            ->each(function ($m) use ($results, $objectIdPositions): void {
                 $result = $results['hits'][$objectIdPositions[$m->getScoutKey()]] ?? [];
 
                 foreach ($result as $key => $value) {
@@ -420,13 +421,9 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
                         $m->withScoutMetadata($key, $value);
                     }
                 }
-
-                return $m;
             })
             ->sortBy(fn ($m) => $objectIdPositions[$m->getScoutKey()])
             ->values();
-
-        return $model->newCollection($mapped->all());
     }
 
     /**

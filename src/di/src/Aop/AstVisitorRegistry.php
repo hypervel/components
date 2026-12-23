@@ -7,6 +7,7 @@ namespace Hypervel\Di\Aop;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\SplPriorityQueue;
 use InvalidArgumentException;
+use PhpParser\NodeVisitor;
 
 use function in_array;
 use function method_exists;
@@ -14,17 +15,17 @@ use function method_exists;
 /**
  * Registry of AST visitors used during proxy class generation.
  *
- * @mixin SplPriorityQueue<string, int>
+ * @mixin SplPriorityQueue<class-string<NodeVisitor>, int>
  */
 class AstVisitorRegistry
 {
     /**
-     * @var null|SplPriorityQueue<string, int>
+     * @var null|SplPriorityQueue<class-string<NodeVisitor>, int>
      */
     protected static ?SplPriorityQueue $queue = null;
 
     /**
-     * @var array<int, string>
+     * @var array<int, class-string<NodeVisitor>>
      */
     protected static array $values = [];
 
@@ -47,6 +48,8 @@ class AstVisitorRegistry
      *
      * Visitor registrations persist in a static queue for the worker lifetime
      * and are used by proxy generation.
+     *
+     * @param class-string<NodeVisitor> $value
      */
     #[BootOnly]
     public static function insert(string $value, int $priority = 0): bool
@@ -66,7 +69,7 @@ class AstVisitorRegistry
     /**
      * Get the priority queue of registered visitors.
      *
-     * @return SplPriorityQueue<string, int>
+     * @return SplPriorityQueue<class-string<NodeVisitor>, int>
      */
     public static function getQueue(): SplPriorityQueue
     {

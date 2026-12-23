@@ -37,6 +37,8 @@ class AnonymousNotifiable
 
     /**
      * Send the given notification.
+     *
+     * @param Notification $notification
      */
     public function notify(mixed $notification): void
     {
@@ -47,6 +49,8 @@ class AnonymousNotifiable
 
     /**
      * Send the given notification immediately.
+     *
+     * @param Notification $notification
      */
     public function notifyNow(mixed $notification): void
     {

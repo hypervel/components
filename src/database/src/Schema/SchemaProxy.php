@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\Connection;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Attributes\BootOrTestsOnly;
 
 /**
  * @mixin Builder
@@ -108,7 +109,7 @@ class SchemaProxy
      * Register a custom macro on the schema builder.
      */
     #[BootOnly]
-    public function macro(string $name, object|callable $macro): void
+    public function macro(string $name, callable $macro): void
     {
         Builder::macro($name, $macro);
     }
@@ -132,7 +133,10 @@ class SchemaProxy
 
     /**
      * Flush the registered schema builder macros.
+     *
+     * Clearing worker-wide macros can remove methods from concurrent requests.
      */
+    #[BootOrTestsOnly]
     public function flushMacros(): void
     {
         Builder::flushMacros();

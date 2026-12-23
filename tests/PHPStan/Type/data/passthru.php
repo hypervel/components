@@ -15,8 +15,8 @@ function test() {
     assertType('mixed', User::query()->existsOr(fn () => 'x'));
     // Unlike upstream, ExplainsQueries::explain() declares generic Collection type arguments.
     assertType('Hypervel\Support\Collection<(int|string), mixed>', User::query()->explain());
-    // Unlike upstream, the bindings are keyed by the builder's TBindingType, which custom builders can extend.
-    assertType("array<'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', list<mixed>>", User::query()->getRawBindings());
+    // Hypervel checks the binding keys and preserves sparse indexes from setBindings().
+    assertType("array<'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', array<int, mixed>>", User::query()->getRawBindings());
     assertType('string', User::query()->implode('name'));
     // Unlike upstream, the query builder declares the returned rows.
     assertType('Hypervel\Support\Collection<int, object>', User::query()->insertOrIgnoreReturning([]));

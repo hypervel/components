@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Types\ModelProperty;
 
-use Hypervel\PHPStan\Properties\ModelPropertyHelper;
+use Hypervel\PHPStan\Concerns\HasModelPropertyType;
 use PHPStan\Type\AcceptsResult;
 use PHPStan\Type\CompoundType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeMap;
-use PHPStan\Type\Generic\TemplateTypeReference;
-use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IsSuperTypeOfResult;
-use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\StringType;
@@ -32,47 +29,7 @@ use function str_contains;
  */
 class GenericModelPropertyType extends StringType
 {
-    /**
-     * Create a new generic model property type instance.
-     */
-    public function __construct(private Type $type, private ModelPropertyHelper $modelPropertyHelper)
-    {
-        parent::__construct();
-    }
-
-    /**
-     * Describe the type.
-     */
-    public function describe(VerbosityLevel $level): string
-    {
-        return 'model property of ' . $this->type->describe($level);
-    }
-
-    /**
-     * Get the classes the type refers to.
-     *
-     * @return string[]
-     */
-    public function getReferencedClasses(): array
-    {
-        return $this->getGenericType()->getReferencedClasses();
-    }
-
-    /**
-     * Get the model type whose properties the string names.
-     */
-    public function getGenericType(): Type
-    {
-        return $this->type;
-    }
-
-    /**
-     * Determine whether the type equals another.
-     */
-    public function equals(Type $type): bool
-    {
-        return $type instanceof self && $this->type->equals($type->type);
-    }
+    use HasModelPropertyType;
 
     /**
      * Determine whether the type accepts another, checking a constant string against the model's properties.
@@ -89,11 +46,7 @@ class GenericModelPropertyType extends StringType
             $givenString = $type->getConstantStrings()[0]->getValue();
             $genericType = $this->getGenericType();
 
-            if ($genericType instanceof MixedType) {
-                return AcceptsResult::createYes();
-            }
-
-            if (count($genericType->getObjectClassNames()) < 1) {
+            if ($genericType->getObjectClassNames() === []) {
                 return AcceptsResult::createYes();
             }
 
@@ -174,20 +127,6 @@ class GenericModelPropertyType extends StringType
     }
 
     /**
-     * Map the model type through a callback.
-     */
-    public function traverse(callable $cb): Type
-    {
-        $newType = $cb($this->getGenericType());
-
-        if ($newType === $this->getGenericType()) {
-            return $this;
-        }
-
-        return new self($newType, $this->modelPropertyHelper);
-    }
-
-    /**
      * Infer the model template type from a received type.
      */
     public function inferTemplateTypes(Type $receivedType): TemplateTypeMap
@@ -220,35 +159,5 @@ class GenericModelPropertyType extends StringType
         }
 
         return TemplateTypeMap::createEmpty();
-    }
-
-    /**
-     * Get the template types the model type refers to.
-     *
-     * @return TemplateTypeReference[]
-     */
-    public function getReferencedTemplateTypes(TemplateTypeVariance $positionVariance): array
-    {
-        $variance = $positionVariance->compose(TemplateTypeVariance::createCovariant());
-
-        return $this->getGenericType()->getReferencedTemplateTypes($variance);
-    }
-
-    /**
-     * Determine whether the type has template or late-resolvable parts.
-     */
-    public function hasTemplateOrLateResolvableType(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Restore the type from var_export() output.
-     *
-     * @param mixed[] $properties
-     */
-    public static function __set_state(array $properties): Type
-    {
-        return new self($properties['type'], $properties['modelPropertyHelper']);
     }
 }

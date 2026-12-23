@@ -38,7 +38,6 @@ use function is_null;
 use function is_string;
 use function method_exists;
 use function spl_object_id;
-use function str_contains;
 use function str_replace;
 use function strrpos;
 use function strtolower;
@@ -172,8 +171,8 @@ class Blueprint
                     $this->state->update($command);
                 }
 
-                if (! is_null($sql = $this->grammar->{$method}($this, $command))) {
-                    $statements = array_merge($statements, (array) $sql);
+                foreach ((array) $this->grammar->{$method}($this, $command) as $statement) {
+                    $statements[] = $statement;
                 }
             }
         }
@@ -526,7 +525,7 @@ class Blueprint
     /**
      * Indicate that the given primary key should be dropped.
      *
-     * @param null|array<int, string>|string $index
+     * @param null|array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropPrimary(array|string|null $index = null): Fluent
@@ -537,7 +536,7 @@ class Blueprint
     /**
      * Indicate that the given unique key should be dropped.
      *
-     * @param array<int, string>|string $index
+     * @param array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropUnique(array|string $index): Fluent
@@ -548,7 +547,7 @@ class Blueprint
     /**
      * Indicate that the given index should be dropped.
      *
-     * @param array<int, string>|string $index
+     * @param array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropIndex(array|string $index): Fluent
@@ -559,7 +558,7 @@ class Blueprint
     /**
      * Indicate that the given fulltext index should be dropped.
      *
-     * @param array<int, string>|string $index
+     * @param array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropFullText(array|string $index): Fluent
@@ -570,7 +569,7 @@ class Blueprint
     /**
      * Indicate that the given spatial index should be dropped.
      *
-     * @param array<int, string>|string $index
+     * @param array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropSpatialIndex(array|string $index): Fluent
@@ -581,7 +580,7 @@ class Blueprint
     /**
      * Indicate that the given vector index should be dropped.
      *
-     * @param array<int, string>|string $index
+     * @param array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropVectorIndex(array|string $index): Fluent
@@ -592,7 +591,7 @@ class Blueprint
     /**
      * Indicate that the given foreign key should be dropped.
      *
-     * @param array<int, string>|string $index
+     * @param array<string>|string $index
      * @return Fluent<string, mixed>
      */
     public function dropForeign(array|string $index, ?string $name = null): Fluent
@@ -623,6 +622,7 @@ class Blueprint
     /**
      * Indicate that the given foreign key should be dropped.
      *
+     * @param class-string<Model>|Model $model
      * @return Fluent<string, mixed>
      */
     public function dropForeignIdFor(Model|string $model, ?string $column = null): Fluent
@@ -631,12 +631,13 @@ class Blueprint
             $model = new $model;
         }
 
-        return $this->dropColumn($column ?: $model->getForeignKey());
+        return $this->dropColumn($this->foreignColumnName($model, $column));
     }
 
     /**
      * Indicate that the given foreign key should be dropped.
      *
+     * @param class-string<Model>|Model $model
      * @return Fluent<string, mixed>
      */
     public function dropConstrainedForeignIdFor(Model|string $model, ?string $column = null): Fluent
@@ -645,7 +646,7 @@ class Blueprint
             $model = new $model;
         }
 
-        return $this->dropConstrainedForeignId($column ?: $model->getForeignKey());
+        return $this->dropConstrainedForeignId($this->foreignColumnName($model, $column));
     }
 
     /**
@@ -725,7 +726,7 @@ class Blueprint
     /**
      * Specify the primary key(s) for the table.
      *
-     * @param array<int, ExpressionContract|string>|string $columns
+     * @param array<ExpressionContract|string>|string $columns
      */
     public function primary(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -735,7 +736,7 @@ class Blueprint
     /**
      * Specify a unique index for the table.
      *
-     * @param array<int, ExpressionContract|string>|string $columns
+     * @param array<ExpressionContract|string>|string $columns
      */
     public function unique(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -745,7 +746,7 @@ class Blueprint
     /**
      * Specify an index for the table.
      *
-     * @param array<int, ExpressionContract|string>|string $columns
+     * @param array<ExpressionContract|string>|string $columns
      */
     public function index(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -755,7 +756,7 @@ class Blueprint
     /**
      * Specify a fulltext index for the table.
      *
-     * @param array<int, ExpressionContract|string>|string $columns
+     * @param array<ExpressionContract|string>|string $columns
      */
     public function fullText(array|string $columns, ?string $name = null, ?string $algorithm = null): IndexDefinition
     {
@@ -765,7 +766,7 @@ class Blueprint
     /**
      * Specify a spatial index for the table.
      *
-     * @param array<int, ExpressionContract|string>|string $columns
+     * @param array<ExpressionContract|string>|string $columns
      */
     public function spatialIndex(array|string $columns, ?string $name = null, ?string $operatorClass = null): IndexDefinition
     {
@@ -795,7 +796,7 @@ class Blueprint
     /**
      * Specify a foreign key for the table.
      *
-     * @param array<int, string>|string $columns
+     * @param array<string>|string $columns
      */
     public function foreign(array|string $columns, ?string $name = null): ForeignKeyDefinition
     {
@@ -1064,6 +1065,8 @@ class Blueprint
 
     /**
      * Create a foreign ID column for the given model.
+     *
+     * @param class-string<Model>|Model $model
      */
     public function foreignIdFor(Model|string $model, ?string $column = null): ForeignIdColumnDefinition
     {
@@ -1071,7 +1074,7 @@ class Blueprint
             $model = new $model;
         }
 
-        $column = $column ?: $model->getForeignKey();
+        $column = $this->foreignColumnName($model, $column);
 
         if (in_array($model->getKeyType(), ['int', 'integer'], true)) {
             return $this->foreignId($column)
@@ -1092,6 +1095,8 @@ class Blueprint
 
     /**
      * Create a foreign UUID column for the given model.
+     *
+     * @param class-string<Model>|Model $model
      */
     public function foreignUuidFor(Model|string $model, ?string $column = null): ForeignIdColumnDefinition
     {
@@ -1099,13 +1104,15 @@ class Blueprint
             $model = new $model;
         }
 
-        return $this->foreignUuid($column ?: $model->getForeignKey())
+        return $this->foreignUuid($this->foreignColumnName($model, $column))
             ->table($model->getTable())
             ->referencesModelColumn($model->getKeyName());
     }
 
     /**
      * Create a foreign ULID column for the given model.
+     *
+     * @param class-string<Model>|Model $model
      */
     public function foreignUlidFor(Model|string $model, ?string $column = null): ForeignIdColumnDefinition
     {
@@ -1113,9 +1120,17 @@ class Blueprint
             $model = new $model;
         }
 
-        return $this->foreignUlid($column ?: $model->getForeignKey())
+        return $this->foreignUlid($this->foreignColumnName($model, $column))
             ->table($model->getTable())
             ->referencesModelColumn($model->getKeyName());
+    }
+
+    /**
+     * Resolve the foreign key column name for a model.
+     */
+    private function foreignColumnName(Model $model, ?string $column): string
+    {
+        return $column === null || $column === '' ? $model->getForeignKey() : $column;
     }
 
     /**
@@ -1689,11 +1704,11 @@ class Blueprint
     /**
      * Create a new index command on the blueprint.
      *
-     * @param array<int, ExpressionContract|string>|string $columns
+     * @param array<ExpressionContract|string>|string $columns
      */
     protected function indexCommand(string $type, array|string $columns, ?string $index, ?string $algorithm = null, ?string $operatorClass = null): IndexDefinition
     {
-        $columns = (array) $columns;
+        $columns = is_array($columns) ? array_values($columns) : [$columns];
 
         // If no name was specified for this index, we will create one using a basic
         // convention of the table name, followed by the columns, followed by an
@@ -1710,7 +1725,7 @@ class Blueprint
     /**
      * Create a new drop index command on the blueprint.
      *
-     * @param null|array<int, string>|string $index
+     * @param null|array<string>|string $index
      * @return Fluent<string, mixed>
      */
     protected function dropIndexCommand(string $command, string $type, array|string|null $index): Fluent
@@ -1730,16 +1745,17 @@ class Blueprint
     /**
      * Create a default index name for the table.
      *
-     * @param array<int, string> $columns
+     * @param array<string> $columns
      */
     protected function createIndexName(string $type, array $columns): string
     {
         $table = $this->table;
 
         if ($this->connection->getConfig('prefix_indexes')) {
-            $table = str_contains($this->table, '.')
-                ? substr_replace($this->table, '.' . $this->connection->getTablePrefix(), strrpos($this->table, '.'), 1)
-                : $this->connection->getTablePrefix() . $this->table;
+            $position = strrpos($table, '.');
+            $table = $position !== false
+                ? substr_replace($table, '.' . $this->connection->getTablePrefix(), $position, 1)
+                : $this->connection->getTablePrefix() . $table;
         }
 
         $index = strtolower($table . '_' . implode('_', $columns) . '_' . $type);

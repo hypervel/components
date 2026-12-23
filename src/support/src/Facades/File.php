@@ -43,7 +43,7 @@ use SensitiveParameter;
  * @method static int|false lastModified(string $path)
  * @method static \Hypervel\Support\LazyCollection<int, string> lines(string $path)
  * @method static bool|null link(string $target, string $link)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static bool makeDirectory(string $path, int $mode = 0755, bool $recursive = false, bool $force = false)
  * @method static string|false mimeType(string $path)
  * @method static bool missing(string $path)

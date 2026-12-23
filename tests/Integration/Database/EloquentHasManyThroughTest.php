@@ -158,6 +158,9 @@ class EloquentHasManyThroughTest extends DatabaseTestCase
 
         $users = User::has('teamMatesWithPendingRelation')->get();
         $this->assertCount(1, $users);
+
+        $this->assertSame([$user->id], User::from('users', 'owners')->has('teamMates')->pluck('id')->all());
+        $this->assertSame([$user->id], User::fromRaw('users')->has('teamMates')->pluck('id')->all());
     }
 
     public function testHasSelfCustomOwnerKey(): void
@@ -214,6 +217,62 @@ class EloquentHasManyThroughTest extends DatabaseTestCase
         $this->assertEquals([1], Category::whereHas('latestSubProduct', fn ($query) => $query->whereKey($latest->id))->pluck('id')->all());
         $this->assertEquals([], Category::whereHas('latestSubProduct', fn ($query) => $query->whereKey($oldest->id))->pluck('id')->all());
         $this->assertEquals([1 => 1, 2 => 0, 3 => 0, 4 => 0], Category::withCount('latestSubProduct')->pluck('latest_sub_product_count', 'id')->all());
+
+        $this->assertSame([1], Category::fromSub(Category::query(), 'categories')->has('latestSubProduct')->pluck('id')->all());
+    }
+
+    public function testGrandchildrenCanUseTheSameTableForAllThreeModels(): void
+    {
+        $root = Category::create();
+        $child = Category::create(['parent_id' => $root->id]);
+        $first = Category::create(['parent_id' => $child->id]);
+        $last = Category::create(['parent_id' => $child->id]);
+
+        $this->assertEqualsCanonicalizing([$first->id, $last->id], $root->grandchildren()->get()->modelKeys());
+        $this->assertSame([$root->id], Category::has('latestGrandchild')->pluck('id')->all());
+
+        $loaded = Category::with('latestGrandchild')->withCount('grandchildren')->findOrFail($root->id);
+        $this->assertSame($last->id, $loaded->latestGrandchild->id);
+        $this->assertEquals(2, $loaded->grandchildren_count);
+    }
+
+    public function testExistenceFiltersUseTheIntermediateTableWithoutChangingTheRelation(): void
+    {
+        $root = Category::create();
+        $child = Category::create(['parent_id' => $root->id]);
+        $product = Product::create(['category_id' => $child->id]);
+        $relation = $root->subProducts()->where(fn ($query) => $query->where('categories.id', $child->id));
+
+        $this->assertSame([$root->id], Category::has($relation)->pluck('id')->all());
+        $this->assertSame($product->id, $relation->sole()->id);
+
+        $child->delete();
+        $this->assertSame([$root->id], Category::has($root->subProducts()->withTrashedParents())->pluck('id')->all());
+    }
+
+    public function testOneKeepsCallerJoinsAndRemovedThroughScopes(): void
+    {
+        $root = Category::create();
+        $child = Category::create(['parent_id' => $root->id]);
+        $product = Product::create(['category_id' => $child->id]);
+        $child->delete();
+
+        $relation = $root->subProducts()->withTrashedParents()
+            ->join('categories as roots', fn ($join) => $join->on('roots.id', '=', 'categories.parent_id')->where('roots.id', $root->id))
+            ->one();
+
+        $this->assertSame($product->id, $relation->where('roots.id', $root->id)->firstOrFail()->id);
+    }
+
+    public function testALaterJoinDoesNotHideTheOneOfManyJoin(): void
+    {
+        $root = Category::create();
+        $child = Category::create(['parent_id' => $root->id]);
+        Product::create(['category_id' => $child->id]);
+
+        $latest = $root->latestSubProduct()->beforeQuery(fn ($query) => $query->leftJoin('teams', 'teams.id', '=', 'products.id'));
+
+        $this->assertSame([$root->id], Category::has($latest)->pluck('id')->all());
     }
 
     public function testFirstOrNewOnMissingRecord(): void
@@ -712,6 +771,22 @@ class Category extends Model
     public function subProducts(): HasManyThrough
     {
         return $this->hasManyThrough(Product::class, self::class, 'parent_id');
+    }
+
+    /**
+     * Get this category's grandchildren.
+     */
+    public function grandchildren(): HasManyThrough
+    {
+        return $this->hasManyThrough(self::class, self::class, 'parent_id', 'parent_id');
+    }
+
+    /**
+     * Get this category's latest grandchild.
+     */
+    public function latestGrandchild(): HasOneThrough
+    {
+        return $this->grandchildren()->one()->latestOfMany();
     }
 
     /**

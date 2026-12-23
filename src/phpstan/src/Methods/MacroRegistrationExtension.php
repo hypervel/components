@@ -7,22 +7,17 @@ namespace Hypervel\PHPStan\Methods;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\PHPStan\Reflection\MacroRegistrationMethodReflection;
 use PhpParser\Node\Expr\MethodCall;
-use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
-use PHPStan\Reflection\ParameterReflection;
 use PHPStan\Type\DynamicMethodReturnTypeExtension;
-use PHPStan\Type\ObjectType;
-use PHPStan\Type\StaticMethodParameterClosureThisExtension;
 use PHPStan\Type\Type;
 
 /**
- * Type the call forms of an Eloquent builder's macro() and mixin() that differ: Builder::__callStatic() binds
- * a global macro to the builder, and an instance mixin() reaches the query's, returning the builder.
+ * An instance mixin() reaches the query builder and returns the Eloquent builder.
  */
 #[AutowiredService]
-class MacroRegistrationExtension implements DynamicMethodReturnTypeExtension, StaticMethodParameterClosureThisExtension
+class MacroRegistrationExtension implements DynamicMethodReturnTypeExtension
 {
     /**
      * Get the class the extension applies to.
@@ -47,26 +42,5 @@ class MacroRegistrationExtension implements DynamicMethodReturnTypeExtension, St
     public function getTypeFromMethodCall(MethodReflection $methodReflection, MethodCall $methodCall, Scope $scope): Type
     {
         return $scope->getType($methodCall->var);
-    }
-
-    /**
-     * Determine whether the call registers a global macro.
-     */
-    public function isStaticMethodSupported(MethodReflection $methodReflection, ParameterReflection $parameter): bool
-    {
-        return $methodReflection->getName() === 'macro'
-            && $methodReflection->getPrototype() instanceof MacroRegistrationMethodReflection;
-    }
-
-    /**
-     * Bind a global macro to the builder it is registered on.
-     */
-    public function getClosureThisTypeFromStaticMethodCall(
-        MethodReflection $methodReflection,
-        StaticCall $methodCall,
-        ParameterReflection $parameter,
-        Scope $scope,
-    ): Type {
-        return new ObjectType($methodReflection->getDeclaringClass()->getName());
     }
 }

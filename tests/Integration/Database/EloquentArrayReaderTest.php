@@ -75,6 +75,7 @@ class EloquentArrayReaderTest extends DatabaseTestCase
         $this->assertSame($expected[2]->toArray(), $reader->findOrFail(3));
         $this->assertNull($reader->find(100));
         $this->assertSame([], $reader->findMany([])->all());
+        $this->assertSame([$expected[1]->toArray()], $reader->findMany($expected[1])->all());
         $this->assertSame($expected->take(2)->toArray(), $reader->findMany($expected->take(2))->all());
         $this->assertSame($expected->take(2)->toArray(), $reader->find([1, 2])->all());
         $this->assertSame($expected->take(2)->toArray(), $reader->findOrFail([1, 2])->all());

@@ -15,6 +15,7 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\Http\Request;
 use Hypervel\Jwt\ClaimFactory;
 use Hypervel\Jwt\Contracts\ManagerContract;
@@ -347,6 +348,10 @@ class JwtGuardEventTest extends TestCase
         $guard = $this->createGuard();
         $guard->setDispatcher($events);
         $guard->attempting($listener);
+
+        $queued = new QueuedClosure($listener);
+        $events->expects('listen')->with(Attempting::class, Argument::same($queued));
+        $guard->attempting($queued);
     }
 
     /**

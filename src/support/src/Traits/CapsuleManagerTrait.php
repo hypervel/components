@@ -13,7 +13,7 @@ trait CapsuleManagerTrait
     /**
      * The current globally used instance.
      */
-    protected static ?object $instance = null;
+    protected static ?self $instance = null;
 
     /**
      * The container instance.

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Database\Connection;
+use Hypervel\Database\Events\StatementPrepared;
 use Hypervel\Database\Schema\SqliteSchemaState;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -19,6 +21,14 @@ use Symfony\Component\Process\Process;
 class DatabaseSqliteSchemaStateTest extends TestCase
 {
     use VerifiesDoubles;
+
+    public function testProcessFactoryAcceptsACallableArray(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $state = $connection->getSchemaState(processFactory: [Process::class, 'fromShellCommandline']);
+
+        $this->assertSame('sqlite3 --version', $state->makeProcess('sqlite3 --version')->getCommandLine());
+    }
 
     #[DataProvider('fileDatabaseProvider')]
     public function testLoadSchemaToDatabase(string $database): void
@@ -144,6 +154,8 @@ class DatabaseSqliteSchemaStateTest extends TestCase
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['database' => ':memory:']);
         $connection->statement('create virtual table posts using fts5(body)');
         $connection->statement('create table "logs_data" ("id" integer primary key)');
+        $connection->setEventDispatcher($events = new Dispatcher);
+        $events->listen(StatementPrepared::class, static fn (StatementPrepared $event) => $event->statement->setFetchMode(PDO::FETCH_ASSOC));
         $connection->statement('create virtual table temp.logs using fts5(message)');
 
         $files = Double::for(Filesystem::class)->strict();

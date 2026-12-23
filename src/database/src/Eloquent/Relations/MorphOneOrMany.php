@@ -160,7 +160,7 @@ abstract class MorphOneOrMany extends HasOneOrMany
     /**
      * Get the possible inverse relations for the parent model.
      *
-     * @return array<non-empty-string>
+     * @return array<string>
      */
     protected function getPossibleInverseRelations(): array
     {

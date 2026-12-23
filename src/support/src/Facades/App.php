@@ -88,7 +88,7 @@ namespace Hypervel\Support\Facades;
  * @method static string joinPaths(string|null $basePath, string $path = '')
  * @method static string langPath(string $path = '')
  * @method static \Hypervel\Foundation\Application loadEnvironmentFrom(string $file)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static \Hypervel\Contracts\Foundation\MaintenanceMode maintenanceMode()
  * @method static ($abstract is class-string<TClass> ? TClass : mixed) make<TClass of object>(class-string<TClass>|string $abstract, array<array-key, mixed> $parameters = [])
  * @method static ($abstract is class-string<TClass> ? TClass : mixed) makeTransient<TClass of object>(class-string<TClass>|string $abstract)

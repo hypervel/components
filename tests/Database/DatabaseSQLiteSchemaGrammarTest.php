@@ -296,7 +296,7 @@ class DatabaseSQLiteSchemaGrammarTest extends TestCase
     public function testAddingPartialIndex(): void
     {
         $blueprint = new Blueprint($this->getConnection(), 'users');
-        $blueprint->index(['account_id', 'archived_at'], 'users_active_index')
+        $blueprint->index(['account' => 'account_id', 'date' => 'archived_at'], 'users_active_index')
             ->whereNotNull('archived_at');
 
         $this->assertSame(

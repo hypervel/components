@@ -15,12 +15,12 @@ interface Dispatcher
      * Register an event listener with the dispatcher.
      *
      * @param array<array-key, string>|Closure|QueuedClosure|string $events
-     * @param null|array{class-string|object, string}|object|string $listener
+     * @param null|array{class-string|object, string}|callable|QueuedClosure|string $listener
      */
     #[BootOnly(whenShared: true)]
     public function listen(
         array|Closure|QueuedClosure|string $events,
-        array|object|string|null $listener = null
+        array|callable|QueuedClosure|string|null $listener = null
     ): void;
 
     /**
@@ -29,10 +29,10 @@ interface Dispatcher
      * Observers receive dispatched events but are not counted by hasListeners().
      *
      * @param array<array-key, string>|string $events
-     * @param array{class-string|object, string}|object|string $observer
+     * @param array{class-string|object, string}|callable|string $observer
      */
     #[BootOnly(whenShared: true)]
-    public function observe(array|string $events, array|object|string $observer): void;
+    public function observe(array|string $events, array|callable|string $observer): void;
 
     /**
      * Determine if a given event has listeners.

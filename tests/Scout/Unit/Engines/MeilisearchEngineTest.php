@@ -825,8 +825,6 @@ class MeilisearchEngineTest extends TestCase
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
         $model->allows('getScoutKeyName')->returns('id');
         $model->allows('getScoutModelsByIds')->returns(new EloquentCollection([$searchableModel]));
-        $model->allows('newCollection')
-            ->resolves(fn ($models) => new EloquentCollection($models));
 
         $builder = Double::for(Builder::class)->strict();
 
@@ -873,8 +871,6 @@ class MeilisearchEngineTest extends TestCase
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
         $model->allows('getScoutKeyName')->returns('id');
         $model->allows('getScoutModelsByIds')->returns($models);
-        $model->allows('newCollection')
-            ->resolves(fn ($models) => new EloquentCollection($models));
 
         $builder = Double::for(Builder::class)->strict();
 

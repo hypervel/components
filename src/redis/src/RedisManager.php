@@ -29,7 +29,7 @@ class RedisManager implements FactoryContract, ConnectionContract
     /**
      * The resolved connection proxies.
      *
-     * @var array<string, RedisProxy>
+     * @var array<array-key, RedisProxy>
      */
     protected array $connections = [];
 
@@ -117,7 +117,7 @@ class RedisManager implements FactoryContract, ConnectionContract
     /**
      * Return all of the created connections.
      *
-     * @return array<string, RedisProxy>
+     * @return array<array-key, RedisProxy>
      */
     public function connections(): array
     {
@@ -163,7 +163,7 @@ class RedisManager implements FactoryContract, ConnectionContract
                 continue;
             }
 
-            $this->purge($name);
+            $this->purge((string) $name);
         }
     }
 

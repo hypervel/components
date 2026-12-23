@@ -87,7 +87,10 @@ class PendingHasThroughRelationship
         }
 
         if ($this->localRelationship instanceof MorphOneOrMany) {
-            $returnedRelation->whereMorphClass($this->localRelationship->getQualifiedMorphType(), $this->localRelationship->getMorphClass());
+            $returnedRelation->whereMorphClass(
+                $returnedRelation->qualifyThroughColumn($this->localRelationship->getMorphType()),
+                $this->localRelationship->getMorphClass()
+            );
         }
 
         if ($distantRelation instanceof MorphOneOrMany) {

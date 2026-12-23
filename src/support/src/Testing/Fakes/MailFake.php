@@ -29,6 +29,7 @@ use UnitEnum;
 use function count;
 use function Hypervel\Support\enum_value;
 use function is_array;
+use function is_callable;
 use function is_int;
 use function is_null;
 use function is_string;
@@ -83,7 +84,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
         $suggestion = count($this->queuedMailables) ? ' Did you mean to use assertQueued() instead?' : '';
 
-        if (is_array($callback) || is_string($callback)) {
+        if ($this->isRecipientAssertion($callback)) {
             foreach (Arr::wrap($callback) as $address) {
                 $callback = fn ($mail) => $mail->hasTo($address);
 
@@ -144,7 +145,9 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      */
     public function assertNotSent(Closure|string $mailable, array|callable|string|null $callback = null): void
     {
-        if (is_string($callback) || is_array($callback)) {
+        [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
+
+        if ($this->isRecipientAssertion($callback)) {
             foreach (Arr::wrap($callback) as $address) {
                 $callback = fn ($mail) => $mail->hasTo($address);
 
@@ -157,8 +160,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
             return;
         }
-
-        [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
 
         PHPUnit::assertCount(
             0,
@@ -202,7 +203,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
             return;
         }
 
-        if (is_string($callback) || is_array($callback)) {
+        if ($this->isRecipientAssertion($callback)) {
             foreach (Arr::wrap($callback) as $address) {
                 $callback = fn ($mail) => $mail->hasTo($address);
 
@@ -254,7 +255,9 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      */
     public function assertNotQueued(Closure|string $mailable, array|callable|string|null $callback = null): void
     {
-        if (is_string($callback) || is_array($callback)) {
+        [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
+
+        if ($this->isRecipientAssertion($callback)) {
             foreach (Arr::wrap($callback) as $address) {
                 $callback = fn ($mail) => $mail->hasTo($address);
 
@@ -267,8 +270,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
             return;
         }
-
-        [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
 
         PHPUnit::assertCount(
             0,
@@ -611,6 +612,18 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
         }
 
         return [$mailable, $callback];
+    }
+
+    /**
+     * Determine if the assertion specifies recipients, allowing callable arrays as predicates.
+     *
+     * @param null|array<array-key, string>|callable|string $callback
+     * @phpstan-assert-if-true =string|array<array-key, string> $callback
+     * @phpstan-assert-if-false =null|callable $callback
+     */
+    private function isRecipientAssertion(array|callable|string|null $callback): bool
+    {
+        return is_string($callback) || (is_array($callback) && ! is_callable($callback));
     }
 
     /**

@@ -57,6 +57,16 @@ class InteractsWithQueueTest extends TestCase
         $job->assertFailedWith($expected);
     }
 
+    public function testAssertFailedWithTreatsANonThrowableClassNameAsAMessage(): void
+    {
+        $job = new class {
+            use InteractsWithQueue;
+        };
+
+        $job->withFakeQueueInteractions()->fail('stdClass');
+        $job->assertFailedWith('stdClass');
+    }
+
     public function testReleasesUsingDateInterval(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::now());

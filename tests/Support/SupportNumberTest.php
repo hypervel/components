@@ -463,6 +463,7 @@ class SupportNumberTest extends TestCase
     {
         $this->assertSame(1234.0, Number::parse('1,234'));
         $this->assertSame(1234.5, Number::parse('1,234.5'));
+        $this->assertSame(1234.5, Number::parse('1,234.5', null));
         $this->assertSame(1234.56, Number::parse('1,234.56'));
         $this->assertSame(-1234.56, Number::parse('-1,234.56'));
 
@@ -513,7 +514,7 @@ class SupportNumberTest extends TestCase
         $this->assertSame('-INF', Number::toString(-INF));
     }
 
-    public function testToStringIgnoresSerializePrecision(): void
+    public function testToStringAndTrimIgnoreSerializePrecision(): void
     {
         $serializePrecision = ini_get('serialize_precision');
 
@@ -525,6 +526,7 @@ class SupportNumberTest extends TestCase
                 $this->assertSame('1234567.89', Number::toString(1234567.89));
                 $this->assertSame('0.30000000000000004', Number::toString(0.1 + 0.2));
                 $this->assertSame('1.0e+25', Number::toString(1e25));
+                $this->assertSame(12.3456789, Number::trim(12.3456789));
             }
         } finally {
             ini_set('serialize_precision', $serializePrecision);

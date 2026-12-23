@@ -53,12 +53,13 @@ class DotenvManagerTest extends TestCase
 
             DotenvManager::load([__DIR__ . '/Fixtures/envs/oldEnv']);
 
-            $this->assertSame(['OLD_FLAG', 'SW_VERSION'], DotenvManager::getLoadedVariableNames());
+            $this->assertSame(['OLD_FLAG', 'SW_VERSION', '12345'], DotenvManager::getLoadedVariableNames());
             $this->assertSame('external', Env::get('TEST_VERSION'));
 
             DotenvManager::reload([__DIR__ . '/Fixtures/envs/newEnv']);
 
             $this->assertSame(['NEW_FLAG', 'SW_VERSION'], DotenvManager::getLoadedVariableNames());
+            $this->assertNull(Env::get('12345'));
             $this->assertSame('external', Env::get('TEST_VERSION'));
         } finally {
             if ($originalVersion === null) {

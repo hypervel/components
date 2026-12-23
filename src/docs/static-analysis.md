@@ -89,7 +89,7 @@ Hypervel's `hypervel/phpstan` package extends [PHPStan](https://phpstan.org) wit
 <a name="installation"></a>
 ## Installation
 
-New applications include the package already, so you may run `composer analyse` right away. To add it to an existing application or package, install it as a development dependency. The package requires PHPStan 2.4.0 or later:
+New applications include the package already, so you may run `composer analyse` right away. To add it to an existing application or package, install it as a development dependency. The package requires PHPStan 2.4.1 or later:
 
 ```shell
 composer require hypervel/phpstan --dev
@@ -263,11 +263,13 @@ PHPStan reuses cached results for unchanged code. Changes to the environment, se
 <a name="helpers-and-factories"></a>
 ### Helpers and Factories
 
+Call `fluent()` without arguments when you plan to add attributes of different types. If you pass an array, PHPStan infers the types from its keys and values. You can also declare a specific type, such as `/** @var Fluent<string, int> $counts */`.
+
 Use typed request helpers such as `$request->string()`, `integer()` and `boolean()` when you need a specific type. Values read by key using `query()`, `post()` or `cookie()` may be strings, numbers, booleans, arrays or `Stringable` objects. Input arrays may also have integer keys, such as those from a JSON list body.
 
 The `now()` and `today()` helpers and the `Date` facade return `Carbon\CarbonImmutable` when creating dates, including when the application configures an immutable subclass.
 
-Model factories retain their model types: `User::factory()->create()` returns a `User`, while `User::factory(3)->create()` returns a collection. The `createMany`, `createManyQuietly` and `makeMany` methods reset the factory's count. If you reuse that factory, assign these methods' results before passing them to another call so PHPStan can track the reset. Factories with their own `@template` declarations keep their generic types and may return either a model or a collection.
+Model factories retain their model types. `User::factory()->create()` returns a `User`, while `User::factory(3)->create()` returns a collection. Factories with their own `@template` declarations keep their generic types and may return either a model or a collection.
 
 The `Arr::get` and `Arr::pull` methods return the type the array holds under the given key, including keys in "dot" notation. When the key may be missing, the type of the default is added, or `null` without one. `Arr::pull` also removes a top-level key from the type of the array it was given:
 
@@ -291,6 +293,8 @@ Calling `str()` without arguments returns an object that passes method calls to 
 
 <a name="collection-types"></a>
 ### Collection Types
+
+Use `collect()` to start an empty collection when you plan to add items by key.
 
 Collections keep Laravel's declared types, so a collection of users may be passed where a collection of models is expected. Writes through the wider reference are checked against its model type, so the analysis can miss a value that violates the original collection's narrower user type.
 
@@ -433,11 +437,13 @@ If you set the `parseModelCastsMethod` parameter to `false`, the method's body i
 A model's `toArray` and `attributesToArray` methods return an array shape built from the model's columns, casts, accessors and appended attributes, without its hidden attributes. For example, a `posts` table with an integer `id`, a string `title` and a nullable `published_at` column cast to `datetime` gives:
 
 ```php
-// array{id?: int, title?: string, published_at?: string|null, ...<string, mixed>}
+// array{id?: int, title?: string, published_at?: string|null, ...}
 $post->toArray();
 ```
 
-Every key is optional, since a query may select only some columns, and the shape accepts other string keys for the aliases, aggregates and loaded relations a query can add. A model that customizes how it is serialized, or whose columns are not all known, keeps the declared `array` type.
+Every key is optional, since a query may select only some columns. The shape also accepts extra keys for aliases, aggregates and loaded relations. For a column named `2024`, `attributesToArray` preserves the integer key `2024`, while `toArray` renumbers integer keys starting at zero.
+
+A model that customizes how it is serialized, or whose columns are not all known, keeps the declared `array` type.
 
 <a name="relationships"></a>
 ### Relationships

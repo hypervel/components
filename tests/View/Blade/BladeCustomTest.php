@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
+use Hypervel\Support\Str;
 use InvalidArgumentException;
 
 use function str_replace;
+use function strtoupper;
 
 class BladeCustomTest extends AbstractBladeTestCase
 {
@@ -43,6 +45,14 @@ class BladeCustomTest extends AbstractBladeTestCase
 <?php echo custom_control(10, $foo, \'bar\'); ?>
 <?php endif; ?>';
         $this->assertEquals($expected, $this->compiler->compileString($string));
+    }
+
+    public function testBoundDirectivesAcceptStaticClosuresAndCallablePairs(): void
+    {
+        $this->compiler->bindDirective('shout', static fn (string $expression) => strtoupper($expression));
+        $this->compiler->bindDirective('quiet', [Str::class, 'lower']);
+
+        $this->assertSame("'HELLO' 'world'", $this->compiler->compileString("@shout('hello') @quiet('WORLD')"));
     }
 
     public function testCustomShortStatements(): void

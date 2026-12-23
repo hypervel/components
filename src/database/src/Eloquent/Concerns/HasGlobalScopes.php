@@ -96,8 +96,8 @@ trait HasGlobalScopes
     /**
      * Register multiple global scopes on the model.
      *
-     * Delegates to addGlobalScope() per entry; each scope persists in a
-     * static property for the worker lifetime.
+     * Named entries take a scope instance or closure. Supply class names
+     * without a key. Each scope persists for the worker lifetime.
      *
      * @param array<array-key, class-string<Scope<static>>|(Closure(Builder<static>): mixed)|Scope<static>> $scopes
      */
@@ -106,6 +106,7 @@ trait HasGlobalScopes
     {
         foreach ($scopes as $key => $scope) {
             if (is_string($key)) {
+                // @phpstan-ignore argument.type (Named entries supply a scope instance or closure.)
                 static::addGlobalScope($key, $scope);
             } else {
                 static::addGlobalScope($scope);

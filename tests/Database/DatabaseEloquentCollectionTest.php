@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database\DatabaseEloquentCollectionTest;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Builder;
+use Hypervel\Database\Eloquent\Casts\AsStringable;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ use Hypervel\Database\Eloquent\Model as Eloquent;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\Str;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -249,6 +251,32 @@ class DatabaseEloquentCollectionTest extends TestCase
         $this->assertEquals([2, 3], $c->find([2, 3, 4])->pluck('id')->all());
     }
 
+    public function testLookupsCompareEnumKeysByValue(): void
+    {
+        $model = (new NonIncrementingModel)->setKeyType('string')->forceFill(['id' => CollectionKey::Open->value]);
+        $models = new Collection([$model]);
+
+        $this->assertTrue($models->contains(CollectionKey::Open));
+        $this->assertSame($model, $models->findOrFail(CollectionKey::Open));
+        $this->assertSame([$model], $models->findOrFail([CollectionKey::Open, 'open'])->all());
+
+        $model->mergeCasts(['id' => CollectionKey::class]);
+        $this->assertTrue($models->contains('open'));
+        $this->assertSame($model, $models->find(CollectionKey::Open));
+        $this->assertSame([$model], $models->findOrFail($models)->all());
+    }
+
+    public function testLookupsCompareStringableKeysByValue(): void
+    {
+        $model = (new NonIncrementingModel)->mergeCasts(['id' => AsStringable::class])->forceFill(['id' => '2']);
+        $models = new Collection([$model]);
+
+        $this->assertTrue($models->contains($model->newFromBuilder(['id' => '2'])));
+        $this->assertFalse($models->contains(1));
+        $this->assertSame($model, $models->find(2));
+        $this->assertNull((new Collection([(new CollectionModel)->forceFill(['id' => 1])]))->find(Str::of('2')));
+    }
+
     public function testFindDoesNotMatchNullModelKeys(): void
     {
         $keyless = new CollectionModel;
@@ -274,6 +302,15 @@ class DatabaseEloquentCollectionTest extends TestCase
         $c = new Collection([$mockModel]);
 
         $this->assertSame($mockModel, $c->findOrFail(1));
+    }
+
+    public function testFindOrFailHonorsCustomCollectionLookups(): void
+    {
+        $model = new CollectionModel;
+        $collection = Double::for(new Collection([$model]))->passthru();
+        $collection->expects('find')->with('alias')->returns($model);
+
+        $this->assertSame($model, $collection->findOrFail('alias'));
     }
 
     public function testFindOrFailFindsManyModelsById(): void
@@ -1008,16 +1045,16 @@ class DatabaseEloquentCollectionTest extends TestCase
     public function testCanConvertCollectionOfModelsToEloquentQueryBuilder(): void
     {
         $one = Double::for(Model::class)->strict();
-        $one->allows('getKey')->returns(1);
+        $one->expects('getKeyForDatabase')->returns(1);
 
         $two = Double::for(Model::class)->strict();
-        $two->allows('getKey')->returns(2);
+        $two->expects('getKeyForDatabase')->returns(2);
 
         $c = new Collection([$one, $two]);
 
         $mocBuilder = Double::for(Builder::class)->strict();
         $one->expects('newModelQuery')->returns($mocBuilder);
-        $mocBuilder->expects('whereKey')->with($c->modelKeys())->returns($mocBuilder);
+        $mocBuilder->expects('whereKey')->with([1, 2])->returns($mocBuilder);
         $this->assertInstanceOf(Builder::class, $c->toQuery());
     }
 
@@ -1032,8 +1069,6 @@ class DatabaseEloquentCollectionTest extends TestCase
     public function testConvertingCollectionWithoutModelKeysToQueryThrowsException(): void
     {
         $model = Double::for(new CollectionModel)->passthru();
-        $model->expects('getKey')->returns(null);
-        $model->expects('getKeyName')->returns('id');
         $model->expects('newModelQuery')->never();
 
         $this->expectException(MissingAttributeException::class);
@@ -1158,6 +1193,11 @@ class TestEloquentCollectionWithExtraState extends Collection
     {
         return new static($items, $this->tag);
     }
+}
+
+enum CollectionKey: string
+{
+    case Open = 'open';
 }
 
 class NonIncrementingModel extends Model

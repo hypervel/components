@@ -10,22 +10,27 @@ use Hypervel\Database\Query\Processors\Processor;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 class DatabaseProcessorTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testInsertGetIdProcessing(): void
+    #[TestWith(['1', 1])]
+    #[TestWith(['01234567', '01234567'])]
+    #[TestWith(['12e45678', '12e45678'])]
+    #[TestWith(['9223372036854775808', '9223372036854775808'])]
+    public function testInsertGetIdProcessing(string $id, int|string $expected): void
     {
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('insert')->with('sql', ['foo']);
-        $connection->expects('getLastInsertId')->with('id')->returns('1');
+        $connection->expects('getLastInsertId')->with('id')->returns($id);
         $builder = Double::for(Builder::class)->strict();
         $builder->expects('getConnection')->times(2)->returns($connection);
         $processor = new Processor;
         $result = $processor->processInsertGetId($builder, 'sql', ['foo'], 'id');
-        $this->assertSame(1, $result);
+        $this->assertSame($expected, $result);
     }
 
     public function testInsertGetIdPreservesTheConnectionFailureAfterTheInsertCompletes(): void

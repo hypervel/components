@@ -33,7 +33,6 @@ use function array_filter;
 use function array_keys;
 use function array_values;
 use function func_get_args;
-use function get_class;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function is_numeric;
@@ -268,8 +267,12 @@ class QueueFake extends QueueManager implements Fake, Queue
     protected function assertPushedWithChainOfObjects(string $job, array $expectedChain, callable|array|null $callback): void
     {
         PHPUnit::assertTrue(
-            $this->pushed($job, $callback)->contains(fn ($job) => array_keys($expectedChain) === array_keys($job->chained)
-                && array_all($expectedChain, fn ($expected, $key) => Batch::matchesChainedJob($expected, $job->chained[$key]))),
+            $this->pushed($job, $callback)->contains(function (object|string $pushedJob) use ($expectedChain): bool {
+                $chained = $pushedJob->chained ?? [];
+
+                return array_keys($expectedChain) === array_keys($chained)
+                    && array_all($expectedChain, fn ($expected, $key) => Batch::matchesChainedJob($expected, $chained[$key]));
+            }),
             'The expected chain was not pushed.'
         );
     }
@@ -282,10 +285,12 @@ class QueueFake extends QueueManager implements Fake, Queue
      */
     protected function assertPushedWithChainOfClasses(string $job, array $expectedChain, callable|array|null $callback): void
     {
-        $matching = $this->pushed($job, $callback)->contains(function (object $pushedJob) use ($expectedChain): bool {
-            return (new Collection($pushedJob->chained))->map(function (string $job): string {
-                return get_class(unserialize($job));
-            })->all() === $expectedChain;
+        $matching = $this->pushed($job, $callback)->contains(function (object|string $pushedJob) use ($expectedChain): bool {
+            // Plain jobs and jobs pushed by class name have no chain.
+            $chained = $pushedJob->chained ?? [];
+
+            return array_keys($expectedChain) === array_keys($chained)
+                && array_all($chained, fn (string $serialized, int $key) => unserialize($serialized)::class === $expectedChain[$key]);
         });
 
         PHPUnit::assertTrue(

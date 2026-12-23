@@ -27,7 +27,6 @@ use function basename;
 use function class_exists;
 use function clearstatcache;
 use function copy;
-use function count;
 use function dirname;
 use function escapeshellarg;
 use function exec;
@@ -632,7 +631,7 @@ class Filesystem
         );
 
         // Isolate getContents() warnings without keeping two sets of file objects in memory.
-        for ($index = 0, $count = count($files); $index < $count; ++$index) {
+        for ($index = 0; isset($files[$index]); ++$index) {
             $file = $files[$index];
             $files[$index] = new FileInfo($file->getPathname(), $file->getRelativePath(), $file->getRelativePathname());
         }

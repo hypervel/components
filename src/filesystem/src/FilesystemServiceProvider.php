@@ -75,6 +75,8 @@ class FilesystemServiceProvider extends ServiceProvider
                 continue;
             }
 
+            $disk = (string) $disk;
+
             $this->app->booted(function ($app) use ($disk, $config, &$served) {
                 $uri = isset($config['url'])
                     ? rtrim(parse_url($config['url'], PHP_URL_PATH) ?? '', '/')

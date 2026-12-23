@@ -69,6 +69,17 @@ class EloquentMorphConstrainTest extends DatabaseTestCase
         $this->assertNull($comments[3]->commentable);
     }
 
+    public function testMorphConstraintsCanAliasTheRelatedTable(): void
+    {
+        $comment = Comment::with(['commentable' => function (MorphTo $morphTo): void {
+            $morphTo->constrain([
+                Post::class => fn ($query) => $query->from('posts', 'p'),
+            ]);
+        }])->where('commentable_type', Post::class)->firstOrFail();
+
+        $this->assertSame($comment->commentable_id, $comment->commentable->id);
+    }
+
     public function testMorphConstraintsWithMorphMap(): void
     {
         Relation::morphMap(['post' => Post::class, 'video' => Video::class]);

@@ -33,7 +33,7 @@ class PostFactory extends Factory
 assertType('UserFactory', $factory = UserFactory::new());
 assertType('UserFactory', UserFactory::new(['string' => 'string']));
 assertType('UserFactory', UserFactory::new(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -47,7 +47,7 @@ assertType('UserFactory', $factory->configure());
 assertType('array<int|string, mixed>', $factory->raw());
 assertType('array<int|string, mixed>', $factory->raw(['string' => 'string']));
 assertType('array<int|string, mixed>', $factory->raw(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -55,7 +55,7 @@ assertType('array<int|string, mixed>', $factory->raw(function ($attributes) {
 assertType('User', $factory->createOne());
 assertType('User', $factory->createOne(['string' => 'string']));
 assertType('User', $factory->createOne(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -63,7 +63,7 @@ assertType('User', $factory->createOne(function ($attributes) {
 assertType('User', $factory->createOneQuietly());
 assertType('User', $factory->createOneQuietly(['string' => 'string']));
 assertType('User', $factory->createOneQuietly(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -79,7 +79,7 @@ assertType('Hypervel\Database\Eloquent\Collection<int, User>', $factory->createM
 assertType('User', $factory->create());
 assertType('User', $factory->create(['string' => 'string']));
 assertType('User', $factory->create(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -87,7 +87,7 @@ assertType('User', $factory->create(function ($attributes) {
 assertType('User', $factory->createQuietly());
 assertType('User', $factory->createQuietly(['string' => 'string']));
 assertType('User', $factory->createQuietly(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -98,7 +98,7 @@ assertType('Closure(): (Hypervel\Database\Eloquent\Collection<int, User>|User)',
 assertType('User', $factory->makeOne());
 assertType('User', $factory->makeOne(['string' => 'string']));
 assertType('User', $factory->makeOne(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
@@ -106,19 +106,20 @@ assertType('User', $factory->makeOne(function ($attributes) {
 assertType('User', $factory->make());
 assertType('User', $factory->make(['string' => 'string']));
 assertType('User', $factory->make(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
 
 assertType('UserFactory', $factory->state(['string' => 'string']));
 assertType('UserFactory', $factory->state(function ($attributes) {
-    assertType('array<string, mixed>', $attributes);
+    assertType(UserFactory::class, $this);
+    assertType('array<mixed>', $attributes);
 
     return ['string' => 'string'];
 }));
 assertType('UserFactory', $factory->state(function ($attributes, $model) {
-    assertType('array<string, mixed>', $attributes);
+    assertType('array<mixed>', $attributes);
     assertType('Hypervel\Database\Eloquent\Model|null', $model);
 
     return ['string' => 'string'];
@@ -127,6 +128,14 @@ assertType('UserFactory', $factory->state(function ($attributes, $model) {
 assertType('UserFactory', $factory->sequence([['string' => 'string']]));
 
 assertType('UserFactory', $factory->has($factory));
+
+$factory->has(
+    PostFactory::new()
+        ->state(fn (array $attributes, User $user) => ['user_id' => $user->getKey()])
+        ->afterCreating(function (Post $post, User $user): void {
+            $post->setRelation('user', $user);
+        }),
+);
 
 assertType('UserFactory', $factory->hasAttached($factory, ['string' => 'string']));
 assertType('UserFactory', $factory->hasAttached($factory->createOne(), ['string' => 'string']));
@@ -182,13 +191,13 @@ Factory::guessFactoryNamesUsing(function (string $modelName) {
 UserFactory::new()->has(
     PostFactory::new()
         ->state(function ($attributes, $user) {
-            assertType('array<string, mixed>', $attributes);
+            assertType('array<mixed>', $attributes);
             assertType('Hypervel\Database\Eloquent\Model|null', $user);
 
             return ['user_id' => $user?->getKey()];
         })
         ->prependState(function ($attributes, $user) {
-            assertType('array<string, mixed>', $attributes);
+            assertType('array<mixed>', $attributes);
             assertType('Hypervel\Database\Eloquent\Model|null', $user);
 
             return ['user_id' => $user?->getKey()];

@@ -20,6 +20,7 @@ use Hypervel\Pennant\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
+use Hypervel\Support\RebindsCallbacksToSelf;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use RuntimeException;
@@ -44,6 +45,8 @@ use function ucfirst;
  */
 class FeatureManager
 {
+    use RebindsCallbacksToSelf;
+
     /**
      * The container instance.
      */
@@ -707,7 +710,7 @@ class FeatureManager
     #[BootOnly(whenShared: true)]
     public function extend(string $driver, Closure $callback): static
     {
-        $this->customCreators[$driver] = $callback->bindTo($this, $this);
+        $this->customCreators[$driver] = $this->bindCallbackToSelf($callback);
 
         return $this;
     }

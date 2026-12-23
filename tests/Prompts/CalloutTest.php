@@ -131,6 +131,9 @@ class CalloutTest extends TestCase
         Prompt::assertOutputContains('Deploy');
         Prompt::assertOutputContains('Deployed successfully.');
         Prompt::assertOutputContains('deploy-id: abc123');
+
+        callout('Queue', 'Pending jobs', info: '0');
+        Prompt::assertStrippedOutputContains(' 0 ┘');
     }
 
     public function testRendersACalloutWithABulletedList(): void

@@ -32,6 +32,7 @@ trait HasBuilder
      */
     public function newEloquentBuilder(QueryBuilder $query): Builder
     {
+        // @phpstan-ignore return.type (The model configures the builder declared by its use of this trait.)
         return parent::newEloquentBuilder($query);
     }
 

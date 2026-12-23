@@ -22,7 +22,7 @@ class ArrayBatch implements Countable
     /**
      * Create a batch for one query.
      *
-     * @param array<int, array<string, mixed>> $rows
+     * @param array<int, array<array-key, mixed>> $rows
      */
     public function __construct(
         public readonly Model $prototype,
@@ -42,8 +42,8 @@ class ArrayBatch implements Countable
     /**
      * Convert the requested rows in one pass so parents can share related models.
      *
-     * @param null|array<int, array<string, mixed>> $rows
-     * @return BaseCollection<int, array<string, mixed>>
+     * @param null|array<int, array<array-key, mixed>> $rows
+     * @return BaseCollection<int, array<array-key, mixed>>
      */
     public function toCollection(?array $rows = null): BaseCollection
     {

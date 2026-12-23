@@ -53,6 +53,11 @@ class SupportTestingBusFakeTest extends TestCase
 
         $this->assertSame($batch, $fake->findBatch($batch->id));
         $this->assertSame($batch, $busRepository->find($batch->id));
+
+        $batch->failedJobIds = ['resolved-id', 'retry-id'];
+        unset($batch->failedJobIds[0]);
+
+        $this->assertSame(['retry-id'], $busRepository->getFailedJobIds($batch->id));
     }
 
     public function testAssertDispatched(): void
@@ -67,6 +72,7 @@ class SupportTestingBusFakeTest extends TestCase
         $this->fake->dispatch(new BusJobStub);
 
         $this->fake->assertDispatched(BusJobStub::class);
+        $this->fake->assertDispatchedWithoutChain(BusJobStub::class);
     }
 
     public function testAssertDispatchedWithClosure(): void
@@ -1111,6 +1117,14 @@ class SupportTestingBusFakeTest extends TestCase
         $this->fake->dispatchAfterResponse($job, $handler);
 
         $this->fake->assertDispatchedAfterResponse(BusJobStub::class);
+    }
+
+    public function testAssertBatchedAcceptsACallableArray(): void
+    {
+        $batch = $this->fake->batch([new BusJobStub]);
+        $batch->dispatch();
+
+        $this->fake->assertBatched([collect([$batch]), 'containsStrict']);
     }
 
     public function testCanAssertJobsOnPendingBatchFake(): void

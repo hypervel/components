@@ -7,7 +7,7 @@ namespace Hypervel\Prompts\Themes\Default;
 use Hypervel\Prompts\MultiSelectPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
-use function array_filter;
+use function array_diff;
 use function array_is_list;
 use function array_keys;
 use function array_map;
@@ -128,10 +128,10 @@ class MultiSelectPromptRenderer extends Renderer implements Scrolling
      */
     protected function getInfoText(MultiSelectPrompt $prompt): string
     {
-        $parts = array_filter([
+        $parts = array_diff([
             $prompt->infoText(),
             count($prompt->options) > $prompt->scroll ? (count($prompt->value()) . ' selected') : '',
-        ]);
+        ], ['']);
 
         return implode(' · ', $parts);
     }

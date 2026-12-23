@@ -72,7 +72,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
      * @template TGetDefault
      *
      * @param (Closure(): TGetDefault)|TGetDefault $default
-     * @return TGetDefault|TValue
+     * @return ($key is null ? array<TKey, TValue> : ($key is int ? TGetDefault|TValue : mixed))
      */
     public function get(string|int|null $key = null, mixed $default = null): mixed
     {
@@ -108,6 +108,11 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
 
     /**
      * Get an attribute from the fluent instance.
+     *
+     * @template TDefault
+     *
+     * @param (Closure(): TDefault)|TDefault $default
+     * @return TDefault|TValue
      */
     public function value(string|int $key, mixed $default = null): mixed
     {
@@ -287,7 +292,8 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
     /**
      * Handle dynamic calls to the fluent instance to set attributes.
      *
-     * @param array<int, TValue> $parameters
+     * @param string&TKey $method
+     * @param array<array-key, TValue> $parameters
      */
     public function __call(string $method, array $parameters): mixed
     {
@@ -313,6 +319,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
     /**
      * Dynamically set the value of an attribute.
      *
+     * @param string&TKey $key
      * @param TValue $value
      */
     public function __set(string $key, mixed $value): void
@@ -322,6 +329,8 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
 
     /**
      * Dynamically check if an attribute is set.
+     *
+     * @param string&TKey $key
      */
     public function __isset(string $key): bool
     {
@@ -330,6 +339,8 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
 
     /**
      * Dynamically unset an attribute.
+     *
+     * @param string&TKey $key
      */
     public function __unset(string $key): void
     {

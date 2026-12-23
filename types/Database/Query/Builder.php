@@ -108,7 +108,7 @@ function testExpressionContracts(Builder $query, ConnectionInterface $connection
     assertType('Hypervel\Database\Query\Builder', $query->fromRaw($expression));
     assertType('mixed', $query->value($expression));
     assertType('mixed', $query->soleValue($expression));
-    assertType('list<string>', $query->select([$expression])->getColumns());
+    assertType('array<string>', $query->select([$expression])->getColumns());
 
     $query->whereColumn('id', $expression)->orWhereColumn('id', '=', $expression);
     $query->join('users', $expression, $expression)
@@ -172,20 +172,21 @@ function testFetchUsingResetRemainsConservative(Builder $query): void
 function testBindingSlots(Builder $query, CustomBindingBuilder $custom): void
 {
     $query->addBinding(1, 'where');
-    $query->setBindings([1], 'select');
+    $query->setBindings([3 => 1], 'select');
     $query->cloneWithoutBindings(['where', 'order']);
     assertType('Hypervel\Database\Query\Builder', $query->newQuery());
 
     $query->addBinding(1, 'wher'); // @phpstan-ignore argument.type (Misspelled default slots must reject.)
+    $query->cloneWithoutBindings(['wher']); // @phpstan-ignore argument.type (Clones accept only known slots.)
 
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->addBinding(1, 'expressions'));
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->setBindings([2], 'expressions'));
-    assertType("array<'expressions'|'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', list<mixed>>", $custom->getRawBindings());
+    assertType("array<'expressions'|'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', array<int, mixed>>", $custom->getRawBindings());
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->cloneWithoutBindings(['expressions', 'where']));
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->clone());
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->newQuery());
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->forNestedWhere());
-    assertType('list<mixed>', $custom->forNestedWhere()->getRawBindings()['expressions']);
+    assertType('array<int, mixed>', $custom->forNestedWhere()->getRawBindings()['expressions']);
     assertType('Hypervel\Types\Query\Builder\CustomBindingBuilder', $custom->nestedExpressionBinding(1));
     $custom->clone()->addBinding(3, 'expressions');
     $custom->newQuery()->addBinding(4, 'expressions');
@@ -218,7 +219,7 @@ function testAfterQuery(Builder $query, Closure $pluckCallback): void
     );
 }
 
-/** @extends Builder<int, stdClass, 'expressions'|'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where'> */
+/** @extends Builder<int, stdClass, 'expressions'> */
 class CustomBindingBuilder extends Builder
 {
     /**
@@ -274,7 +275,7 @@ class CustomJoinClause extends JoinClause
     {
         $query = $this->forSubQuery();
 
-        assertType("Hypervel\\Database\\Query\\Builder<int, stdClass, 'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where'>", $query);
+        assertType('Hypervel\Database\Query\Builder<int, stdClass, never>', $query);
 
         return $query;
     }

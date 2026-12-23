@@ -8,7 +8,12 @@ use App\MacroableWithOwnCall;
 use App\Post;
 use App\PostBuilder;
 use App\User;
+use Hypervel\ActivityLog\Facades\ActivityLog;
+use Hypervel\ActivityLog\Support\ActivityLogger;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
+use Hypervel\ClickHouse\ClickHouseManager;
+use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
@@ -16,6 +21,7 @@ use Hypervel\Database\Eloquent\Factories\Factory as EloquentFactory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Http\Client\Factory as HttpClientFactory;
 use Hypervel\Http\Client\Response as HttpClientResponse;
@@ -29,6 +35,8 @@ use Hypervel\Routing\Router;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\File;
+use Hypervel\Support\Facades\Redis;
 use Hypervel\Support\Facades\Request as RequestFacade;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Fluent;
@@ -37,9 +45,9 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\TestComponent;
 use Hypervel\Testing\TestResponse;
-use Hypervel\View\View;
 use Hypervel\Tests\PHPStan\Fixtures\Macros\MacroHost;
 use Hypervel\Validation\ValidationException;
+use Hypervel\View\View;
 use PHPStan\TrinaryLogic;
 use RuntimeException;
 use stdClass;
@@ -47,7 +55,7 @@ use stdClass;
 use function PHPStan\Testing\assertType;
 use function PHPStan\Testing\assertVariableCertainty;
 
-function test(): void
+function test(CacheManager $cache, ClickHouseManager $clickHouse): void
 {
     try {
         Request::validate([]);
@@ -97,6 +105,38 @@ function test(): void
 
     Foo::macro('foo', function () {
         assertType(Foo::class, $this);
+    });
+
+    NativeValidateRequest::macro('child', function () {
+        assertType(NativeValidateRequest::class, $this);
+    });
+
+    (new Foo)->macro('instance', function () {
+        assertType(Foo::class, $this);
+    });
+
+    Route::macro('routeMacro', function () {
+        assertType(Router::class, $this);
+    });
+
+    CustomFile::macro('custom', function () {
+        assertType(CustomFilesystem::class, $this);
+    });
+
+    Redis::macro('getMany', function () {
+        assertType(RedisConnection::class, $this);
+    });
+
+    ActivityLog::macro('marked', function () {
+        assertType(ActivityLogger::class, $this);
+    });
+
+    $cache->macro('cached', function () {
+        assertType(CacheRepository::class, $this);
+    });
+
+    $clickHouse->macro('customQuery', function () {
+        assertType(ClickHouseConnection::class, $this);
     });
 
     assertType('5', User::accounts()->macroOnRelation());
@@ -158,6 +198,21 @@ function testClassesOverridingMacroableCall(
 class Foo
 {
     use Macroable;
+}
+
+class CustomFilesystem extends Filesystem
+{
+}
+
+class CustomFile extends File
+{
+    /**
+     * Get the custom filesystem.
+     */
+    protected static function getFacadeAccessor(): string
+    {
+        return CustomFilesystem::class;
+    }
 }
 
 function enumDefaultValue(): void

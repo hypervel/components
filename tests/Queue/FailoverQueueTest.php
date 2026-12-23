@@ -771,11 +771,11 @@ class FailoverQueueFakeDispatcher implements DispatcherContract
      */
     public array $failedOverEvents = [];
 
-    public function listen(array|Closure|QueuedClosure|string $events, array|object|string|null $listener = null): void
+    public function listen(array|Closure|QueuedClosure|string $events, array|callable|QueuedClosure|string|null $listener = null): void
     {
     }
 
-    public function observe(array|string $events, array|object|string $observer): void
+    public function observe(array|string $events, array|callable|string $observer): void
     {
     }
 

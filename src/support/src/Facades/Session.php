@@ -50,7 +50,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool isStarted()
  * @method static bool isValidId(string|null $id)
  * @method static void keep(null|array<int, string|\UnitEnum>|string|\UnitEnum $keys = null)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void markAsReadOnly()
  * @method static bool migrate(bool $destroy = false)
  * @method static bool missing(array<int, string|\UnitEnum>|string|\UnitEnum $key)

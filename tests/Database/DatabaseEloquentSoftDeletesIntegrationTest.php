@@ -378,6 +378,25 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
         $this->assertNull(User::find(1));
     }
 
+    public function testAClassListenerCanCancelRestoration(): void
+    {
+        Eloquent::setEventDispatcher(new Dispatcher);
+        $listener = new class {
+            /**
+             * Block restoration of trashed users.
+             */
+            public function allowRestore(User $user): bool
+            {
+                return ! $user->trashed();
+            }
+        };
+
+        User::restoring([$listener::class, 'allowRestore']);
+        [$user] = $this->createUsers();
+
+        $this->assertFalse($user->restore());
+    }
+
     public function testRestoreDoesNotFireRestoredEventWhenSavingEventCancelsSave(): void
     {
         $previousDispatcher = Eloquent::getEventDispatcher();

@@ -44,6 +44,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 use Stringable;
+use TypeError;
 use WeakReference;
 
 use function array_column;
@@ -205,7 +206,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->expectException(ModelNotFoundException::class);
 
         $model = $this->getMockModel();
-        $model->expects('getKey')->returns(1);
+        $model->expects('getKeyForDatabase')->returns(1);
         $model->expects('getKeyType')->returns('int');
 
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();
@@ -220,7 +221,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->expectException(ModelNotFoundException::class);
 
         $model = $this->getMockModel();
-        $model->expects('getKey')->returns(1);
+        $model->expects('getKeyForDatabase')->returns(1);
         $model->expects('getKeyType')->returns('int');
 
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();
@@ -363,6 +364,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder->from('foo_table as alias');
 
         $this->assertSame('alias.column', $builder->qualifyColumn('column'));
+        $this->assertSame('alias.1', $builder->qualifyColumn(new Expression(1)));
         $this->assertSame('alias.column', $builder->qualifyColumn('foo_table.column'));
         $this->assertSame('other_table.column', $builder->qualifyColumn('other_table.column'));
         $this->assertEquals(['alias.column', 'alias.name'], $builder->qualifyColumns(['column', 'name']));
@@ -378,6 +380,43 @@ class DatabaseEloquentBuilderTest extends TestCase
 
         $builder->fromRaw('foo_table as opaque');
         $this->assertSame('foo_table.column', $builder->qualifyColumn('column'));
+    }
+
+    public function testKeyLookupsRespectModelQualificationAndExplicitAliases(): void
+    {
+        $model = new class extends Stub {
+            /**
+             * Leave column names unqualified.
+             */
+            public function qualifyColumn(string $column): string
+            {
+                return $column;
+            }
+        };
+
+        $this->assertSame('select * from "table" where "id" = ?', $model->newQuery()->whereKey(1)->toSql());
+        $this->assertSame('t.id', $model->newQuery()->from('table as t')->qualifyColumn('id'));
+
+        $keyOnly = new class extends Stub {
+            /**
+             * Use the key exposed by an unaliased subquery.
+             */
+            public function getQualifiedKeyName(): string
+            {
+                return 'id';
+            }
+        };
+
+        $query = $keyOnly->newQuery()->fromRaw('(select id from items)')->whereKey(2);
+        $this->assertSame('select * from (select id from items) where "id" = ?', $query->toSql());
+    }
+
+    public function testMergingConstraintsUsesBothSourceAliases(): void
+    {
+        $from = StubStringPrimaryKey::query()->fromSub('select * from foo_table', 'source')->where('source.id', 1);
+        $query = StubStringPrimaryKey::query()->from('foo_table', 'target')->mergeConstraintsFrom($from);
+
+        $this->assertSame('select * from "foo_table" as "target" where "target"."id" = ?', $query->toSql());
     }
 
     public function testGetMethodLoadsModelsAndHydratesEagerRelations(): void
@@ -732,6 +771,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     #[TestWith(['lazyById', 'id'])]
     #[TestWith(['chunkById', 'table.id'])]
     #[TestWith(['lazyById', 'table.id'])]
+    #[TestWith(['lazyById', 'main.table.id'])]
     #[TestWith(['chunkById', 't.id'])]
     #[TestWith(['lazyById', 't.id'])]
     #[TestWith(['chunkById', 't.id', true])]
@@ -903,6 +943,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEquals($builder, $result);
         $this->assertEquals($builder, $_SERVER['__test.builder']);
         unset($_SERVER['__test.builder']);
+
+        $builder->macro(name: 'className', macro: 'get_class');
+        $this->assertSame(Builder::class, $builder->getMacro('className')($builder));
     }
 
     public function testGlobalMacrosAreCalledOnBuilder(): void
@@ -920,6 +963,52 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertTrue(Builder::hasGlobalMacro('foo'));
         $this->assertSame('bar', $builder->foo('bar'));
         $this->assertEquals($builder->bam(), $builder->getQuery());
+
+        Builder::macro(name: 'uppercase', macro: 'strtoupper');
+        $this->assertSame('TAYLOR', Builder::getGlobalMacro('uppercase')('Taylor'));
+
+        Builder::macro('length', strlen(...));
+        $this->assertSame(6, Builder::length('Taylor'));
+        $this->assertSame(6, $builder->length('Taylor'));
+    }
+
+    public function testMixinPreservesExistingGlobalMacroWhenReplacementIsDisabled(): void
+    {
+        Builder::macro('label', static fn () => 'original');
+
+        Builder::mixin(new class {
+            /**
+             * Get the label macro.
+             */
+            public function label(): Closure
+            {
+                return static fn () => 'replacement';
+            }
+        }, replace: false);
+
+        $this->assertSame('original', $this->getBuilder()->label());
+    }
+
+    public function testLocalMacroRejectsNonCallableObjectsAtRegistration(): void
+    {
+        $this->expectException(TypeError::class);
+
+        $this->getBuilder()->macro('invalid', new stdClass);
+    }
+
+    public function testMixinRejectsNonCallableGlobalMacrosAtRegistration(): void
+    {
+        $this->expectException(TypeError::class);
+
+        Builder::mixin(new class {
+            /**
+             * Return an invalid macro.
+             */
+            public function invalid(): object
+            {
+                return new stdClass;
+            }
+        });
     }
 
     public function testMissingStaticMacrosThrowsProperException(): void
@@ -2080,6 +2169,17 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEquals(['baz', 'qux', 'quuux'], $builder->getBindings());
     }
 
+    public function testRelationshipCountCapturesBindingsAddedBeforeCompilation(): void
+    {
+        $builder = (new ModelParentStub)->where('tenant_id', 1)
+            ->whereHas('foo', function (Builder $query) {
+                $query->beforeQuery(fn (BaseBuilder $query) => $query->where('status', 'paid'));
+            }, '>=', 2)
+            ->where('active', true);
+
+        $this->assertSame([1, 'paid', true], $builder->getBindings());
+    }
+
     public function testRelationshipExistsRejectsConstraintTimeoutBeforeEmbeddingTheConstraint(): void
     {
         $this->assertRelationshipConstraintTimeoutRejected(function (Builder $builder): void {
@@ -2939,6 +3039,15 @@ class DatabaseEloquentBuilderTest extends TestCase
         $builder->whereKey(new class extends Model {
             protected array $attributes = ['id' => 1];
         });
+    }
+
+    public function testStringKeyFiltersAcceptEnumIdentifiers(): void
+    {
+        $builder = (new Builder($this->useInMemoryConnection()->query()))->setModel(new StubStringPrimaryKey);
+
+        $builder->whereKey(BuilderTestBackedEnum::Bar)->whereKeyNot(BuilderTestUnitEnum::Baz);
+
+        $this->assertSame(['bar', 'Baz'], $builder->getBindings());
     }
 
     public function testWhereKeyMethodWithBinaryParameter(): void
@@ -3997,6 +4106,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $model->allows('getKeyName')->returns('foo');
         $model->allows('getTable')->returns('foo_table');
         $model->allows('getQualifiedKeyName')->returns('foo_table.foo');
+        $model->allows('qualifyColumn')->with('foo_table.foo')->returns('foo_table.foo');
 
         return $model;
     }
@@ -4087,6 +4197,7 @@ class DatabaseEloquentBuilderTest extends TestCase
     {
         $query = Double::for(BaseBuilder::class)->strict();
         $query->allows('from')->with('foo_table');
+        $query->allows('getFromAlias')->returns(null);
 
         return $query;
     }

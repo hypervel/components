@@ -15,7 +15,7 @@ class BelongsToManyRelationship
     /**
      * The pivot attributes / attribute resolver.
      *
-     * @var array<string, mixed>|callable
+     * @var array<array-key, mixed>|callable
      */
     protected mixed $pivot;
 
@@ -23,7 +23,7 @@ class BelongsToManyRelationship
      * Create a new attached relationship definition.
      *
      * @param array<array-key, mixed>|Collection<array-key, mixed>|Factory<*>|Model $factory
-     * @param array<string, mixed>|callable $pivot
+     * @param array<array-key, mixed>|callable $pivot
      */
     public function __construct(
         protected Factory|Collection|Model|array $factory,

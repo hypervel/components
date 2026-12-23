@@ -239,15 +239,16 @@ class QueueInstrumentationTest extends TestCase
         $this->instrumentation(configuration: $this->configuration([
             'jobs' => ['driver' => 'sqs'],
             'legacy' => ['driver' => 'beanstalkd'],
+            '5' => ['driver' => 'redis'],
         ]))->register($this->options());
 
-        foreach (['jobs', 'legacy'] as $connection) {
+        foreach (['jobs', 'legacy', '5'] as $connection) {
             $event = new JobPayloadFinalizing($connection, 'emails', 'SendEmail@handle', $this->payload(), null);
             $this->events->dispatch($event);
             $this->events->dispatch(new JobQueued($connection, 'emails', 42, 'SendEmail@handle', $event->payload, null));
         }
 
-        $this->assertSame(['aws.sqs', 'beanstalk'], array_map(
+        $this->assertSame(['aws.sqs', 'beanstalk', 'redis'], array_map(
             static fn (SpanDataInterface $span): mixed => $span->getAttributes()->get('messaging.system.name'),
             $this->spanExporter->getSpans(),
         ));
@@ -1257,7 +1258,7 @@ class QueueInstrumentationTest extends TestCase
     /**
      * Create queue configuration.
      *
-     * @param array<string, array<string, mixed>> $connections
+     * @param array<array-key, array<string, mixed>> $connections
      */
     private function configuration(array $connections = ['redis' => ['driver' => 'redis']]): Repository
     {

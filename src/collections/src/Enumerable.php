@@ -33,6 +33,8 @@ use UnitEnum;
  *
  * @extends Arrayable<array<TKey, TValue>>
  * @extends IteratorAggregate<TKey, TValue>
+ *
+ * @phpstan-type SortComparison<T> int|string|(callable(T, T): mixed)|array{int|string|(callable(T, T): mixed), 'asc'|'desc'|bool|SortDirection}
  */
 interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable, IteratorAggregate, Jsonable, JsonSerializable
 {
@@ -91,6 +93,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * Differs from Laravel's `@return static<TKey, TValue>`, which references
      * class templates that do not exist on a static factory method.
      *
+     * @param positive-int $depth
      * @return static<array-key, mixed>
      */
     public static function fromJson(string $json, int $depth = 513, int $flags = 0): static;
@@ -120,7 +123,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * Get the mode of a given key.
      *
      * @param null|array<array-key, int|string>|int|string $key
-     * @return null|array<int, float|int>
+     * @return null|array<int, float|int|string>
      */
     public function mode(string|int|array|null $key = null): ?array;
 
@@ -148,8 +151,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Determine if an item exists, using strict comparison.
      *
-     * @param array-key|(callable(TValue): bool)|TValue $key
-     * @param null|TValue $value
+     * @param array-key|(callable(TValue, TKey): bool)|TValue $key
      */
     public function containsStrict(mixed $key, mixed $value = null): bool;
 
@@ -183,7 +185,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * @template TCrossJoinValue
      *
      * @param Arrayable<array<array-key, TCrossJoinValue>>|iterable<array-key, TCrossJoinValue> ...$lists
-     * @return static<int, array<int, TCrossJoinValue|TValue>>
+     * @return static<int, array<array-key, TCrossJoinValue|TValue>>
      */
     public function crossJoin(Arrayable|iterable ...$lists): static;
 
@@ -291,14 +293,10 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Ensure that every item in the collection is of the expected type.
      *
-     * Differs from Laravel's unbounded `@template TEnsureOfType` with `class-string<TEnsureOfType>`,
-     * which lets PHPStan collapse the built-in type-name literals into `class-string` and treat
-     * `'int'` as an object class name. Bounding `TEnsureOfType of object` preserves the literals,
-     * checking `class-string` first resolves generic `class-string<T>` callers cleanly, and the
-     * `array{}` branch keeps empty lists from matching the first conditional branch as `never`.
+     * Default the class template to never so ensure('int') infers int without object.
      *
-     * @template TEnsureOfType of object
      * @template TEnsureTypeName of 'array'|'bool'|'float'|'int'|'null'|'string'|class-string<TEnsureOfType>
+     * @template TEnsureOfType of object = never
      *
      * @param array<array-key, TEnsureTypeName>|TEnsureTypeName $type
      * @return ($type is array{} ? static<TKey, never> : static<TKey, (
@@ -680,7 +678,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * @template TMapToDictionaryKey of array-key
      * @template TMapToDictionaryValue
      *
-     * @param callable(TValue, TKey): array<TMapToDictionaryKey, TMapToDictionaryValue> $callback
+     * @param callable(TValue, TKey): non-empty-array<TMapToDictionaryKey, TMapToDictionaryValue> $callback
      * @return static<TMapToDictionaryKey, array<int, TMapToDictionaryValue>>
      */
     public function mapToDictionary(callable $callback): static;
@@ -693,7 +691,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * @template TMapToGroupsKey of array-key
      * @template TMapToGroupsValue
      *
-     * @param callable(TValue, TKey): array<TMapToGroupsKey, TMapToGroupsValue> $callback
+     * @param callable(TValue, TKey): non-empty-array<TMapToGroupsKey, TMapToGroupsValue> $callback
      * @return Collection<TMapToGroupsKey, static<int, TMapToGroupsValue>>|static<TMapToGroupsKey, static<int, TMapToGroupsValue>>
      */
     public function mapToGroups(callable $callback): Collection|static;
@@ -849,7 +847,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Get one or a specified number of items randomly from the collection.
      *
-     * @return ($number is null ? TValue : static<($preserveKeys is true ? TKey : int), TValue>)
+     * @return ($number is null ? TValue : ($preserveKeys is true ? static<TKey, TValue> : static<int, TValue>))
      *
      * @throws InvalidArgumentException
      */
@@ -1055,7 +1053,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Sort the collection using the given callback.
      *
-     * @param array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string>|(callable(TValue, TKey): mixed)|int|string $callback
+     * @param array<array-key, SortComparison<TValue>>|(callable(TValue, TKey): mixed)|int|string $callback
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
      */
     public function sortBy(array|callable|int|string $callback, int $options = SORT_REGULAR, SortDirection|bool $descending = false): static;
@@ -1063,7 +1061,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Sort the collection in descending order using the given callback.
      *
-     * @param array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string>|(callable(TValue, TKey): mixed)|int|string $callback
+     * @param array<array-key, SortComparison<TValue>>|(callable(TValue, TKey): mixed)|int|string $callback
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
      */
     public function sortByDesc(array|callable|int|string $callback, int $options = SORT_REGULAR): static;
@@ -1242,7 +1240,7 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * @template TZipValue
      *
      * @param Arrayable<array<array-key, TZipValue>>|iterable<array-key, TZipValue> ...$items
-     * @return Collection<int, static<int, TValue|TZipValue>>|static<int, static<int, TValue|TZipValue>>
+     * @return Collection<int, static<int, null|TValue|TZipValue>>|static<int, static<int, null|TValue|TZipValue>>
      */
     public function zip(Arrayable|iterable ...$items): Collection|static;
 

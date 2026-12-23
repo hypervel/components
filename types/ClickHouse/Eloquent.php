@@ -18,6 +18,9 @@ use function PHPStan\Testing\assertType;
 function test(Event $event, Builder $query): void
 {
     assertType('Hypervel\ClickHouse\Eloquent\Builder<Hypervel\Types\ClickHouse\Eloquent\Event>', Event::query());
+    $builder = Event::query();
+    $builder->setModel(new SpecialEvent);
+    assertType('Hypervel\Types\ClickHouse\Eloquent\SpecialEvent', $builder->getModel());
     assertType('Hypervel\ClickHouse\Eloquent\Builder<Hypervel\Types\ClickHouse\Eloquent\SpecialEvent>', SpecialEvent::query()->prewhere('tenant_id', 'one'));
     assertType('Hypervel\ClickHouse\Eloquent\Builder<Hypervel\Types\ClickHouse\Eloquent\Event>', $event->prewhere('tenant_id', 'one'));
     assertType('Hypervel\ClickHouse\Query\Result<int, Hypervel\Types\ClickHouse\Eloquent\Event>', Event::prewhere('tenant_id', 'one')->withTotals()->result());
@@ -49,6 +52,7 @@ function test(Event $event, Builder $query): void
     assertType('Hypervel\ClickHouse\Query\ResultStream<int, stdClass>', $query->stream());
     assertType('Hypervel\Support\LazyCollection<int, stdClass>', $query->cursor());
     $query->setBindings([], 'prewhere')->setBindings([], 'unionInterpolate');
+    Event::query()->cloneWithoutBindings(['prewhere', 'where']);
 }
 
 class Event extends Model

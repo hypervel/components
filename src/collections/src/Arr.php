@@ -67,6 +67,9 @@ use function sort;
 use function sprintf;
 use function str_contains;
 
+/**
+ * @phpstan-import-type SortComparison from Enumerable
+ */
 class Arr
 {
     use Macroable;
@@ -317,16 +320,17 @@ class Arr
      */
     public static function exists(ArrayAccess|array $array, string|int|float|null $key): bool
     {
+        // Array-backed objects can silently truncate a decimal offset to an integer.
+        if (is_float($key) || is_null($key)) {
+            $key = (string) $key;
+        }
+
         if ($array instanceof Enumerable) {
             return $array->has($key);
         }
 
         if ($array instanceof ArrayAccess) {
             return $array->offsetExists($key);
-        }
-
-        if (is_float($key) || is_null($key)) {
-            $key = (string) $key;
         }
 
         return array_key_exists($key, $array);
@@ -520,7 +524,7 @@ class Arr
         foreach ($keys as $key) {
             // if the exact key exists in the top-level, remove it
             if (static::exists($array, $key)) {
-                unset($array[is_float($key) && is_array($array) ? (string) $key : $key]);
+                unset($array[is_float($key) || is_null($key) ? (string) $key : $key]);
 
                 continue;
             }
@@ -625,7 +629,7 @@ class Arr
         } elseif (! static::accessible($array)) {
             return value($default);
         } elseif (static::exists($array, $key)) {
-            return $array[is_float($key) && is_array($array) ? (string) $key : $key];
+            return $array[is_float($key) ? (string) $key : $key];
         }
 
         if (! str_contains((string) $key, '.')) {
@@ -938,12 +942,14 @@ class Arr
             $result = [];
 
             foreach ($keys as $key) {
-                $resultKey = is_float($key) ? (string) $key : $key;
+                if (is_float($key) || is_null($key)) {
+                    $key = (string) $key;
+                }
 
                 if (Arr::accessible($item) && Arr::exists($item, $key)) {
-                    $result[$resultKey] = $item[is_array($item) ? $resultKey : $key];
+                    $result[$key] = $item[$key];
                 } elseif (is_object($item) && isset($item->{$key})) {
-                    $result[$resultKey] = $item->{$key};
+                    $result[$key] = $item->{$key};
                 }
             }
 
@@ -1157,10 +1163,14 @@ class Arr
             );
         }
 
-        if (! is_null($number) && $number <= 0) {
+        if ($requested <= 0) {
             return [];
         }
 
+        /**
+         * @var non-empty-array<TKey, TValue> $array
+         * @var non-empty-list<TKey> $keys
+         */
         $keys = (new Randomizer)->pickArrayKeys($array, $requested);
 
         if (is_null($number)) {
@@ -1225,6 +1235,7 @@ class Arr
 
             unset($keys[$i]);
 
+            /** @var array<array-key, mixed> $array */
             // If the key doesn't exist at this depth, we will just create an empty array
             // to hold the next value, allowing us to create the arrays to hold final
             // values at the correct depth. Then we'll keep digging into the array.
@@ -1323,7 +1334,7 @@ class Arr
      * @template TValue
      *
      * @param iterable<TKey, TValue> $array
-     * @param null|array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string>|(callable(TValue, TKey): mixed)|int|string $callback
+     * @param null|array<array-key, SortComparison<TValue>>|(callable(TValue, TKey): mixed)|int|string $callback
      * @return array<TKey, TValue>
      */
     public static function sort(iterable $array, callable|array|int|string|null $callback = null): array
@@ -1344,7 +1355,7 @@ class Arr
      * @template TValue
      *
      * @param iterable<TKey, TValue> $array
-     * @param null|array<array-key, array{int|string, 'asc'|'desc'|bool|SortDirection}|(callable(TValue, TValue): mixed)|int|string>|(callable(TValue, TKey): mixed)|int|string $callback
+     * @param null|array<array-key, SortComparison<TValue>>|(callable(TValue, TKey): mixed)|int|string $callback
      * @return array<TKey, TValue>
      */
     public static function sortDesc(iterable $array, callable|array|int|string|null $callback = null): array
@@ -1366,7 +1377,7 @@ class Arr
      *
      * @param array<TKey, TValue> $array
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
-     * @return array<TKey, TValue>
+     * @return array<TKey, (TValue is array ? array<array-key, mixed> : TValue)>
      */
     public static function sortRecursive(array $array, int $options = SORT_REGULAR, SortDirection|bool $descending = false): array
     {
@@ -1399,7 +1410,7 @@ class Arr
      *
      * @param array<TKey, TValue> $array
      * @param int-mask-of<SORT_FLAG_CASE|SORT_LOCALE_STRING|SORT_NATURAL|SORT_NUMERIC|SORT_REGULAR|SORT_STRING> $options
-     * @return array<TKey, TValue>
+     * @return array<TKey, (TValue is array ? array<array-key, mixed> : TValue)>
      */
     public static function sortRecursiveDesc(array $array, int $options = SORT_REGULAR): array
     {
@@ -1543,11 +1554,10 @@ class Arr
     /**
      * If the given value is not an array and not null, wrap it in one.
      *
-     * @template TKey of array-key = array-key
-     * @template TValue = mixed
+     * @template TValue
      *
-     * @param null|array<TKey, TValue>|TValue $value
-     * @return ($value is null ? array{} : ($value is array ? array<TKey, TValue> : array{TValue}))
+     * @param TValue $value
+     * @return (TValue is null ? array{} : (TValue is array ? TValue : array{TValue}))
      */
     public static function wrap(mixed $value): array
     {

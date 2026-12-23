@@ -6,6 +6,8 @@ use Hypervel\Support\Str;
 
 use function PHPStan\Testing\assertType;
 
+Str::macro('greet', static fn (string $name): string => "Hello {$name}");
+
 /**
  * @var mixed $json
  * @var mixed $ulid

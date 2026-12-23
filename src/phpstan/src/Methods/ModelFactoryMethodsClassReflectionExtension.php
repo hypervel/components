@@ -8,6 +8,7 @@ use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\PHPStan\Reflection\ProxiedParameterReflection;
 use Hypervel\Support\Str;
 use PHPStan\Analyser\OutOfClassScope;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -19,9 +20,15 @@ use PHPStan\Reflection\MethodsClassReflectionExtension;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Accessory\AccessoryNumericStringType;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeMap;
+use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
 
 use function array_key_exists;
 
@@ -173,15 +180,30 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
                     return $variants;
                 }
 
-                $stateParameter = $this->classReflection->getMethod('state', new OutOfClassScope)->getVariants()[0]->getParameters()[0];
+                // has* creates children with the current model as parent. for* creates the parent on its own.
+                $for = Str::startsWith($this->methodName, 'for');
+                $parent = $for
+                    ? new NullType
+                    : $this->classReflection->getAncestorWithClassName(Factory::class)->getActiveTemplateTypeMap()->getType('TModel');
+                $state = $this->classReflection->getMethod('state', new OutOfClassScope)->getVariants()[0]->getParameters()[0];
+                $stateParameter = new ProxiedParameterReflection($state, TypeTraverser::map(
+                    $state->getType(),
+                    static fn (Type $type, callable $traverse): Type => $type instanceof TemplateType && $type->getName() === 'TParent'
+                        ? $parent
+                        : $traverse($type),
+                ));
 
-                if (Str::startsWith($this->methodName, 'for')) {
+                if ($for) {
                     $variants[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$stateParameter], false, $returnType);
 
                     return $variants;
                 }
 
-                $countParameter = $this->classReflection->getMethod('count', new OutOfClassScope)->getVariants()[0]->getParameters()[0];
+                $count = $this->classReflection->getMethod('count', new OutOfClassScope)->getVariants()[0]->getParameters()[0];
+                $countParameter = new ProxiedParameterReflection($count, TypeCombinator::union(
+                    $count->getType(),
+                    TypeCombinator::intersect(new StringType, new AccessoryNumericStringType),
+                ));
                 $sequenceParameter = $this->classReflection->getMethod('forEachSequence', new OutOfClassScope)->getVariants()[0]->getParameters()[0];
 
                 $variants[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$countParameter], false, $returnType);

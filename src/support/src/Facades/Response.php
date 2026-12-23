@@ -15,7 +15,7 @@ use Hypervel\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
  * @method static bool hasMacro(string $name)
  * @method static \Hypervel\Http\JsonResponse json(mixed $data = [], int $status = 200, array<string, mixed> $headers = [], int $options = 0)
  * @method static \Hypervel\Http\JsonResponse jsonp(string $callback, mixed $data = [], int $status = 200, array<string, mixed> $headers = [], int $options = 0)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static \Hypervel\Http\Response make(mixed $content = '', int $status = 200, array<string, mixed> $headers = [])
  * @method static \Hypervel\Http\Response markdown(string $content = '', int $status = 200, array<string, mixed> $headers = [])
  * @method static void mixin(object $mixin, bool $replace = true)

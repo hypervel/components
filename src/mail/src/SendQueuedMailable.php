@@ -130,11 +130,9 @@ class SendQueuedMailable
      */
     public function retryUntil(): ?DateTimeInterface
     {
-        if (! method_exists($this->mailable, 'retryUntil') && ! isset($this->mailable->retryUntil)) {
-            return $this->retryForDeadline($this->mailable);
-        }
-
-        return $this->mailable->retryUntil ?? $this->mailable->retryUntil();
+        return $this->mailable->retryUntil ?? (method_exists($this->mailable, 'retryUntil')
+            ? $this->mailable->retryUntil()
+            : $this->retryForDeadline($this->mailable));
     }
 
     /**

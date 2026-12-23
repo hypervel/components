@@ -11,7 +11,7 @@ interface SerializesCastableAttributes
     /**
      * Serialize the attribute when converting the model to an array.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     public function serialize(Model $model, string $key, mixed $value, array $attributes): mixed;
 }

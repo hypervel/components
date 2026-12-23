@@ -36,6 +36,8 @@ class Js implements Htmlable, Stringable
     /**
      * Create a new class instance.
      *
+     * @param positive-int $depth
+     *
      * @throws JsonException
      */
     public function __construct(mixed $data, int $flags = 0, int $depth = 512)
@@ -46,6 +48,8 @@ class Js implements Htmlable, Stringable
     /**
      * Create a new JavaScript string from the given data.
      *
+     * @param positive-int $depth
+     *
      * @throws JsonException
      */
     public static function from(mixed $data, int $flags = 0, int $depth = 512): static
@@ -55,6 +59,8 @@ class Js implements Htmlable, Stringable
 
     /**
      * Convert the given data to a JavaScript expression.
+     *
+     * @param positive-int $depth
      *
      * @throws JsonException
      */
@@ -77,7 +83,8 @@ class Js implements Htmlable, Stringable
 
         $json = static::encode($data, $flags, $depth);
 
-        if (is_string($data)) {
+        // JSON_NUMERIC_CHECK can encode a string as an unquoted number.
+        if (is_string($data) && $json[0] === '"') {
             return "'" . substr($json, 1, -1) . "'";
         }
 
@@ -88,6 +95,8 @@ class Js implements Htmlable, Stringable
      * Encode the given data as JSON.
      *
      * Invalid UTF-8 sequences are replaced with � instead of throwing.
+     *
+     * @param positive-int $depth
      *
      * @throws JsonException
      */

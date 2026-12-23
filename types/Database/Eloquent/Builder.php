@@ -63,17 +63,18 @@ function test(
         // assertType('Hypervel\Database\Eloquent\Relations\Relation<*,*,*>', $query);
     }]));
     assertType('array<int, Hypervel\Types\Builder\User>', $query->getModels());
-    assertType('array<int, Hypervel\Types\Builder\User>', $query->eagerLoadRelations([]));
+    assertType('array<*NEVER*, Hypervel\Types\Builder\User>', $query->eagerLoadRelations([]));
+    assertType("array<'owner', Hypervel\\Types\\Builder\\User>", $query->eagerLoadRelations(['owner' => $user]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->get());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->hydrate([]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->fromQuery('foo', []));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->findMany([1, 2, 3]));
-    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $query->asArray()->get());
-    assertType('array<string, mixed>|null', $query->asArray()->find(1));
-    assertType('array<string, mixed>', $query->asArray()->findOrFail($user));
-    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $query->asArray()->find([1, 2]));
-    assertType('Hypervel\Support\LazyCollection<int, array<string, mixed>>', $user->posts()->asArray()->lazy());
-    assertType('Hypervel\Support\Collection<int, array<string, mixed>>', $query->asArray()->cursorPaginate()->getCollection());
+    assertType('Hypervel\Support\Collection<int, array<mixed>>', $query->asArray()->get());
+    assertType('array<mixed>|null', $query->asArray()->find(1));
+    assertType('array<mixed>', $query->asArray()->findOrFail($user));
+    assertType('Hypervel\Support\Collection<int, array<mixed>>', $query->asArray()->find([1, 2]));
+    assertType('Hypervel\Support\LazyCollection<int, array<mixed>>', $user->posts()->asArray()->lazy());
+    assertType('Hypervel\Support\Collection<int, array<mixed>>', $query->asArray()->cursorPaginate()->getCollection());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->findOrFail([1]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->findOrNew([1]));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Builder\User>', $query->find([1]));
@@ -93,6 +94,9 @@ function test(
     assertType('Hypervel\Types\Builder\User', $query->findOrNew(1));
     assertType('Hypervel\Types\Builder\User', $query->firstOrCreate(['id' => 1]));
     assertType('Hypervel\Types\Builder\User', $query->create(['name' => 'John']));
+    assertType('array<int, array<mixed>>', $query->fillForInsert(['name' => 'John']));
+    assertType('array<int, array<mixed>>', $query->fillForInsert([['name' => 'John']]));
+    assertType('array<array<mixed>>', $query->fillForInsert(['first' => ['name' => 'John']]));
     assertType('Hypervel\Types\Builder\User', $query->forceCreate(['name' => 'John']));
     assertType('Hypervel\Types\Builder\User', $query->forceCreateQuietly(['name' => 'John']));
     assertType('Hypervel\Types\Builder\User', $query->getModel());
@@ -111,7 +115,9 @@ function test(
     assertType('string', $query->cursorPaginate()->toJson());
     assertType('Hypervel\Support\Collection<(int|string), mixed>', $query->pluck('foo'));
     assertType('Hypervel\Database\Eloquent\Relations\Relation<Hypervel\Database\Eloquent\Model, Hypervel\Types\Builder\User, *>', $query->getRelation('foo'));
-    assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\Post>', $query->setModel(new Post));
+    $other = clone $query;
+    assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\Post>', $other->setModel(new Post));
+    assertType('Hypervel\Types\Builder\Post', $other->getModel());
 
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Types\Builder\User>', $query->has('foo', count: $expression, callback: function ($query) {
         assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $query);

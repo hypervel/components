@@ -17,6 +17,7 @@ use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
@@ -1083,8 +1084,10 @@ class Router implements BindingRegistrar, RegistrarContract
      * When the dispatcher is the application's worker-shared dispatcher, the
      * listener persists for the worker lifetime and runs for every subsequent
      * route match.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
-    public function matched(string|callable $callback): void
+    public function matched(array|callable|QueuedClosure|string $callback): void
     {
         $this->events->listen(RouteMatched::class, $callback);
     }

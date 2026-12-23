@@ -14,7 +14,7 @@ use function array_replace;
 /**
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model
- * @template TPivotModel of Pivot = MorphPivot
+ * @template TPivotModel of MorphPivot = MorphPivot
  * @template TAccessor of string = 'pivot'
  *
  * @extends BelongsToMany<TRelatedModel, TDeclaringModel, TPivotModel, TAccessor>
@@ -98,7 +98,7 @@ class MorphToMany extends BelongsToMany
     /**
      * Create a new pivot attachment record.
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     protected function baseAttachRecord(mixed $id, bool $timed): array
     {
@@ -128,7 +128,7 @@ class MorphToMany extends BelongsToMany
     /**
      * Create a new pivot model instance.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      * @return TPivotModel
      */
     public function newPivot(array $attributes = [], bool $exists = false): Model

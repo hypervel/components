@@ -7,7 +7,7 @@ namespace Hypervel\Support\Facades;
 /**
  * @method static mixed command(string $method, array<array-key, mixed> $parameters = [])
  * @method static \Hypervel\Redis\RedisProxy connection(\UnitEnum|string|null $name = null)
- * @method static array<string, \Hypervel\Redis\RedisProxy> connections()
+ * @method static array<array-key, \Hypervel\Redis\RedisProxy> connections()
  * @method static void disableEvents()
  * @method static void enableEvents()
  * @method static \Hypervel\Redis\Limiters\ConcurrencyLimiterBuilder funnel(string $name)
@@ -24,7 +24,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool hasMacro(string $name)
  * @method static mixed hScan(mixed $key, mixed $cursor, mixed ...$arguments)
  * @method static bool isCluster()
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static ($callback is null ? false|\Redis : array<int, mixed>|false) pipeline(null|(callable(\Redis): mixed) $callback = null)
  * @method static mixed scan(mixed $cursor, mixed ...$arguments)

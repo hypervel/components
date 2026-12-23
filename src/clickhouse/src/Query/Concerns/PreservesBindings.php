@@ -11,7 +11,6 @@ use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Query\Builder;
-use Hypervel\Database\Query\Expression;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Enumerable;
 use InvalidArgumentException;
@@ -64,11 +63,11 @@ trait PreservesBindings
         // look for any values that exist within this given query. So, we will add the
         // query accordingly so that this query is properly executed when it is run.
         if ($this->isQueryable($values)) {
-            [$query, $bindings] = $this->createSub($values);
+            [$query, $bindings] = $this->createSubExpression($values);
 
-            $values = [new Expression($query)];
+            $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => [$query], 'boolean' => $boolean];
 
-            $this->addBinding($bindings, 'where');
+            return $this->addBinding($bindings, 'where');
         }
 
         // Next, if the value is Arrayable we need to cast it to its raw array form so we
@@ -111,9 +110,8 @@ trait PreservesBindings
     public function whereBetween(Closure|Builder|EloquentBuilder|Relation|ExpressionContract|string $column, iterable $values, string $boolean = 'and', bool $not = false): static
     {
         if ($this->isQueryable($column)) {
-            [$sql, $bindings] = $this->createSub($column);
+            [$column, $bindings] = $this->createSubExpression($column, '(', ')');
             $this->addBinding($bindings, 'where');
-            $column = new Expression('(' . $sql . ')');
         }
 
         if ($values instanceof DatePeriod) {

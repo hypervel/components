@@ -543,7 +543,7 @@ class DatabaseSchemaBlueprintTest extends SqliteTestCase
             $this->assertSame(2, $connection->scalar('SELECT count(*) FROM pre_nodes'));
 
             Schema::table('main.nodes', function (Blueprint $table): void {
-                $table->dropForeign(['PARENT_ID']);
+                $table->dropForeign([3 => 'PARENT_ID']);
             });
             $this->assertSame([], Schema::getForeignKeys('main.nodes'));
         } finally {

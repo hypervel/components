@@ -29,6 +29,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use RuntimeException;
+use SplFixedArray;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -329,6 +330,7 @@ class SupportHelpersTest extends TestCase
         $plainArray = [1, 2, 3];
 
         $this->assertTrue(data_has($object, 'users.name.0'));
+        $this->assertTrue(data_has((object) [0 => null], [0]));
         $this->assertTrue(data_has($array, '0.users.0.name'));
         $this->assertFalse(data_has($array, '0.users.3'));
         $this->assertFalse(data_has($array, '0.users.3'));
@@ -522,6 +524,7 @@ class SupportHelpersTest extends TestCase
 
         $this->assertSame('Not found', data_get($arrayAccessIterable, 'empty.{first}', 'Not found'));
         $this->assertSame('Not found', data_get($arrayAccessIterable, 'empty.{last}', 'Not found'));
+        $this->assertSame('Not found', data_get(new SplFixedArray, '{first}', fn () => 'Not found'));
     }
 
     public function testDataGetFirstLastDirectivesOnKeyedArrays(): void
@@ -737,6 +740,17 @@ class SupportHelpersTest extends TestCase
         data_set($data, '*', 'replaced');
 
         $this->assertSame(['profile' => 'replaced', 'missing' => 'replaced'], $data->all());
+    }
+
+    public function testDataHelpersWriteAndRemoveTheSameNullSegment(): void
+    {
+        $data = new Collection(['' => ['name' => 'Taylor']]);
+
+        data_set($data, [null, 'name'], 'Jess');
+        $this->assertSame(['' => ['name' => 'Jess']], $data->all());
+
+        data_forget($data, [null, 'name']);
+        $this->assertSame(['' => []], $data->all());
     }
 
     public function testDataHelpersWriteModelArrayCastsWithoutConvertingRelationsToAttributes(): void
@@ -1089,6 +1103,13 @@ class SupportHelpersTest extends TestCase
         $this->expectExceptionObject(new RuntimeException('test'));
 
         throw_if(true, 'test');
+    }
+
+    public function testThrowIfTreatsANonThrowableClassNameAsAMessage(): void
+    {
+        $this->expectExceptionObject(new RuntimeException(stdClass::class));
+
+        throw_if(true, stdClass::class);
     }
 
     public function testThrowExceptionAsStringWithMessage(): void

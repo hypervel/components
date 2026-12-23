@@ -45,7 +45,7 @@ class AsFluent implements Castable
             /**
              * Transform the attribute to its underlying model values.
              *
-             * @return null|array<string, string>
+             * @return null|array<array-key, string>
              */
             public function set(Model $model, string $key, mixed $value, array $attributes): ?array
             {

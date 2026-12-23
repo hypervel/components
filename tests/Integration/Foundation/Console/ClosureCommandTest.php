@@ -27,6 +27,13 @@ class ClosureCommandTest extends TestCase
         $this->artisan('inspire')->expectsOutput('We must ship. - Taylor Otwell');
     }
 
+    public function testStaticCommandReceivesArguments(): void
+    {
+        Artisan::command('status {code}', static fn (string $code): int => (int) $code);
+
+        $this->artisan('status', ['code' => '3'])->assertExitCode(3);
+    }
+
     public function testPurposeSetsDescription(): void
     {
         $command = new ClosureCommand('test:purpose', function () {});

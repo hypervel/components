@@ -18,6 +18,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -112,17 +113,19 @@ class ClearCommandTest extends TestCase
         $this->runCommand($this->command, ['store' => 'bar']);
     }
 
-    public function testClearWithTagsOption(): void
+    #[TestWith(['foo,bar', ['foo', 'bar']])]
+    #[TestWith(['0', ['0']])]
+    public function testClearWithTagsOption(string $option, array $tags): void
     {
         $this->files->expects('deleteDirectory');
 
-        $this->cacheRepository->tags(['foo', 'bar'])->put('tagged', 'value');
+        $this->cacheRepository->tags($tags)->put('tagged', 'value');
         $this->cacheRepository->put('untagged', 'value');
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
-        $this->runCommand($this->command, ['--tags' => 'foo,bar']);
+        $this->runCommand($this->command, ['--tags' => $option]);
 
-        $this->assertNull($this->cacheRepository->tags(['foo', 'bar'])->get('tagged'));
+        $this->assertNull($this->cacheRepository->tags($tags)->get('tagged'));
         $this->assertSame('value', $this->cacheRepository->get('untagged'));
     }
 

@@ -2120,6 +2120,22 @@ class DatabaseEloquentIntegrationTest extends TestCase
         ]);
 
         $this->assertSame(['1', '2'], UserWithStringCastId::oldest('id')->modelKeys());
+        $this->assertSame(['1', '2'], UserWithStringCastId::orderBy('id')->pluck('main.users.id')->all());
+
+        $query = UserWithStringCastId::query()->from('users', 'authors');
+        $this->assertSame(['2'], (clone $query)->whereKeyNot([1])->modelKeys());
+        $this->assertSame(['1', '2'], $query->lazy(1)->pluck('id')->all());
+    }
+
+    public function testPluckDoesNotCastAJoinedTableWithASimilarName(): void
+    {
+        User::create(['id' => 1, 'email' => 'author@example.com']);
+
+        $ids = UserWithStringCastId::query()
+            ->join('users as other_users', 'other_users.id', '=', 'users.id')
+            ->pluck('other_users.id');
+
+        $this->assertSame([1], $ids->all());
     }
 
     public function testModelKeysWithCustomPrimaryKey(): void

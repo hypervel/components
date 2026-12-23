@@ -9,6 +9,7 @@ use Hypervel\Contracts\Support\Jsonable;
 use Iterator;
 use IteratorAggregate;
 use JsonSerializable;
+use SortDirection;
 
 /*
  * Stub docblocks replace the source's, so these class and method docblocks repeat the source verbatim.
@@ -26,6 +27,8 @@ use JsonSerializable;
  *
  * @extends Arrayable<array<TKey, TValue>>
  * @extends IteratorAggregate<TKey, TValue>
+ *
+ * @phpstan-type SortComparison<T> int|string|(callable(T, T): mixed)|array{int|string|(callable(T, T): mixed), 'asc'|'desc'|bool|SortDirection}
  */
 interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable, IteratorAggregate, Jsonable, JsonSerializable {}
 

@@ -72,7 +72,7 @@ trait SupportsInverseRelations
     /**
      * Get the possible inverse relations for the parent model.
      *
-     * @return array<non-empty-string>
+     * @return array<string>
      */
     protected function getPossibleInverseRelations(): array
     {
@@ -101,11 +101,17 @@ trait SupportsInverseRelations
             $model instanceof Model && $this->applyInverseRelationToModel($model, $parent);
         }
 
+        // @phpstan-ignore return.type (@TODO: Remove once PHPStan preserves iterable templates after foreach.)
         return $models;
     }
 
     /**
      * Set the inverse relation on a model.
+     *
+     * @template TModel of Model
+     *
+     * @param TModel $model
+     * @return TModel
      */
     protected function applyInverseRelationToModel(Model $model, ?Model $parent = null): Model
     {

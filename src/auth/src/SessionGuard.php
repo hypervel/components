@@ -23,10 +23,10 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\Session\EncryptedStore;
 use Hypervel\Session\SessionCookie;
 use Hypervel\Session\Store;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Facades\Hash;
@@ -45,6 +45,7 @@ use function array_merge;
 use function hash;
 use function hash_equals;
 use function hash_hmac;
+use function is_callable;
 use function is_null;
 
 class SessionGuard implements StatefulGuard, SupportsBasicAuth
@@ -495,7 +496,10 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     protected function shouldLogin(array|callable|null $callbacks, AuthenticatableContract $user): bool
     {
-        foreach (Arr::wrap($callbacks) as $callback) {
+        // Arr::wrap() would split a callable array into two callbacks.
+        $callbacks = is_callable($callbacks) ? [$callbacks] : ($callbacks ?? []);
+
+        foreach ($callbacks as $callback) {
             if (! $callback($user, $this)) {
                 return false;
             }
@@ -779,8 +783,10 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      *
      * When the dispatcher is the application's worker-shared dispatcher,
      * listener registrations persist and affect every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
-    public function attempting(callable $callback): void
+    public function attempting(array|callable|QueuedClosure|string $callback): void
     {
         $this->events?->listen(Attempting::class, $callback);
     }

@@ -373,7 +373,7 @@ class TenantRepository
      * Pinning the effective connection keeps cache hydration identical to query hydration
      * without borrowing a pooled connection on the warm path.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $attributes
      */
     protected function hydrate(array $attributes): Model&TenantContract
     {

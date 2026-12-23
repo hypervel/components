@@ -51,7 +51,9 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_push;
 use function array_search;
+use function array_slice;
 use function array_sum;
 use function array_values;
 use function call_user_func;
@@ -425,7 +427,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      * Perform a paginated search on the engine.
      *
      * @param Builder<*> $builder
-     * @return array{hits: array<mixed>, found: int, out_of: int, page: int, request_params: array<string, mixed>}
+     * @return array{hits?: list<mixed>, grouped_hits?: list<mixed>, found: int, out_of: int, page: int, request_params: array<string, mixed>}
      * @throws TypesenseClientError
      */
     protected function performPaginatedSearch(Builder $builder): array
@@ -435,36 +437,36 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
         $target = min($builderLimit, $this->maxTotalResults);
         $perPage = min($target, $this->maxPerPage);
         $page = 1;
-        $results = new Collection;
+        $results = [];
+        $key = 'hits';
         $totalFound = 0;
         $totalOutOf = 0;
         $firstPageParameters = $this->buildSearchParameters($builder, $page, $perPage);
         $requestParameters = $firstPageParameters;
 
-        while ($results->count() < $target) {
-            /** @var array{hits?: array<mixed>, found?: int, out_of?: int} $searchResults */
+        while (count($results) < $target) {
+            /** @var array{hits?: list<mixed>, grouped_hits?: list<mixed>, found?: int, out_of?: int, ...} $searchResults */
             $searchResults = $this->performSearch($builder, $requestParameters);
-            $hits = $searchResults['hits'] ?? [];
-
-            $results = $results->concat($hits);
 
             if ($page === 1) {
+                $key = isset($searchResults['grouped_hits']) ? 'grouped_hits' : 'hits';
                 $totalFound = $searchResults['found'] ?? 0;
                 $totalOutOf = $searchResults['out_of'] ?? 0;
             }
 
-            if ($results->count() >= $target
-                || $results->count() >= $totalFound
-                || count($hits) < $perPage) {
+            $hits = $searchResults[$key] ?? [];
+            array_push($results, ...array_slice($hits, 0, $target - count($results)));
+
+            // Typesense estimates the number of groups, so a full page can have more groups after it.
+            if (count($hits) < $perPage || ($key === 'hits' && count($results) >= $totalFound)) {
                 break;
             }
 
-            ++$page;
-            $requestParameters = $this->buildSearchParameters($builder, $page, $perPage);
+            $requestParameters['page'] = ++$page;
         }
 
         return [
-            'hits' => $results->take($target)->all(),
+            $key => $results,
             'found' => $totalFound,
             'out_of' => $totalOutOf,
             'page' => 1,
@@ -878,9 +880,9 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     public function mapIds(mixed $results): Collection
     {
-        return collect($results['hits'] ?? [])
-            ->pluck('document.id')
-            ->values();
+        return isset($results['grouped_hits'])
+            ? collect($results['grouped_hits'])->pluck('hits.0.document.id')
+            : collect($results['hits'] ?? [])->pluck('document.id');
     }
 
     /**
@@ -894,27 +896,15 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     public function map(Builder $builder, mixed $results, Model $model): EloquentCollection
     {
-        /** @var Model&SearchableInterface $model */
         if ($this->getTotalCount($results) === 0) {
             return $model->newCollection();
         }
 
-        $hits = isset($results['grouped_hits']) && ! empty($results['grouped_hits'])
-            ? $results['grouped_hits']
-            : $results['hits'];
-
-        $pluck = isset($results['grouped_hits']) && ! empty($results['grouped_hits'])
-            ? 'hits.0.document.id'
-            : 'document.id';
-
-        $objectIds = collect($hits)
-            ->pluck($pluck)
-            ->values()
-            ->all();
-
         /** @var array<int|string> $objectIds */
+        $objectIds = $this->mapIds($results)->all();
         $objectIdPositions = array_flip($objectIds);
 
+        /** @var Model&SearchableInterface $model */
         $scoutModels = $model->getScoutModelsByIds($builder, $objectIds);
 
         /** @var EloquentCollection<int, TModel> */
@@ -938,12 +928,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             return LazyCollection::empty();
         }
 
-        $objectIds = collect($results['hits'] ?? [])
-            ->pluck('document.id')
-            ->values()
-            ->all();
-
         /** @var array<int|string> $objectIds */
+        $objectIds = $this->mapIds($results)->all();
         $objectIdPositions = array_flip($objectIds);
 
         return $model->queryScoutModelsByIds($builder, $objectIds)

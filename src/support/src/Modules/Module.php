@@ -105,8 +105,6 @@ class Module
 
     /**
      * Get the class name that the module's autoloading gives the file at the given real path.
-     *
-     * @return null|class-string
      */
     public function classFromFile(string $file): ?string
     {

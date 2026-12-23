@@ -1829,14 +1829,14 @@ class PreparationCountingDispatcher extends Dispatcher
 
     public int $observerPreparationCount = 0;
 
-    public function makeListener(array|object|string $listener, bool $wildcard = false): Closure
+    public function makeListener(array|callable|string $listener, bool $wildcard = false): Closure
     {
         ++$this->listenerPreparationCount;
 
         return parent::makeListener($listener, $wildcard);
     }
 
-    protected function makeObserver(array|object|string $observer): Closure
+    protected function makeObserver(array|callable|string $observer): Closure
     {
         ++$this->observerPreparationCount;
 

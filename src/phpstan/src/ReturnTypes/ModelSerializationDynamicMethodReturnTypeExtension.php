@@ -25,6 +25,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicMethodReturnTypeExtension;
@@ -116,17 +117,25 @@ class ModelSerializationDynamicMethodReturnTypeExtension implements DynamicMetho
             }
 
             $array = ConstantArrayTypeBuilder::createEmpty();
+            $renumbersKeys = $methodReflection->getName() === 'toArray';
 
             foreach ($names as $name) {
                 if (in_array($name, $hidden, true) || ($visible !== [] && ! in_array($name, $visible, true))) {
                     continue;
                 }
 
-                $array->setOffsetValueType(new ConstantStringType($name), $this->attributeType($class, $name, in_array($name, $appends, true), $scope), true);
+                $key = (new ConstantStringType($name))->toArrayKey();
+
+                // Merging relations renumbers integer keys in the order selected.
+                if ($renumbersKeys && $key->isInteger()->yes()) {
+                    continue;
+                }
+
+                $array->setOffsetValueType($key, $this->attributeType($class, $name, in_array($name, $appends, true), $scope), true);
             }
 
             // Partial selects omit columns; aggregates, aliases and loaded relations add keys.
-            $array->makeUnsealed(new StringType, new MixedType);
+            $array->makeUnsealed(new BenevolentUnionType([new IntegerType, new StringType]), new MixedType);
             $types[] = $array->getArray();
         }
 

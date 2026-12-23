@@ -49,9 +49,11 @@ class BinaryCodec
      */
     public static function encode(Uuid|Ulid|string|null $value, string $format): ?string
     {
-        $isBuiltInBinary = self::isBuiltInBinary($value, $format);
+        if (self::isBuiltInBinary($value, $format)) {
+            return $value;
+        }
 
-        if (! $isBuiltInBinary && blank($value) && ! self::isBinary($value)) {
+        if (blank($value) && ! self::isBinary($value)) {
             return null;
         }
 
@@ -59,17 +61,10 @@ class BinaryCodec
             return (self::$customCodecs[$format]['encode'])($value);
         }
 
+        // Both Symfony identifier types can supply the 16 bytes for either format.
         return match ($format) {
-            'uuid' => match (true) {
-                $value instanceof Uuid => $value->toBinary(),
-                $isBuiltInBinary => $value,
-                default => Uuid::fromString($value)->toBinary(),
-            },
-            'ulid' => match (true) {
-                $value instanceof Ulid => $value->toBinary(),
-                $isBuiltInBinary => $value,
-                default => Ulid::fromString($value)->toBinary(),
-            },
+            'uuid' => (is_string($value) ? Uuid::fromString($value) : $value)->toBinary(),
+            'ulid' => (is_string($value) ? Ulid::fromString($value) : $value)->toBinary(),
             default => throw new InvalidArgumentException("Format [{$format}] is invalid."),
         };
     }
@@ -110,6 +105,8 @@ class BinaryCodec
 
     /**
      * Determine if the value is an unoverridden built-in binary identifier.
+     *
+     * @phpstan-assert-if-true =string $value
      */
     private static function isBuiltInBinary(mixed $value, string $format): bool
     {
@@ -124,6 +121,8 @@ class BinaryCodec
      *
      * This is a content heuristic, not an identifier-format check. Pass UUID
      * and ULID values through encode() or decode() instead of choosing a parser.
+     *
+     * @phpstan-assert-if-true =string $value
      */
     public static function isBinary(mixed $value): bool
     {

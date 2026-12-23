@@ -35,6 +35,10 @@ class ConditionableTest extends TestCase
         $this->assertInstanceOf(Builder::class, TestConditionableModel::query()->when(false, null));
         $this->assertInstanceOf(Builder::class, TestConditionableModel::query()->when(true, function () {
         }));
+
+        $query = TestConditionableModel::query();
+        $this->assertSame($query, $query->when(true, default: fn () => 'fallback'));
+        $this->assertSame('fallback', $query->when(false, default: fn () => 'fallback'));
     }
 
     public function testUnless(): void
@@ -45,6 +49,10 @@ class ConditionableTest extends TestCase
         $this->assertInstanceOf(Builder::class, TestConditionableModel::query()->unless(true, null));
         $this->assertInstanceOf(Builder::class, TestConditionableModel::query()->unless(false, function () {
         }));
+
+        $query = TestConditionableModel::query();
+        $this->assertSame($query, $query->unless(false, default: fn () => 'fallback'));
+        $this->assertSame('fallback', $query->unless(true, default: fn () => 'fallback'));
     }
 }
 

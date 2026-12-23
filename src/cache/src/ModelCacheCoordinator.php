@@ -229,7 +229,7 @@ class ModelCacheCoordinator
         $model = $query->getModel();
         $key = $model->getKeyName();
         $query->getQuery()->identifiedBy($key);
-        $qualifiedKey = $model->getQualifiedKeyName();
+        $qualifiedKey = $query->qualifyColumn($model->getQualifiedKeyName());
 
         // Batching must preserve the atomicity of the uncached, single-statement write.
         return $model->getConnection()->transaction(function () use ($query, $write, $invalidate, $key, $qualifiedKey): int {

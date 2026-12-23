@@ -18,6 +18,7 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\CreateTenant;
 use Hypervel\Tenancy\Actions\SuspendTenant;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -75,6 +76,15 @@ class TenantRepositoryTest extends TestCase
             $table->string('binding_code')->nullable()->unique();
             $table->integer('binding_number')->nullable()->unique();
         });
+    }
+
+    public function testCreatedTenantKeepsNumericColumnsAfterHydration(): void
+    {
+        Schema::table('tenants', fn (Blueprint $table) => $table->string('2024')->nullable());
+
+        $tenant = $this->app->make(CreateTenant::class)->handle(['name' => 'Acme', '2024' => 'active']);
+
+        $this->assertSame('active', $this->repository()->findByKey($tenant->getTenantKey())->getAttribute('2024'));
     }
 
     public function testBatchUsesExplicitOrderingForLimitedSelections(): void
@@ -848,6 +858,7 @@ class TenantRepositoryTestTenant extends Tenant
         'imported_manifest_hash',
         'binding_code',
         'binding_number',
+        '2024',
     ];
 }
 

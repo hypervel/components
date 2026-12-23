@@ -31,6 +31,7 @@ use Hypervel\Routing\Controller;
 use Hypervel\Routing\ControllerDispatcher;
 use Hypervel\Routing\Events\PreparingResponse;
 use Hypervel\Routing\Events\ResponsePrepared;
+use Hypervel\Routing\Events\RouteMatched;
 use Hypervel\Routing\Events\Routing;
 use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Routing\Middleware\SubstituteBindings;
@@ -1939,6 +1940,25 @@ class RoutingRouteTest extends TestCase
         $this->assertInstanceOf(Route::class, $_SERVER['__router.route']);
         $this->assertEquals($_SERVER['__router.route']->uri(), $route->uri());
         unset($_SERVER['__router.route']);
+    }
+
+    public function testMatchedResolvesAListenerClassAndMethod(): void
+    {
+        $router = new Router($events = new Dispatcher);
+        $listener = new class {
+            /**
+             * Return the matched route.
+             */
+            public function onMatch(RouteMatched $event): Route
+            {
+                return $event->route;
+            }
+        };
+
+        $router->matched([$listener::class, 'onMatch']);
+        $route = $router->get('orders', fn () => '');
+
+        $this->assertSame($route, $events->until(new RouteMatched($route, Request::create('/orders'))));
     }
 
     public function testRouterFiresRouteMatchingEvent(): void

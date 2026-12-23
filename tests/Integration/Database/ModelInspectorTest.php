@@ -15,12 +15,14 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelInfo;
 use Hypervel\Database\Eloquent\ModelInspector;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
+use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Tests\Integration\Http\Fixtures\ModelInspectorTestModelResource;
+use LogicException;
 
 use function json_decode;
 
@@ -39,6 +41,7 @@ class ModelInspectorTest extends DatabaseTestCase
     {
         Schema::create('parent_test_models', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('parent_id')->nullable();
         });
         Schema::create('model_info_extractor_test_model', function (Blueprint $table) {
             $table->increments('id');
@@ -59,6 +62,31 @@ class ModelInspectorTest extends DatabaseTestCase
         $this->assertSame(ModelInspectorTestModelEloquentCollection::class, $modelInfo['collection']);
         $this->assertSame(ModelInspectorTestModelBuilder::class, $modelInfo['builder']);
         $this->assertSame(ModelInspectorTestModelResource::class, $modelInfo['resource']);
+    }
+
+    public function testInspectionFindsDelegatedRelationsWithoutCallingActions(): void
+    {
+        $model = (new ModelInspector($this->app))->inspect(ParentTestModel::class);
+
+        $this->assertEqualsCanonicalizing(['children', 'firstChild'], $model->relations->pluck('name')->all());
+    }
+
+    public function testInspectionIdentifiesModelEventListeners(): void
+    {
+        $observer = new ModelInspectorTestModelObserver;
+        ModelInspectorTestModelWithDefault::created($observer);
+        ModelInspectorTestModelWithDefault::created([$observer, 'created']);
+        ModelInspectorTestModelWithDefault::created([ModelInspectorTestModelObserver::class, 'created']);
+        ModelInspectorTestModelWithDefault::created(static function (): void {});
+
+        $model = (new ModelInspector($this->app))->inspect(ModelInspectorTestModelWithDefault::class);
+
+        $this->assertSame([
+            ModelInspectorTestModelObserver::class . '@__invoke',
+            ModelInspectorTestModelObserver::class . '@created',
+            ModelInspectorTestModelObserver::class . '@created',
+            'Closure',
+        ], $model->observers[0]['observer']);
     }
 
     public function testInspectionPreservesNumericNamesAndAppliesBothVisibilityLists(): void
@@ -307,6 +335,34 @@ class ParentTestModel extends Model
     public ?string $table = 'parent_test_models';
 
     public bool $timestamps = false;
+
+    /**
+     * Get the children without a declared return type.
+     */
+    public function children()
+    {
+        return $this->hasMany(self::class, 'parent_id');
+    }
+
+    /**
+     * Get the first child.
+     */
+    public function firstChild(): Relation
+    {
+        return $this->children()->one();
+    }
+
+    /**
+     * Delete the children of a persisted parent.
+     */
+    public function deleteChildren(): void
+    {
+        if (! $this->exists) {
+            throw new LogicException('Cannot delete children of an unsaved parent.');
+        }
+
+        $this->hasMany(self::class, 'parent_id')->delete();
+    }
 }
 
 class ModelInspectorTestModelWithDefault extends Model
@@ -318,6 +374,13 @@ class ModelInspectorTestModelWithDefault extends Model
 
 class ModelInspectorTestModelObserver
 {
+    /**
+     * Handle the model event when registered as an instance.
+     */
+    public function __invoke(): void
+    {
+    }
+
     /**
      * Handle the model's created event.
      */

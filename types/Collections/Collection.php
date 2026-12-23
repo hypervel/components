@@ -122,9 +122,9 @@ assertType('float|int|null', $collection->median());
 assertType('float|int|null', $collection->median('string'));
 assertType('float|int|null', $collection->median(['string']));
 
-assertType('array<int, float|int>|null', $collection->mode());
-assertType('array<int, float|int>|null', $collection->mode('string'));
-assertType('array<int, float|int>|null', $collection->mode(['string']));
+assertType('array<int, float|int|string>|null', $collection->mode());
+assertType('array<int, float|int|string>|null', $collection->mode('string'));
+assertType('array<int, float|int|string>|null', $collection->mode(['string']));
 
 assertType('Hypervel\Support\Collection<int, mixed>', $collection->collapse());
 
@@ -142,6 +142,7 @@ assertType('bool', $collection->containsStrict(function ($user) {
 }));
 assertType('bool', $collection::make(['string'])->containsStrict('string', 'string'));
 assertType('bool', $collection::make([[1]])->containsStrict(0));
+assertType('bool', $collection::make([['age' => 42]])->containsStrict('age', 42));
 
 assertType('Hypervel\Support\LazyCollection<int, User>', $collection->lazy());
 
@@ -171,8 +172,8 @@ assertType('bool', $collection->contains(function ($user, $int) {
 }));
 assertType('bool', $collection::make(['string'])->contains('string', '=', 'string'));
 
-assertType('Hypervel\Support\Collection<int, array<int, string|User>>', $collection->crossJoin($collection::make(['string'])));
-assertType('Hypervel\Support\Collection<int, array<int, int|User>>', $collection->crossJoin([1, 2]));
+assertType('Hypervel\Support\Collection<int, array<string|User>>', $collection->crossJoin($collection::make(['string'])));
+assertType('Hypervel\Support\Collection<int, array<int|User>>', $collection->crossJoin([1, 2]));
 
 assertType('Hypervel\Support\Collection<int, int>', $collection::make([3, 4])->diff([1, 2]));
 assertType('Hypervel\Support\Collection<int, string>', $collection::make(['string-1'])->diff(['string-2']));
@@ -1127,9 +1128,9 @@ assertType('Hypervel\Support\Collection<(int|string), int>', $collection::make([
     return $string;
 }));
 
-assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, int|User>>', $collection->zip([1]));
-assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, string|User>>', $collection->zip(['string']));
-assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, string>>', $collection::make(['string' => 'string'])->zip(['string']));
+assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, int|User|null>>', $collection->zip([1]));
+assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, string|User|null>>', $collection->zip(['string']));
+assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<int, string|null>>', $collection::make(['string' => 'string'])->zip(['string']));
 
 assertType('Hypervel\Support\Collection<int, User>', $collection->collect());
 assertType('Hypervel\Support\Collection<int, int>', $collection::make([1])->collect());

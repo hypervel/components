@@ -126,7 +126,6 @@ function generateArray(): iterable
 
 /* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable([]));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new class implements Arrayable {
     /**
      * Get the instance as an array.
@@ -136,7 +135,6 @@ assertType('true', Arr::arrayable(new class implements Arrayable {
         return [];
     }
 }));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new class implements Jsonable {
     /**
      * Convert the object to its JSON representation.
@@ -148,7 +146,6 @@ assertType('true', Arr::arrayable(new class implements Jsonable {
 }));
 /* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(generateArray()));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new class implements JsonSerializable {
     /**
      * Return data for JSON serialization.
@@ -159,7 +156,6 @@ assertType('true', Arr::arrayable(new class implements JsonSerializable {
         return '{"foo":"bar"}';
     }
 }));
-/* @phpstan-ignore staticMethod.alreadyNarrowedType (asserts the constant result) */
 assertType('true', Arr::arrayable(new ArrayObject));
 /* @phpstan-ignore staticMethod.impossibleType (asserts the constant result) */
 assertType('false', Arr::arrayable(1));
@@ -184,6 +180,7 @@ assertType('array<0|1|2, 1|2|3>', Arr::sortDesc([1, 3, 2]));
 assertType("array<'a'|'b'|'c', 1|2|3>", Arr::sortDesc(['a' => 1, 'c' => 3, 'b' => 2]));
 assertType('array<0|1|2, 1|2|3>', Arr::sortRecursive([1, 3, 2]));
 assertType("array<'a'|'b'|'c', 1|2|3>", Arr::sortRecursive(['a' => 1, 'c' => 3, 'b' => 2]));
+assertType('array<0|1, 3|array<mixed>>', Arr::sortRecursive([[2, 1], 3]));
 assertType('array<0|1|2, 1|2|3>', Arr::sortRecursiveDesc([1, 3, 2]));
 assertType("array<'a'|'b'|'c', 1|2|3>", Arr::sortRecursiveDesc(['a' => 1, 'c' => 3, 'b' => 2]));
 
@@ -207,10 +204,10 @@ assertType('array{}', Arr::wrap([]));
 assertType('array{1}', Arr::wrap(1));
 assertType("array{'hello'}", Arr::wrap('hello'));
 assertType('array{stdClass}', Arr::wrap(new stdClass));
-assertType('array<0, 1>', Arr::wrap([1]));
-assertType("array<'a'|'b', 1|2>", Arr::wrap(['a' => 1, 'b' => 2]));
+assertType('array{1}', Arr::wrap([1]));
+assertType('array{a: 1, b: 2}', Arr::wrap(['a' => 1, 'b' => 2]));
 /** @var list<object>|object $value */
-assertType('array<int<0, max>, object>', Arr::wrap($value));
+assertType('list<object>', Arr::wrap($value));
 /** @var null|float|float[] $value */
 assertType('array<float>', Arr::wrap($value));
 /** @var null|float|float[]|string|string[] $value */

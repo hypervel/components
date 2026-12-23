@@ -74,7 +74,7 @@ class Kernel implements KernelContract
     /**
      * The Artisan commands provided by the application.
      *
-     * @var array<int, string|SymfonyCommand>
+     * @var array<int, string>
      */
     protected array $commands = [];
 
@@ -393,8 +393,6 @@ class Kernel implements KernelContract
      * Register a Closure based command with the application.
      *
      * Commands remain registered for the kernel's lifetime.
-     *
-     * @param-closure-this ClosureCommand $callback
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function command(string $signature, Closure $callback): ClosureCommand

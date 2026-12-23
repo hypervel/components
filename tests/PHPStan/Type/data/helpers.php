@@ -176,8 +176,8 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('array{Closure(): 1}', value([fn () => 1]));
     assertType('Hypervel\Support\Collection<int, Closure(): 1>', value(collect([fn () => 1])));
 
-    assertType('array<string, mixed>|null', transform(User::first(), fn (User $user) => $user->getAttributes()));
-    assertType('array<string, mixed>', transform(User::sole(), fn (User $user) => $user->getAttributes()));
+    assertType('array<mixed>|null', transform(User::first(), fn (User $user) => $user->getAttributes()));
+    assertType('array<mixed>', transform(User::sole(), fn (User $user) => $user->getAttributes()));
 
     // falls back to default if provided
     assertType("1|'default'", transform(optional(), fn () => 1, 'default'));

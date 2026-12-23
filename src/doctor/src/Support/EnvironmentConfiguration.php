@@ -27,10 +27,7 @@ class EnvironmentConfiguration
         }
 
         $process = Process::path(base_path())
-            ->env([
-                ...array_fill_keys(DotenvManager::getLoadedVariableNames(), false),
-                'APP_CONFIG_CACHE' => $cachePath,
-            ]);
+            ->env(['APP_CONFIG_CACHE' => $cachePath] + array_fill_keys(DotenvManager::getLoadedVariableNames(), false));
 
         if (is_file($cachePath)
             && ! (clone $process)->forever()->run([...$arguments, 'config:cache'])->successful()) {

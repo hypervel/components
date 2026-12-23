@@ -15,6 +15,7 @@ use Hypervel\Contracts\Queue\Factory as FactoryContract;
 use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\Monitor as MonitorContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
 use Hypervel\Queue\Connectors\ConnectorInterface;
 use Hypervel\Queue\Connectors\FailoverConnector;
@@ -109,7 +110,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function before(array|object|string $callback): void
+    public function before(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobProcessing::class, $callback);
@@ -122,7 +123,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function after(array|object|string $callback): void
+    public function after(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobProcessed::class, $callback);
@@ -135,7 +136,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function exceptionOccurred(array|object|string $callback): void
+    public function exceptionOccurred(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobExceptionOccurred::class, $callback);
@@ -148,7 +149,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function looping(array|object|string $callback): void
+    public function looping(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(Looping::class, $callback);
@@ -161,7 +162,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function failing(array|object|string $callback): void
+    public function failing(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(JobFailed::class, $callback);
@@ -174,7 +175,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function starting(array|object|string $callback): void
+    public function starting(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(WorkerStarting::class, $callback);
@@ -187,7 +188,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * lifetime and runs for every subsequent matching queue event.
      */
     #[BootOnly]
-    public function stopping(array|object|string $callback): void
+    public function stopping(array|callable|QueuedClosure|string $callback): void
     {
         $this->app->make('events')
             ->listen(WorkerStopping::class, $callback);

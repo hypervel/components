@@ -6,6 +6,7 @@ namespace Hypervel\Contracts\Queue;
 
 use Carbon\CarbonInterval;
 use DateTimeInterface;
+use Hypervel\Events\QueuedClosure;
 use Hypervel\Support\Attributes\BootOnly;
 
 interface Monitor
@@ -16,10 +17,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function before(array|object|string $callback): void;
+    public function before(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be executed after a job is processed.
@@ -27,10 +28,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function after(array|object|string $callback): void;
+    public function after(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be executed when an exception occurs while processing a job.
@@ -38,10 +39,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function exceptionOccurred(array|object|string $callback): void;
+    public function exceptionOccurred(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be executed on every iteration through the queue loop.
@@ -49,10 +50,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function looping(array|object|string $callback): void;
+    public function looping(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be executed when a job fails after the maximum number of retries.
@@ -60,10 +61,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function failing(array|object|string $callback): void;
+    public function failing(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be executed when a daemon queue is starting.
@@ -71,10 +72,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function starting(array|object|string $callback): void;
+    public function starting(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be executed when a daemon queue is stopping.
@@ -82,10 +83,10 @@ interface Monitor
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
      *
-     * @param array{class-string|object, string}|object|string $callback
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public function stopping(array|object|string $callback): void;
+    public function stopping(array|callable|QueuedClosure|string $callback): void;
 
     /**
      * Register a callback to be invoked when a job runs for longer than a given amount of time.

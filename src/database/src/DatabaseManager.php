@@ -64,7 +64,7 @@ class DatabaseManager implements ConnectionResolverInterface
      * for Laravel API compatibility but is not populated during normal
      * pooled operation.
      *
-     * @var array<string, Connection>
+     * @var array<array-key, Connection>
      */
     protected array $connections = [];
 
@@ -874,7 +874,7 @@ class DatabaseManager implements ConnectionResolverInterface
      * returns an empty array in normal pooled operation. Use the pool
      * infrastructure to inspect active connections if needed.
      *
-     * @return array<string, Connection>
+     * @return array<array-key, Connection>
      */
     public function getConnections(): array
     {
@@ -910,7 +910,7 @@ class DatabaseManager implements ConnectionResolverInterface
         $db = $container->make('db');
 
         foreach (array_keys($db->getConnections()) as $name) {
-            $db->purge($name);
+            $db->purge((string) $name);
         }
     }
 

@@ -63,6 +63,8 @@ class NotificationSender
 
     /**
      * Send the given notification to the given notifiable entities.
+     *
+     * @param Notification $notification
      */
     public function send(mixed $notifiables, mixed $notification): void
     {
@@ -77,6 +79,7 @@ class NotificationSender
     /**
      * Send the given notification immediately.
      *
+     * @param Notification $notification
      * @param null|array<array-key, string> $channels
      */
     public function sendNow(mixed $notifiables, mixed $notification, ?array $channels = null): void
@@ -86,6 +89,7 @@ class NotificationSender
         $original = clone $notification;
 
         foreach ($notifiables as $notifiable) {
+            // @phpstan-ignore method.notFound (Notifications without explicit channels define via().)
             if (empty($viaChannels = $channels ?: $original->via($notifiable))) {
                 continue;
             }
@@ -104,6 +108,8 @@ class NotificationSender
 
     /**
      * Get the notifiable's preferred locale for the notification.
+     *
+     * @param Notification $notification
      */
     protected function preferredLocale(mixed $notifiable, mixed $notification): ?string
     {
@@ -116,6 +122,8 @@ class NotificationSender
 
     /**
      * Send the given notification to the given notifiable via a channel.
+     *
+     * @param Notification $notification
      *
      * @throws Throwable
      */
@@ -191,6 +199,8 @@ class NotificationSender
 
     /**
      * Determine if the notification can be sent.
+     *
+     * @param Notification $notification
      */
     protected function shouldSendNotification(mixed $notifiable, mixed $notification, string $channel): bool
     {
@@ -211,6 +221,8 @@ class NotificationSender
 
     /**
      * Queue the given notification instances.
+     *
+     * @param Notification $notification
      */
     protected function queueNotification(mixed $notifiables, mixed $notification): void
     {
@@ -219,6 +231,7 @@ class NotificationSender
         $original = clone $notification;
 
         foreach ($notifiables as $notifiable) {
+            // @phpstan-ignore method.notFound (Queued notifications define via().)
             if (empty($viaChannels = $original->via($notifiable))) {
                 continue;
             }

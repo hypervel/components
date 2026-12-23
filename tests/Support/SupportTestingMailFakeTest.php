@@ -63,6 +63,20 @@ class SupportTestingMailFakeTest extends TestCase
         $this->fake->assertSent(MailableStub::class);
     }
 
+    public function testMailAssertionsAcceptCallableArrays(): void
+    {
+        $matches = [collect([$this->mailable]), 'containsStrict'];
+
+        $this->fake->send(new MailableStub);
+        $this->fake->queue(new MailableStub);
+        $this->fake->assertNotOutgoing(MailableStub::class, $matches);
+
+        $this->fake->send($this->mailable);
+        $this->fake->queue($this->mailable);
+        $this->fake->assertSent(MailableStub::class, $matches);
+        $this->fake->assertQueued(MailableStub::class, $matches);
+    }
+
     public function testAssertSentTo(): void
     {
         try {

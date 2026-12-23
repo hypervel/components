@@ -866,8 +866,6 @@ class AlgoliaEngineTest extends TestCase
 
         $model = Double::for(AlgoliaTestSearchableModel::class)->strict();
         $model->allows('getScoutModelsByIds')->returns(new EloquentCollection([$searchableModel]));
-        $model->allows('newCollection')
-            ->resolves(fn ($models) => new EloquentCollection($models));
 
         $builder = Double::for(Builder::class)->strict();
 
@@ -897,8 +895,6 @@ class AlgoliaEngineTest extends TestCase
 
         $model = Double::for(AlgoliaTestSearchableModel::class)->strict();
         $model->allows('getScoutModelsByIds')->returns($models);
-        $model->allows('newCollection')
-            ->resolves(fn ($models) => new EloquentCollection($models));
 
         $builder = Double::for(Builder::class)->strict();
 

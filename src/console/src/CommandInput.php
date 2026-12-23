@@ -48,7 +48,7 @@ class CommandInput
      *
      * Arguments take precedence over options when keys collide.
      *
-     * @return array<string, mixed>
+     * @return ($keys is null ? array<string, mixed> : array<array-key, mixed>)
      */
     public function all(mixed $keys = null): array
     {

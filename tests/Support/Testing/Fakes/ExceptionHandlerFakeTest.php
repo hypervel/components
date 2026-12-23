@@ -132,6 +132,17 @@ class ExceptionHandlerFakeTest extends TestCase
         Exceptions::assertNotReported(fn (RuntimeException $e) => $e->getMessage() === 'test message');
     }
 
+    public function testAssertNotReportedPropagatesAssertionFailuresFromTheCallback(): void
+    {
+        Exceptions::fake();
+        Exceptions::report(new RuntimeException);
+
+        $failure = new ExpectationFailedException('Callback failed');
+        $this->expectExceptionObject($failure);
+
+        Exceptions::assertNotReported(fn (RuntimeException $exception): bool => throw $failure);
+    }
+
     public function testAssertNothingReported(): void
     {
         Exceptions::fake();

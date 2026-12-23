@@ -341,6 +341,15 @@ class MultiSearchPromptTest extends TestCase
         $this->assertSame(['RED', 'GREEN', 'BLUE'], $result);
     }
 
+    public function testZeroInfoIsDisplayedAlongsideTheSelectionCount(): void
+    {
+        Prompt::fake([Key::DOWN, Key::SPACE, Key::ENTER]);
+
+        multisearch('Jobs', fn (): array => ['Pending', 'Completed'], info: '0');
+
+        Prompt::assertStrippedOutputContains('0 · 1 selected');
+    }
+
     public function testRendersInfoForTheHighlightedOptionWithTheSelectionCount(): void
     {
         Prompt::fake([Key::DOWN, Key::SPACE, Key::DOWN, Key::ENTER]);

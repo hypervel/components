@@ -16,7 +16,7 @@ use const PHP_INT_MAX;
  *
  * @template TValue
  * @template TPriority
- * @extends \SplPriorityQueue<TPriority, TValue>
+ * @extends \SplPriorityQueue<array{TPriority, int}, TValue>
  */
 class SplPriorityQueue extends \SplPriorityQueue
 {
@@ -28,8 +28,7 @@ class SplPriorityQueue extends \SplPriorityQueue
     /**
      * Insert a value with a given priority.
      *
-     * Utilizes {@var to $serial} ensure that values of equal priority are
-     * emitted in the same order in which they are inserted.
+     * The serial number preserves insertion order for equal priorities.
      *
      * @param TValue $value
      * @param TPriority $priority
@@ -43,9 +42,9 @@ class SplPriorityQueue extends \SplPriorityQueue
     /**
      * Serialize to an array.
      *
-     * Array will be priority => data pairs
+     * Each item follows the queue's extraction mode.
      *
-     * @return list<TValue>
+     * @return list<array{data: TValue, priority: array{TPriority, int}}>|list<array{TPriority, int}>|list<TValue>
      */
     public function toArray(): array
     {

@@ -262,7 +262,7 @@ class Grammar extends BaseGrammar
     protected function dictionaryDefault(array|Expression|bool|float|int|string|null $value): string
     {
         return match (true) {
-            $value instanceof Expression => (string) $this->getValue($value),
+            $value instanceof Expression => $this->getValue($value),
             is_array($value) => '[' . implode(', ', array_map($this->dictionaryDefault(...), $value)) . ']',
             is_float($value) => RequestCompiler::formatFloat($value),
             default => $this->escape($value, is_string($value)),
@@ -863,7 +863,7 @@ class Grammar extends BaseGrammar
     protected function keyColumns(array $columns): array
     {
         return array_values(array_map(
-            fn ($column): string => $this->isExpression($column) ? (string) $this->getValue($column) : $this->wrapValue($column),
+            fn ($column): string => $this->isExpression($column) ? $this->getValue($column) : $this->wrapValue($column),
             $columns,
         ));
     }
@@ -1290,7 +1290,7 @@ class Grammar extends BaseGrammar
     protected function getDefaultValue(mixed $value): string
     {
         return $this->isExpression($value)
-            ? (string) $this->getValue($value)
+            ? $this->getValue($value)
             : $this->connection->getQueryGrammar()->substituteBindingsIntoRawSql('?', [$value]);
     }
 

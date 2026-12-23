@@ -149,6 +149,17 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
     public function testDisplayEventsAsJson(): void
     {
         $this->dispatcher->subscribe(ExampleSubscriber::class);
+        $listener = new class extends ExampleListener implements ShouldQueue {
+            /**
+             * Handle the event when registered as an instance.
+             */
+            public function __invoke(): void
+            {
+            }
+        };
+        $this->dispatcher->listen(ExampleEvent::class, $listener);
+        $this->dispatcher->listen(ExampleEvent::class, [$listener, 'handle']);
+        $this->dispatcher->listen(ExampleEvent::class, [$listener::class, 'handle']);
         $this->dispatcher->listen(ExampleEvent::class, ExampleListener::class);
         $this->dispatcher->listen(ExampleEvent::class, ExampleQueueListener::class);
         $this->dispatcher->listen(ExampleBroadcastEvent::class, ExampleBroadcastListener::class);
@@ -161,6 +172,9 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertJson($output);
         $this->assertStringContainsString('ExampleSubscriberEventName', $output);
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleSubscriber@a'), $output);
+        $this->assertStringContainsString('@__invoke"', $output);
+        $this->assertStringContainsString('@handle"', $output);
+        $this->assertStringContainsString('@handle (ShouldQueue)"', $output);
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastEvent (ShouldBroadcast)'), $output);
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastListener'), $output);
         $this->assertStringContainsString(json_encode('Hypervel\Tests\Integration\Console\Events\ExampleEvent'), $output);

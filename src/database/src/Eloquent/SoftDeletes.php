@@ -10,6 +10,7 @@ use Hypervel\Support\Collection as BaseCollection;
 
 use function array_key_exists;
 use function array_keys;
+use function array_map;
 use function defined;
 use function func_get_args;
 use function is_array;
@@ -19,8 +20,8 @@ use function is_null;
  * @method static Builder<static> withTrashed(bool $withTrashed = true)
  * @method static Builder<static> onlyTrashed()
  * @method static Builder<static> withoutTrashed()
- * @method static static restoreOrCreate(array<string, mixed> $attributes = [], array<string, mixed> $values = [])
- * @method static static createOrRestore(array<string, mixed> $attributes = [], array<string, mixed> $values = [])
+ * @method static static restoreOrCreate(array<array-key, mixed> $attributes = [], array<array-key, mixed> $values = [])
+ * @method static static createOrRestore(array<array-key, mixed> $attributes = [], array<array-key, mixed> $values = [])
  */
 trait SoftDeletes
 {
@@ -92,7 +93,7 @@ trait SoftDeletes
     public static function forceDestroy(Collection|BaseCollection|array|int|string $ids): int
     {
         if ($ids instanceof Collection) {
-            $ids = $ids->modelKeys();
+            $ids = array_map(static fn (Model $model) => $model->getKeyForDatabase(), $ids->all());
         }
 
         if ($ids instanceof BaseCollection) {
@@ -237,9 +238,11 @@ trait SoftDeletes
      *
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function softDeleted(QueuedClosure|callable|string $callback): void
+    public static function softDeleted(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('trashed', $callback);
     }
@@ -249,9 +252,11 @@ trait SoftDeletes
      *
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function restoring(QueuedClosure|callable|string $callback): void
+    public static function restoring(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('restoring', $callback);
     }
@@ -261,9 +266,11 @@ trait SoftDeletes
      *
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function restored(QueuedClosure|callable|string $callback): void
+    public static function restored(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('restored', $callback);
     }
@@ -273,9 +280,11 @@ trait SoftDeletes
      *
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function forceDeleting(QueuedClosure|callable|string $callback): void
+    public static function forceDeleting(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('forceDeleting', $callback);
     }
@@ -285,9 +294,11 @@ trait SoftDeletes
      *
      * Listener persists on the worker-wide event dispatcher for the worker
      * lifetime; runtime use leaks listeners across every subsequent request.
+     *
+     * @param array{class-string|object, string}|callable|QueuedClosure|string $callback
      */
     #[BootOnly]
-    public static function forceDeleted(QueuedClosure|callable|string $callback): void
+    public static function forceDeleted(array|callable|QueuedClosure|string $callback): void
     {
         static::registerModelEvent('forceDeleted', $callback);
     }
@@ -305,7 +316,7 @@ trait SoftDeletes
      */
     public function getDeletedAtColumn(): string
     {
-        return defined(static::class . '::DELETED_AT') ? static::DELETED_AT : 'deleted_at';
+        return defined('static::DELETED_AT') ? static::DELETED_AT : 'deleted_at';
     }
 
     /**

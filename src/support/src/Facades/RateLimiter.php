@@ -18,7 +18,7 @@ use Hypervel\RateLimiter\RateLimiter as RateLimiterManager;
  * @method static mixed instance(string|null $name = null)
  * @method static \Closure|null limiter(\UnitEnum|string $name)
  * @method static string|null limiterStore(\UnitEnum|string $name)
- * @method static void macro(string $name, callable|object $macro)
+ * @method static void macro(string $name, callable $macro)
  * @method static mixed macroCall(string $method, array<array-key, mixed> $parameters)
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void purge(string|null $name = null)

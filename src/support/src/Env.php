@@ -111,7 +111,7 @@ class Env
      * Also clears the keys from the default adapter superglobals
      * ($_SERVER, $_ENV) which are always present via createWithDefaultAdapters().
      *
-     * @param string[] $keys
+     * @param array<array-key, non-empty-string> $keys
      */
     public static function deleteMany(array $keys): void
     {

@@ -13,6 +13,7 @@ use Hypervel\Database\Eloquent\Relations\MorphOne;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Tests\Database\Fixtures\Enums\Bar;
 use Hypervel\Tests\TestCase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -74,6 +75,9 @@ class DatabaseEloquentComparesRelatedModelsTest extends TestCase
             'integer zero parent key' => [0, '0', 'table', 'connection', true],
             'integer zero related key' => ['0', 0, 'table', 'connection', true],
             'different keys' => [1, 2, 'table', 'connection', false],
+            'enum key' => [5, Bar::Foo, 'table', 'connection', true],
+            'different enum key' => [1, Bar::Foo, 'table', 'connection', false],
+            'numeric prefix' => [1, '1abc', 'table', 'connection', false],
             'different table' => [1, 1, 'other_table', 'connection', false],
             'different connection' => [1, 1, 'table', 'other_connection', false],
         ];
