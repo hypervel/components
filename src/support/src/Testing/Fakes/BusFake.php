@@ -720,7 +720,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Dispatch a command to its appropriate handler behind a queue.
      */
-    public function dispatchToQueue(mixed $command): mixed
+    public function dispatchToQueue(object $command): mixed
     {
         if ($this->shouldFakeJob($command)) {
             $this->commands[$command::class][] = $this->getCommandRepresentation($command);

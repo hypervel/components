@@ -927,7 +927,6 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             return array_map(fn ($attribute): object => $attribute->newInstance(), $attributes);
         }
 
-        /** @var null|TAttribute $attribute */
         $attribute = method_exists($model, 'resolveSearchAttribute')
             ? $model->resolveSearchAttribute($attributeClass)
             : ClassMetadataCache::getAttribute($model::class, $attributeClass)?->instance;

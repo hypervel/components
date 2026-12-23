@@ -622,10 +622,7 @@ trait Searchable
     public static function resolveSearchAttribute(string $attributeClass): ?object
     {
         // Reuse the worker-lifetime class metadata cache so no trait-local static cache is needed.
-        /** @var null|TAttribute $instance */
-        $instance = ClassMetadataCache::getAttribute(static::class, $attributeClass)?->instance;
-
-        return $instance;
+        return ClassMetadataCache::getAttribute(static::class, $attributeClass)?->instance;
     }
 
     /**

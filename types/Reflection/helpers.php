@@ -41,6 +41,7 @@ assertType(
 );
 assertType('list<string>', Reflector::getParameterClassNames(new ReflectionParameter([ReflectionTypeTarget::class, 'method'], 0)));
 
+assertType('ReflectionTypeAttribute|null', ClassMetadataCache::getAttribute(ReflectionTypeTarget::class, ReflectionTypeAttribute::class)?->instance);
 assertType('ReflectionClass<object>', ClassMetadataCache::reflectClass(ReflectionTypeTarget::class));
 assertType('ReflectionClass<object>', ClassMetadataCache::reflectClass(new ReflectionTypeTarget));
 assertType('ReflectionMethod', ClassMetadataCache::reflectMethod(ReflectionTypeTarget::class, 'method'));
