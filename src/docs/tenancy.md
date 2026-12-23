@@ -1766,10 +1766,11 @@ php artisan queue:work tenancy-data --queue=tenancy-data
 
 You can override `queue.connections.tenancy-data` in `config/queue.php` or point
 `tenancy.data_operations.connection` at another durable asynchronous connection
-such as `database`, `beanstalkd`, or `sqs`. When using SQS, set
-`sqs_visibility_timeout` to the queue's actual visibility timeout. Since an SQS
-connection has no local `retry_after` setting, the package uses this value to
-check that the worker and operation timeouts are compatible.
+such as `database`, `beanstalkd`, or `sqs`. Set the connection's `retry_after`
+to more than `tenancy.data_operations.timeout` plus 60 seconds. The usual
+90 seconds is too short for the default one-hour job. For SQS, apply the
+same rule to the queue's visibility timeout and set `sqs_visibility_timeout`
+to match it. Keep `overlap_expire_after` longer than the visibility timeout.
 
 <a name="schema-classification"></a>
 ### Schema Classification
@@ -2146,8 +2147,8 @@ size reaches `chunks_per_delivery × chunk_bytes`. Publishing counts the bytes
 copied to storage. Export and insertion count decoded values and file bytes,
 including rows skipped or already present on import. Allow time to finish the last
 object and verify it, even if it exceeds the target. A timed-out job repeats
-the delivery and may never advance. Keep the queue visibility timeout and
-overlap lock longer than the job timeout.
+the delivery and may never advance. If you shorten the job timeout, reduce
+`chunks_per_delivery` to keep each delivery within that time.
 
 If a single row exceeds the destination's MySQL or MariaDB packet limit,
 increase `max_allowed_packet`, reconnect your workers and retry the import
