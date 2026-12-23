@@ -13,12 +13,17 @@ use Hypervel\Reverb\Exceptions\InvalidApplication;
 use Hypervel\Reverb\Protocols\Pusher\Server as PusherServer;
 use Hypervel\Reverb\Servers\Hypervel\Connection;
 use Hypervel\Reverb\Servers\Hypervel\ConnectionLifecycle;
+use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketHandler;
 use Hypervel\Routing\Route;
+use Hypervel\Support\Facades\Exceptions;
+use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Tests\Reverb\TestCase;
+use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use ReflectionClass;
+use RuntimeException;
 use Swoole\Coroutine\Channel;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Server;
@@ -128,6 +133,38 @@ class WebSocketHandlerTest extends TestCase
 
         $this->handler->onOpen($swooleServer, $swooleRequest);
 
+        $this->assertEmpty(WebSocketHandler::connections());
+    }
+
+    #[WithEnv('REVERB_APP_MAX_CONNECTIONS', '1')]
+    public function testRejectedHandshakeReleasesItsSlotOnceBeforeReporting(): void
+    {
+        $this->setupRequestContext('reverb-key');
+        Exceptions::fake();
+
+        $failure = new RuntimeException('Lost the release reply.');
+        $state = Double::for(SharedState::class)->strict();
+        $state->expects('acquireConnectionSlot')->with('123456', 1)->returns(true);
+        $state->expects('releaseConnectionSlot')->with('123456')->resolves(static function () use ($failure): never {
+            Exceptions::assertNothingReported();
+
+            throw $failure;
+        });
+        $this->app->instance(SharedState::class, $state);
+
+        $server = Double::for(WebSocketServer::class)->strict();
+        $server->expects('isEstablished')->with(1)->returns(false);
+        $server->expects('disconnect')->with(1)->returns(true);
+        $request = new SwooleRequest;
+        $request->fd = 1;
+
+        try {
+            $this->app->make(WebSocketHandler::class)->onOpen($server, $request);
+        } catch (RuntimeException $caught) {
+        }
+
+        $this->assertSame($failure, $caught ?? null);
+        Exceptions::assertReported(WebSocketMessageException::class);
         $this->assertEmpty(WebSocketHandler::connections());
     }
 

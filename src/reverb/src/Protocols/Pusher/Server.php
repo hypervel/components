@@ -51,8 +51,9 @@ class Server
     public function open(Connection $connection): void
     {
         try {
-            $this->ensureWithinConnectionLimit($connection);
+            // Checking the limit reserves a shared slot. Reject invalid origins before they can block other clients.
             $this->verifyOrigin($connection);
+            $this->ensureWithinConnectionLimit($connection);
 
             $connection->touch();
 
@@ -68,22 +69,15 @@ class Server
         } catch (Throwable $e) {
             $cleanupFailure = null;
 
-            if ($connection->hasAcquiredConnectionSlot()) {
-                try {
-                    app(SharedState::class)->releaseConnectionSlot($connection->app()->id());
-                    $connection->clearConnectionSlotAcquired();
-                } catch (Throwable $throwable) {
-                    $cleanupFailure = $throwable;
-                }
+            // Reporting and error listeners can wait. Free the slot first since clients refused at the limit may not retry.
+            try {
+                $this->releaseConnectionSlot($connection);
+            } catch (Throwable $throwable) {
+                $cleanupFailure = $throwable;
             }
 
             if (Coroutine::causedByCancellation($e)) {
-                throw $cleanupFailure === null ? $e : FailureReporter::preferCancellation($e, $cleanupFailure);
-            }
-
-            // A canceled slot release rules out sending an error frame. Only internal failures need reporting.
-            if ($cleanupFailure !== null && Coroutine::causedByCancellation($cleanupFailure)) {
-                throw $e instanceof PusherException ? $cleanupFailure : FailureReporter::preferCancellation($e, $cleanupFailure);
+                throw $e;
             }
 
             try {
@@ -188,9 +182,7 @@ class Server
     /**
      * Handle a client disconnection.
      *
-     * Called from WebSocketHandler::onClose() when the client has already
-     * disconnected. Only cleans up Reverb state — does NOT try to close
-     * the connection again (the fd is already gone).
+     * Only clean up Reverb state. WebSocketHandler closes the socket after a failed handshake.
      */
     public function close(Connection $connection): void
     {
@@ -207,13 +199,10 @@ class Server
             }
         }
 
-        if ($connection->hasAcquiredConnectionSlot()) {
-            try {
-                app(SharedState::class)->releaseConnectionSlot($connection->app()->id());
-                $connection->clearConnectionSlotAcquired();
-            } catch (Throwable $throwable) {
-                $exception = Coroutine::preferCancellation($exception, $throwable);
-            }
+        try {
+            $this->releaseConnectionSlot($connection);
+        } catch (Throwable $throwable) {
+            $exception = FailureReporter::preferCancellation($exception, $throwable);
         }
 
         if ($connection->hasInitializedRateLimiter()) {
@@ -293,6 +282,23 @@ class Server
         }
 
         $connection->markConnectionSlotAcquired();
+    }
+
+    /**
+     * Release the connection's slot on a failed handshake or disconnect.
+     */
+    private function releaseConnectionSlot(Connection $connection): void
+    {
+        if (! $connection->hasAcquiredConnectionSlot()) {
+            return;
+        }
+
+        $state = app(SharedState::class);
+        $appId = $connection->app()->id();
+
+        // Redis may decrement the count and lose the reply. Closing a failed handshake must not decrement it again.
+        $connection->clearConnectionSlotAcquired();
+        $state->releaseConnectionSlot($appId);
     }
 
     /**

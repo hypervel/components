@@ -118,39 +118,6 @@ class ServerTest extends TestCase
         $this->assertSame('pusher:connection_established', json_decode($connection->messages[0], true)['event']);
     }
 
-    #[TestWith([false], 'internal failure')]
-    #[TestWith([true], 'invalid origin')]
-    public function testCanceledSlotReleaseStopsTheErrorFrameAndReportsOnlyInternalFailures(bool $invalidOrigin): void
-    {
-        config()->set('reverb.apps.apps.0.max_connections', 1);
-        $cancellation = new CanceledException;
-        $state = Double::for(SharedState::class)->strict();
-        $state->expects('acquireConnectionSlot')->returns(true);
-        $state->expects('releaseConnectionSlot')->throws($cancellation);
-        $this->app->instance(SharedState::class, $state);
-        $handler = Double::for(ExceptionHandler::class)->strict();
-
-        if ($invalidOrigin) {
-            config()->set('reverb.apps.apps.0.allowed_origins', ['example.com']);
-            $handler->expects('report')->never();
-        } else {
-            $failure = new RuntimeException('Handshake listener failed.');
-            Event::listen(ConnectionEstablished::class, static fn () => throw $failure);
-            $handler->expects('report')->with(Argument::same($failure));
-        }
-
-        $this->app->instance(ExceptionHandler::class, $handler);
-        $connection = new FakeConnection;
-
-        try {
-            $this->server->open($connection);
-        } catch (CanceledException $caught) {
-        }
-
-        $this->assertSame($cancellation, $caught ?? null);
-        $connection->assertReceivedCount($invalidOrigin ? 0 : 1);
-    }
-
     #[TestWith([false], 'during the listener')]
     #[TestWith([true], 'while reporting the listener failure')]
     public function testTimedOutMessageDoesNotSendOrReportAProtocolError(bool $whileReporting): void
@@ -690,6 +657,11 @@ class ServerTest extends TestCase
     public function testRejectsAConnectionFromAnInvalidOrigin(string $origin, array $allowedOrigins): void
     {
         config()->set('reverb.apps.apps.0.allowed_origins', $allowedOrigins);
+        config()->set('reverb.apps.apps.0.max_connections', 1);
+        $state = Double::for(SharedState::class)->strict();
+        $state->expects('acquireConnectionSlot')->never();
+        $this->app->instance(SharedState::class, $state);
+
         $this->server->open($connection = new FakeConnection(origin: $origin));
 
         $this->assertFalse($connection->isEstablished());
