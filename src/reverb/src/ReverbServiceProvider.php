@@ -62,6 +62,7 @@ use Hypervel\Server\Event;
 use Hypervel\Server\ServerInterface;
 use Hypervel\Server\TlsOptions;
 use Hypervel\Support\Facades\Log;
+use Hypervel\Support\FailureReporter as SupportFailureReporter;
 use Hypervel\Support\ServiceProvider;
 use RuntimeException;
 use Swoole\Table;
@@ -291,7 +292,7 @@ class ReverbServiceProvider extends ServiceProvider
             try {
                 $task();
             } catch (Throwable $exception) {
-                FailureReporter::reportUnlessCanceled($exception);
+                SupportFailureReporter::reportUnlessCanceled($exception);
             }
         }
     }
@@ -489,7 +490,7 @@ class ReverbServiceProvider extends ServiceProvider
                 }
             } catch (Throwable $exception) {
                 // An unavailable Redis Cluster slot must not stop other applications' flushes.
-                FailureReporter::reportUnlessCanceled($exception);
+                SupportFailureReporter::reportUnlessCanceled($exception);
             }
         }
     }
