@@ -233,7 +233,7 @@ class CallQueuedHandler
     /**
      * Set the job instance of the given class if necessary.
      *
-     * @template TCommand
+     * @template TCommand of object
      *
      * @param TCommand $instance
      * @return TCommand
