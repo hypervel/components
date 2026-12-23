@@ -141,7 +141,8 @@ class WebhookBatchBuffer
     {
         $tag = $this->appHashTag($appId);
 
-        return (int) $this->redis->llen("reverb:webhook:{{$tag}}:buffer") > 0;
+        // On a failed read, schedule another flush. It stops if the buffer is empty.
+        return $this->redis->llen("reverb:webhook:{{$tag}}:buffer") !== 0;
     }
 
     /**

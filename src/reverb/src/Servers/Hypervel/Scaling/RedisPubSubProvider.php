@@ -248,7 +248,7 @@ class RedisPubSubProvider implements PubSubProvider
      */
     public function publish(array $payload): int
     {
-        return (int) $this->redis->publish($this->channel, json_encode($payload, JSON_THROW_ON_ERROR));
+        return $this->redis->publish($this->channel, json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
     /**
