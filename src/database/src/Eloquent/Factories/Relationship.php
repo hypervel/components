@@ -10,6 +10,8 @@ use Hypervel\Database\Eloquent\Relations\HasOneOrMany;
 use Hypervel\Database\Eloquent\Relations\MorphOneOrMany;
 use Hypervel\Support\Collection;
 
+use function Hypervel\Support\enum_value;
+
 class Relationship
 {
     /**
@@ -75,7 +77,11 @@ class Relationship
         return $this->factory
             ->prependAfterMaking(fn (Model $model): Model => $model->setRelation($inverse, $parent))
             ->afterMaking(function (Model $model) use ($relationship, $parent, $inverse): void {
-                $belongsToParent = $model->getAttribute($relationship->getForeignKeyName()) == $relationship->getParentKey()
+                $foreignKey = enum_value($model->getAttribute($relationship->getForeignKeyName()));
+                $parentKey = enum_value($relationship->getParentKey());
+
+                // Unlike upstream, compare as strings: an ID can be an integer on one model and a string on the other, but "0012" and "12" differ.
+                $belongsToParent = ($foreignKey === null || $parentKey === null ? $foreignKey === $parentKey : (string) $foreignKey === (string) $parentKey)
                     && (! $relationship instanceof MorphOneOrMany || $model->getAttribute($relationship->getMorphType()) === $relationship->getMorphClass());
 
                 if (! $belongsToParent && $model->relationLoaded($inverse) && $model->getRelation($inverse) === $parent) {

@@ -607,6 +607,51 @@ class DatabaseEloquentFactoryTest extends TestCase
         $this->assertInstanceOf(User::class, $comments->sole()->commentable);
     }
 
+    #[TestWith(['0012', '12'])]
+    #[TestWith(['', null])]
+    public function testHasManyRelationshipWithInverseDoesNotSetTheParentWhenTheKeyChangesToALooselyEqualValue(string $parentKey, ?string $childKey): void
+    {
+        User::resolveRelationUsing('parent', fn (User $user) => $user->belongsTo(User::class, 'options', 'name'));
+        User::resolveRelationUsing('children', fn (User $user) => $user->hasMany(User::class, 'options', 'name')->chaperone('parent'));
+
+        $children = new Collection;
+
+        UserFactory::new(['name' => $parentKey])
+            ->has(
+                UserFactory::new()
+                    ->afterMaking(fn ($child) => $child->options = $childKey)
+                    ->afterCreating(fn ($child) => $children->push($child)),
+                'children'
+            )
+            ->create();
+
+        $this->assertFalse($children->sole()->relationLoaded('parent'));
+        $this->assertNull($children->sole()->parent);
+    }
+
+    #[TestWith([[], ['options' => Name::class]])]
+    #[TestWith([['name' => Name::class], []])]
+    public function testHasManyRelationshipWithInverseSetsTheParentWhenAKeyIsCastToAnEnum(array $parentCasts, array $childCasts): void
+    {
+        User::resolveRelationUsing('parent', fn (User $user) => $user->belongsTo(User::class, 'options', 'name'));
+        User::resolveRelationUsing('children', fn (User $user) => $user->hasMany(User::class, 'options', 'name')->chaperone('parent'));
+
+        $children = new Collection;
+
+        $parent = UserFactory::new(['name' => 'totwell'])
+            ->afterMaking(fn ($parent) => $parent->mergeCasts($parentCasts))
+            ->has(
+                UserFactory::new()
+                    ->afterMaking(fn ($child) => $child->mergeCasts($childCasts))
+                    ->afterCreating(fn ($child) => $children->push($child)),
+                'children'
+            )
+            ->create();
+
+        $this->assertTrue($children->sole()->relationLoaded('parent'));
+        $this->assertSame($parent, $children->sole()->parent);
+    }
+
     public function testBelongsToRelationship(): void
     {
         $posts = PostFactory::times(3)
