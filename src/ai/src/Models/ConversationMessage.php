@@ -7,6 +7,7 @@ namespace Hypervel\Ai\Models;
 use Hypervel\Ai\Approvals\PendingApproval;
 use Hypervel\Ai\Concerns\HasConversationPartition;
 use Hypervel\Ai\Enums\MessageStatus;
+use Hypervel\Ai\Storage\StoredMessage;
 use Hypervel\Database\Eloquent\Casts\Attribute;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
 use Hypervel\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Override;
 use function array_column;
 use function array_filter;
 use function array_map;
+use function array_merge;
 use function array_values;
 
 /**
@@ -24,11 +26,13 @@ use function array_values;
  * @property string $role
  * @property ?string $content
  * @property null|array<array-key, array<string, mixed>> $attachments
- * @property null|list<array<string, mixed>> $steps
+ * @property null|list<RecordedStep> $steps
  * @property-read list<array<string, mixed>> $tool_calls
  * @property-read list<array<string, mixed>> $provider_tool_calls
  * @property-read list<array<string, mixed>> $tool_results
  * @property MessageStatus $status
+ *
+ * @phpstan-import-type RecordedStep from StoredMessage
  */
 class ConversationMessage extends Model
 {
@@ -72,7 +76,7 @@ class ConversationMessage extends Model
      */
     protected function toolCalls(): Attribute
     {
-        return Attribute::get(fn (): array => Arr::collapse(array_column($this->steps ?? [], 'tool_calls')));
+        return Attribute::get(fn (): array => array_merge(...array_column($this->steps ?? [], 'tool_calls')));
     }
 
     /**
@@ -82,7 +86,7 @@ class ConversationMessage extends Model
      */
     protected function providerToolCalls(): Attribute
     {
-        return Attribute::get(fn (): array => Arr::collapse(array_column($this->steps ?? [], 'provider_tool_calls')));
+        return Attribute::get(fn (): array => array_merge(...array_column($this->steps ?? [], 'provider_tool_calls')));
     }
 
     /**

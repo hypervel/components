@@ -54,7 +54,7 @@ trait MapsMessages
     /**
      * Map a user message to OpenAI format.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$input, Provider $provider): void
     {
@@ -75,7 +75,7 @@ trait MapsMessages
     /**
      * Map an assistant message to OpenAI format.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$input, Provider $provider): void
     {
@@ -164,7 +164,7 @@ trait MapsMessages
     /**
      * Map a tool result message to OpenAI format.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input): void
     {

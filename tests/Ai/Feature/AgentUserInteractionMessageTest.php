@@ -26,6 +26,7 @@ use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\Responses\StreamableAgentResponse;
 use Hypervel\Http\Request;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\TestCase;
@@ -607,6 +608,7 @@ class AgentUserInteractionMessageTest extends TestCase
 
         $messages = AgentUserInteraction::toClientState([
             new UserMessage('Look at this', [
+                UploadedFile::fake()->create('upload.png'),
                 (new StoredImage('photo.png', 'attachments'))->withMimeType('image/png'),
                 (new StoredImage('missing.png', 'attachments'))->withMimeType('image/png'),
                 new ProviderImage('file-123'),

@@ -16,6 +16,8 @@ trait CreatesGroqClient
 
     /**
      * Get an HTTP client for the Groq API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

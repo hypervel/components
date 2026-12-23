@@ -553,6 +553,27 @@ class RequestBridgeTest extends TestCase
         }
     }
 
+    public function testFailedUploadKeepsItsErrorWithoutExposingThePartialFile(): void
+    {
+        $path = $this->tempDirectory . '/invoice';
+        file_put_contents($path, 'partial invoice');
+
+        $request = RequestBridge::createFromSwoole($this->createSwooleRequest(
+            files: [
+                'invoice' => [
+                    'tmp_name' => $path,
+                    'name' => 'invoice.txt',
+                    'type' => 'text/plain',
+                    'error' => UPLOAD_ERR_CANT_WRITE,
+                    'size' => 0,
+                ],
+            ],
+        ));
+
+        $this->assertFalse($request->hasFile('invoice'));
+        $this->assertSame(UPLOAD_ERR_CANT_WRITE, $request->file('invoice')->getError());
+    }
+
     public function testFileUploadUsesFullPathWhenAvailable(): void
     {
         $tmpFile = $this->tempDirectory . '/document';

@@ -1119,7 +1119,9 @@ $response = (new ImageAnalyzer)->prompt(
 );
 ```
 
-When using Amazon Bedrock, document attachments require accompanying text in the prompt. Image-only prompts are supported.
+Uploaded files passed directly to a prompt are only available for that prompt. To keep an attachment in conversation history, use `Image::fromUpload()` or `Document::fromUpload()` to include its contents, or use `fromStorage()` to reference a file on disk.
+
+When prompting Amazon Bedrock, use one of these file classes instead of passing an upload directly. Document attachments require accompanying text in the prompt. Image-only prompts are supported.
 
 <a name="remote-attachments"></a>
 #### Remote Attachments

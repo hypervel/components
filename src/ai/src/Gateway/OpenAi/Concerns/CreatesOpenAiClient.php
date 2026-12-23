@@ -16,6 +16,8 @@ trait CreatesOpenAiClient
 
     /**
      * Get an HTTP client for the OpenAI API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

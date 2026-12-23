@@ -6,7 +6,6 @@ namespace Hypervel\Ai\Providers\Tools;
 
 use Closure;
 use Hypervel\Ai\Store;
-use Hypervel\Support\Collection;
 
 use function array_map;
 use function array_values;
@@ -59,15 +58,15 @@ class FileSearch extends ProviderTool
             return [];
         }
 
-        if (is_array($where)) {
-            return (new Collection($where))->map(fn (mixed $value, int|string $key): array => [
-                'type' => 'eq',
-                'key' => (string) $key,
-                'value' => $value,
-            ])->values()->all();
-        }
+        $query = new FileSearchQuery;
 
-        $where($query = new FileSearchQuery);
+        if (is_array($where)) {
+            foreach ($where as $key => $value) {
+                $query->where((string) $key, $value);
+            }
+        } else {
+            $where($query);
+        }
 
         return $query->toArray();
     }

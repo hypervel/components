@@ -107,7 +107,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
      * Consume the stream and broadcast its events, batching deltas when enabled.
      *
      * @param array<array-key, Channel|string>|Channel $channels
-     * @param array<int, class-string<StreamEvent>> $except
+     * @param array<array-key, class-string<StreamEvent>> $except
      *
      * @internal
      */

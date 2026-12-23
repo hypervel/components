@@ -165,7 +165,7 @@ class RememberConversationTest extends TestCase
         $prompt = $this->prompt();
         $store = new DatabaseConversationStore;
         $attempt = 0;
-        $failure = new RuntimeException('Provider failed');
+        $failure = new RuntimeException("Provider failed: Caf\xc3");
         $stream = new StreamableAgentResponse('invocation', function () use ($prompt, &$attempt, $failure): array {
             $prompt->setRunContext($context = $this->context($prompt));
 
@@ -191,6 +191,10 @@ class RememberConversationTest extends TestCase
         $row = DB::table('agent_conversation_messages')->where('role', 'assistant')->first();
         $this->assertSame('failed', $row->status);
         $this->assertSame('Sent', json_decode($row->steps, true)[0]['tool_calls'][0]['result']);
+        $meta = json_decode($row->meta, true);
+        $this->assertSame('test', $meta['provider']);
+        $this->assertSame('model', $meta['model']);
+        $this->assertStringStartsWith('Provider failed: Caf', $meta['error']);
         $this->assertNull($prompt->runContext());
     }
 

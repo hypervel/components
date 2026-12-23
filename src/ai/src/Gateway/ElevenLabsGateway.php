@@ -142,6 +142,8 @@ class ElevenLabsGateway implements AudioGateway, TranscriptionGateway
 
     /**
      * Get an HTTP client for the ElevenLabs API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(AudioProvider|TranscriptionProvider $provider, int $timeout = 30): PendingRequest
     {

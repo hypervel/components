@@ -261,7 +261,8 @@ class RequestBridge
         }
 
         return new UploadedFile(
-            $spec['tmp_name'],
+            // PHP clears the path on failure, but Swoole can leave a partial file.
+            $spec['error'] === UPLOAD_ERR_OK ? $spec['tmp_name'] : '',
             $spec['full_path'] ?? $spec['name'],
             $spec['type'],
             $spec['error'],

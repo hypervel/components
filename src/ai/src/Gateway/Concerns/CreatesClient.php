@@ -20,6 +20,7 @@ trait CreatesClient
      *
      * @param array<string, mixed> $headers
      * @param array<string, mixed> $configuredHeaders
+     * @return PendingRequest<false>
      */
     protected function createClient(
         string $baseUrl,

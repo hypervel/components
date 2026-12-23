@@ -150,7 +150,7 @@ trait StreamsText
 
             if ($exception !== null) {
                 // The response owns the "has anything reached the consumer" flag so this failure check and the caller's failover decision can never drift apart...
-                $this->recordAgentFailure($invocationId, $prompt, $exception, retryable: ! $responseReference->get()->hasYielded());
+                $this->recordAgentFailure($invocationId, $prompt, $exception, retryable: ! $responseReference->get()->hasYielded()); // @phpstan-ignore method.notFound (The pipeline returns mixed, but this callback runs on the streamable response.)
             } elseif ($this->events->hasListeners(AgentStreamAbandoned::class)) {
                 $this->events->dispatch(new AgentStreamAbandoned($invocationId, $prompt));
             }

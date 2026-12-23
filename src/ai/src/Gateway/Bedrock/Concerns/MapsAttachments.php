@@ -20,7 +20,6 @@ use Hypervel\Ai\Files\StoredDocument;
 use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
@@ -53,11 +52,8 @@ trait MapsAttachments
             $attachment instanceof S3Document,
             $attachment instanceof StoredDocument => $this->buildDocumentBlock($attachment),
             $attachment instanceof Base64Image => $this->buildImageBlock($attachment, $attachment->content()),
-            $attachment instanceof LocalImage => $this->buildImageBlock($attachment, file_get_contents($attachment->path)),
-            $attachment instanceof StoredImage => $this->buildImageBlock(
-                $attachment,
-                Storage::disk($attachment->disk)->get($attachment->path),
-            ),
+            $attachment instanceof LocalImage => $this->buildImageBlock($attachment, $attachment->content()),
+            $attachment instanceof StoredImage => $this->buildImageBlock($attachment, $attachment->content()),
             $attachment instanceof RemoteDocument,
             $attachment instanceof RemoteImage => throw new InvalidArgumentException(
                 'Remote attachments are not supported by Bedrock; download the file and pass it as a Base64, Local, or Stored attachment.'

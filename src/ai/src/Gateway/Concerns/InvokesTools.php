@@ -20,6 +20,8 @@ use Throwable;
 
 use function hrtime;
 use function implode;
+use function mb_check_encoding;
+use function mb_scrub;
 
 trait InvokesTools
 {
@@ -61,7 +63,10 @@ trait InvokesTools
 
             $context?->toolInvoked($tool, $arguments, $result, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
 
-            return (string) $result;
+            // A truncated UTF-8 character can break the next request and prevent the turn from being saved.
+            $text = (string) $result;
+
+            return mb_check_encoding($text, 'UTF-8') ? $text : mb_scrub($text, 'UTF-8');
         });
     }
 

@@ -97,6 +97,8 @@ class LaravelCloudClassificationGateway implements ClassificationGateway
 
     /**
      * Get an HTTP client for the gateway.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(ClassificationProvider $provider, int $timeout = 30): PendingRequest
     {

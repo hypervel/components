@@ -44,6 +44,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use stdClass;
 use Throwable;
 
 use function array_intersect;
@@ -58,6 +59,7 @@ use function in_array;
 use function is_array;
 use function json_decode;
 use function json_encode;
+use function mb_scrub;
 use function sort;
 
 /**
@@ -149,7 +151,10 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             'agent' => $agent,
             'role' => 'user',
             'content' => $message->content,
-            'attachments' => $message->attachments->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'attachments' => $message->attachments->isEmpty() ? '[]' : $message->attachments
+                ->whereInstanceOf(File::class)
+                ->values()
+                ->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'steps' => '[]',
             'usage' => '[]',
             'meta' => '[]',
@@ -307,11 +312,13 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     {
         return $exception === null
             ? $response->meta->toArray()
-            : [...$response->meta->toArray(), 'error' => $exception->getMessage()];
+            : [...$response->meta->toArray(), 'error' => mb_scrub($exception->getMessage(), 'UTF-8')];
     }
 
     /**
      * Find the row the given resume paused on, matching the turn its decisions name.
+     *
+     * @return null|stdClass
      */
     protected function pausedRowFor(string $conversationId, AgentPrompt $prompt): ?object
     {
@@ -340,6 +347,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
     /**
      * Append the steps a resumed run made to the row its turn paused on.
+     *
+     * @param stdClass $paused
      */
     protected function resumePausedRow(string $conversationId, object $paused, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): string
     {
@@ -391,6 +400,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Keep the citations the paused half of the turn collected, under the resuming provider and model.
      *
+     * @param stdClass $paused
      * @return array<string, mixed>
      */
     protected function mergedMeta(object $paused, AgentResponse $response, ?Throwable $exception = null): array
@@ -547,6 +557,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Get the tool-call IDs a stored row is still awaiting a decision on.
      *
+     * @param stdClass $record
      * @return array<int, string>
      */
     protected function pausedCallIds(object $record): array
@@ -557,6 +568,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Get the IDs of a stored row's tool calls that were gated behind an approval.
      *
+     * @param stdClass $record
      * @return array<int, string>
      */
     protected function gatedCallIds(object $record): array
@@ -570,6 +582,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Rebuild the approvals a stored row is still awaiting a decision on.
      *
+     * @param stdClass $record
      * @return Collection<int, PendingApproval>
      */
     protected function pendingApprovalsIn(object $record): Collection
@@ -644,6 +657,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
     /**
      * Rebuild a stored user turn.
+     *
+     * @param stdClass $record
      */
     protected function userMessageFrom(object $record): Message
     {
@@ -657,6 +672,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Rebuild a stored assistant turn step by step, so every tool result answers the message that made its call.
      *
+     * @param stdClass $record
      * @return array<int, Message>
      */
     protected function assistantTurnFrom(object $record): array
@@ -719,6 +735,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Decode a stored row's steps.
      *
+     * @param stdClass $record
      * @return Collection<int, StoredStep>
      */
     protected function decodedSteps(object $record): Collection
@@ -932,6 +949,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Merge results into their original calls without overwriting recorded outcomes.
      *
+     * @param stdClass $row
      * @param array<int, ToolResult> $toolResults
      * @return Collection<int, array<string, mixed>>
      */

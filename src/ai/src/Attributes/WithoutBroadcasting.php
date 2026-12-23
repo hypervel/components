@@ -18,7 +18,7 @@ final class WithoutBroadcasting
     /**
      * The stream event classes that should not be broadcast.
      *
-     * @var array<int, class-string<StreamEvent>>
+     * @var array<array-key, class-string<StreamEvent>>
      */
     public array $events;
 
@@ -41,7 +41,7 @@ final class WithoutBroadcasting
     /**
      * Determine if the given event is excluded by the resolved skip set.
      *
-     * @param array<int, class-string<StreamEvent>> $events
+     * @param array<array-key, class-string<StreamEvent>> $events
      */
     public static function excludes(array $events, StreamEvent $event): bool
     {
@@ -51,7 +51,7 @@ final class WithoutBroadcasting
     /**
      * Get the stream event classes that should not be broadcast for the target agent.
      *
-     * @return array<int, class-string<StreamEvent>>
+     * @return array<array-key, class-string<StreamEvent>>
      */
     public static function eventsFor(?object $target): array
     {

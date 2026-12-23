@@ -154,23 +154,24 @@ class FakeClassificationGateway implements ClassificationGateway
     /**
      * Generate a fake choice answer.
      *
-     * @param list<array-key> $options
+     * @param non-empty-list<array-key> $options
      */
     protected function fakeChoiceAnswer(array $options): ChoiceAnswer
     {
         $probabilities = $this->randomDistribution($options);
+        $highestProbability = max($probabilities);
 
         return new ChoiceAnswer(
-            (string) array_search(max($probabilities), $probabilities, true),
+            (string) array_search($highestProbability, $probabilities, true),
             $probabilities,
-            round(max($probabilities), 3),
+            round($highestProbability, 3),
         );
     }
 
     /**
      * Generate a fake score answer.
      *
-     * @param list<array<array-key, mixed>|string> $levels
+     * @param non-empty-list<array<array-key, mixed>|string> $levels
      */
     protected function fakeScoreAnswer(array $levels): ScoreAnswer
     {
@@ -184,8 +185,10 @@ class FakeClassificationGateway implements ClassificationGateway
     /**
      * Generate random probabilities summing to one over the given keys.
      *
-     * @param list<int|string> $keys
-     * @return array<int|string, float>
+     * @template TKey of array-key
+     *
+     * @param non-empty-list<TKey> $keys
+     * @return non-empty-array<TKey, float>
      */
     protected function randomDistribution(array $keys): array
     {

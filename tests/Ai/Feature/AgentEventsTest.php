@@ -885,6 +885,34 @@ class AgentEventsTest extends TestCase
         Event::assertNotDispatched(AgentFailed::class);
     }
 
+    #[WithConfig('app.debug', true)]
+    #[WithConfig('ai.conversations.generate_title', false)]
+    #[TestWith([false], 'tool output')]
+    #[TestWith([true], 'debug failure message')]
+    public function testIncompleteUtf8InToolTextDoesNotBreakTheNextRequestOrLoseTheTurn(bool $fails): void
+    {
+        $tool = Double::for(new NamedTool('read_menu'))->passthru();
+        $text = "Menu du Caf\xc3";
+
+        if ($fails) {
+            Exceptions::fake();
+            $tool->expects('handle')->throws(new RuntimeException($text));
+        } else {
+            $tool->expects('handle')->returns($text);
+        }
+
+        Http::fakeSequence()
+            ->pushResponse(fakeGroqToolCallResponse('read_menu'))
+            ->pushResponse(fakeGroqResponse('Done'));
+
+        $agent = (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->withTools([$tool]);
+        $response = $agent->prompt('Read the menu', provider: 'groq');
+
+        $this->assertSame('Done', $response->text);
+        $row = DB::table('agent_conversation_messages')->where('role', 'assistant')->sole();
+        $this->assertStringContainsString('Menu du Caf', json_decode($row->steps, true)[0]['tool_calls'][0]['result']);
+    }
+
     public function testFailoverAfterAToolStartsIsTerminalAndPersistsItsResult(): void
     {
         Event::fake([AgentFailed::class, AgentFailedOver::class]);

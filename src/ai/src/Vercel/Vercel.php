@@ -174,7 +174,7 @@ class Vercel
     /**
      * Settle a hydrated tool part with its result, wherever the call was rendered.
      *
-     * @param array<int, array<string, mixed>> $result
+     * @param list<array<string, mixed>> $result
      * @param array<string, array{int, int}> $partRefs
      */
     protected static function applyUiToolOutput(array &$result, array $partRefs, string $id, mixed $output, bool $denied): void
@@ -199,7 +199,7 @@ class Vercel
     /**
      * Settle a hydrated tool part with its failure text.
      *
-     * @param array<int, array<string, mixed>> $result
+     * @param list<array<string, mixed>> $result
      * @param array<string, array{int, int}> $partRefs
      */
     protected static function applyUiToolError(array &$result, array $partRefs, string $id, mixed $error): void
@@ -223,7 +223,7 @@ class Vercel
     protected static function attachmentsFrom(Message|ConversationMessage $message): Collection
     {
         return match (true) {
-            $message instanceof UserMessage => $message->attachments,
+            $message instanceof UserMessage => $message->attachments->whereInstanceOf(File::class)->values(),
             $message instanceof ConversationMessage => (new Collection($message->attachments ?? []))
                 ->map(fn (mixed $attachment): ?File => is_array($attachment) ? File::fromArray($attachment) : null)
                 ->filter()
@@ -372,7 +372,7 @@ class Vercel
      * Filter the given parts down to the tool parts.
      *
      * @param iterable<int, mixed> $parts
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<int, non-empty-array<array-key, mixed>>
      */
     protected static function toolParts(iterable $parts): Collection
     {
