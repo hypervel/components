@@ -13,6 +13,9 @@ use Hypervel\Watcher\Driver\AbstractDriver;
 use Hypervel\Watcher\Option;
 use RuntimeException;
 
+use function proc_close;
+use function proc_open;
+
 class AbstractDriverTest extends TestCase
 {
     public function testPollingScansImmediatelyAndThenWaitsBetweenScans(): void
@@ -155,6 +158,22 @@ class AbstractDriverTest extends TestCase
         $this->assertSame($exception, $caught);
         $this->assertFalse($driver->hasActiveStopSignal());
     }
+
+    public function testCommandsKeepTheirResultAfterAnotherProcessWasWaitedOn(): void
+    {
+        // Waiting on a running child leaves Swoole's child signal handler active, as the watched server does.
+        proc_close(proc_open(['sleep', '0.01'], [], $pipes));
+
+        $driver = new PollingDriverStub(1.0, static function (): void {
+        });
+
+        // Closing the output early lets that handler collect the command before its own wait does.
+        // The first name is one Symfony would replace if the command were not passed to the shell as an argument.
+        $this->assertSame(
+            ['code' => 3, 'output' => "\"\${:NAME}\"\0second\0"],
+            $driver->execForTest("printf '\"\${:NAME}\"\\0second\\0'; exec >&-; sleep 0.05; exit 3"),
+        );
+    }
 }
 
 class PollingDriverStub extends AbstractDriver
@@ -174,5 +193,10 @@ class PollingDriverStub extends AbstractDriver
     public function hasActiveStopSignal(): bool
     {
         return $this->stopSignal !== null;
+    }
+
+    public function execForTest(string $command): array
+    {
+        return $this->exec($command);
     }
 }

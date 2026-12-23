@@ -42,7 +42,8 @@
         "hypervel/foundation": "^0.4",
         "hypervel/support": "^0.4",
         "symfony/console": "^8.2.2",
-        "symfony/finder": "^8.2.2"
+        "symfony/finder": "^8.2.2",
+        "symfony/process": "^8.2.2"
     },
     "config": {
         "sort-packages": true
