@@ -112,6 +112,6 @@ class GdDriver extends InterventionDriver
      */
     protected function encodeBlankGif(): void
     {
-        imagegif(imagecreatetruecolor(1, 1), fopen('php://memory', 'w'));
+        imagegif(imagecreatetruecolor(1, 1), 'php://memory');
     }
 }
