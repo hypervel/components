@@ -2561,16 +2561,14 @@ $response->usage->cacheWriteInputTokens;
 
 Both of these counts are subsets of the input token total, which is discussed further in the [usage documentation](#usage).
 
-The `anthropic` and `bedrock` providers only cache when asked. The `CacheInstructions`, `CacheToolDefinitions`, and `CacheMessages` attributes place cache breakpoints at the end of your agent's instructions, tool definitions, and conversation messages so subsequent turns read that prefix from the cache instead of writing it again:
+The `anthropic` and `bedrock` providers only cache when asked. The `CacheInstructions` and `CacheToolDefinitions` attributes place a cache breakpoint at the end of your agent's instructions and tool definitions, so every conversation reads that prefix from the cache instead of writing it again:
 
 ```php
 use Hypervel\Ai\Attributes\CacheInstructions;
-use Hypervel\Ai\Attributes\CacheMessages;
 use Hypervel\Ai\Attributes\CacheToolDefinitions;
 
 #[CacheInstructions]
 #[CacheToolDefinitions]
-#[CacheMessages]
 class SalesCoach implements Agent
 {
     use Promptable;
@@ -2581,22 +2579,37 @@ class SalesCoach implements Agent
 
 If your instructions change on every request, such as when they embed the current date, use `CacheToolDefinitions` alone. Caching a prefix that changes on every request creates a new cache entry each time, so you pay to write it to the cache without ever reusing it.
 
-`CacheMessages` enables automatic prompt caching on Anthropic and OpenRouter, and appends a cache point after the last message on each Bedrock Converse step. A top-level `cache_control` option supplied via [provider options](#provider-options) (or `additionalModelRequestFields.cache_control` on Bedrock) takes precedence over `CacheMessages`.
-
-OpenRouter also supports `CacheInstructions` and `CacheMessages` for models that accept cache control.
-
-Providers that do not support these attributes ignore them, so an agent may safely declare them while using [failover](#failover).
+OpenRouter also supports `CacheInstructions` for models that accept cache control. Providers that do not support these attributes ignore them, so an agent may safely declare them while using [failover](#failover).
 
 Cached prefixes are retained for five minutes by default. Anthropic, OpenRouter, and supported Claude models on Amazon Bedrock may retain them for an hour if you pass a TTL to the attribute:
 
 ```php
 #[CacheInstructions('1h')]
 #[CacheToolDefinitions('1h')]
-#[CacheMessages('1h')]
 ```
 
+Alternatively, Anthropic's automatic caching may be enabled via a top-level `cache_control` [provider option](#provider-options). This places a single breakpoint after the last block of the request, so the breakpoint advances as the conversation grows and each turn reads the previous turns from the cache. Both mechanisms may be combined.
+
+The `CacheMessages` attribute is the attribute equivalent of automatic caching. It places a breakpoint after the last message, so the breakpoint advances as the conversation grows, and it accepts an optional `'1h'` TTL. It is supported by the `anthropic`, `bedrock`, and `openrouter` providers:
+
+```php
+use Hypervel\Ai\Attributes\CacheMessages;
+use Hypervel\Ai\Attributes\CacheToolDefinitions;
+
+#[CacheToolDefinitions]
+#[CacheMessages]
+class SalesCoach implements Agent
+{
+    use Promptable;
+
+    // ...
+}
+```
+
+If you also pass a top-level `cache_control` provider option, or `additionalModelRequestFields.cache_control` on Bedrock, it takes precedence over the `CacheMessages` attribute.
+
 > [!WARNING]
-> Providers build prompts in the order tools, instructions, and messages. A one-hour cache cannot follow a five-minute cache. When a request caches both tool definitions and instructions, caching instructions for an hour requires caching tool definitions for an hour too. Likewise, a one-hour messages or automatic cache requires any cached instructions or tool definitions in the request to use a one-hour TTL. Otherwise, an `InvalidArgumentException` is thrown.
+> Providers build prompts in the order tools, instructions, and messages, so a one-hour breakpoint may not follow a shorter-lived one. For example, `#[CacheToolDefinitions('1h')]` with `#[CacheInstructions('5m')]` is allowed, but `#[CacheInstructions('1h')]` with `#[CacheToolDefinitions('5m')]` throws an `InvalidArgumentException`. Likewise, a one-hour `CacheMessages` attribute or top-level `cache_control` option throws if your instructions or tool definitions are cached for less than an hour.
 
 <a name="human-tool-approval"></a>
 ## Human Tool Approval
@@ -3537,7 +3550,7 @@ $result->meta->provider;
 <a name="classifying-images"></a>
 ### Classifying Images
 
-When using the OpenAI, OpenAI-compatible, Gemini, TypeSafe, or OpenRouter providers, images may be classified alongside the given content by passing them as the second argument to the `of` method. Images may be created using the same [file classes used for attachments](#attachments):
+When using the OpenAI, OpenAI-compatible, Gemini, TypeSafe, OpenRouter, or Laravel Cloud providers, images may be classified alongside the given content by passing them as the second argument to the `of` method. Images may be created using the same [file classes used for attachments](#attachments):
 
 ```php
 use Hypervel\Ai\Classification;
