@@ -263,7 +263,7 @@ class LoadSkill implements Tool, Transient
     /**
      * Get a copy of the tool that also loads the given skills.
      *
-     * @param list<Closure|Skill|string> $sources
+     * @param iterable<int, Closure|Skill|string> $sources
      */
     protected function withSkills(iterable $sources): static
     {
