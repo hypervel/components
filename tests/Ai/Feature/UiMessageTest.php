@@ -547,7 +547,50 @@ class UiMessageTest extends TestCase
      */
     public static function approvalStates(): array
     {
-        return [['paused', null, true], ['paused', null, true, null], ['paused', 'claim', false], ['failed', null, false], ['completed', null, false]];
+        return [['paused', null, true], ['paused', null, true, null], ['paused', null, true, '0'], ['paused', 'claim', false], ['failed', null, false], ['completed', null, false]];
+    }
+
+    public function testATurnPausedOnInputHydratesTheSchemaAndDataTheClientRendersFrom(): void
+    {
+        $descriptor = [
+            'inputSchema' => ['type' => 'object', 'properties' => ['plan' => ['type' => 'string']]],
+            'data' => ['plans' => ['Basic', 'Pro']],
+        ];
+
+        $ui = Vercel::toUiMessages([
+            new ConversationMessage([
+                'id' => 'msg-2',
+                'role' => 'assistant',
+                'content' => null,
+                'status' => 'paused',
+                'steps' => [['tool_calls' => [[
+                    'id' => 'call-1',
+                    'name' => 'PickPlan',
+                    'arguments' => [],
+                    'approval_reason' => null,
+                    'approval_input_schema' => $descriptor['inputSchema'],
+                    'approval_data' => $descriptor['data'],
+                ]]]],
+            ]),
+        ]);
+
+        $this->assertSame(['id' => 'call-1', 'descriptor' => $descriptor], $ui[0]['parts'][0]['approval']);
+    }
+
+    public function testAStoredToolResultHydratesTheDataItReturnedForTheClient(): void
+    {
+        $ui = Vercel::toUiMessages([
+            new ConversationMessage([
+                'id' => 'msg-2',
+                'role' => 'assistant',
+                'content' => null,
+                'steps' => [['tool_calls' => [['id' => 'call-1', 'name' => 'ReceiptTool', 'arguments' => [], 'result' => 'Total: $41.00', 'data' => ['total' => '$41.00']]]]],
+            ]),
+        ]);
+
+        $this->assertSame('Total: $41.00', $ui[0]['parts'][0]['output']);
+        $this->assertSame(['type' => 'data-tool-output', 'id' => 'call-1', 'data' => ['total' => '$41.00']], $ui[0]['parts'][1]);
+        $this->assertSame('Total: $41.00', Vercel::fromUiMessages($ui)[1]->toolResults->sole()->result);
     }
 
     #[DataProvider('failedOutputs')]
@@ -602,13 +645,14 @@ class UiMessageTest extends TestCase
     {
         $ui = Vercel::toUiMessages([
             new AssistantMessage('', collect([new ToolCall('call-1', 'getWeather', ['city' => 'Lisbon'])])),
-            new ToolResultMessage(collect([new ToolResult('call-1', 'getWeather', ['city' => 'Lisbon'], 'Sunny')])),
+            new ToolResultMessage(collect([new ToolResult('call-1', 'getWeather', ['city' => 'Lisbon'], 'Sunny', data: ['high' => 24])])),
             new AssistantMessage('It is sunny.'),
         ]);
 
         $this->assertCount(2, $ui);
         $this->assertSame('output-available', $ui[0]['parts'][0]['state']);
         $this->assertSame('Sunny', $ui[0]['parts'][0]['output']);
+        $this->assertSame(['type' => 'data-tool-output', 'id' => 'call-1', 'data' => ['high' => 24]], $ui[0]['parts'][1]);
         $this->assertSame([['type' => 'text', 'text' => 'It is sunny.']], $ui[1]['parts']);
     }
 

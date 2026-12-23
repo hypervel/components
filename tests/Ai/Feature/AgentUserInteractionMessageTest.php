@@ -176,6 +176,19 @@ class AgentUserInteractionMessageTest extends TestCase
         $this->assertSame('The tool call was denied.', $messages[1]->toolResults[0]->result);
     }
 
+    #[TestWith([['error' => 'The tool call failed.'], false])]
+    #[TestWith([['error' => 'The user rejected this tool call.', 'denied' => true], true])]
+    public function testAStreamedFailureIsReadFromTheMetadataClientsMergeIntoTheToolMessage(array $metadata, bool $denied): void
+    {
+        $result = AgentUserInteraction::fromMessage([
+            'id' => 'm1', 'role' => 'tool', 'toolCallId' => 'call-1', 'content' => $metadata['error'], 'metadata' => $metadata,
+        ])->toolResults[0];
+
+        $this->assertSame($metadata['error'], $result->result);
+        $this->assertSame($denied, $result->denied);
+        $this->assertSame(! $denied, $result->failed);
+    }
+
     // REMOVED: Upstream tests asserting AG-UI tool message ids copy into ToolCall::$resultId and ToolResult::$resultId (see AgentUserInteraction::toolResultFrom()).
 
     public function testSystemAndDeveloperMessagesAreSkippedAndMalformedToolMessagesAreDropped(): void
@@ -296,6 +309,20 @@ class AgentUserInteractionMessageTest extends TestCase
         $this->assertCount(3, $chat->decisions()->all());
     }
 
+    #[TestWith([['answer' => 'Pro']])]
+    #[TestWith([[]])]
+    #[TestWith([['approved' => true, 'note' => 'Ship it']])]
+    #[TestWith([['approved' => 'yes']])]
+    public function testAResolvedResumeEntryCarryingValuesSubmitsThem(array $payload): void
+    {
+        $decision = AgentUserInteraction::decisionsFrom([
+            ['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => $payload],
+        ])->get('call-1');
+
+        $this->assertTrue($decision->isSubmitted());
+        $this->assertSame($payload, $decision->arguments);
+    }
+
     public function testANewUserPromptCannotBypassThePendingApprovals(): void
     {
         AssistantAgent::fake(['Deleted.']);
@@ -333,7 +360,7 @@ class AgentUserInteractionMessageTest extends TestCase
     public function testMalformedResumeEntriesAreSkippedRatherThanRejected(): void
     {
         $this->assertNull(AgentUserInteraction::decisionsFrom([['status' => 'cancelled']]));
-        $this->assertNull(AgentUserInteraction::decisionsFrom([['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => 'yes']]]));
+        $this->assertNull(AgentUserInteraction::decisionsFrom([['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => 'yes']]));
         $this->assertNull(AgentUserInteraction::decisionsFrom([['interruptId' => 'call-1', 'status' => 'ignored', 'payload' => ['approved' => true]]]));
     }
 
@@ -363,6 +390,31 @@ class AgentUserInteractionMessageTest extends TestCase
         $this->assertSame('call-1', $state['interrupts'][0]['toolCallId']);
     }
 
+    public function testAStoredTurnPausedOnInputHydratesAnInputInterrupt(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']], 'required' => ['answer']];
+
+        $interrupt = AgentUserInteraction::toClientState([
+            new ConversationMessage([
+                'id' => 'msg-2',
+                'role' => 'assistant',
+                'status' => 'paused',
+                'steps' => [['tool_calls' => [[
+                    'id' => 'call-1',
+                    'name' => 'ChoiceTool',
+                    'arguments' => [],
+                    'approval_reason' => null,
+                    'approval_input_schema' => $schema,
+                    'approval_data' => ['hint' => 'Pick one.'],
+                ]]]],
+            ]),
+        ])['interrupts'][0];
+
+        $this->assertSame('input_required', $interrupt['reason']);
+        $this->assertSame($schema, $interrupt['responseSchema']);
+        $this->assertSame(['hint' => 'Pick one.'], $interrupt['metadata']['data']);
+    }
+
     public function testStoredTextMessagesBecomeAgUiMessages(): void
     {
         $stored = [
@@ -386,7 +438,7 @@ class AgentUserInteractionMessageTest extends TestCase
                 'id' => 'msg-2',
                 'role' => 'assistant',
                 'content' => null,
-                'steps' => [['tool_calls' => [['id' => 'call-1', 'name' => 'getWeather', 'arguments' => ['city' => 'Lisbon'], 'result' => 'Sunny', 'result_id' => 'result-1']]]],
+                'steps' => [['tool_calls' => [['id' => 'call-1', 'name' => 'getWeather', 'arguments' => ['city' => 'Lisbon'], 'result' => 'Sunny', 'result_id' => 'result-1', 'data' => ['high' => 24]]]]],
             ]),
         ])['messages'];
 
@@ -400,7 +452,7 @@ class AgentUserInteractionMessageTest extends TestCase
                     'function' => ['name' => 'getWeather', 'arguments' => '{"city":"Lisbon"}'],
                 ]],
             ],
-            ['id' => 'result-1', 'role' => 'tool', 'toolCallId' => 'call-1', 'content' => 'Sunny'],
+            ['id' => 'result-1', 'role' => 'tool', 'toolCallId' => 'call-1', 'content' => 'Sunny', 'metadata' => ['data' => ['high' => 24]]],
         ], $messages);
     }
 

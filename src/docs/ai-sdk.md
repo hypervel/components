@@ -35,6 +35,7 @@
     - [Provider Options](#provider-options)
     - [Prompt Caching](#prompt-caching)
 - [Human Tool Approval](#human-tool-approval)
+    - [Requesting User Input](#requesting-user-input)
     - [Complete Approval Flow](#complete-approval-flow)
 - [Images](#images)
 - [Audio (TTS)](#audio)
@@ -857,7 +858,7 @@ If the most recent turn is paused awaiting [tool approval](#human-tool-approval)
 
 ```php
 foreach ($store->pendingApprovalsFor($conversationId) as $approval) {
-    // $approval->id, $approval->tool, $approval->arguments, $approval->reason...
+    // $approval->id, $approval->tool, $approval->arguments, $approval->reason, $approval->inputSchema...
 }
 ```
 
@@ -1674,6 +1675,32 @@ The tool call failed: Order 1234 can no longer be refunded.
 Exception messages may contain sensitive details such as query bindings or server paths. Return a string from your tool when the model should know why an expected failure occurred.
 
 The failed result is available through the response's `toolResults`, and streamed responses emit it as a failed `tool_result` event. [Sub-agents](#sub-agents) used as tools are handled the same way when they throw.
+
+<a name="returning-data-to-the-client"></a>
+#### Returning Data to the Client
+
+The text a tool returns is written for the model, but your frontend may need structured data to render the result. To provide both, return a `Response` instance from the tool's `handle` method. The model only receives the text:
+
+```php
+use Hypervel\Ai\Tools\Request;
+use Hypervel\Ai\Tools\Response;
+use Stringable;
+
+/**
+ * Execute the tool.
+ */
+public function handle(Request $request): Stringable|string
+{
+    $order = Order::findOrFail($request['order_id']);
+
+    return new Response(
+        "Order {$order->id} is {$order->status}.",
+        data: $order->only('id', 'status', 'delivery_date'),
+    );
+}
+```
+
+The data is available through the `data` property of each result in the response's `toolResults`, and is included in streamed `tool_result` events and stored conversations. The [Vercel AI SDK stream protocol](#stream-protocols) sends it as a `data-tool-output` part whose `id` is the tool call's ID, while the Agent User Interaction protocol includes it in the tool result's `metadata.data` field.
 
 <a name="similarity-search"></a>
 #### Similarity Search
@@ -2642,6 +2669,14 @@ protected function needsApproval(Request $request): Approval|bool
 }
 ```
 
+If your frontend needs more than a reason to render the approval request, you may also provide an array of data:
+
+```php
+return Approval::required('This will permanently delete a file.', data: [
+    'size' => Storage::size($request['path']),
+]);
+```
+
 You may override a tool's approval requirement when returning it from an agent's `tools` method:
 
 ```php
@@ -2654,7 +2689,7 @@ public function tools(): iterable
 }
 ```
 
-When an approvable tool is called, the agent pauses before executing it. You may inspect the response's pending approvals, which contain each tool call's ID, tool name, arguments, and approval reason:
+When an approvable tool is called, the agent pauses before executing it. You may inspect the response's pending approvals, which contain each tool call's ID, tool name, arguments, approval reason, and data:
 
 ```php
 $response = (new FileAssistant)
@@ -2667,6 +2702,7 @@ if ($response->hasPendingApprovals()) {
         // $approval->tool
         // $approval->arguments
         // $approval->reason
+        // $approval->data
     }
 }
 ```
@@ -2741,6 +2777,109 @@ Stored history prevents the client from replacing pending tool calls, but tools 
 For queued agents, the resulting response is passed to the `then` callback, and Hypervel also dispatches a `ToolApprovalRequested` event.
 
 Hypervel stores the result of an approved tool before asking the model to continue. If generation then fails, the approval has already been resolved. Continue the conversation with a normal text prompt instead of submitting the same approval decisions again.
+
+<a name="requesting-user-input"></a>
+### Requesting User Input
+
+Some tool arguments should come from the user instead of the model, such as which saved address to ship an order to. To pause the agent until the user provides these values, implement the `RequiresInput` contract. The model fills in the arguments defined by the tool's `schema` method, while the `input` method defines the values the user must provide:
+
+```php
+<?php
+
+namespace App\Ai\Tools;
+
+use App\Models\User;
+use Hypervel\Ai\Contracts\RequiresInput;
+use Hypervel\Ai\Contracts\Tool;
+use Hypervel\Ai\Tools\Request;
+use Hypervel\Contracts\JsonSchema\JsonSchema;
+use Stringable;
+
+class PickShippingAddress implements RequiresInput, Tool
+{
+    /**
+     * Create a new tool instance.
+     */
+    public function __construct(protected User $user)
+    {
+    }
+
+    /**
+     * Get the description of the tool's purpose.
+     */
+    public function description(): Stringable|string
+    {
+        return 'Ask the user which saved address to ship the order to.';
+    }
+
+    /**
+     * Get the tool's schema definition.
+     */
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'order_id' => $schema->integer()->required(),
+        ];
+    }
+
+    /**
+     * Get the schema for the values the user must provide.
+     */
+    public function input(JsonSchema $schema, Request $request): array
+    {
+        return [
+            'address_id' => $schema->integer()
+                ->enum($this->user->addresses->modelKeys())
+                ->required(),
+        ];
+    }
+
+    /**
+     * Execute the tool.
+     */
+    public function handle(Request $request): Stringable|string
+    {
+        $order = $this->user->orders()->findOrFail($request['order_id']);
+
+        $order->update(['address_id' => $request['address_id']]);
+
+        return "Order {$order->id} will ship to address {$request['address_id']}.";
+    }
+}
+```
+
+When the model calls this tool, the agent pauses and adds the call to the response's pending approvals. The `inputSchema` property contains the JSON schema your frontend may use to render a form:
+
+```php
+foreach ($response->pendingApprovals as $approval) {
+    if ($approval->requiresInput()) {
+        // $approval->inputSchema
+    }
+}
+```
+
+Use the `Decision::submit` method to resume the agent with the user's values. Values the tool did not ask for are ignored:
+
+```php
+$response = (new ShippingAgent($user))
+    ->continue($conversationId, as: $user)
+    ->prompt(Decisions::from([
+        'call_abc' => Decision::submit(['address_id' => 3]),
+    ]));
+```
+
+Hypervel validates the values before running the tool. If any are missing or invalid, an `InvalidToolInputException` is thrown and the agent remains paused so the user may try again. For requests that expect JSON, the exception is rendered as a `422` response containing the validation errors and pending approvals. You may also decline to provide the values by rejecting the tool call.
+
+A value defined only by the `input` method is always requested from the user, even if the model attempts to provide it. To let the model provide the value when it is already known, define it in the `schema` method as well. The agent will then only pause when the value is missing or invalid.
+
+The `input` method receives the arguments provided by the model, so you may use them to build the schema. However, it should define every value the tool may need, since the user can only submit values that were part of the schema when the agent paused.
+
+A tool may implement both `RequiresInput` and `Approvable`. When its values are missing, the agent asks for them along with the approval reason, and submitting them approves the call. When the model has already provided valid values, the agent only asks for approval.
+
+Pauses for user input are supported by the same [stream protocols](#stream-protocols) as approvals. The Vercel AI SDK protocol includes the schema in the approval request's `approvalDescriptor`. Since `useChat` approval responses cannot contain values, submit them to your own route and resume the agent with `Decision::submit`. AG-UI clients receive an `input_required` interrupt and may return the values in its resume payload.
+
+> [!NOTE]
+> AG-UI clients answer approvals with a payload containing only a boolean `approved` value, so avoid using `approved` as a tool's only input. If you only need a yes or no answer, make the tool approvable instead.
 
 <a name="complete-approval-flow"></a>
 ### Complete Approval Flow

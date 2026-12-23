@@ -46,6 +46,7 @@ use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\Responses\TextResponse;
+use Hypervel\Ai\Tools\Response as ToolResponse;
 use Hypervel\Ai\Tools\ToolNameResolver;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\UploadedFile;
@@ -60,12 +61,14 @@ use Hypervel\Sentry\Features\Ai\AiMessagePart;
 use Hypervel\Sentry\Features\Ai\AiSpanDataBag;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Features\Ai\AiTracingState;
+use Hypervel\Support\Stringable as FluentString;
 use InvalidArgumentException;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
+use Stringable;
 use Throwable;
 use WeakReference;
 
@@ -499,9 +502,17 @@ class AiIntegration extends Feature
         $data = new AiSpanDataBag($span->getData());
 
         if ($this->shouldCollectGenAiOutputs()) {
-            $data->set('gen_ai.tool.call.result', is_string($event->result)
-                ? AiDataSanitizer::truncateString(AiDataSanitizer::redactBinaryInString($event->result))
-                : AiDataSanitizer::encodeIfNotString($event->result));
+            // A tool response also carries data meant only for the client.
+            $result = $event->result instanceof ToolResponse ? $event->result->text : $event->result;
+
+            $data->set('gen_ai.tool.call.result', match (true) {
+                is_string($result), $result instanceof FluentString => AiDataSanitizer::truncateString(
+                    AiDataSanitizer::redactBinaryInString((string) $result)
+                ),
+                // Views and other lazy text have not been rendered yet. Rendering them here would do that work twice.
+                $result instanceof Stringable => null,
+                default => AiDataSanitizer::encodeIfNotString($result),
+            });
         }
 
         $span->setData($data->toArray());
