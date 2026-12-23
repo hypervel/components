@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
+use Hypervel\Database\Connection;
+use Hypervel\Database\PdoConnection;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithDatabaseTransactions;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
+use PDO;
+use RuntimeException;
+
+use function implode;
+use function sprintf;
 
 trait DatabaseTransactions
 {
@@ -57,9 +64,27 @@ trait DatabaseTransactions
 
     /**
      * Rollback transactions on all connections.
+     *
+     * @throws RuntimeException
      */
     protected function rollbackDatabaseTransactionWork(): void
     {
-        $this->rollbackTestTransactions(checkForImplicitCommit: false);
+        $endedConnections = [];
+
+        $this->rollbackTestTransactions(static function (Connection $connection) use (&$endedConnections): void {
+            // A connection the test purged has no PDO until it is used again.
+            if ($connection instanceof PdoConnection
+                && $connection->transactionLevel() === 0
+                && $connection->getRawPdo() instanceof PDO) {
+                $endedConnections[] = $connection->getName();
+            }
+        });
+
+        if ($endedConnections !== []) {
+            throw new RuntimeException(sprintf(
+                'The test transaction on the [%s] database connection was ended before the test finished, so anything the test wrote after that was not rolled back. This is usually caused by committing the transaction or by rolling back a transaction that was never started.',
+                implode(', ', $endedConnections),
+            ));
+        }
     }
 }

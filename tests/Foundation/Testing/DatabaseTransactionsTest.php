@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Foundation\Testing;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Database\Capsule\Manager as Capsule;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\SQLiteConnection;
@@ -39,6 +40,67 @@ class DatabaseTransactionsTest extends TestCase
         } catch (RuntimeException $exception) {
             $this->assertSame($failure, $exception);
         }
+    }
+
+    public function testTestTransactionIsRolledBack(): void
+    {
+        $testCase = $this->createTestCaseWithDatabases();
+        $testCase->beginDatabaseTransactionWork();
+
+        $connection = $testCase->app->make('db')->connection('first');
+        $pdo = $connection->getPdo();
+
+        $testCase->rollbackDatabaseTransactionWork();
+
+        $this->assertFalse($pdo->inTransaction());
+        $this->assertSame(0, $connection->transactionLevel());
+    }
+
+    public function testExceptionIsThrownWhenTheTestCommitsItsTransaction(): void
+    {
+        $testCase = $this->createTestCaseWithDatabases();
+        $testCase->beginDatabaseTransactionWork();
+
+        $secondPdo = $testCase->app->make('db')->connection('second')->getPdo();
+        $testCase->app->make('db')->connection('first')->commit();
+
+        try {
+            $testCase->rollbackDatabaseTransactionWork();
+            $this->fail('Expected the ended transaction to be reported.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(
+                'The test transaction on the [first] database connection was ended before the test finished, so anything the test wrote after that was not rolled back. This is usually caused by committing the transaction or by rolling back a transaction that was never started.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertFalse($secondPdo->inTransaction());
+    }
+
+    public function testExceptionIsThrownWhenTheTestRollsBackATransactionItNeverStarted(): void
+    {
+        $testCase = $this->createTestCaseWithDatabases();
+        $testCase->beginDatabaseTransactionWork();
+
+        $testCase->app->make('db')->connection('first')->rollBack();
+        $testCase->app->make('db')->connection('second')->rollBack();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageMatches('/^The test transaction on the \[first, second\] database connection was ended/');
+
+        $testCase->rollbackDatabaseTransactionWork();
+    }
+
+    public function testNoExceptionIsThrownWhenTheTestPurgesTheConnection(): void
+    {
+        $testCase = $this->createTestCaseWithDatabases();
+        $testCase->beginDatabaseTransactionWork();
+
+        $testCase->app->make('db')->purge('first');
+
+        $testCase->rollbackDatabaseTransactionWork();
+
+        $this->assertNotInstanceOf(PDO::class, $testCase->app->make('db')->connection('first')->getRawPdo());
     }
 
     public function testTestTransactionIsRolledBackWhenTheTestLeavesATransactionOpen(): void
@@ -101,6 +163,22 @@ class DatabaseTransactionsTest extends TestCase
         }
 
         $this->assertFalse($second->inTransaction());
+    }
+
+    /**
+     * Create a test case with two in-memory databases.
+     */
+    private function createTestCaseWithDatabases(): DatabaseTransactionsTestCase
+    {
+        $capsule = new Capsule($app = new Container);
+        $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'first');
+        $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'second');
+        $app->instance('db', $capsule->getDatabaseManager());
+
+        $testCase = new DatabaseTransactionsTestCase($app);
+        $testCase->connectionsToTransact = ['first', 'second'];
+
+        return $testCase;
     }
 
     /**
