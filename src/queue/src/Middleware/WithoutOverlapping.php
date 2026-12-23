@@ -11,6 +11,7 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueProtocol;
 use Hypervel\Support\InteractsWithTime;
+use Hypervel\Support\SafeCaller;
 use UnitEnum;
 
 use function hash;
@@ -78,8 +79,8 @@ class WithoutOverlapping
      */
     public function handle(mixed $job, callable $next): mixed
     {
-        $lock = Container::getInstance()
-            ->make(CacheFactory::class)
+        $container = Container::getInstance();
+        $lock = $container->make(CacheFactory::class)
             ->store($this->storeName)
             ->lock($this->getLockKey($job), $this->expiresAfter);
 
@@ -87,7 +88,8 @@ class WithoutOverlapping
             try {
                 $next($job);
             } finally {
-                $lock->release();
+                // A release failure must not replace the job's result or exception.
+                $container->make(SafeCaller::class)->call($lock->release(...));
             }
         } elseif (! is_null($this->releaseAfter)) {
             $job->release($this->releaseAfter);

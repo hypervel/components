@@ -8,16 +8,20 @@ use Exception;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function hash;
 use function serialize;
@@ -63,6 +67,38 @@ class WithoutOverlappingJobsTest extends QueueTestCase
 
             $this->assertTrue(FailedOverlappingTestJob::$handled);
             $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->acquire());
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testLockReleaseFailureDoesNotReplaceTheJobOutcome(bool $jobFails): void
+    {
+        Exceptions::fake();
+        $lock = Double::for(Lock::class)->strict();
+        $lock->expects('get')->returns(true);
+        $lock->expects('release')->throws(new RuntimeException('Release failed.'));
+        $cache = Double::for(Cache::class)->strict();
+        $cache->expects('lock')->returns($lock);
+        $factory = Double::for(CacheFactory::class)->strict();
+        $factory->expects('store')->returns($cache);
+        $this->app->instance(CacheFactory::class, $factory->instance());
+
+        $job = new FakeJob;
+        $failure = new Exception('Job failed.');
+        if ($jobFails) {
+            $this->expectExceptionObject($failure);
+        }
+
+        try {
+            (new WithoutOverlapping)->handle($job, static function () use ($jobFails, $failure): void {
+                if ($jobFails) {
+                    throw $failure;
+                }
+            });
+        } finally {
+            Exceptions::assertReported(RuntimeException::class);
+            $this->assertFalse($job->isReleased());
         }
     }
 
