@@ -26,7 +26,7 @@ use function json_decode;
 use function json_encode;
 use function str_starts_with;
 use function strlen;
-use function strtoupper;
+use function strtolower;
 use function substr;
 use function swoole_clear_error;
 
@@ -303,12 +303,12 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      */
     protected function callFlushdb(mixed ...$arguments): mixed
     {
-        $async = strtoupper((string) ($arguments[0] ?? null)) === 'ASYNC';
+        $mode = strtolower((string) ($arguments[0] ?? null));
         $successful = true;
 
         foreach ($this->masters() as $master) {
-            if ($async) {
-                $result = $this->connection->rawCommand($master, 'flushdb', 'async');
+            if ($mode === 'async' || $mode === 'sync') {
+                $result = $this->connection->rawCommand($master, 'flushdb', $mode);
             } else {
                 $result = $this->connection->flushdb($master);
             }

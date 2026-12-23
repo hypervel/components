@@ -115,13 +115,17 @@ class PhpRedisConnection extends RedisConnection
     }
 
     /**
-     * Translate Laravel's ASYNC flag for a queued flush.
+     * Translate flush modes to PhpRedis's optional $sync argument.
      *
      * @return array{string, array<array-key, mixed>}
      */
     protected function prepareFlushdb(mixed ...$arguments): array
     {
-        return ['flushdb', strtoupper((string) ($arguments[0] ?? null)) === 'ASYNC' ? [false] : $arguments];
+        return ['flushdb', match (strtoupper((string) ($arguments[0] ?? null))) {
+            'ASYNC' => [false],
+            'SYNC' => [true],
+            default => $arguments,
+        }];
     }
 
     /**
@@ -129,12 +133,9 @@ class PhpRedisConnection extends RedisConnection
      */
     protected function callFlushdb(mixed ...$arguments): mixed
     {
-        if (strtoupper((string) ($arguments[0] ?? null)) === 'ASYNC') {
-            // PhpRedis's argument is $sync, so true would block the server.
-            return $this->connection->flushdb(false);
-        }
+        [$method, $arguments] = $this->prepareFlushdb(...$arguments);
 
-        return $this->connection->flushdb();
+        return $this->connection->{$method}(...$arguments);
     }
 
     /**

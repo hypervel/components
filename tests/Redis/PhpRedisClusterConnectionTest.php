@@ -39,6 +39,7 @@ use function defined;
 use function implode;
 use function is_array;
 use function stream_get_contents;
+use function strtolower;
 
 class PhpRedisClusterConnectionTest extends TestCase
 {
@@ -186,7 +187,9 @@ class PhpRedisClusterConnectionTest extends TestCase
         $this->assertSame(['127.0.0.1', 6381], $flushCalls[2]['node']);
     }
 
-    public function testItFlushesAllMasterNodesAsync(): void
+    #[TestWith(['ASYNC'])]
+    #[TestWith(['SYNC'])]
+    public function testItFlushesAllMasterNodesWithExplicitMode(string $mode): void
     {
         $masters = [['127.0.0.1', 6379], ['127.0.0.1', 6380]];
         $client = new FakeRedisClusterClient(masters: $masters);
@@ -195,13 +198,13 @@ class PhpRedisClusterConnectionTest extends TestCase
         $connection->setActiveConnection($client);
         $connection->shouldTransform(true);
 
-        $result = $connection->__call('flushdb', ['ASYNC']);
+        $result = $connection->__call('flushdb', [$mode]);
 
         $rawCalls = $client->getRawCommandCalls();
         $this->assertTrue($result);
         $this->assertCount(2, $rawCalls);
-        $this->assertSame([['127.0.0.1', 6379], 'flushdb', 'async'], $rawCalls[0]['args']);
-        $this->assertSame([['127.0.0.1', 6380], 'flushdb', 'async'], $rawCalls[1]['args']);
+        $this->assertSame([['127.0.0.1', 6379], 'flushdb', strtolower($mode)], $rawCalls[0]['args']);
+        $this->assertSame([['127.0.0.1', 6380], 'flushdb', strtolower($mode)], $rawCalls[1]['args']);
     }
 
     public function testClusterTransactionCannotFlushAllMasters(): void

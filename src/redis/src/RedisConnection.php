@@ -1552,8 +1552,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareZadd(string $key, mixed ...$dictionary): array
+    protected function prepareZadd(string $key, mixed $score_or_options, mixed ...$more_scores_and_mems): array
     {
+        $dictionary = [$score_or_options, ...$more_scores_and_mems];
         $options = [];
 
         // After the first score, even an option name is a member.

@@ -1607,6 +1607,7 @@ class RedisConnectionTest extends TestCase
             'hash insert' => ['hsetnx', ['key' => 'f', 'value' => 'v', 'hash' => 'k'], 'hSetNx', ['k', 'f', 'v']],
             'list removal' => ['lrem', ['value' => 'v', 'key' => 'k', 'count' => 2], 'lRem', ['k', 'v', 2]],
             'sorted set' => ['zadd', ['score_or_options' => ['ch' => 1], 'key' => 'k'], 'zAdd', ['k', [], 1, 'ch']],
+            'numeric member' => ['zadd', ['more_scores_and_mems' => '88', 'score_or_options' => 1.0, 'key' => 'k'], 'zAdd', ['k', [], 1.0, '88']],
             'range' => ['zrangebyscore', ['max' => '5', 'min' => '1', 'key' => 'k'], 'zRangeByScore', ['k', '1', '5', []]],
             'reverse range' => ['zrevrangebyscore', ['min' => '1', 'max' => '5', 'key' => 'k'], 'zRevRangeByScore', ['k', '5', '1', []]],
             'intersection' => ['zinterstore', ['keys' => ['a', 'b'], 'output' => 'k'], 'zinterstore', ['k', ['a', 'b'], null, 'sum']],
@@ -2608,42 +2609,21 @@ class RedisConnectionTest extends TestCase
         $this->assertFalse($connection->__call('zrangebyscore', ['sortedset', '1', '5']));
     }
 
-    public function testQueuedFlushdbAsync(): void
+    #[TestWith([['ASYNC'], [false]])]
+    #[TestWith([['sync'], [true]])]
+    #[TestWith([['sync' => false], [false]])]
+    #[TestWith([[], []])]
+    public function testFlushdbPreservesMode(array $arguments, array $expected): void
     {
-        $redis = Double::for(Redis::class)->strict();
-        $redis->expects('getMode')->returns(Redis::PIPELINE);
-        $redis->expects('flushdb')->with(false)->returns($redis);
-        $connection = (new PhpRedisConnectionStub)->setActiveConnection($redis)->shouldTransform();
+        foreach ([Redis::ATOMIC, Redis::PIPELINE] as $mode) {
+            $redis = Double::for(Redis::class)->strict();
+            $redis->expects('getMode')->returns($mode);
+            $result = $mode === Redis::ATOMIC ? true : $redis;
+            $redis->expects('flushdb')->with(...$expected)->returns($result);
+            $connection = (new PhpRedisConnectionStub)->setActiveConnection($redis)->shouldTransform();
 
-        $this->assertSame($redis, $connection->flushdb('ASYNC'));
-    }
-
-    public function testFlushdbAsync(): void
-    {
-        $connection = $this->mockRedisConnection(transform: true);
-
-        $connection->nativeClientForTest()
-            ->expects('flushdb')
-            ->with(false)
-            ->returns(true);
-
-        $result = $connection->__call('flushdb', ['ASYNC']);
-
-        $this->assertTrue($result);
-    }
-
-    public function testFlushdbSync(): void
-    {
-        $connection = $this->mockRedisConnection(transform: true);
-
-        $connection->nativeClientForTest()
-            ->expects('flushdb')
-            ->with()
-            ->returns(true);
-
-        $result = $connection->__call('flushdb', []);
-
-        $this->assertTrue($result);
+            $this->assertSame($result, $connection->flushdb(...$arguments));
+        }
     }
 
     public function testExecuteRaw(): void
