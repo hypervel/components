@@ -184,6 +184,7 @@ Schedule::macro('scheduleMacro', function (): array {
 
 ScheduledEvent::macro('tagEvent', fn (string $tag) => $this->withAttributes(['tag' => $tag]));
 ScheduledEvent::macro('scheduleMacro', static fn (): string => 'event');
+ScheduledEvent::macro('events', static fn (): string => 'event');
 
 DatabaseManager::macro('databaseManagerMacro', function (): string {
     return $this->getDefaultConnection();

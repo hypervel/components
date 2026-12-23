@@ -168,6 +168,8 @@ function scheduleGroups(Schedule $schedule): void
     // Schedule macros win before a group starts. A pending group records the event macro first.
     assertType('list<Hypervel\Console\Scheduling\Event>', ScheduleFacade::scheduleMacro());
     assertType(PendingEventAttributes::class, $schedule->daily()->scheduleMacro());
+    assertType('array<int, Hypervel\Console\Scheduling\Event>', ScheduleFacade::events());
+    assertType(PendingEventAttributes::class, $schedule->daily()->events());
 }
 
 /** Classes that use Macroable but define their own __call. */

@@ -46,12 +46,13 @@ class ScheduleMethodsExtension implements MethodsClassReflectionExtension
         if ($classReflection->is(PendingEventAttributes::class)) {
             $this->runtimeInputs->track($classReflection);
         } elseif ($classReflection->is(Schedule::class) || $classReflection->is(ScheduleFacade::class)) {
-            // Only a call made directly on the schedule checks its own macros first.
-            if ($this->macros->hasMacro($classReflection, $methodName)) {
+            // Before a group starts, the scheduler and its pending attributes handle their own methods first.
+            if ($this->macros->hasMacro($classReflection, $methodName)
+                || $this->hasPublicMethod($classReflection, PendingEventAttributes::class, $methodName)
+                || ($classReflection->is(ScheduleFacade::class) && $this->hasPublicMethod($classReflection, Schedule::class, $methodName))
+            ) {
                 return false;
             }
-
-            $this->runtimeInputs->trackClass($classReflection, PendingEventAttributes::class);
         } else {
             return false;
         }
@@ -60,6 +61,19 @@ class ScheduleMethodsExtension implements MethodsClassReflectionExtension
 
         return in_array($methodName, PendingEventAttributes::DEFERRED_EVENT_METHODS, true)
             || $this->macros->hasMacro($this->reflectionProvider->getClass(Event::class), $methodName);
+    }
+
+    /**
+     * Determine whether the target handles the call before __call runs.
+     *
+     * @param class-string $target
+     */
+    private function hasPublicMethod(ClassReflection $receiver, string $target, string $methodName): bool
+    {
+        $this->runtimeInputs->trackClass($receiver, $target);
+        $class = $this->reflectionProvider->getClass($target);
+
+        return $class->hasNativeMethod($methodName) && $class->getNativeMethod($methodName)->isPublic();
     }
 
     /**
