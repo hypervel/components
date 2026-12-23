@@ -46,10 +46,10 @@ class TenantRepository
     }
 
     /**
-     * Find a tenant by its stable key, checking the writer if the cached result would block work.
+     * Find a tenant by its stable key, confirming missing or inactive tenants on the writer.
      *
-     * Another server may have created or activated the tenant since this
-     * server cached it. An import can also leave a stale read-only shell.
+     * Another server may have finished setup or restored the tenant. Even a
+     * writable provisioning copy can still point to the wrong storage bucket.
      */
     public function findConfirmedByKey(string $key): (TenantContract&Model)|null
     {
@@ -57,7 +57,7 @@ class TenantRepository
     }
 
     /**
-     * Read a tenant snapshot and optionally confirm a cached refusal.
+     * Read a tenant snapshot and optionally confirm its availability.
      */
     protected function readByKey(string $key, bool $confirm): (TenantContract&Model)|null
     {
@@ -79,16 +79,7 @@ class TenantRepository
             return $tenant;
         }
 
-        if ($tenant !== null) {
-            $status = $tenant->getTenantStatus();
-
-            if ($status->processesBackgroundWork()
-                && ! Tenant::isWriteFrozenState($status, $tenant->getRawOriginal('imported_manifest_hash'))) {
-                return $tenant;
-            }
-        }
-
-        return $this->findFreshByKey($key);
+        return $tenant?->isActive() ? $tenant : $this->findFreshByKey($key);
     }
 
     /**

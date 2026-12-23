@@ -68,6 +68,7 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use JMac\Testing\Double;
@@ -345,6 +346,7 @@ class TenantQueueTest extends TestCase
         }
 
         $suspended = $this->tenant('suspended', TenantStatus::Suspended);
+        $provisioning = Tenant::create(['name' => 'Provisioning', 'status' => TenantStatus::Provisioning]);
         $imported = Tenant::create(['name' => 'Restoring', 'status' => TenantStatus::Provisioning]);
         $imported->withLifecycleMutation(static fn () => $imported->forceFill([
             'imported_manifest_hash' => str_repeat('a', 32),
@@ -354,18 +356,21 @@ class TenantQueueTest extends TestCase
         config(['tenancy.cache.store' => 'worker']);
         $this->assertNull($repository->findByKey($key));
         $this->assertSame(TenantStatus::Suspended, $repository->findByKey($suspended->id)?->getTenantStatus());
+        $this->assertSame(TenantStatus::Provisioning, $repository->findByKey($provisioning->id)?->getTenantStatus());
         $this->assertSame(TenantStatus::Provisioning, $repository->findByKey($imported->id)?->getTenantStatus());
 
         config(['tenancy.cache.store' => 'publisher']);
         $created = Tenant::factory()->create(['id' => $key]);
         $activated = $this->app->make(ActivateTenant::class)->handle($suspended);
+        $this->app->make(TenantSettings::class)->set($provisioning, 'storage.bucket', 'uploads');
+        $configured = $this->app->make(ActivateTenant::class)->handle($provisioning);
         $imported->withLifecycleMutation(static fn () => $imported->forceFill([
             'status' => TenantStatus::Active,
             'activated_at' => now(),
         ])->save());
         $tenancy = $this->app->make(TenancyManager::class);
 
-        foreach ([$created, $activated] as $tenant) {
+        foreach ([$created, $activated, $configured] as $tenant) {
             $tenancy->forTenant($tenant, static fn () => Queue::connection('database')->push(new RequiredTenantJob));
         }
 
@@ -377,12 +382,20 @@ class TenantQueueTest extends TestCase
             $tenancy->forTenant($importedKey, static fn () => $tenancy->ensureTenantWriteAllowed('listener'));
         });
 
+        $bucket = null;
+        $this->app->make(Dispatcher::class)->listen(TenantContextRestored::class, static function (TenantContextRestored $event) use ($configured, $tenancy, &$bucket): void {
+            if ($event->tenantKey === $configured->id) {
+                $bucket = $tenancy->tenantOrFail()->settings['storage']['bucket'] ?? null;
+            }
+        });
+
         config(['tenancy.cache.store' => 'worker']);
-        for ($job = 0; $job < 4; ++$job) {
+        for ($job = 0; $job < 5; ++$job) {
             $this->workDatabaseQueue();
         }
 
-        $this->assertSame([$key, $activated->id], TenantQueueObservation::$handled);
+        $this->assertSame([$key, $activated->id, $configured->id], TenantQueueObservation::$handled);
+        $this->assertSame('uploads', $bucket);
         $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }

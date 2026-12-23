@@ -172,8 +172,10 @@ class TenantRepositoryTest extends TestCase
     public function testConfirmedLookupReadsTheWriterAtMostOnce(): void
     {
         $repository = $this->repository();
+        $active = Tenant::factory()->create();
         $suspended = Tenant::factory()->suspended()->create();
         $provisioning = Tenant::factory()->create(['status' => TenantStatus::Provisioning]);
+        $repository->findByKey($active->id);
         $repository->findByKey($suspended->id);
         $repository->findByKey($provisioning->id);
 
@@ -181,7 +183,7 @@ class TenantRepositoryTest extends TestCase
         $connection->flushQueryLog();
         $connection->enableQueryLog();
 
-        $this->assertSame(TenantStatus::Provisioning, $repository->findConfirmedByKey($provisioning->id)?->getTenantStatus());
+        $this->assertSame(TenantStatus::Active, $repository->findConfirmedByKey($active->id)?->getTenantStatus());
         $this->assertCount(0, $connection->getQueryLog());
 
         $this->assertNull($repository->findConfirmedByKey((string) Str::uuid7()));
@@ -193,6 +195,9 @@ class TenantRepositoryTest extends TestCase
         $tenant = $connection->transaction(fn () => $repository->findConfirmedByKey($suspended->id));
         $this->assertSame(TenantStatus::Suspended, $tenant?->getTenantStatus());
         $this->assertCount(3, $connection->getQueryLog());
+
+        $this->assertSame(TenantStatus::Provisioning, $repository->findConfirmedByKey($provisioning->id)?->getTenantStatus());
+        $this->assertCount(4, $connection->getQueryLog());
     }
 
     /**
