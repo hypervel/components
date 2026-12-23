@@ -42,6 +42,7 @@ use function is_array;
 use function is_null;
 use function is_string;
 use function ksort;
+use function ltrim;
 use function parse_str;
 use function parse_url;
 use function preg_match;
@@ -181,7 +182,7 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function current(): string
     {
-        return $this->to($this->getRequest()->getPathInfo());
+        return $this->to('/' . ltrim($this->getRequest()->getPathInfo(), '/'));
     }
 
     /**
@@ -520,11 +521,14 @@ class UrlGenerator implements UrlGeneratorContract
 
         if ($expires === null) {
             // Read the raw query verified by hasCorrectSignature(), avoiding a parse/sort/rebuild before parsing again.
+            // Parsing the parameters together would stop at "max_input_vars" and miss an expiration after it.
             // REMOVED: Vapor's VAPOR_RAW_QUERY_STRING override; Swoole supplies the raw QUERY_STRING.
-            $queries = HeaderUtils::parseQuery((string) $request->server->get('QUERY_STRING'));
+            foreach (explode('&', (string) $request->server->get('QUERY_STRING')) as $parameter) {
+                $query = HeaderUtils::parseQuery($parameter);
 
-            if (isset($queries['expires'])) {
-                $expires = $queries['expires'];
+                if (array_key_exists('expires', $query)) {
+                    $expires = $query['expires'];
+                }
             }
         }
 
