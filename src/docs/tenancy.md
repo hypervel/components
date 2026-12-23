@@ -1645,6 +1645,14 @@ add the tenant's root path. Store any non-secret settings used by the resolver
 through `TenantSettings` so cached disks are refreshed correctly. Keep
 credentials in their encrypted store rather than tenant settings.
 
+Set the storage location at creation or during provisioning, before the
+tenant stores any files. Changing the setting does not move existing files.
+To move them, pause writes and let pending writes finish. Copy the files to
+the new location, update the setting and wait for other servers'
+[cached tenant records](#cache-redis-and-rate-limiting) to expire before
+resuming writes. Keep the originals until readers using the old location
+have finished.
+
 For [imports with files](#archiving-files), resolve the same disk from the
 supplied tenant's identity, storage settings and base configuration throughout
 the import. The tenant's lifecycle status and progress will change. During
