@@ -110,6 +110,13 @@ interface Validator extends MessageProvider
     public function after(array|callable|string $callback): static;
 
     /**
+     * Add a failed rule and error message to the collection.
+     *
+     * @param array<int, mixed> $parameters
+     */
+    public function addFailure(string $attribute, string $rule, array $parameters = []): void;
+
+    /**
      * Get the message container for the validator.
      */
     public function messages(): MessageBag;

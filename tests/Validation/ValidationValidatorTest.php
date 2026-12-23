@@ -66,6 +66,7 @@ use Stringable as StringableInterface;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use UnitEnum;
+use WeakReference;
 
 use function array_keys;
 use function array_slice;
@@ -343,6 +344,17 @@ class ValidationValidatorTest extends TestCase
         $this->assertTrue($v->errors()->has('bar'));
 
         unset($_SERVER['__validator.after.test']);
+    }
+
+    public function testAfterCallbacksDoNotKeepTheValidatorInMemory(): void
+    {
+        $validator = new Validator($this->getArrayTranslator(), [], []);
+        $validator->after(static fn (): null => null);
+        $reference = WeakReference::create($validator);
+
+        unset($validator);
+
+        $this->assertNull($reference->get());
     }
 
     public function testAfterCallbacksSupportCallableArraysInCallbackList(): void
