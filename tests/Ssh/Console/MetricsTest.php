@@ -9,6 +9,11 @@ use Hypervel\Ssh\Console\ResourceSnapshot;
 use Hypervel\Ssh\Pool\PoolManager;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+
+use function dirname;
+use function ini_set;
+use function sys_get_temp_dir;
 
 class MetricsTest extends TestCase
 {
@@ -156,6 +161,18 @@ class MetricsTest extends TestCase
         $this->assertTrue($values['open_file_descriptors'] === null || $values['open_file_descriptors'] > 0);
         $this->assertGreaterThan(0, $values['coroutines']);
         $this->assertSame(7, $values['session_reservations']);
+    }
+
+    #[RunInSeparateProcess]
+    public function testCapturesResourceSnapshotWhenProcCannotBeRead(): void
+    {
+        // PHPUnit returns this process's result through the temporary directory.
+        ini_set('open_basedir', dirname(__DIR__, 3) . PATH_SEPARATOR . sys_get_temp_dir());
+
+        $snapshot = ResourceSnapshot::capture(new MetricsTestPoolManager);
+
+        $this->assertNull($snapshot->residentBytes);
+        $this->assertNull($snapshot->openFileDescriptors);
     }
 }
 
