@@ -6,7 +6,7 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\RedisRequirements;
 use Throwable;
 
@@ -30,7 +30,7 @@ final class RedisVersionCheck implements EnvironmentCheckInterface
      * Create a new Redis version check instance.
      */
     public function __construct(
-        private readonly RedisConnection $redis,
+        private readonly RedisProxy $redis,
         private readonly string $taggingMode,
     ) {
     }
@@ -51,7 +51,7 @@ final class RedisVersionCheck implements EnvironmentCheckInterface
         $result = new CheckResult;
 
         try {
-            $info = $this->redis->info('server');
+            $info = RedisRequirements::serverInfo($this->redis);
 
             if (isset($info['valkey_version'])) {
                 $this->serviceName = 'Valkey';

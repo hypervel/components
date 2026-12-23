@@ -89,7 +89,7 @@ use function version_compare;
  * @method mixed evalsha(string $script, int $numkeys, mixed ...$arguments) Evaluate Lua script by SHA1
  * @method mixed flushdb(mixed ...$arguments) Flush database
  * @method mixed executeRaw(array<int, mixed> $parameters) Execute raw Redis command
- * @method bool|Redis pipeline() Execute commands in a pipeline
+ * @method Redis pipeline() Execute commands in a pipeline
  * @method array<int, mixed>|false|Redis|RedisCluster smembers(string $key) Get all set members
  * @method false|int|Redis|RedisCluster hdel(string $key, string $field, string ...$other_fields) Delete hash fields
  * @method false|int|Redis|RedisCluster zrem(mixed $key, mixed $member, mixed ...$other_members) Remove sorted set members
@@ -2117,8 +2117,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * Requires phpredis 6.0+ which provides the _pack() method.
      *
-     * @param array<int|string, mixed> $values
-     * @return array<int|string, string>
+     * @template TKey of array-key
+     * @param array<TKey, mixed> $values
+     * @return ($values is list<mixed> ? list<string> : array<TKey, string>)
      */
     public function pack(array $values): array
     {

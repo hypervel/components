@@ -41,7 +41,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     /**
      * The ordered store layers.
      *
-     * @var list<StackStoreProxy>
+     * @var non-empty-list<StackStoreProxy>
      */
     protected array $stores;
 
@@ -202,8 +202,8 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     /**
      * Wrap a batch of values in stack records with a shared expiration timestamp.
      *
-     * @param array<string, mixed> $values
-     * @return array<string, array{value: mixed, expiration: int}>
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, array{value: mixed, expiration: int}>
      */
     private function wrapManyValues(array $values, int $seconds): array
     {

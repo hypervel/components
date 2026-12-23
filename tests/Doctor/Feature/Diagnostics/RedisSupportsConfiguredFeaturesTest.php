@@ -7,17 +7,20 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostics\RedisSupportsConfiguredFeatures;
+use Hypervel\Redis\RedisManager;
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Doctor\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
-use RuntimeException;
-
-use function array_key_exists;
 
 class RedisSupportsConfiguredFeaturesTest extends TestCase
 {
+    use VerifiesDoubles;
+
     /**
      * Keep Redis inactive unless the test selects it.
      */
@@ -127,40 +130,14 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
      */
     private function redisInfo(array $servers): void
     {
-        Redis::swap(new class($servers) {
-            /**
-             * Capture available server metadata.
-             */
-            public function __construct(private array $servers)
-            {
-            }
+        $manager = Double::for(RedisManager::class)->strict();
+        foreach ($servers as $name => $info) {
+            $redis = Double::for(RedisProxy::class)->strict();
+            $redis->expects('ensureNotQueueing')->returns($redis);
+            $redis->expects('withConnection')->returns($info);
+            $manager->expects('connection')->with($name)->returns($redis);
+        }
 
-            /**
-             * Resolve a simulated server without accepting inactive connections.
-             */
-            public function connection(string $name): object
-            {
-                if (! array_key_exists($name, $this->servers)) {
-                    throw new RuntimeException('Unexpected server inspection: ' . $name);
-                }
-
-                return new class($this->servers[$name]) {
-                    /**
-                     * Capture one server's INFO response.
-                     */
-                    public function __construct(private array $response)
-                    {
-                    }
-
-                    /**
-                     * Return the requested server metadata.
-                     */
-                    public function info(string $section): array
-                    {
-                        return $this->response;
-                    }
-                };
-            }
-        });
+        Redis::swap($manager);
     }
 }

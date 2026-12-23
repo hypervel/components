@@ -9,9 +9,11 @@ use Hypervel\Redis\RedisConnection;
 
 use function array_diff;
 use function array_map;
+use function assert;
 use function ceil;
 use function is_array;
 use function is_int;
+use function is_object;
 
 abstract class Counter
 {
@@ -89,6 +91,7 @@ abstract class Counter
 
             $cacheKey = $this->context->prefix() . $key;
             $multi = $connection->multi();
+            assert(is_object($multi));
             $multi->{$method}($cacheKey, $value);
             $multi->pexpiretime($cacheKey);
             $results = $multi->exec();
@@ -100,6 +103,7 @@ abstract class Counter
             [$newValue, $expiresAt] = $results;
 
             $multi = $connection->multi();
+            assert(is_object($multi));
             $multi->del($tagsKey);
 
             if ($tags !== []) {

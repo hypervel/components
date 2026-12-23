@@ -175,7 +175,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool|\Redis|\RedisCluster msetnx(array<array-key, mixed> $key_values)
  * @method static bool|\Redis|\RedisCluster multi(int $value = 1)
  * @method static false|int|\Redis|\RedisCluster|string object(string $subcommand, string $key)
- * @method static array<int|string, string> pack(array<int|string, mixed> $values)
+ * @method static ($values is list<mixed> ? list<string> : array<TKey, string>) pack<TKey of array-key>(array<TKey, mixed> $values)
  * @method static bool|\Redis|\RedisCluster persist(string $key)
  * @method static bool|\Redis|\RedisCluster pexpire(string $key, int $timeout, string|null $mode = null)
  * @method static bool|\Redis|\RedisCluster pexpireAt(string $key, int $timestamp, string|null $mode = null)

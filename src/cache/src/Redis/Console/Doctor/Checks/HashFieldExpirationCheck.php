@@ -6,7 +6,7 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\RedisRequirements;
 use Throwable;
 
@@ -29,7 +29,7 @@ final class HashFieldExpirationCheck implements EnvironmentCheckInterface
      * Create a new hash-field expiration check instance.
      */
     public function __construct(
-        private readonly RedisConnection $redis,
+        private readonly RedisProxy $redis,
         private readonly string $taggingMode,
     ) {
     }

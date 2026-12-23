@@ -8,7 +8,6 @@ use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\TagMode;
-use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Facades\Cache;
 use Redis;
 
@@ -100,25 +99,23 @@ class KeyNamingIntegrationTest extends RedisCacheIntegrationTestCase
 
         $store = $this->store();
 
-        $store->getContext()->withConnection(function (RedisConnection $redis) use ($cache, $store, $taggedCache): void {
-            $context = new DoctorContext(
-                cache: $cache,
-                store: $store,
-                redis: $redis,
-                cachePrefix: $store->getPrefix(),
-                storeName: 'redis',
-            );
+        $context = new DoctorContext(
+            cache: $cache,
+            store: $store,
+            redis: $store->connection(),
+            cachePrefix: $store->getPrefix(),
+            storeName: 'redis',
+        );
 
-            $namespacedKey = $context->namespacedKey(['beta', 'alpha'], 'key');
-            $reversedNamespacedKey = $context->namespacedKey(['alpha', 'beta'], 'key');
+        $namespacedKey = $context->namespacedKey(['beta', 'alpha'], 'key');
+        $reversedNamespacedKey = $context->namespacedKey(['alpha', 'beta'], 'key');
 
-            $this->assertSame($taggedCache->taggedItemKey('key'), $namespacedKey);
-            $this->assertNotSame($namespacedKey, $reversedNamespacedKey);
-            $this->assertRedisKeyExists($this->getCachePrefix() . $namespacedKey);
-            $this->assertTrue($this->allModeTagHasEntry('beta', $namespacedKey));
-            $this->assertTrue($this->allModeTagHasEntry('alpha', $namespacedKey));
-            $this->assertFalse($this->allModeTagHasEntry('beta', $reversedNamespacedKey));
-        });
+        $this->assertSame($taggedCache->taggedItemKey('key'), $namespacedKey);
+        $this->assertNotSame($namespacedKey, $reversedNamespacedKey);
+        $this->assertRedisKeyExists($this->getCachePrefix() . $namespacedKey);
+        $this->assertTrue($this->allModeTagHasEntry('beta', $namespacedKey));
+        $this->assertTrue($this->allModeTagHasEntry('alpha', $namespacedKey));
+        $this->assertFalse($this->allModeTagHasEntry('beta', $reversedNamespacedKey));
     }
 
     public function testAllModeZsetScoreIsExpiryTimestamp(): void

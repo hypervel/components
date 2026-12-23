@@ -204,7 +204,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * Retrieve multiple items from the cache by key.
      *
      * @param iterable<string|UnitEnum> $keys
-     * @return iterable<string, mixed>
+     * @return iterable<array-key, mixed>
      */
     public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
@@ -476,7 +476,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     /**
      * Dispatch batch write events around a multi-key store write.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     private function writeMany(
         array $values,
@@ -1574,8 +1574,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * $this->store->many(), which plain stores already implement as a raw read.
      *
      * @param list<string> $keys
-     * @return array<string, mixed> keyed by the input keys (not itemKey-prefixed);
-     *                              value may be null (miss), NullSentinel::VALUE (cached-null), or a real value
+     * @return array<array-key, mixed> keyed by the input keys (not itemKey-prefixed);
+     *                                 value may be null (miss), NullSentinel::VALUE (cached-null), or a real value
      */
     public function manyRaw(array $keys): array
     {
@@ -1592,8 +1592,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         if (static::class !== self::class) {
             $itemKeys = [];
 
-            foreach ($keys as $index => $key) {
-                $itemKeys[$index] = $this->itemKey($key);
+            foreach ($keys as $key) {
+                $itemKeys[] = $this->itemKey($key);
             }
         }
 

@@ -329,7 +329,7 @@ class StoreContext
      * Run write commands in one pipeline.
      *
      * @param callable(Redis): void $commands
-     * @return array<int, mixed>|false
+     * @return false|list<mixed>
      */
     public function pipeline(RedisConnection $connection, callable $commands): array|false
     {

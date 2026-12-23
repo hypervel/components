@@ -11,6 +11,8 @@ use function PHPStan\Testing\assertType;
 $connection = resolve(RedisConnection::class);
 
 assertType("'foo'", $connection->withoutSerializationOrCompression(fn () => 'foo'));
+assertType('list<string>', $connection->pack(['first', 'second']));
+assertType("array<'field', string>", $connection->pack(['field' => 1]));
 
 /** @var RedisProxy $proxy */
 $proxy = resolve(RedisProxy::class);

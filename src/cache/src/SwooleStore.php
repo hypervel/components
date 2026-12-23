@@ -17,7 +17,7 @@ use Laravel\SerializableClosure\SerializableClosure;
 use RuntimeException;
 use Throwable;
 
-use function array_keys;
+use function assert;
 use function count;
 use function crc32;
 use function file_put_contents;
@@ -584,6 +584,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
      * Determine if the record is missing or expired.
      *
      * @param false|TableRow $record
+     * @phpstan-assert-if-false =TableRow $record
      */
     protected function recordIsFalseOrExpired(array|false $record, ?float $now = null): bool
     {
@@ -644,6 +645,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     protected function memoryLimitIsReached(): bool
     {
         $stats = $this->table->stats();
+        assert($stats !== false);
+
         $conflictRate = 1 - ($stats['available_slice_num'] / $stats['total_slice_num']);
         $memoryUsage = $stats['num'] / $this->table->getSize();
         $allowedMemoryUsage = 1 - $this->memoryLimitBuffer;
@@ -926,12 +929,12 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
                 continue;
             }
 
-            foreach (array_keys(unserialize($record['value'])) as $metadataKey) {
-                $metadataKeys[$metadataKey] = true;
+            foreach (unserialize($record['value']) as $metadataKey => $_) {
+                $metadataKeys[] = $metadataKey;
             }
         }
 
-        return array_keys($metadataKeys);
+        return $metadataKeys;
     }
 
     /**

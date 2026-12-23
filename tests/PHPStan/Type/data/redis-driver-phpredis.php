@@ -61,7 +61,7 @@ function commandCasing(PhpRedisConnection $held): void
     assertType('float|Redis|RedisCluster|false', Redis::connection()->ZSCORE('z', 'member'));
     assertType('bool|int|Redis|RedisCluster', Redis::setNx('key', 'value'));
     assertType('bool|Redis|RedisCluster', $held->hexists('h', 'field'));
-    assertType('bool|Redis', $held->pipeline());
+    assertType('Redis', $held->pipeline());
 
     // The bootstrap registers zrank as a macro, which replaces the zRank command for that exact name.
     assertType("'macro'", $held->zrank('z', 'member'));
