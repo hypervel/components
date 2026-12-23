@@ -11,6 +11,8 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_filter;
 use function array_search;
@@ -22,9 +24,7 @@ use function is_array;
 use function is_callable;
 use function is_link;
 use function is_string;
-use function json_encode;
 use function phpversion;
-use function strip_tags;
 use function swoole_version;
 
 class AboutCommand extends Command
@@ -140,15 +140,17 @@ class AboutCommand extends Command
      */
     protected function displayJson(Collection $data): void
     {
-        $output = $data->flatMap(function ($data, $section) {
-            return [
-                (new Stringable($section))->snake()->value() => $data->mapWithKeys(fn ($item, $key) => [
-                    $this->toSearchKeyword($item[0]) => value($item[1], true),
-                ]),
-            ];
-        });
+        $formatter = new OutputFormatter;
 
-        $this->output->writeln(strip_tags(json_encode($output)));
+        $output = $data->flatMap(fn ($data, $section) => [
+            (new Stringable($section))->snake()->value() => $data->mapWithKeys(function ($item) use ($formatter) {
+                $value = value($item[1], true);
+
+                return [$this->toSearchKeyword($item[0]) => is_string($value) ? $formatter->format($value) : $value];
+            }),
+        ]);
+
+        $this->output->writeln($output->toJson(), OutputInterface::OUTPUT_RAW);
     }
 
     /**
@@ -261,6 +263,7 @@ class AboutCommand extends Command
     /**
      * Determine storage symbolic link status.
      *
+     * @param Closure(mixed): string $formatStorageLinkedStatus
      * @return array<string, mixed>
      */
     protected function determineStoragePathLinkStatus(callable $formatStorageLinkedStatus): array

@@ -1519,7 +1519,7 @@ class Arr
      *
      * @param iterable<TKey, TValue> $array
      * @param callable(TValue, TKey): bool $callback
-     * @return array<int<0, 1>, array<TKey, TValue>>
+     * @return array{array<TKey, TValue>, array<TKey, TValue>}
      */
     public static function partition(iterable $array, callable $callback): array
     {

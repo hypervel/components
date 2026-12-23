@@ -14,6 +14,7 @@ use Hypervel\Queue\Concerns\InsertsDatabaseRows;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use stdClass;
 
 use function array_chunk;
 use function array_column;
@@ -21,13 +22,12 @@ use function array_diff;
 use function array_keys;
 use function array_map;
 use function array_values;
-use function ceil;
 use function count;
 use function end;
 use function implode;
 use function in_array;
+use function intdiv;
 use function json_decode;
-use function max;
 use function mb_substr;
 use function min;
 use function random_int;
@@ -134,7 +134,7 @@ class DatabaseOutboxRepository
     /**
      * Claim a PostgreSQL batch in one statement, retaining its original eligibility.
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     protected function claimOnPostgres(ConnectionInterface $connection, int $limit, int $now, int $expiresAt, string $token): array
     {
@@ -157,7 +157,7 @@ class DatabaseOutboxRepository
     /**
      * Claim rows on engines that support skipping another relay's locked rows.
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     protected function claimWithSkipLocked(ConnectionInterface $connection, int $limit, int $now, int $expiresAt, string $token): array
     {
@@ -187,7 +187,7 @@ class DatabaseOutboxRepository
     /**
      * Win eligible candidates through one atomic update on engines without skip-locked support.
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     protected function claimWithConditionalUpdate(ConnectionInterface $connection, int $limit, int $now, int $expiresAt, string $token): array
     {
@@ -210,8 +210,8 @@ class DatabaseOutboxRepository
     /**
      * Read the rows owned by this claim with their original eligibility.
      *
-     * @param array<int, int> $candidates
-     * @return list<object>
+     * @param array<int, int|numeric-string> $candidates
+     * @return list<stdClass>
      */
     protected function getClaimedRows(ConnectionInterface $connection, array $candidates, string $token): array
     {
@@ -272,7 +272,7 @@ class DatabaseOutboxRepository
     protected function releaseFailed(ConnectionInterface $connection, string $token, array $ids, string $error): int
     {
         $now = $this->currentTime();
-        $deadlines = array_map(static fn (int $delay): int => $now + random_int(max(1, (int) ceil($delay / 2)), $delay), self::RETRY_DELAYS);
+        $deadlines = array_map(static fn (int $delay): int => $now + $delay - random_int(0, intdiv($delay, 2)), self::RETRY_DELAYS);
         $error = mb_substr($error, 0, 4096);
         $grammar = $connection->getQueryGrammar();
         $attempts = $grammar->wrap('attempts');
@@ -301,7 +301,7 @@ class DatabaseOutboxRepository
     /**
      * Get a bounded set of pending rows for operator inspection.
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     public function pending(string $database, int $limit): array
     {
@@ -310,6 +310,8 @@ class DatabaseOutboxRepository
 
     /**
      * Find a stored message by its job UUID on the writer.
+     *
+     * @return null|stdClass
      */
     public function find(string $database, string $uuid): ?object
     {
@@ -425,7 +427,7 @@ class DatabaseOutboxRepository
     /**
      * Restrict a query to selected IDs using InnoDB's primary index.
      *
-     * @param list<int> $ids
+     * @param array<int, int|numeric-string> $ids
      */
     protected function whereIds(Builder $query, array $ids): Builder
     {

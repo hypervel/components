@@ -417,6 +417,11 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
 
     /**
      * Resolve the given class.
+     *
+     * @template TClass of object
+     *
+     * @param class-string<TClass>|string $class
+     * @return ($class is class-string<TClass> ? TClass : object)
      */
     protected function resolve(string $class): mixed
     {

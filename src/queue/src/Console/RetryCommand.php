@@ -178,7 +178,9 @@ class RetryCommand extends Command
 
         foreach ($ranges as $range) {
             if (preg_match('/^[0-9]+\-[0-9]+$/', $range)) {
-                $ids = array_merge($ids, range(...explode('-', $range)));
+                foreach (range(...explode('-', $range)) as $id) {
+                    $ids[] = $id;
+                }
             }
         }
 

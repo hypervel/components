@@ -80,16 +80,22 @@ class AboutCommandTest extends TestCase
         });
     }
 
-    public function testItDisplaysAnEmptyUrlWhenTheApplicationHasNoCanonicalUrl(): void
+    public function testItPreservesApplicationAndPackageValuesInJson(): void
     {
         config(['app.url' => null]);
+        AboutCommand::add('My Package', [
+            'Requires PHP' => '>=8.5 <9.0',
+            'Status' => '<fg=green;options=bold>ENABLED</>',
+        ]);
         $this->withoutMockingConsoleOutput();
 
         $this->artisan(AboutCommand::class, ['--json' => null]);
 
-        $output = json_decode(Artisan::output(), true);
+        $output = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame('', $output['environment']['url']);
+        $this->assertSame('>=8.5 <9.0', $output['my_package']['requires_php']);
+        $this->assertSame('ENABLED', $output['my_package']['status']);
     }
 
     #[DataProvider('proxyCacheStates')]

@@ -82,16 +82,21 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
      */
     public function ids(?string $queue = null): array
     {
-        return (new Collection($this->all()))
-            ->when(! is_null($queue), fn ($collect) => $collect->whereStrict('queue', $queue))
-            ->pluck('id')
-            ->all();
+        $ids = [];
+
+        foreach ($this->all() as $job) {
+            if ($queue === null || $job->queue === $queue) {
+                $ids[] = $job->id;
+            }
+        }
+
+        return $ids;
     }
 
     /**
      * Get a list of all of the failed jobs.
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     public function all(): array
     {
