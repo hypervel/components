@@ -20,7 +20,8 @@ use ReflectionMethod;
 use Stringable;
 use UnitEnum;
 
-use function array_diff;
+use function array_diff_key;
+use function array_flip;
 use function array_intersect;
 use function array_keys;
 use function array_last;
@@ -35,6 +36,7 @@ use function func_num_args;
 use function in_array;
 use function is_array;
 use function is_callable;
+use function is_int;
 use function is_null;
 use function is_object;
 use function is_string;
@@ -75,13 +77,16 @@ class Collection extends BaseCollection implements QueueableCollection
         $key = $this->normalizeFindKeys($key);
 
         if (is_array($key)) {
-            $keys = Arr::whereNotNull($key);
+            $indexes = [];
 
-            return $this->filter(static function ($model) use ($keys) {
-                $modelKey = $model->getKey();
+            return $this->filter(function ($model) use ($key, &$indexes) {
+                $type = $model->getKeyType();
+                $modelKey = $this->identifyKey($model->getKey(), $type);
 
-                // Numeric model keys retain their loose scalar comparison.
-                return $modelKey !== null && in_array(Model::normalizeKeyValue($modelKey), $keys);
+                // Models of different classes, such as polymorphic targets, can read the same key differently.
+                $indexes[$type] ??= $this->indexKeys($key, $type);
+
+                return $modelKey !== null && isset($indexes[$type][$modelKey]);
             });
         }
 
@@ -99,20 +104,49 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     private function findByKey(mixed $key): ?Model
     {
-        foreach ($this->items as $model) {
-            $modelKey = $model->getKey();
+        $type = $requested = null;
 
-            if (is_object($modelKey)) {
-                $modelKey = Model::normalizeKeyValue($modelKey);
+        foreach ($this->items as $model) {
+            if ($type !== $model->getKeyType()) {
+                $type = $model->getKeyType();
+                $requested = $this->identifyKey($key, $type);
             }
 
-            // Numeric model keys intentionally retain their existing loose scalar compatibility.
-            if ($modelKey !== null && $modelKey == $key) {
+            if ($requested !== null && $this->identifyKey($model->getKey(), $type) === $requested) {
                 return $model;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Index the given keys the way models with the given key type identify themselves.
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, true>
+     */
+    private function indexKeys(array $keys, string $type): array
+    {
+        $index = [];
+
+        foreach ($keys as $key) {
+            if (($key = $this->identifyKey($key, $type)) !== null) {
+                $index[$key] = true;
+            }
+        }
+
+        return $index;
+    }
+
+    /**
+     * Get the value that identifies a model with the given key type.
+     */
+    private function identifyKey(mixed $key, string $type): int|string|null
+    {
+        return ($type === 'string' ? is_string($key) : is_int($key))
+            ? $key
+            : Model::normalizeKeyValue($this->getDictionaryKey($key), $type);
     }
 
     /**
@@ -128,7 +162,7 @@ class Collection extends BaseCollection implements QueueableCollection
         $result = $this->find($key);
 
         if ($result instanceof self) {
-            if (count($result) === count(array_unique($key))) {
+            if (($missing = $result->missingKeys($key)) === []) {
                 return $result;
             }
         } elseif ($result !== null) {
@@ -141,11 +175,62 @@ class Collection extends BaseCollection implements QueueableCollection
             throw $exception;
         }
 
-        $ids = $result instanceof self ? array_diff($key, $this->normalizeFindKeys($result)) : $key;
-
-        $exception->setModel($model::class, $ids);
+        $exception->setModel($model::class, $missing ?? $key);
 
         throw $exception;
+    }
+
+    /**
+     * Get the requested keys that a lookup returning these models didn't find.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $requested
+     * @return array<array-key, mixed>
+     */
+    public function missingKeys(array $requested, bool $forDatabase = false): array
+    {
+        if (($model = $this->first()) === null) {
+            return $requested;
+        }
+
+        $found = $missing = [];
+
+        // Rows selected without their key can only be counted.
+        if (isset($model[$model->getKeyName()])) {
+            foreach ($this->items as $item) {
+                $type = $item->getKeyType();
+                $identifier = $this->identifyKey($forDatabase ? $item->getKeyForDatabase() : $item->getKey(), $type);
+
+                if ($identifier !== null) {
+                    $found[$type][$identifier] = true;
+                }
+            }
+        }
+
+        foreach ($requested as $index => $key) {
+            foreach ($found as $type => $identifiers) {
+                $identifier = $this->identifyKey($key, $type);
+
+                if ($identifier !== null && isset($identifiers[$identifier])) {
+                    continue 2;
+                }
+            }
+
+            $missing[$index] = $key;
+        }
+
+        // A database can match text regardless of case, so there it is enough to find as many distinct keys.
+        if ($forDatabase && $missing !== [] && ! in_array(null, $requested, true)) {
+            $type = $model->getKeyType();
+            $distinct = array_unique(array_map(fn (mixed $key): int|string|null => $this->identifyKey($key, $type), $requested));
+
+            if (count($distinct) === count($found[$type] ?? $this->items)) {
+                return [];
+            }
+        }
+
+        return $missing;
     }
 
     /**
@@ -750,9 +835,10 @@ class Collection extends BaseCollection implements QueueableCollection
             return $this->newInstance($this->items);
         }
 
-        $dictionary = Arr::except(
+        // Unlike upstream, a key such as "shop.name" is never read as a path into the model "shop".
+        $dictionary = array_diff_key(
             $this->getDictionary(),
-            Arr::whereNotNull(array_map($this->getDictionaryKey(...), (array) $keys))
+            array_flip(Arr::whereNotNull(array_map($this->getDictionaryKey(...), (array) $keys)))
         );
 
         return $this->newInstance(array_values($dictionary));

@@ -12,6 +12,7 @@ use Hypervel\Coroutine\Waiter;
 use Hypervel\Reverb\Connection;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\WebSocketConnection;
+use Hypervel\Reverb\Events\ChannelRemoved;
 use Hypervel\Reverb\Events\ConnectionClosed;
 use Hypervel\Reverb\Events\ConnectionEstablished;
 use Hypervel\Reverb\Events\MessageReceived;
@@ -32,6 +33,7 @@ use Hypervel\WebSocketServer\Exceptions\WebSocketMessageException;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\WebSocket\Server as WebSocketServer;
@@ -117,14 +119,25 @@ class ServerTest extends TestCase
         $this->assertSame('pusher:connection_established', json_decode($connection->messages[0], true)['event']);
     }
 
-    public function testTimedOutMessageDoesNotSendOrReportAProtocolError(): void
+    #[TestWith([false], 'during the listener')]
+    #[TestWith([true], 'while reporting the listener failure')]
+    public function testTimedOutMessageDoesNotSendOrReportAProtocolError(bool $whileReporting): void
     {
         $handler = Double::for(ExceptionHandler::class)->strict();
-        $handler->expects('report')->never();
-        $this->app->instance(ExceptionHandler::class, $handler);
-        Event::listen(MessageReceived::class, static function (): void {
+        $wait = static function (): void {
             Coroutine::sleep(1);
-        });
+        };
+
+        if ($whileReporting) {
+            $failure = new RuntimeException('Message listener failed.');
+            Event::listen(MessageReceived::class, static fn () => throw $failure);
+            $handler->expects('report')->with(Argument::same($failure))->resolves($wait);
+        } else {
+            Event::listen(MessageReceived::class, $wait);
+            $handler->expects('report')->never();
+        }
+
+        $this->app->instance(ExceptionHandler::class, $handler);
         $connection = new FakeConnection;
         $caught = null;
 
@@ -645,6 +658,11 @@ class ServerTest extends TestCase
     public function testRejectsAConnectionFromAnInvalidOrigin(string $origin, array $allowedOrigins): void
     {
         config()->set('reverb.apps.apps.0.allowed_origins', $allowedOrigins);
+        config()->set('reverb.apps.apps.0.max_connections', 1);
+        $state = Double::for(SharedState::class)->strict();
+        $state->expects('acquireConnectionSlot')->never();
+        $this->app->instance(SharedState::class, $state);
+
         $this->server->open($connection = new FakeConnection(origin: $origin));
 
         $this->assertFalse($connection->isEstablished());
@@ -1271,6 +1289,26 @@ class ServerTest extends TestCase
         $this->server->open(new FakeConnection(origin: 'http://localhost'));
 
         Event::assertNotDispatched(ConnectionEstablished::class);
+    }
+
+    public function testCloseReportsAListenerFailureWithoutLosingTheChannelFailure(): void
+    {
+        $this->server->open($connection = new FakeConnection);
+        $this->channels()->findOrCreate('test-channel')->subscribe($connection);
+        $channelFailure = new RuntimeException('Channel removal failed.');
+        $closeFailure = new RuntimeException('Close listener failed.');
+        Event::listen(ChannelRemoved::class, static fn () => throw $channelFailure);
+        Event::listen(ConnectionClosed::class, static fn () => throw $closeFailure);
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($closeFailure));
+        $this->app->instance(ExceptionHandler::class, $handler);
+
+        try {
+            $this->server->close($connection);
+        } catch (RuntimeException $caught) {
+        }
+
+        $this->assertSame($channelFailure, $caught ?? null);
     }
 
     public function testConnectionClosedEventIsDispatched(): void

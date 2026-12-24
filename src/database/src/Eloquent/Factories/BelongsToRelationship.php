@@ -5,16 +5,24 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Factories;
 
 use Closure;
+use DateTimeInterface;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Support\Collection;
+
+use function assert;
 
 class BelongsToRelationship
 {
     /**
      * The cached, resolved parent instance ID.
      */
-    protected int|string|null $resolved = null;
+    protected mixed $resolved = null;
+
+    /**
+     * The cached, resolved parent instance.
+     */
+    protected ?Model $resolvedInstance = null;
 
     /**
      * Create a new "belongs to" relationship definition.
@@ -55,11 +63,61 @@ class BelongsToRelationship
                     ? ($this->factory->getRandomRecycledModel($this->factory->modelName()) ?? $this->factory->create())
                     : $this->factory;
 
-                return $this->resolved = $key !== null ? $instance->{$key} : $instance->getKey();
+                assert($instance instanceof Model);
+
+                $this->resolvedInstance = $instance;
+
+                $ownerKey = $key !== null ? $instance->{$key} : $instance->getKey();
+
+                if ($ownerKey instanceof DateTimeInterface) {
+                    $instance->ensureDateKeyIsExact($ownerKey);
+                }
+
+                return $this->resolved = $ownerKey;
             }
 
             return $this->resolved;
         };
+    }
+
+    /**
+     * Set the resolved parent as the relationship on the given child model.
+     */
+    public function associate(Model $model): void
+    {
+        if ($this->resolvedInstance !== null && $this->belongsToResolvedInstance($model)) {
+            $model->setRelation($this->relationship, $this->resolvedInstance);
+        }
+    }
+
+    /**
+     * Unset the resolved parent from the given child model if the child no longer belongs to it.
+     */
+    public function dissociateIfChanged(Model $model): void
+    {
+        if ($this->resolvedInstance !== null
+            && $model->relationLoaded($this->relationship)
+            && $model->getRelation($this->relationship) === $this->resolvedInstance
+            && ! $this->belongsToResolvedInstance($model)) {
+            $model->unsetRelation($this->relationship);
+        }
+    }
+
+    /**
+     * Determine if the given child model's keys point to the resolved parent.
+     */
+    protected function belongsToResolvedInstance(Model $model): bool
+    {
+        $relationship = $model->{$this->relationship}();
+
+        if ($relationship instanceof MorphTo
+            && $model->getAttribute($relationship->getMorphType()) !== $this->resolvedInstance->getMorphClass()) {
+            return false;
+        }
+
+        $key = $relationship->getOwnerKeyName() ?? $this->resolvedInstance->getKeyName();
+
+        return $this->resolvedInstance->matchesForeignKey($key, $this->resolvedInstance->{$key}, $relationship->getParentKey());
     }
 
     /**
@@ -74,6 +132,7 @@ class BelongsToRelationship
         if ($this->factory instanceof Factory) {
             $relationship->factory = $this->factory->recycle($recycle);
             $relationship->resolved = null;
+            $relationship->resolvedInstance = null;
         }
 
         return $relationship;

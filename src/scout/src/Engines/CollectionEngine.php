@@ -281,7 +281,7 @@ class CollectionEngine extends Engine
         // Scout keys may be cast differently between results and hydrated models.
         /** @var EloquentCollection<int, TModel> */
         return $scoutModels
-            ->filter(fn ($m) => in_array($m->getScoutKey(), $objectIds, false))
+            ->filter(fn ($m) => isset($objectIdPositions[$m->getScoutKey()]))
             ->sortBy(fn ($m) => $objectIdPositions[$m->getScoutKey()])
             ->values();
     }
@@ -309,7 +309,7 @@ class CollectionEngine extends Engine
         $cursor = $model->queryScoutModelsByIds($builder, $objectIds)->cursor();
 
         return $cursor
-            ->filter(fn ($m) => in_array($m->getScoutKey(), $objectIds, false))
+            ->filter(fn ($m) => isset($objectIdPositions[$m->getScoutKey()]))
             ->sortBy(fn ($m) => $objectIdPositions[$m->getScoutKey()])
             ->values();
     }

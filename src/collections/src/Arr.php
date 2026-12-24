@@ -1300,9 +1300,11 @@ class Arr
     /**
      * Get the first item in the array, but only if exactly one item exists. Otherwise, throw an exception.
      *
+     * @template TKey of array-key
      * @template TValue
      *
-     * @param array<array-key, TValue> $array
+     * @param array<TKey, TValue> $array
+     * @param null|(callable(TValue, TKey): bool) $callback
      * @return TValue
      *
      * @throws ItemNotFoundException

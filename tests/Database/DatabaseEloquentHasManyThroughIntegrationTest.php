@@ -358,6 +358,9 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
 
         $result = Country::first()->posts()->findOr([1, 2, 3], fn () => 'callback result');
         $this->assertSame('callback result', $result);
+
+        $this->assertCount(1, Country::first()->posts()->findOr([1, '01'], fn () => 'callback result'));
+        $this->assertCount(1, Country::first()->posts()->findOrFail([1, '01']));
     }
 
     public function testFindOrMethodWithManyUsingCollection(): void

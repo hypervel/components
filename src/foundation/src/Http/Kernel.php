@@ -30,6 +30,7 @@ use function array_pad;
 use function array_search;
 use function array_splice;
 use function array_unshift;
+use function class_exists;
 use function count;
 use function date_default_timezone_get;
 use function explode;
@@ -388,12 +389,31 @@ class Kernel implements KernelContract
                 continue;
             }
 
+            $scoped = false;
+
             try {
-                $name ??= $this->parseMiddleware($middleware)[0];
+                if ($name === null) {
+                    $name = $this->parseMiddleware($middleware)[0];
+
+                    // Do not build middleware the request never reached just to rule it out, since it may need
+                    // something only a later stage provides, such as the current user. This is not remembered,
+                    // because an extender or binding attribute can make it terminable once it is built.
+                    if (class_exists($name) && ! method_exists($name, 'terminate') && ! $this->app->bound($name)) {
+                        $scoped = $this->app->isScoped($name);
+
+                        if (! ($scoped ? $this->app->resolvedScoped($name) : $this->app->resolved($name))) {
+                            continue;
+                        }
+                    }
+                }
 
                 $instance = $this->app->make($name);
                 $terminable = method_exists($instance, 'terminate');
-                $this->terminableMiddleware[$middleware] = $terminable ? $name : false;
+
+                // The next request may not reach a scoped middleware, so it is checked every time.
+                if (! $terminable || ! $scoped) {
+                    $this->terminableMiddleware[$middleware] = $terminable ? $name : false;
+                }
 
                 if ($terminable) {
                     $instance->terminate($request, $response);

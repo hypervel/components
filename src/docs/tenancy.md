@@ -1368,9 +1368,10 @@ class RefreshGlobalCatalog implements ShouldQueue, NotTenantAware
 }
 ```
 
-The two contracts cannot be used together. A required job does not run if its
-captured tenant is missing, inactive, or invalid. Temporary database and cache
-failures continue to use the queue's normal retry behavior.
+The two contracts cannot be used together. A job fails without running if
+its captured tenant is missing, suspended, or archived, or if its tenant key
+is invalid. Temporary database and cache failures continue to use the queue's
+normal retry behavior.
 
 To make an entire queue connection tenantless, set its `central` option to
 `true` in `config/queue.php`:
@@ -1644,6 +1645,14 @@ add the tenant's root path. Store any non-secret settings used by the resolver
 through `TenantSettings` so cached disks are refreshed correctly. Keep
 credentials in their encrypted store rather than tenant settings.
 
+Set the storage location at creation or during provisioning, before the
+tenant stores any files. Changing the setting does not move existing files.
+To move them, pause writes and let pending writes finish. Copy the files to
+the new location, update the setting and wait for other servers'
+[cached tenant records](#cache-redis-and-rate-limiting) to expire. Requests
+and jobs that started before then may still use the old location, so let them
+finish before resuming writes or deleting the originals.
+
 For [imports with files](#archiving-files), resolve the same disk from the
 supplied tenant's identity, storage settings and base configuration throughout
 the import. The tenant's lifecycle status and progress will change. During
@@ -1757,10 +1766,11 @@ php artisan queue:work tenancy-data --queue=tenancy-data
 
 You can override `queue.connections.tenancy-data` in `config/queue.php` or point
 `tenancy.data_operations.connection` at another durable asynchronous connection
-such as `database`, `beanstalkd`, or `sqs`. When using SQS, set
-`sqs_visibility_timeout` to the queue's actual visibility timeout. Since an SQS
-connection has no local `retry_after` setting, the package uses this value to
-check that the worker and operation timeouts are compatible.
+such as `database`, `beanstalkd`, or `sqs`. Set the connection's `retry_after`
+to more than `tenancy.data_operations.timeout` plus 60 seconds. The usual
+90 seconds is too short for the default one-hour job. For SQS, apply the
+same rule to the queue's visibility timeout and set `sqs_visibility_timeout`
+to match it. Keep `overlap_expire_after` longer than the visibility timeout.
 
 <a name="schema-classification"></a>
 ### Schema Classification
@@ -2137,8 +2147,8 @@ size reaches `chunks_per_delivery × chunk_bytes`. Publishing counts the bytes
 copied to storage. Export and insertion count decoded values and file bytes,
 including rows skipped or already present on import. Allow time to finish the last
 object and verify it, even if it exceeds the target. A timed-out job repeats
-the delivery and may never advance. Keep the queue visibility timeout and
-overlap lock longer than the job timeout.
+the delivery and may never advance. If you shorten the job timeout, reduce
+`chunks_per_delivery` to keep each delivery within that time.
 
 If a single row exceeds the destination's MySQL or MariaDB packet limit,
 increase `max_allowed_packet`, reconnect your workers and retry the import

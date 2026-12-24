@@ -1486,7 +1486,7 @@ class RegistrarTest extends TestCase
     }
 
     #[DataProvider('redirectsWithFragments')]
-    public function testRejectsRedirectFragmentsBeforeDomainAndSchemeAllowances(string $uri, array $domains): void
+    public function testRejectsRedirectUrisWithAFragment(string $uri, array $domains): void
     {
         config()->set('mcp.redirect_domains', $domains);
         config()->set('mcp.custom_schemes', ['cursor']);
@@ -1503,6 +1503,7 @@ class RegistrarTest extends TestCase
     {
         return [
             'HTTPS wildcard' => ['https://example.com/callback#fragment', ['*']],
+            'another domain' => ['https://example.com/callback#https://evil.example', ['https://example.com']],
             'loopback' => ['http://localhost:18293/callback#fragment', ['http://localhost']],
             'custom scheme' => ['cursor://extension/callback#fragment', []],
             'empty fragment' => ['https://example.com/callback#', ['https://example.com']],

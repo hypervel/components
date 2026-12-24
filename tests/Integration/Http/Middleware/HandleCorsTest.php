@@ -269,4 +269,46 @@ class HandleCorsTest extends TestCase
         $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
         $response->assertRedirect();
     }
+
+    public function testWildcardPathsDoNotMatchTheQueryString(): void
+    {
+        config(['cors.paths' => ['*api*']]);
+
+        $response = $this->call('POST', 'web/ping?x=api', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]);
+
+        $this->assertNull($response->headers->get('Access-Control-Allow-Origin'));
+        $response->assertOk();
+
+        $response = $this->call('POST', 'api/ping?x=1', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]);
+
+        $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+        $response->assertOk();
+    }
+
+    public function testPathsCanMatchTheQueryStringExplicitly(): void
+    {
+        config(['cors.paths' => ['*?api=*']]);
+
+        $response = $this->call('POST', 'web/ping?api=1', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]);
+
+        $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+
+        $response = $this->call('POST', 'web/ping?a=1&api=1', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]);
+
+        $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
+
+        $response = $this->call('POST', 'web/ping', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost',
+        ]);
+
+        $this->assertNull($response->headers->get('Access-Control-Allow-Origin'));
+    }
 }

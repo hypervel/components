@@ -31,6 +31,8 @@ trait ValidatesRequests
             $validator = $this->getValidationFactory()->make($request->all(), $validator);
         }
 
+        InputFileCollisions::reject($validator, $request);
+
         if ($request->isPrecognitive()) {
             $validator->after(Precognition::afterValidationHook($request))
                 ->retainRules(array_keys(
@@ -59,6 +61,8 @@ trait ValidatesRequests
             $messages,
             $attributes
         );
+
+        InputFileCollisions::reject($validator, $request);
 
         if ($request->isPrecognitive()) {
             $validator->after(Precognition::afterValidationHook($request))

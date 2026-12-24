@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Eloquent\Relations;
 
+use DateTimeInterface;
 use Hypervel\Database\Eloquent\ArrayBatch;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -12,12 +13,14 @@ use Hypervel\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 use Hypervel\Database\Eloquent\SerializationPlan;
+use Hypervel\Support\Number;
 use UnitEnum;
 
 use function array_key_exists;
 use function array_unique;
 use function array_values;
 use function Hypervel\Support\enum_value;
+use function is_float;
 use function is_int;
 use function is_null;
 use function is_string;
@@ -98,8 +101,9 @@ class BelongsTo extends Relation
             // or has many relationships, we need to actually query on the primary key
             // of the related models matching on the foreign key that's on a parent.
             $key = $this->getQualifiedOwnerKeyName();
+            $foreignKey = $this->prepareOwnerKey($this->related, $this->ownerKey, $this->getForeignKeyFrom($this->child));
 
-            $this->addKeyConstraint($this->query, $key, $this->getForeignKeyFrom($this->child));
+            $this->addKeyConstraint($this->query, $key, $foreignKey);
         }
     }
 
@@ -112,7 +116,7 @@ class BelongsTo extends Relation
 
         $whereIn = $this->whereInMethod($this->related, $this->ownerKey);
 
-        $this->whereInEager($whereIn, $key, $this->getEagerModelKeys($models));
+        $this->whereInEager($whereIn, $key, $this->related->prepareKeysForQuery($this->ownerKey, $this->getEagerModelKeys($models)));
     }
 
     /**
@@ -163,7 +167,11 @@ class BelongsTo extends Relation
         }
 
         sort($keys);
-        $this->whereInEager($this->whereInMethod($this->related, $this->ownerKey), $this->getQualifiedOwnerKeyName(), $keys);
+        $this->whereInEager(
+            $this->whereInMethod($this->related, $this->ownerKey),
+            $this->getQualifiedOwnerKeyName(),
+            $this->related->prepareKeysForQuery($this->ownerKey, $keys)
+        );
 
         return $values;
     }
@@ -200,7 +208,7 @@ class BelongsTo extends Relation
      */
     protected function getEagerModelKeys(array $models): array
     {
-        $keys = $values = [];
+        $keys = $dates = $values = [];
         $integers = $strings = true;
 
         // Inline getForeignKeyFrom() for the base relation, preserving public properties and magic reads.
@@ -236,13 +244,16 @@ class BelongsTo extends Relation
             } elseif ($strings && is_string($value)) {
                 $integers = false;
                 $keys[$value] = $value;
+            } elseif ($value instanceof DateTimeInterface) {
+                $dates[$this->getDictionaryKey($value)] = $value;
             } else {
                 if ($integers || $strings) {
                     $keys = array_values($keys);
                     $integers = $strings = false;
                 }
 
-                $keys[] = $value;
+                // Comparing floats as text below would round them.
+                $keys[] = is_float($value) ? Number::toString($value) : $value;
             }
         }
 
@@ -250,7 +261,11 @@ class BelongsTo extends Relation
 
         sort($keys);
 
-        return $integers || $strings ? $keys : array_values(array_unique($keys));
+        if (! $integers && ! $strings) {
+            $keys = array_values(array_unique($keys));
+        }
+
+        return $dates === [] ? $keys : [...$keys, ...array_values($dates)];
     }
 
     public function initRelation(array $models, string $relation): array
@@ -307,6 +322,10 @@ class BelongsTo extends Relation
     public function associate(Model|int|string|null $model): Model
     {
         $ownerKey = $model instanceof Model ? $model->getAttribute($this->ownerKey) : $model;
+
+        if ($ownerKey instanceof DateTimeInterface) {
+            $this->related->ensureDateKeyIsExact($ownerKey);
+        }
 
         $this->child->setAttribute($this->foreignKey, $ownerKey);
 

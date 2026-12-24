@@ -26,6 +26,7 @@ use Hypervel\Ai\Streaming\Events\ToolInputDelta;
 use Hypervel\Ai\Streaming\Events\ToolInputError;
 use Hypervel\Ai\Streaming\Events\ToolInputStart;
 use Hypervel\Ai\Streaming\Events\ToolResult;
+use Hypervel\Ai\Vercel\Vercel;
 use Hypervel\Support\Arr;
 
 use function array_is_list;
@@ -85,11 +86,14 @@ class VercelDataProtocol extends StreamProtocol
 
             if ($event instanceof ToolApprovalRequest) {
                 foreach ($event->pendingApprovals as $pendingApproval) {
+                    $descriptor = Arr::whereNotNull(['inputSchema' => $pendingApproval->inputSchema, 'data' => $pendingApproval->data]);
+
                     yield from $this->yieldPart([
                         'type' => 'tool-approval-request',
                         'toolCallId' => $pendingApproval->id,
                         'approvalId' => $pendingApproval->id,
                         ...($pendingApproval->reason !== null ? ['reason' => $pendingApproval->reason] : []),
+                        ...($descriptor === [] ? [] : ['approvalDescriptor' => $descriptor]),
                     ]);
                 }
 
@@ -109,6 +113,11 @@ class VercelDataProtocol extends StreamProtocol
             }
 
             yield from $this->yieldPart($part);
+
+            // The model reads the tool output, so the data a tool returns for the client travels in its own part...
+            if ($part['type'] === 'tool-output-available' && $event instanceof ToolResult && $event->toolResult->data !== null) {
+                yield from $this->yieldPart(Vercel::toolDataPart($event->toolResult->id, $event->toolResult->data));
+            }
         }
 
         if ($this->started && ! $this->errored) {

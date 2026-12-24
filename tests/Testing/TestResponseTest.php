@@ -17,6 +17,7 @@ use Hypervel\Http\JsonResponse;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
+use Hypervel\Routing\Redirector;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Session\ArraySessionHandler;
@@ -2986,6 +2987,26 @@ EOT,
         $this->expectException(ExpectationFailedException::class);
 
         $store->setPreviousUrl('https://url.net');
+
+        $response->assertRedirectBack();
+    }
+
+    public function testAssertRedirectBackAcceptsTheUrlRebuiltByBack(): void
+    {
+        app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
+
+        $store->setPreviousUrl('https://foo.com/posts?filter[status]=open');
+
+        app()->instance('url', $url = new UrlGenerator(new RouteCollection, Request::create('https://foo.com')));
+        $url->setSessionResolver(fn () => app('session.store'));
+
+        $response = TestResponse::fromBaseResponse((new Redirector($url))->back());
+
+        $response->assertRedirectBack();
+
+        $this->expectException(ExpectationFailedException::class);
+
+        $store->setPreviousUrl('https://foo.com/posts?filter[status]=closed');
 
         $response->assertRedirectBack();
     }

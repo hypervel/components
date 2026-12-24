@@ -8,6 +8,7 @@ use Hypervel\Prompts\Key;
 use Hypervel\Prompts\MultiSearchPrompt;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_filter;
 use function array_map;
@@ -522,6 +523,38 @@ class MultiSearchPromptTest extends TestCase
         );
 
         $this->assertSame([], $result);
+    }
+
+    #[TestWith([[5 => 'North', 42 => 'South'], [5, 42]])]
+    #[TestWith([['0012', '12'], ['0012', '12']])]
+    public function testSelectingAllOptionsKeepsNumericValues(array $options, array $expected): void
+    {
+        Prompt::fake([Key::DOWN, Key::CTRL_A, Key::ENTER]);
+        $this->assertSame($expected, multisearch('Stores', fn (): array => $options));
+
+        Prompt::fake([Key::DOWN, Key::CTRL_A, Key::CTRL_A, Key::ENTER]);
+        $this->assertSame([], multisearch('Stores', fn (): array => $options));
+    }
+
+    public function testSelectedOptionsCanShareALabel(): void
+    {
+        $options = fn (string $value): array => $value === '' ? [3 => 'Smith'] : [7 => 'Smith'];
+
+        // Select 7 from the search, then toggle everything the initial list shows.
+        Prompt::fake(['x', Key::DOWN, Key::SPACE, Key::UP, Key::BACKSPACE, Key::DOWN, Key::DOWN, Key::SPACE, Key::ENTER]);
+
+        $this->assertSame([7, 3], multisearch('People', $options));
+        Prompt::assertStrippedOutputContains('2 selected');
+    }
+
+    public function testMarksOnlyTheSelectedNumericTextOption(): void
+    {
+        Prompt::fake([Key::DOWN, Key::SPACE, Key::ENTER]);
+
+        $this->assertSame(['0012'], multisearch('Stores', fn (): array => ['0012' => 'North', '12' => 'South']));
+        Prompt::assertStrippedOutputContains('› ◼ North');
+        Prompt::assertStrippedOutputDoesntContain('› ◻ South');
+        Prompt::assertStrippedOutputDoesntContain('◼ South');
     }
 }
 

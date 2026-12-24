@@ -10,6 +10,7 @@ use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Tenancy\Actions\ArchiveTenant;
 use Hypervel\Tenancy\Actions\CloseRecoveryWindow;
 use Hypervel\Tenancy\Actions\ExportTenant;
@@ -17,6 +18,7 @@ use Hypervel\Tenancy\Actions\ImportTenant;
 use Hypervel\Tenancy\Actions\RestoreTenant;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\TenantRepository;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -65,6 +67,22 @@ class TenantCommandsTest extends TestCase
                 ]],
             )
             ->assertSuccessful();
+    }
+
+    public function testSuspendUsesTheCurrentOwnerOfAReassignedSlug(): void
+    {
+        $previous = Tenant::factory()->create(['slug' => 'acme']);
+        $current = Tenant::factory()->create(['slug' => 'beta']);
+        $this->app->make(TenantRepository::class)->findBySlug('acme');
+
+        // Leave the worker's local copy untouched, as a rename on another server would.
+        DB::table('tenants')->where('id', $previous->id)->update(['slug' => 'renamed']);
+        DB::table('tenants')->where('id', $current->id)->update(['slug' => 'acme']);
+
+        $this->artisan('tenants:suspend', ['tenant' => 'acme'])->assertSuccessful();
+
+        $this->assertSame(TenantStatus::Suspended, $current->fresh()->status);
+        $this->assertSame(TenantStatus::Active, $previous->fresh()->status);
     }
 
     /**

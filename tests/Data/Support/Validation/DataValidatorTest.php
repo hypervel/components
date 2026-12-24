@@ -70,6 +70,7 @@ use Hypervel\Validation\ValidationException;
 use Hypervel\Validation\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 use function array_filter;
@@ -2734,6 +2735,25 @@ class DataValidatorTest extends TestCase
                 ['Rejected by the after callback.'],
                 $exception->errors()['value'],
             );
+        }
+    }
+
+    /**
+     * Test input that hides an uploaded file fails before the Precognition success check.
+     */
+    public function testInputHidingAnUploadedFileFailsPrecognition(): void
+    {
+        $request = Request::create('/', 'POST', ['value' => 'valid'], [], [
+            'value' => new SymfonyUploadedFile(__FILE__, 'marker.html'),
+        ]);
+        $request->attributes->set('precognitive', true);
+        $request->headers->set('Precognition-Validate-Only', 'value');
+
+        try {
+            PrecognitiveValidatedDataFixture::from($request);
+            $this->fail('Expected the hidden uploaded file to fail validation.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['value' => ['The value failed to upload.']], $exception->errors());
         }
     }
 

@@ -13,7 +13,6 @@ use Hypervel\Testing\TestComponent;
 use Hypervel\Testing\TestView;
 use Hypervel\View\Component;
 use RuntimeException;
-use Throwable;
 
 use function file_put_contents;
 use function in_array;
@@ -63,18 +62,12 @@ trait InteractsWithViews
             if (! @rename($placeholder, $tempFile)) {
                 throw new RuntimeException("Unable to move the temporary Blade view to [{$tempFile}].");
             }
-        } catch (Throwable $exception) {
+
+            return new TestView(view($tempFileInfo['filename'], $data));
+        } finally {
             @unlink($placeholder);
             @unlink($tempFile);
-
-            throw $exception;
         }
-
-        $this->beforeApplicationDestroyed(function () use ($tempFile) {
-            @unlink($tempFile);
-        });
-
-        return new TestView(view($tempFileInfo['filename'], $data));
     }
 
     /**

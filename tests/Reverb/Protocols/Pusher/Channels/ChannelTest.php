@@ -27,6 +27,7 @@ use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\Channel as CoroutineChannel;
 
@@ -125,23 +126,32 @@ class ChannelTest extends TestCase
         }
     }
 
-    public function testSharedUnsubscribeFailureRetainsLocalMembership(): void
+    #[TestWith([false], 'explicit unsubscribe')]
+    #[TestWith([true], 'disconnect')]
+    public function testSharedUnsubscribeFailureRetainsOnlyLiveConnections(bool $disconnect): void
     {
         $channel = $this->channels()->findOrCreate('test-channel');
         $channel->subscribe($this->connection);
 
+        $failure = new RuntimeException('unsubscribe failed');
         $sharedState = Double::for(SharedState::class)->strict();
-        $sharedState->expects('unsubscribe')->throws(new RuntimeException('unsubscribe failed'));
+        $sharedState->expects('unsubscribe')->throws($failure);
         $this->app->instance(SharedState::class, $sharedState);
 
-        $this->expectException(RuntimeException::class);
-
         try {
-            $channel->unsubscribe($this->connection);
-        } finally {
-            $this->assertTrue($channel->subscribed($this->connection));
-            $this->assertSame($channel, $this->channels()->find('test-channel'));
+            if ($disconnect) {
+                $this->connection->markEstablished();
+                $this->app->make(Server::class)->close($this->connection);
+            } else {
+                $channel->unsubscribe($this->connection);
+            }
+        } catch (RuntimeException $caught) {
         }
+
+        $this->assertSame($failure, $caught ?? null);
+        $this->assertSame(! $disconnect, $channel->subscribed($this->connection));
+        $this->assertSame($disconnect ? [] : ['test-channel'], $this->connection->channels());
+        $this->assertSame($disconnect ? null : $channel, $this->channels()->find('test-channel'));
     }
 
     public function testPendingJoinKeepsAnOtherwiseEmptyChannelDiscoverable(): void

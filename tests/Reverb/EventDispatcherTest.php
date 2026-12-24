@@ -17,6 +17,7 @@ use Hypervel\Reverb\Servers\Hypervel\ChannelBroadcastPipeMessage;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Queue;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
@@ -244,6 +245,26 @@ class EventDispatcherTest extends TestCase
     public static function internalPublishingModes(): array
     {
         return [[false], [true]];
+    }
+
+    public function testInternalBroadcastReportsBothLocalAndWorkerFailures(): void
+    {
+        Exceptions::fake();
+        $app = app(ApplicationProvider::class)->findByKey('reverb-key');
+        $failure = new RuntimeException('Local broadcast failed.');
+        $channel = Double::for(Channel::class)->strict();
+        $channel->allows('name')->returns('presence-test');
+        $channel->expects('broadcastInternally')->throws($failure);
+        $server = Double::for(Server::class)->strict();
+        $server->setting = ['worker_num' => 2];
+        $server->worker_id = 0;
+        $server->expects('sendMessage')->returns(false);
+        $this->app->instance(Server::class, $server);
+
+        EventDispatcher::dispatchInternalToChannel($app, $channel, ['event' => 'pusher_internal:member_added']);
+
+        Exceptions::assertReported(static fn (RuntimeException $exception): bool => $exception === $failure);
+        Exceptions::assertReported(static fn (RuntimeException $exception): bool => $exception->getMessage() === 'Unable to broadcast a Reverb event to worker [1].');
     }
 
     public function testSynchronousDispatchAttemptsEveryChannelAndFanOutBeforeThrowing(): void

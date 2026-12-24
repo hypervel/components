@@ -31,6 +31,8 @@
     "require": {
         "php": "^8.5",
         "ext-fileinfo": "*",
+        "ext-pcntl": "*",
+        "ext-swoole": "^6.3.2-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/conditionable": "^0.4",
         "hypervel/container": "^0.4",

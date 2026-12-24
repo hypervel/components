@@ -7,8 +7,7 @@ namespace Hypervel\Watcher\Driver;
 use Hypervel\Engine\Channel;
 use Hypervel\Watcher\Option;
 use Hypervel\Watcher\WatchPath;
-use RuntimeException;
-use Swoole\Coroutine\System;
+use Symfony\Component\Process\Process;
 
 use function array_filter;
 use function array_map;
@@ -145,7 +144,7 @@ abstract class AbstractDriver implements DriverInterface
     }
 
     /**
-     * Execute a shell command using Swoole's coroutine-aware exec.
+     * Execute a shell command.
      *
      * Every interpolated argument must be escaped before it reaches this boundary.
      *
@@ -153,13 +152,11 @@ abstract class AbstractDriver implements DriverInterface
      */
     protected function exec(string $command): array
     {
-        $result = System::exec($command);
+        // Swoole's System::exec() can lose a command's result while another process is being waited on,
+        // which is the case for as long as the watched server runs.
+        $process = new Process(['/bin/sh', '-c', $command], timeout: null);
 
-        if ($result === false) {
-            throw new RuntimeException("Unable to execute watcher command [{$command}].");
-        }
-
-        return $result;
+        return ['code' => $process->run(), 'output' => $process->getOutput()];
     }
 
     /**

@@ -406,6 +406,51 @@ By default, Hypervel will determine the relationship associated with the given m
 $posts = Post::whereBelongsTo($user, 'author')->get();
 ```
 
+<a name="date-relationship-keys"></a>
+#### Date Relationship Keys
+
+Relationships may also use date columns as their keys. Since a database can return a date in a different format than the one it was stored in, you should cast the column to a date on both models:
+
+```php
+/**
+ * Get the visits for the day.
+ */
+public function visits(): HasMany
+{
+    return $this->hasMany(Visit::class, 'day_date', 'date');
+}
+
+/**
+ * Get the attributes that should be cast.
+ *
+ * @return array<string, string>
+ */
+protected function casts(): array
+{
+    return [
+        'date' => 'date',
+    ];
+}
+```
+
+Dates with a fraction of a second are not supported as relationship keys. An `InvalidArgumentException` is thrown when such a date is used in a query, since it could match another record without its fraction. If you need such keys, use the same column type for both columns and don't cast either of them to a date. The relationship will then match their exact text.
+
+The `sync` and `toggle` methods don't accept dates or models that use a date as their key. Instead, pass the keys as the query builder returns them:
+
+```php
+use Hypervel\Support\Facades\DB;
+
+$planner->days()->sync(
+    DB::table('days')->whereIn('id', $dayIds)->pluck('date')
+);
+```
+
+When using ClickHouse, you should not retrieve these keys with the `getRawOriginal` method. Models return dates in a different format than the pivot table, so `sync` would replace the existing records and lose their pivot data.
+
+SQLite compares dates as text, so models with date keys should use the default date format there.
+
+On databases other than ClickHouse, dates are matched without their UTC offset. If your application's timezone observes daylight saving time, keys within the hour that repeats when the clocks go back may match the wrong record. To avoid this, use the `UTC` timezone or a key that is not a date.
+
 <a name="has-one-of-many"></a>
 ### Has One of Many
 

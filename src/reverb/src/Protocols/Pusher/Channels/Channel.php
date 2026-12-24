@@ -10,7 +10,6 @@ use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Reverb\Events\ChannelCreated;
 use Hypervel\Reverb\Events\ChannelRemoved;
 use Hypervel\Reverb\Events\MessageSent;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Protocols\Pusher\Concerns\SerializesChannels;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
@@ -19,6 +18,7 @@ use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\SubscriptionResult;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
+use Hypervel\Support\FailureReporter;
 use Throwable;
 
 use function json_decode;
@@ -229,20 +229,37 @@ class Channel
                 return null;
             }
 
+            // The worker must drop a closed socket even if Redis fails. A live client stays subscribed on failure so its disconnect can try again.
+            $disconnecting = $connection->isDisconnecting();
+
+            if ($disconnecting) {
+                $this->removeConnection($connection);
+            }
+
             $result = app(SharedState::class)->unsubscribe(
                 $connection->app()->id(),
                 $this->name,
                 $userId,
             );
 
-            $this->connections->remove($connection);
-            $connection->removeChannel($this->name);
+            if (! $disconnecting) {
+                $this->removeConnection($connection);
+            }
 
             return $result;
         } finally {
             --$this->membershipOperations;
             $this->removeIfIdle($connection);
         }
+    }
+
+    /**
+     * Remove both sides of the local channel membership.
+     */
+    private function removeConnection(Connection $connection): void
+    {
+        $this->connections->remove($connection);
+        $connection->removeChannel($this->name);
     }
 
     /**
@@ -429,7 +446,7 @@ class Channel
         }
 
         if ($exception !== null) {
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
         }
     }
 

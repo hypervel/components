@@ -7,6 +7,7 @@ namespace Hypervel\Support;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use NumberFormatter;
@@ -62,6 +63,16 @@ class Number
     public const string CURRENCY_CONTEXT_KEY = '__support.number.currency';
 
     /**
+     * Context key prefix for the current coroutine's number formatters.
+     */
+    protected const string FORMATTER_CONTEXT_KEY_PREFIX = '__support.number.formatter.';
+
+    /**
+     * Context key prefix for the current coroutine's currency formatters.
+     */
+    protected const string CURRENCY_FORMATTER_CONTEXT_KEY_PREFIX = '__support.number.currency_formatter.';
+
+    /**
      * The current default locale.
      */
     protected static string $locale = self::DEFAULT_LOCALE;
@@ -78,13 +89,12 @@ class Number
     {
         static::ensureIntlExtensionIsInstalled();
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::DECIMAL);
-
-        if (! is_null($maxPrecision)) {
-            $formatter->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, $maxPrecision);
-        } elseif (! is_null($precision)) {
-            $formatter->setAttribute(NumberFormatter::FRACTION_DIGITS, $precision);
-        }
+        $formatter = static::formatter(
+            $locale ?? static::defaultLocale(),
+            NumberFormatter::DECIMAL,
+            is_null($maxPrecision) ? $precision : null,
+            $maxPrecision
+        );
 
         return $formatter->format(static::withoutNegativeZero($number, $formatter->format(...)));
     }
@@ -174,7 +184,7 @@ class Number
     {
         static::ensureIntlExtensionIsInstalled();
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::DECIMAL);
+        $formatter = static::formatter($locale ?? static::defaultLocale(), NumberFormatter::DECIMAL);
 
         return $formatter->parse($string, $type ?? NumberFormatter::TYPE_DOUBLE);
     }
@@ -213,7 +223,7 @@ class Number
             return static::format($number, locale: $locale);
         }
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::SPELLOUT);
+        $formatter = static::formatter($locale ?? static::defaultLocale(), NumberFormatter::SPELLOUT);
 
         return $formatter->format($number);
     }
@@ -225,7 +235,7 @@ class Number
     {
         static::ensureIntlExtensionIsInstalled();
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::ORDINAL);
+        $formatter = static::formatter($locale ?? static::defaultLocale(), NumberFormatter::ORDINAL);
 
         return $formatter->format($number);
     }
@@ -237,9 +247,11 @@ class Number
     {
         static::ensureIntlExtensionIsInstalled();
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::SPELLOUT);
-
-        $formatter->setTextAttribute(NumberFormatter::DEFAULT_RULESET, '%spellout-ordinal');
+        $formatter = static::formatter(
+            $locale ?? static::defaultLocale(),
+            NumberFormatter::SPELLOUT,
+            ordinal: true
+        );
 
         return $formatter->format($number);
     }
@@ -251,13 +263,12 @@ class Number
     {
         static::ensureIntlExtensionIsInstalled();
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::PERCENT);
-
-        if (! is_null($maxPrecision)) {
-            $formatter->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, $maxPrecision);
-        } else {
-            $formatter->setAttribute(NumberFormatter::FRACTION_DIGITS, $precision);
-        }
+        $formatter = static::formatter(
+            $locale ?? static::defaultLocale(),
+            NumberFormatter::PERCENT,
+            is_null($maxPrecision) ? $precision : null,
+            $maxPrecision
+        );
 
         return $formatter->format(static::withoutNegativeZero($number / 100, $formatter->format(...)));
     }
@@ -269,18 +280,27 @@ class Number
     {
         static::ensureIntlExtensionIsInstalled();
 
-        $formatter = new NumberFormatter($locale ?? static::defaultLocale(), NumberFormatter::CURRENCY);
+        $locale ??= static::defaultLocale();
+        $currency = ! empty($in) ? $in : static::defaultCurrency();
+        $key = self::CURRENCY_FORMATTER_CONTEXT_KEY_PREFIX . $locale . '|' . ($precision ?? '-') . '|' . $currency;
 
-        if (! is_null($precision)) {
-            $formatter->setAttribute(NumberFormatter::FRACTION_DIGITS, $precision);
+        $formatter = CoroutineContext::get($key);
+
+        if ($formatter === null) {
+            $formatter = static::newFormatter($locale, NumberFormatter::CURRENCY, $precision);
+
+            // Codes that cannot be set on the formatter can still be formatted individually.
+            if (! $formatter->setTextAttribute(NumberFormatter::CURRENCY_CODE, $currency)) {
+                return $formatter->formatCurrency(
+                    static::withoutNegativeZero($number, fn ($number) => $formatter->formatCurrency($number, $currency)),
+                    $currency,
+                );
+            }
+
+            static::rememberFormatter($key, $formatter);
         }
 
-        $currency = ! empty($in) ? $in : static::defaultCurrency();
-
-        return $formatter->formatCurrency(
-            static::withoutNegativeZero($number, fn ($number) => $formatter->formatCurrency($number, $currency)),
-            $currency,
-        );
+        return $formatter->format(static::withoutNegativeZero($number, $formatter->format(...)));
     }
 
     /**
@@ -539,6 +559,59 @@ class Number
         $container = Container::getInstance();
 
         return $container instanceof Application && $container->isBooted();
+    }
+
+    /**
+     * Get the current coroutine's number formatter for the given configuration.
+     *
+     * Unlike Laravel, formatters are not kept for the life of the process. Locales can come from requests and
+     * have endless valid variations, so a long-lived worker would collect formatters without limit.
+     */
+    protected static function formatter(
+        string $locale,
+        int $style,
+        ?int $precision = null,
+        ?int $maxPrecision = null,
+        bool $ordinal = false
+    ): NumberFormatter {
+        $key = self::FORMATTER_CONTEXT_KEY_PREFIX . $locale . '|' . $style . '|' . ($precision ?? '-') . '|' . ($maxPrecision ?? '-') . '|' . (int) $ordinal;
+
+        return CoroutineContext::get($key)
+            ?? static::rememberFormatter($key, static::newFormatter($locale, $style, $precision, $maxPrecision, $ordinal));
+    }
+
+    /**
+     * Keep a number formatter for the rest of the current coroutine.
+     */
+    protected static function rememberFormatter(string $key, NumberFormatter $formatter): NumberFormatter
+    {
+        // Outside a coroutine, context values last as long as the process.
+        return Coroutine::inCoroutine() ? CoroutineContext::set($key, $formatter) : $formatter;
+    }
+
+    /**
+     * Create a new number formatter for the given configuration.
+     */
+    protected static function newFormatter(
+        string $locale,
+        int $style,
+        ?int $precision = null,
+        ?int $maxPrecision = null,
+        bool $ordinal = false
+    ): NumberFormatter {
+        $formatter = new NumberFormatter($locale, $style);
+
+        if (! is_null($maxPrecision)) {
+            $formatter->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, $maxPrecision);
+        } elseif (! is_null($precision)) {
+            $formatter->setAttribute(NumberFormatter::FRACTION_DIGITS, $precision);
+        }
+
+        if ($ordinal) {
+            $formatter->setTextAttribute(NumberFormatter::DEFAULT_RULESET, '%spellout-ordinal');
+        }
+
+        return $formatter;
     }
 
     /**

@@ -237,6 +237,7 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Foundation\Console\CliDumper::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\DevCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\EventListCommand::class);
+        $this->callIfLoaded(\Hypervel\Foundation\Console\Kernel::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\RouteListCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\Console\VendorPublishCommand::class);
         $this->callIfLoaded(\Hypervel\Foundation\DevCommands::class);

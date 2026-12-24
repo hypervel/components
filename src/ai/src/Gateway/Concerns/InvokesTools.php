@@ -12,6 +12,7 @@ use Hypervel\Ai\Providers\Tools\ProviderTool;
 use Hypervel\Ai\Providers\Tools\ToolSearch;
 use Hypervel\Ai\Tools\AgentTool;
 use Hypervel\Ai\Tools\Request;
+use Hypervel\Ai\Tools\Response;
 use Hypervel\Ai\Tools\ToolNameResolver;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Str;
@@ -32,12 +33,12 @@ trait InvokesTools
      *
      * @param array<string, mixed> $arguments
      */
-    protected function executeTool(Tool $tool, array $arguments, ?string $toolCallId = null, ?RunContext $context = null): string
+    protected function invokeTool(Tool $tool, array $arguments, ?string $toolCallId = null, ?RunContext $context = null): Response
     {
         $toolInvocationId = (string) Str::uuid7();
 
         // Any agent prompted while this tool runs, however it was reached, is a child of this tool call...
-        return ParentInvocation::within($context?->invocationId, $toolInvocationId, function () use ($tool, $arguments, $toolCallId, $toolInvocationId, $context): string {
+        return ParentInvocation::within($context?->invocationId, $toolInvocationId, function () use ($tool, $arguments, $toolCallId, $toolInvocationId, $context): Response {
             $context?->invokingTool($tool, $arguments, $toolInvocationId);
 
             $startedAt = hrtime(true);
@@ -66,7 +67,10 @@ trait InvokesTools
             // A truncated UTF-8 character can break the next request and prevent the turn from being saved.
             $text = (string) $result;
 
-            return mb_check_encoding($text, 'UTF-8') ? $text : mb_scrub($text, 'UTF-8');
+            return new Response(
+                mb_check_encoding($text, 'UTF-8') ? $text : mb_scrub($text, 'UTF-8'),
+                $result instanceof Response ? $result->data : null,
+            );
         });
     }
 

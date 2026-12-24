@@ -9,6 +9,7 @@ use Hypervel\Events\CallQueuedListener;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\ExpectationFailedException;
 
 class QueuedListenersTest extends TestCase
 {
@@ -47,6 +48,37 @@ class QueuedListenersTest extends TestCase
             return $job->class == QueuedListenersTestListenerShouldNotQueue::class;
         });
         $this->assertCount(0, Queue::listenersPushed(QueuedListenersTestListenerShouldNotQueue::class));
+    }
+
+    public function testQueuedListenersCanBeAssertedUsingTheirClass(): void
+    {
+        Queue::fake();
+
+        Event::listen(QueuedListenersTestEvent::class, QueuedListenersTestListenerShouldQueue::class);
+        Event::listen(QueuedListenersTestEvent::class, QueuedListenersTestListenerShouldNotQueue::class);
+
+        Event::dispatch(
+            new QueuedListenersTestEvent
+        );
+
+        Queue::assertPushed(QueuedListenersTestListenerShouldQueue::class);
+        Queue::assertPushed(QueuedListenersTestListenerShouldQueue::class, fn (QueuedListenersTestEvent $event) => $event->value === 100);
+        Queue::assertNotPushed(QueuedListenersTestListenerShouldNotQueue::class);
+    }
+
+    public function testAssertNotPushedFailsWhenTheListenerWasQueued(): void
+    {
+        Queue::fake();
+
+        Event::listen(QueuedListenersTestEvent::class, QueuedListenersTestListenerShouldQueue::class);
+
+        Event::dispatch(
+            new QueuedListenersTestEvent
+        );
+
+        $this->expectException(ExpectationFailedException::class);
+
+        Queue::assertNotPushed(QueuedListenersTestListenerShouldQueue::class);
     }
 }
 

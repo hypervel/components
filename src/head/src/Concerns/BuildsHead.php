@@ -274,6 +274,20 @@ trait BuildsHead
     }
 
     /**
+     * Set the Twitter card player.
+     */
+    public function twitterPlayer(
+        string $url,
+        int $width,
+        int $height,
+        ?string $stream = null,
+    ): static {
+        $this->headData()->builder(Twitter::class)->player($url, $width, $height, $stream);
+
+        return $this;
+    }
+
+    /**
      * Add a resource preload hint.
      */
     public function preload(string $href, ?string $as = null, bool|string|null $crossorigin = null, ImageType|string|null $type = null, Media|string|null $media = null): static

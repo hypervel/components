@@ -10,6 +10,7 @@ use InvalidArgumentException;
 
 use function array_is_list;
 use function array_keys;
+use function array_map;
 use function array_search;
 use function array_slice;
 use function count;
@@ -49,12 +50,9 @@ class SelectPrompt extends Prompt
         $this->options = $options instanceof Collection ? $options->all() : $options;
 
         if ($this->default !== null) {
-            if (array_is_list($this->options)) {
-                $this->initializeScrolling(array_search($this->default, $this->options) ?: 0);
-            } else {
-                $this->initializeScrolling(array_search($this->default, array_keys($this->options)) ?: 0);
-            }
+            $choices = array_is_list($this->options) ? $this->options : array_keys($this->options);
 
+            $this->initializeScrolling(array_search((string) $this->default, array_map(strval(...), $choices), true) ?: 0);
             $this->scrollToHighlighted(count($this->options));
         } else {
             $this->initializeScrolling(0);

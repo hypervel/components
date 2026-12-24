@@ -4,30 +4,59 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Protocols\Pusher;
 
+use Hypervel\Reverb\Protocols\Pusher\MetricType;
 use Hypervel\Reverb\Protocols\Pusher\PusherPubSubIncomingMessageHandler;
+use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Tests\Reverb\TestCase;
+use JMac\Testing\Double;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function json_encode;
 
 class PusherPubSubIncomingMessageHandlerTest extends TestCase
 {
-    public function testListenerOnlyEventWithoutAppIdDoesNotThrow(): void
+    #[DataProvider('metricReplies')]
+    public function testRespondsToMetricsRequests(MetricType $type, array $payload): void
+    {
+        $pubSub = Double::for(PubSubProvider::class)->strict();
+        $pubSub->expects('publish')->with(['type' => 'test', 'payload' => $payload])->returns(1);
+        $this->app->instance(PubSubProvider::class, $pubSub);
+
+        (new PusherPubSubIncomingMessageHandler)->handle(json_encode([
+            'type' => 'metrics_request',
+            'app_id' => '123456',
+            'request_id' => 'test',
+            'metric_type' => $type->value,
+            'options' => ['channel' => 'presence-test'],
+        ]));
+    }
+
+    /**
+     * Provide each metric type with its reply when no channels are occupied.
+     */
+    public static function metricReplies(): array
+    {
+        return [
+            'connections' => [MetricType::Connections, ['count' => 0]],
+            'channel' => [MetricType::Channel, []],
+            'channels' => [MetricType::Channels, []],
+            'presence' => [MetricType::Presence, ['exists' => false, 'presence' => false, 'users' => []]],
+        ];
+    }
+
+    public function testDeliversAMetricReplyWithoutATopLevelApplicationToItsListener(): void
     {
         $handler = new PusherPubSubIncomingMessageHandler;
+        $reply = ['type' => 'metric-key', 'payload' => ['occupied' => true]];
+        $received = [];
 
-        $listenerCalled = false;
-        $handler->listen('some_random_key', function (array $event) use (&$listenerCalled) {
-            $listenerCalled = true;
+        $handler->listen('metric-key', function (array $event) use (&$received): void {
+            $received[] = $event;
         });
 
-        // Metric response events have type = random key and no app_id.
-        // The handler must call the listener and NOT throw when app_id is missing.
-        $handler->handle(json_encode([
-            'type' => 'some_random_key',
-            'payload' => ['some' => 'data'],
-        ]));
+        $handler->handle(json_encode($reply));
 
-        $this->assertTrue($listenerCalled);
+        $this->assertSame([$reply], $received);
     }
 
     public function testUnknownEventTypeIsSilentlyIgnored(): void

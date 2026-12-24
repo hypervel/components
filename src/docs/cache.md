@@ -453,6 +453,8 @@ Cache::decrement('key');
 Cache::decrement('key', $amount);
 ```
 
+If the item does not exist or has expired, these methods start from zero and store the new value indefinitely.
+
 When using a Redis cache store, atomic counters require disabling both PhpRedis serialization and compression or enabling the PhpRedis 6.2+ `pack_ignore_numbers` option. See the [PhpRedis serialization documentation](/docs/{{version}}/redis#phpredis-serialization) for configuration details.
 
 <a name="retrieve-store"></a>

@@ -682,7 +682,7 @@ class TenancyManager
      */
     protected function loadTenantByKey(string $key): TenantContract&Model
     {
-        return $this->repository->findByKey($key)
+        return $this->repository->findConfirmedByKey($key)
             ?? throw TenantNotFoundException::forKey($key);
     }
 

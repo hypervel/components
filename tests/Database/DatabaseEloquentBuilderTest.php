@@ -206,8 +206,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->expectException(ModelNotFoundException::class);
 
         $model = $this->getMockModel();
+        $model->expects('offsetExists')->with('foo')->returns(true);
         $model->expects('getKeyForDatabase')->returns(1);
-        $model->expects('getKeyType')->returns('int');
+        $model->expects('getKeyType')->times(minimum: 1)->returns('int');
 
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();
         $builder->setModel($model);
@@ -221,8 +222,9 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->expectException(ModelNotFoundException::class);
 
         $model = $this->getMockModel();
+        $model->expects('offsetExists')->with('foo')->returns(true);
         $model->expects('getKeyForDatabase')->returns(1);
-        $model->expects('getKeyType')->returns('int');
+        $model->expects('getKeyType')->times(minimum: 1)->returns('int');
 
         $builder = Double::for(new Builder($this->getMockQueryBuilder()))->passthru();
         $builder->setModel($model);
@@ -3279,7 +3281,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $keyName = $model->getQualifiedKeyName();
 
         $builder->getQuery()->expects('whereIn')->with($keyName, Argument::satisfies(function (mixed $argument): bool {
-            return $argument === [1, 2];
+            return $argument === ['1', '2'];
         }), 'and', true);
 
         $models = new Collection([
@@ -3301,7 +3303,7 @@ class DatabaseEloquentBuilderTest extends TestCase
         $keyName = $model->getQualifiedKeyName();
 
         $builder->getQuery()->expects('whereIn')->with($keyName, Argument::satisfies(function (mixed $argument): bool {
-            return $argument === [1, 2];
+            return $argument === ['1', '2'];
         }), 'and', true);
 
         $models = [

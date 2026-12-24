@@ -195,7 +195,7 @@ class MetricsHandler
             'users' => $presence
                 ? collect($channel->connections())
                     ->map(fn ($connection) => $connection->data())
-                    ->unique('user_id')
+                    ->uniqueStrict(static fn (array $user): string => (string) ($user['user_id'] ?? ''))
                     ->values()
                     ->all()
                 : [],
@@ -352,7 +352,10 @@ class MetricsHandler
             }, collect());
 
         if ($merged->has('reverb_user_ids')) {
-            $userIds = collect($merged->pull('reverb_user_ids'))->unique()->values();
+            $userIds = collect($merged->pull('reverb_user_ids'))
+                ->uniqueStrict(static fn (mixed $userId): string => (string) $userId)
+                ->values();
+
             $merged->put('user_count', $userIds->count());
         }
 
@@ -401,7 +404,10 @@ class MetricsHandler
             'users' => [],
         ]);
 
-        $merged['users'] = collect($merged['users'])->unique('user_id')->values()->all();
+        $merged['users'] = collect($merged['users'])
+            ->uniqueStrict(static fn (array $user): string => (string) ($user['user_id'] ?? ''))
+            ->values()
+            ->all();
 
         return $merged;
     }

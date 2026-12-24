@@ -10,6 +10,8 @@ use function call_user_func;
 use function fstat;
 use function function_exists;
 use function fwrite;
+use function imagecolorallocate;
+use function imagecreate;
 use function imagecreatetruecolor;
 use function in_array;
 use function is_string;
@@ -84,7 +86,13 @@ class FileFactory
                 ? strtolower($extension)
                 : 'jpeg';
 
-            $image = imagecreatetruecolor($width, $height);
+            if ($extension === 'gif') {
+                // Encoding a truecolor image as a GIF can start threads that make later child process waits hang.
+                $image = imagecreate($width, $height);
+                imagecolorallocate($image, 0, 0, 0);
+            } else {
+                $image = imagecreatetruecolor($width, $height);
+            }
 
             if (! function_exists($functionName = "image{$extension}")) {
                 ob_get_clean();

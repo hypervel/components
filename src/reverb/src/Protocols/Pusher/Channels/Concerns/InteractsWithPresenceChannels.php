@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb\Protocols\Pusher\Channels\Concerns;
 
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Reverb\Contracts\Connection;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Protocols\Pusher\Channels\ChannelConnection;
 use Hypervel\Reverb\Protocols\Pusher\EventDispatcher;
 use Hypervel\Reverb\Protocols\Pusher\MetricsHandler;
@@ -14,6 +12,7 @@ use Hypervel\Reverb\Protocols\Pusher\MetricType;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
+use Hypervel\Support\FailureReporter;
 use Throwable;
 
 use function json_encode;
@@ -168,18 +167,14 @@ trait InteractsWithPresenceChannels
                 ['channel' => $this->name()],
             );
         } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
             // The subscription is already committed, so still answer it with
             // this worker's members when other workers or servers can't be reached.
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
 
             $snapshot = [
                 'users' => collect($this->connections->all())
                     ->map(fn (ChannelConnection $member): array => $member->data())
-                    ->unique('user_id')
+                    ->uniqueStrict(static fn (array $user): string => (string) ($user['user_id'] ?? ''))
                     ->values()
                     ->all(),
             ];

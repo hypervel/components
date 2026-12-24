@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
 use Closure;
+use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Facades\View;
+use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestComponent;
 use Hypervel\View\Component;
 
-use function array_diff;
-use function glob;
-use function reset;
-use function str_replace;
 use function sys_get_temp_dir;
 
 class InteractsWithViewsTest extends TestCase
@@ -28,30 +27,20 @@ class InteractsWithViewsTest extends TestCase
         $this->assertSame('test ', $string);
     }
 
-    public function testBladeCleansUpTempFiles(): void
+    public function testBladeRemovesItsTemporaryFiles(): void
     {
-        // Capture temp files created before blade() to isolate our file
-        $before = glob(sys_get_temp_dir() . '/hypervel-blade*.blade.php') ?: [];
+        // Other parallel workers share the temporary directory, so follow this view's own file.
+        $path = null;
+        View::composer('*', function (ViewContract $view) use (&$path): void {
+            $path = $view->getPath();
+            $this->assertFileExists($path);
+        });
 
-        $this->blade('@if(true)test @endif');
+        $this->blade('test');
 
-        $after = glob(sys_get_temp_dir() . '/hypervel-blade*.blade.php') ?: [];
-        $newFiles = array_diff($after, $before);
-        $this->assertCount(1, $newFiles, 'blade() should create exactly one temp file');
-
-        $tempFile = reset($newFiles);
-        $placeholderFile = str_replace('.blade.php', '', $tempFile);
-
-        // tempnam() placeholder should be cleaned up immediately
-        $this->assertFileDoesNotExist($placeholderFile);
-
-        // Blade file should exist until teardown
-        $this->assertFileExists($tempFile);
-
-        // Simulate teardown — triggers beforeApplicationDestroyed callbacks
-        $this->callBeforeApplicationDestroyedCallbacks();
-
-        $this->assertFileDoesNotExist($tempFile);
+        $this->assertStringStartsWith(sys_get_temp_dir() . '/hypervel-blade', $path);
+        $this->assertFileDoesNotExist($path);
+        $this->assertFileDoesNotExist(Str::beforeLast($path, '.blade.php'));
     }
 
     public function testComponentCanAccessPublicProperties(): void

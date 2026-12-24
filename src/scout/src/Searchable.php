@@ -458,14 +458,11 @@ trait Searchable
             call_user_func($builder->queryCallback, $query);
         }
 
-        $whereIn = in_array($this->getScoutKeyType(), ['int', 'integer'], true)
-            ? 'whereIntegerInRaw'
-            : 'whereIn';
+        $column = $query->qualifyColumn($this->getScoutKeyName());
 
-        return $query->{$whereIn}(
-            $query->qualifyColumn($this->getScoutKeyName()),
-            $ids
-        );
+        return in_array($type = $this->getScoutKeyType(), ['int', 'integer'], true)
+            ? $query->whereIntegerInRaw($column, $ids)
+            : $query->whereIn($column, static::normalizeKeyValues($ids, $type));
     }
 
     /**

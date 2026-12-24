@@ -28,10 +28,10 @@ Each diagnostic is a single check. It inspects one thing, such as whether Hyperv
 Install Hypervel Doctor using Composer:
 
 ```bash
-composer require hypervel/doctor --dev
+composer require hypervel/doctor
 ```
 
-If you want to run Doctor in deployments that omit development dependencies, install it without `--dev`.
+New Hypervel applications already include Doctor as a development dependency. Running this command moves it to your regular dependencies, so you can also run Doctor in production.
 
 <a name="running-doctor"></a>
 ## Running Doctor
@@ -193,14 +193,14 @@ The `pass` and `warn` methods build results from the diagnostic's named messages
 
 Doctor ships with a focused suite of diagnostics that cover common configuration, environment, dependency, database, queue, and storage problems. The default suite includes:
 
-- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, required and recommended PHP extensions, and [CLI OPcache and PHP assertions in production](/docs/{{version}}/deployment#php-configuration).
+- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, required and recommended PHP extensions, the application timezone, and [CLI OPcache and PHP assertions in production](/docs/{{version}}/deployment#php-configuration).
 - **Composer** — installed dependencies, optimized autoload validation, an [authoritative class map in production](/docs/{{version}}/deployment#autoloader-optimization), lock-file consistency, and local repairs for eligible dependency problems.
 - **Configuration** — application and enabled local module configuration files can be loaded and cached, configuration values required by the active drivers are set, and bootstrap cache files are reported when their presence does not match the current environment.
 - **Modules** — local [modules](/docs/{{version}}/modules) are installed and in sync with Composer (with an automatic `module:sync` fix in local environments), and `modules.disabled` does not list unrecognized module names.
 - **Database** — the default connection is reachable, including its selectable read and write records. Explicit `::read` or `::write` defaults check that role. Doctor also checks the selected SQLite database file and can apply pending migrations automatically in local environments.
 - **Cache, queue, scheduler, and session** — selected drivers and active Redis data and lock connections are reachable, degraded failover capacity is reported, `sync` queues are flagged outside local environments, and scheduled tasks prompt advice to keep `schedule:run` running. Background and deferred queues run in coroutines and need no external worker; null queues intentionally discard jobs.
 - **Storage** — the default filesystem disk is reachable, required directories are writable, and the `storage:link` symlink exists when expected.
-- **Security** — debug mode matches the environment, `.env` is ignored, and Composer dependencies pass the configured audit policy, including vulnerability, abandoned-package, and filter-list checks.
+- **Security** — debug mode matches the environment, `.env` is ignored, [trusted hosts](/docs/{{version}}/requests#configuring-trusted-hosts) are configured in production when the application uses password resets, email verification, or signed routes, and Composer dependencies pass the configured audit policy, including vulnerability, abandoned-package, and filter-list checks.
 
 Platform checks read the root Composer manifest and installed package metadata. This includes dependency extension constraints, such as the framework's Swoole requirement, without keeping a second version list. Compatible Composer providers and replacements can satisfy extension requirements. Root development requirements apply only when the installed metadata records a development installation. Checks inspect the PHP process running Doctor, not Composer's emulated platform.
 
@@ -208,7 +208,7 @@ Redis feature checks use the framework's shared Redis requirements. Higher clien
 
 SQS and Beanstalkd reachability checks read queue sizes without publishing jobs. The SQS check requires the `sqs:GetQueueAttributes` permission.
 
-Doctor runs after application startup. Startup guards still reject unsupported runtime settings and invalid application timezones before the command can run. Doctor does not bypass those guards.
+Doctor runs after application startup. Startup guards still reject unsupported runtime settings and an invalid timezone in your configuration files before the command can run. Doctor does not bypass those guards.
 
 <a name="creating-diagnostics"></a>
 ## Creating Diagnostics

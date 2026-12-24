@@ -145,11 +145,13 @@ use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Ai\Support\ConversationSelection;
+use Hypervel\Ai\Tools\Response as ToolResponse;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Features\AiIntegration;
 use Hypervel\Support\Facades\Http;
+use Hypervel\Support\Str;
 use Hypervel\Tests\Sentry\Features\AiStubs\TestAgent;
 use Hypervel\Tests\Sentry\Features\AiStubs\TestAgentWithConfig;
 use Hypervel\Tests\Sentry\Features\AiStubs\WeatherLookup;
@@ -166,6 +168,7 @@ use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 use Sentry\Tracing\Transaction;
 use stdClass;
+use Stringable;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -458,12 +461,38 @@ class AiIntegrationTest extends TestCase
         $input = \json_decode($this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData()['gen_ai.input.messages'], true);
         $this->assertEquals('[Blob substitute]', $input[0]['parts'][0]['content']);
 
-        $transaction = $this->startTransaction();
-        $agent = new TestAgent;
-        $tool = new WeatherLookup;
-        $this->dispatchHypervelEvent(new InvokingTool('binary', 'image', $agent, $tool, []));
-        $this->dispatchHypervelEvent(new ToolInvoked('binary', 'image', $agent, $tool, [], $dataUri, 0.0));
-        $this->assertSame('[Blob substitute]', $this->findSpanByOp($transaction, 'gen_ai.execute_tool')->getData()['gen_ai.tool.call.result']);
+        foreach ([$dataUri, Str::of($dataUri), new ToolResponse($dataUri, ['url' => $dataUri])] as $result) {
+            $transaction = $this->startTransaction();
+            $agent = new TestAgent;
+            $tool = new WeatherLookup;
+            $this->dispatchHypervelEvent(new InvokingTool('binary', 'image', $agent, $tool, []));
+            $this->dispatchHypervelEvent(new ToolInvoked('binary', 'image', $agent, $tool, [], $result, 0.0));
+            $this->assertSame('[Blob substitute]', $this->findSpanByOp($transaction, 'gen_ai.execute_tool')->getData()['gen_ai.tool.call.result']);
+        }
+    }
+
+    public function testToolResultsThatAreNotRenderedYetAreOmitted(): void
+    {
+        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+
+        $lazy = new class implements Stringable {
+            public function __toString(): string
+            {
+                throw new RuntimeException('The result was rendered.');
+            }
+        };
+
+        foreach ([$lazy, new ToolResponse($lazy, ['id' => 1])] as $result) {
+            $transaction = $this->startTransaction();
+            $agent = new TestAgent;
+            $tool = new WeatherLookup;
+            $this->dispatchHypervelEvent(new InvokingTool('lazy', 'view', $agent, $tool, []));
+            $this->dispatchHypervelEvent(new ToolInvoked('lazy', 'view', $agent, $tool, [], $result, 0.0));
+
+            $span = $this->findSpanByOp($transaction, 'gen_ai.execute_tool');
+            $this->assertArrayNotHasKey('gen_ai.tool.call.result', $span->getData());
+            $this->assertNotNull($span->getEndTimestamp());
+        }
     }
 
     public function testAttachmentHandling(): void
