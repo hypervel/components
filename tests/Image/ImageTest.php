@@ -41,6 +41,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
 use Stringable;
@@ -412,7 +413,7 @@ class ImageTest extends TestCase
 
     public function testDimensionsThrowsWhenDimensionsCannotBeDetermined(): void
     {
-        $image = new Image('not-an-image');
+        $image = new Image("gimp xcf file\0");
 
         $this->expectExceptionObject(new ImageException('Unable to determine the dimensions of the image.'));
 
@@ -1106,7 +1107,7 @@ class ImageTest extends TestCase
 
     public function testExtensionReturnsBinForUnknownMime(): void
     {
-        $image = new Image('not-an-image');
+        $image = new Image("gimp xcf file\0");
 
         $this->assertSame('bin', $image->extension());
     }
@@ -1636,6 +1637,44 @@ class ImageTest extends TestCase
         $response = $image->toResponse(new Request);
 
         $this->assertSame('image/jpeg', $response->headers->get('Content-Type'));
+    }
+
+    public function testToResponseSandboxesAnSvg(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+
+        $response = (new Image($svg))->toResponse(new Request);
+
+        $this->assertSame($svg, $response->getContent());
+        $this->assertSame('image/svg+xml', $response->headers->get('Content-Type'));
+        $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        $this->assertSame("default-src 'none'; style-src 'unsafe-inline'; sandbox", $response->headers->get('Content-Security-Policy'));
+    }
+
+    #[TestWith(['<!doctype html><script>alert(1)</script>'])]
+    #[TestWith(['plain text'])]
+    public function testContentsThatAreNotAnImageAreRejected(string $contents): void
+    {
+        $image = new Image($contents);
+        $factory = Double::for(FilesystemFactory::class)->strict();
+        $factory->expects('disk')->never();
+        $container = new Container;
+        $container->instance(FilesystemFactory::class, $factory);
+        Container::setInstance($container);
+
+        foreach ([
+            static fn () => $image->toResponse(new Request),
+            static fn () => $image->toDataUri(),
+            static fn () => $image->store('images'),
+            static fn () => $image->storeAs('images', 'photo.jpg'),
+        ] as $use) {
+            try {
+                $use();
+                $this->fail('Contents that are not an image were accepted.');
+            } catch (ImageException $exception) {
+                $this->assertSame('The contents are not an image.', $exception->getMessage());
+            }
+        }
     }
 
     public function testFlushStateRemovesMacros(): void

@@ -71,10 +71,18 @@ The image configuration file allows you to specify your application's default im
 IMAGE_DRIVER=imagick
 ```
 
+A small file can describe a very large image, so the bundled drivers read an image's size before decoding it. If the image has more pixels than the `max_pixels` option allows, counting every frame of an animation, a `Hypervel\Image\ImageException` is thrown. The same exception is thrown when you resize an image past the limit. The default limit is 50 million pixels. You may change it using the `IMAGE_MAX_PIXELS` environment variable, or set the `max_pixels` option to `null` to disable it:
+
+```ini
+IMAGE_MAX_PIXELS=100000000
+```
+
 <a name="reading-images"></a>
 ## Reading Images
 
 The `Image` facade provides several methods for reading images from common sources. Image contents are loaded lazily when the image is first inspected, processed, or stored. The source is resolved once and shared by every variant derived from the image, including variants processed concurrently.
+
+Contents that are not an image, such as an HTML file uploaded with an image extension, throw a `Hypervel\Image\ImageException` when the image is stored, returned, or converted to a data URI.
 
 <a name="uploaded-files"></a>
 ### Uploaded Files
