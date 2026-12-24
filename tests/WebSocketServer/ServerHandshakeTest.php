@@ -9,12 +9,15 @@ use Hypervel\Container\Attributes\CurrentUser;
 use Hypervel\Container\Container as BaseContainer;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Contracts\Server\OnOpenInterface;
 use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Waiter;
 use Hypervel\Events\Dispatcher;
+use Hypervel\Foundation\Http\Middleware\InvokeDeferredCallbacks;
+use Hypervel\Http\Middleware\TrustProxies;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\HttpServer\Events\RequestCanceled;
 use Hypervel\HttpServer\Events\RequestHandled;
@@ -22,6 +25,7 @@ use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\HttpServer\Events\ResponseSent;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
+use Hypervel\Support\ClassInvoker;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\SafeCaller;
 use Hypervel\Tests\TestCase;
@@ -230,11 +234,8 @@ class ServerHandshakeTest extends TestCase
     {
         $reporter = Double::for(ExceptionHandler::class)->strict();
         $reporter->expects('report')->never();
-        $logger = Double::for(StdoutLoggerInterface::class)->strict();
-        $logger->allows('debug');
-        $container = BaseContainer::getInstance();
+        $container = $this->applicationContainer([]);
         $container->instance(ExceptionHandler::class, $reporter);
-        $container->instance(StdoutLoggerInterface::class, $logger);
         $container->instance('auth', $auth = new class {
             public ?stdClass $user = null;
 
@@ -601,6 +602,128 @@ class ServerHandshakeTest extends TestCase
         }
     }
 
+    public function testHandshakePassesThroughGlobalMiddlewareBeforeRouting(): void
+    {
+        $container = $this->applicationContainer([
+            InvokeDeferredCallbacks::class,
+            HandshakeGlobalMiddleware::class,
+        ]);
+        $server = new HandshakeLifecycleServer(
+            $container,
+            $this->router(403),
+            Double::for(SwooleWebSocketServer::class)->strict(),
+        );
+
+        $this->assertSame([HandshakeGlobalMiddleware::class], (new ClassInvoker($server))->getGlobalMiddleware());
+
+        $server->onHandshake($this->request(), $this->response(403, 'Forbidden'));
+
+        $this->assertSame(['handled', 'terminated'], HandshakeGlobalMiddleware::$calls);
+    }
+
+    public function testGlobalMiddlewareCanAnswerBeforeRoutingAndIsStillTerminated(): void
+    {
+        $container = $this->applicationContainer([HandshakeGlobalMiddleware::class]);
+        HandshakeGlobalMiddleware::$response = new Response('Maintenance', 503);
+        $router = Double::for(Router::class)->strict();
+        $router->expects('dispatchToCallback')->never();
+        $server = new HandshakeLifecycleServer($container, $router, Double::for(SwooleWebSocketServer::class)->strict());
+
+        $server->onHandshake($this->request(), $this->response(503, 'Maintenance'));
+
+        $this->assertSame(['handled', 'terminated'], HandshakeGlobalMiddleware::$calls);
+        $this->assertNull(FdCollector::get(42));
+    }
+
+    public function testGlobalMiddlewareFailureIsRenderedByTheApplicationHandlerAndTerminated(): void
+    {
+        $container = $this->applicationContainer([HandshakeGlobalMiddleware::class]);
+        HandshakeGlobalMiddleware::$exception = $exception = new RuntimeException('untrusted host');
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        $handler->expects('report')->with(Argument::same($exception));
+        $handler->expects('render')
+            ->with(Argument::type(HttpRequest::class), Argument::same($exception))
+            ->returns(new Response('Bad host', 404));
+        $container->instance(ExceptionHandler::class, $handler);
+        $router = Double::for(Router::class)->strict();
+        $router->expects('dispatchToCallback')->never();
+        $server = new HandshakeLifecycleServer($container, $router, Double::for(SwooleWebSocketServer::class)->strict());
+
+        $server->onHandshake($this->request(), $this->response(404, 'Bad host'));
+
+        $this->assertSame(['handled', 'terminated'], HandshakeGlobalMiddleware::$calls);
+    }
+
+    public function testTrustedProxiesApplyToTheHandshakeRequest(): void
+    {
+        TrustProxies::at('*');
+        $container = $this->applicationContainer([TrustProxies::class]);
+        $seen = [];
+        $router = Double::for(Router::class)->strict();
+        $router->expects('dispatchToCallback')
+            ->with(Argument::type(HttpRequest::class), Argument::type(Closure::class))
+            ->resolves(function (HttpRequest $request) use (&$seen): Response {
+                $seen = [$request->ip(), $request->getSchemeAndHttpHost()];
+
+                return new Response('Forbidden', 403);
+            });
+        $server = new HandshakeLifecycleServer($container, $router, Double::for(SwooleWebSocketServer::class)->strict());
+        $request = $this->request();
+        $request->server['remote_addr'] = '10.0.0.1';
+        $request->header['x-forwarded-for'] = '203.0.113.7';
+        $request->header['x-forwarded-proto'] = 'https';
+
+        $server->onHandshake($request, $this->response(403, 'Forbidden'));
+
+        $this->assertSame(['203.0.113.7', 'https://example.com'], $seen);
+    }
+
+    public function testHandshakeRejectedBeforeRoutingDoesNotTerminateGlobalMiddleware(): void
+    {
+        $container = $this->applicationContainer([HandshakeGlobalMiddleware::class]);
+        $container->instance(SafeCaller::class, new SafeCaller($container));
+        $router = Double::for(Router::class)->strict();
+        $router->expects('dispatchToCallback')->never();
+        $server = new RenderingHandshakeLifecycleServer($container, $router, Double::for(SwooleWebSocketServer::class)->strict());
+
+        $server->onHandshake($this->request(version: '8'), $this->response(500, 'Handled'));
+
+        $this->assertSame([], HandshakeGlobalMiddleware::$calls);
+    }
+
+    public function testDisabledMiddlewareSkipsGlobalMiddleware(): void
+    {
+        $container = $this->applicationContainer([HandshakeGlobalMiddleware::class]);
+        $container->instance('middleware.disable', true);
+        $server = new HandshakeLifecycleServer(
+            $container,
+            $this->router(403),
+            Double::for(SwooleWebSocketServer::class)->strict(),
+        );
+
+        $server->onHandshake($this->request(), $this->response(403, 'Forbidden'));
+
+        $this->assertSame([], HandshakeGlobalMiddleware::$calls);
+    }
+
+    /**
+     * Create a container with an HTTP kernel that has the given global middleware.
+     *
+     * @param list<string> $globalMiddleware
+     */
+    protected function applicationContainer(array $globalMiddleware): BaseContainer
+    {
+        $logger = Double::for(StdoutLoggerInterface::class)->strict();
+        $logger->allows('debug');
+        $kernel = Double::for(HttpKernel::class)->strict();
+        $kernel->allows('getGlobalMiddleware')->returns($globalMiddleware);
+        $container = BaseContainer::getInstance();
+        $container->instance(StdoutLoggerInterface::class, $logger);
+        $container->instance(HttpKernel::class, $kernel);
+
+        return $container;
+    }
+
     /**
      * Create the package container mock.
      */
@@ -612,6 +735,9 @@ class ServerHandshakeTest extends TestCase
         $container->expects('make')->with(StdoutLoggerInterface::class)->returns($logger);
         $container->expects('bound')->with('events')->returns($events !== null);
         $container->allows('bound')->with('middleware.disable')->returns($middlewareDisabled);
+        $kernel = Double::for(HttpKernel::class)->strict();
+        $kernel->allows('getGlobalMiddleware')->returns([]);
+        $container->allows('make')->with(HttpKernel::class)->returns($kernel);
 
         if ($events !== null) {
             $container->expects('make')->with('events')->returns($events);
@@ -692,6 +818,9 @@ class ServerHandshakeTest extends TestCase
     {
         parent::setUp();
 
+        HandshakeGlobalMiddleware::$calls = [];
+        HandshakeGlobalMiddleware::$response = null;
+        HandshakeGlobalMiddleware::$exception = null;
         CoordinatorManager::until(Constants::WORKER_START)->resume();
         BaseContainer::getInstance()->scoped(DeferredCallbackCollection::class);
     }
@@ -704,6 +833,38 @@ class HandshakeUserMiddleware
      */
     public function __construct(#[CurrentUser] public stdClass $user)
     {
+    }
+}
+
+class HandshakeGlobalMiddleware
+{
+    /** @var list<string> */
+    public static array $calls = [];
+
+    public static ?Response $response = null;
+
+    public static ?Throwable $exception = null;
+
+    /**
+     * Record the handshake and optionally answer or fail it.
+     */
+    public function handle(HttpRequest $request, Closure $next): Response
+    {
+        static::$calls[] = 'handled';
+
+        if (static::$exception !== null) {
+            throw static::$exception;
+        }
+
+        return static::$response ?? $next($request);
+    }
+
+    /**
+     * Record the termination.
+     */
+    public function terminate(HttpRequest $request, Response $response): void
+    {
+        static::$calls[] = 'terminated';
     }
 }
 
