@@ -210,8 +210,10 @@ class ConnectorConfiguration
     /**
      * Snapshot literal arrays without retaining PHP references or mutable objects.
      *
-     * @param array<array-key, mixed> $values
-     * @return array<array-key, ConnectorValue>
+     * @template TValues of array<array-key, mixed>
+     *
+     * @param TValues $values
+     * @return TValues
      */
     private function copyValues(array $values, string $definition): array
     {

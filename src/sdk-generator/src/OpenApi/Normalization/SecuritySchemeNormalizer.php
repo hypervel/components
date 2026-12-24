@@ -148,7 +148,7 @@ class SecuritySchemeNormalizer
         $this->requireObject($container, 'OAuth flows must be an object.');
         $flows = [];
 
-        foreach ($container->node->value as $name => $node) {
+        foreach ($container->node->members() as $name => $node) {
             if (str_starts_with((string) $name, 'x-')) {
                 continue;
             }
@@ -187,12 +187,12 @@ class SecuritySchemeNormalizer
         $this->requireObject($scopes, 'OAuth scopes must be an object of descriptions.');
         $descriptions = [];
 
-        foreach ($scopes->node->value as $scope => $node) {
+        foreach ($scopes->node->members() as $scope => $node) {
             if ($node->kind !== SourceKind::String) {
                 throw new InvalidOpenApiException('An OAuth scope description must be a string.', $node->location);
             }
 
-            $descriptions[$scope] = $node->value;
+            $descriptions[$scope] = $node->string();
         }
 
         ksort($descriptions, SORT_STRING);
@@ -239,7 +239,7 @@ class SecuritySchemeNormalizer
             throw new InvalidOpenApiException("Security field [{$field}] must be a string.", $value?->node->location ?? $target->node->location->child($field));
         }
 
-        return $value->node->value;
+        return $value->node->string();
     }
 
     /**

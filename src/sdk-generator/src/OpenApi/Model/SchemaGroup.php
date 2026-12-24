@@ -12,7 +12,7 @@ readonly class SchemaGroup
      * Retain an alternative group and members already implied by its enclosing use.
      *
      * @param 'anyOf'|'oneOf' $kind
-     * @param list<SourceTarget> $members
+     * @param non-empty-list<SourceTarget> $members
      * @param list<SourceTarget> $implied
      */
     public function __construct(

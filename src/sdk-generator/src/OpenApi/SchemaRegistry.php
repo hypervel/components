@@ -65,7 +65,7 @@ readonly class SchemaRegistry
             return;
         }
 
-        foreach ($registry->node->value as $name => $node) {
+        foreach ($registry->node->members() as $name => $node) {
             yield (string) $name => new SourceTarget($node, $registry->address->child($name));
         }
     }

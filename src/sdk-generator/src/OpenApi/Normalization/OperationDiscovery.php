@@ -14,6 +14,7 @@ use Hypervel\SdkGenerator\OpenApi\SourceKind;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
 use function in_array;
+use function is_string;
 use function ksort;
 use function preg_match;
 use function str_starts_with;
@@ -42,7 +43,7 @@ class OperationDiscovery
         }
 
         $this->requireKind($paths, SourceKind::Object, 'Paths must be an object.');
-        $children = $paths->node->value;
+        $children = $paths->node->members();
         ksort($children, SORT_STRING);
         $operations = [];
 
@@ -70,7 +71,7 @@ class OperationDiscovery
 
                 if ($field === 'additionalOperations' && $version === OpenApiVersion::OpenApi32) {
                     $this->requireKind($target, SourceKind::Object, 'Additional operations must be an object.');
-                    $additional = $target->node->value;
+                    $additional = $target->node->members();
                     ksort($additional, SORT_STRING);
 
                     foreach ($additional as $method => $operation) {
@@ -108,7 +109,7 @@ class OperationDiscovery
 
             $visited[$target->address->key()] = true;
 
-            foreach ($target->node->value as $field => $node) {
+            foreach ($target->node->members() as $field => $node) {
                 if ($field === '$ref') {
                     continue;
                 }
@@ -163,7 +164,7 @@ class OperationDiscovery
                 break;
             }
 
-            foreach ($target->node->value as $field => $node) {
+            foreach ($target->node->members() as $field => $node) {
                 if ($field !== '$ref') {
                     throw new InvalidOpenApiException('An operation reference cannot have sibling fields.', $node->location);
                 }
@@ -183,9 +184,9 @@ class OperationDiscovery
         if (($declaredTags = $target->get('tags')) !== null) {
             $this->requireKind($declaredTags, SourceKind::Array, 'Operation tags must be an array of strings.');
 
-            foreach ($declaredTags->node->value as $index => $tag) {
+            foreach ($declaredTags->node->items() as $index => $tag) {
                 $this->requireKind(new SourceTarget($tag, $declaredTags->address->child($index)), SourceKind::String, 'An operation tag must be a string.');
-                $tags[] = $tag->value;
+                $tags[] = $tag->string();
             }
         }
 
@@ -197,8 +198,8 @@ class OperationDiscovery
 
         $extensions = [];
 
-        foreach ($target->node->value as $key => $node) {
-            if (str_starts_with((string) $key, 'x-')) {
+        foreach ($target->node->members() as $key => $node) {
+            if (is_string($key) && str_starts_with($key, 'x-')) {
                 $extensions[$key] = $node;
             }
         }
@@ -207,9 +208,9 @@ class OperationDiscovery
             $source,
             $path,
             $method,
-            $identifier?->node->value,
+            $identifier?->node->string(),
             $tags,
-            $deprecated?->node->value ?? false,
+            $deprecated?->node->boolean() ?? false,
             $extensions,
             $target,
             $occurrence,

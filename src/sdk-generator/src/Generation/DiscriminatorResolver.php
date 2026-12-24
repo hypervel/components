@@ -60,7 +60,7 @@ class DiscriminatorResolver
      */
     private function target(string|SourceTarget $value, SourceTarget $context): SourceTarget
     {
-        $name = is_string($value) ? $value : $value->node->value;
+        $name = is_string($value) ? $value : $value->node->string();
 
         if (($target = $this->registry->find($name)) !== null) {
             return $target;

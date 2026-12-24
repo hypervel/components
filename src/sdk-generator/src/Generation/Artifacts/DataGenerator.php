@@ -17,7 +17,6 @@ use Hypervel\SdkGenerator\OpenApi\Model\Schema;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaDirection;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
-use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\Rendering\SchemaDocumentation;
 use Hypervel\SdkGenerator\Rendering\ValueRenderer;
 use InvalidArgumentException;
@@ -208,20 +207,26 @@ class DataGenerator
                 continue;
             }
 
-            $literals = array_values(array_filter($enum->values, static fn (SourceNode $literal): bool => is_scalar($literal->value)
-                && in_array(is_string($literal->value) ? $literal->value : json_encode($literal->value, JSON_THROW_ON_ERROR), $tags, true)));
+            $matches = [];
 
-            if (count($literals) !== 1) {
+            foreach ($enum->values as $literal) {
+                $value = $literal->value;
+
+                if (is_scalar($value) && in_array(is_string($value) ? $value : json_encode($value, JSON_THROW_ON_ERROR), $tags, true)) {
+                    $matches[] = [$literal, $value];
+                }
+            }
+
+            if (count($matches) !== 1) {
                 continue;
             }
 
-            $value = $literals[0]->value;
+            [$literal, $value] = $matches[0];
 
             if ($enum->backingType !== null) {
                 $class = $this->context->classes->get($child)->className;
                 $namespace->addUse($class);
-                $value = $enum->backingType === 'int' ? (int) $value : $value;
-                $case = $this->context->names->resolve((string) $value, NameKind::EnumCase, $literals[0]);
+                $case = $this->context->names->resolve((string) $enum->caseValue($literal), NameKind::EnumCase, $literal);
                 $value = new Literal($namespace->simplifyName($class) . '::' . $case);
             } elseif (in_array('integer', $enum->types, true)) {
                 $value = (int) $value;

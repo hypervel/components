@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\SdkGenerator\OpenApi;
 
 use Hypervel\Yaml\BigInteger;
+use LogicException;
 use stdClass;
 
 use function array_is_list;
@@ -70,6 +71,58 @@ readonly class SourceNode
     public function get(int|string $key): ?self
     {
         return is_array($this->value) ? $this->value[$key] ?? null : null;
+    }
+
+    /**
+     * Return the members of an object.
+     *
+     * @return array<int|string, self>
+     */
+    public function members(): array
+    {
+        if ($this->kind !== SourceKind::Object) {
+            throw $this->unexpectedKind(SourceKind::Object);
+        }
+
+        return $this->value;
+    }
+
+    /**
+     * Return the items of an array.
+     *
+     * @return list<self>
+     */
+    public function items(): array
+    {
+        if ($this->kind !== SourceKind::Array) {
+            throw $this->unexpectedKind(SourceKind::Array);
+        }
+
+        return $this->value;
+    }
+
+    /**
+     * Return the value of a string.
+     */
+    public function string(): string
+    {
+        if (! is_string($this->value)) {
+            throw $this->unexpectedKind(SourceKind::String);
+        }
+
+        return $this->value;
+    }
+
+    /**
+     * Return the value of a boolean.
+     */
+    public function boolean(): bool
+    {
+        if (! is_bool($this->value)) {
+            throw $this->unexpectedKind(SourceKind::Boolean);
+        }
+
+        return $this->value;
     }
 
     /**
@@ -173,5 +226,13 @@ readonly class SourceNode
 
         return $this->kind === SourceKind::Object
             ? '{' . implode(',', $members) . '}' : '[' . implode(',', $members) . ']';
+    }
+
+    /**
+     * Create the exception for a typed read of a node of another kind.
+     */
+    private function unexpectedKind(SourceKind $expected): LogicException
+    {
+        return new LogicException("Source node [{$this->location}] is {$this->kind->name}, not {$expected->name}.");
     }
 }

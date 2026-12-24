@@ -41,7 +41,7 @@ class ExtensionMerger
                     $values = [];
 
                     foreach ([$previous, $extension] as $array) {
-                        foreach ($array->value as $value) {
+                        foreach ($array->items() as $value) {
                             $values[$this->identity($value)] ??= $value;
                         }
                     }

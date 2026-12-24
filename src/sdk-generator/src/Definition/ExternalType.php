@@ -45,7 +45,7 @@ class ExternalType
      */
     public function providedBy(string ...$packages): static
     {
-        $this->packages = [...$this->packages, ...$packages];
+        $this->packages = [...$this->packages, ...array_values($packages)];
 
         return $this;
     }

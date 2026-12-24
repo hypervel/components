@@ -645,7 +645,7 @@ class ValueRenderer
 
             if ($conversion?->kind === ScalarConversionKind::Enum && $conversion->node->enum->mode === EnumMode::Native
                 && $kinds !== null && ! in_array('null', $kinds, true)
-                && array_all($conversion->node->enum->values, static fn ($member): bool => in_array((string) ($conversion->node->enum->backingType === 'int' ? (int) $member->value : $member->value), $tags, true))) {
+                && array_all($conversion->node->enum->values, static fn ($member): bool => in_array((string) $conversion->node->enum->caseValue($member), $tags, true))) {
                 return $body;
             }
 

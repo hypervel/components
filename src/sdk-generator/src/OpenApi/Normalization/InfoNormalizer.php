@@ -34,6 +34,6 @@ class InfoNormalizer
             }
         }
 
-        return new ApiInfo($info->get('title')->node->value, $info->get('version')->node->value, $info->get('description')?->node->value, $info);
+        return new ApiInfo($info->get('title')->node->string(), $info->get('version')->node->string(), $info->get('description')?->node->string(), $info);
     }
 }
