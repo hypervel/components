@@ -9,7 +9,6 @@ use Swoole\Table;
 
 use function sprintf;
 use function strlen;
-use function substr;
 
 class SwooleTable extends Table
 {
@@ -51,9 +50,9 @@ class SwooleTable extends Table
             $length = strlen($value);
 
             if ($length > $size) {
+                // The value itself is left out: a cached secret would end up in logs and error pages.
                 throw new ValueTooLargeForColumnException(sprintf(
-                    'Value [%s...] is too large for [%s] column. Should be less than %d characters but got %d characters.',
-                    substr($value, 0, 20),
+                    'Value is too large for the [%s] column. It may be at most %d bytes but is %d bytes.',
                     $column,
                     $size,
                     $length
