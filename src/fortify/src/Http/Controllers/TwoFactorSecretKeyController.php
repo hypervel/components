@@ -30,6 +30,6 @@ class TwoFactorSecretKeyController extends Controller
 
         return response()->json([
             'secretKey' => Fortify::currentEncrypter()->decrypt($secret),
-        ]);
+        ], headers: ['Cache-Control' => 'no-store, private']);
     }
 }
