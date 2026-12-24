@@ -471,7 +471,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function captureVariadicArguments(Param $variadic, int $fixedCount): Expression
     {
-        $values = new Variable($variadic->var->name);
+        $values = new Variable($this->parameterName($variadic));
         $limit = new FuncCall(new FullyQualified('max'), [
             new Arg(new Int_(0)),
             new Arg(new Node\Expr\BinaryOp\Minus(new Variable($this->argumentCountVariable), new Int_($fixedCount))),
@@ -502,8 +502,16 @@ class ProxyCallVisitor extends NodeVisitorAbstract
     {
         return new ArrayDimFetch(
             new Variable($this->argumentMapVariable),
-            new String_($parameter->var->name)
+            new String_($this->parameterName($parameter))
         );
+    }
+
+    /**
+     * Get the name of a declared parameter.
+     */
+    private function parameterName(Param $parameter): string
+    {
+        return $parameter->var->name;
     }
 
     /**
@@ -518,7 +526,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $variadic = '';
 
         foreach ($parameters as $parameter) {
-            $name = $parameter->var->name;
+            $name = $this->parameterName($parameter);
             $order[] = new ArrayItem(new String_($name));
             $keys[] = new ArrayItem(
                 new Variable($name),
@@ -575,7 +583,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             ]),
             new FuncCall(
                 new FullyQualified($resolution['fallback']),
-                array_map(static fn (Arg $argument) => clone $argument, $call->args)
+                array_map(static fn (Arg $argument) => clone $argument, $arguments)
             ),
             $replacement,
             $call->getAttributes()
@@ -749,7 +757,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             }
 
             $arguments[] = new ArrayItem(new Coalesce(
-                new Variable($parameter->var->name),
+                new Variable($this->parameterName($parameter)),
                 new ConstFetch(new Name('null'))
             ));
         }

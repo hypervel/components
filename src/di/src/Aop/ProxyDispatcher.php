@@ -25,6 +25,7 @@ class ProxyDispatcher
      *
      * The original method receives the `keys` map and reads its parameters from it by name.
      *
+     * @param class-string $className
      * @param array{keys?: array<string, mixed>, order?: list<string>, variadic?: string} $arguments
      * @param Closure(array<string, mixed>): mixed $originalMethod
      */
