@@ -161,10 +161,26 @@ class WorkerStateRule implements Rule
                     continue;
                 }
 
+                $captured = [];
+
                 foreach ($class['captures'] as $capture) {
                     if (! $lifetimes->isFreshParameter($class['class'], $capture['property'])) {
                         $errors[] = $this->buildError($this->sharedState($class['class'], $capture['property'], $capture['state']), $file, $capture['line']);
+                        $captured[$capture['property']] = true;
                     }
+                }
+
+                // The container refuses to build these; an inherited constructor is reported at the class.
+                foreach ($lifetimes->getScopedDependencies($class['class']) as $parameter) {
+                    if (isset($captured[$parameter])) {
+                        continue;
+                    }
+
+                    $errors[] = $this->buildError([
+                        'identifier' => 'hypervel.workerSharedState',
+                        'message' => sprintf('Constructor parameter $%s of %s is scoped to one request or job, but the container shares %s for the whole worker.', $parameter, $class['class'], $class['class']),
+                        'tip' => 'Mark the class #[Scoped], register it with scoped(), or resolve the dependency when it is used.',
+                    ], $file, $class['parameters'][$parameter] ?? $class['line']);
                 }
             }
         }

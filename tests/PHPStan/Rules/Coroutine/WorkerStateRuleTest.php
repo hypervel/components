@@ -38,6 +38,7 @@ use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ContractImplementation;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\CountingMiddleware;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\FactoryBoundService;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\HelperController;
+use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\InheritingScopedDependencyConsumer;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\JobService;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\LexicalChildController;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\LocalConfig;
@@ -51,6 +52,7 @@ use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ReportEvent;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\RepositoryPropertyController;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ScopedBoundService;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ScopedController;
+use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ScopedDependencyConsumer;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ScopedHelperController;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\SendReportListener;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ServiceContract;
@@ -97,6 +99,10 @@ class WorkerStateRuleTest extends RuleTestCase
     private const string SHARED_STATE = 'Property %1$s::$%2$s keeps %3$s, but the container shares %1$s for the whole worker.';
 
     private const string SHARED_STATE_TIP = 'Pass request values to the methods that use them or keep them in CoroutineContext. If the whole object belongs to one request, mark it #[Scoped].';
+
+    private const string SCOPED_DEPENDENCY = 'Constructor parameter $%2$s of %1$s is scoped to one request or job, but the container shares %1$s for the whole worker.';
+
+    private const string SCOPED_DEPENDENCY_TIP = 'Mark the class #[Scoped], register it with scoped(), or resolve the dependency when it is used.';
 
     private const string SHARED_WRITE = '%1$s::%2$s() writes $this->%3$s while handling a request, but the container shares %1$s across concurrent requests.';
 
@@ -374,6 +380,11 @@ class WorkerStateRuleTest extends RuleTestCase
             $line,
             self::STATIC_TIP,
         ];
+        $scopedDependency = static fn (string $class, string $parameter, int $line): array => [
+            sprintf(self::SCOPED_DEPENDENCY, self::NAMESPACE . $class, $parameter),
+            $line,
+            self::SCOPED_DEPENDENCY_TIP,
+        ];
         $cache = static fn (string $kind, string $class, string $property, int $line): array => [
             sprintf(self::CACHE, $kind, self::NAMESPACE . $class, $property),
             $line,
@@ -407,6 +418,10 @@ class WorkerStateRuleTest extends RuleTestCase
                 $sharedWrite('OverridingRecordingController', 'record', 'overridden', 812),
                 $sharedWrite('LexicalParentController', 'resolve', 'resolved', 830),
                 $sharedWrite('RepositoryPropertyController', 'update', 'settings', 914),
+                $scopedDependency('ScopedDependencyConsumer', 'scoped', 922),
+                $scopedDependency('ScopedDependencyConsumer', 'user', 924),
+                $scopedDependency('InheritingScopedDependencyConsumer', 'scoped', 929),
+                $scopedDependency('InheritingScopedDependencyConsumer', 'user', 929),
             ],
             'static' => [
                 [sprintf(self::STATIC_STATE, self::NAMESPACE . 'SharedService', 'current', 'the current request'), 87, self::STATIC_TIP],
@@ -522,6 +537,8 @@ class WorkerStateRuleTest extends RuleTestCase
 
         $container->bind(BoundFreshService::class);
         $container->singleton(SingletonBoundService::class);
+        $container->singleton(ScopedDependencyConsumer::class);
+        $container->singleton(InheritingScopedDependencyConsumer::class);
         $container->scoped(ScopedBoundService::class);
         $container->singleton(FactoryBoundService::class, static fn (): FactoryBoundService => new FactoryBoundService);
         $container->singleton(ServiceContract::class, ContractImplementation::class);

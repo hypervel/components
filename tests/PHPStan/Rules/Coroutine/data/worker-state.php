@@ -914,3 +914,18 @@ class RepositoryPropertyController
         $this->settings['app.locale'] = 'fr';
     }
 }
+
+// The container refuses to build a worker-shared class with a scoped constructor dependency.
+class ScopedDependencyConsumer
+{
+    public function __construct(
+        public ScopedBoundService $scoped,
+        public BoundFreshService $fresh,
+        #[CurrentUser] User $user,
+    ) {
+    }
+}
+
+class InheritingScopedDependencyConsumer extends ScopedDependencyConsumer
+{
+}
