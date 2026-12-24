@@ -418,7 +418,7 @@ Static properties and singleton object properties persist (are cached) for the w
 
 If a public method mutates static or singleton-held state, make sure that state is intended to affect the worker lifetime. If the mutation should only affect one request or job, move the state to context or bind the service as scoped.
 
-Some framework methods that Laravel code often calls during a request also change state for the whole worker. `View::share` always does, so pass request data through the view's data or a view composer instead; see [sharing data with all views](/docs/{{version}}/views#sharing-data-with-all-views). `URL::defaults` does when it is called outside a request, such as in a job or command; use `URL::useDefaults` there, as described in [default values](/docs/{{version}}/urls#default-values).
+Some framework methods that Laravel code often calls during a request also change state for the whole worker. `View::share` always does, so pass request data through the view's data or a view composer instead; see [sharing data with all views](/docs/{{version}}/views#sharing-data-with-all-views).
 
 Check [buffered Monolog handlers](/docs/{{version}}/logging#customizing-monolog-for-channels) that rely on PHP shutdown to flush each request. Hypervel workers can serve many requests before shutdown.
 
