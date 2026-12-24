@@ -17,10 +17,8 @@ use Hypervel\Ai\Streaming\Protocols\AgentUserInteractionProtocol;
 use Hypervel\Ai\Streaming\Protocols\StreamProtocol;
 use Hypervel\Ai\Streaming\Protocols\VercelDataProtocol;
 use Hypervel\Broadcasting\Channel;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Events\Dispatcher;
 use Hypervel\Http\IterableStreamedResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
@@ -125,7 +123,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
         // Dispatch must stay with its caller when listeners or queue writes depend on that scope.
         if (config()->boolean('ai.broadcasting.batching.enabled')
             && Coroutine::inCoroutine()
-            && ! CoroutineContext::get(Dispatcher::DEFERRING_CONTEXT_KEY, false)
+            && ! app('events')->isDeferring()
             && (! app()->bound('db.transactions') || ! app('db.transactions')->hasApplicableTransaction())) {
             $batcher = new BroadcastBatcher(
                 $send,

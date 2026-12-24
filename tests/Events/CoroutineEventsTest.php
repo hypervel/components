@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Events\CoroutineEventsTest;
 
 use Closure;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
@@ -166,46 +165,47 @@ class CoroutineEventsTest extends TestCase
         $this->assertSame(['coroutine-1'], $flushed);
     }
 
-    public function testContextKeysAreCleanedUpAfterDeferCompletes(): void
+    public function testDeferStateIsClearedAfterDeferCompletes(): void
     {
         $dispatcher = new Dispatcher;
+        $received = [];
 
-        $dispatcher->listen('test-event', function () {
-            // no-op
+        $dispatcher->listen('test-event', function (string $payload) use (&$received) {
+            $received[] = $payload;
         });
 
-        // Before defer, no deferred event state should exist
-        $this->assertFalse(CoroutineContext::get(Dispatcher::DEFERRING_CONTEXT_KEY, false));
-        $this->assertSame([], CoroutineContext::get(Dispatcher::DEFERRED_EVENTS_CONTEXT_KEY, []));
-        $this->assertNull(CoroutineContext::get(Dispatcher::EVENTS_TO_DEFER_CONTEXT_KEY));
+        $this->assertFalse($dispatcher->isDeferring());
 
-        $dispatcher->defer(function () use ($dispatcher) {
-            // Inside defer, state should be active
-            $this->assertTrue(CoroutineContext::get(Dispatcher::DEFERRING_CONTEXT_KEY, false));
+        $dispatcher->defer(function () use ($dispatcher, &$received) {
+            $this->assertTrue($dispatcher->isDeferring());
 
-            $dispatcher->dispatch('test-event');
+            $dispatcher->dispatch('test-event', ['deferred']);
 
-            // Deferred events should be collected
-            $this->assertNotEmpty(CoroutineContext::get(Dispatcher::DEFERRED_EVENTS_CONTEXT_KEY, []));
+            $this->assertSame([], $received);
         });
 
-        // After defer completes, state should be restored to pre-defer values
-        $this->assertFalse(CoroutineContext::get(Dispatcher::DEFERRING_CONTEXT_KEY, false));
-        $this->assertSame([], CoroutineContext::get(Dispatcher::DEFERRED_EVENTS_CONTEXT_KEY, []));
-        $this->assertNull(CoroutineContext::get(Dispatcher::EVENTS_TO_DEFER_CONTEXT_KEY));
+        $this->assertFalse($dispatcher->isDeferring());
+        $this->assertSame(['deferred'], $received);
+
+        // Nothing is left to defer or replay.
+        $dispatcher->dispatch('test-event', ['immediate']);
+        $dispatcher->defer(fn () => null);
+
+        $this->assertSame(['deferred', 'immediate'], $received);
     }
 
-    public function testContextKeysAreCleanedUpAfterDeferThrowsException(): void
+    public function testDeferStateIsClearedAfterDeferThrowsException(): void
     {
         $dispatcher = new Dispatcher;
+        $received = [];
 
-        $dispatcher->listen('test-event', function () {
-            // no-op
+        $dispatcher->listen('test-event', function (string $payload) use (&$received) {
+            $received[] = $payload;
         });
 
         try {
             $dispatcher->defer(function () use ($dispatcher) {
-                $dispatcher->dispatch('test-event');
+                $dispatcher->dispatch('test-event', ['deferred']);
 
                 throw new RuntimeException('Test exception');
             });
@@ -215,10 +215,65 @@ class CoroutineEventsTest extends TestCase
             $this->assertSame('Test exception', $e->getMessage());
         }
 
-        // After exception, state should be restored to pre-defer values
-        $this->assertFalse(CoroutineContext::get(Dispatcher::DEFERRING_CONTEXT_KEY, false));
-        $this->assertSame([], CoroutineContext::get(Dispatcher::DEFERRED_EVENTS_CONTEXT_KEY, []));
-        $this->assertNull(CoroutineContext::get(Dispatcher::EVENTS_TO_DEFER_CONTEXT_KEY));
+        $this->assertFalse($dispatcher->isDeferring());
+
+        // The abandoned event is neither dispatched now nor replayed by a later defer.
+        $dispatcher->dispatch('test-event', ['immediate']);
+        $dispatcher->defer(fn () => null);
+
+        $this->assertSame(['immediate'], $received);
+    }
+
+    public function testDeferOnOneDispatcherDoesNotCaptureAnotherDispatchersEvents(): void
+    {
+        $application = new Dispatcher;
+        $package = new Dispatcher;
+        $received = [];
+
+        $application->listen('test-event', function () use (&$received) {
+            $received[] = 'application';
+        });
+        $package->listen('test-event', function () use (&$received) {
+            $received[] = 'package';
+        });
+
+        $application->defer(function () use ($application, $package, &$received) {
+            $this->assertTrue($application->isDeferring());
+            $this->assertFalse($package->isDeferring());
+
+            $package->dispatch('test-event');
+            $application->dispatch('test-event');
+
+            $this->assertSame(['package'], $received);
+        });
+
+        $this->assertSame(['package', 'application'], $received);
+    }
+
+    public function testPushedEventsBelongToTheDispatcherThatReceivedThem(): void
+    {
+        $application = new Dispatcher;
+        $package = new Dispatcher;
+        $received = [];
+
+        $application->listen('test-event', function (string $payload) use (&$received) {
+            $received[] = "application: {$payload}";
+        });
+        $package->listen('test-event', function (string $payload) use (&$received) {
+            $received[] = "package: {$payload}";
+        });
+
+        $application->push('test-event', ['first']);
+        $package->push('test-event', ['second']);
+
+        $package->forgetPushed();
+        $package->flush('test-event');
+
+        $this->assertSame([], $received);
+
+        $application->flush('test-event');
+
+        $this->assertSame(['application: first'], $received);
     }
 
     public function testNestedDeferRestoresOuterStateAfterInnerCompletes(): void
