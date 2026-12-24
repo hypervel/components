@@ -138,10 +138,13 @@ function enum_from(string $enum, mixed $value): BackedEnum
  */
 function enum_value(mixed $value, mixed $default = null): mixed
 {
-    return match (true) {
-        $value instanceof BackedEnum => $value->value,
-        $value instanceof UnitEnum => $value->name,
+    if ($value instanceof BackedEnum) {
+        return $value->value;
+    }
 
-        default => $value ?? value($default),
-    };
+    if ($value instanceof UnitEnum) {
+        return $value->name;
+    }
+
+    return $value ?? ($default instanceof Closure ? $default() : $default);
 }

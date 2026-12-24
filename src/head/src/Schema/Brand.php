@@ -26,10 +26,10 @@ class Brand extends SchemaObject
     }
 
     /**
-     * Set the brand logo URL.
+     * Set the brand logo.
      */
-    public function logo(string $url): static
+    public function logo(string|ImageObject|SchemaReference $logo): static
     {
-        return $this->set('logo', $url);
+        return $this->set('logo', $logo);
     }
 }

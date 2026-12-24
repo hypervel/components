@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing\Concerns;
 
+use Closure;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Foundation\Testing\DatabaseTransactionsManager;
-use Hypervel\Foundation\Testing\RefreshDatabaseState;
 use Throwable;
 
 use function property_exists;
@@ -55,15 +55,17 @@ trait InteractsWithDatabaseTransactions
 
     /**
      * Roll back every connection even if a rollback callback throws.
+     *
+     * @param Closure(Connection): void $beforeRollback
      */
-    private function rollbackTestTransactions(bool $checkForImplicitCommit): void
+    private function rollbackTestTransactions(Closure $beforeRollback): void
     {
         $database = $this->app->make('db');
         $failure = null;
 
         foreach ($this->connectionsToTransact() as $name) {
             try {
-                $this->rollbackTestTransaction($database->connection($name), $checkForImplicitCommit);
+                $this->rollbackTestTransaction($database->connection($name), $beforeRollback);
             } catch (Throwable $exception) {
                 $failure = Coroutine::preferCancellation($failure, $exception);
             }
@@ -76,16 +78,16 @@ trait InteractsWithDatabaseTransactions
 
     /**
      * End the test transaction without dispatching application events.
+     *
+     * @param Closure(Connection): void $beforeRollback
      */
-    private function rollbackTestTransaction(Connection $connection, bool $checkForImplicitCommit): void
+    private function rollbackTestTransaction(Connection $connection, Closure $beforeRollback): void
     {
         $dispatcher = $connection->getEventDispatcher();
         $connection->unsetEventDispatcher();
 
         try {
-            if ($checkForImplicitCommit && ! $connection->inTransaction()) {
-                RefreshDatabaseState::$migrated = false;
-            }
+            $beforeRollback($connection);
 
             $connection->forgetRecordModificationState();
 

@@ -8,8 +8,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Ssh\Pool\PoolManager;
 
 use function count;
-use function is_dir;
-use function is_readable;
 use function memory_get_peak_usage;
 use function memory_get_usage;
 use function preg_match;
@@ -66,11 +64,7 @@ final readonly class ResourceSnapshot
      */
     private static function residentBytes(): ?int
     {
-        if (! is_readable('/proc/self/status')) {
-            return null;
-        }
-
-        $status = file_get_contents('/proc/self/status');
+        $status = @file_get_contents('/proc/self/status');
 
         if ($status === false || preg_match('/^VmRSS:\s+(\d+)\s+kB$/m', $status, $matches) !== 1) {
             return null;
@@ -84,11 +78,7 @@ final readonly class ResourceSnapshot
      */
     private static function openFileDescriptors(): ?int
     {
-        if (! is_dir('/proc/self/fd')) {
-            return null;
-        }
-
-        $entries = scandir('/proc/self/fd');
+        $entries = @scandir('/proc/self/fd');
 
         return $entries === false ? null : count($entries) - 2;
     }

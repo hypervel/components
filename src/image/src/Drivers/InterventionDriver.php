@@ -136,7 +136,7 @@ abstract class InterventionDriver implements Driver
                     'webp' => new WebpEncoder($quality),
                     'jpg', 'jpeg' => new JpegEncoder($quality),
                     'png' => new PngEncoder,
-                    'gif' => new GifEncoder,
+                    'gif' => $this->gifEncoder(),
                     'avif' => new AvifEncoder($quality),
                     'heic' => new HeicEncoder($quality),
                     'jxl' => new JxlEncoder($quality),
@@ -144,15 +144,21 @@ abstract class InterventionDriver implements Driver
                 })->toString();
             }
 
-            $mediaType = match ($image->origin()->mediaType()) {
-                'image/x-gif' => 'image/gif',
-                default => null,
-            };
-
-            return $image->encode(new MediaTypeEncoder($mediaType, quality: $quality))->toString();
+            return $image->encode(match ($image->origin()->mediaType()) {
+                'image/gif', 'image/x-gif' => $this->gifEncoder(),
+                default => new MediaTypeEncoder(quality: $quality),
+            })->toString();
         } finally {
             unset($image);
         }
+    }
+
+    /**
+     * Create an encoder for GIF output.
+     */
+    protected function gifEncoder(): GifEncoder
+    {
+        return new GifEncoder;
     }
 
     /**

@@ -144,6 +144,14 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         if (isset(CachedState::$cachedRoutes, $this->traitsUsedByTest[WithCachedRoutes::class])) {
             $this->markRoutesCached($app); // @phpstan-ignore method.notFound (provided by WithCachedRoutes, checked above)
         }
+
+        if (isset(CachedState::$cachedEvents, $this->traitsUsedByTest[WithCachedEvents::class])) {
+            $this->markEventsCached(); // @phpstan-ignore method.notFound (provided by WithCachedEvents, checked above)
+        }
+
+        if (isset(CachedState::$cachedCommands, $this->traitsUsedByTest[WithCachedCommands::class])) {
+            $this->markCommandsCached($app); // @phpstan-ignore method.notFound (provided by WithCachedCommands, checked above)
+        }
     }
 
     /**

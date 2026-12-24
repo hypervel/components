@@ -181,7 +181,8 @@ class SafeSocket implements SocketInterface
                     while (true) {
                         $data = $this->channel->pop(-1);
 
-                        if ($this->channel->isClosed()) {
+                        // An unlimited wait only fails when the channel is closed or this coroutine is canceled.
+                        if ($data === false) {
                             return;
                         }
 

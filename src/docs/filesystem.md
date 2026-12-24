@@ -427,7 +427,9 @@ Both disks must be Flysystem-backed: any built-in driver, a custom driver extend
 
 Fallback reads promote files by default. Set `copy` to `false` to read fallback files without copying them. With promotion enabled, fallback stream reads finish copying the file before returning the stream. Stream promotion and fallback copy/move operations buffer up to 2 MB in memory, then use PHP's system temporary directory; allow enough temporary disk space for large files and concurrent operations.
 
-Promoted files use the primary disk's default visibility rather than inheriting the fallback file's visibility. Fallback copy and move operations use the same default. Configure a private primary disk when migrating private files.
+Files that are promoted, copied, or moved from the fallback disk keep their visibility. To use the primary disk's default visibility instead, such as when its bucket does not accept ACLs, set `retain_visibility` to `false`. This is already the default when either disk disables the option, as Cloudflare R2 disks do.
+
+If the fallback disk cannot report a file's visibility, reads still promote the file using the primary disk's default visibility, but copy and move operations fail. Configure a private primary disk when migrating private files.
 
 Promotion does not lock files across the two disks. Coordinate writes and deletions to a path while it is being copied; otherwise, promotion can overwrite a concurrent write or restore a deleted file.
 

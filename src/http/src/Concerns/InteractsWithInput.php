@@ -20,6 +20,7 @@ use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_push;
 use function func_get_args;
 use function is_array;
 use function is_null;
@@ -165,6 +166,49 @@ trait InteractsWithInput
         }
 
         return false;
+    }
+
+    /**
+     * Get the keys of non-empty input values that collide with uploaded files.
+     *
+     * Because only one of the colliding values is validated, the values that
+     * are returned by "input()" or "file()" may not have been validated.
+     *
+     * @return list<string>
+     */
+    public function inputFileCollisions(): array
+    {
+        $files = $this->allFiles();
+
+        return $files === [] ? [] : $this->findInputFileCollisions($this->input(), $files);
+    }
+
+    /**
+     * Recursively find non-empty input values that collide with uploaded files.
+     *
+     * @param array<array-key, mixed> $input
+     * @param array<array-key, mixed> $files
+     * @return list<string>
+     */
+    protected function findInputFileCollisions(array $input, array $files, string $prefix = ''): array
+    {
+        $collisions = [];
+
+        foreach ($files as $key => $file) {
+            $value = $input[$key] ?? null;
+
+            if (blank($value)) {
+                continue;
+            }
+
+            if (is_array($value) && is_array($file)) {
+                array_push($collisions, ...$this->findInputFileCollisions($value, $file, $prefix . $key . '.'));
+            } elseif ($file instanceof SymfonyUploadedFile || (is_array($file) && $this->containsUploadedFile($file))) {
+                $collisions[] = $prefix . $key;
+            }
+        }
+
+        return $collisions;
     }
 
     /**

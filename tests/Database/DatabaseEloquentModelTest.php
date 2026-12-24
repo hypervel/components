@@ -2892,6 +2892,16 @@ class DatabaseEloquentModelTest extends TestCase
         ModelWithObserveAttributeGrandchildStub::flushEventListeners();
     }
 
+    public function testBootingModelWithoutObserveAttributeCreatesNoOtherInstance(): void
+    {
+        ModelCountingInstancesStub::$instances = 0;
+        Model::clearBootedModels();
+
+        new ModelCountingInstancesStub;
+
+        $this->assertSame(1, ModelCountingInstancesStub::$instances);
+    }
+
     public function testThrowExceptionOnAttachingNotExistsModelObserverWithString(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -3066,6 +3076,19 @@ class DatabaseEloquentModelTest extends TestCase
     public function testModelsTraitIsInitialized(): void
     {
         $model = new ModelStubWithTrait;
+        $this->assertTrue($model->fooBarIsInitialized);
+    }
+
+    public function testModelsTraitsAreBootedAndInitializedAgainAfterClearingBootedModels(): void
+    {
+        Model::clearBootedModels();
+        ModelStubWithBootingTrait::$bootCount = 0;
+
+        new ModelStubWithBootingTrait;
+        Model::clearBootedModels();
+        $model = new ModelStubWithBootingTrait;
+
+        $this->assertSame(2, ModelStubWithBootingTrait::$bootCount);
         $this->assertTrue($model->fooBarIsInitialized);
     }
 
@@ -3606,44 +3629,22 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('date', $after['foo']);
     }
 
-    public function testGetCastsCacheIsInvalidatedBySetKeyName(): void
+    public function testGetCastsFollowsPrimaryKeyChanges(): void
     {
-        $model = new ModelStub;
-
-        $before = $model->getCasts();
-        $this->assertArrayHasKey('id', $before);
-
-        $model->setKeyName('uuid');
-
-        $after = $model->getCasts();
-        $this->assertArrayHasKey('uuid', $after);
-        $this->assertArrayNotHasKey('id', $after);
-    }
-
-    public function testGetCastsCacheIsInvalidatedBySetKeyType(): void
-    {
-        $model = new ModelStub;
-
-        $before = $model->getCasts();
-        $this->assertSame('int', $before[$model->getKeyName()]);
+        $model = new CastingStub;
+        $this->assertSame('int', $model->getCasts()['id']);
 
         $model->setKeyType('string');
+        $this->assertSame('string', $model->getCasts()['id']);
 
-        $after = $model->getCasts();
-        $this->assertSame('string', $after[$model->getKeyName()]);
-    }
-
-    public function testGetCastsCacheIsInvalidatedBySetIncrementing(): void
-    {
-        $model = new ModelStub;
-
-        $with = $model->getCasts();
-        $this->assertArrayHasKey('id', $with);
+        $model->setKeyName('uuid');
+        $this->assertArrayNotHasKey('id', $model->getCasts());
+        $this->assertSame('string', $model->getCasts()['uuid']);
 
         $model->setIncrementing(false);
+        $this->assertArrayNotHasKey('uuid', $model->getCasts());
 
-        $without = $model->getCasts();
-        $this->assertArrayNotHasKey('id', $without);
+        $this->assertEquals($model, unserialize(serialize($model)));
     }
 
     public function testGetCastsForNonIncrementingModelReturnsCastsDirectly(): void
@@ -4151,6 +4152,14 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertFalse($firstInstance->is($firstInstance));
         $this->assertFalse($firstInstance->is($secondInstance));
         $this->assertTrue($firstInstance->isNot($secondInstance));
+    }
+
+    public function testIsOnANewModelDoesNotReadAMissingKeyFromTheOtherModel(): void
+    {
+        $partial = (new ModelStub)->setRawAttributes(['name' => 'Taylor'], true);
+        $partial->exists = true;
+
+        $this->assertFalse((new ModelStub)->is($partial));
     }
 
     public function testIsWithTheSameModelInstance(): void
@@ -5589,6 +5598,22 @@ class ModelStubWithTrait extends ModelStub
     use FooBarTrait;
 }
 
+trait BootCountingTrait
+{
+    public static int $bootCount = 0;
+
+    public static function bootBootCountingTrait(): void
+    {
+        ++static::$bootCount;
+    }
+}
+
+class ModelStubWithBootingTrait extends ModelStub
+{
+    use BootCountingTrait;
+    use FooBarTrait;
+}
+
 class CustomSegmentModel extends Model
 {
     /**
@@ -6064,6 +6089,18 @@ class NonPrimaryUlidModelStub extends ModelStub
 #[ObservedBy(TestObserverStub::class)]
 class ModelWithObserveAttributeStub extends ModelStub
 {
+}
+
+class ModelCountingInstancesStub extends Model
+{
+    public static int $instances = 0;
+
+    public function __construct(array $attributes = [])
+    {
+        ++static::$instances;
+
+        parent::__construct($attributes);
+    }
 }
 
 #[ObservedBy([TestObserverStub::class])]

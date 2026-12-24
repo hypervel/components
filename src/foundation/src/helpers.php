@@ -239,9 +239,9 @@ if (! function_exists('back')) {
      *
      * @param array<string, mixed> $headers
      */
-    function back(int $status = 302, array $headers = [], mixed $fallback = false): RedirectResponse
+    function back(int $status = 302, array $headers = [], mixed $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
     {
-        return app('redirect')->back($status, $headers, $fallback);
+        return app('redirect')->back($status, $headers, $fallback, $enforceSameOrigin);
     }
 }
 
@@ -631,7 +631,7 @@ if (! function_exists('method_field')) {
      */
     function method_field(string $method): HtmlString
     {
-        return new HtmlString('<input type="hidden" name="_method" value="' . $method . '">');
+        return new HtmlString('<input type="hidden" name="_method" value="' . e($method, false) . '">');
     }
 }
 

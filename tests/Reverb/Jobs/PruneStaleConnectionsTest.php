@@ -7,7 +7,9 @@ namespace Hypervel\Tests\Reverb\Jobs;
 use Hypervel\Reverb\Connection;
 use Hypervel\Reverb\Events\ConnectionPruned;
 use Hypervel\Reverb\Jobs\PruneStaleConnections;
+use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
+use Hypervel\Reverb\Protocols\Pusher\Managers\ArrayChannelConnectionManager;
 use Hypervel\Reverb\Servers\Hypervel\Connection as Socket;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\TestCase;
@@ -116,5 +118,55 @@ class PruneStaleConnectionsTest extends TestCase
 
         // The onClose path owns unsubscribing, even when listeners need the subscriptions.
         $this->assertCount(5, $this->channels()->find('presence-test-channel')->connections());
+    }
+
+    public function testOnlyReadsTheChannelsAStaleConnectionIsSubscribedTo(): void
+    {
+        $connection = new FakeConnection;
+        $connection->setLastSeenAt(time() - 60 * 10);
+        $connection->setHasBeenPinged();
+        $this->addToWebSocketHandler(1, $connection);
+
+        $subscribed = Double::for(new ArrayChannelConnectionManager)->passthru();
+        $unrelated = Double::for(new ArrayChannelConnectionManager)->passthru();
+
+        $channelConnectionManager = Double::for(ChannelConnectionManager::class)->strict();
+        $channelConnectionManager->allows('for')->with('private-test-channel-1')->returns($subscribed);
+        $channelConnectionManager->allows('for')->with('test-channel-2')->returns($unrelated);
+        $this->app->instance(ChannelConnectionManager::class, $channelConnectionManager);
+
+        $this->subscribeConnection('private-test-channel-1', ['user_id' => 1], $connection);
+        $this->subscribeConnection('test-channel-2');
+
+        $unrelated->expects('all')->never();
+        $unrelated->expects('find')->never();
+        $unrelated->expects('findById')->never();
+
+        $pruned = [];
+        $this->app->make('events')->listen(ConnectionPruned::class, function (ConnectionPruned $event) use (&$pruned): void {
+            $pruned[] = $event->connection->data('user_id');
+        });
+
+        (new PruneStaleConnections)->handle($this->app->make(ChannelManager::class));
+
+        $this->assertSame([1], $pruned);
+    }
+
+    public function testPrefersTheVerifiedUserOverTheUserDataOfAPublicChannel(): void
+    {
+        $connection = $this->subscribeConnection('test-channel', ['user_id' => 2]);
+        $this->subscribeConnection('presence-test-channel', ['user_id' => 1], $connection);
+        $connection->setLastSeenAt(time() - 60 * 10);
+        $connection->setHasBeenPinged();
+        $this->addToWebSocketHandler(1, $connection);
+
+        $pruned = [];
+        $this->app->make('events')->listen(ConnectionPruned::class, function (ConnectionPruned $event) use (&$pruned): void {
+            $pruned[] = $event->connection->data('user_id');
+        });
+
+        (new PruneStaleConnections)->handle($this->app->make(ChannelManager::class));
+
+        $this->assertSame([1], $pruned);
     }
 }

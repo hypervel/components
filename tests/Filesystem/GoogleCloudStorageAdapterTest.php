@@ -131,6 +131,7 @@ class GoogleCloudStorageAdapterTest extends TestCase
         rewind($source);
         $fallback = Double::for(FilesystemOperator::class)->strict();
         $fallback->expects('readStream')->with('file.txt')->returns($source);
+        $fallback->expects('visibility')->with('file.txt')->returns('private');
         $adapter = new ReadThroughFilesystemAdapter($primary, $fallback);
         $stream = null;
 

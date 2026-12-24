@@ -20,7 +20,10 @@
 - [Schemas](#schemas)
     - [Events](#events)
     - [Breadcrumbs](#breadcrumbs)
+    - [Item Lists](#item-lists)
     - [FAQs](#faqs)
+    - [Profile Pages](#profile-pages)
+    - [Referencing Schemas](#referencing-schemas)
     - [Custom Schemas](#custom-schemas)
 - [Rendering](#rendering)
     - [Blade](#blade)
@@ -223,7 +226,7 @@ The supported route properties map to the same names as the fluent builder metho
 | --- | --- |
 | Document | `title`, `description`, `canonical`, `robots` |
 | Application metadata | `themeColor`, `applicationName`, `colorScheme`, `referrer`, `viewport`, `appleWebAppTitle`, `webAppCapable`, `appleWebAppStatusBarStyle` |
-| Social | `og`, `ogImage`, `ogVideo`, `ogAudio`, `twitter`, `twitterImage` |
+| Social | `og`, `ogImage`, `ogVideo`, `ogAudio`, `twitter`, `twitterImage`, `twitterPlayer` |
 | Performance | `preload`, `prefetch`, `preconnect`, `dnsPrefetch` |
 | Discovery | `alternates`, `feed`, `icon`, `favicon`, `appleTouchIcon`, `appleTouchStartupImage`, `maskIcon`, `manifest` |
 | Structured data | `schema` |
@@ -437,7 +440,20 @@ Head::twitter(title: $post->social_title)
     ->twitterImage($post->social_image_url, alt: $post->title);
 ```
 
-Route metadata accepts `twitter` and `twitterImage`.
+If the page has a video or audio player, use the `twitterPlayer` method. It switches the page to the player card, so you do not need to set the card type yourself:
+
+```php
+Head::twitterPlayer(
+    url: $video->embed_url,
+    width: 1280,
+    height: 720,
+    stream: $video->stream_url,
+);
+```
+
+The `url` should point to a page that contains only the player. The `stream` argument is optional and points to the raw media file.
+
+Route metadata accepts `twitter`, `twitterImage`, and `twitterPlayer`.
 
 <a name="theme-colors"></a>
 ## Theme Colors
@@ -631,7 +647,39 @@ Head::schema(
 );
 ```
 
-The built-in factory methods are `article`, `blogPosting`, `product`, `offer`, `brand`, `breadcrumbs`, `event`, `faq`, `organization`, `person`, `place`, `webPage`, and `webSite`. Unknown factory methods create a generic schema object, so you can still express custom schema.org types.
+The built-in factory methods are `aggregateRating`, `article`, `blogPosting`, `brand`, `breadcrumbs`, `event`, `faq`, `imageObject`, `itemList`, `offer`, `organization`, `person`, `place`, `product`, `profilePage`, `softwareApplication`, `webApplication`, `webPage`, and `webSite`. Unknown factory methods create a generic schema object, so you can still express custom schema.org types.
+
+You may set any property by calling a method with its name or by using the `set` method. In both cases, `null` values are skipped, so optional values need no extra check:
+
+```php
+Schema::article()
+    ->headline($post->title)
+    ->set('description', $post->excerpt)
+    ->wordCount($post->word_count);
+```
+
+Built-in methods, such as `modifiedAt`, only accept the types they declare. To call one conditionally, use the `when` or `unless` method:
+
+```php
+use Hypervel\Head\Schema\Article;
+
+Schema::article()
+    ->headline($post->title)
+    ->when($post->edited_at, fn (Article $article, $date) => $article->modifiedAt($date));
+```
+
+Image and logo methods accept a URL or an `imageObject`, which may include the image's dimensions:
+
+```php
+Schema::organization()
+    ->name('Acme')
+    ->logo(
+        Schema::imageObject()
+            ->url('https://example.com/logo.png')
+            ->width(600)
+            ->height(60)
+    );
+```
 
 When JSON-LD schema data is invalid, Head throws an exception in non-production environments and logs a warning in production.
 
@@ -666,7 +714,7 @@ Head::schema(
 );
 ```
 
-Google requires an address for a physical location, so `location` accepts a `Place` rather than a venue name. For online events, pass another schema object, such as `Schema::virtualLocation()->url($event->stream_url)`. The `performer` method accepts a person, an organization, or a list of those builders, and `image` accepts a URL or a list of URLs.
+Google requires an address for a physical location, so `location` accepts a `Place` rather than a venue name. For online events, pass another schema object, such as `Schema::virtualLocation()->url($event->stream_url)`. The `performer` method accepts a person, an organization, or a list of those builders, and `image` accepts an image or a list of images.
 
 For raw values or shapes outside the typed helpers, every schema builder provides a `set` method. For example, `$eventSchema->set('location', [$place, $virtualLocation])` defines multiple locations, and `$eventSchema->set('location', 'Venue')` preserves a plain text location.
 
@@ -693,6 +741,30 @@ Schema::breadcrumbs()
     ->item('Shop', route('shop.index'));
 ```
 
+<a name="item-lists"></a>
+### Item Lists
+
+Item lists describe an ordered set of things, such as a ranking or the products on a category page. Pass the item names and their URLs to the `items` method:
+
+```php
+Head::schema(
+    Schema::itemList()
+        ->name('Best Sellers')
+        ->items([
+            'Trail Shoes' => route('products.show', 'trail-shoes'),
+            'Road Shoes' => route('products.show', 'road-shoes'),
+        ])
+);
+```
+
+You may use the `item` method to append a single item. Both methods also accept schema objects when an item needs more than a name and URL:
+
+```php
+Schema::itemList()->item(
+    Schema::product()->name($product->name)->image($product->image_url)
+);
+```
+
 <a name="faqs"></a>
 ### FAQs
 
@@ -705,6 +777,72 @@ Head::schema(
         'Is it free?' => 'Yes, it is open source.',
     ])
 );
+```
+
+The `question` method also accepts additional properties for the question. If the answer needs its own properties, pass a schema object instead of text:
+
+```php
+Schema::faq()->question(
+    $faq->question,
+    Schema::answer()->text($faq->answer)->dateModified($faq->updated_at),
+    ['url' => route('faqs.show', $faq)],
+);
+```
+
+<a name="profile-pages"></a>
+### Profile Pages
+
+Profile pages describe the person or organization a page is about. Use the `sameAs` method to link their other profiles:
+
+```php
+Head::schema(
+    Schema::profilePage()
+        ->createdAt($user->created_at)
+        ->mainEntity(
+            Schema::person()
+                ->name($user->name)
+                ->image($user->avatar_url)
+                ->sameAs($user->github_url, $user->website_url)
+        )
+);
+```
+
+<a name="referencing-schemas"></a>
+### Referencing Schemas
+
+You may give a schema an identifier using the `id` method, then refer to it from other schemas using `Schema::ref`. For example, you may describe your organization once in your defaults:
+
+```php
+Head::defaults(fn (HeadBuilder $head) => $head->schema(
+    Schema::organization()
+        ->id('https://example.com/#organization')
+        ->name('Acme')
+        ->url('https://example.com')
+));
+```
+
+Then, reference it as the author of an article:
+
+```php
+Head::schema(
+    Schema::article()
+        ->headline($post->title)
+        ->author(Schema::ref('https://example.com/#organization'))
+);
+```
+
+When a page has several schemas and any of them has an identifier, Head combines them into a single `@graph`. Schemas with the same identifier are merged, with later values taking precedence.
+
+You may also pass a complete `@graph` as an array. Use the `toArray` method to include a schema builder in it:
+
+```php
+Head::schema([
+    '@context' => 'https://schema.org',
+    '@graph' => [
+        ['@type' => 'Organization', '@id' => '#organization', 'name' => 'Acme'],
+        Schema::webSite()->name('Acme')->publisher(Schema::ref('#organization'))->toArray(),
+    ],
+]);
 ```
 
 <a name="custom-schemas"></a>

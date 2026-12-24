@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Support\Providers;
 
+use Closure;
 use Hypervel\Auth\Events\Registered;
 use Hypervel\Auth\Listeners\SendEmailVerificationNotification;
 use Hypervel\Foundation\Events\DiscoverEvents;
@@ -64,6 +65,20 @@ class EventServiceProvider extends ServiceProvider
      * @var array<int, string>
      */
     protected static array $addedEventDiscoveryPaths = [];
+
+    /**
+     * The events discovered by this provider, if discovery has run.
+     *
+     * @var null|array<string, array<int, string>>
+     */
+    protected ?array $lastDiscoveredEvents = null;
+
+    /**
+     * The callback that should be used to resolve the discovered events instead of scanning the discovery paths.
+     *
+     * @var null|(Closure(static): (null|array<string, array<int, string>>))
+     */
+    protected static ?Closure $alwaysUseDiscoveredEvents = null;
 
     /**
      * Register the application's event listeners.
@@ -136,9 +151,42 @@ class EventServiceProvider extends ServiceProvider
      */
     protected function discoveredEvents(): array
     {
-        return $this->shouldDiscoverEvents()
-            ? $this->discoverEvents()
-            : [];
+        if (! $this->shouldDiscoverEvents()) {
+            return [];
+        }
+
+        if (static::$alwaysUseDiscoveredEvents !== null
+            && ($events = (static::$alwaysUseDiscoveredEvents)($this)) !== null) {
+            return $events;
+        }
+
+        return $this->lastDiscoveredEvents = $this->discoverEvents();
+    }
+
+    /**
+     * Get the events this provider discovered in its discovery paths, or null if discovery has not run.
+     *
+     * @return null|array<string, array<int, string>>
+     */
+    public function lastDiscoveredEvents(): ?array
+    {
+        return $this->lastDiscoveredEvents;
+    }
+
+    /**
+     * Resolve the discovered events using the given callback instead of scanning the discovery paths.
+     *
+     * The callback receives the provider and may return null to have it discover the events itself.
+     *
+     * The callback persists in a static property used during provider boot;
+     * runtime use has no effect on already-discovered events.
+     *
+     * @param null|(Closure(static): (null|array<string, array<int, string>>)) $callback
+     */
+    #[BootOnly]
+    public static function alwaysUseDiscoveredEvents(?Closure $callback): void
+    {
+        static::$alwaysUseDiscoveredEvents = $callback;
     }
 
     /**
@@ -268,5 +316,6 @@ class EventServiceProvider extends ServiceProvider
         static::$shouldDiscoverEvents = true;
         static::$eventDiscoveryPaths = null;
         static::$addedEventDiscoveryPaths = [];
+        static::$alwaysUseDiscoveredEvents = null;
     }
 }

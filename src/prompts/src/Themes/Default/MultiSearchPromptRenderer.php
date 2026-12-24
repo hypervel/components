@@ -8,13 +8,13 @@ use Hypervel\Prompts\MultiSearchPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
 
 use function array_diff;
-use function array_filter;
+use function array_diff_key;
+use function array_flip;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_search;
 use function count;
 use function implode;
-use function in_array;
 use function max;
 use function min;
 use function preg_replace;
@@ -125,12 +125,9 @@ class MultiSearchPromptRenderer extends Renderer implements Scrolling
         }
 
         return implode(PHP_EOL, $this->scrollbar(
-            array_map(function ($label, $key) use ($prompt) {
-                $index = array_search($key, array_keys($prompt->matches()));
-                $active = $index === $prompt->highlighted;
-                $selected = $prompt->isList()
-                    ? in_array($label, $prompt->value())
-                    : in_array($key, $prompt->value());
+            array_map(function ($label, $key, $position) use ($prompt) {
+                $active = $prompt->firstVisible + $position === $prompt->highlighted;
+                $selected = array_key_exists($prompt->isList() ? $label : $key, $prompt->values);
 
                 $label = $this->truncate($label, $prompt->terminal()->cols() - 12);
 
@@ -140,7 +137,7 @@ class MultiSearchPromptRenderer extends Renderer implements Scrolling
                     $selected => "  {$this->cyan('◼')} {$this->dim($label)}  ",
                     default => "  {$this->dim('◻')} {$this->dim($label)}  ",
                 };
-            }, $prompt->visible(), array_keys($prompt->visible())),
+            }, $visible = $prompt->visible(), $keys = array_keys($visible), array_keys($keys)),
             $prompt->firstVisible,
             $prompt->scroll,
             count($prompt->matches()),
@@ -168,13 +165,10 @@ class MultiSearchPromptRenderer extends Renderer implements Scrolling
      */
     protected function getInfoText(MultiSearchPrompt $prompt): string
     {
-        $selected = count($prompt->value()) . ' selected';
+        $selected = count($prompt->values) . ' selected';
 
-        $hiddenCount = count($prompt->value()) - count(array_filter(
-            $prompt->matches(),
-            fn ($label, $key) => in_array($prompt->isList() ? $label : $key, $prompt->value()),
-            ARRAY_FILTER_USE_BOTH
-        ));
+        $matches = $prompt->matches();
+        $hiddenCount = count(array_diff_key($prompt->values, $prompt->isList() ? array_flip($matches) : $matches));
 
         if ($hiddenCount > 0) {
             $selected .= " ({$hiddenCount} hidden)";

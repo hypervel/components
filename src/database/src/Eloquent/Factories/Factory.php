@@ -850,6 +850,16 @@ abstract class Factory
     }
 
     /**
+     * Prepend a new "after making" callback to the model definition.
+     *
+     * @param Closure(TModel): mixed $callback
+     */
+    public function prependAfterMaking(Closure $callback): static
+    {
+        return $this->newInstance(['afterMaking' => (new Collection([$callback]))->concat($this->afterMaking)]);
+    }
+
+    /**
      * Add a new "after creating" callback to the model definition.
      *
      * @template TParent of Model|null
@@ -885,9 +895,21 @@ abstract class Factory
     protected function callAfterMaking(Collection $instances): void
     {
         $instances->each(function ($model) {
+            foreach ($this->for as $for) {
+                $for->associate($model);
+            }
+
+            if ($this->afterMaking->isEmpty()) {
+                return;
+            }
+
             $this->afterMaking->each(function ($callback) use ($model) {
                 $callback($model);
             });
+
+            foreach ($this->for as $for) {
+                $for->dissociateIfChanged($model);
+            }
         });
     }
 

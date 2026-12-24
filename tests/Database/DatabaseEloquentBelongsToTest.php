@@ -285,9 +285,9 @@ class DatabaseEloquentBelongsToTest extends TestCase
 
     #[TestWith([['b', 'a', 'b'], ['a', 'b']])]
     #[TestWith([['01', '1', '01', '1'], ['01', '1']])]
-    #[TestWith([[1, '1'], [1]])]
-    #[TestWith([[2, '1', 1], ['1', 2]])]
-    #[TestWith([['1', 1, 2], ['1', 2]])]
+    #[TestWith([[1, '1'], ['1']])]
+    #[TestWith([[2, '1', 1], ['1', '2']])]
+    #[TestWith([['1', 1, 2], ['1', '2']])]
     public function testEagerConstraintsUseEachNonIntegerKeyOnceInSortedOrder(array $keys, array $expected): void
     {
         $relation = $this->getRelationWithRealQuery('string');

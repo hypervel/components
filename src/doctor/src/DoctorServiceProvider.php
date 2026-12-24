@@ -8,6 +8,8 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Console\DiagnosticMakeCommand;
 use Hypervel\Doctor\Console\DoctorCommand;
 use Hypervel\Doctor\Diagnostics\ApplicationKeyIsSet;
+use Hypervel\Doctor\Diagnostics\ApplicationTimezoneIsValid;
+use Hypervel\Doctor\Diagnostics\ApplicationTrustedHostIsConfigured;
 use Hypervel\Doctor\Diagnostics\BootstrapCacheMatchesEnvironment;
 use Hypervel\Doctor\Diagnostics\CacheStoreIsReachable;
 use Hypervel\Doctor\Diagnostics\ComposerAuditPasses;
@@ -59,7 +61,7 @@ class DoctorServiceProvider extends ServiceProvider
                 RecommendedPhpExtensionsAreLoaded::class,
                 OpcacheIsEnabledForCli::class,
                 PhpAssertionsAreDisabled::class,
-                // ApplicationTimezoneIsValid is omitted: Hypervel rejects invalid timezones during boot.
+                ApplicationTimezoneIsValid::class,
                 ComposerAutoloadIsValid::class,
                 ComposerAutoloadIsAuthoritative::class,
                 ComposerLockIsFresh::class,
@@ -84,6 +86,7 @@ class DoctorServiceProvider extends ServiceProvider
                 StorageIsWritable::class,
                 DebugModeMatchesEnvironment::class,
                 EnvironmentFileIsGitIgnored::class,
+                ApplicationTrustedHostIsConfigured::class,
                 ComposerAuditPasses::class,
             ]);
         });

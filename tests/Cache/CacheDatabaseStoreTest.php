@@ -19,6 +19,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
 use function base64_encode;
@@ -26,6 +27,7 @@ use function count;
 use function is_array;
 use function is_int;
 use function serialize;
+use function time;
 
 class CacheDatabaseStoreTest extends TestCase
 {
@@ -352,53 +354,158 @@ class CacheDatabaseStoreTest extends TestCase
         $this->assertTrue($result);
     }
 
-    public function testIncrementReturnsCorrectValues(): void
+    public function testIncrementUnsetValue(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(100));
+
+        [$store, $table, $connection] = $this->getStore();
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns(null);
+        $table->expects('insertOrIgnore')->with(['key' => 'prefixfoo', 'value' => serialize(1), 'expiration' => 100 + 315360000])->returns(1);
+
+        $this->assertSame(1, $store->increment('foo'));
+    }
+
+    public function testIncrementUnsetValueWithSimulatedRaceCondition(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(100));
+
+        [$store, $table, $connection] = $this->getStore();
+        $cache = new stdClass;
+
+        $cache->value = serialize(1);
+        $cache->expiration = 160;
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->times(2)->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->times(3)->returns($table);
+        $table->expects('lockForUpdate')->times(2)->returns($table);
+        $table->expects('first')->times(2)->returns(null, $cache);
+        $table->expects('insertOrIgnore')->with(['key' => 'prefixfoo', 'value' => serialize(1), 'expiration' => 100 + 315360000])->returns(0);
+        $table->expects('update')->with(['value' => serialize(2)])->returns(1);
+
+        $this->assertSame(2, $store->increment('foo'));
+    }
+
+    public function testIncrementUnsetValueThatCannotBeAdded(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(100));
+
+        [$store, $table, $connection] = $this->getStore();
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->times(2)->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->times(2)->returns($table);
+        $table->expects('lockForUpdate')->times(2)->returns($table);
+        $table->expects('first')->times(2)->returns(null);
+        $table->expects('insertOrIgnore')->with(['key' => 'prefixfoo', 'value' => serialize(1), 'expiration' => 100 + 315360000])->times(2)->returns(0);
+
+        $this->assertFalse($store->increment('foo'));
+    }
+
+    #[TestWith(['bar'])]
+    #[TestWith([new stdClass])]
+    public function testIncrementWithNonNumericValue(mixed $value): void
     {
         [$store, $table, $connection] = $this->getStore();
         $cache = new stdClass;
 
-        $connection->expects('transaction')->with(Argument::type(Closure::class))->times(3)->resolves(function (Closure $closure) use ($connection): mixed {
-            return $closure($connection);
-        });
-        $table->expects('where')->with('key', 'prefixfoo')->times(4)->returns($table);
-        $table->expects('lockForUpdate')->times(3)->returns($table);
-        $table->expects('first')->times(3)->returns(null, $cache, $cache);
-        $table->expects('update')->with(['value' => serialize(3)]);
+        $cache->value = serialize($value);
+        $cache->expiration = time() + 60;
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns($cache);
 
         $this->assertFalse($store->increment('foo'));
+    }
 
-        $cache->value = serialize('bar');
-        $this->assertFalse($store->increment('foo'));
+    public function testIncrementExistingValue(): void
+    {
+        [$store, $table, $connection] = $this->getStore();
+        $cache = new stdClass;
 
         $cache->value = serialize(2);
+        $cache->expiration = time() + 60;
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->times(2)->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns($cache);
+        $table->expects('update')->with(['value' => serialize(3)])->returns(1);
+
         $this->assertSame(3, $store->increment('foo'));
     }
 
-    public function testDecrementReturnsCorrectValues(): void
+    public function testIncrementExpiredValue(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC('100.500000'));
+
+        [$store, $table, $connection] = $this->getStore();
+        $cache = new stdClass;
+
+        $cache->value = serialize(5);
+        $cache->expiration = 100;
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->times(2)->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns($cache);
+        $table->expects('update')->with(['value' => serialize(1), 'expiration' => 101 + 315360000])->returns(1);
+
+        $this->assertSame(1, $store->increment('foo'));
+    }
+
+    public function testDecrementUnsetValue(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(100));
+
+        [$store, $table, $connection] = $this->getStore();
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns(null);
+        $table->expects('insertOrIgnore')->with(['key' => 'prefixfoo', 'value' => serialize(-1), 'expiration' => 100 + 315360000])->returns(1);
+
+        $this->assertSame(-1, $store->decrement('foo'));
+    }
+
+    public function testDecrementWithNonNumericValue(): void
     {
         [$store, $table, $connection] = $this->getStore();
         $cache = new stdClass;
 
-        $connection->expects('transaction')->with(Argument::type(Closure::class))->times(4)->resolves(function (Closure $closure) use ($connection): mixed {
-            return $closure($connection);
-        });
-        $table->expects('where')->with('key', 'prefixfoo')->times(4)->returns($table);
-        $table->expects('where')->with('key', 'prefixbar')->times(2)->returns($table);
-        $table->expects('lockForUpdate')->times(4)->returns($table);
-        $table->expects('first')->times(4)->returns(null, $cache, $cache, $cache);
-        $table->expects('update')->with(['value' => serialize(2)]);
-        $table->expects('update')->with(['value' => serialize(7)]);
-
-        $this->assertFalse($store->decrement('foo'));
-
         $cache->value = serialize('bar');
+        $cache->expiration = time() + 60;
+
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixfoo')->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns($cache);
+
         $this->assertFalse($store->decrement('foo'));
+    }
+
+    #[TestWith([1, 2])]
+    #[TestWith([3, 0])]
+    public function testDecrementExistingValue(int $amount, int $expected): void
+    {
+        [$store, $table, $connection] = $this->getStore();
+        $cache = new stdClass;
 
         $cache->value = serialize(3);
-        $this->assertSame(2, $store->decrement('bar'));
+        $cache->expiration = time() + 60;
 
-        $cache->value = serialize(10);
-        $this->assertSame(7, $store->decrement('foo', 3));
+        $connection->expects('transaction')->with(Argument::type(Closure::class))->resolves(fn (Closure $closure): mixed => $closure($connection));
+        $table->expects('where')->with('key', 'prefixbar')->times(2)->returns($table);
+        $table->expects('lockForUpdate')->returns($table);
+        $table->expects('first')->returns($cache);
+        $table->expects('update')->with(['value' => serialize($expected)])->returns(1);
+
+        $this->assertSame($expected, $store->decrement('bar', $amount));
     }
 
     public function testTouchExtendsTtl(): void

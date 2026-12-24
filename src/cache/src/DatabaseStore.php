@@ -230,10 +230,14 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function add(string $key, mixed $value, int $seconds): bool
     {
-        if (! is_null($this->get($key))) {
-            return false;
-        }
+        return is_null($this->get($key)) && $this->insertIfMissing($key, $value, $seconds);
+    }
 
+    /**
+     * Insert an item into the cache table if it has no row for the key.
+     */
+    protected function insertIfMissing(string $key, mixed $value, int $seconds): bool
+    {
         $key = $this->prefix . $key;
         $value = $this->serialize($value);
         $expiration = $this->availableAt($seconds);
@@ -266,6 +270,29 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     protected function incrementOrDecrement(string $key, int $value, Closure $callback): bool|int
     {
+        for ($attempt = 1; $attempt <= 2; ++$attempt) {
+            $new = $this->incrementOrDecrementExisting($key, $value, $callback);
+
+            if (! is_null($new)) {
+                return $new;
+            }
+
+            $new = $callback(0, $value);
+
+            // The locked read found no row, so skip the read that add() does first.
+            if ($this->insertIfMissing($key, $new, self::FOREVER_SECONDS)) {
+                return $new;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Increment or decrement an item that exists in the cache.
+     */
+    protected function incrementOrDecrementExisting(string $key, int $value, Closure $callback): bool|int|null
+    {
         return $this->connection()->transaction(function ($connection) use ($key, $value, $callback) {
             $prefixed = $this->prefix . $key;
 
@@ -274,27 +301,34 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
                 ->lockForUpdate()
                 ->first();
 
-            // If there is no value in the cache, we will return false here. Otherwise the
-            // value will be decrypted and we will proceed with this function to either
-            // increment or decrement this value based on the given action callbacks.
+            // Returning null tells the caller to insert the missing item.
             if (is_null($cache)) {
-                return false;
+                return null;
+            }
+
+            if ($cache->expiration <= $this->getTime()) {
+                $new = $callback(0, $value);
+
+                $connection->table($this->table)->where('key', $prefixed)->update([
+                    'value' => $this->serialize($new),
+                    'expiration' => $this->availableAt(self::FOREVER_SECONDS),
+                ]);
+
+                return $new;
             }
 
             $current = $this->unserialize($cache->value);
+
+            if (! is_numeric($current)) {
+                return false;
+            }
 
             // Here we'll call this callback function that was given to the function which
             // is used to either increment or decrement the function. We use a callback
             // so we do not have to recreate all this logic in each of the functions.
             $new = $callback((int) $current, $value);
 
-            if (! is_numeric($current)) {
-                return false;
-            }
-
-            // Here we will update the values in the table. We will also encrypt the value
-            // since database cache values are encrypted by default with secure storage
-            // that can't be easily read. We will return the new value after storing.
+            // Changing the value must not extend the item's lifetime.
             $connection->table($this->table)->where('key', $prefixed)->update([
                 'value' => $this->serialize($new),
             ]);

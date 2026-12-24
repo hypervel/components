@@ -26,16 +26,23 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClassConstant;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function array_replace;
+use function array_slice;
+use function explode;
 use function hash_hmac;
 use function Hypervel\Coroutine\parallel;
+use function ini_get;
+use function parse_str;
 use function parse_url;
 use function rawurldecode;
 use function restore_error_handler;
 use function set_error_handler;
 use function sprintf;
+use function str_repeat;
 use function str_replace;
 use function urldecode;
 use function usleep;
@@ -61,6 +68,16 @@ class RoutingUrlGeneratorTest extends TestCase
         );
 
         $this->assertSame('https://www.foo.com/foo/bar', $url->to('foo/bar'));
+    }
+
+    public function testCurrentUrlWithLeadingSlashesInPath(): void
+    {
+        $url = new UrlGenerator(
+            new RouteCollection,
+            Request::create('http://www.foo.com//bar.com/baz')
+        );
+
+        $this->assertSame('http://www.foo.com/bar.com/baz', $url->current());
     }
 
     public function testCachedOriginFollowsRequestReplacementAndExplicitReset(): void
@@ -1414,6 +1431,40 @@ class RoutingUrlGeneratorTest extends TestCase
 
         $this->assertNull($request->query('expires'));
         $this->assertFalse($url->signatureHasNotExpired($request));
+    }
+
+    public function testSignatureExpirationIsReadPastTheInputVariablesLimit(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+
+        $url = new UrlGenerator(
+            $routes = new RouteCollection,
+            Request::create('http://www.foo.com/')
+        );
+        $url->setKeyResolver(fn (): string => 'secret');
+        $routes->add(new Route(['GET'], 'foo', ['as' => 'foo', fn (): string => '']));
+
+        $signedUrl = $url->temporarySignedRoute('foo', $now->subMinute());
+        $signedQuery = parse_url($signedUrl, PHP_URL_QUERY);
+        parse_str($signedQuery, $parameters);
+
+        $limit = (int) ini_get('max_input_vars');
+        $queryString = str_repeat('signature&', $limit - 1) . 'signature=' . $parameters['signature'] . '&' . $signedQuery;
+
+        // Simulate PHP populating the query parameters, which stops at "max_input_vars"...
+        $query = [];
+        foreach (array_slice(explode('&', $queryString), 0, $limit) as $parameter) {
+            $query = array_replace($query, HeaderUtils::parseQuery($parameter));
+        }
+
+        $request = Request::create('http://www.foo.com/foo');
+        $request->query->replace($query);
+        $request->server->set('QUERY_STRING', $queryString);
+
+        $this->assertNull($request->query('expires'));
+        $this->assertTrue($url->hasCorrectSignature($request));
+        $this->assertFalse($url->signatureHasNotExpired($request));
+        $this->assertFalse($url->hasValidSignature($request));
     }
 
     public function testSignedUrlDoesNotTrustForwardedPrefixToChangeThePathBeingVerified(): void

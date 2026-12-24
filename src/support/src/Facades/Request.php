@@ -118,6 +118,7 @@ namespace Hypervel\Support\Facades;
  * @method static bool inertia() Registered as a macro by Hypervel\Inertia\InertiaServiceProvider.
  * @method static void initialize(array<array-key, mixed> $query = [], array<array-key, mixed> $request = [], array<string, mixed> $attributes = [], array<array-key, mixed> $cookies = [], array<array-key, mixed> $files = [], array<string, mixed> $server = [], string|resource|null $content = null)
  * @method static mixed input(string|null $key = null, mixed $default = null)
+ * @method static array<int, string> inputFileCollisions()
  * @method static \Hypervel\Http\Request instance()
  * @method static ($strict is true ? int|TDefault : int) integer<TDefault of int|null>(string $key, \Closure(): TDefault|TDefault $default = 0, bool $strict = false)
  * @method static \Carbon\CarbonInterval|null interval(string $key, \Carbon\Unit|string|null $unit = null)

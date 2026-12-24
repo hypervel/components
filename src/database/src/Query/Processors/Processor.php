@@ -40,8 +40,10 @@ class Processor
 
     /**
      * Convert decimal IDs to integers only when the conversion preserves the exact ID.
+     *
+     * @internal
      */
-    protected function normalizeInsertId(int|string $id): int|string
+    public function normalizeInsertId(int|string $id): int|string
     {
         if (is_int($id)) {
             return $id;

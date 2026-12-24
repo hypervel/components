@@ -13,6 +13,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class EloquentPivotTest extends DatabaseTestCase
 {
@@ -202,19 +203,18 @@ class EloquentPivotTest extends DatabaseTestCase
         ]);
     }
 
-    public function testCompoundPivotQueueableIdsAcceptZeroAndUuidKeys(): void
+    #[TestWith([0, 'c598d5f4-f31b-4a88-be7a-077dfe6672be', 'project_id:0:user_id:c598d5f4-f31b-4a88-be7a-077dfe6672be'])]
+    #[TestWith([1.0, 1.000000000000001, 'project_id:1:user_id:1.000000000000001'])]
+    public function testCompoundPivotQueueableIdsKeepExactKeys(float|int $projectId, float|string $userId, string $expected): void
     {
         $pivot = PivotTestCollaborator::fromRawAttributes(
             new PivotTestProject,
-            ['project_id' => 0, 'user_id' => 'c598d5f4-f31b-4a88-be7a-077dfe6672be'],
+            ['project_id' => $projectId, 'user_id' => $userId],
             'collaborators',
             true
         )->setPivotKeys('project_id', 'user_id');
 
-        $this->assertSame(
-            'project_id:0:user_id:c598d5f4-f31b-4a88-be7a-077dfe6672be',
-            $pivot->getQueueableId()
-        );
+        $this->assertSame($expected, $pivot->getQueueableId());
     }
 
     private function createPartialCollaboratorPivot(string $missingColumn): PivotTestCollaborator

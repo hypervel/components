@@ -128,7 +128,7 @@ trait InteractsWithChannelInformation
     {
         return collect($channel->connections())
             ->map(fn ($connection) => $connection->data())
-            ->unique('user_id')
+            ->uniqueStrict(static fn (array $user): string => (string) ($user['user_id'] ?? ''))
             ->pluck('user_id')
             ->values()
             ->all();

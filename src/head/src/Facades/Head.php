@@ -59,6 +59,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static array<int, string> toInertiaElements(int|null $status = null)
  * @method static \Hypervel\Head\HeadManager twitter(\Hypervel\Head\Enums\TwitterCard|string|null $card = null, string|null $site = null, string|null $creator = null, string|null $title = null, string|null $description = null, string|null $image = null)
  * @method static \Hypervel\Head\HeadManager twitterImage(string $url, string|null $alt = null)
+ * @method static \Hypervel\Head\HeadManager twitterPlayer(string $url, int $width, int $height, string|null $stream = null)
  * @method static \Hypervel\Head\HeadManager viewport(string $content)
  * @method static \Hypervel\Head\HeadManager webAppCapable(bool $capable = true)
  *

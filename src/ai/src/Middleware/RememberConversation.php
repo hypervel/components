@@ -182,6 +182,7 @@ class RememberConversation
         $context = $prompt->runContext();
 
         try {
+            // Unlike upstream, refused input needs no check of its own: it is validated before the pause is claimed or a stream's context exists.
             if ($context === null || $context->hasUnclaimedApprovals() || ! $this->shouldRememberTurn($agent, $prompt)) {
                 return;
             }

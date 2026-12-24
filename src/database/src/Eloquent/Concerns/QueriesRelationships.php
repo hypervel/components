@@ -695,9 +695,7 @@ trait QueriesRelationships
             $models->groupBy(fn ($model) => $model->getMorphClass())->each(function ($models) use ($query, $relation, $morphType, $foreignKey) {
                 $query->orWhere(function ($query) use ($relation, $models, $morphType, $foreignKey) {
                     $query->where($morphType, $models->first()->getMorphClass())
-                        ->whereIn($foreignKey, $models->map(
-                            fn ($model) => $model->getAttribute($relation->getDeclaredOwnerKeyName() ?? $model->getKeyName())
-                        ));
+                        ->whereIn($foreignKey, $this->getOwnerKeys($models, $relation->getDeclaredOwnerKeyName()));
                 });
             });
         }, null, null, $boolean);
@@ -747,9 +745,7 @@ trait QueriesRelationships
             $models->groupBy(fn ($model) => $model->getMorphClass())->each(function ($models) use ($query, $relation, $morphType, $foreignKey) {
                 $query->orWhere(function ($query) use ($relation, $models, $morphType, $foreignKey) {
                     $query->whereNullSafeEquals($morphType, $models->first()->getMorphClass())
-                        ->whereIn($foreignKey, $models->map(
-                            fn ($model) => $model->getAttribute($relation->getDeclaredOwnerKeyName() ?? $model->getKeyName())
-                        ));
+                        ->whereIn($foreignKey, $this->getOwnerKeys($models, $relation->getDeclaredOwnerKeyName()));
                 });
             });
         }, null, null, $boolean);
@@ -802,6 +798,20 @@ trait QueriesRelationships
     }
 
     /**
+     * Get the keys that a relationship stores for the given models.
+     *
+     * @param BaseCollection<array-key, *> $models
+     * @return array<array-key, mixed>
+     */
+    private function getOwnerKeys(BaseCollection $models, ?string $name): array
+    {
+        $owner = $models->first();
+        $name ??= $owner->getKeyName();
+
+        return $owner->prepareKeysForQuery($name, array_map(static fn (Model $model): mixed => $model->getAttribute($name), $models->all()));
+    }
+
+    /**
      * Add a "belongs to" relationship where clause to the query.
      *
      * @param EloquentCollection<array-key, *>|Model $related
@@ -838,7 +848,7 @@ trait QueriesRelationships
 
         $this->whereIn(
             $this->qualifyColumn($relationship->getQualifiedForeignKeyName()),
-            $relatedCollection->pluck($relationship->getOwnerKeyName())->toArray(),
+            $this->getOwnerKeys($relatedCollection, $relationship->getOwnerKeyName()),
             $boolean,
         );
 

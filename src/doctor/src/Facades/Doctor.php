@@ -18,6 +18,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static \Hypervel\Doctor\Results\DiagnosticFixOutcome fix(\Hypervel\Doctor\Results\DiagnosticOutcome $outcome, string|null $option = null)
  * @method static \Hypervel\Doctor\PendingRun fixUsing((Closure(\Hypervel\Doctor\Results\DiagnosticOutcome): (bool|string)) $callback)
  * @method static bool hasDiagnostics()
+ * @method static \Hypervel\Doctor\PendingRun observeFixesUsing(Closure $callback)
  * @method static \Hypervel\Doctor\PendingRun observeUsing(Closure $callback)
  * @method static \Hypervel\Doctor\PendingRun only(string ...$selectors)
  * @method static array<int, string> registered()

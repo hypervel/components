@@ -148,9 +148,45 @@ class RoutingRedirectorTest extends TestCase
 
     public function testBackRedirectToHttpReferer(): void
     {
+        $this->headers->set('host', 'foo.com');
         $this->url->expects('previous')->returns('http://foo.com/bar');
+        $this->url->allows('to')->with('/')->returns('http://foo.com/');
+
         $response = $this->redirect->back();
+
         $this->assertSame('http://foo.com/bar', $response->getTargetUrl());
+    }
+
+    public function testBackRedirectsToRootWhenPreviousUrlIsAnotherOrigin(): void
+    {
+        $this->headers->set('host', 'foo.com');
+        $this->url->expects('previous')->returns('http://evil.com/bar');
+        $this->url->allows('to')->with('/')->returns('http://foo.com/');
+
+        $response = $this->redirect->back();
+
+        $this->assertSame('http://foo.com/', $response->getTargetUrl());
+    }
+
+    public function testBackRedirectsToFallbackWhenPreviousUrlIsAnotherOrigin(): void
+    {
+        $this->headers->set('host', 'foo.com');
+        $this->url->expects('previous')->with('login')->returns('http://evil.com/bar');
+        $this->url->allows('to')->with('login')->returns('http://foo.com/login');
+
+        $response = $this->redirect->back(fallback: 'login');
+
+        $this->assertSame('http://foo.com/login', $response->getTargetUrl());
+    }
+
+    public function testBackCanRedirectToAnotherOriginWhenNotEnforcingSameOrigin(): void
+    {
+        $this->headers->set('host', 'foo.com');
+        $this->url->expects('previous')->returns('http://evil.com/bar');
+
+        $response = $this->redirect->back(enforceSameOrigin: false);
+
+        $this->assertSame('http://evil.com/bar', $response->getTargetUrl());
     }
 
     public function testAwayDoesntValidateTheUrl(): void
