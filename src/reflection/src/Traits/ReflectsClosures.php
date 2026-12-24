@@ -22,6 +22,8 @@ trait ReflectsClosures
     /**
      * Get the class name of the first parameter of the given Closure.
      *
+     * @return class-string
+     *
      * @throws ReflectionException
      * @throws RuntimeException
      */
@@ -70,7 +72,7 @@ trait ReflectsClosures
     /**
      * Get the class names / types of the parameters of the given Closure.
      *
-     * @return array<string, null|string>
+     * @return array<string, null|class-string>
      *
      * @throws ReflectionException
      */
@@ -113,6 +115,7 @@ trait ReflectsClosures
         $namedTypes = (new Collection($types))
             ->filter(fn ($type) => $type instanceof ReflectionNamedType && ! $type->isBuiltin());
 
+        // @phpstan-ignore return.type (a named type that is not built in names a class)
         return $namedTypes
             // PHP resolves relative types differently for named and anonymous closures.
             ->map(fn (ReflectionNamedType $type): ?string => match ($type->getName()) {

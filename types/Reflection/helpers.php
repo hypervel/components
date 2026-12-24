@@ -39,7 +39,7 @@ assertType(
     'Hypervel\Support\Collection<class-string<ReflectionTypeTarget>, Hypervel\Support\Collection<int, ReflectionTypeAttribute>>',
     Reflector::getClassAttributes(ReflectionTypeTarget::class, ReflectionTypeAttribute::class, true)
 );
-assertType('list<string>', Reflector::getParameterClassNames(new ReflectionParameter([ReflectionTypeTarget::class, 'method'], 0)));
+assertType('list<class-string>', Reflector::getParameterClassNames(new ReflectionParameter([ReflectionTypeTarget::class, 'method'], 0)));
 
 assertType('ReflectionTypeAttribute|null', ClassMetadataCache::getAttribute(ReflectionTypeTarget::class, ReflectionTypeAttribute::class)?->instance);
 assertType('ReflectionClass<object>', ClassMetadataCache::reflectClass(ReflectionTypeTarget::class));
