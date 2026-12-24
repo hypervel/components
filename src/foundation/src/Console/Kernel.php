@@ -47,8 +47,11 @@ use WeakMap;
 
 use function array_filter;
 use function array_merge;
+use function array_push;
+use function array_slice;
 use function array_unique;
 use function array_values;
+use function count;
 use function define;
 use function defined;
 use function file_exists;
@@ -119,6 +122,20 @@ class Kernel implements KernelContract
      * @var array<int, class-string<SymfonyCommand>|SymfonyCommand>
      */
     protected array $kernelCommands = [];
+
+    /**
+     * The commands discovered in the command paths, if discovery has run.
+     *
+     * @var null|list<class-string<SymfonyCommand>>
+     */
+    protected ?array $discoveredCommands = null;
+
+    /**
+     * The callback that should be used to resolve the discovered commands instead of scanning the command paths.
+     *
+     * @var null|(Closure(): list<class-string<SymfonyCommand>>)
+     */
+    protected static ?Closure $alwaysUseDiscoveredCommands = null;
 
     /**
      * All of the registered command duration handlers.
@@ -598,8 +615,24 @@ class Kernel implements KernelContract
         }
 
         // Load module commands before application commands so application overrides win.
-        foreach (array_unique([...$moduleCommandPaths, ...$this->commandPaths]) as $path) {
-            $this->load($path);
+        $commandPaths = array_unique([...$moduleCommandPaths, ...$this->commandPaths]);
+
+        if (static::$alwaysUseDiscoveredCommands !== null) {
+            $this->discoveredCommands = $this->app->call(static::$alwaysUseDiscoveredCommands);
+
+            $this->loadedPaths = array_values(
+                array_unique(array_merge($this->loadedPaths, array_filter($commandPaths, is_dir(...))))
+            );
+
+            array_push($this->kernelCommands, ...$this->discoveredCommands);
+        } else {
+            $count = count($this->kernelCommands);
+
+            foreach ($commandPaths as $path) {
+                $this->load($path);
+            }
+
+            $this->discoveredCommands = array_slice($this->kernelCommands, $count);
         }
 
         foreach (array_unique([...$moduleRoutePaths, ...$this->commandRoutePaths]) as $path) {
@@ -718,6 +751,30 @@ class Kernel implements KernelContract
     }
 
     /**
+     * Get the commands discovered in the command paths, or null if discovery has not run.
+     *
+     * @return null|list<class-string<SymfonyCommand>>
+     */
+    public function discoveredCommands(): ?array
+    {
+        return $this->discoveredCommands;
+    }
+
+    /**
+     * Resolve the discovered commands using the given callback instead of scanning the command paths.
+     *
+     * The callback persists in a static property used while the console kernel boots;
+     * runtime use has no effect on already-discovered commands.
+     *
+     * @param null|(Closure(): list<class-string<SymfonyCommand>>) $callback
+     */
+    #[BootOnly]
+    public static function alwaysUseDiscoveredCommands(?Closure $callback): void
+    {
+        static::$alwaysUseDiscoveredCommands = $callback;
+    }
+
+    /**
      * Get the bootstrap classes for the application.
      *
      * @return array<int, class-string>
@@ -747,5 +804,13 @@ class Kernel implements KernelContract
         }
 
         $this->app->make(ExceptionHandler::class)->renderForConsole($output, $e);
+    }
+
+    /**
+     * Flush all static state.
+     */
+    public static function flushState(): void
+    {
+        static::$alwaysUseDiscoveredCommands = null;
     }
 }

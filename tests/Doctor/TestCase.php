@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor;
 
+use DateTimeZone;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\DoctorServiceProvider;
 use Hypervel\Testbench\TestCase as Testbench;
 use Laravel\AgentDetector\AgentDetector;
 
+use function array_any;
 use function array_keys;
 use function getenv;
 use function putenv;
-
-// REMOVED: Feature/Diagnostics/ApplicationTimezoneIsValidTest.php; Hypervel rejects invalid timezones during boot, before Doctor can run.
+use function strcasecmp;
+use function timezone_identifiers_list;
 
 abstract class TestCase extends Testbench
 {
@@ -65,6 +67,24 @@ abstract class TestCase extends Testbench
         foreach (['AI_AGENT', ...array_keys(AgentDetector::AGENT_ENV_VARS)] as $variable) {
             $this->agentEnvironment[$variable] = getenv($variable);
             putenv($variable);
+        }
+    }
+
+    /**
+     * Skip the test when the system's timezone data does not include the given timezone.
+     *
+     * Debian and Ubuntu ship most backward compatible timezones in the optional
+     * tzdata-legacy package, and PHP rejects them without it.
+     */
+    protected function skipUnlessTimezoneIsInstalled(string $timezone): void
+    {
+        $installed = array_any(
+            timezone_identifiers_list(DateTimeZone::ALL_WITH_BC),
+            static fn (string $identifier): bool => strcasecmp($identifier, $timezone) === 0,
+        );
+
+        if (! $installed) {
+            $this->markTestSkipped("The timezone [{$timezone}] is not installed on this system.");
         }
     }
 }

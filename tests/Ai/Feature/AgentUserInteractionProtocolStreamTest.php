@@ -379,7 +379,7 @@ class AgentUserInteractionProtocolStreamTest extends TestCase
         $events = agUiProtocolEvents([
             new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
             new ToolCall('event-1', new ToolCallData('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
-            new ToolResult('event-2', new ToolResultData('call-1', 'GetWeather', ['city' => 'Lisbon'], 'sunny'), true, null, time()),
+            new ToolResult('event-2', new ToolResultData('call-1', 'GetWeather', ['city' => 'Lisbon'], 'sunny', data: ['high' => 24]), true, null, time()),
             new StreamEnd('event-3', 'stop', new TextUsage, time()),
         ]);
 
@@ -389,7 +389,7 @@ class AgentUserInteractionProtocolStreamTest extends TestCase
             ['type' => 'TOOL_CALL_START', 'toolCallId' => 'call-1', 'toolCallName' => 'GetWeather'],
             ['type' => 'TOOL_CALL_ARGS', 'toolCallId' => 'call-1', 'delta' => '{"city":"Lisbon"}'],
             ['type' => 'TOOL_CALL_END', 'toolCallId' => 'call-1'],
-            ['type' => 'TOOL_CALL_RESULT', 'messageId' => 'event-2', 'toolCallId' => 'call-1', 'content' => 'sunny', 'role' => 'tool'],
+            ['type' => 'TOOL_CALL_RESULT', 'messageId' => 'event-2', 'toolCallId' => 'call-1', 'content' => 'sunny', 'role' => 'tool', 'metadata' => ['data' => ['high' => 24]]],
             ['type' => 'STEP_FINISHED', 'stepName' => '1'],
             agUiRunFinished(),
         ], $events);
@@ -700,6 +700,26 @@ class AgentUserInteractionProtocolStreamTest extends TestCase
         ]);
 
         $this->assertArrayNotHasKey('message', end($events)['outcome']['interrupts'][0]);
+    }
+
+    public function testARunPausedOnInputAsksForTheValuesItsSchemaDescribes(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']], 'required' => ['answer']];
+
+        $events = agUiProtocolEvents([
+            new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+            new ToolApprovalRequest('event-1', collect([
+                new PendingApproval('call-1', 'ChoiceTool', [], null, $schema, ['hint' => 'Pick one.']),
+            ]), time()),
+            new StreamEnd('event-2', 'tool_calls', new TextUsage, time()),
+        ]);
+
+        $interrupt = end($events)['outcome']['interrupts'][0];
+
+        $this->assertSame('input_required', $interrupt['reason']);
+        $this->assertSame('input', $interrupt['metadata']['kind']);
+        $this->assertSame(['hint' => 'Pick one.'], $interrupt['metadata']['data']);
+        $this->assertSame($schema, $interrupt['responseSchema']);
     }
 
     public function testAResumedRunEmitsTheApprovedToolResultForThePriorTurnToolCall(): void

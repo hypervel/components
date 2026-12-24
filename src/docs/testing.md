@@ -18,6 +18,7 @@
     - [Reporting Test Coverage](#reporting-test-coverage)
     - [Profiling Tests](#profiling-tests)
 - [Configuration Caching](#configuration-caching)
+- [Discovery Caching](#discovery-caching)
 - [Credits](#credits)
 
 <a name="introduction"></a>
@@ -573,6 +574,28 @@ use Tests\TestCase;
 class ConfigTest extends TestCase
 {
     use WithCachedConfig;
+
+    // ...
+}
+```
+
+<a name="discovery-caching"></a>
+## Discovery Caching
+
+Hypervel also scans your application's directories for [event listeners](/docs/{{version}}/events#event-discovery) and [Artisan commands](/docs/{{version}}/artisan#registering-commands) each time it boots the application for a test. To discover them once and re-use them for all tests in a single run, you may use the `Hypervel\Foundation\Testing\WithCachedEvents` and `Hypervel\Foundation\Testing\WithCachedCommands` traits:
+
+```php
+<?php
+
+namespace Tests\Feature;
+
+use Hypervel\Foundation\Testing\WithCachedCommands;
+use Hypervel\Foundation\Testing\WithCachedEvents;
+use Tests\TestCase;
+
+class OrderTest extends TestCase
+{
+    use WithCachedCommands, WithCachedEvents;
 
     // ...
 }

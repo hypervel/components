@@ -135,17 +135,82 @@ class DatabaseEloquentBelongsToManySyncReturnValueTypeTest extends TestCase
         $this->assertSame(['select ' . $columns . ' from "article_user" where "article_user"."user_id" = ?'], array_column($connection->getQueryLog(), 'query'));
     }
 
-    public function testSyncWithoutDetachingRetainsLooseKeyMatching(): void
+    public function testNumericTextKeysAreAttachedSeparately(): void
     {
         $this->seedData();
         Article::create(['id' => '01', 'title' => 'Another numeric key']);
         $relation = User::firstOrFail()->articles();
+        $attached = fn (): array => DB::table('article_user')->orderBy('article_id')->pluck('article_id')->all();
         $relation->attach('01');
 
-        $changes = $relation->syncWithoutDetaching(['1', '7b7306ae-5a02-46fa-a84c-9538f45c7dd4']);
+        $this->assertSame(['attached' => ['1'], 'detached' => [], 'updated' => []], $relation->syncWithoutDetaching(['1']));
+        $this->assertSame(['01', '1'], $attached());
 
-        $this->assertSame(['7b7306ae-5a02-46fa-a84c-9538f45c7dd4'], $changes['attached']);
-        $this->assertSame(2, $relation->count());
+        $relation->detach('1');
+
+        $this->assertSame(['attached' => ['1'], 'detached' => ['01'], 'updated' => []], $relation->sync(['1']));
+        $this->assertSame(['1'], $attached());
+
+        $this->assertSame(['attached' => ['01'], 'detached' => []], $relation->toggle(['01']));
+    }
+
+    public function testSyncCombinesNumericStringsThatNameTheSameIntegerKey(): void
+    {
+        $this->seedData();
+        $relation = Article::findOrFail('1')->belongsToMany(User::class, 'article_user', 'article_id', 'user_id');
+
+        $relation->sync([1, '01']);
+
+        $this->assertSame([1], DB::table('article_user')->pluck('user_id')->all());
+    }
+
+    #[TestWith([User::class])]
+    #[TestWith([UserKeyedByEmail::class])]
+    public function testNumericStringsMatchAttachedIntegerKeys(string $related): void
+    {
+        $this->seedData();
+        $relation = Article::findOrFail('1')->belongsToMany($related, 'article_user', 'article_id', 'user_id', 'id', 'id');
+        $attached = fn (): array => DB::table('article_user')->pluck('visible', 'user_id')->all();
+        $relation->attach(1, ['visible' => true]);
+
+        foreach (['01', '1.0', '1e0'] as $id) {
+            $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->sync([$id]));
+            $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->syncWithoutDetaching([$id]));
+            $this->assertEquals([1 => true], $attached());
+        }
+
+        $this->assertSame(['attached' => [], 'detached' => [1]], $relation->toggle(['01']));
+        $this->assertSame([], $attached());
+    }
+
+    public function testChangesKeepTheValuesOfAnotherRelatedKey(): void
+    {
+        $this->seedData();
+        User::where('id', 1)->update(['email' => '0012']);
+        User::create(['id' => 2, 'email' => 'east']);
+        $relation = Article::findOrFail('1')->belongsToMany(User::class, 'user_codes', 'article_id', 'user_code', 'id', 'email');
+        $this->schema()->create('user_codes', static function (Blueprint $table): void {
+            $table->string('article_id');
+            $table->string('user_code');
+        });
+
+        $this->assertSame(['0012', 'east'], $relation->sync(['0012', 'east'])['attached']);
+        $this->assertSame(['0012', 'east'], $relation->toggle(['0012', 'east'])['detached']);
+    }
+
+    public function testFloatKeysKeepTheirFractions(): void
+    {
+        $this->seedData();
+        $this->schema()->create('article_ratings', static function (Blueprint $table): void {
+            $table->string('article_id');
+            $table->float('rating');
+        });
+        $relation = Article::findOrFail('1')->belongsToMany(Rating::class, 'article_ratings', 'article_id', 'rating');
+
+        $this->assertSame(['1.5'], $relation->sync([new Rating(['id' => 1.5])])['attached']);
+        $this->assertSame(['attached' => [], 'detached' => [], 'updated' => []], $relation->syncWithoutDetaching(['1.5']));
+        $this->assertSame([1.5], DB::table('article_ratings')->pluck('rating')->all());
+        $this->assertSame(['attached' => [], 'detached' => ['1.5']], $relation->toggle(['1.5']));
     }
 
     #[TestWith([false])]
@@ -231,6 +296,15 @@ class User extends Eloquent
     }
 }
 
+class UserKeyedByEmail extends User
+{
+    protected ?string $primaryKey = 'email';
+
+    protected string $keyType = 'string';
+
+    public bool $incrementing = false;
+}
+
 class Article extends Eloquent
 {
     protected ?string $table = 'articles';
@@ -242,6 +316,17 @@ class Article extends Eloquent
     public bool $timestamps = false;
 
     protected array $fillable = ['id', 'title'];
+}
+
+class Rating extends Eloquent
+{
+    public bool $incrementing = false;
+
+    protected string $keyType = 'string';
+
+    protected array $casts = ['id' => 'float'];
+
+    protected array $guarded = [];
 }
 
 class VisibleArticlePivot extends Pivot

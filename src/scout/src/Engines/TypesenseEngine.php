@@ -909,8 +909,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
         /** @var EloquentCollection<int, TModel> */
         return $scoutModels
-            ->filter(static function (Model $m) use ($objectIds): bool {
-                return in_array($m->getScoutKey(), $objectIds, false);
+            ->filter(static function (Model $m) use ($objectIdPositions): bool {
+                return isset($objectIdPositions[$m->getScoutKey()]);
             })
             ->sortBy(static function (Model $m) use ($objectIdPositions): int {
                 return $objectIdPositions[$m->getScoutKey()];
@@ -934,8 +934,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
         return $model->queryScoutModelsByIds($builder, $objectIds)
             ->cursor()
-            ->filter(static function (Model $m) use ($objectIds): bool {
-                return in_array($m->getScoutKey(), $objectIds, false);
+            ->filter(static function (Model $m) use ($objectIdPositions): bool {
+                return isset($objectIdPositions[$m->getScoutKey()]);
             })
             ->sortBy(static function (Model $m) use ($objectIdPositions): int {
                 return $objectIdPositions[$m->getScoutKey()];

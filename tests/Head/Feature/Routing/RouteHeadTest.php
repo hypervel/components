@@ -255,4 +255,69 @@ class RouteHeadTest extends TestCase
 
         $this->withoutExceptionHandling()->get('/invalid-canonical-none');
     }
+
+    public function testParsesATwitterPlayerCardFromRouteHeadData(): void
+    {
+        Route::get('/video', fn (): string => Head::toHtml())->withHead(
+            twitterPlayer: [
+                'url' => 'https://example.com/embed/123',
+                'width' => 640,
+                'height' => 360,
+                'stream' => 'https://example.com/videos/123.mp4',
+            ],
+        );
+
+        $this->get('/video')
+            ->assertOk()
+            ->assertSee('<meta name="twitter:card" content="player">', false)
+            ->assertSee('<meta name="twitter:player" content="https://example.com/embed/123">', false)
+            ->assertSee('<meta name="twitter:player:width" content="640">', false)
+            ->assertSee('<meta name="twitter:player:height" content="360">', false)
+            ->assertSee('<meta name="twitter:player:stream" content="https://example.com/videos/123.mp4">', false);
+    }
+
+    public function testRejectsARouteTwitterPlayerCardWithoutDimensions(): void
+    {
+        Route::get('/video', fn (): string => Head::toHtml())->withHead(
+            twitterPlayer: ['url' => 'https://example.com/embed/123', 'width' => 640],
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid value for route head attribute [twitterPlayer].');
+        $this->withoutExceptionHandling()->get('/video');
+    }
+
+    public function testUsesThePlayerCardWhenARouteSetsBothATwitterCardAndAPlayer(): void
+    {
+        Route::get('/video', fn (): string => Head::toHtml())->withHead(
+            twitter: ['card' => 'summary_large_image'],
+            twitterPlayer: ['url' => 'https://example.com/embed/123', 'width' => 640, 'height' => 360],
+        );
+
+        $this->get('/video')
+            ->assertOk()
+            ->assertSee('<meta name="twitter:card" content="player">', false)
+            ->assertDontSee('summary_large_image', false);
+    }
+
+    public function testReplacesTheWholeRouteTwitterPlayerAtRuntime(): void
+    {
+        Route::get('/video', function (): string {
+            Head::twitterPlayer('https://example.com/embed/456', 1280, 720);
+
+            return Head::toHtml();
+        })->withHead(
+            twitterPlayer: [
+                'url' => 'https://example.com/embed/123',
+                'width' => 640,
+                'height' => 360,
+                'stream' => 'https://example.com/videos/123.mp4',
+            ],
+        );
+
+        $this->get('/video')
+            ->assertOk()
+            ->assertSee('<meta name="twitter:player" content="https://example.com/embed/456">', false)
+            ->assertDontSee('twitter:player:stream', false);
+    }
 }

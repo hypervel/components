@@ -6,10 +6,12 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Database\Events\TransactionCommitted;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -162,6 +164,106 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $this->assertTrue($result);
         $this->assertSame('new-bar', $store->get('foo'));
+    }
+
+    public function testIncrementOperationCanStoreInitialValue(): void
+    {
+        $this->freezeSecond();
+
+        $store = $this->getStore();
+
+        $this->assertSame(1, $store->increment('foo'));
+
+        $this->assertSame(1, $store->get('foo'));
+        $this->assertDatabaseHas($this->getCacheTableName(), [
+            'key' => $this->withCachePrefix('foo'),
+            'expiration' => CarbonImmutable::now()->getTimestamp() + 315360000,
+        ]);
+    }
+
+    public function testDecrementOperationCanStoreInitialValue(): void
+    {
+        $store = $this->getStore();
+
+        $this->assertSame(-1, $store->decrement('foo'));
+
+        $this->assertSame(-1, $store->get('foo'));
+    }
+
+    public function testIncrementOperationWithSimulatedRaceCondition(): void
+    {
+        $store = $this->getStore();
+
+        $added = false;
+
+        // The lookup of the missing item has committed, so this insert takes the place
+        // of another process adding the item before the store adds its initial value.
+        Event::listen(TransactionCommitted::class, function () use (&$added): void {
+            if (! $added) {
+                $added = true;
+
+                $this->insertToCacheTable('foo', 5);
+            }
+        });
+
+        $this->assertSame(6, $store->increment('foo'));
+
+        $this->assertSame(6, $store->get('foo'));
+    }
+
+    public function testIncrementOperationResetsExpiredValue(): void
+    {
+        $this->freezeSecond();
+
+        $store = $this->getStore();
+
+        $this->insertToCacheTable('foo', 5, 0);
+
+        $this->assertSame(1, $store->increment('foo'));
+
+        $this->assertSame(1, $store->get('foo'));
+        $this->assertDatabaseHas($this->getCacheTableName(), [
+            'key' => $this->withCachePrefix('foo'),
+            'expiration' => CarbonImmutable::now()->getTimestamp() + 315360000,
+        ]);
+    }
+
+    public function testDecrementOperationResetsExpiredValue(): void
+    {
+        $store = $this->getStore();
+
+        $this->insertToCacheTable('foo', 5, 0);
+
+        $this->assertSame(-1, $store->decrement('foo'));
+
+        $this->assertSame(-1, $store->get('foo'));
+    }
+
+    public function testIncrementOperationResetsExpiredNonNumericValue(): void
+    {
+        $store = $this->getStore();
+
+        $this->insertToCacheTable('foo', 'bar', 0);
+
+        $this->assertSame(1, $store->increment('foo'));
+
+        $this->assertSame(1, $store->get('foo'));
+    }
+
+    public function testIncrementOperationKeepsExpirationOfUnexpiredValue(): void
+    {
+        $this->freezeSecond();
+
+        $store = $this->getStore();
+
+        $store->put('foo', 5, 60);
+
+        $this->assertSame(6, $store->increment('foo'));
+
+        $this->assertDatabaseHas($this->getCacheTableName(), [
+            'key' => $this->withCachePrefix('foo'),
+            'expiration' => CarbonImmutable::now()->getTimestamp() + 60,
+        ]);
     }
 
     public function testGetOperationReturnNullIfExpired(): void

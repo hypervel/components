@@ -18,6 +18,7 @@ class ToolResult implements Arrayable, JsonSerializable
      * Create a tool result.
      *
      * @param array<array-key, mixed> $arguments
+     * @param null|array<string, mixed> $data
      */
     public function __construct(
         public string $id,
@@ -27,6 +28,7 @@ class ToolResult implements Arrayable, JsonSerializable
         public ?string $resultId = null,
         public bool $denied = false,
         public bool $failed = false,
+        public ?array $data = null,
     ) {
     }
 
@@ -45,6 +47,7 @@ class ToolResult implements Arrayable, JsonSerializable
             resultId: $data['result_id'] ?? null,
             denied: $data['denied'] ?? false,
             failed: $data['failed'] ?? false,
+            data: $data['data'] ?? null,
         );
     }
 
@@ -77,7 +80,7 @@ class ToolResult implements Arrayable, JsonSerializable
     }
 
     /**
-     * Get the instance as an array, only including the denied and failed keys when they apply.
+     * Get the instance as an array, only including the denied, failed and data keys when they apply.
      */
     public function toArray(): array
     {
@@ -89,6 +92,7 @@ class ToolResult implements Arrayable, JsonSerializable
             'result_id' => $this->resultId,
             ...($this->denied ? ['denied' => true] : []),
             ...($this->failed ? ['failed' => true] : []),
+            ...($this->data === null ? [] : ['data' => $this->data]),
         ];
     }
 

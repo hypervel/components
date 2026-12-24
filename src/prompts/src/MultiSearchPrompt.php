@@ -5,20 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Prompts;
 
 use Closure;
-use Hypervel\Prompts\Support\Utils;
 
 use function array_combine;
 use function array_diff;
-use function array_filter;
+use function array_diff_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
-use function array_merge;
-use function array_search;
+use function array_replace;
 use function array_slice;
 use function array_values;
 use function count;
-use function in_array;
 use function is_array;
 use function strlen;
 
@@ -158,7 +155,7 @@ class MultiSearchPrompt extends Prompt
 
         return $this->matches = $this->isList
             ? [...array_diff(array_values($this->values), $matches), ...$matches]
-            : array_diff($this->values, $matches) + $matches;
+            : array_diff_key($this->values, $matches) + $matches;
     }
 
     /**
@@ -176,22 +173,12 @@ class MultiSearchPrompt extends Prompt
      */
     protected function toggleAll(): void
     {
-        $allMatchesSelected = Utils::allMatch($this->matches, fn ($label, $key) => $this->isList()
-            ? array_key_exists($label, $this->values)
-            : array_key_exists($key, $this->values));
+        $matches = $this->isList() ? array_combine($this->matches, $this->matches) : $this->matches;
 
-        if ($allMatchesSelected) {
-            $this->values = array_filter(
-                $this->values,
-                fn ($value) => $this->isList()
-                ? ! in_array($value, $this->matches)
-                : ! array_key_exists(array_search($value, $this->matches), $this->matches)
-            );
-        } else {
-            $this->values = $this->isList()
-                ? array_merge($this->values, array_combine(array_values($this->matches), array_values($this->matches)))
-                : array_merge($this->values, array_combine(array_keys($this->matches), array_values($this->matches)));
-        }
+        // Compare and combine by key, since options can share a label and merging would renumber integer keys.
+        $this->values = array_diff_key($matches, $this->values) === []
+            ? array_diff_key($this->values, $matches)
+            : array_replace($this->values, $matches);
     }
 
     /**
@@ -229,7 +216,7 @@ class MultiSearchPrompt extends Prompt
      */
     public function value(): array
     {
-        return array_keys($this->values);
+        return $this->isList() ? array_values($this->values) : array_keys($this->values);
     }
 
     /**
@@ -247,6 +234,6 @@ class MultiSearchPrompt extends Prompt
      */
     public function isList(): bool
     {
-        return $this->isList;
+        return $this->isList ?? false;
     }
 }

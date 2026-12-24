@@ -23,6 +23,7 @@ use Hypervel\Ai\Models\ConversationMessage;
 use Hypervel\Ai\Responses\Data\ToolCall;
 use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Http\Request;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -75,11 +76,7 @@ class Vercel
         foreach ($messages as $message) {
             if ($message instanceof ToolResultMessage) {
                 foreach ($message->toolResults as $toolResult) {
-                    if ($toolResult->failed && ! $toolResult->denied) {
-                        static::applyUiToolError($result, $partRefs, $toolResult->id, $toolResult->result);
-                    } else {
-                        static::applyUiToolOutput($result, $partRefs, $toolResult->id, $toolResult->result, $toolResult->denied);
-                    }
+                    self::applyUiToolResult($result, $partRefs, $toolResult->toArray());
                 }
 
                 continue;
@@ -107,11 +104,7 @@ class Vercel
 
             if ($message instanceof ConversationMessage) {
                 foreach ($message->tool_results ?? [] as $toolResult) {
-                    if (($toolResult['failed'] ?? false) && ! ($toolResult['denied'] ?? false)) {
-                        static::applyUiToolError($result, $partRefs, $toolResult['id'], $toolResult['result'] ?? null);
-                    } else {
-                        static::applyUiToolOutput($result, $partRefs, $toolResult['id'], $toolResult['result'] ?? null, $toolResult['denied'] ?? false);
-                    }
+                    self::applyUiToolResult($result, $partRefs, $toolResult);
                 }
             }
         }
@@ -156,6 +149,10 @@ class Vercel
         foreach (static::toolCallArraysFrom($message) as $toolCall) {
             $isPending = PendingApproval::isPending($toolCall)
                 && (! $message instanceof ConversationMessage || $message->canResumeApprovals());
+            $descriptor = Arr::whereNotNull([
+                'inputSchema' => $toolCall['approval_input_schema'] ?? null,
+                'data' => $toolCall['approval_data'] ?? null,
+            ]);
 
             $parts[] = [
                 'type' => 'tool-' . $toolCall['name'],
@@ -163,12 +160,41 @@ class Vercel
                 'state' => $isPending ? 'approval-requested' : 'input-available',
                 'input' => array_is_list($toolCall['arguments']) ? (object) $toolCall['arguments'] : $toolCall['arguments'],
                 ...($isPending
-                    ? ['approval' => ['id' => $toolCall['id'], ...($toolCall['approval_reason'] !== null ? ['requestReason' => $toolCall['approval_reason']] : [])]]
+                    ? ['approval' => [
+                        'id' => $toolCall['id'],
+                        ...($toolCall['approval_reason'] !== null ? ['requestReason' => $toolCall['approval_reason']] : []),
+                        ...($descriptor === [] ? [] : ['descriptor' => $descriptor]),
+                    ]]
                     : []),
             ];
         }
 
         return $parts;
+    }
+
+    /**
+     * Settle a hydrated tool part with its outcome, adding the data its tool returned for the client.
+     *
+     * @param array<int, array<string, mixed>> $result
+     * @param array<string, array{int, int}> $partRefs
+     * @param array<string, mixed> $toolResult
+     */
+    private static function applyUiToolResult(array &$result, array $partRefs, array $toolResult): void
+    {
+        $id = $toolResult['id'];
+        $denied = $toolResult['denied'] ?? false;
+
+        if (($toolResult['failed'] ?? false) && ! $denied) {
+            static::applyUiToolError($result, $partRefs, $id, $toolResult['result'] ?? null);
+
+            return;
+        }
+
+        static::applyUiToolOutput($result, $partRefs, $id, $toolResult['result'] ?? null, $denied);
+
+        if (! $denied && isset($toolResult['data'], $partRefs[$id])) {
+            $result[$partRefs[$id][0]]['parts'][] = static::toolDataPart($id, $toolResult['data']);
+        }
     }
 
     /**
@@ -213,6 +239,16 @@ class Vercel
         $result[$message]['parts'][$part]['errorText'] = is_string($error) ? $error : 'The tool call failed.';
 
         unset($result[$message]['parts'][$part]['approval'], $result[$message]['parts'][$part]['output']);
+    }
+
+    /**
+     * Get the data part that carries what a tool returned for the client, keyed by its tool call id.
+     *
+     * @return array{type: string, id: string, data: mixed}
+     */
+    public static function toolDataPart(string $toolCallId, mixed $data): array
+    {
+        return ['type' => 'data-tool-output', 'id' => $toolCallId, 'data' => $data];
     }
 
     /**

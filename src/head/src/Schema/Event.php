@@ -55,9 +55,9 @@ class Event extends SchemaObject
     /**
      * Set the event images.
      *
-     * @param array<int, string>|string $image
+     * @param array<int, ImageObject|SchemaReference|string>|ImageObject|SchemaReference|string $image
      */
-    public function image(string|array $image): static
+    public function image(string|ImageObject|SchemaReference|array $image): static
     {
         return $this->set('image', $image);
     }
@@ -67,7 +67,7 @@ class Event extends SchemaObject
      *
      * Google requires an address on a physical location, so this takes a Place (or a VirtualLocation) rather than a bare venue name.
      */
-    public function location(SchemaObject $location): static
+    public function location(SchemaObject|SchemaReference $location): static
     {
         return $this->set('location', $location);
     }
@@ -93,7 +93,7 @@ class Event extends SchemaObject
     /**
      * Set the event organizer.
      */
-    public function organizer(Organization|Person $organizer): static
+    public function organizer(Organization|Person|SchemaReference $organizer): static
     {
         return $this->set('organizer', $organizer);
     }
@@ -101,9 +101,9 @@ class Event extends SchemaObject
     /**
      * Set the event performers.
      *
-     * @param array<int, Organization|Person>|Organization|Person $performer
+     * @param array<int, Organization|Person|SchemaReference>|Organization|Person|SchemaReference $performer
      */
-    public function performer(Organization|Person|array $performer): static
+    public function performer(Organization|Person|SchemaReference|array $performer): static
     {
         return $this->set('performer', $performer);
     }

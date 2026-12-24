@@ -408,12 +408,12 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     protected function stepsFor(AgentPrompt $prompt, AgentResponse $response): Collection
     {
-        $reasons = $this->pendingReasonsFor($response);
+        $pending = $this->pendingApprovalsById($response);
 
         if ($response->steps->isNotEmpty()) {
             return $response->steps->values()->map(fn (Step $step): array => [
                 'content' => $step->text,
-                'tool_calls' => $this->toolCallsFor($step->toolCalls, $step->toolResults, $reasons),
+                'tool_calls' => $this->toolCallsFor($step->toolCalls, $step->toolResults, $pending),
                 'reasoning' => $step->reasoning,
                 'replay_blocks' => $response->hasPendingApprovals() ? $step->replayBlocks : [],
                 'provider_tool_calls' => array_map(fn (ProviderToolCall $call): array => $call->toArray(), $step->providerToolCalls),
@@ -426,7 +426,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             'tool_calls' => $this->toolCallsFor(
                 $response->toolCalls->all(),
                 $prompt->hasApprovalDecisions() ? [] : $response->toolResults->all(),
-                $reasons,
+                $pending,
             ),
             'reasoning' => $response->reasoning,
             'replay_blocks' => [],
@@ -435,18 +435,18 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     }
 
     /**
-     * Pair a step's tool calls with the results they were answered by, marking those awaiting approval with their reason.
+     * Pair a step's tool calls with the results they were answered by, marking those awaiting approval with their reason and payload.
      *
      * @param iterable<int, ToolCall> $toolCalls
      * @param iterable<int, ToolResult> $toolResults
-     * @param Collection<string, null|string> $reasons
+     * @param Collection<string, PendingApproval> $pending
      * @return list<array<string, mixed>>
      */
-    protected function toolCallsFor(iterable $toolCalls, iterable $toolResults, Collection $reasons): array
+    protected function toolCallsFor(iterable $toolCalls, iterable $toolResults, Collection $pending): array
     {
         $results = collect($toolResults)->keyBy(fn (ToolResult $result): string => $result->id);
 
-        return collect($toolCalls)->map(function (ToolCall $toolCall) use ($results, $reasons): array {
+        return collect($toolCalls)->map(function (ToolCall $toolCall) use ($results, $pending): array {
             $result = $results->get($toolCall->id);
 
             $stored = Arr::except($toolCall->toArray(), ['reasoning_id', 'reasoning_summary', 'reasoning_encrypted_content']);
@@ -457,8 +457,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
             return [
                 ...$stored,
-                ...$reasons->has($toolCall->id) ? ['approval_reason' => $reasons[$toolCall->id]] : [],
-                ...$result === null ? [] : Arr::only($result->toArray(), ['result', 'denied', 'failed']),
+                ...$pending->has($toolCall->id) ? $this->approvalFields($pending[$toolCall->id]) : [],
+                ...$result === null ? [] : Arr::only($result->toArray(), ['arguments', 'result', 'denied', 'failed', 'data']),
                 ...$result?->resultId === null ? [] : ['result_id' => $result->resultId],
             ];
         })->values()->all();
@@ -525,13 +525,27 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     }
 
     /**
-     * Get the reasons a response paused on, keyed by tool call ID.
+     * Get the approvals a response paused on, keyed by tool call ID.
      *
-     * @return Collection<string, null|string>
+     * @return Collection<string, PendingApproval>
      */
-    protected function pendingReasonsFor(AgentResponse $response): Collection
+    protected function pendingApprovalsById(AgentResponse $response): Collection
     {
-        return $response->pendingApprovals->mapWithKeys(fn (PendingApproval $approval) => [$approval->id => $approval->reason]);
+        return $response->pendingApprovals->keyBy(fn (PendingApproval $approval): string => $approval->id);
+    }
+
+    /**
+     * Get the fields a stored tool call carries while it awaits a decision.
+     *
+     * @return array<string, mixed>
+     */
+    protected function approvalFields(PendingApproval $approval): array
+    {
+        return [
+            'arguments' => $approval->arguments,
+            'approval_reason' => $approval->reason,
+            ...Arr::whereNotNull(['approval_input_schema' => $approval->inputSchema, 'approval_data' => $approval->data]),
+        ];
     }
 
     /**
@@ -581,6 +595,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                 $toolCall['name'],
                 $toolCall['arguments'],
                 $toolCall['approval_reason'],
+                $toolCall['approval_input_schema'] ?? null,
+                $toolCall['approval_data'] ?? null,
             ))->values();
     }
 
@@ -948,7 +964,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                     // Arguments come along because an edited approval runs the tool with different ones than the call asked for...
                     : [
                         ...$toolCall,
-                        ...Arr::only($result->toArray(), ['arguments', 'result', 'denied', 'failed']),
+                        ...Arr::only($result->toArray(), ['arguments', 'result', 'denied', 'failed', 'data']),
                         ...$result->resultId === null ? [] : ['result_id' => $result->resultId],
                     ];
             }, $step['tool_calls']);

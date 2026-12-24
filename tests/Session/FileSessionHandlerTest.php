@@ -16,6 +16,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function array_map;
+use function glob;
 use function Hypervel\Filesystem\join_paths;
 use function str_repeat;
 use function strlen;
@@ -225,6 +227,29 @@ class FileSessionHandlerTest extends TestCase
             touch(join_paths($tempDir, 'a1'), time() - 10);
             touch(join_paths($tempDir, '.gitignore'), time() - 10);
             touch(join_paths($tempDir, 'dir'), time() - 10);
+
+            $this->assertSame(1, $session->gc(5));
+        } finally {
+            (new Filesystem)->deleteDirectory($tempDir);
+        }
+    }
+
+    public function testGcSkipsFilesDeletedByAnotherProcess(): void
+    {
+        $tempDir = ParallelTesting::tempDir('FileSessionHandlerTest');
+        (new Filesystem)->deleteDirectory($tempDir);
+        mkdir($tempDir, 0777, true);
+
+        try {
+            $session = new FileSessionHandler($this->files, $tempDir, 30);
+            $this->files->expects('delete')->resolves(function () use ($tempDir): bool {
+                array_map(unlink(...), glob(join_paths($tempDir, '*')));
+
+                return true;
+            });
+
+            touch(join_paths($tempDir, 'a1'), time() - 10);
+            touch(join_paths($tempDir, 'a2'), time() - 10);
 
             $this->assertSame(1, $session->gc(5));
         } finally {

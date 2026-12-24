@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Relations;
 
 use BadMethodCallException;
+use DateTimeInterface;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -62,6 +63,13 @@ class MorphTo extends BelongsTo
      * @var array<int|string, array<int|string, array<array-key, TDeclaringModel>>>
      */
     protected array $dictionary = [];
+
+    /**
+     * The date keys to query for, by type and dictionary key.
+     *
+     * @var array<int|string, array<int|string, DateTimeInterface>>
+     */
+    private array $dateKeys = [];
 
     /**
      * A buffer of dynamic calls to query macros.
@@ -157,10 +165,16 @@ class MorphTo extends BelongsTo
                 continue;
             }
 
-            $foreignKeyKey = $this->getDictionaryKey($model->{$this->foreignKey});
+            $foreignKey = $model->{$this->foreignKey};
+            $foreignKeyKey = $this->getDictionaryKey($foreignKey);
 
             if ($foreignKeyKey === null) {
                 continue;
+            }
+
+            // Each type's connection binds dates in its own format. A fraction stays text, since binding can drop it.
+            if ($foreignKey instanceof DateTimeInterface && $foreignKey->getMicrosecond() === 0) {
+                $this->dateKeys[$morphTypeKey][$foreignKeyKey] = $foreignKey;
             }
 
             if ($isAssociative) {
@@ -210,11 +224,13 @@ class MorphTo extends BelongsTo
         }
 
         $whereIn = $this->whereInMethod($instance, $ownerKey);
+        $keys = $this->gatherKeysByType($type, $instance->shouldBindKeyAsString($ownerKey) ? 'string' : 'int');
 
-        return $query->{$whereIn}(
-            $query->qualifyColumn($ownerKey),
-            $this->gatherKeysByType($type, $instance->getKeyType())
-        )->get();
+        if (isset($this->dateKeys[$type])) {
+            $keys = array_map(fn (int|string $key): DateTimeInterface|int|string => $this->dateKeys[$type][$key] ?? $key, $keys);
+        }
+
+        return $query->{$whereIn}($query->qualifyColumn($ownerKey), $keys)->get();
     }
 
     /**
@@ -322,6 +338,10 @@ class MorphTo extends BelongsTo
         if ($model instanceof Model) {
             $foreignKeyValue = $model->{$this->getDeclaredOwnerKeyName() ?? $model->getKeyName()};
             $morphClass = $model->getMorphClass();
+
+            if ($foreignKeyValue instanceof DateTimeInterface) {
+                $model->ensureDateKeyIsExact($foreignKeyValue);
+            }
         }
 
         $this->parent->setAttribute($this->foreignKey, $foreignKeyValue);

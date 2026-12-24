@@ -14,6 +14,7 @@ use Hypervel\Contracts\Validation\Validator;
 use Hypervel\Foundation\Http\Attributes\FailOnUnknownFields;
 use Hypervel\Foundation\Http\Concerns\HasCasts;
 use Hypervel\Foundation\Http\Concerns\InteractsWithModels;
+use Hypervel\Foundation\Validation\InputFileCollisions;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
 use Hypervel\Support\Arr;
@@ -159,6 +160,8 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
                 $this->validateNoUnknownFields($validator);
             });
         }
+
+        InputFileCollisions::reject($validator, $this);
 
         $this->setValidator($validator);
 

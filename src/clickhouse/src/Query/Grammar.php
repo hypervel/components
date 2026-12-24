@@ -203,6 +203,14 @@ class Grammar extends BaseGrammar
     }
 
     /**
+     * Reject inserts with returned rows.
+     */
+    public function compileInsertReturning(BaseBuilder $query, array $values, array $returning): string
+    {
+        throw new LogicException('ClickHouse does not support INSERT RETURNING. Use insert() with application-assigned keys.');
+    }
+
+    /**
      * Reject conflict-ignoring inserts with returned rows.
      */
     public function compileInsertOrIgnoreReturning(BaseBuilder $query, array $values, array $returning, ?array $uniqueBy): string

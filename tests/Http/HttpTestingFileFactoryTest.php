@@ -61,12 +61,13 @@ class HttpTestingFileFactoryTest extends TestCase
             $this->markTestSkipped('Requires GIF Create support.');
         }
 
-        $image = (new FileFactory)->image('test.gif');
+        $image = (new FileFactory)->image('test.gif', 15, 20);
 
-        $this->assertSame(
-            'image/gif',
-            mime_content_type($image->getRealPath())
-        );
+        $info = getimagesize($image->getRealPath());
+
+        $this->assertSame('image/gif', $info['mime']);
+        $this->assertSame(15, $info[0]);
+        $this->assertSame(20, $info[1]);
     }
 
     public function testImageWebp(): void

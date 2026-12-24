@@ -54,6 +54,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function class_exists;
 use function error_log;
 use function explode;
 use function Hypervel\Support\throw_with_previous;
@@ -639,7 +640,21 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
             }
 
             try {
-                $instance = $this->container->make(explode(':', $middleware, 2)[0]);
+                $name = explode(':', $middleware, 2)[0];
+
+                // Do not build middleware the handshake never reached just to rule it out, since it may
+                // need something only a later stage provides, such as the current user.
+                if (class_exists($name)
+                    && ! method_exists($name, 'terminate')
+                    && ! $this->container->bound($name)
+                    && ! ($this->container->isScoped($name)
+                        ? $this->container->resolvedScoped($name)
+                        : $this->container->resolved($name))
+                ) {
+                    continue;
+                }
+
+                $instance = $this->container->make($name);
 
                 if (method_exists($instance, 'terminate')) {
                     $instance->terminate($request, $response);

@@ -346,6 +346,86 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame('Jess Otwell', GeneratedUser::find(10)->name);
     }
 
+    public function testConfiguredAttributesAreReturnedFromInsert(): void
+    {
+        $connection = GeneratedUser::resolveConnection();
+        $connection->enableQueryLog();
+
+        $user = GeneratedUser::create([
+            'first_name' => 'Taylor',
+            'last_name' => 'Otwell',
+        ]);
+
+        $this->assertCount(1, $connection->getQueryLog());
+        $this->assertSame('insert into "generated_users" ("first_name", "last_name") values (?, ?) returning "id", "name"', $connection->getQueryLog()[0]['query']);
+        $this->assertSame([
+            'first_name' => 'Taylor',
+            'last_name' => 'Otwell',
+            'id' => 1,
+            'name' => 'Taylor Otwell',
+        ], $user->getAttributes());
+        $this->assertSame('Taylor Otwell', GeneratedUser::$createdName);
+        $this->assertTrue($user->exists);
+        $this->assertTrue($user->wasRecentlyCreated);
+        $this->assertSame([], $user->getDirty());
+    }
+
+    public function testConfiguredAttributesAreRefreshedWhenInsertingOnlyDefaults(): void
+    {
+        $user = new class extends Eloquent {
+            public bool $timestamps = false;
+
+            protected ?string $table = 'users_with_default_status';
+
+            protected array $refreshes = ['status'];
+        };
+
+        $this->schema('default')->create('users_with_default_status', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('status')->default('active');
+        });
+
+        $this->assertTrue($user->save());
+        $this->assertSame(['id' => 1, 'status' => 'active'], $user->getAttributes());
+    }
+
+    public function testInsertedStringKeysArePreservedWhenAttributesAreRefreshed(): void
+    {
+        $user = new class extends Eloquent {
+            public bool $timestamps = false;
+
+            protected ?string $table = 'users_with_generated_keys';
+
+            protected string $keyType = 'string';
+
+            protected array $refreshes = ['status'];
+        };
+
+        $this->schema('default')->create('users_with_generated_keys', function (Blueprint $table): void {
+            $table->string('id')->default('12e45678')->primary();
+            $table->string('name');
+            $table->string('status')->default('active');
+        });
+
+        $user->name = 'Taylor';
+
+        $this->assertTrue($user->save());
+        $this->assertSame(['name' => 'Taylor', 'id' => '12e45678', 'status' => 'active'], $user->getAttributes());
+    }
+
+    public function testInsertOrIgnoreRefreshesAttributesChangedByTriggers(): void
+    {
+        $this->connection()->statement(
+            'create trigger double_generated_total_quantity after insert on generated_totals '
+            . 'begin update generated_totals set quantity = new.quantity * 2 where id = new.id; end'
+        );
+
+        $item = new GeneratedTotal(['price' => 2, 'quantity' => 3]);
+
+        $this->assertTrue($item->saveOrIgnore());
+        $this->assertSame(12, $item->total);
+    }
+
     public function testConfiguredAttributesAreRefreshedAfterIncrementAndDecrement(): void
     {
         $user = GeneratedUser::create([
@@ -842,6 +922,14 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertSame(1, User::count());
     }
 
+    public function testDestroyDoesNotReadAMalformedIdentifierAsAnInteger(): void
+    {
+        User::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
+
+        $this->assertSame(0, User::destroy('1 .0'));
+        $this->assertSame(1, User::count());
+    }
+
     public function testOnWriteConnectionFindsRecordsTheReplicaHasNotSeenYet(): void
     {
         $this->db->addConnection([
@@ -1240,11 +1328,13 @@ class DatabaseEloquentIntegrationTest extends TestCase
             ++$retrieved;
         });
 
-        $this->connection()->enableQueryLog();
-
         $item = GeneratedTotalWithPosts::create(['price' => 2, 'quantity' => 3]);
 
-        $this->assertSame(6, $item->total);
+        $this->connection()->enableQueryLog();
+
+        $item->update(['price' => 4]);
+
+        $this->assertSame(12, $item->total);
         $this->assertSame(
             ['select "total" from "generated_totals" where "id" = ? limit 1'],
             array_slice(array_column($this->connection()->getQueryLog(), 'query'), 1)
@@ -2191,6 +2281,32 @@ class DatabaseEloquentIntegrationTest extends TestCase
         $this->assertInstanceOf(Collection::class, $multiple);
         $this->assertInstanceOf(User::class, $multiple[0]);
         $this->assertInstanceOf(User::class, $multiple[1]);
+    }
+
+    public function testFindOrFailComparesDistinctKeys(): void
+    {
+        User::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
+        Post::insert([['user_id' => 1, 'name' => 'First'], ['user_id' => 1, 'name' => 'Second']]);
+
+        $query = User::join('posts', 'users.id', '=', 'posts.user_id')->select('users.*');
+
+        $this->assertSame([1], User::findOrFail([1, '01'])->modelKeys());
+        $this->assertSame([1, 1], (clone $query)->findOrFail([1])->modelKeys());
+
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel(User::class, [2]));
+
+        $query->findOrFail([1, 2]);
+    }
+
+    public function testFindOrFailWithoutSelectingTheKeyThrowsModelNotFoundException(): void
+    {
+        User::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
+
+        $this->assertSame('taylorotwell@gmail.com', User::findOrFail([1], ['email'])->sole()->email);
+
+        $this->expectExceptionObject((new ModelNotFoundException)->setModel(User::class, [1, 2]));
+
+        User::findOrFail([1, 2], ['email']);
     }
 
     public function testFindOrAndFindOrFailWithBackedEnumIds(): void

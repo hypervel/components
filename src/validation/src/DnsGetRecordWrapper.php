@@ -10,7 +10,8 @@ use Egulias\EmailValidator\Validation\DNSRecords;
 use Exception;
 use Hypervel\Coroutine\Coroutine;
 
-// @TODO: Remove when Egulias #378 ships and the minimum version handles hooked lookup failures without a shared error handler.
+// @TODO: Remove once the minimum Egulias version also handles exceptions from hooked DNS lookups without a shared error handler.
+// See https://github.com/egulias/EmailValidator/pull/378, which only handles a false result.
 class DnsGetRecordWrapper extends BaseDnsGetRecordWrapper
 {
     /**

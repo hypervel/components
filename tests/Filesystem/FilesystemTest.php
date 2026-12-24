@@ -32,6 +32,7 @@ use function filemtime;
 use function ftruncate;
 use function function_exists;
 use function get_error_handler;
+use function getenv;
 use function getmypid;
 use function glob;
 use function hex2bin;
@@ -922,6 +923,31 @@ PHP;
         $this->assertSame('[true,false]', $process->getOutput());
         $this->assertSame('-target', readlink($this->tempDir . '/link'));
         $this->assertSame(['.', '..'], scandir($this->tempDir . '/existing'));
+    }
+
+    public function testLinkReportsSuccessAfterAnotherProcessWasWaitedOnWhenSymlinkIsDisabled(): void
+    {
+        // Holding the output open after ln exits lets Swoole's child signal handler collect it first.
+        mkdir($this->tempDir . '/bin');
+        file_put_contents($this->tempDir . '/bin/ln', "#!/bin/sh\nPATH=\${PATH#*:}\nln \"\$@\" || exit\nsleep 0.1 &\n");
+        chmod($this->tempDir . '/bin/ln', 0755);
+
+        $script = <<<'PHP'
+require $argv[1];
+Hypervel\Coroutine\run(static function (): void {
+    proc_close(proc_open(['sleep', '0.01'], [], $pipes));
+    echo json_encode((new Hypervel\Filesystem\Filesystem)->link('target', 'link'));
+});
+PHP;
+        $process = new Process(
+            [PHP_BINARY, '-d', 'disable_functions=symlink', '-r', $script, dirname(__DIR__, 2) . '/vendor/autoload.php'],
+            $this->tempDir,
+            ['PATH' => $this->tempDir . '/bin:' . getenv('PATH')],
+        );
+        $process->mustRun();
+
+        $this->assertSame('true', $process->getOutput());
+        $this->assertSame('target', readlink($this->tempDir . '/link'));
     }
 
     public function testRelativeLinkThrowsWhenLinkCreationFails(): void

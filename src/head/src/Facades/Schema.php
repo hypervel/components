@@ -20,17 +20,24 @@ use Hypervel\Head\Schema\WebSite;
 use Hypervel\Support\Facades\Facade;
 
 /**
+ * @method static \Hypervel\Head\Schema\AggregateRating aggregateRating()
  * @method static \Hypervel\Head\Schema\Article article()
  * @method static \Hypervel\Head\Schema\BlogPosting blogPosting()
  * @method static \Hypervel\Head\Schema\Brand brand()
  * @method static \Hypervel\Head\Schema\Breadcrumbs breadcrumbs()
  * @method static \Hypervel\Head\Schema\Event event()
  * @method static \Hypervel\Head\Schema\Faq faq()
+ * @method static \Hypervel\Head\Schema\ImageObject imageObject()
+ * @method static \Hypervel\Head\Schema\ItemList itemList()
  * @method static \Hypervel\Head\Schema\Offer offer()
  * @method static \Hypervel\Head\Schema\Organization organization()
  * @method static \Hypervel\Head\Schema\Person person()
  * @method static \Hypervel\Head\Schema\Place place()
  * @method static \Hypervel\Head\Schema\Product product()
+ * @method static \Hypervel\Head\Schema\ProfilePage profilePage()
+ * @method static \Hypervel\Head\Schema\SchemaReference ref(string $id)
+ * @method static \Hypervel\Head\Schema\SoftwareApplication softwareApplication()
+ * @method static \Hypervel\Head\Schema\WebApplication webApplication()
  * @method static \Hypervel\Head\Schema\WebPage webPage()
  * @method static \Hypervel\Head\Schema\WebSite webSite()
  *

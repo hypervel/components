@@ -379,11 +379,14 @@ class QueueFake extends QueueManager implements Fake, Queue
      */
     public function pushed(string $job, callable|array|null $callback = null): Collection
     {
-        if (! $this->hasPushed($job)) {
-            return new Collection;
-        }
-
         $callback = $this->resolveTruthTest($callback) ?: fn () => true;
+
+        if (! $this->hasPushed($job)) {
+            return $this->listenersPushed(
+                $job,
+                fn ($event, $listener, $queue, $data) => $callback($event, $queue, $data)
+            );
+        }
 
         return (new Collection($this->jobs[$job]))->filter(
             fn ($data) => $callback($data['job'], $data['queue'], $data['data'])

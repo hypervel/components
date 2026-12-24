@@ -17,6 +17,7 @@ use Hypervel\Data\Support\Creation\ValidationStrategy;
 use Hypervel\Data\Support\DataClass;
 use Hypervel\Data\Support\DataClassRepository;
 use Hypervel\Foundation\Precognition;
+use Hypervel\Foundation\Validation\InputFileCollisions;
 use Hypervel\Http\Request;
 use Hypervel\Support\Str;
 use Hypervel\Validation\UnknownFields;
@@ -178,8 +179,12 @@ class DataValidator
             });
         }
 
+        if ($request !== null) {
+            InputFileCollisions::reject($validator, $request);
+        }
+
         if ($request?->isPrecognitive()) {
-            // Unknown-field errors must exist before Precognition decides whether validation succeeded.
+            // Earlier hooks must add their errors before Precognition decides whether validation succeeded.
             $validator->after(Precognition::afterValidationHook($request));
         }
 

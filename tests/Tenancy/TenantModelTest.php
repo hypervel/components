@@ -617,14 +617,14 @@ class TenantModelTest extends TestCase
     /**
      * Assert returning inserts cannot bypass tenant-root creation invariants.
      */
-    public function testTenantRootRejectsInsertOrIgnoreReturning(): void
+    #[TestWith(['insertReturning'])]
+    #[TestWith(['insertOrIgnoreReturning'])]
+    public function testTenantRootRejectsReturningInserts(string $method): void
     {
         $this->expectException(TenantLifecycleException::class);
-        $this->expectExceptionMessage(
-            'bulk operation [insertOrIgnoreReturning]',
-        );
+        $this->expectExceptionMessage("bulk operation [{$method}]");
 
-        Tenant::query()->insertOrIgnoreReturning([
+        Tenant::query()->{$method}([
             'id' => '018f89b4-8c37-7af8-a207-cc7ca9781383',
             'name' => 'Bulk',
             'slug' => 'bulk',
@@ -881,14 +881,16 @@ class TenantModelTest extends TestCase
     /**
      * Assert returning inserts inject ownership into every inserted row.
      */
-    public function testScopedInsertOrIgnoreReturningInjectsOwnership(): void
+    #[TestWith(['insertReturning'])]
+    #[TestWith(['insertOrIgnoreReturning'])]
+    public function testScopedReturningInsertsInjectOwnership(string $method): void
     {
         $tenant = $this->tenant('acme');
         $id = (string) Str::uuid7();
 
         $rows = $this->app->make(TenancyManager::class)->forTenant(
             $tenant,
-            fn () => TenantOwnedRecord::query()->insertOrIgnoreReturning(
+            fn () => TenantOwnedRecord::query()->{$method}(
                 ['id' => $id, 'name' => 'Returning'],
                 ['id', 'tenant_id'],
             ),
@@ -897,6 +899,25 @@ class TenantModelTest extends TestCase
         $this->assertCount(1, $rows);
         $this->assertSame($id, $rows->first()->id);
         $this->assertSame($tenant->id, $rows->first()->tenant_id);
+    }
+
+    public function testQuietInsertsReturningRefreshedAttributesInjectOwnership(): void
+    {
+        Schema::create('tenant_generated_records', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignUuid('tenant_id')->constrained('tenants');
+            $table->string('name');
+            $table->unsignedInteger('quota')->default(5);
+        });
+        $tenant = $this->tenant('acme');
+
+        $record = $this->app->make(TenancyManager::class)->forTenant(
+            $tenant,
+            fn () => TenantGeneratedRecord::query()->createQuietly(['name' => 'Quiet']),
+        );
+
+        $this->assertSame(5, $record->quota);
+        $this->assertSame($tenant->id, DB::table('tenant_generated_records')->value('tenant_id'));
     }
 
     /**
@@ -1500,6 +1521,17 @@ class TenantOwnedRecord extends Model
         'tenant_id',
         'name',
     ];
+}
+
+class TenantGeneratedRecord extends Model
+{
+    use TenantScoped;
+
+    public bool $timestamps = false;
+
+    protected array $fillable = ['name'];
+
+    protected array $refreshes = ['quota'];
 }
 
 class CustomSlugNormalizationTenant extends Tenant

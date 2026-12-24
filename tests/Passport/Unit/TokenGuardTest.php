@@ -16,10 +16,14 @@ use Hypervel\Passport\ApiTokenCookieFactory;
 use Hypervel\Passport\Bridge\BearerRequestFactory;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientRepository;
+use Hypervel\Passport\Contracts\ServerSettingsResolver;
+use Hypervel\Passport\Database\Factories\SigningKeyFactory;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Passport\PassportUserProvider;
 use Hypervel\Passport\ServerFactory;
+use Hypervel\Passport\ServerKey;
+use Hypervel\Passport\ServerSettings;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Passport\Fixtures\User as TokenGuardTestUser;
@@ -348,6 +352,34 @@ class TokenGuardTest extends TestCase
         $this->assertInstanceOf(TokenGuardTestUser::class, $guard->user());
         $this->assertNull($guard->client());
         $this->assertNull($guard->token());
+    }
+
+    public function testResourceServerIsResolvedOnlyToValidateABearerToken(): void
+    {
+        $settings = new ServerSettings([new ServerKey((new SigningKeyFactory)->definition()['public_key'])]);
+        $resolutions = 0;
+        $resolver = Double::for(ServerSettingsResolver::class)->strict();
+        $resolver->allows('current')->returns('default');
+        $resolver->allows('resolve')->with('default')->resolves(function () use ($settings, &$resolutions): ServerSettings {
+            ++$resolutions;
+
+            return $settings;
+        });
+        $this->app->instance(ServerSettingsResolver::class, $resolver);
+        $encrypter = new Encrypter(str_repeat('a', 32), 'aes-256-cbc');
+        $clients = Double::for(ClientRepository::class)->strict();
+        $request = Request::create('/');
+        $guard = $this->makeGuard(Double::for(PassportUserProvider::class)->strict(), $clients, $encrypter, $request);
+
+        $this->assertNull($guard->user());
+        $this->assertNull($guard->client());
+        $this->assertSame(0, $resolutions);
+
+        $request->headers->set('Authorization', 'Bearer token');
+
+        $this->assertNull($guard->user());
+        $this->assertNull($guard->client());
+        $this->assertSame(1, $resolutions);
     }
 
     #[TestWith([[]])]

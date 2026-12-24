@@ -24,6 +24,7 @@ interface RoutingMacros
      * @param null|array<mixed, mixed>|string $ogAudio
      * @param null|array<string, mixed> $twitter
      * @param null|array<mixed, mixed>|string $twitterImage
+     * @param null|array<string, mixed> $twitterPlayer
      * @param null|array<mixed, mixed>|string $preload
      * @param null|array<mixed, mixed>|string $prefetch
      * @param null|array<mixed, mixed>|string $preconnect
@@ -60,6 +61,7 @@ interface RoutingMacros
         string|array|null $ogAudio = null,
         ?array $twitter = null,
         string|array|null $twitterImage = null,
+        ?array $twitterPlayer = null,
         string|array|null $preload = null,
         string|array|null $prefetch = null,
         string|array|null $preconnect = null,

@@ -20,6 +20,7 @@
     - [Retrieving Uploaded Files](#retrieving-uploaded-files)
     - [Storing Uploaded Files](#storing-uploaded-files)
 - [Configuring Trusted Proxies](#configuring-trusted-proxies)
+    - [Protecting Local Routes](#protecting-local-routes)
 - [Configuring Trusted Hosts](#configuring-trusted-hosts)
 - [Credits](#credits)
 
@@ -1060,6 +1061,30 @@ use Hypervel\Foundation\Configuration\Middleware;
     $middleware->trustProxies(at: '*');
 })
 ```
+
+<a name="protecting-local-routes"></a>
+### Protecting Local Routes
+
+When you share your local application through a tunnel such as ngrok or Expose, its debugging routes become public too. Hypervel Sentinel provides middleware that rejects public visitors who reach these routes through a [trusted proxy](#configuring-trusted-proxies). To get started, install Sentinel using the Composer package manager:
+
+```shell
+composer require hypervel/sentinel
+```
+
+Then, add the middleware to any route you want to protect:
+
+```php
+use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
+use Hypervel\Support\Facades\Route;
+
+Route::get('/debug', fn () => 'Debug')
+    ->middleware(SentinelMiddleware::class);
+```
+
+In the `local` environment, requests that a trusted proxy forwards on behalf of a public IP address receive a `401` response, so you should configure your tunnel as a trusted proxy. If you forget, Sentinel throws an exception when a private IP address sends a request for a hostname ending in `.ngrok-free.app`, `.ngrok.io`, or `.sharedwithexpose.com`.
+
+> [!WARNING]
+> Sentinel does not recognize other tunnel hostnames, and it allows public visitors who connect to your application directly. It also allows every request outside the `local` environment, so it does not replace authentication or authorization.
 
 <a name="configuring-trusted-hosts"></a>
 ## Configuring Trusted Hosts

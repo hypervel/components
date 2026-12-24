@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 use ArrayAccess;
+use Brick\Math\BigInteger;
+use Brick\Math\Exception\MathException;
+use Brick\Math\NumberSyntax;
+use Carbon\CarbonInterface;
 use Closure;
+use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Broadcasting\HasBroadcastChannel;
 use Hypervel\Contracts\Container\Transient;
@@ -44,10 +49,12 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 use Hypervel\Support\StrCache;
 use Hypervel\Support\Stringable as SupportStringable;
 use Hypervel\Support\Traits\ForwardsCalls;
+use InvalidArgumentException;
 use JsonException;
 use JsonSerializable;
 use LogicException;
@@ -74,6 +81,7 @@ use function array_merge;
 use function array_replace;
 use function array_unique;
 use function array_values;
+use function assert;
 use function call_user_func;
 use function count;
 use function ctype_lower;
@@ -85,8 +93,11 @@ use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
+use function is_float;
 use function is_int;
 use function is_null;
+use function is_numeric;
 use function is_object;
 use function is_scalar;
 use function is_string;
@@ -103,6 +114,7 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function substr;
+use function trim;
 use function ucfirst;
 
 /**
@@ -322,6 +334,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $traitInitializers = [];
 
     /**
+     * The resolved boot and initialize methods for each model.
+     *
+     * A class's methods cannot change at runtime, so these survive clearing the booted models and
+     * flushing static state. A test suite would otherwise scan every model's methods in every test.
+     *
+     * @var array<class-string<self>, array{boot: list<ReflectionMethod>, initialize: list<string>}>
+     */
+    protected static array $traitMethods = [];
+
+    /**
      * The array of global scopes on the model.
      *
      * @var array<class-string<self>, array<int|string, Closure|Scope<*>>>
@@ -375,6 +397,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Cache of resolved class attributes.
+     *
+     * A class's attributes cannot change at runtime, so these survive clearing the booted models.
      *
      * @var array<class-string, array<class-string, false|object>>
      */
@@ -706,32 +730,52 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class = static::class;
 
-        static::$traitInitializers[$class] = [];
+        $methods = static::$traitMethods[$class] ??= static::resolveTraitMethods();
 
+        static::$traitInitializers[$class] = $methods['initialize'];
+
+        foreach ($methods['boot'] as $method) {
+            $method->invoke(null);
+        }
+    }
+
+    /**
+     * Resolve the boot and initialize methods of the model's traits.
+     *
+     * @return array{boot: list<ReflectionMethod>, initialize: list<string>}
+     */
+    protected static function resolveTraitMethods(): array
+    {
+        $class = static::class;
         $reflection = new ReflectionClass($class);
         $uses = class_uses_recursive($class);
         static::ensureSupportedModelConfiguration($reflection, $uses);
 
-        $conventionalBootMethods = array_map(static fn ($trait) => 'boot' . class_basename($trait), $uses);
-        $conventionalInitMethods = array_map(static fn ($trait) => 'initialize' . class_basename($trait), $uses);
+        $conventionalBootMethods = array_flip(array_map(static fn ($trait) => 'boot' . class_basename($trait), $uses));
+        $conventionalInitMethods = array_flip(array_map(static fn ($trait) => 'initialize' . class_basename($trait), $uses));
+
+        $boot = [];
+        $initialize = [];
 
         foreach ($reflection->getMethods() as $method) {
             $name = $method->getName();
 
-            if (($method->isStatic() && in_array($name, $conventionalBootMethods, true))
+            if (($method->isStatic() && isset($conventionalBootMethods[$name]))
                 || $method->getAttributes(Boot::class) !== []) {
-                $method->invoke(null);
+                $boot[] = $method;
             }
 
-            if (in_array($name, $conventionalInitMethods, true)
+            if (isset($conventionalInitMethods[$name])
                 || $method->getAttributes(Initialize::class) !== []) {
                 if ($method->isPrivate()) {
                     throw new LogicException("Model initializer [{$class}::{$name}] must be protected or public.");
                 }
 
-                static::$traitInitializers[$class][] = $name;
+                $initialize[] = $name;
             }
         }
+
+        return ['boot' => $boot, 'initialize' => $initialize];
     }
 
     /**
@@ -830,7 +874,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         self::$supportsArrayBatches = [];
         self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
-        static::$classAttributes = [];
         static::$explicitPrimaryKeySettings = [];
         self::flushScopeCaches();
 
@@ -2102,6 +2145,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $keyName = $this->getKeyName();
 
+        if ($this->getKeyType() === 'string') {
+            $key = self::normalizeKeyValue($key, 'string');
+        }
+
         return $this->prepareBinaryAttributesForDatabase([$keyName => $key])[$keyName];
     }
 
@@ -2132,8 +2179,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         // table from the database. Not all tables have to be incrementing though.
         $attributes = $this->getDatabaseAttributesForInsert();
 
+        $refreshed = false;
+
         if ($this->getIncrementing()) {
-            $this->insertAndSetId($query, $attributes);
+            $refreshed = $this->insertAndSetId($query, $attributes);
         }
 
         // If the table isn't incrementing we'll simply insert these attributes as they
@@ -2155,7 +2204,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $this->wasRecentlyCreated = true;
 
-        $this->refreshSavedAttributes($this->attributes);
+        if (! $refreshed) {
+            $this->refreshSavedAttributes($this->attributes);
+        }
 
         $this->fireModelEvent('created', false);
 
@@ -2221,14 +2272,35 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Insert the given attributes and set the ID on the model.
      *
+     * Returns true when the refreshed attributes were also set from the insert.
+     *
      * @param Builder<static> $query
      * @param array<array-key, mixed> $attributes
      */
-    protected function insertAndSetId(Builder $query, array $attributes): void
+    protected function insertAndSetId(Builder $query, array $attributes): bool
     {
-        $id = $query->insertGetId($attributes, $keyName = $this->getKeyName());
+        $keyName = $this->getKeyName();
 
-        $this->setAttribute($keyName, $id);
+        assert($keyName !== null);
+
+        // Only insertGetId() inserts a row of column defaults when there are no attributes.
+        if ($this->refreshes === [] || $attributes === [] || ! $query->getQuery()->getGrammar()->supportsInsertReturning()) {
+            $this->setAttribute($keyName, $query->insertGetId($attributes, $keyName));
+
+            return false;
+        }
+
+        // Keep array-valued attributes inside the model's single row. Unlike Laravel, call the
+        // Eloquent builder so custom builders that guard inserts, such as tenant builders, apply.
+        $row = (array) $query->insertReturning([$attributes], [$keyName, ...$this->refreshes])->first();
+
+        $this->setAttribute($keyName, $query->getQuery()->getProcessor()->normalizeInsertId($row[$keyName]));
+
+        unset($row[$keyName]);
+
+        $this->setRawAttributes(array_replace($this->attributes, $row));
+
+        return true;
     }
 
     /**
@@ -2287,7 +2359,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $count = 0;
 
-        foreach ($instance->whereIn($key, $ids)->get() as $model) {
+        foreach ($instance->whereIn($key, $instance->prepareKeysForQuery($key, $ids))->get() as $model) {
             if ($model->delete()) {
                 ++$count;
             }
@@ -2984,7 +3056,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $key = $this->getKey();
 
         return $key !== null
-            && self::normalizeKeyValue($key) === self::normalizeKeyValue($model->getKey())
+            && self::normalizeKeyValue($key, 'string') === self::normalizeKeyValue($model->getKey(), 'string')
             && $this->getTable() === $model->getTable()
             && ConnectionName::withoutWriteType($this->getConnectionName()) === ConnectionName::withoutWriteType($model->getConnectionName());
     }
@@ -3411,23 +3483,209 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $keyName = $this->getKeyName();
 
-        return $keyName !== null && $this->hasRawBinaryKey($keyName)
-            ? $this->prepareKeyForDatabase($this->attributes[$keyName])
-            : $this->getKey();
+        if ($keyName !== null && $this->hasRawBinaryKey($keyName)) {
+            return $this->prepareKeyForDatabase($this->attributes[$keyName]);
+        }
+
+        $key = $this->getKey();
+
+        return $this->getKeyType() === 'string' ? self::normalizeKeyValue($key, 'string') : $key;
+    }
+
+    /**
+     * Get the type of the keys that a column holds, or null when neither the key type nor a cast settles it.
+     *
+     * An integer key type isn't enough, since it is also the default of a model that forgot to declare text keys.
+     *
+     * @internal
+     *
+     * @return null|'int'|'string'
+     */
+    public function getColumnKeyType(string $column): ?string
+    {
+        if ($this->getKeyType() === 'string' && $column === $this->getKeyName()) {
+            return 'string';
+        }
+
+        return match ($this->getCasts()[$column] ?? null) {
+            'int', 'integer' => 'int',
+            'string' => 'string',
+            default => null,
+        };
+    }
+
+    /**
+     * Determine if the keys of a column are bound as strings.
+     *
+     * MySQL and MariaDB match an integer parameter with every text key of the same number, while a string
+     * also finds integers. A string therefore suits every column of an unknown type but the primary key.
+     *
+     * @internal
+     */
+    public function shouldBindKeyAsString(string $column): bool
+    {
+        $type = $this->getColumnKeyType($column);
+
+        return $type === 'string' || ($type === null && $column !== $this->getKeyName());
+    }
+
+    /**
+     * Prepare the keys of a column for a query.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $keys
+     * @return array<array-key, mixed>
+     */
+    public function prepareKeysForQuery(string $column, array $keys): array
+    {
+        if (! $this->shouldBindKeyAsString($column)) {
+            return $keys;
+        }
+
+        foreach ($keys as $index => $key) {
+            if ($key instanceof DateTimeInterface) {
+                $this->ensureDateKeyIsExact($key);
+            } elseif ($key !== null && ! is_string($key)) {
+                $keys[$index] = self::normalizeKeyValue($key, 'string');
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Ensure that a date can be used as a relationship key.
+     *
+     * Most connections bind a date without its fraction of a second, which would select the rows of another date.
+     * Keys with a fraction still work as text, when neither model casts them to a date.
+     *
+     * Text keys are compared as the database returns them. Reading them all as dates would spread date rules
+     * through every relationship, so both models need the cast, and columns without it need the same type.
+     * SQLite compares dates as text, so there they need the default date format. Except on ClickHouse, dates
+     * match without their UTC offset, so both passes of an hour that a clock change repeats match each other.
+     *
+     * @internal
+     *
+     * @throws InvalidArgumentException
+     */
+    public function ensureDateKeyIsExact(DateTimeInterface $date): DateTimeInterface
+    {
+        if ($date->getMicrosecond() !== 0) {
+            throw new InvalidArgumentException(sprintf(
+                'The date [%s] of [%s] cannot be used as a relationship key, because it has a fraction of a second.',
+                $date->format('Y-m-d H:i:s.u'),
+                static::class,
+            ));
+        }
+
+        return $date;
+    }
+
+    /**
+     * Get the callback that reads the raw keys of a date column, or null when the column has other keys.
+     *
+     * @internal
+     *
+     * @return null|Closure(string): CarbonInterface
+     */
+    public function getDateKeyReader(string $column): ?Closure
+    {
+        return ($this->isDateAttribute($column) || $this->isDateCastableWithCustomFormat($column)) && ! $this->hasAnyGetMutator($column)
+            ? $this->asDateTime(...)
+            : null;
+    }
+
+    /**
+     * Determine if a foreign key points to the given value of one of this model's key columns.
+     *
+     * @internal
+     */
+    public function matchesForeignKey(string $column, mixed $key, mixed $foreignKey): bool
+    {
+        if ((is_int($key) && is_int($foreignKey)) || (is_string($key) && is_string($foreignKey))) {
+            return $key === $foreignKey;
+        }
+
+        if ($key instanceof DateTimeInterface && $foreignKey instanceof DateTimeInterface) {
+            return $key == $foreignKey;
+        }
+
+        $key = self::normalizeKeyValue($key);
+        $foreignKey = self::normalizeKeyValue($foreignKey);
+        $type = ! $this->shouldBindKeyAsString($column) && (is_int($key) || is_int($foreignKey)) ? 'int' : 'string';
+
+        return self::normalizeKeyValue($key, $type) === self::normalizeKeyValue($foreignKey, $type);
     }
 
     /**
      * Resolve a cast key to its scalar value without stripping binary binding information.
      *
+     * With a key type, the value also takes that type. MySQL and MariaDB compare text with an
+     * integer as numbers, so an integer 12 would match the text keys "12" and "0012".
+     *
      * @internal
      */
-    public static function normalizeKeyValue(mixed $key): mixed
+    public static function normalizeKeyValue(mixed $key, ?string $type = null): mixed
     {
         if ($key instanceof UnitEnum) {
-            return enum_value($key);
+            $key = enum_value($key);
+        } elseif ($key instanceof DateTimeInterface) {
+            // Applications can change how dates convert to text.
+            $key = $key->format($key->getMicrosecond() === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u');
+        } elseif ($key instanceof Stringable && ! $key instanceof BinaryParameter) {
+            $key = (string) $key;
+        } elseif (is_bool($key)) {
+            $key = (int) $key;
         }
 
-        return $key instanceof Stringable && ! $key instanceof BinaryParameter ? (string) $key : $key;
+        if (is_int($key)) {
+            return $type === 'string' ? (string) $key : $key;
+        }
+
+        if ($type !== null && is_float($key)) {
+            $key = Number::toString($key);
+        }
+
+        if (! is_string($key) || ! in_array($type, ['int', 'integer'], true) || ! is_numeric($key)) {
+            return $key;
+        }
+
+        if (is_int($number = $key + 0)) {
+            return $number;
+        }
+
+        // Read forms such as "1.0" and "1e1" exactly, but leave fractions and numbers beyond PHP's integer range alone.
+        try {
+            return BigInteger::parse(trim($key), NumberSyntax::SCIENTIFIC, maxDigits: 65)->toInt();
+        } catch (MathException) {
+            return $key;
+        }
+    }
+
+    /**
+     * Resolve a list of cast keys to scalar values of the given type.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $keys
+     * @return ($keys is list ? list<mixed> : array<array-key, mixed>)
+     */
+    public static function normalizeKeyValues(array $keys, ?string $type): array
+    {
+        if ($type === null) {
+            return $keys;
+        }
+
+        $isText = $type === 'string';
+
+        foreach ($keys as $index => $key) {
+            if ($key !== null && ! ($isText ? is_string($key) : is_int($key))) {
+                $keys[$index] = self::normalizeKeyValue($key, $type);
+            }
+        }
+
+        return $keys;
     }
 
     /**

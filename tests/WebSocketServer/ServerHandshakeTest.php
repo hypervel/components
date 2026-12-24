@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\WebSocketServer;
 
 use Closure;
+use Hypervel\Container\Attributes\CurrentUser;
 use Hypervel\Container\Container as BaseContainer;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
@@ -38,6 +39,7 @@ use JMac\Testing\OverriddenDouble;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Http\Request as SwooleRequest;
 use Swoole\Http\Response as SwooleResponse;
@@ -222,6 +224,43 @@ class ServerHandshakeTest extends TestCase
         $server->onHandshake($this->request(), $this->response(403, 'Forbidden'));
 
         $this->assertNull(FdCollector::get(42));
+    }
+
+    public function testRejectedHandshakesDoNotBuildMiddlewareTheyNeverReached(): void
+    {
+        $reporter = Double::for(ExceptionHandler::class)->strict();
+        $reporter->expects('report')->never();
+        $logger = Double::for(StdoutLoggerInterface::class)->strict();
+        $logger->allows('debug');
+        $container = BaseContainer::getInstance();
+        $container->instance(ExceptionHandler::class, $reporter);
+        $container->instance(StdoutLoggerInterface::class, $logger);
+        $container->instance('auth', $auth = new class {
+            public ?stdClass $user = null;
+
+            public function userResolver(): Closure
+            {
+                return fn (): ?stdClass => $this->user;
+            }
+        });
+
+        // The authenticated handshake leaves the middleware resolved in the worker, but not for the next guest.
+        foreach ([null, new stdClass, null] as $user) {
+            $auth->user = $user;
+            $server = new HandshakeLifecycleServer(
+                $container,
+                $this->router(403, [HandshakeUserMiddleware::class]),
+                Double::for(SwooleWebSocketServer::class)->strict(),
+            );
+
+            (new Waiter(1))->wait(function () use ($container, $server, $user): void {
+                if ($user !== null) {
+                    $container->make(HandshakeUserMiddleware::class);
+                }
+
+                $server->onHandshake($this->request(), $this->response(403, 'Forbidden'));
+            });
+        }
     }
 
     public function testDispatchesHttpLifecycleAroundNativeHandshakeEmission(): void
@@ -655,6 +694,16 @@ class ServerHandshakeTest extends TestCase
 
         CoordinatorManager::until(Constants::WORKER_START)->resume();
         BaseContainer::getInstance()->scoped(DeferredCallbackCollection::class);
+    }
+}
+
+class HandshakeUserMiddleware
+{
+    /**
+     * Create middleware that needs an authenticated user.
+     */
+    public function __construct(#[CurrentUser] public stdClass $user)
+    {
     }
 }
 

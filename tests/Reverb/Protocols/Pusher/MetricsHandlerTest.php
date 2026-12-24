@@ -177,6 +177,21 @@ class MetricsHandlerTest extends TestCase
         $this->assertSame([], $result['test-channel']);
     }
 
+    public function testPresenceUsersAreIdentifiedByTheTextOfTheirIds(): void
+    {
+        $app = $this->app->make(ApplicationProvider::class)->all()->first();
+
+        foreach (['0012', '12', 12] as $userId) {
+            $this->subscribeConnection('presence-test-channel', ['user_id' => $userId]);
+        }
+
+        $this->assertSame(2, $this->metrics->gather($app, 'channels', ['info' => 'user_count'])['presence-test-channel']['user_count']);
+        $this->assertSame(
+            [['user_id' => '0012'], ['user_id' => '12']],
+            $this->metrics->gather($app, 'presence', ['channel' => 'presence-test-channel'])['users']
+        );
+    }
+
     public function testGatherSingleChannelInfo(): void
     {
         $app = $this->app->make(ApplicationProvider::class)->all()->first();
@@ -338,14 +353,14 @@ class MetricsHandlerTest extends TestCase
                 'presence-test' => [
                     'occupied' => true,
                     'user_count' => 3,
-                    'reverb_user_ids' => ['one', 'two', 'three'],
+                    'reverb_user_ids' => ['0012', 'two', 'three'],
                 ],
             ],
             [
                 'presence-test' => [
                     'occupied' => true,
                     'user_count' => 2,
-                    'reverb_user_ids' => ['three', 'four'],
+                    'reverb_user_ids' => ['three', '12'],
                 ],
             ],
         ]);
@@ -384,7 +399,7 @@ class MetricsHandlerTest extends TestCase
                 'exists' => true,
                 'presence' => true,
                 'users' => [
-                    ['user_id' => 1, 'user_info' => ['name' => 'Joe']],
+                    ['user_id' => '0002', 'user_info' => ['name' => 'Joe']],
                     ['user_id' => 2, 'user_info' => ['name' => 'Jane']],
                 ],
             ],
@@ -408,7 +423,7 @@ class MetricsHandlerTest extends TestCase
             'exists' => true,
             'presence' => true,
             'users' => [
-                ['user_id' => 1, 'user_info' => ['name' => 'Joe']],
+                ['user_id' => '0002', 'user_info' => ['name' => 'Joe']],
                 ['user_id' => 2, 'user_info' => ['name' => 'Jane']],
                 ['user_id' => 3, 'user_info' => ['name' => 'Jim']],
                 ['user_id' => 4, 'user_info' => []],

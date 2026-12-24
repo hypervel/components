@@ -165,6 +165,15 @@ class WaiterTest extends TestCase
         $this->assertSame(null, $result);
     }
 
+    public function testWaitFalse(): void
+    {
+        $result = wait(static function () {
+            return false;
+        });
+
+        $this->assertFalse($result);
+    }
+
     public function testWaitException(): void
     {
         $message = uniqid();

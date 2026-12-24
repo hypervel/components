@@ -43,14 +43,19 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use League\Flysystem\AwsS3V3\AwsS3V3Adapter as FlysystemS3Adapter;
+use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGcsAdapter;
+use League\Flysystem\GoogleCloudStorage\UniformBucketLevelAccessVisibility;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\PathPrefixing\PathPrefixedAdapter;
 use League\Flysystem\PathTraversalDetected;
 use League\Flysystem\ReadOnly\ReadOnlyFilesystemAdapter;
+use League\Flysystem\UnableToCopyFile;
+use League\Flysystem\UnableToMoveFile;
 use League\Flysystem\UnableToReadFile;
+use League\Flysystem\UnableToRetrieveMetadata;
 use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -1162,6 +1167,7 @@ class FilesystemManagerTest extends TestCase
         );
         $fallback = Double::for(FilesystemOperator::class)->strict();
         $fallback->expects('readStream')->with('file.txt')->returns($source);
+        $fallback->expects('visibility')->with('file.txt')->returns('private');
         $adapter = new ReadThroughFilesystemAdapter($primary, $fallback);
 
         $caught = null;
@@ -1197,14 +1203,34 @@ class FilesystemManagerTest extends TestCase
         $failure = UnableToWriteFile::atLocation('file.txt', previous: new CanceledException);
         $primary = Double::for(FilesystemOperator::class)->strict();
         $primary->expects('fileExists')->times(2)->with('file.txt')->returns(false);
-        $primary->expects('write')->with('file.txt', 'contents')->throws($failure);
+        $primary->expects('write')->with('file.txt', 'contents', ['visibility' => 'private'])->throws($failure);
         $fallback = Double::for(FilesystemOperator::class)->strict();
         $fallback->expects('read')->with('file.txt')->returns('contents');
+        $fallback->expects('visibility')->with('file.txt')->returns('private');
         $adapter = new ReadThroughFilesystemAdapter($primary, $fallback);
         $caught = null;
 
         try {
             $adapter->read('file.txt');
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($failure, $caught);
+    }
+
+    public function testReadThroughPromotionPreservesCancellationWhileRetrievingVisibility(): void
+    {
+        $failure = UnableToRetrieveMetadata::visibility('file.txt', previous: new CanceledException);
+        $primary = Double::for(FilesystemOperator::class)->strict();
+        $primary->expects('fileExists')->with('file.txt')->returns(false);
+        $fallback = Double::for(FilesystemOperator::class)->strict();
+        $fallback->expects('read')->with('file.txt')->returns('contents');
+        $fallback->expects('visibility')->with('file.txt')->throws($failure);
+        $caught = null;
+
+        try {
+            (new ReadThroughFilesystemAdapter($primary, $fallback))->read('file.txt');
         } catch (Throwable $exception) {
             $caught = $exception;
         }
@@ -1316,6 +1342,160 @@ class FilesystemManagerTest extends TestCase
         $this->assertTrue($primary->missing('fallback.txt'));
         $this->assertTrue($readThrough->setVisibility('primary.txt', 'private'));
         $this->assertSame('private', $primary->getVisibility('primary.txt'));
+    }
+
+    public function testReadThroughDisksRetainFallbackVisibilityWhenPromotingFiles(): void
+    {
+        $filesystem = $this->readThroughFilesystemManager([], ['visibility' => 'public']);
+        $primary = $filesystem->disk('primary');
+        $fallback = $filesystem->disk('fallback');
+        $readThrough = $filesystem->disk('read-through');
+
+        $fallback->put('private.txt', 'private contents', 'private');
+        $fallback->put('private-stream.txt', 'private contents', 'private');
+        $fallback->put('public.txt', 'public contents', 'public');
+
+        $this->assertSame('private contents', $readThrough->get('private.txt'));
+        $this->assertSame('private', $primary->getVisibility('private.txt'));
+
+        $stream = $readThrough->readStream('private-stream.txt');
+        $this->assertSame('private contents', stream_get_contents($stream));
+        fclose($stream);
+        $this->assertSame('private', $primary->getVisibility('private-stream.txt'));
+
+        $this->assertSame('public contents', $readThrough->get('public.txt'));
+        $this->assertSame('public', $primary->getVisibility('public.txt'));
+    }
+
+    public function testReadThroughDisksRetainFallbackVisibilityWhenCopyingOrMovingFiles(): void
+    {
+        $filesystem = $this->readThroughFilesystemManager([], ['visibility' => 'public']);
+        $primary = $filesystem->disk('primary');
+        $fallback = $filesystem->disk('fallback');
+        $readThrough = $filesystem->disk('read-through');
+
+        $fallback->put('copy.txt', 'contents', 'private');
+        $fallback->put('move.txt', 'contents', 'private');
+
+        $this->assertTrue($readThrough->copy('copy.txt', 'copied.txt'));
+        $this->assertSame('private', $primary->getVisibility('copied.txt'));
+
+        $this->assertTrue($readThrough->move('move.txt', 'moved.txt'));
+        $this->assertSame('private', $primary->getVisibility('moved.txt'));
+    }
+
+    public function testReadThroughDisksHonorVisibilityOptionsWhenCopyingFallbackFiles(): void
+    {
+        $filesystem = $this->readThroughFilesystemManager([], ['visibility' => 'public']);
+        $primary = $filesystem->disk('primary');
+        $fallback = $filesystem->disk('fallback');
+        $driver = $filesystem->disk('read-through')->getDriver();
+
+        $fallback->put('source.txt', 'contents', 'private');
+
+        $driver->copy('source.txt', 'explicit.txt', ['visibility' => 'public']);
+        $this->assertSame('public', $primary->getVisibility('explicit.txt'));
+
+        $driver->copy('source.txt', 'not-retained.txt', ['retain_visibility' => false]);
+        $this->assertSame('public', $primary->getVisibility('not-retained.txt'));
+    }
+
+    public function testReadThroughDisksDoNotRetainFallbackVisibilityWhenDisabled(): void
+    {
+        $filesystem = $this->readThroughFilesystemManager(['retain_visibility' => false], ['visibility' => 'public']);
+        $primary = $filesystem->disk('primary');
+        $fallback = $filesystem->disk('fallback');
+        $readThrough = $filesystem->disk('read-through');
+
+        $fallback->put('promoted.txt', 'contents', 'private');
+        $fallback->put('copy.txt', 'contents', 'private');
+
+        $this->assertSame('contents', $readThrough->get('promoted.txt'));
+        $this->assertSame('public', $primary->getVisibility('promoted.txt'));
+
+        $this->assertTrue($readThrough->copy('copy.txt', 'copied.txt'));
+        $this->assertSame('public', $primary->getVisibility('copied.txt'));
+    }
+
+    #[TestWith([[], ['retain_visibility' => false], [], 'public'])]
+    #[TestWith([[], [], ['retain_visibility' => false], 'public'])]
+    #[TestWith([[], [], ['endpoint' => 'https://account.r2.cloudflarestorage.com'], 'public'])]
+    #[TestWith([['retain_visibility' => true], [], ['retain_visibility' => false], 'private'])]
+    public function testReadThroughDisksInheritDisabledVisibilityRetentionFromTheirDisks(
+        array $readThroughConfig,
+        array $primaryConfig,
+        array $fallbackConfig,
+        string $expectedVisibility,
+    ): void {
+        $filesystem = $this->readThroughFilesystemManager(
+            $readThroughConfig,
+            ['visibility' => 'public', ...$primaryConfig],
+            $fallbackConfig,
+        );
+        $primary = $filesystem->disk('primary');
+        $fallback = $filesystem->disk('fallback');
+        $readThrough = $filesystem->disk('read-through');
+
+        $fallback->put('promoted.txt', 'contents', 'private');
+
+        $this->assertSame('contents', $readThrough->get('promoted.txt'));
+        $this->assertSame($expectedVisibility, $primary->getVisibility('promoted.txt'));
+    }
+
+    public function testReadThroughDisksFailToCopyOrMoveFallbackFilesWhenVisibilityCannotBeRetrieved(): void
+    {
+        $primary = new Flysystem(new LocalFilesystemAdapter($this->tempDir . '/primary'));
+        $fallbackRoot = $this->tempDir . '/fallback';
+        $fallback = new Flysystem(new class($fallbackRoot) extends LocalFilesystemAdapter {
+            public function visibility(string $path): FileAttributes
+            {
+                throw UnableToRetrieveMetadata::visibility($path);
+            }
+        });
+        $readThrough = new Flysystem(new ReadThroughFilesystemAdapter($primary, $fallback));
+
+        $fallback->write('source.txt', 'contents');
+
+        try {
+            $readThrough->copy('source.txt', 'copied.txt');
+            $this->fail('Expected the copy to fail.');
+        } catch (UnableToCopyFile) {
+            $this->assertFalse($primary->fileExists('copied.txt'));
+        }
+
+        try {
+            $readThrough->move('source.txt', 'moved.txt');
+            $this->fail('Expected the move to fail.');
+        } catch (UnableToMoveFile) {
+            $this->assertFalse($primary->fileExists('moved.txt'));
+            $this->assertTrue($fallback->fileExists('source.txt'));
+        }
+
+        (new Flysystem(new ReadThroughFilesystemAdapter($primary, $fallback, retainVisibility: false)))->copy('source.txt', 'copied.txt');
+        $this->assertSame('contents', $primary->read('copied.txt'));
+
+        $this->assertSame('contents', $readThrough->read('source.txt'));
+        $this->assertTrue($primary->fileExists('source.txt'));
+    }
+
+    public function testReadThroughDisksPromoteAndCopyFilesWithoutAPortableVisibility(): void
+    {
+        $primary = new Flysystem(new LocalFilesystemAdapter($this->tempDir . '/primary'));
+        $fallback = new Flysystem(new class($this->tempDir . '/fallback') extends LocalFilesystemAdapter {
+            public function visibility(string $path): FileAttributes
+            {
+                return new FileAttributes($path, visibility: UniformBucketLevelAccessVisibility::NO_PREDEFINED_VISIBILITY);
+            }
+        });
+        $readThrough = new Flysystem(new ReadThroughFilesystemAdapter($primary, $fallback, throwOnPromotionFailure: true));
+
+        $fallback->write('source.txt', 'contents');
+
+        $readThrough->copy('source.txt', 'copied.txt');
+        $this->assertSame('contents', $primary->read('copied.txt'));
+
+        $this->assertSame('contents', $readThrough->read('source.txt'));
+        $this->assertSame('contents', $primary->read('source.txt'));
     }
 
     public function testReadThroughDisksDelegateUrlsToTheDiskContainingTheFile(): void

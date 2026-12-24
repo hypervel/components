@@ -7,8 +7,8 @@ namespace Hypervel\Database\Eloquent\Relations\Concerns;
 use Hypervel\Contracts\Database\Eloquent\SupportsPartialRelations;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\BelongsTo;
 
-use function is_int;
 use function is_null;
 
 trait ComparesRelatedModels
@@ -59,14 +59,8 @@ trait ComparesRelatedModels
             return false;
         }
 
-        $parentKey = Model::normalizeKeyValue($parentKey);
-        $relatedKey = Model::normalizeKeyValue($relatedKey);
-
-        if (is_int($parentKey) || is_int($relatedKey)) {
-            // Accept numeric strings without truncating unrelated keys to an integer.
-            return $parentKey == $relatedKey;
-        }
-
-        return $parentKey === $relatedKey;
+        return $this instanceof BelongsTo
+            ? $this->related->matchesForeignKey($this->ownerKey, $relatedKey, $parentKey)
+            : $this->parent->matchesForeignKey($this->localKey, $parentKey, $relatedKey);
     }
 }

@@ -417,7 +417,7 @@ class HandleCorsTest extends TestCase
         ])->handle($request, fn () => new Response('', 200));
 
         $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
-        $this->assertSame(1, $request->fullUrlCalls);
+        $this->assertSame(1, $request->urlCalls);
         $this->assertSame(1, $request->decodedPathCalls);
     }
 
@@ -447,7 +447,7 @@ class HandleCorsTest extends TestCase
         ])->handle($request, fn () => new Response('', 200));
 
         $this->assertSame('http://localhost', $response->headers->get('Access-Control-Allow-Origin'));
-        $this->assertSame(1, $request->fullUrlCalls);
+        $this->assertSame(1, $request->urlCalls);
         $this->assertSame(0, $request->decodedPathCalls);
     }
 
@@ -481,15 +481,15 @@ class HandleCorsTest extends TestCase
 
 class CountingCorsRequest extends Request
 {
-    public int $fullUrlCalls = 0;
+    public int $urlCalls = 0;
 
     public int $decodedPathCalls = 0;
 
-    public function fullUrl(): string
+    public function url(): string
     {
-        ++$this->fullUrlCalls;
+        ++$this->urlCalls;
 
-        return parent::fullUrl();
+        return parent::url();
     }
 
     public function decodedPath(): string

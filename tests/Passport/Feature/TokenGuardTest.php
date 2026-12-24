@@ -130,6 +130,19 @@ class TokenGuardTest extends PassportTestCase
             ]);
     }
 
+    public function testResourceServerIsNotResolvedWithoutABearerToken(): void
+    {
+        $this->app->instance(ServerSettingsResolver::class, Double::for(ServerSettingsResolver::class)->strict());
+
+        $this->getJson('/guard')
+            ->assertExactJson([
+                'user' => null,
+                'token' => null,
+                'bearer_token' => null,
+                'client' => null,
+            ]);
+    }
+
     public function testGuardMemosFollowServerChangesOnTheSameRequest(): void
     {
         $user = UserFactory::new()->create();

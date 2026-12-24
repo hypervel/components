@@ -502,6 +502,8 @@ $posts = Post::factory()
     ->create();
 ```
 
+The parent is also set as the loaded relationship on each model, so accessing `$post->user` does not execute another query.
+
 <a name="belongs-to-relationships-using-magic-methods"></a>
 #### Using Magic Methods
 

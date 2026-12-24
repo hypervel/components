@@ -52,6 +52,7 @@ function routingMacros(
         ogAudio: '/audio.mp3',
         twitter: ['site' => '@site'],
         twitterImage: '/image.png',
+        twitterPlayer: ['url' => '/player', 'width' => 640, 'height' => 360],
         preload: ['href' => '/style.css', 'as' => 'style'],
         prefetch: '/next',
         preconnect: 'https://assets.test',

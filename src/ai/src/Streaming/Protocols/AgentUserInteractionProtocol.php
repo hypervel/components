@@ -297,6 +297,8 @@ class AgentUserInteractionProtocol extends StreamProtocol
                 $approval->reason,
                 $approval->tool,
                 $approval->arguments,
+                $approval->inputSchema,
+                $approval->data,
             ))
             ->all();
     }
@@ -467,6 +469,12 @@ class AgentUserInteractionProtocol extends StreamProtocol
     protected function toolResultPart(ToolResult $event): array
     {
         $content = $this->toolResultContent($event);
+        $metadata = Arr::whereNotNull([
+            'error' => $event->successful ? null : $content,
+            'denied' => $event->denied ?: null,
+            // Unlike upstream, the data a tool returned for the client is sent to AG-UI clients too...
+            'data' => $event->toolResult->data,
+        ]);
 
         return [
             'type' => 'TOOL_CALL_RESULT',
@@ -475,10 +483,7 @@ class AgentUserInteractionProtocol extends StreamProtocol
             'content' => $content,
             'role' => 'tool',
             // Reported as metadata because the AG-UI tool result event has no outcome field of its own...
-            ...($event->successful ? [] : ['metadata' => Arr::whereNotNull([
-                'error' => $content,
-                'denied' => $event->denied ?: null,
-            ])]),
+            ...($metadata === [] ? [] : ['metadata' => $metadata]),
         ];
     }
 

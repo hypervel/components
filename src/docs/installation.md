@@ -163,6 +163,9 @@ For a minimal Blade application, start with the standard Hypervel application sk
 composer create-project hypervel/hypervel example-app 0.4.x-dev
 ```
 
+> [!NOTE]
+> The React starter kit is still in development and isn't available to install yet.
+
 If you would like to build your frontend using Inertia and React, use the React application starter kit:
 
 ```shell

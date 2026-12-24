@@ -58,6 +58,7 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithConfig;
+use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAskingAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingToolUsingAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\ToolUsingAgent;
@@ -319,6 +320,76 @@ class DatabaseConversationStoreTest extends TestCase
         $this->assertSame(['path' => 'a.txt'], $pending[0]->arguments);
         $this->assertSame('Deletes a file.', $pending[0]->reason);
         $this->assertNull($pending[1]->reason);
+    }
+
+    public function testItKeepsThePayloadOfTheCallsStillPendingAfterAnotherIsResolved(): void
+    {
+        $store = new DatabaseConversationStore;
+        $conversationId = $store->storeConversation('user', 1, 'Paused');
+
+        insertPausedConversationTurn($conversationId, 'message-001', [
+            ['id' => 'call-1', 'name' => 'PickPlan', 'arguments' => [], 'approval_data' => ['options' => ['Basic']]],
+            ['id' => 'call-2', 'name' => 'PickAddress', 'arguments' => [], 'approval_data' => ['options' => ['Home']]],
+        ], ['call-1' => null, 'call-2' => null]);
+
+        $store->storeApprovalResults($conversationId, [
+            new ToolResult('call-1', 'PickPlan', [], 'chose: Basic'),
+        ]);
+
+        $pending = $store->pendingApprovalsFor($conversationId);
+
+        $this->assertSame(['call-2'], array_column($pending, 'id'));
+        $this->assertSame(['options' => ['Home']], $pending[0]->data);
+    }
+
+    public function testItPersistsThePayloadOfATurnPausedOnInputFromARememberedAgentPrompt(): void
+    {
+        Config::set('ai.conversations.generate_title', false);
+
+        Http::fake([
+            'api.anthropic.com/*' => Http::response([
+                'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-6',
+                'content' => [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'ChoiceTool', 'input' => ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]]],
+                'stop_reason' => 'tool_use', 'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+            ]),
+        ]);
+
+        $paused = (new RememberingAskingAgent)->forUser((object) ['id' => 1])->prompt('Ask me something.', provider: 'anthropic');
+
+        $pending = (new DatabaseConversationStore)->pendingApprovalsFor($paused->conversationId);
+
+        $this->assertCount(1, $pending);
+        $this->assertSame(['answer'], $pending[0]->inputSchema['required']);
+        $this->assertSame(['Basic', 'Pro'], $pending[0]->inputSchema['properties']['answer']['enum']);
+    }
+
+    public function testItKeepsTheDataAResumedToolReturnedForTheClient(): void
+    {
+        Config::set('ai.conversations.generate_title', false);
+
+        Http::fake([
+            'api.anthropic.com/*' => Http::sequence()
+                ->push([
+                    'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-6',
+                    'content' => [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'ChoiceTool', 'input' => ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]]],
+                    'stop_reason' => 'tool_use', 'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+                ])
+                ->push([
+                    'id' => 'msg_2', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-6',
+                    'content' => [['type' => 'text', 'text' => 'Good choice.']],
+                    'stop_reason' => 'end_turn', 'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+                ]),
+        ]);
+
+        $paused = (new RememberingAskingAgent)->forUser((object) ['id' => 1])->prompt('Ask me something.', provider: 'anthropic');
+
+        (new RememberingAskingAgent)
+            ->continue($paused->conversationId, (object) ['id' => 1])
+            ->prompt(Decisions::from(['toolu_1' => Decision::submit(['answer' => 'Pro'])]), provider: 'anthropic');
+
+        $toolResults = ConversationMessage::where('conversation_id', $paused->conversationId)->get()->flatMap->tool_results;
+
+        $this->assertSame(['chosen' => 'Pro'], $toolResults->firstWhere('id', 'toolu_1')['data']);
     }
 
     public function testItDropsACallThatAlreadyHasAResult(): void

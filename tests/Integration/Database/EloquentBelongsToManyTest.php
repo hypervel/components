@@ -542,6 +542,20 @@ class EloquentBelongsToManyTest extends DatabaseTestCase
         $post->tags()->findOrFail([10, 11]);
     }
 
+    public function testFindOrFailComparesDistinctKeys(): void
+    {
+        $post = Post::create(['title' => Str::random()]);
+        $post->tags()->create(['name' => Str::random()]);
+        $post->tags()->attach(1);
+
+        $this->assertSame([1, 1], $post->tags()->findOrFail([1, '01'])->modelKeys());
+        $this->assertSame('missing', $post->tags()->findOr([1, 2], fn () => 'missing'));
+
+        $this->expectException(ModelNotFoundException::class);
+
+        $post->tags()->findOrFail([1, 2]);
+    }
+
     public function testFindOrFailMethodWithManyUsingCollection(): void
     {
         $this->expectExceptionObject(new ModelNotFoundException('No query results for model [Hypervel\Tests\Integration\Database\EloquentBelongsToManyTest\Tag] 10, 11'));
