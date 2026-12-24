@@ -133,8 +133,8 @@ class Sequence extends Collection implements IteratorAggregate
     /**
      * Construct all incoming siblings before installing them in the sequence.
      *
-     * @param list<mixed> $values
-     * @return list<Node>
+     * @param array<int|string, mixed> $values
+     * @return array<int|string, Node>
      */
     protected function createNodes(array $values): array
     {
@@ -146,7 +146,7 @@ class Sequence extends Collection implements IteratorAggregate
             }
         }
 
-        /** @var list<Node> $values */
+        /** @var array<int|string, Node> $values */
         return $values;
     }
 
