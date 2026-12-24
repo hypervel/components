@@ -151,9 +151,10 @@ class CustomDomainChecker
 
         $this->tenancy->withoutTenantScope(
             function () use (&$checked, $cutoff): void {
-                // This mirrors the current frozen states only to avoid DNS I/O.
-                // The locked predicate in apply() remains authoritative.
+                // A lagging replica can select a domain again before its next check is due.
                 TenantDomain::query()
+                    ->useWritePdo()
+                    // Skip DNS for frozen tenants. The locked check in apply() remains authoritative.
                     ->whereHas(
                         'tenant',
                         static fn (Builder $query): Builder => $query
@@ -227,6 +228,7 @@ class CustomDomainChecker
     ): array {
         /** @var TenantDomain $current */
         $current = $domain->newQuery()
+            ->useWritePdo()
             ->findOrFail($domain->getKey());
 
         if ($current->isPlatformManaged()) {

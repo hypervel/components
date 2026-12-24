@@ -41,6 +41,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Str;
+use Hypervel\Tenancy\Actions\ActivateTenant;
 use Hypervel\Tenancy\Actions\EnterMaintenance;
 use Hypervel\Tenancy\Actions\ImportTenant;
 use Hypervel\Tenancy\Concerns\TenantScoped;
@@ -67,6 +68,7 @@ use Hypervel\Tenancy\Resolution\DomainRole;
 use Hypervel\Tenancy\Resolution\ResolutionOutcome;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Tenancy\TenantSettings;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use JMac\Testing\Double;
@@ -328,6 +330,74 @@ class TenantQueueTest extends TestCase
             $this->assertSame([], TenantQueueObservation::$handled);
             $this->assertNull(TenantQueueObservation::$failedTenantKey);
         }
+    }
+
+    #[Group('tenancy-security-invariant-queue-tenant-restore')]
+    public function testWorkerSeesTenantsCreatedActivatedOrImportedOnAnotherServer(): void
+    {
+        $this->freezeTime();
+
+        // The servers share the bottom store, but each has its own short-lived local copy.
+        foreach (['worker', 'publisher'] as $server) {
+            config([
+                "cache.stores.{$server}-local" => ['driver' => 'array'],
+                "cache.stores.{$server}" => ['driver' => 'stack', 'stores' => ["{$server}-local" => ['ttl' => 3], 'array']],
+            ]);
+        }
+
+        $suspended = $this->tenant('suspended', TenantStatus::Suspended);
+        $provisioning = Tenant::create(['name' => 'Provisioning', 'status' => TenantStatus::Provisioning]);
+        $imported = Tenant::create(['name' => 'Restoring', 'status' => TenantStatus::Provisioning]);
+        $imported->withLifecycleMutation(static fn () => $imported->forceFill([
+            'imported_manifest_hash' => str_repeat('a', 32),
+        ])->save());
+        $key = (string) Str::uuid7();
+        $repository = $this->app->make(TenantRepository::class);
+        config(['tenancy.cache.store' => 'worker']);
+        $this->assertNull($repository->findByKey($key));
+        $this->assertSame(TenantStatus::Suspended, $repository->findByKey($suspended->id)?->getTenantStatus());
+        $this->assertSame(TenantStatus::Provisioning, $repository->findByKey($provisioning->id)?->getTenantStatus());
+        $this->assertSame(TenantStatus::Provisioning, $repository->findByKey($imported->id)?->getTenantStatus());
+
+        config(['tenancy.cache.store' => 'publisher']);
+        $created = Tenant::factory()->create(['id' => $key]);
+        $activated = $this->app->make(ActivateTenant::class)->handle($suspended);
+        $this->app->make(TenantSettings::class)->set($provisioning, 'storage.bucket', 'uploads');
+        $configured = $this->app->make(ActivateTenant::class)->handle($provisioning);
+        $imported->withLifecycleMutation(static fn () => $imported->forceFill([
+            'status' => TenantStatus::Active,
+            'activated_at' => now(),
+        ])->save());
+        $tenancy = $this->app->make(TenancyManager::class);
+
+        foreach ([$created, $activated, $configured] as $tenant) {
+            $tenancy->forTenant($tenant, static fn () => Queue::connection('database')->push(new RequiredTenantJob));
+        }
+
+        $tenancy->forTenant($imported, static fn () => Queue::connection('database')->push(new TenantWriteJob));
+
+        // A queued TenantImported listener receives the key without an ambient tenant.
+        $importedKey = $imported->id;
+        Queue::connection('database')->push(static function (TenancyManager $tenancy) use ($importedKey): void {
+            $tenancy->forTenant($importedKey, static fn () => $tenancy->ensureTenantWriteAllowed('listener'));
+        });
+
+        $bucket = null;
+        $this->app->make(Dispatcher::class)->listen(TenantContextRestored::class, static function (TenantContextRestored $event) use ($configured, $tenancy, &$bucket): void {
+            if ($event->tenantKey === $configured->id) {
+                $bucket = $tenancy->tenantOrFail()->settings['storage']['bucket'] ?? null;
+            }
+        });
+
+        config(['tenancy.cache.store' => 'worker']);
+        for ($job = 0; $job < 5; ++$job) {
+            $this->workDatabaseQueue();
+        }
+
+        $this->assertSame([$key, $activated->id, $configured->id], TenantQueueObservation::$handled);
+        $this->assertSame('uploads', $bucket);
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('failed_jobs')->count());
     }
 
     /**
@@ -745,7 +815,7 @@ class TenantQueueTest extends TestCase
         $tenancy = $this->app->make(TenancyManager::class);
         $tenancy->setTenant($tenant);
         $tenants = Double::for(TenantRepository::class)->strict();
-        $tenants->expects('findByKey')
+        $tenants->expects('findConfirmedByKey')
             ->with($tenant->id)
             ->throws(new RuntimeException('Repository unavailable.'));
         $this->replaceTenantJobContext($tenants);
@@ -774,7 +844,7 @@ class TenantQueueTest extends TestCase
         $tenancy = $this->app->make(TenancyManager::class);
         $tenancy->setTenant($tenant);
         $tenants = Double::for(TenantRepository::class)->strict();
-        $tenants->expects('findByKey')
+        $tenants->expects('findConfirmedByKey')
             ->with($tenant->id)
             ->returns(null);
         $this->replaceTenantJobContext($tenants);
@@ -1072,11 +1142,11 @@ class TenantQueueTest extends TestCase
         $tenants = Double::for(TenantRepository::class)->strict();
 
         if ($failureMode === 'transient') {
-            $tenants->expects('findByKey')
+            $tenants->expects('findConfirmedByKey')
                 ->with($target->id)
                 ->throws(new RuntimeException('Repository unavailable.'));
         } else {
-            $tenants->expects('findByKey')
+            $tenants->expects('findConfirmedByKey')
                 ->with($target->id)
                 ->returns(null);
         }

@@ -384,6 +384,8 @@ try {
 }
 ```
 
+If your code needs to continue even when the exception handler fails, you may replace the cancellation check and `report` call above with `Hypervel\Support\FailureReporter::reportUnlessCanceled($exception)`. It rethrows cancellation, including cancellation raised while reporting. If reporting fails for any other reason, it writes both exceptions to PHP's error log.
+
 `Coroutine::causedByCancellation` also recognizes cancellation when a `finally` block throws another exception while unwinding it. Rethrowing preserves any cleanup error for the caller to report. A cancellation wrapped in `Hypervel\Coroutine\Exceptions\ForeignCancellationException` came from another coroutine, such as the owner of a shared operation this code was waiting for. If the chain reaches that exception before it reaches a cancellation, `causedByCancellation` returns `false`, so you can handle it as an ordinary failure. `ChildCancellationException` extends it for independently canceled children.
 
 When work is shared, store its result or failure before waking waiting coroutines, and retain failures that later callers need to read. When passing cancellation to another coroutine, wrap it in `ForeignCancellationException`, or `ChildCancellationException` for an independently canceled child. Rethrow the original only in the canceled coroutine. Canceled work must not appear to have succeeded with an empty result.

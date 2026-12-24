@@ -163,21 +163,51 @@ class TenantRepositoryTest extends TestCase
     #[Group('tenancy-security-invariant-canonical-binding-spelling')]
     public function testRejectsNonCanonicalKeysBeforeQuerying(): void
     {
-        $tenant = $this->tenant('acme', 'acme-code', 1);
+        $tenant = $this->tenant('acme', 'acme-code', 1, '019c1234-5678-7abc-8def-0123456789ab');
         $repository = $this->repository();
         $repository->findByKey($tenant->id);
         $connection = DB::connection();
         $connection->flushQueryLog();
         $connection->enableQueryLog();
 
-        $this->assertNull($repository->findByKey(strtoupper($tenant->id)));
-        $this->assertNull(
-            $repository->findByKey(str_replace('-', '', $tenant->id)),
-        );
-        $this->assertNull(
-            $repository->findByKey((string) Str::uuid()),
-        );
+        foreach ([strtoupper($tenant->id), str_replace('-', '', $tenant->id), (string) Str::uuid()] as $key) {
+            $this->assertNull($repository->findByKey($key));
+            $this->assertNull($repository->findConfirmedByKey($key));
+            $this->assertNull($repository->findFreshByKey($key));
+        }
+
         $this->assertSame([], $connection->getQueryLog());
+    }
+
+    public function testConfirmedLookupReadsTheWriterAtMostOnce(): void
+    {
+        $repository = $this->repository();
+        $active = Tenant::factory()->create();
+        $suspended = Tenant::factory()->suspended()->create();
+        $provisioning = Tenant::factory()->create(['status' => TenantStatus::Provisioning]);
+        $repository->findByKey($active->id);
+        $repository->findByKey($suspended->id);
+        $repository->findByKey($provisioning->id);
+
+        $connection = DB::connection();
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+
+        $this->assertSame(TenantStatus::Active, $repository->findConfirmedByKey($active->id)?->getTenantStatus());
+        $this->assertCount(0, $connection->getQueryLog());
+
+        $this->assertNull($repository->findConfirmedByKey((string) Str::uuid7()));
+        $this->assertCount(1, $connection->getQueryLog());
+
+        $this->assertSame(TenantStatus::Suspended, $repository->findConfirmedByKey($suspended->id)?->getTenantStatus());
+        $this->assertCount(2, $connection->getQueryLog());
+
+        $tenant = $connection->transaction(fn () => $repository->findConfirmedByKey($suspended->id));
+        $this->assertSame(TenantStatus::Suspended, $tenant?->getTenantStatus());
+        $this->assertCount(3, $connection->getQueryLog());
+
+        $this->assertSame(TenantStatus::Provisioning, $repository->findConfirmedByKey($provisioning->id)?->getTenantStatus());
+        $this->assertCount(4, $connection->getQueryLog());
     }
 
     /**
@@ -227,7 +257,7 @@ class TenantRepositoryTest extends TestCase
         );
     }
 
-    public function testRenamingASlugClearsOperatorLookupsWithPathSlugBindingDisabled(): void
+    public function testRenamingASlugClearsSlugLookupsWithPathSlugBindingDisabled(): void
     {
         config()->set('tenancy.resolvers.path.allowed_binding_fields', ['id']);
         $tenant = $this->tenant('before', 'code', 1);

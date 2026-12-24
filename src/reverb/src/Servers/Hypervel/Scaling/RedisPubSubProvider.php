@@ -11,11 +11,10 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\Subscriber\Subscriber;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Loggers\Log;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
-use Hypervel\Support\FailureReporter as SupportFailureReporter;
+use Hypervel\Support\FailureReporter;
 use Swoole\Coroutine as SwooleCoroutine;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -214,7 +213,7 @@ class RedisPubSubProvider implements PubSubProvider
                     throw $retryException;
                 }
 
-                SupportFailureReporter::log($retryException);
+                FailureReporter::log($retryException);
             }
         }
     }

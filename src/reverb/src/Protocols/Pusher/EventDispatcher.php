@@ -7,7 +7,6 @@ namespace Hypervel\Reverb\Protocols\Pusher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Contracts\Connection;
-use Hypervel\Reverb\FailureReporter;
 use Hypervel\Reverb\Protocols\Pusher\Channels\CacheChannel;
 use Hypervel\Reverb\Protocols\Pusher\Channels\Channel;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
@@ -16,6 +15,7 @@ use Hypervel\Reverb\Servers\Hypervel\ChannelBroadcastPipeMessage;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubProvider;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\SharedState;
 use Hypervel\Support\Arr;
+use Hypervel\Support\FailureReporter;
 use RuntimeException;
 use Swoole\Server;
 use Throwable;
@@ -140,7 +140,7 @@ class EventDispatcher
             try {
                 static::fanOutToOtherWorkers($app, $channels, $payload, $connection, $internal, $socketId);
             } catch (Throwable $throwable) {
-                $exception = Coroutine::preferCancellation($exception, $throwable);
+                $exception = FailureReporter::preferCancellation($exception, $throwable);
             }
         }
 
@@ -186,7 +186,7 @@ class EventDispatcher
                 unset($payload['channel']);
                 static::fanOutToOtherWorkers($app, [$channel->name()], $payload, $connection, internal: true);
             } catch (Throwable $throwable) {
-                $exception = Coroutine::preferCancellation($exception, $throwable);
+                $exception = FailureReporter::preferCancellation($exception, $throwable);
             }
         } else {
             $data = [
@@ -203,16 +203,12 @@ class EventDispatcher
             try {
                 app(PubSubProvider::class)->publish($data);
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
                 $exception = $throwable;
             }
         }
 
         if ($exception !== null) {
-            FailureReporter::report($exception);
+            FailureReporter::reportUnlessCanceled($exception);
         }
     }
 

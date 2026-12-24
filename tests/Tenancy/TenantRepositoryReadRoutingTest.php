@@ -8,6 +8,9 @@ use Closure;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tenancy\Actions\SuspendTenant;
+use Hypervel\Tenancy\Contracts\DnsResolver;
+use Hypervel\Tenancy\CustomDomainChecker;
+use Hypervel\Tenancy\Enums\DnsVerificationOutcome;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Models\Tenant;
@@ -17,6 +20,7 @@ use Hypervel\Tenancy\TenantAccessGrantManager;
 use Hypervel\Tenancy\TenantAccessGrantRepository;
 use Hypervel\Tenancy\TenantDomainManager;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Tenancy\Testing\FakeDnsResolver;
 use Hypervel\Testbench\Attributes\WithConfig;
 use PDO;
 use Workbench\App\Models\User;
@@ -67,6 +71,40 @@ class TenantRepositoryReadRoutingTest extends TestCase
                 static fn () => $repository->ensureLandlordDomainIsAvailable('example.net'),
                 MisconfigurationException::class,
             );
+        });
+    }
+
+    public function testDomainCommandsUseCurrentStateWhileTheReplicaLags(): void
+    {
+        config([
+            'tenancy.domains.platform_domains.app' => ['base_domain' => 'old.example.com', 'role' => 'app', 'primary' => true],
+            'tenancy.domains.disable_after_failures' => 2,
+        ]);
+        $this->app->instance(DnsResolver::class, new FakeDnsResolver(DnsVerificationOutcome::RecordMissing));
+        $domains = $this->app->make(TenantDomainManager::class);
+        $tenant = Tenant::factory()->create();
+        $custom = $domains->add($tenant, 'shop.example.net', 'app');
+        $domains->addPlatform($tenant, 'app', 'shop');
+        config(['tenancy.domains.platform_domains.app.base_domain' => 'new.example.com']);
+
+        $replica = new PDO('sqlite::memory:');
+        $replica->prepare("create table tenants as select ? as id, 'active' as status, null as imported_manifest_hash")
+            ->execute([$tenant->id]);
+        $replica->exec('create table tenant_domains (id, tenant_id, platform_domain_key, base_domain, disabled_at, verification_checked_at)');
+
+        $this->withReplica($replica, function () use ($domains, $custom): void {
+            $this->assertSame($custom->id, $domains->find($custom->id)?->id);
+            $this->assertSame(1, $domains->rebasePlatform('app')->changed);
+            $this->assertSame(1, $domains->verify($custom)->verification_failures);
+        });
+
+        // The replica has received the domain but not its first failed check.
+        $replica->prepare('insert into tenant_domains (id, tenant_id) values (?, ?)')
+            ->execute([$custom->id, $tenant->id]);
+        $this->withReplica($replica, function () use ($domains, $custom): void {
+            $checked = $this->app->make(CustomDomainChecker::class)->checkDue();
+            $this->assertNull($domains->find($custom->id)->disabled_at);
+            $this->assertSame(0, $checked);
         });
     }
 
