@@ -209,8 +209,10 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
                 }
             }
 
-            foreach (array_keys($batch) as $index) {
-                $records[$index]['object'][$settings['attribute']] = $vectors[$index];
+            foreach ($batch as $index => $record) {
+                $record['object'][$settings['attribute']] = $vectors[$index];
+
+                $records[$index] = $record;
             }
         }
 
@@ -231,7 +233,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     ): Collection {
         $action = $action ?? $this->getConfig('typesense.import_action', 'upsert');
 
-        /** @var array<array{success: bool, error?: string, code?: int, document?: string}> $importedDocuments */
+        /** @var array<array{success: false, error: string, code?: int, document?: string}|array{success: true, code?: int, document?: string}> $importedDocuments */
         $importedDocuments = $collectionIndex->getDocuments()->import($documents, ['action' => $action]);
 
         $results = [];
@@ -761,7 +763,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      * Parse the given filter value.
      *
      * @param array<mixed>|BackedEnum|bool|float|int|string $value
-     * @return array<mixed>|float|int|string
+     * @return ($value is array ? array<mixed> : float|int|string)
      */
     protected function parseFilterValue(array|string|bool|int|float|BackedEnum $value): array|string|int|float
     {
@@ -920,10 +922,16 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var Model&SearchableInterface $model */
+        /** @var SearchableInterface&TModel $model */
         if ((int) ($results['found'] ?? 0) === 0) {
             return LazyCollection::empty();
         }

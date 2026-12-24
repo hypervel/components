@@ -428,10 +428,16 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var Model&SearchableInterface $model */
+        /** @var SearchableInterface&TModel $model */
         if (count($results['hits']) === 0) {
             return LazyCollection::empty();
         }

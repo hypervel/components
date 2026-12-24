@@ -25,7 +25,7 @@ use Hypervel\Tenancy\TenancyManager;
 use function array_key_exists;
 use function class_exists;
 use function is_a;
-use function is_int;
+use function is_array;
 use function is_string;
 
 class TenancyIntegration
@@ -298,14 +298,7 @@ class TenancyIntegration
         $existingIndexes = [];
 
         foreach ($indexes as $name => $value) {
-            if (is_int($name)) {
-                if (! is_string($value)) {
-                    continue;
-                }
-
-                $name = $value;
-            }
-
+            $name = is_array($value) ? (string) $name : $value;
             $existingIndexes[$this->effectiveSettingsIndex($name)] = true;
         }
 

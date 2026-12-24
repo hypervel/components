@@ -61,16 +61,15 @@ class SyncIndexSettingsCommand extends Command
         }
 
         foreach ($indexes as $name => $settings) {
-            if (! is_array($settings)) {
+            if (is_array($settings)) {
+                $name = (string) $name;
+            } else {
                 $name = $settings;
                 $settings = [];
             }
 
             /** @var null|Model $model */
-            $model = null;
-            if (class_exists($name)) {
-                $model = new $name;
-            }
+            $model = class_exists($name) ? new $name : null;
 
             $indexName = $this->indexName($name, $config);
             $owner = $model ?? ($owners[$indexName] ?? null);

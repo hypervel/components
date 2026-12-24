@@ -204,8 +204,10 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
                 }
             }
 
-            foreach (array_keys($batch) as $index) {
-                $records[$index]['row'][$settings['attribute']] = $vectors[$index];
+            foreach ($batch as $index => $record) {
+                $record['row'][$settings['attribute']] = $vectors[$index];
+
+                $records[$index] = $record;
             }
         }
 
@@ -744,10 +746,16 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var Model&SearchableInterface $model */
+        /** @var SearchableInterface&TModel $model */
         if (empty($results['rows'])) {
             return LazyCollection::empty();
         }

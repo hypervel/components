@@ -187,12 +187,14 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
                 }
             }
 
-            foreach (array_keys($batch) as $index) {
-                if (isset($records[$index]['object']['_vectors']) && ! is_array($records[$index]['object']['_vectors'])) {
+            foreach ($batch as $index => $record) {
+                if (isset($record['object']['_vectors']) && ! is_array($record['object']['_vectors'])) {
                     throw new ScoutException('The Meilisearch [_vectors] attribute must be an array.');
                 }
 
-                $records[$index]['object']['_vectors'][$settings['embedder']] = $vectors[$index];
+                $record['object']['_vectors'][$settings['embedder']] = $vectors[$index];
+
+                $records[$index] = $record;
             }
         }
 
@@ -508,10 +510,16 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var Model&SearchableInterface $model */
+        /** @var SearchableInterface&TModel $model */
         if (count($results['hits']) === 0) {
             return LazyCollection::empty();
         }
