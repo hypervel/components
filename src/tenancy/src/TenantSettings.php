@@ -89,25 +89,29 @@ class TenantSettings
         (Model&TenantContract)|string $tenant,
         Closure $mutator,
     ): Model&TenantContract {
-        $target = $tenant;
         if (is_string($tenant)) {
-            $state = $this->tenancy->captureState();
-            $target = $state?->finalizingManifestHash !== null && $state->tenantKey === $tenant
-                ? $this->tenancy->tenantOrFail()
-                : $this->tenants->findByKey($tenant) ?? throw TenantNotFoundException::forKey($tenant);
+            if (! Tenant::isCanonicalKey($tenant)) {
+                throw TenantNotFoundException::forKey($tenant);
+            }
+
+            $query = $this->tenants->tenantSelection(includeLandlord: true)->whereKey($tenant);
+        } else {
+            $query = $tenant->newQuery()->whereKey($tenant->getTenantKey());
         }
-        $connection = $target->getConnection();
+
+        $connection = $query->getQuery()->getConnection();
 
         return $connection->transaction(function () use (
-            $target,
+            $tenant,
+            $query,
             $connection,
             $mutator,
         ): Model&TenantContract {
+            $query->lockForUpdate();
             /** @var Model&TenantContract $locked */
-            $locked = $target->newQuery()
-                ->whereKey($target->getTenantKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+            $locked = is_string($tenant)
+                ? $query->first() ?? throw TenantNotFoundException::forKey($tenant)
+                : $query->firstOrFail();
 
             $status = $locked->getTenantStatus();
             /** @var ?string $manifestHash */

@@ -126,24 +126,16 @@ class TenantJobContext
             return;
         }
 
-        $tenant = $this->tenants->findByKey($tenantKey);
+        $tenant = $this->tenants->findConfirmedByKey($tenantKey);
 
-        if ($tenant === null) {
-            $exception = TenantMissingForJobException::forJob(
-                $jobClass ?? $job->resolveName(),
-                $tenantKey,
-            );
-            $this->failJob($job, $exception);
-
-            throw $exception;
+        if ($tenant !== null) {
+            $this->tenancy->restoreState(new TenancyState(
+                tenantKey: $tenant->getTenantKey(),
+                tenant: $tenant,
+            ));
         }
 
-        $this->tenancy->restoreState(new TenancyState(
-            tenantKey: $tenant->getTenantKey(),
-            tenant: $tenant,
-        ));
-
-        if (! $tenant->getTenantStatus()->processesBackgroundWork()) {
+        if (! $tenant?->getTenantStatus()->processesBackgroundWork()) {
             $exception = TenantMissingForJobException::forJob(
                 $jobClass ?? $job->resolveName(),
                 $tenantKey,

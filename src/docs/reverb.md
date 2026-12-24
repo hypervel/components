@@ -612,7 +612,7 @@ Once you have enabled Reverb's scaling option and configured Redis, you may run 
 <a name="recovering-redis-shared-state"></a>
 ### Recovering Redis Shared State
 
-During a normal shutdown, Reverb removes the shared connection, subscription, and presence state owned by the stopping process. If a process or server stops before that cleanup completes, stale state may remain in Redis and affect connection limits or channel information.
+During a normal shutdown, Reverb removes the shared connection, subscription, and presence state owned by the stopping process. If a process stops before cleanup completes or Redis becomes unreachable, stale state may affect connection limits or channel information.
 
 Before clearing this state, stop every Reverb node that uses the same Redis endpoint, logical database, and key prefix. You may then inspect the number of matching keys without deleting them:
 

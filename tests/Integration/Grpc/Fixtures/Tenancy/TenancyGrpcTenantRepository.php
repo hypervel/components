@@ -35,7 +35,7 @@ class TenancyGrpcTenantRepository extends TenantRepository
     /**
      * Find a tenant from the integration fixture.
      */
-    public function findByKey(string $key): (TenantContract&Model)|null
+    protected function readByKey(string $key, bool $confirm): (TenantContract&Model)|null
     {
         return $this->tenants[$key] ?? null;
     }

@@ -459,10 +459,6 @@
                 "ignore": {
                     "hypervel/guzzle": null,
                     "hypervel/guzzle-promises": null,
-                    "league/commonmark": {
-                        "constraint": "2.11.1",
-                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
-                    },
                     "spomky-labs/pki-framework": {
                         "constraint": "1.6.5",
                         "reason": "Allow the patched release while earlier versions are blocked by security advisories."

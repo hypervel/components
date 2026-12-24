@@ -10,12 +10,14 @@ use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\URL;
+use Hypervel\Support\Str;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantUrlUnavailableException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tenancy\TenantRepository;
 use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use InvalidArgumentException;
@@ -133,6 +135,22 @@ class TenantUrlGeneratorTest extends TestCase
                 absolute: false,
             ),
         );
+    }
+
+    public function testExplicitUrlsSeeNewTenantsAndServingDomainsAfterCachedMisses(): void
+    {
+        $key = (string) Str::uuid7();
+        $repository = $this->app->make(TenantRepository::class);
+        $this->assertNull($repository->findByKey($key));
+        $this->assertNull($repository->primaryHostname($key, 'app'));
+
+        // Simulate creation on another server without clearing the local misses.
+        config(['tenancy.cache.store' => 'worker-array']);
+        $tenant = Tenant::factory()->create(['id' => $key]);
+        $this->domain($tenant, 'app.acme.test');
+        config(['tenancy.cache.store' => 'array']);
+
+        $this->assertSame('https://app.acme.test/dashboard', tenant_url($key, 'app', '/dashboard'));
     }
 
     /**

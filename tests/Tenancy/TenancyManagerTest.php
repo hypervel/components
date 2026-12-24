@@ -94,7 +94,7 @@ class TenancyManagerTest extends TestCase
         $manager = $this->manager($repository);
         $tenant = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781372');
 
-        $repository->expects('findByKey')
+        $repository->expects('findConfirmedByKey')
             ->with($tenant->id)
             ->returns($tenant);
 
@@ -102,7 +102,7 @@ class TenancyManagerTest extends TestCase
 
         $this->assertSame($tenant, $manager->tenant());
 
-        $repository->expects('findByKey')
+        $repository->expects('findConfirmedByKey')
             ->with('missing')
             ->returns(null);
 
@@ -222,7 +222,7 @@ class TenancyManagerTest extends TestCase
         $landlord = $this->tenant(Tenant::LANDLORD_KEY, 'Landlord');
         $customer = $this->tenant('018f89b4-8c37-7af8-a207-cc7ca9781399');
 
-        $repository->expects('findByKey')
+        $repository->expects('findConfirmedByKey')
             ->times(3)
             ->with(Tenant::LANDLORD_KEY)
             ->returns($landlord);
