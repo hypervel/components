@@ -150,6 +150,8 @@ Context::override('attempts', fn (?int $attempts): int => ($attempts ?? 0) + 1);
 
 Context keys support dot notation. Hypervel releases all context for a connection after its close callback, including when the handler or an event listener throws.
 
+The context is only available in a coroutine that belongs to the connection. A child coroutine does not inherit its parent's [coroutine context](/docs/{{version}}/coroutine-context) unless you copy it, so calling these methods there without copying throws a `RuntimeException`.
+
 <a name="sending-messages"></a>
 ## Sending Messages
 
