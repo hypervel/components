@@ -46,6 +46,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function hrtime;
+use function Hypervel\Coroutine\parallel;
 use function Hypervel\Support\defer;
 use function str_contains;
 use function usleep;
@@ -346,6 +347,53 @@ class ServerTest extends TestCase
         $this->assertSame([], $calls);
         $this->assertNull(WebSocketContext::get('value', fd: 1));
         $this->assertNull(FdCollector::get(1));
+    }
+
+    public function testContextWrittenByAMessageHandlerAfterCloseIsReleased(): void
+    {
+        $handler = Double::for(OnMessageInterface::class)->strict();
+        $handler->expects('onMessage')->resolves(function (): void {
+            usleep(5000);
+            WebSocketContext::set('value', 'late');
+        });
+        $container = $this->createContainer();
+        $container->instance(OnMessageInterface::class, $handler);
+        FdCollector::set(1, OnMessageInterface::class);
+        $server = new Server($container);
+        $frame = new Frame;
+        $frame->fd = 1;
+
+        parallel([
+            fn () => $server->onMessage(Double::for(WebSocketSwooleServer::class)->strict(), $frame),
+            fn () => $server->onClose(Double::for(SwooleServer::class)->strict(), 1, 0),
+        ]);
+
+        $this->assertNull(FdCollector::get(1));
+        $this->assertArrayNotHasKey(1, WebSocketContext::getStorage());
+    }
+
+    public function testContextWrittenByAnOpenHandlerAfterCloseIsReleased(): void
+    {
+        $handler = Double::for(OnOpenInterface::class)->strict();
+        $handler->expects('onOpen')->resolves(function (): void {
+            usleep(5000);
+            WebSocketContext::set('value', 'late');
+        });
+        $container = $this->createContainer();
+        $container->instance(OnOpenInterface::class, $handler);
+        FdCollector::set(1, OnOpenInterface::class);
+        $server = new Server($container);
+        $native = Double::for(WebSocketSwooleServer::class)->strict();
+
+        $coroutineId = Coroutine::create(function () use ($server, $handler, $native): void {
+            CoroutineContext::set(WebSocketContext::FD, 1);
+            (new ClassInvoker($server))->deferOnOpen(new SwooleRequest, $handler, $native, 1, new HttpRequest, new Response('', 101));
+        });
+        $server->onClose(Double::for(SwooleServer::class)->strict(), 1, 0);
+        $this->waitForCoroutine($coroutineId);
+
+        $this->assertNull(FdCollector::get(1));
+        $this->assertArrayNotHasKey(1, WebSocketContext::getStorage());
     }
 
     public function testMessageLifecycleEventsAreDispatchedInOrder(): void

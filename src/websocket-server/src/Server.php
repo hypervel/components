@@ -307,82 +307,90 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
         CoroutineContext::set(WebSocketContext::FD, $fd);
 
         try {
-            $class = FdCollector::get($fd);
-            if ($class === null) {
-                $this->logger->warning(sprintf('WebSocket: fd[%d] does not exist.', $fd));
-
-                return;
-            }
-
-            $instance = $this->container->make($class);
-        } catch (CanceledException) {
-            // Swoole 6.2 disables SW_RECOVER_CANCELED_EXCEPTION, so cancellation
-            // escaping an unguarded callback coroutine terminates the worker.
-            return;
-        } catch (Throwable $throwable) {
-            $this->reportCallbackFailure($throwable);
-
-            return;
-        }
-
-        if (! $instance instanceof OnMessageInterface) {
             try {
-                $this->logger->warning($instance::class . ' is not instanceof ' . OnMessageInterface::class);
+                $class = FdCollector::get($fd);
+                if ($class === null) {
+                    $this->logger->warning(sprintf('WebSocket: fd[%d] does not exist.', $fd));
+
+                    return;
+                }
+
+                $instance = $this->container->make($class);
             } catch (CanceledException) {
+                // Swoole 6.2 disables SW_RECOVER_CANCELED_EXCEPTION, so cancellation
+                // escaping an unguarded callback coroutine terminates the worker.
                 return;
             } catch (Throwable $throwable) {
                 $this->reportCallbackFailure($throwable);
-            }
-
-            return;
-        }
-
-        $exception = null;
-
-        try {
-            if ($this->event?->hasListeners(MessageReceived::class)) {
-                $this->event->dispatch(new MessageReceived($fd, $frame, $this->serverName));
-            }
-        } catch (Throwable $throwable) {
-            if (Coroutine::causedByCancellation($throwable)) {
-                $this->messageCanceled($fd, $frame, $throwable);
 
                 return;
             }
 
-            $exception = $throwable;
-            $this->reportCallbackFailure($throwable);
-        }
-
-        try {
-            $instance->onMessage($server, $frame);
-        } catch (Throwable $throwable) {
-            if (Coroutine::causedByCancellation($throwable)) {
-                $this->messageCanceled($fd, $frame, $throwable, $exception);
+            if (! $instance instanceof OnMessageInterface) {
+                try {
+                    $this->logger->warning($instance::class . ' is not instanceof ' . OnMessageInterface::class);
+                } catch (CanceledException) {
+                    return;
+                } catch (Throwable $throwable) {
+                    $this->reportCallbackFailure($throwable);
+                }
 
                 return;
             }
 
-            $exception ??= $throwable;
-            $this->reportCallbackFailure($throwable);
-        }
+            $exception = null;
 
-        try {
-            if ($this->event?->hasListeners(MessageHandled::class)) {
-                $this->event->dispatch(new MessageHandled($fd, $frame, $this->serverName, $exception));
+            try {
+                if ($this->event?->hasListeners(MessageReceived::class)) {
+                    $this->event->dispatch(new MessageReceived($fd, $frame, $this->serverName));
+                }
+            } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    $this->messageCanceled($fd, $frame, $throwable);
+
+                    return;
+                }
+
+                $exception = $throwable;
+                $this->reportCallbackFailure($throwable);
             }
-        } catch (Throwable $throwable) {
-            $this->reportCallbackFailure($throwable);
 
-            // Completion is already published; cancellation only skips the deferred callbacks.
-            if (Coroutine::causedByCancellation($throwable)) {
-                return;
+            try {
+                $instance->onMessage($server, $frame);
+            } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    $this->messageCanceled($fd, $frame, $throwable, $exception);
+
+                    return;
+                }
+
+                $exception ??= $throwable;
+                $this->reportCallbackFailure($throwable);
             }
 
-            $exception ??= $throwable;
-        }
+            try {
+                if ($this->event?->hasListeners(MessageHandled::class)) {
+                    $this->event->dispatch(new MessageHandled($fd, $frame, $this->serverName, $exception));
+                }
+            } catch (Throwable $throwable) {
+                $this->reportCallbackFailure($throwable);
 
-        $this->invokeDeferredCallbacks($exception === null);
+                // Completion is already published; cancellation only skips the deferred callbacks.
+                if (Coroutine::causedByCancellation($throwable)) {
+                    return;
+                }
+
+                $exception ??= $throwable;
+            }
+
+            $this->invokeDeferredCallbacks($exception === null);
+        } finally {
+            // The connection may have closed while this callback was suspended,
+            // so anything it wrote afterward would otherwise never be released.
+            if (! FdCollector::has($fd)) {
+                WebSocketContext::release($fd);
+            }
+        }
     }
 
     /**
@@ -571,23 +579,10 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
             $failed = false;
 
             try {
-                if ($this->event?->hasListeners(ConnectionOpened::class)) {
-                    $this->event->dispatch(new ConnectionOpened($fd, $request, $this->serverName));
-                }
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    $this->openCanceled($httpRequest, $httpResponse, $throwable);
-
-                    return;
-                }
-
-                $failed = true;
-                $this->reportCallbackFailure($throwable);
-            }
-
-            if ($instance instanceof OnOpenInterface) {
                 try {
-                    $instance->onOpen($server, $request);
+                    if ($this->event?->hasListeners(ConnectionOpened::class)) {
+                        $this->event->dispatch(new ConnectionOpened($fd, $request, $this->serverName));
+                    }
                 } catch (Throwable $throwable) {
                     if (Coroutine::causedByCancellation($throwable)) {
                         $this->openCanceled($httpRequest, $httpResponse, $throwable);
@@ -598,24 +593,45 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                     $failed = true;
                     $this->reportCallbackFailure($throwable);
                 }
-            }
 
-            // Termination may yield and let onClose run, so run it after onOpen
-            // has initialized the connection. Drain handshake defers afterward.
-            try {
-                $this->terminateRouteMiddleware($httpRequest, $httpResponse);
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    $this->openCanceled($httpRequest, $httpResponse, $throwable);
+                if ($instance instanceof OnOpenInterface) {
+                    try {
+                        $instance->onOpen($server, $request);
+                    } catch (Throwable $throwable) {
+                        if (Coroutine::causedByCancellation($throwable)) {
+                            $this->openCanceled($httpRequest, $httpResponse, $throwable);
 
-                    return;
+                            return;
+                        }
+
+                        $failed = true;
+                        $this->reportCallbackFailure($throwable);
+                    }
                 }
 
-                $failed = true;
-                $this->reportCallbackFailure($throwable);
-            }
+                // Termination may yield and let onClose run, so run it after onOpen
+                // has initialized the connection. Drain handshake defers afterward.
+                try {
+                    $this->terminateRouteMiddleware($httpRequest, $httpResponse);
+                } catch (Throwable $throwable) {
+                    if (Coroutine::causedByCancellation($throwable)) {
+                        $this->openCanceled($httpRequest, $httpResponse, $throwable);
 
-            $this->invokeDeferredCallbacks(! $failed);
+                        return;
+                    }
+
+                    $failed = true;
+                    $this->reportCallbackFailure($throwable);
+                }
+
+                $this->invokeDeferredCallbacks(! $failed);
+            } finally {
+                // The connection may have closed while this callback was suspended,
+                // so anything it wrote afterward would otherwise never be released.
+                if (! FdCollector::has($fd)) {
+                    WebSocketContext::release($fd);
+                }
+            }
         });
     }
 
