@@ -458,7 +458,11 @@
                 "period": "1 day",
                 "ignore": {
                     "hypervel/guzzle": null,
-                    "hypervel/guzzle-promises": null
+                    "hypervel/guzzle-promises": null,
+                    "spomky-labs/pki-framework": {
+                        "constraint": "1.6.5",
+                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
+                    }
                 }
             }
         }

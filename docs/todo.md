@@ -2,6 +2,8 @@
 
 ## Release preparation
 
+- After December 24, 2026 (19:57:17 UTC), remove the cooldown exception for `spomky-labs/pki-framework` 1.6.5 from the root and `dogfood/{ai,mcp,modules,testbench-package}` Composer manifests.
+
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
 
 - Remove the `rybakit/msgpack` `>=0.12` conflict from the root and `src/broadcasting` manifests once `ably/ably-php` and `ably/pubsub-server` support `rybakit/msgpack` 0.12 ([ably/ably-php#239](https://github.com/ably/ably-php/issues/239)).

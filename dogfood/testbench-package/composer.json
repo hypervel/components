@@ -48,7 +48,13 @@
         },
         "policy": {
             "cooldown": {
-                "period": "1 day"
+                "period": "1 day",
+                "ignore": {
+                    "spomky-labs/pki-framework": {
+                        "constraint": "1.6.5",
+                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
+                    }
+                }
             }
         }
     },
