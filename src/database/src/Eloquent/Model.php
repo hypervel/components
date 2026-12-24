@@ -22,6 +22,8 @@ use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
 use Hypervel\Contracts\Support\Jsonable;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Coroutine\Mutex;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Connection;
@@ -42,7 +44,6 @@ use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\LazyLoadingViolationException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
-use Hypervel\Engine\Coroutine;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
@@ -318,6 +319,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @var array<class-string<self>, bool>
      */
     protected static array $booted = [];
+
+    /**
+     * The failure each model's boot ended with.
+     *
+     * A failed boot may have registered only some of the model's scopes and observers,
+     * so the model cannot be used until the worker restarts or boot state is cleared.
+     *
+     * @var array<class-string<self>, Throwable>
+     */
+    protected static array $bootFailures = [];
 
     /**
      * The callbacks that should be executed after the model has booted.
@@ -662,6 +673,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             );
         }
 
+        static::ensureBootHasNotFailed();
+
         $mutexKey = 'database.model.booting.' . $class;
         $locked = false;
 
@@ -679,24 +692,39 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 return;
             }
 
+            // A sibling's boot may have failed while this coroutine waited.
+            static::ensureBootHasNotFailed();
+
             static::$booting[$class] = $coroutineId;
 
-            $this->fireModelEvent('booting', false);
+            try {
+                $this->fireModelEvent('booting', false);
 
-            static::booting();
-            static::boot();
+                static::booting();
+                static::boot();
 
-            static::$booted[$class] = true;
+                static::$booted[$class] = true;
 
-            static::booted();
+                static::booted();
 
-            static::$bootedCallbacks[$class] ??= [];
+                static::$bootedCallbacks[$class] ??= [];
 
-            foreach (static::$bootedCallbacks[$class] as $callback) {
-                $callback();
+                foreach (static::$bootedCallbacks[$class] as $callback) {
+                    $callback();
+                }
+
+                $this->fireModelEvent('booted', false);
+            } catch (Throwable $exception) {
+                // What the boot registered cannot be undone, so it can be neither kept nor run again.
+                unset(static::$booted[$class]);
+
+                // The owner's cancellation belongs to the owner. Later callers see an ordinary failure.
+                static::$bootFailures[$class] = Coroutine::causedByCancellation($exception)
+                    ? new ForeignCancellationException('The coroutine booting the model was canceled.', previous: $exception)
+                    : $exception;
+
+                throw $exception;
             }
-
-            $this->fireModelEvent('booted', false);
         } finally {
             if ((static::$booting[$class] ?? null) === $coroutineId) {
                 unset(static::$booting[$class]);
@@ -705,6 +733,21 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             if ($locked) {
                 Mutex::unlock($mutexKey);
             }
+        }
+    }
+
+    /**
+     * Ensure an earlier boot of the model did not fail.
+     *
+     * @throws RuntimeException
+     */
+    protected static function ensureBootHasNotFailed(): void
+    {
+        if (isset(static::$bootFailures[static::class])) {
+            throw new RuntimeException(
+                'Model [' . static::class . '] failed to boot.',
+                previous: static::$bootFailures[static::class],
+            );
         }
     }
 
@@ -868,6 +911,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         static::$booting = [];
         static::$booted = [];
+        static::$bootFailures = [];
         static::$bootedCallbacks = [];
         static::$initialStates = [];
         static::$clonesNewInstances = [];
@@ -3997,6 +4041,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$dispatcher = null;
         static::$booting = [];
         static::$booted = [];
+        static::$bootFailures = [];
         static::$bootedCallbacks = [];
         static::$traitInitializers = [];
         static::$globalScopes = [];
