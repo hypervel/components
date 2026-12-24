@@ -34,6 +34,13 @@ class CommandInvoker
     /** @var Channel<string> */
     private Channel $pingChannel;
 
+    /**
+     * Holds one item while a command and its replies are in flight.
+     *
+     * @var Channel<true>
+     */
+    private Channel $commandGate;
+
     private Timer $timer;
 
     private ?int $shutdownTimerId = null;
@@ -52,6 +59,7 @@ class CommandInvoker
     ) {
         $this->resultChannel = new Channel;
         $this->pingChannel = new Channel;
+        $this->commandGate = new Channel(1);
         $this->messageChannel = new Channel(100);
         $this->timer = new Timer;
 
@@ -81,30 +89,31 @@ class CommandInvoker
      */
     public function invoke(int|string|array|null $command, int $number): array
     {
-        if ($this->interrupted) {
-            throw $this->receiveFailure
-                ?? new SocketException('The Redis subscriber connection is closed.');
-        }
+        $this->beginCommand();
 
         try {
-            $this->connection->send(CommandBuilder::build($command));
-        } catch (Throwable $exception) {
             try {
-                $this->interrupt();
-            } catch (Throwable) {
-                // The command-send failure remains primary after cleanup.
+                $this->connection->send(CommandBuilder::build($command));
+            } catch (Throwable $exception) {
+                try {
+                    $this->interrupt();
+                } catch (Throwable) {
+                    // The command-send failure remains primary after cleanup.
+                }
+
+                throw $exception;
             }
 
-            throw $exception;
+            $result = [];
+
+            for ($i = 0; $i < $number; ++$i) {
+                $result[] = $this->awaitReply($this->resultChannel, $this->timeout, 'command acknowledgement');
+            }
+
+            return $result;
+        } finally {
+            $this->commandGate->pop();
         }
-
-        $result = [];
-
-        for ($i = 0; $i < $number; ++$i) {
-            $result[] = $this->awaitReply($this->resultChannel, $this->timeout, 'command acknowledgement');
-        }
-
-        return $result;
     }
 
     /**
@@ -138,6 +147,7 @@ class CommandInvoker
         } finally {
             $this->resultChannel->close();
             $this->pingChannel->close();
+            $this->commandGate->close();
             $this->messageChannel->close();
         }
 
@@ -149,24 +159,44 @@ class CommandInvoker
      */
     public function ping(float $timeout = 1): string
     {
+        $this->beginCommand();
+
+        try {
+            try {
+                $this->connection->send(CommandBuilder::build('ping'));
+            } catch (Throwable $exception) {
+                try {
+                    $this->interrupt();
+                } catch (Throwable) {
+                    // The PING send failure remains primary after cleanup.
+                }
+
+                throw $exception;
+            }
+
+            return $this->awaitReply($this->pingChannel, $timeout, 'PONG response');
+        } finally {
+            $this->commandGate->pop();
+        }
+    }
+
+    /**
+     * Wait until no other command is in flight on the connection.
+     *
+     * Replies carry no request identifier, so a command sent while another awaits
+     * its replies would read them, and two writes at once could mix their bytes.
+     */
+    private function beginCommand(): void
+    {
+        // A caller canceled while it waits has sent nothing, so the connection stays open for the others.
+        if (! $this->commandGate->push(true) && $this->commandGate->wasCanceled()) {
+            throw new CanceledException('Waiting to send a Redis subscriber command was canceled.');
+        }
+
         if ($this->interrupted) {
             throw $this->receiveFailure
                 ?? new SocketException('The Redis subscriber connection is closed.');
         }
-
-        try {
-            $this->connection->send(CommandBuilder::build('ping'));
-        } catch (Throwable $exception) {
-            try {
-                $this->interrupt();
-            } catch (Throwable) {
-                // The PING send failure remains primary after cleanup.
-            }
-
-            throw $exception;
-        }
-
-        return $this->awaitReply($this->pingChannel, $timeout, 'PONG response');
     }
 
     /**
