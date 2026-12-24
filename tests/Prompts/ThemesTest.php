@@ -17,7 +17,7 @@ class ThemesTest extends TestCase
         Prompt::addTheme('testing', [ThemesTestPrompt::class => ThemesTestRenderer::class]);
         Prompt::theme('testing');
 
-        $this->assertSame("\e[2Kmaximum", (new ThemesTestPrompt)->renderForTest());
+        $this->assertSame("\e[1mmaximum\e[22m", (new ThemesTestPrompt)->renderForTest());
     }
 
     public function testUndecoratedOutputStripsTerminalControlSequencesFromRenderedFrames(): void
@@ -73,6 +73,6 @@ class ThemesTestRenderer
      */
     public function __invoke(): string
     {
-        return "\e[2Kmaximum";
+        return "\e[1mmaximum\e[22m";
     }
 }
