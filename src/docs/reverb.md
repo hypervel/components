@@ -166,7 +166,7 @@ The `max_channels_per_connection` option limits how many channels a single WebSo
 
 The `accept_client_events_from` option controls which connections may send client events. The default value, `members`, allows client events from connections subscribed to the target private or presence channel. You may use `all` to allow client events from any connection, or any other value to disable client events.
 
-The `max_message_size` option limits the size of each WebSocket message sent by a connected client. Reverb also has a server-level `max_request_size` option that limits HTTP API request bodies sent to the Reverb port:
+The `max_message_size` option limits the size of each WebSocket message sent by a connected client. Reverb closes a connection that sends a larger message. Reverb also has a server-level `max_request_size` option that limits HTTP API request bodies sent to the Reverb port:
 
 ```php
 'servers' => [

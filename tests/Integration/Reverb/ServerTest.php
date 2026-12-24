@@ -8,6 +8,7 @@ use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\Http\Client;
+use Swoole\WebSocket\CloseFrame;
 
 use function array_column;
 use function json_decode;
@@ -960,6 +961,7 @@ class ServerTest extends ReverbIntegrationTestCase
     public function testRejectsMessagesOverTheMaxAllowedSize(): void
     {
         ['client' => $client, 'socketId' => $socketId] = $this->connect();
+        $client->set(['open_websocket_close_frame' => true]);
 
         // max_message_size is 10000 in the test server config
         $client->push(json_encode([
@@ -970,9 +972,10 @@ class ServerTest extends ReverbIntegrationTestCase
             ],
         ]));
 
-        $response = $this->recv($client, 2);
-        $this->assertNotNull($response, 'Expected error response for oversized message');
-        $this->assertStringContainsString('Maximum message size exceeded', $response);
+        $frame = $client->recv(2);
+        $this->assertInstanceOf(CloseFrame::class, $frame, 'Expected the connection to be closed for an oversized message');
+        $this->assertSame(WEBSOCKET_CLOSE_MESSAGE_TOO_BIG, $frame->code);
+        $this->assertSame('Maximum message size exceeded', $frame->reason);
 
         $this->disconnect($client);
     }
