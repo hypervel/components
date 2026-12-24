@@ -203,16 +203,10 @@ class SaloonManager
                     $this->recordRateLimitCooldowns($pendingRequest, $response);
                 }
 
-                if ($cacheRepository !== null
-                    && $cacheKey !== null
-                    && ! $response->isCached()
-                    && ! $response->failed()) {
-                    $cacheRepository->put(
-                        $cacheKey,
-                        CachedResponse::fromResponse($response),
-                        $pendingRequest->cacheFor(),
-                    );
-                }
+                // The response is copied as it arrived, so a cache hit runs response middleware once, as a send does.
+                $cacheableResponse = $cacheRepository !== null && ! $response->isCached() && ! $response->failed()
+                    ? CachedResponse::fromResponse($response)
+                    : null;
 
                 // A cache hit sends nothing, so mock client assertions do not count it.
                 if (! $response->isCached()) {
@@ -227,6 +221,12 @@ class SaloonManager
                 $exception = $response->toException();
 
                 if ($exception === null) {
+                    // Response middleware rejects a response by throwing or by replacing it with one that
+                    // fails, and a rejected response must not be served to later calls.
+                    if ($cacheableResponse !== null) {
+                        $cacheRepository->put($cacheKey, $cacheableResponse, $pendingRequest->cacheFor());
+                    }
+
                     return $response;
                 }
             } catch (ConnectionException|FatalRequestException $exception) {
