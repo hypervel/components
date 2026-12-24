@@ -6,6 +6,7 @@ namespace Hypervel\View\Compilers;
 
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Contracts\View\View as ViewContract;
@@ -226,7 +227,15 @@ class BladeCompiler extends Compiler
             $this->setPath($path);
         }
 
-        $contents = $this->compileString($this->files->get($this->getPath()));
+        try {
+            $source = $this->files->get($this->getPath());
+        } catch (FileNotFoundException $exception) {
+            // Unlike upstream, a worker outlives "view:clear", which deletes the generated
+            // sources of inline component templates the worker still holds view names for.
+            $source = Component::restoreInlineViewSource($this->getPath()) ?? throw $exception;
+        }
+
+        $contents = $this->compileString($source);
 
         if ($this->getPath() !== '') {
             $contents = $this->appendFilePath($contents);
