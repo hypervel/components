@@ -229,7 +229,7 @@ class Channel
                 return null;
             }
 
-            // Disconnect retries a failed unsubscribe, but the worker must drop a closed socket even if Redis fails.
+            // The worker must drop a closed socket even if Redis fails. A live client stays subscribed on failure so its disconnect can try again.
             $disconnecting = $connection->isDisconnecting();
 
             if ($disconnecting) {

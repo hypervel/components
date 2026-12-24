@@ -1649,9 +1649,9 @@ Set the storage location at creation or during provisioning, before the
 tenant stores any files. Changing the setting does not move existing files.
 To move them, pause writes and let pending writes finish. Copy the files to
 the new location, update the setting and wait for other servers'
-[cached tenant records](#cache-redis-and-rate-limiting) to expire before
-resuming writes. Keep the originals until readers using the old location
-have finished.
+[cached tenant records](#cache-redis-and-rate-limiting) to expire. Requests
+and jobs that started before then may still use the old location, so let them
+finish before resuming writes or deleting the originals.
 
 For [imports with files](#archiving-files), resolve the same disk from the
 supplied tenant's identity, storage settings and base configuration throughout
