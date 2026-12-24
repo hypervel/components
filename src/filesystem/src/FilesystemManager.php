@@ -8,6 +8,8 @@ use Aws\Credentials\CredentialProvider;
 use Aws\Middleware;
 use Aws\S3\S3Client;
 use Closure;
+use Google\Auth\HttpHandler\Guzzle7HttpHandler;
+use Google\Auth\HttpHandler\HttpHandlerFactory;
 use Google\Cloud\Storage\StorageClient as GcsClient;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Container\Container;
@@ -16,6 +18,8 @@ use Hypervel\Contracts\Filesystem\Factory as FactoryContract;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\CancellationError;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
@@ -43,8 +47,10 @@ use League\Flysystem\PhpseclibV3\SftpConnectionProvider;
 use League\Flysystem\ReadOnly\ReadOnlyFilesystemAdapter;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use League\Flysystem\Visibility;
+use Psr\Http\Message\RequestInterface;
 use ReflectionException;
 use RuntimeException;
+use Throwable;
 use UnitEnum;
 
 use function array_column;
@@ -781,7 +787,42 @@ class FilesystemManager implements FactoryContract
      */
     protected function createGcsClient(array $clientConfig): GcsClient
     {
+        $handler = $clientConfig['httpHandler'] ?? HttpHandlerFactory::build();
+
+        // The SDK takes its async handler from a Guzzle handler object, which the wrapped handler
+        // no longer is. Without this it would build a second client that is never used.
+        if ($handler instanceof Guzzle7HttpHandler) {
+            // @phpstan-ignore method.deprecatedClass (Guzzle7HttpHandler has no async() of its own; it inherits this one)
+            $clientConfig['asyncHttpHandler'] ??= $handler->async(...);
+        }
+
+        $clientConfig['httpHandler'] = $this->wrapGcsHttpHandler($handler);
+
+        if (isset($clientConfig['authHttpHandler'])) {
+            $clientConfig['authHttpHandler'] = $this->wrapGcsHttpHandler($clientConfig['authHttpHandler']);
+        }
+
         return new GcsClient($clientConfig);
+    }
+
+    /**
+     * Wrap a Google Cloud Storage HTTP handler so the SDK cannot retry or replace a cancellation.
+     *
+     * The SDK retries every failure with code 0, which a cancellation has (RetryTrait::$httpRetryCodes),
+     * and its resumable and streamable uploaders throw a new exception without the cause
+     * (googleapis/google-cloud-php#9874, deliberate). Neither catches an Error.
+     *
+     * @TODO: Remove once the SDK no longer retries a canceled request and its uploaders keep the cause.
+     */
+    protected function wrapGcsHttpHandler(callable $handler): Closure
+    {
+        return static function (RequestInterface $request, array $options = []) use ($handler): mixed {
+            try {
+                return $handler($request, $options);
+            } catch (Throwable $exception) {
+                throw Coroutine::causedByCancellation($exception) ? new CancellationError($exception) : $exception;
+            }
+        };
     }
 
     /**
