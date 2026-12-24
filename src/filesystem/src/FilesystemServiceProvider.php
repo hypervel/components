@@ -95,24 +95,25 @@ class FilesystemServiceProvider extends ServiceProvider
 
         foreach ($disks as $disk => $config) {
             $disk = (string) $disk;
+            $uri = $this->serveFilesUri($config);
+            $visibility = $config['visibility'] ?? 'private';
 
-            $this->app->booted(function ($app) use ($disk, $config): void {
-                $uri = $this->serveFilesUri($config);
-
+            // Unlike upstream, the route closures capture only what they use. The route
+            // cache stores every captured value, and a disk's config holds its credentials.
+            $this->app->booted(function ($app) use ($disk, $uri, $visibility): void {
                 $isProduction = $app->isProduction();
 
-                Route::get($uri . '/{path}', function (Request $request, string $path) use ($disk, $config, $isProduction) {
+                Route::get($uri . '/{path}', function (Request $request, string $path) use ($disk, $visibility, $isProduction) {
                     return (new ServeFile(
                         $disk,
-                        $config,
+                        $visibility,
                         $isProduction
                     ))($request, $path);
                 })->where('path', '.*')->name('storage.' . $disk);
 
-                Route::put($uri . '/{path}', function (Request $request, string $path) use ($disk, $config, $isProduction) {
+                Route::put($uri . '/{path}', function (Request $request, string $path) use ($disk, $isProduction) {
                     return (new ReceiveFile(
                         $disk,
-                        $config,
                         $isProduction
                     ))($request, $path);
                 })->where('path', '.*')->name('storage.' . $disk . '.upload');
