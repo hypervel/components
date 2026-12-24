@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Listeners;
 
+use Hypervel\Horizon\Events\JobReleased;
 use Hypervel\Horizon\Stopwatch;
 use Hypervel\Queue\Events\JobExceptionOccurred;
 use Hypervel\Queue\Events\JobFailed;
@@ -23,9 +24,11 @@ class ForgetJobTimer
     /**
      * Handle the event.
      */
-    public function handle(JobExceptionOccurred|JobFailed $event): void
+    public function handle(JobExceptionOccurred|JobFailed|JobReleased $event): void
     {
-        if (($jobId = $event->job->getJobId()) !== null) {
+        $jobId = $event instanceof JobReleased ? $event->payload->id() : $event->job->getJobId();
+
+        if ($jobId !== null) {
             $this->watch->forget($jobId);
         }
     }
