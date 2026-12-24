@@ -108,6 +108,10 @@ class WorkerStateRuleTest extends RuleTestCase
 
     private const string SHARED_WRITE_TIP = 'Keep per-request values in local variables or CoroutineContext.';
 
+    private const string CAST_WRITE = '%s::%s() writes $this->%s, but Eloquent reuses the cast for every model and request.';
+
+    private const string CAST_TIP = 'Keep values for one call in local variables, and values for one request in CoroutineContext.';
+
     private const string STATIC_STATE = 'Static property %s::$%s keeps %s, which the whole worker then shares.';
 
     private const string STATIC_WRITE = 'Static property %s::$%s is written %s, but static properties are shared by the whole worker.';
@@ -385,6 +389,11 @@ class WorkerStateRuleTest extends RuleTestCase
             $line,
             self::SCOPED_DEPENDENCY_TIP,
         ];
+        $castWrite = static fn (string $class, string $method, string $property, int $line): array => [
+            sprintf(self::CAST_WRITE, self::NAMESPACE . $class, $method, $property),
+            $line,
+            self::CAST_TIP,
+        ];
         $cache = static fn (string $kind, string $class, string $property, int $line): array => [
             sprintf(self::CACHE, $kind, self::NAMESPACE . $class, $property),
             $line,
@@ -422,6 +431,9 @@ class WorkerStateRuleTest extends RuleTestCase
                 $scopedDependency('ScopedDependencyConsumer', 'user', 924),
                 $scopedDependency('InheritingScopedDependencyConsumer', 'scoped', 929),
                 $scopedDependency('InheritingScopedDependencyConsumer', 'user', 929),
+                $castWrite('RememberingCast', 'get', 'lastKey', 948),
+                $castWrite('RememberingCast', 'decode', 'decoded', 960),
+                $castWrite('RememberingInboundCast', 'set', 'previous', 970),
             ],
             'static' => [
                 [sprintf(self::STATIC_STATE, self::NAMESPACE . 'SharedService', 'current', 'the current request'), 87, self::STATIC_TIP],
