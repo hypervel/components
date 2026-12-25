@@ -123,6 +123,7 @@ class TokenStream
     /**
      * Determine whether the next tokens are the given sequence of keywords, without consuming them.
      *
+     * @no-named-arguments
      * @phpstan-impure
      */
     public function is(string $keyword, string ...$following): bool
@@ -143,6 +144,7 @@ class TokenStream
     /**
      * Consume a sequence of keywords when all of them are next.
      *
+     * @no-named-arguments
      * @phpstan-impure
      */
     public function accept(string $keyword, string ...$following): bool
