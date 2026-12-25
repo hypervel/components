@@ -117,20 +117,19 @@ You should load the extension whenever you analyze Hypervel code. Without it, PH
 <a name="checking-test-doubles"></a>
 ### Checking Test Doubles
 
-Double accepts unexpected calls by default. To check that your tests choose `strict()` or `passthru()` before using a double, add a separate `phpstan.tests.neon.dist` file:
+Double accepts unexpected calls by default. To check that your tests choose `strict()` or `passthru()` before using a double, add a separate `phpstan.tests.neon.dist` file that includes the package's test configuration:
 
 ```neon
+includes:
+    - vendor/hypervel/phpstan/tests.neon
+
 parameters:
-    customRulesetUsed: true
     tmpDir: .cache/phpstan-tests
     paths:
         - tests
-
-rules:
-    - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. If a test intentionally ignores unrelated calls, explain why with a local ignore:
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This configuration only reports doubles without a mode. If a test intentionally ignores unrelated calls, explain why with a local ignore:
 
 ```php
 // @phpstan-ignore hypervel.implicitDoubleMode (Logging is incidental to this test.)

@@ -50,6 +50,8 @@ use function strtolower;
  */
 class RequireExplicitDoubleModeRule implements Rule
 {
+    public const string IDENTIFIER = 'hypervel.implicitDoubleMode';
+
     /**
      * Get the node type handled by the rule.
      */
@@ -102,7 +104,7 @@ class RequireExplicitDoubleModeRule implements Rule
         $errors = [];
         foreach ($pending as $factory) {
             $errors[] = RuleErrorBuilder::message('Choose strict() or passthru() before using this double.')
-                ->identifier('hypervel.implicitDoubleMode')
+                ->identifier(self::IDENTIFIER)
                 ->tip('For an intentionally lenient double, use @phpstan-ignore hypervel.implicitDoubleMode (reason).')
                 ->line($factory->getStartLine())
                 ->build();

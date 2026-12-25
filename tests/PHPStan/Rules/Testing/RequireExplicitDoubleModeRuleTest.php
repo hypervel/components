@@ -32,4 +32,12 @@ class RequireExplicitDoubleModeRuleTest extends RuleTestCase
             [22, 40, 44, 49, 53, 56, 59, 61, 65, 88, 91, 94],
         ));
     }
+
+    /**
+     * Load the test configuration, which must keep this rule's errors.
+     */
+    public static function getAdditionalConfigFiles(): array
+    {
+        return [__DIR__ . '/../../../../src/phpstan/tests.neon'];
+    }
 }
