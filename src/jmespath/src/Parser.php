@@ -52,7 +52,7 @@ use function substr;
  */
 class Parser
 {
-    protected const array NULL_TOKEN = ['type' => T::T_EOF];
+    protected const array NULL_TOKEN = ['type' => T::T_EOF, 'value' => null];
 
     protected const array CURRENT_NODE = ['type' => T::T_CURRENT];
 
@@ -104,7 +104,7 @@ class Parser
     /** @var list<array{type: string, value: mixed, pos: int}> */
     protected array $tokens = [];
 
-    /** @var array{type: string, value?: mixed, pos?: int} */
+    /** @var array{type: string, value: mixed, pos?: int} */
     protected array $token = self::NULL_TOKEN;
 
     protected int $tpos = -1;
