@@ -37,6 +37,7 @@ use OpenTelemetry\SemConv\Metrics\HttpMetrics;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
+use SensitiveParameter;
 use Throwable;
 use UnexpectedValueException;
 
@@ -150,7 +151,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     protected function middleware(): Closure
     {
         return function (callable $handler): Closure {
-            return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+            return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
                 $trace = $this->tracer !== null && $this->shouldTrace($options);
 
                 if (! $trace && $this->duration === null) {
@@ -266,7 +267,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
      *
      * @param array<string, mixed> $options
      */
-    protected function shouldTrace(array $options): bool
+    protected function shouldTrace(#[SensitiveParameter] array $options): bool
     {
         return ($options[PendingRequest::TRACE_OPTION] ?? ! $this->manual) === true;
     }

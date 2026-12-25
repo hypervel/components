@@ -7,6 +7,7 @@ namespace Hypervel\OpenTelemetry\Contracts;
 use OpenTelemetry\SDK\Logs\LogRecordExporterInterface;
 use OpenTelemetry\SDK\Metrics\MetricExporterInterface;
 use OpenTelemetry\SDK\Trace\SpanExporterInterface;
+use SensitiveParameter;
 
 interface ExporterFactory
 {
@@ -15,19 +16,19 @@ interface ExporterFactory
      *
      * @param array<string, mixed> $config
      */
-    public function spanExporter(array $config): SpanExporterInterface;
+    public function spanExporter(#[SensitiveParameter] array $config): SpanExporterInterface;
 
     /**
      * Create a metric exporter.
      *
      * @param array<string, mixed> $config
      */
-    public function metricExporter(array $config): MetricExporterInterface;
+    public function metricExporter(#[SensitiveParameter] array $config): MetricExporterInterface;
 
     /**
      * Create a log-record exporter.
      *
      * @param array<string, mixed> $config
      */
-    public function logExporter(array $config): LogRecordExporterInterface;
+    public function logExporter(#[SensitiveParameter] array $config): LogRecordExporterInterface;
 }

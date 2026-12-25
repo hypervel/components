@@ -24,6 +24,7 @@ use OpenTelemetry\SDK\Metrics\MetricExporterInterface;
 use OpenTelemetry\SDK\Trace\SpanExporterInterface;
 use Psr\Http\Client\ClientInterface;
 use RuntimeException;
+use SensitiveParameter;
 
 use function extension_loaded;
 use function hash;
@@ -71,7 +72,7 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Create an OTLP span exporter.
      */
-    public function spanExporter(array $config): SpanExporterInterface
+    public function spanExporter(#[SensitiveParameter] array $config): SpanExporterInterface
     {
         return new SpanExporter($this->transport($config, Signals::TRACE));
     }
@@ -79,7 +80,7 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Create an OTLP metric exporter.
      */
-    public function metricExporter(array $config): MetricExporterInterface
+    public function metricExporter(#[SensitiveParameter] array $config): MetricExporterInterface
     {
         $temporality = $this->temporality($config['temporality']);
 
@@ -92,7 +93,7 @@ class OtlpExporterFactory implements ExporterFactory
     /**
      * Create an OTLP log-record exporter.
      */
-    public function logExporter(array $config): LogRecordExporterInterface
+    public function logExporter(#[SensitiveParameter] array $config): LogRecordExporterInterface
     {
         return new LogsExporter($this->transport($config, Signals::LOGS));
     }
@@ -103,7 +104,7 @@ class OtlpExporterFactory implements ExporterFactory
      * @param array<string, mixed> $config
      * @return TransportInterface<ContentTypes::JSON|ContentTypes::PROTOBUF>
      */
-    protected function transport(array $config, string $signal): TransportInterface
+    protected function transport(#[SensitiveParameter] array $config, string $signal): TransportInterface
     {
         $signalPrefix = $this->signalPrefix($signal);
         $config = $this->signalConfig($config, $signal);
@@ -125,7 +126,7 @@ class OtlpExporterFactory implements ExporterFactory
      *
      * @param SignalConfig $config
      */
-    protected function validateSignalConfig(array $config, string $signalPrefix): void
+    protected function validateSignalConfig(#[SensitiveParameter] array $config, string $signalPrefix): void
     {
         if ($config['endpoint'] === '') {
             throw new InvalidArgumentException("The OTLP [{$signalPrefix}] endpoint must not be empty.");
@@ -187,7 +188,7 @@ class OtlpExporterFactory implements ExporterFactory
      * @param array<string, mixed> $config
      * @return SignalConfig
      */
-    protected function signalConfig(array $config, string $signal): array
+    protected function signalConfig(#[SensitiveParameter] array $config, string $signal): array
     {
         $prefix = $this->signalPrefix($signal);
         $endpoint = $config["{$prefix}_endpoint"] ?? null;
@@ -226,7 +227,7 @@ class OtlpExporterFactory implements ExporterFactory
      *
      * @param ClientConfig $config
      */
-    protected function client(array $config): ClientInterface
+    protected function client(#[SensitiveParameter] array $config): ClientInterface
     {
         $key = hash('xxh128', serialize([
             $config['timeout'],
@@ -254,7 +255,7 @@ class OtlpExporterFactory implements ExporterFactory
      * @param ClientConfig $config
      * @return array{timeout: float|int, verify: string|true, cert?: string, ssl_key?: null|string}
      */
-    protected function clientOptions(array $config): array
+    protected function clientOptions(#[SensitiveParameter] array $config): array
     {
         $options = [
             'timeout' => $config['timeout'] / 1000,
