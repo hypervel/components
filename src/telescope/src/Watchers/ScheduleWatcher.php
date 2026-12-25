@@ -112,7 +112,6 @@ class ScheduleWatcher extends Watcher
             && $recorded['task'] === $this->taskIdentity($event->task)
             && in_array($recorded['entry'], Telescope::getEntriesQueue(), true)
         ) {
-            // @phpstan-ignore argument.type (an incoming entry's content is an array until the repository stores it)
             $recorded['entry']->content = array_merge($recorded['entry']->content, $outcome);
 
             return;

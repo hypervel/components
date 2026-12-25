@@ -7,7 +7,6 @@ namespace Hypervel\Telescope\Watchers;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\Json;
 use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\RecordingState;
@@ -18,7 +17,6 @@ use Throwable;
 use function array_filter;
 use function get_class;
 use function in_array;
-use function is_string;
 use function is_subclass_of;
 use function strstr;
 
@@ -119,11 +117,6 @@ class ModelWatcher extends Watcher
         }
 
         if ($entry = $this->getHydration($modelClass)) {
-            if (is_string($entry->content)) {
-                $entry->content = Json::decode($entry->content);
-            }
-
-            // @phpstan-ignore offsetAccess.notFound (the line above decodes a stored string)
             ++$entry->content['count'];
 
             return;

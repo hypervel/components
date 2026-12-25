@@ -44,9 +44,9 @@ class IncomingEntry
     /**
      * The entry's content.
      *
-     * @var array<array-key, mixed>|string
+     * @var array<array-key, mixed>
      */
-    public array|string $content = [];
+    public array $content = [];
 
     /**
      * The entry's tags.
@@ -127,7 +127,6 @@ class IncomingEntry
     {
         $this->user = $user;
 
-        // @phpstan-ignore argument.type (an incoming entry's content is an array until the repository stores it)
         $this->content = array_merge($this->content, [
             'user' => [
                 'id' => $user->getAuthIdentifier(),
