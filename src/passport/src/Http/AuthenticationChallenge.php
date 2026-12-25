@@ -36,7 +36,7 @@ class AuthenticationChallenge
     /**
      * Describe the supported schemes and the supplied credential's error.
      *
-     * @param list<string> $scopes
+     * @param array<string> $scopes
      */
     public function header(Request $request, ?string $error = null, array $scopes = []): string
     {

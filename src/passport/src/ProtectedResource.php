@@ -60,6 +60,6 @@ class ProtectedResource implements Arrayable, Jsonable, Transient
      */
     public function toJson(int $options = 0): string
     {
-        return json_encode($this->toArray(), $options);
+        return json_encode($this->toArray(), $options | JSON_THROW_ON_ERROR);
     }
 }

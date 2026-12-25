@@ -102,7 +102,7 @@ class DeviceAuthorizationController
     /**
      * Transform the device code entity's scopes into Scope instances.
      *
-     * @return Scope[]
+     * @return list<Scope>
      */
     protected function parseScopes(DeviceCodeEntityInterface $deviceCode): array
     {

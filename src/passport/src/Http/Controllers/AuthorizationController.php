@@ -399,7 +399,7 @@ class AuthorizationController
     /**
      * Transform the authorization request's scopes into Scope instances.
      *
-     * @return Scope[]
+     * @return list<Scope>
      */
     protected function parseScopes(AuthorizationRequestInterface $authRequest): array
     {
@@ -417,7 +417,7 @@ class AuthorizationController
      * Consent::covers() for remembered coverage, or Client::skipsAuthorization()
      * for trusted approval without remembered consent.
      *
-     * @param Scope[] $scopes
+     * @param list<Scope> $scopes
      * @param ConsentPermissions $permissions
      */
     protected function hasGrantedScopes(Authenticatable $user, Client $client, array $scopes, array $permissions = []): bool
