@@ -71,9 +71,10 @@ class WorkbenchController extends Controller
         // user, such as a password confirmation, carries over.
         Session::flush();
 
+        // @phpstan-ignore method.notFound (the workbench signs users in and out through a session guard)
         Auth::guard($guard)->login($user);
 
-        return redirect(Workbench::config('start'));
+        return redirect(Workbench::config()['start']);
     }
 
     /**
@@ -83,12 +84,13 @@ class WorkbenchController extends Controller
     {
         $guard = $guard ?: config()->string('auth.defaults.guard');
 
+        // @phpstan-ignore method.notFound (the workbench signs users in and out through a session guard)
         Auth::guard($guard)->logout();
 
         Session::invalidate();
 
         Session::regenerateToken();
 
-        return redirect(Workbench::config('start'));
+        return redirect(Workbench::config()['start']);
     }
 }

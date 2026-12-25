@@ -168,6 +168,7 @@ class Prune
             }
 
             $restored = $connection->hsetnx($tagHash, $key, StoreContext::TAG_FIELD_VALUE);
+            // @phpstan-ignore argument.type (the store requires an immediate, untransformed reply)
             $this->context->clusterBoolean($connection, $restored);
             ++$repaired;
         }
@@ -231,6 +232,7 @@ class Prune
 
         $belongs = $connection->sismember($this->context->reverseIndexKey($key), $tag);
 
+        // @phpstan-ignore argument.type (the store requires an immediate, untransformed reply)
         return $this->context->clusterBoolean($connection, $belongs);
     }
 }

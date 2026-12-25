@@ -48,12 +48,16 @@ class FileFactory
         fwrite($tmpfile, $content);
 
         return tap(new File($name, $tmpfile), function ($file) use ($tmpfile) {
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (an open temporary file can be inspected)
             $file->sizeToReport = fstat($tmpfile)['size'];
         });
     }
 
     /**
      * Create a new fake image.
+     *
+     * @param int<1, max> $width
+     * @param int<1, max> $height
      *
      * @throws LogicException
      */
@@ -69,6 +73,8 @@ class FileFactory
     /**
      * Generate a dummy image of the given width and height.
      *
+     * @param int<1, max> $width
+     * @param int<1, max> $height
      * @return resource
      *
      * @throws LogicException

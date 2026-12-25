@@ -7,7 +7,6 @@ namespace Hypervel\Telescope\Watchers;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Mail\Events\MessageSent;
-use Hypervel\Support\Collection;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\Mime\Address;
@@ -80,8 +79,8 @@ class MailWatcher extends Watcher
     /**
      * Convert the given addresses into a readable format.
      *
-     * @param null|array<int, Address>|array<string, null|string> $addresses
-     * @return null|array<string, null|string>
+     * @param null|array<array-key, Address> $addresses
+     * @return null|array<string, string>
      */
     protected function formatAddresses(?array $addresses): ?array
     {
@@ -89,13 +88,13 @@ class MailWatcher extends Watcher
             return null;
         }
 
-        return Collection::make($addresses)->flatMap(function ($address, $key) {
-            if ($address instanceof Address) {
-                return [$address->getAddress() => $address->getName()];
-            }
+        $formatted = [];
 
-            return [$key => $address];
-        })->all();
+        foreach ($addresses as $address) {
+            $formatted[$address->getAddress()] = $address->getName();
+        }
+
+        return $formatted;
     }
 
     /**

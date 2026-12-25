@@ -52,8 +52,11 @@ trait ReadsClassAttributes
     /**
      * Get an instance of the given attribute class from the target class or its parents.
      *
-     * @param class-string $attributeClass
+     * @template TAttribute of object
+     *
+     * @param class-string<TAttribute> $attributeClass
      * @param null|ReflectionClass<object> $declaringClass
+     * @return null|TAttribute
      */
     protected function getAttributeInstance(object $target, string $attributeClass, ?ReflectionClass &$declaringClass = null): ?object
     {

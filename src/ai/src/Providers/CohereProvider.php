@@ -19,6 +19,7 @@ use Hypervel\Ai\Providers\Concerns\HasTextGateway;
 use Hypervel\Ai\Providers\Concerns\Reranks;
 use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class CohereProvider extends Provider implements EmbeddingProvider, RerankingProvider, TextProvider
 {
@@ -38,6 +39,7 @@ class CohereProvider extends Provider implements EmbeddingProvider, RerankingPro
      * @param array<string, mixed> $config
      */
     public function __construct(
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events,
     ) {

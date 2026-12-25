@@ -24,8 +24,8 @@ use Throwable;
 
 use function call_user_func;
 use function gethostname;
-use function getmypid;
 use function memory_get_usage;
+use function posix_getpid;
 use function sleep;
 
 class MasterSupervisor implements Pausable, Restartable, Terminable
@@ -313,7 +313,7 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
      */
     public function pid(): int
     {
-        return getmypid();
+        return posix_getpid();
     }
 
     /**

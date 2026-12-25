@@ -22,13 +22,16 @@ abstract class CompletionResponse implements Arrayable
 {
     protected const int MAX_VALUES = 100;
 
+    /** @var list<string> */
+    protected array $values;
+
     /**
      * Create a completion response.
      *
      * @param array<int, string> $values
      */
     public function __construct(
-        protected array $values,
+        array $values,
         protected bool $hasMore = false,
         protected ?int $total = null,
     ) {
@@ -89,7 +92,7 @@ abstract class CompletionResponse implements Arrayable
     /**
      * Get the completion values.
      *
-     * @return array<int, string>
+     * @return list<string>
      */
     public function values(): array
     {

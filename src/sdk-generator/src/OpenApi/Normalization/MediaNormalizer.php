@@ -32,7 +32,7 @@ class MediaNormalizer
 
         $content = [];
 
-        foreach ($source->node->value as $name => $node) {
+        foreach ($source->node->members() as $name => $node) {
             $target = new SourceTarget($node, $source->address->child($name));
             $type = $this->type((string) $name, $target);
             $key = $type->key();
@@ -57,7 +57,7 @@ class MediaNormalizer
      */
     public function single(SourceTarget $source, OpenApiVersion $version): MediaContent
     {
-        if ($source->node->kind !== SourceKind::Object || count($source->node->value) !== 1) {
+        if ($source->node->kind !== SourceKind::Object || count($source->node->members()) !== 1) {
             throw new InvalidOpenApiException('Parameter or header content must contain exactly one media type.', $source->node->location);
         }
 
@@ -86,20 +86,20 @@ class MediaNormalizer
             throw new InvalidOpenApiException("[{$field}] must be an array of media types.", $source->node->location);
         }
 
-        if ($source === null || $source->node->value === []) {
+        if ($source === null || ($types = $source->node->items()) === []) {
             return [new MediaContent(MediaType::parse('*/*'), $schema, null, $source ?? $owner, unspecified: true)];
         }
 
         $content = [];
 
-        foreach ($source->node->value as $index => $node) {
+        foreach ($types as $index => $node) {
             $target = new SourceTarget($node, $source->address->child($index));
 
             if ($node->kind !== SourceKind::String) {
                 throw new InvalidOpenApiException("[{$field}] entries must be media type strings.", $node->location);
             }
 
-            $type = $this->type($node->value, $target);
+            $type = $this->type($node->string(), $target);
             $content[$type->key()] ??= new MediaContent($type, $schema, null, $target);
         }
 

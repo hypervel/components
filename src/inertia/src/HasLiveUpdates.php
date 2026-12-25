@@ -146,17 +146,20 @@ trait HasLiveUpdates
                 : $event::class;
         }
 
+        $isClass = class_exists($event);
+
         // A missing class would leave a listener that never fires. Names without
         // a namespace separator are literal, and may come from non-Hypervel producers.
-        if (str_contains($event, '\\') && ! class_exists($event)) {
+        if (! $isClass && str_contains($event, '\\')) {
             throw new LogicException("The [{$event}] event class does not exist. Pass an existing event class to the [on] argument, or its broadcast name as a string.");
         }
 
         // A broadcast name is read the same way the channels are, off an event
         // built without its payload, which is all a fixed name needs.
-        if (class_exists($event) && (new ReflectionClass($event))->hasMethod('broadcastAs')) {
+        if ($isClass && method_exists($event, 'broadcastAs')) {
             try {
-                return (string) enum_value((new ReflectionClass($event))->newInstanceWithoutConstructor()->broadcastAs());
+                // Use self:: so an override wrapping this method runs only once.
+                return self::resolveEventName((new ReflectionClass($event))->newInstanceWithoutConstructor());
             } catch (Throwable $exception) {
                 if (Coroutine::causedByCancellation($exception)) {
                     throw $exception;

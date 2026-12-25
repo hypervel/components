@@ -23,6 +23,7 @@ use Hypervel\Ai\Providers\Concerns\HasTextGateway;
 use Hypervel\Ai\Providers\Concerns\HasTranscriptionGateway;
 use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class MistralProvider extends Provider implements AudioProvider, EmbeddingProvider, TextProvider, TranscriptionProvider
 {
@@ -43,7 +44,7 @@ class MistralProvider extends Provider implements AudioProvider, EmbeddingProvid
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

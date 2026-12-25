@@ -12,6 +12,7 @@ readonly class EnumShape
     /**
      * Retain enum representation and non-null cases with their original source locations.
      *
+     * @param null|'int'|'string' $backingType
      * @param list<string> $types
      * @param list<SourceNode> $values
      */
@@ -22,5 +23,14 @@ readonly class EnumShape
         public array $values,
         public bool $closed = true,
     ) {
+    }
+
+    /**
+     * Return a backed enum member's value in its backing type.
+     */
+    public function caseValue(SourceNode $member): int|string
+    {
+        // @phpstan-ignore cast.int (resolve() rejects container values and, outside scalar mode, big integers)
+        return $this->backingType === 'int' ? (int) $member->value : $member->string();
     }
 }

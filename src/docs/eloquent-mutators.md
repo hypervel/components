@@ -882,6 +882,9 @@ class AsJson implements CastsAttributes, RequiresRetrievedAttribute
 }
 ```
 
+> [!WARNING]
+> Eloquent creates a cast once and reuses it for every model and request for the lifetime of the worker. A cast should not keep data from one call in its properties. Use the model, key, value, and attributes passed to each method instead.
+
 Once you have defined a custom cast type, you may attach it to a model attribute using its class name:
 
 ```php

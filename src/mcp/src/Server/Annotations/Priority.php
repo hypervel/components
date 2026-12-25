@@ -14,6 +14,8 @@ class Priority extends Annotation
 {
     /**
      * Create a priority annotation.
+     *
+     * @param float<0, 1> $value
      */
     public function __construct(public float $value)
     {

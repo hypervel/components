@@ -37,6 +37,7 @@ use OpenTelemetry\SemConv\Metrics\HttpMetrics;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
+use SensitiveParameter;
 use Throwable;
 use UnexpectedValueException;
 
@@ -150,7 +151,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     protected function middleware(): Closure
     {
         return function (callable $handler): Closure {
-            return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+            return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
                 $trace = $this->tracer !== null && $this->shouldTrace($options);
 
                 if (! $trace && $this->duration === null) {
@@ -167,6 +168,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
                 try {
                     if ($trace) {
                         $span = $this->tracer
+                            // @phpstan-ignore argument.type (an HTTP span name starts with the request method)
                             ->spanBuilder($this->httpAttributes->spanName(
                                 $methodAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
                             ))
@@ -266,7 +268,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
      *
      * @param array<string, mixed> $options
      */
-    protected function shouldTrace(array $options): bool
+    protected function shouldTrace(#[SensitiveParameter] array $options): bool
     {
         return ($options[PendingRequest::TRACE_OPTION] ?? ! $this->manual) === true;
     }
@@ -274,7 +276,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Return the method attributes for a physical request.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function methodAttributes(RequestInterface $request): array
     {
@@ -296,8 +298,8 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Return attributes shared by the span and duration metric.
      *
-     * @param array<string, string> $methodAttributes
-     * @return array<string, int|string>
+     * @param array<non-empty-string, string> $methodAttributes
+     * @return array<non-empty-string, int|string>
      */
     protected function requestAttributes(RequestInterface $request, array $methodAttributes): array
     {
@@ -318,9 +320,9 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Return recording-only request attributes.
      *
-     * @param array<string, string> $methodAttributes
+     * @param array<non-empty-string, string> $methodAttributes
      * @param array<string, mixed> $options
-     * @return array<string, int|list<string>|string>
+     * @return array<non-empty-string, array<string>|int|string>
      */
     protected function requestTraceAttributes(
         RequestInterface $request,
@@ -349,13 +351,14 @@ class HttpClientInstrumentation extends AbstractInstrumentation
             $attributes += $this->httpAttributes->requestHeaderAttributes($request->getHeaders());
         }
 
+        // @phpstan-ignore return.type (the HTTP client and Guzzle's redirect middleware store both counters as integers)
         return $attributes;
     }
 
     /**
      * Apply an application-provided URL template to a recording span.
      *
-     * @param array<string, string> $methodAttributes
+     * @param array<non-empty-string, string> $methodAttributes
      */
     protected function applyUrlTemplate(
         SpanInterface $span,
@@ -398,7 +401,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Complete a successful physical request.
      *
-     * @param array<string, int|string> $requestAttributes
+     * @param array<non-empty-string, int|string> $requestAttributes
      */
     protected function completeResponse(
         ResponseInterface $response,
@@ -442,7 +445,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Complete a failed or canceled physical request.
      *
-     * @param array<string, int|string> $requestAttributes
+     * @param array<non-empty-string, int|string> $requestAttributes
      */
     protected function completeFailure(
         Throwable $exception,
@@ -483,7 +486,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Record the duration and end the client span.
      *
-     * @param array<string, int|string> $attributes
+     * @param array<non-empty-string, int|string> $attributes
      */
     protected function complete(
         ?SpanInterface $span,

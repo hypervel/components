@@ -34,7 +34,7 @@ class ArrayChannelManager implements ChannelManagerInterface
     /**
      * Get the channels for an application, optionally filtered by name.
      *
-     * @return null|array<array-key, Channel>|Channel
+     * @return ($channel is null ? array<array-key, Channel> : null|Channel)
      */
     public function channels(string $appId, ?string $channel = null): Channel|array|null
     {

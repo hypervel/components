@@ -390,6 +390,102 @@ class CommandInvokerTest extends TestCase
         }
     }
 
+    public function testConcurrentCommandsDoNotReadEachOthersReplies(): void
+    {
+        $connection = new ControlledConnection;
+        $invoker = new CommandInvoker($connection);
+        $results = [];
+
+        try {
+            go(static function () use ($invoker, &$results): void {
+                $results['subscribe'] = $invoker->invoke(['subscribe', 'a', 'b'], 2);
+            });
+            go(static function () use ($invoker, &$results): void {
+                $results['unsubscribe'] = $invoker->invoke(['unsubscribe', 'c'], 1);
+            });
+
+            $connection->pushResponse(['subscribe', 'a', 1]);
+            $this->waitUntil(fn (): bool => $connection->receiveCount === 1);
+
+            // The second command is not sent while the first still awaits a reply.
+            $this->assertSame(1, $connection->sendCount);
+
+            $connection->pushResponse(['subscribe', 'b', 2]);
+            $this->waitUntil(fn (): bool => $connection->sendCount === 2);
+            $connection->pushResponse(['unsubscribe', 'c', 1]);
+            $this->waitUntil(fn (): bool => isset($results['unsubscribe']));
+
+            $this->assertSame([['subscribe', 'a', 1], ['subscribe', 'b', 2]], $results['subscribe']);
+            $this->assertSame([['unsubscribe', 'c', 1]], $results['unsubscribe']);
+        } finally {
+            $invoker->interrupt();
+        }
+    }
+
+    public function testInterruptFailsACallerWaitingForItsTurn(): void
+    {
+        $connection = new ControlledConnection;
+        $invoker = new CommandInvoker($connection);
+        $failure = null;
+
+        go(static function () use ($invoker): void {
+            try {
+                $invoker->invoke(['subscribe', 'a'], 1);
+            } catch (Throwable) {
+                // The first caller's own failure is covered by the close tests.
+            }
+        });
+        go(static function () use ($invoker, &$failure): void {
+            try {
+                $invoker->ping();
+            } catch (Throwable $exception) {
+                $failure = $exception;
+            }
+        });
+
+        $invoker->interrupt();
+        $this->waitUntil(fn (): bool => $failure !== null);
+
+        $this->assertInstanceOf(SocketException::class, $failure);
+        $this->assertSame('The Redis subscriber connection is closed.', $failure->getMessage());
+        $this->assertSame(1, $connection->sendCount);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCancelingACallerWaitingForItsTurnLeavesTheConnectionOpen(bool $throw): void
+    {
+        $connection = new ControlledConnection;
+        $invoker = new CommandInvoker($connection);
+        $result = null;
+        $failure = null;
+
+        try {
+            go(static function () use ($invoker, &$result): void {
+                $result = $invoker->invoke(['subscribe', 'a'], 1);
+            });
+            $waiting = go(static function () use ($invoker, &$failure): void {
+                try {
+                    $invoker->ping();
+                } catch (Throwable $exception) {
+                    $failure = $exception;
+                }
+            });
+
+            $this->assertTrue(EngineCoroutine::cancelById($waiting, $throw));
+            $this->assertInstanceOf(CanceledException::class, $failure);
+            $this->assertFalse($connection->wasClosed());
+
+            $connection->pushResponse(['subscribe', 'a', 1]);
+            $this->waitUntil(fn (): bool => $result !== null);
+
+            $this->assertSame([['subscribe', 'a', 1]], $result);
+            $this->assertSame(1, $connection->sendCount);
+        } finally {
+            $invoker->interrupt();
+        }
+    }
+
     public function testAcknowledgementTimeoutInterruptsWhileIdleReceiveIsUnbounded(): void
     {
         $connection = new ControlledConnection;

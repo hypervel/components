@@ -26,6 +26,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 
+use function array_column;
 use function json_decode;
 use function realpath;
 
@@ -180,6 +181,16 @@ class MasterSupervisorTest extends IntegrationTestCase
         $this->assertSame(1, $command->processCount);
         $this->assertEquals($master, $command->master);
         $this->assertEquals(['foo' => 'bar'], $command->options);
+    }
+
+    public function testPendingCommandsAreDrainedInOrder(): void
+    {
+        $commands = resolve(HorizonCommandQueue::class);
+        $commands->push('master', 'pause');
+        $commands->push('master', 'continue');
+
+        $this->assertSame(['pause', 'continue'], array_column($commands->pending('master'), 'command'));
+        $this->assertSame([], $commands->pending('master'));
     }
 
     public function testMasterProcessInformationIsPersisted(): void

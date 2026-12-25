@@ -51,7 +51,7 @@ trait MapsChatCompletionMessages
     /**
      * Map a user message to Chat Completions format.
      *
-     * @param array<int, array<string, mixed>> $chatMessages
+     * @param list<array<string, mixed>> $chatMessages
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$chatMessages): void
     {
@@ -76,8 +76,8 @@ trait MapsChatCompletionMessages
     /**
      * Map an assistant message to Chat Completions format.
      *
-     * @param array<int, array<string, mixed>> $chatMessages
-     * @param-out non-empty-array<int, array<string, mixed>> $chatMessages
+     * @param list<array<string, mixed>> $chatMessages
+     * @param-out non-empty-list<array<string, mixed>> $chatMessages
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$chatMessages): void
     {
@@ -114,7 +114,7 @@ trait MapsChatCompletionMessages
     /**
      * Map a tool result message to Chat Completions format.
      *
-     * @param array<int, array<string, mixed>> $chatMessages
+     * @param list<array<string, mixed>> $chatMessages
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$chatMessages): void
     {

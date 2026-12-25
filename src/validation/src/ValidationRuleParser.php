@@ -69,6 +69,7 @@ class ValidationRuleParser
      * Parse the human-friendly rules into a full rules array for the validator.
      *
      * @param array<array-key, mixed> $rules
+     * @return object{rules: array<array-key, list<mixed>>, implicitAttributes: array<string, list<string>>}&stdClass
      */
     public function explode(array $rules): stdClass
     {
@@ -403,11 +404,11 @@ class ValidationRuleParser
      * Merge additional rules into a given attribute(s).
      *
      * @param array<array-key, mixed> $results
-     * @param array<array-key, mixed>|object|string $attribute
+     * @param array<array-key, mixed>|string $attribute
      * @param array<array-key, mixed>|object|string $rules
      * @return array<array-key, mixed>
      */
-    public function mergeRules(array $results, array|object|string $attribute, array|object|string $rules = []): array
+    public function mergeRules(array $results, array|string $attribute, array|object|string $rules = []): array
     {
         if (is_array($attribute)) {
             foreach ($attribute as $innerAttribute => $innerRules) {
@@ -452,6 +453,7 @@ class ValidationRuleParser
 
         $results[$attribute] = array_merge(
             isset($results[$attribute]) ? $this->explodeExplicitRule($results[$attribute], $attribute) : [],
+            // @phpstan-ignore argument.type (exploding one rule set gives one result)
             $merge
         );
     }
@@ -490,6 +492,7 @@ class ValidationRuleParser
                 return self::$parseCache[$rule];
             }
 
+            // @phpstan-ignore argument.type (a rule that is not a rule object is a string or Stringable)
             $parsed = static::parseStringRule($rule);
             $parsed[0] = static::normalizeRule($parsed[0]);
 

@@ -80,7 +80,7 @@ trait InteractsWithMeilisearch
     {
         $this->meilisearch = new MeilisearchClient(
             $this->getMeilisearchHost(),
-            // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (integration tests read service settings from the test process environment)
+            // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (integration tests read service settings from the test process environment), argument.type (the variable holds the API key)
             Env::get('MEILISEARCH_KEY', '')
         );
     }

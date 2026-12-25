@@ -12,6 +12,7 @@ use Hypervel\Grpc\Health\V1\HealthCheckResponse;
 use Hypervel\Grpc\Health\V1\HealthListRequest;
 use Hypervel\Grpc\Health\V1\HealthListResponse;
 use Hypervel\Grpc\Metadata;
+use SensitiveParameter;
 
 class HealthClient extends BaseClient
 {
@@ -23,7 +24,9 @@ class HealthClient extends BaseClient
      */
     public function check(
         HealthCheckRequest $request,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): UnaryCall {
         return $this->_simpleRequest(
@@ -43,7 +46,9 @@ class HealthClient extends BaseClient
      */
     public function list(
         HealthListRequest $request,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): UnaryCall {
         return $this->_simpleRequest(
@@ -63,7 +68,9 @@ class HealthClient extends BaseClient
      */
     public function watch(
         HealthCheckRequest $request,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): ServerStreamingCall {
         return $this->_serverStreamRequest(

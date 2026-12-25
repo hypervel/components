@@ -16,6 +16,7 @@ use Hypervel\Ai\Providers\Concerns\HasTextGateway;
 use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
 use Override;
+use SensitiveParameter;
 
 class OllamaProvider extends Provider implements EmbeddingProvider, TextProvider
 {
@@ -32,7 +33,7 @@ class OllamaProvider extends Provider implements EmbeddingProvider, TextProvider
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

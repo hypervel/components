@@ -93,7 +93,7 @@ final class SharedTagFlushCheck implements CheckInterface
         // In lazy mode (Hypervel default), orphans remain in Tag B hash
         // They will be cleaned by the scheduled prune command
         $result->assert(
-            $context->redis->hExists($secondTagKey, $key),
+            $context->redis->hExists($secondTagKey, $key) === true,
             'Orphaned field exists in shared tag (lazy cleanup - will be cleaned by prune command)'
         );
     }

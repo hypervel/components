@@ -12,17 +12,19 @@ use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use RuntimeException;
+use SensitiveParameter;
 
 use function base64_decode;
 use function base64_encode;
 use function compact;
 use function dirname;
+use function explode;
 use function Hypervel\Prompts\password;
 use function Hypervel\Prompts\select;
+use function intval;
 use function is_string;
 use function ltrim;
-use function octdec;
-use function preg_split;
+use function str_replace;
 use function str_starts_with;
 use function strpos;
 use function substr;
@@ -128,7 +130,7 @@ class EnvironmentEncryptCommand extends Command
                         throw new RuntimeException("Unable to determine permissions for [{$encryptedFile}].");
                     }
 
-                    $mode = octdec($permissions);
+                    $mode = intval($permissions, 8);
                 }
 
                 $this->files->replace($encryptedFile, $encrypted, $mode);
@@ -149,7 +151,11 @@ class EnvironmentEncryptCommand extends Command
 
         $this->components->info('Environment successfully encrypted.');
 
-        $this->components->twoColumnDetail('Key', $keyPassed ? $key : 'base64:' . base64_encode($key));
+        // Unlike upstream, a key the caller supplied is not printed back into the output and its logs.
+        if (! $keyPassed) {
+            $this->components->twoColumnDetail('Key', 'base64:' . base64_encode($key));
+        }
+
         $this->components->twoColumnDetail('Cipher', $cipher);
         $this->components->twoColumnDetail('Encrypted file', $encryptedFile);
 
@@ -170,7 +176,7 @@ class EnvironmentEncryptCommand extends Command
             $previousOutput .= $entry['name'] . '=' . $entry['encrypted'] . "\n";
         }
 
-        foreach (Lines::process(preg_split('/\r\n|\r|\n/', $contents)) as $entry) {
+        foreach (Lines::process(explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))) as $entry) {
             $pos = strpos($entry, '=');
 
             if ($pos === false || $pos === 0) {
@@ -212,7 +218,7 @@ class EnvironmentEncryptCommand extends Command
 
         $entries = [];
 
-        foreach (preg_split('/\r\n|\r|\n/', $contents) as $index => $line) {
+        foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $contents)) as $index => $line) {
             if (trim($line) === '' || str_starts_with(ltrim($line), '#')) {
                 continue;
             }
@@ -242,7 +248,7 @@ class EnvironmentEncryptCommand extends Command
     /**
      * Parse the encryption key.
      */
-    protected function parseKey(string $key): string
+    protected function parseKey(#[SensitiveParameter] string $key): string
     {
         if (Str::startsWith($key, $prefix = 'base64:')) {
             $key = base64_decode(Str::after($key, $prefix));

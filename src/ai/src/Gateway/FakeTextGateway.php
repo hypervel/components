@@ -280,7 +280,7 @@ class FakeTextGateway implements StepTextGateway
             ),
             is_array($response) => new StructuredTextResponse(
                 $response,
-                json_encode($response),
+                json_encode($response, JSON_THROW_ON_ERROR),
                 new TextUsage,
                 new Meta($provider->name(), $model)
             ),

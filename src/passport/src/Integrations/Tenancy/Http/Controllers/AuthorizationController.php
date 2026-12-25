@@ -80,6 +80,7 @@ class AuthorizationController
             $authorization = $this->authorizations->resolve([
                 ...$pushed->only(['client_id', 'registration_id', 'parameters', 'scopes', 'redirect_uri']), 'pushed' => true,
             ], $psrRequest);
+            // @phpstan-ignore offsetAccess.notFound (the pushed request lookup above required the client ID)
             $forward = ['client_id' => $parameters['client_id'], 'request_uri' => $parameters['request_uri']];
             $parameters = [...$pushed->parameters, 'redirect_uri' => $pushed->redirect_uri];
         } else {

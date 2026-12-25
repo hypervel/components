@@ -528,6 +528,7 @@ class Migrator
         $reflectionClass = new ReflectionClass($migration);
 
         if ($reflectionClass->isAnonymous()) {
+            // @phpstan-ignore argument.type (anonymous migrations come from PHP files)
             $name = $this->getMigrationName($reflectionClass->getFileName());
         }
 
@@ -607,6 +608,7 @@ class Migrator
         $class = $this->getMigrationClass($this->getMigrationName($path));
 
         if (class_exists($class) && realpath($path) == (new ReflectionClass($class))->getFileName()) {
+            // @phpstan-ignore return.type (a named migration file declares the class derived from its filename)
             return new $class;
         }
 
@@ -618,6 +620,7 @@ class Migrator
                 : clone $migration;
         }
 
+        // @phpstan-ignore return.type (a named migration file declares the class derived from its filename)
         return new $class;
     }
 

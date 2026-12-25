@@ -25,7 +25,6 @@ use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Ai\Files\StoredVideo;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
@@ -82,14 +81,12 @@ trait MapsAttachments
             $attachment instanceof LocalImage => [
                 'type' => 'image',
                 'mime_type' => $attachment->mimeType() ?? 'image/png',
-                'data' => base64_encode(file_get_contents($attachment->path)),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof StoredImage => [
                 'type' => 'image',
                 'mime_type' => $attachment->mimeType() ?? 'image/png',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof ProviderDocument => [
                 'type' => 'document',
@@ -103,7 +100,7 @@ trait MapsAttachments
             $attachment instanceof LocalDocument => [
                 'type' => 'document',
                 'mime_type' => $attachment->mimeType() ?? 'application/octet-stream',
-                'data' => base64_encode(file_get_contents($attachment->path)),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof RemoteDocument => [
                 'type' => 'document',
@@ -113,9 +110,7 @@ trait MapsAttachments
             $attachment instanceof StoredDocument => [
                 'type' => 'document',
                 'mime_type' => $attachment->mimeType() ?? 'application/octet-stream',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof Base64Audio => [
                 'type' => 'audio',
@@ -125,14 +120,12 @@ trait MapsAttachments
             $attachment instanceof LocalAudio => [
                 'type' => 'audio',
                 'mime_type' => $attachment->mimeType() ?? 'audio/mp3',
-                'data' => base64_encode(file_get_contents($attachment->path)),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof StoredAudio => [
                 'type' => 'audio',
                 'mime_type' => $attachment->mimeType() ?? 'audio/mp3',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof RemoteAudio => [
                 'type' => 'audio',
@@ -147,14 +140,12 @@ trait MapsAttachments
             $attachment instanceof LocalVideo => [
                 'type' => 'video',
                 'mime_type' => $attachment->mimeType() ?? 'video/mp4',
-                'data' => base64_encode(file_get_contents($attachment->path)),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof StoredVideo => [
                 'type' => 'video',
                 'mime_type' => $attachment->mimeType() ?? 'video/mp4',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof RemoteVideo => $this->isYouTubeUrl($attachment->url) ? array_filter([
                 'type' => 'video',
@@ -168,7 +159,7 @@ trait MapsAttachments
             $attachment instanceof UploadedFile => [
                 'type' => $this->contentTypeFor($attachment->getClientMimeType()),
                 'mime_type' => $attachment->getClientMimeType(),
-                'data' => base64_encode($attachment->get()),
+                'data' => base64_encode($attachment->getContent()),
             ],
             default => throw new InvalidArgumentException('Unsupported attachment type [' . get_debug_type($attachment) . ']'),
         };

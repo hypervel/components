@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database\Eloquent\ModelBootTest;
 
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
+use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine;
@@ -17,6 +19,7 @@ use ReflectionProperty;
 use RuntimeException;
 use Throwable;
 
+use function array_column;
 use function Hypervel\Coroutine\go;
 
 class ModelBootTest extends TestCase
@@ -34,7 +37,7 @@ class ModelBootTest extends TestCase
         PostPublicationFailureModel::reset();
     }
 
-    public function testSameOwnerRecursionBeforePublicationThrowsAndLaterRetries(): void
+    public function testSameOwnerRecursionBeforePublicationFailsTheModelUntilBootStateIsCleared(): void
     {
         try {
             new RecursiveBootModel;
@@ -48,6 +51,11 @@ class ModelBootTest extends TestCase
         }
 
         RecursiveBootModel::$recurse = false;
+
+        $this->assertBootFailed(RecursiveBootModel::class, $exception);
+        $this->assertSame(1, RecursiveBootModel::$bootCalls);
+
+        Model::clearBootedModels();
 
         $this->assertInstanceOf(RecursiveBootModel::class, new RecursiveBootModel);
         $this->assertSame(2, RecursiveBootModel::$bootCalls);
@@ -104,7 +112,60 @@ class ModelBootTest extends TestCase
         $this->assertSame(1, ConcurrentBootModel::$bootCalls);
     }
 
-    public function testBootedHookFailureLeavesTheModelPublishedAndClearsOwnership(): void
+    public function testSiblingCoroutineWaitingOnAFailedBootFailsWithoutBootingAgain(): void
+    {
+        $failure = new RuntimeException('boot failure');
+        ConcurrentBootModel::$failure = $failure;
+        ConcurrentBootModel::$bootStarted = new Channel(1);
+        ConcurrentBootModel::$continueBoot = new Channel(1);
+        $completed = new Channel(2);
+
+        foreach (['first', 'second'] as $name) {
+            go(static function () use ($name, $completed): void {
+                try {
+                    new ConcurrentBootModel;
+                    $completed->push([$name, null]);
+                } catch (Throwable $throwable) {
+                    $completed->push([$name, $throwable]);
+                }
+            });
+        }
+
+        $this->assertTrue(ConcurrentBootModel::$bootStarted->pop(1.0));
+
+        ConcurrentBootModel::$continueBoot->push(true);
+
+        $results = array_column([$completed->pop(1.0), $completed->pop(1.0)], 1, 0);
+
+        $this->assertSame($failure, $results['first']);
+        $this->assertInstanceOf(RuntimeException::class, $results['second']);
+        $this->assertSame($failure, $results['second']->getPrevious());
+        $this->assertSame(1, ConcurrentBootModel::$bootCalls);
+    }
+
+    public function testCanceledBootFailsLaterCallersWithoutCancelingThem(): void
+    {
+        ConcurrentBootModel::$bootStarted = new Channel(1);
+        ConcurrentBootModel::$continueBoot = new Channel(1);
+
+        $coroutine = go(static function (): void {
+            new ConcurrentBootModel;
+        });
+
+        $this->assertTrue(ConcurrentBootModel::$bootStarted->pop(1.0));
+        $this->assertTrue(Coroutine::cancelById($coroutine, true));
+
+        try {
+            new ConcurrentBootModel;
+            $this->fail('Expected the canceled model boot to fail later construction.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Model [' . ConcurrentBootModel::class . '] failed to boot.', $exception->getMessage());
+            $this->assertInstanceOf(ForeignCancellationException::class, $exception->getPrevious());
+            $this->assertFalse(FrameworkCoroutine::causedByCancellation($exception));
+        }
+    }
+
+    public function testBootedHookFailureFailsTheModelAndClearsOwnership(): void
     {
         $failure = new RuntimeException('booted hook failure');
         PostPublicationFailureModel::$failurePhase = 'hook';
@@ -119,11 +180,11 @@ class ModelBootTest extends TestCase
 
         PostPublicationFailureModel::$failurePhase = null;
 
-        $this->assertInstanceOf(PostPublicationFailureModel::class, new PostPublicationFailureModel);
+        $this->assertBootFailed(PostPublicationFailureModel::class, $failure);
         $this->assertSame(1, PostPublicationFailureModel::$bootCalls);
     }
 
-    public function testBootedCallbackFailureLeavesTheModelPublishedAndClearsOwnership(): void
+    public function testBootedCallbackFailureFailsTheModelAndClearsOwnership(): void
     {
         $failure = new RuntimeException('booted callback failure');
         PostPublicationFailureModel::$failurePhase = 'callback';
@@ -138,11 +199,11 @@ class ModelBootTest extends TestCase
 
         PostPublicationFailureModel::$failurePhase = null;
 
-        $this->assertInstanceOf(PostPublicationFailureModel::class, new PostPublicationFailureModel);
+        $this->assertBootFailed(PostPublicationFailureModel::class, $failure);
         $this->assertSame(1, PostPublicationFailureModel::$bootCalls);
     }
 
-    public function testBootedEventFailureLeavesTheModelPublishedAndClearsOwnership(): void
+    public function testBootedEventFailureFailsTheModelAndClearsOwnership(): void
     {
         $failure = new RuntimeException('booted event failure');
         $dispatcher = Double::for(Dispatcher::class)->strict();
@@ -163,7 +224,7 @@ class ModelBootTest extends TestCase
             Model::unsetEventDispatcher();
         }
 
-        $this->assertInstanceOf(PostPublicationFailureModel::class, new PostPublicationFailureModel);
+        $this->assertBootFailed(PostPublicationFailureModel::class, $failure);
         $this->assertSame(1, PostPublicationFailureModel::$bootCalls);
     }
 
@@ -175,6 +236,22 @@ class ModelBootTest extends TestCase
         Model::clearBootedModels();
 
         $this->assertSame([], $booting->getValue());
+    }
+
+    /**
+     * Assert that constructing the model fails because its boot failed with the given exception.
+     *
+     * @param class-string<Model> $model
+     */
+    protected function assertBootFailed(string $model, Throwable $failure): void
+    {
+        try {
+            new $model;
+            $this->fail("Expected constructing [{$model}] to fail after its boot failed.");
+        } catch (RuntimeException $exception) {
+            $this->assertSame("Model [{$model}] failed to boot.", $exception->getMessage());
+            $this->assertSame($failure, $exception->getPrevious());
+        }
     }
 }
 
@@ -239,11 +316,17 @@ class ConcurrentBootModel extends Model
 
     public static int $bootCalls = 0;
 
+    public static ?Throwable $failure = null;
+
     protected static function booting(): void
     {
         ++static::$bootCalls;
         static::$bootStarted?->push(true);
         static::$continueBoot?->pop(1.0);
+
+        if (static::$failure !== null) {
+            throw static::$failure;
+        }
     }
 
     public static function reset(): void
@@ -251,6 +334,7 @@ class ConcurrentBootModel extends Model
         static::$bootStarted = null;
         static::$continueBoot = null;
         static::$bootCalls = 0;
+        static::$failure = null;
     }
 }
 

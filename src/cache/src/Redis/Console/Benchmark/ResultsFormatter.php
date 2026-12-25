@@ -178,6 +178,7 @@ class ResultsFormatter
      */
     private function formatValue(float $value, string $format): string
     {
+        // @phpstan-ignore return.type (the decimal formatter takes numeric metrics with fixed precision)
         return match ($format) {
             'rate' => Number::format($value, precision: 0),
             'time' => Number::format($value, precision: 4) . 's',

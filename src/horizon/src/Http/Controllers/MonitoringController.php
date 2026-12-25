@@ -50,8 +50,8 @@ class MonitoringController extends Controller
     {
         $jobIds = $this->tags->paginate(
             $tag,
-            $startingAt = (int) $request->query('starting_at', '0'),
-            (int) $request->query('limit', '25')
+            $startingAt = (int) $request->query->get('starting_at'),
+            (int) $request->query->get('limit') ?: 25
         );
 
         return [

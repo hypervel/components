@@ -8,6 +8,7 @@ use Hypervel\Saloon\Cache\Exceptions\CachingException;
 use Hypervel\Saloon\Exceptions\BodyException;
 use Hypervel\Saloon\Http\HeaderNormalizer;
 use Hypervel\Saloon\Http\PendingRequest;
+use Psr\Http\Message\StreamInterface;
 
 use function array_flip;
 use function array_intersect_key;
@@ -82,16 +83,20 @@ class CacheKey
      */
     private function requestIdentity(PendingRequest $pendingRequest, array $transportOptions): array
     {
+        // The PSR hooks can add a tenant's token or change the URI, so the key is built from the request
+        // they produce. The same request is then sent, so the hooks still run once.
+        $request = $pendingRequest->createPsrRequest();
+
         return [
             'connector' => $pendingRequest->connector()::class,
             'request' => $pendingRequest->request()::class,
-            'method' => $pendingRequest->method()->value,
-            'uri' => (string) $pendingRequest->uri(),
-            'headers' => $this->headers($pendingRequest->headers()),
+            'method' => $request->getMethod(),
+            'uri' => (string) $request->getUri(),
+            'headers' => $this->headers($request->getHeaders()),
             'cookies' => $pendingRequest->cookies(),
             'authentication' => $pendingRequest->transportAuthentication(),
             'certificate' => $pendingRequest->certificate(),
-            'body' => $this->body($pendingRequest),
+            'body' => $this->body($request->getBody()),
             'options' => array_intersect_key($transportOptions, array_flip(self::RESPONSE_OPTIONS)),
         ];
     }
@@ -116,16 +121,10 @@ class CacheKey
     }
 
     /**
-     * Read the prepared body without changing its position.
+     * Read the request body without changing its position.
      */
-    private function body(PendingRequest $pendingRequest): ?string
+    private function body(StreamInterface $body): string
     {
-        $body = $pendingRequest->preparedBody();
-
-        if ($body === null) {
-            return null;
-        }
-
         if (! $body->isSeekable()) {
             throw new BodyException('A cacheable request with a non-seekable body must define a custom cache key.');
         }

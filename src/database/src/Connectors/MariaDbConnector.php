@@ -6,6 +6,7 @@ namespace Hypervel\Database\Connectors;
 
 use InvalidArgumentException;
 use PDO;
+use SensitiveParameter;
 
 use function implode;
 
@@ -18,7 +19,7 @@ class MariaDbConnector extends MySqlConnector
      *
      * @throws InvalidArgumentException
      */
-    protected function getSqlMode(PDO $connection, array $config): ?string
+    protected function getSqlMode(PDO $connection, #[SensitiveParameter] array $config): ?string
     {
         if (isset($config['modes'])) {
             return implode(',', $config['modes']);

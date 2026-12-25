@@ -573,12 +573,12 @@ class FreshBuildTest extends TestCase
             }
         }];
 
-        yield 'shouldCoordinateSharedResolution()' => [fn () => new class extends CountingContainer {
-            protected function shouldCoordinateSharedResolution(string $abstract, mixed $concrete, bool $raiseEvents): bool
+        yield 'publishesWorkerSharedInstance()' => [fn () => new class extends CountingContainer {
+            protected function publishesWorkerSharedInstance(string $abstract, mixed $concrete, bool $raiseEvents): bool
             {
                 ++$this->calls;
 
-                return parent::shouldCoordinateSharedResolution($abstract, $concrete, $raiseEvents);
+                return parent::publishesWorkerSharedInstance($abstract, $concrete, $raiseEvents);
             }
         }];
 

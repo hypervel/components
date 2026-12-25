@@ -130,6 +130,7 @@ class ControllerDispatcher implements ControllerDispatcherContract
      */
     private static function cacheActionParameters(string $class, string $method): ?RouteActionParameters
     {
+        // @phpstan-ignore argument.type (reflection checks the controller name)
         $action = RouteSignatureParameters::resolveActionMethod(new ReflectionClass($class), $method);
 
         if ($action === null) {

@@ -384,7 +384,7 @@ class ModelCompiler
         if (($content = $value->declaration->get('content')) !== null) {
             yield $content;
 
-            foreach ($content->node->value as $name => $node) {
+            foreach ($content->node->members() as $name => $node) {
                 yield new SourceTarget($node, $content->address->child($name));
             }
         }

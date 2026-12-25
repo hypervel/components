@@ -43,6 +43,7 @@ class ResourceInvoker
                 CoroutineContext::set(RequestContext::LIBRARY_SCRIPTS_CONTEXT_KEY, $resource->libraryScripts());
             }
 
+            // @phpstan-ignore argument.type (concrete resources declare handle with their own injected parameters)
             return Container::getInstance()->call([$resource, 'handle']);
         });
     }

@@ -207,6 +207,7 @@ trait InteractsWithRedis
         foreach ($patterns as $pattern) {
             $keys = $connection->keys($pattern);
             if (! empty($keys)) {
+                // @phpstan-ignore argument.unpackNonIterable (the client is not in a pipeline or transaction)
                 $connection->del(...$keys);
             }
         }

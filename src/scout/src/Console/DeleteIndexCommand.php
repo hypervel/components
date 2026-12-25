@@ -7,9 +7,7 @@ namespace Hypervel\Scout\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Scout\EngineManager;
-use Hypervel\Support\Str;
-
-use function class_exists;
+use Hypervel\Scout\Scout;
 
 /**
  * Delete a search index.
@@ -46,12 +44,6 @@ class DeleteIndexCommand extends Command
      */
     protected function indexName(string $name, Repository $config): string
     {
-        if (class_exists($name)) {
-            return (new $name)->indexableAs();
-        }
-
-        $prefix = $config->string('scout.prefix');
-
-        return ! Str::startsWith($name, $prefix) ? $prefix . $name : $name;
+        return Scout::resolveIndexName($name, $config);
     }
 }

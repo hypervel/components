@@ -16,9 +16,9 @@ use Hypervel\Support\Str;
 use function array_key_exists;
 use function array_keys;
 use function array_replace_recursive;
-use function getmypid;
 use function implode;
 use function is_array;
+use function posix_getpid;
 
 class ProvisioningPlan
 {
@@ -177,7 +177,7 @@ class ProvisioningPlan
             throw new Exception("The value of [{$supervisor}.minProcesses] must be greater than 0.");
         }
 
-        $options['parentId'] = getmypid();
+        $options['parentId'] = posix_getpid();
 
         return SupervisorOptions::fromArray(
             Arr::add($options, 'name', $this->master . ":{$supervisor}")

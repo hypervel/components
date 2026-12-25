@@ -6,12 +6,15 @@ namespace Hypervel\Tests\Redis;
 
 use Hypervel\Config\Repository;
 use Hypervel\Redis\RedisConfig;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class RedisConfigTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
+
     public function testConnectionConfigAppliesOptionalStandaloneDefaults(): void
     {
         $config = new Repository(['database' => ['redis' => [
@@ -112,6 +115,18 @@ class RedisConfigTest extends TestCase
         ]]]);
 
         (new RedisConfig($config))->connectionConfig('custom');
+    }
+
+    public function testConnectionConfigIsHiddenFromExceptionTraces(): void
+    {
+        $config = new Repository(['database' => ['redis' => [
+            'custom' => ['password' => 'secret-password'],
+        ]]]);
+
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => (new RedisConfig($config))->connectionConfig('custom'),
+        );
     }
 
     public function testConnectionConfigRejectsUnsupportedScheme(): void

@@ -13,6 +13,7 @@ use function array_keys;
 use function array_map;
 use function array_search;
 use function array_slice;
+use function array_values;
 use function count;
 
 class SelectPrompt extends Prompt
@@ -30,7 +31,9 @@ class SelectPrompt extends Prompt
     /**
      * Create a new SelectPrompt instance.
      *
-     * @param array<int|string, string>|Collection<int|string, string> $options
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string>|Collection<TKey, string> $options
      */
     public function __construct(
         public string $label,
@@ -89,10 +92,7 @@ class SelectPrompt extends Prompt
             return $this->default;
         }
 
-        if (array_is_list($this->options)) {
-            return $this->options[$this->highlighted] ?? null;
-        }
-        return array_keys($this->options)[$this->highlighted];
+        return $this->highlightedValue();
     }
 
     /**
@@ -100,10 +100,7 @@ class SelectPrompt extends Prompt
      */
     public function label(): ?string
     {
-        if (array_is_list($this->options)) {
-            return $this->options[$this->highlighted] ?? null;
-        }
-        return $this->options[array_keys($this->options)[$this->highlighted]] ?? null;
+        return array_values($this->options)[$this->highlighted] ?? null;
     }
 
     /**

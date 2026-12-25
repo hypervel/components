@@ -23,6 +23,7 @@ use Hypervel\Support\Facades\Mail;
 use Hypervel\Support\Testing\Fakes\MailFake;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -40,6 +41,7 @@ use Symfony\Component\Mime\RawMessage;
 
 class MailManagerTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     /**
@@ -128,6 +130,16 @@ class MailManagerTest extends TestCase
             [''],
             [' '],
         ];
+    }
+
+    public function testMailerConfigIsHiddenFromExceptionTraces(): void
+    {
+        $manager = new MailManager($this->app);
+
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => $manager->build(['transport' => 'unsupported', 'password' => 'secret-password']),
+        );
     }
 
     #[TestWith([null, 5876])]

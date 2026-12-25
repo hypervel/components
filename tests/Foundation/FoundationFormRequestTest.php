@@ -34,6 +34,7 @@ use Hypervel\Translation\Translator as TranslatorConcrete;
 use Hypervel\Validation\Factory as ValidationFactory;
 use Hypervel\Validation\Rules\Numeric;
 use Hypervel\Validation\ValidationException;
+use Hypervel\Validation\Validator as ValidationValidator;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
@@ -178,6 +179,17 @@ class FoundationFormRequestTest extends TestCase
         });
 
         $this->assertSame('login', $exception->errorBag);
+    }
+
+    public function testValidateThrowsTheExceptionInstanceSetOnTheValidator(): void
+    {
+        $request = $this->createRequest(['no' => 'name'], FoundationTestFormRequestWithExceptionInstance::class);
+
+        $exception = $this->catchException(ValidationException::class, function () use ($request) {
+            $request->validateResolved();
+        });
+
+        $this->assertSame($exception->validator->getException(), $exception);
     }
 
     public function testSettingsAreInheritedFromParentRequest(): void
@@ -1042,6 +1054,19 @@ class FoundationTestFormRequestStub extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+}
+
+class FoundationTestFormRequestWithExceptionInstance extends FormRequest
+{
+    public function rules(): array
+    {
+        return ['name' => 'required'];
+    }
+
+    public function withValidator(ValidationValidator $validator): void
+    {
+        $validator->setException(new ValidationException($validator));
     }
 }
 

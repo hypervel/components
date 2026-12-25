@@ -223,6 +223,7 @@ trait FilesystemDecorator
      * Write the contents of a file.
      *
      * @param File|resource|StreamInterface|string|UploadedFile $contents
+     * @return ($contents is File|UploadedFile ? false|string : bool)
      */
     public function put(string $path, mixed $contents, mixed $options = []): bool|string
     {

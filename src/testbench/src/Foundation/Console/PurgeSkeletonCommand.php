@@ -76,6 +76,7 @@ class PurgeSkeletonCommand extends Command
                 "{$environmentFile}.backup",
                 join_paths('bootstrap', 'cache', 'testbench.yaml'),
                 join_paths('bootstrap', 'cache', 'testbench.yaml.backup'),
+                // @phpstan-ignore argument.type (the variable holds the environment file name)
             ]))->map(fn (string $file) => $this->hypervel->basePath($file))
         ));
 

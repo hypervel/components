@@ -57,6 +57,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
+use SensitiveParameter;
 use stdClass;
 use Throwable;
 use UnitEnum;
@@ -121,6 +122,7 @@ class Connection extends BaseConnection implements LeasableConnection
      * Create a protocol connection with validated, unopened endpoint candidates.
      */
     public function __construct(
+        #[SensitiveParameter]
         array $config,
         protected ?EndpointSelector $selector,
         protected readonly RequestCompiler $compiler,
@@ -340,7 +342,7 @@ class Connection extends BaseConnection implements LeasableConnection
      * Dispatch stream completion only after the framework's successful lifecycle.
      *
      * @param array<array-key, mixed> $bindings
-     * @return Generator<int, stdClass|string>
+     * @return ($format is null ? Generator<int, stdClass> : Generator<int, string>)
      */
     protected function runQueryStream(string $sql, array $bindings, StreamContext $context, QueryOptions $options, bool $useReadPdo, ?string $format = null): Generator
     {
@@ -435,6 +437,7 @@ class Connection extends BaseConnection implements LeasableConnection
                     throw new InvalidArgumentException('Row-format execution hooks may replace binding values but cannot change their number.');
                 }
 
+                // @phpstan-ignore argument.type (changed bindings of equal length need at least one column)
                 $chunks = array_chunk($bindings, count($columns));
                 $index = 0;
 
@@ -1015,6 +1018,7 @@ class Connection extends BaseConnection implements LeasableConnection
      * Capture resolved diagnostics consistently for preparation and transfer failures.
      *
      * @param array<array-key, mixed> $bindings
+     * @param 'read'|'write' $role
      */
     protected function newRequestQueryException(Request $request, array $bindings, ClickHouseException|ConnectionException $failure, string $queryId, string $role, ?Transport $transport): QueryException
     {
@@ -1030,7 +1034,9 @@ class Connection extends BaseConnection implements LeasableConnection
             $queryId,
             [
                 'driver' => $this->getDriverName(),
+                // @phpstan-ignore offsetAccess.nonOffsetAccessible (Endpoint::url includes the validated host and port)
                 'host' => $endpoint['host'],
+                // @phpstan-ignore offsetAccess.nonOffsetAccessible (Endpoint::url includes the validated host and port)
                 'port' => $endpoint['port'],
                 'database' => $transport?->getEndpoint()->database ?? $this->database,
             ],

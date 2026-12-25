@@ -25,6 +25,7 @@ abstract class Assert extends PHPUnit
         bool $checkForIdentity = false,
         string $msg = ''
     ): void {
+        // @phpstan-ignore argument.type (a subset given as an object can be iterated)
         $constraint = new ArraySubset($subset, $checkForIdentity);
 
         PHPUnit::assertThat($array, $constraint, $msg);

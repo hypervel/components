@@ -141,6 +141,7 @@ class RoutingServiceProvider extends ServiceProvider
             }
 
             return $request->withParsedBody(
+                // @phpstan-ignore argument.type (the bridge builds the parsed body from the request's input array)
                 array_merge($request->getParsedBody() ?? [], $hypervelRequest->getPayload()->all())
             );
         });

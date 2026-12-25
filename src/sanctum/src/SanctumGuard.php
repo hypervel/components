@@ -19,6 +19,7 @@ use Hypervel\Sanctum\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
+use SensitiveParameter;
 use stdClass;
 
 use function hash;
@@ -308,7 +309,7 @@ class SanctumGuard implements GuardContract
     /**
      * Get the Context key for caching the authenticated user, keyed by token.
      */
-    protected function getContextKeyForToken(?string $token): string
+    protected function getContextKeyForToken(#[SensitiveParameter] ?string $token): string
     {
         if ($token === null || $token === '') {
             return $this->contextKey('user.default');

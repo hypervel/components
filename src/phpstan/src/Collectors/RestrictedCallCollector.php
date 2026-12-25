@@ -103,6 +103,7 @@ class RestrictedCallCollector implements Collector
             }
 
             // Exported nodes keep the marker's argument expressions, not the values of constants they read.
+            // @phpstan-ignore argument.type (an attribute's name is its class)
             $this->trackFiles(SourceFiles::forAttributeArguments($this->reflectionProvider, $method->getDeclaringClass(), $attribute->getName(), $method->getName()), $scope);
 
             $arguments = $attribute->getArgumentTypes();

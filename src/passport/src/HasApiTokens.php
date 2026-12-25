@@ -148,6 +148,7 @@ trait HasApiTokens
             }
         }
 
+        // @phpstan-ignore return.type (a matched key equals a guard's provider name, which is a string)
         return $matchingProvider ?? throw new LogicException('Unable to determine authentication provider for this model from configuration.');
     }
 

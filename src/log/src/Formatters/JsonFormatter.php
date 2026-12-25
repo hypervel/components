@@ -47,6 +47,7 @@ class JsonFormatter extends MonologJsonFormatter
 
         $context = $this->normalize($handler->buildContextForException($e), $depth + 1);
 
+        // @phpstan-ignore return.type (the handler's exception context is merged into the result)
         return is_array($context) ? array_replace($context, $response) : $response;
     }
 

@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Database\Connection;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Traits\GuardsProcessOutput;
+use SensitiveParameter;
 use Symfony\Component\Process\Process;
 
 use function call_user_func;
@@ -74,7 +75,7 @@ abstract class SchemaState
      * @param array<string, mixed> $config
      * @return array<string, string>
      */
-    abstract protected function baseVariables(array $config): array;
+    abstract protected function baseVariables(#[SensitiveParameter] array $config): array;
 
     /**
      * Create a new process instance.

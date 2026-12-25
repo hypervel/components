@@ -60,7 +60,7 @@ class CliLogger implements Logger
             $message['data']['channel_data'] = json_decode($message['data']['channel_data'], true);
         }
 
-        $message = json_encode($message, JSON_PRETTY_PRINT);
+        $message = json_encode($message, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
 
         (new Message($this->output))->render(
             Str::limit($message, 200)

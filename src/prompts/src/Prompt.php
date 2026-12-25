@@ -588,16 +588,27 @@ abstract class Prompt
             $output->capturePromptFrame($formatter->format($frame) ?? '');
         }
 
-        if ($output->isDecorated()) {
-            $output->write($frame);
+        static::writeFormatted($frame);
+    }
 
-            return;
-        }
+    /**
+     * Write formatted text, keeping only the terminal controls the output's decoration setting allows.
+     *
+     * Prompt text often comes from outside the program, such as file names or API results, so a control
+     * sequence in it must not reach the terminal, where it could rewrite the screen or the clipboard.
+     */
+    protected static function writeFormatted(string $text): void
+    {
+        $output = static::output();
 
-        // Formatting restores escaped backslashes that may terminate control sequences.
-        $frame = $output->getFormatter()->format($frame) ?? '';
+        // Formatting restores escaped backslashes that may terminate control sequences, so it runs first.
+        $text = $output->getFormatter()->format($text) ?? '';
 
-        $output->write(Utils::stripTerminalControls($frame), false, OutputInterface::OUTPUT_RAW);
+        $output->write(
+            $output->isDecorated() ? Utils::sanitizeTerminalFormatting($text) : Utils::stripTerminalControls($text),
+            false,
+            OutputInterface::OUTPUT_RAW,
+        );
     }
 
     /**

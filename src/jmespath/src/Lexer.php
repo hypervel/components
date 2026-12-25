@@ -314,6 +314,7 @@ class Lexer
             if ($state === self::STATE_SINGLE_CHAR) {
                 // Consume simple tokens like ".", ",", "@", etc.
                 $tokens[] = [
+                    // @phpstan-ignore offsetAccess.notFound (every single-character state has a simple token)
                     'type' => self::SIMPLE_TOKENS[$current],
                     'pos' => key($chars),
                     'value' => $current,

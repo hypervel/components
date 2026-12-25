@@ -6,6 +6,7 @@ namespace Hypervel\Data\Support;
 
 use Hypervel\Contracts\Pagination\CursorPaginator;
 use Hypervel\Contracts\Pagination\Paginator;
+use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\CursorPaginatedDataCollection;
@@ -28,7 +29,7 @@ class DataProperty
      * Create a new data property definition.
      *
      * @param class-string $className
-     * @param null|ReflectionAttribute<object> $autoLazy
+     * @param null|ReflectionAttribute<AutoLazy> $autoLazy
      * @param null|ReflectionAttribute<object> $cast
      * @param null|ReflectionAttribute<object> $transformer
      * @param null|non-empty-list<array-key> $inputMappedPath

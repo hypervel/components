@@ -12,6 +12,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\TenancyManager;
+use SensitiveParameter;
 
 use function count;
 
@@ -26,7 +27,7 @@ abstract class TenantAwareClient extends BaseClient
      *
      * @param array<string, mixed> $options
      */
-    public function __construct(string $target, array $options = [])
+    public function __construct(string $target, #[SensitiveParameter] array $options = [])
     {
         // Generated clients inherit this exact constructor, so dependency
         // injection cannot add tenancy services to its signature.
@@ -51,7 +52,7 @@ abstract class TenantAwareClient extends BaseClient
     /**
      * Prepare tenant-aware metadata for a new RPC.
      */
-    protected function prepareMetadata(array|Metadata $metadata): Metadata
+    protected function prepareMetadata(#[SensitiveParameter] array|Metadata $metadata): Metadata
     {
         $metadata = parent::prepareMetadata($metadata);
         $values = $metadata->values($this->tenantMetadataName);

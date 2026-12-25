@@ -26,7 +26,6 @@ use function array_key_exists;
 use function array_merge;
 use function call_user_func;
 use function is_object;
-use function json_encode;
 use function method_exists;
 
 class Dispatcher implements QueueingDispatcher
@@ -112,7 +111,7 @@ class Dispatcher implements QueueingDispatcher
 
         if (isset($uses[InteractsWithQueue::class], $uses[Queueable::class]) && ! $command->job) {
             // This synthetic job was never queued, so "sync" only labels its inline execution.
-            $command->setJob(new SyncJob($this->container, json_encode([]), 'sync', 'sync'));
+            $command->setJob(new SyncJob($this->container, '[]', 'sync', 'sync'));
         }
 
         $handler = $handler ?: $this->getCommandHandler($command);
@@ -149,10 +148,11 @@ class Dispatcher implements QueueingDispatcher
     /**
      * Dispatch the command to its resolved handler.
      */
-    private static function invokeHandler(mixed $handler, mixed $command): mixed
+    private static function invokeHandler(object $handler, mixed $command): mixed
     {
         $method = method_exists($handler, 'handle') ? 'handle' : '__invoke';
 
+        // @phpstan-ignore method.notFound (the handler defines the method chosen by name above)
         return $handler->{$method}($command);
     }
 
@@ -163,6 +163,7 @@ class Dispatcher implements QueueingDispatcher
     {
         $method = method_exists($command, 'handle') ? 'handle' : '__invoke';
 
+        // @phpstan-ignore argument.type (a command and its handle or __invoke method form a callable)
         return $container->call([$command, $method]);
     }
 
@@ -255,6 +256,8 @@ class Dispatcher implements QueueingDispatcher
 
     /**
      * Determine if the given command should be queued.
+     *
+     * @phpstan-assert-if-true =object $command
      */
     protected function commandShouldBeQueued(mixed $command): bool
     {
@@ -266,7 +269,7 @@ class Dispatcher implements QueueingDispatcher
      *
      * @throws RuntimeException
      */
-    public function dispatchToQueue(mixed $command): mixed
+    public function dispatchToQueue(object $command): mixed
     {
         $connection = $this->queueRoutes()->resolveConnection($command);
 
@@ -286,7 +289,7 @@ class Dispatcher implements QueueingDispatcher
     /**
      * Push the command onto the given queue instance.
      */
-    protected function pushCommandToQueue(Queue $queue, mixed $command): mixed
+    protected function pushCommandToQueue(Queue $queue, object $command): mixed
     {
         $queueName = $this->getAttributeValue($command, QueueAttribute::class, 'queue')
             ?? $this->resolveQueueFromQueueRoute($command)

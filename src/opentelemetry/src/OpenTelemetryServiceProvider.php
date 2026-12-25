@@ -52,7 +52,9 @@ class OpenTelemetryServiceProvider extends ServiceProvider
         $config = $this->app->make(Repository::class);
         $enabled = $config->boolean('opentelemetry.enabled');
         $propagatorFactory = $this->app->make(PropagatorFactory::class);
+        // @phpstan-ignore argument.type (the config file declares a list of propagator names and any other value fails in the factory)
         $textMapPropagator = $propagatorFactory->text($config->array('opentelemetry.propagators'));
+        // @phpstan-ignore argument.type (the config file declares a list of propagator names and any other value fails in the factory)
         $responsePropagator = $propagatorFactory->response($config->array('opentelemetry.response_propagators'));
         $deferredMeterProvider = $enabled ? new DeferredMeterProvider : null;
         $deferredTracerProvider = $enabled ? new DeferredTracerProvider : null;

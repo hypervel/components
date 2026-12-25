@@ -25,6 +25,7 @@ use Hypervel\Tests\TestCase;
 use Intervention\Image\Interfaces\ImageInterface;
 use PHPUnit\Framework\Attributes\RequiresFunction;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_slice;
 use function getimagesizefromstring;
@@ -36,7 +37,9 @@ use function imagepng;
 use function imagesavealpha;
 use function ob_get_clean;
 use function ob_start;
+use function pack;
 use function round;
+use function str_repeat;
 use function strlen;
 
 #[RequiresPhpExtension('gd')]
@@ -499,6 +502,67 @@ class GdDriverTest extends TestCase
         $contents = $driver->process($this->fakeImageContents(320, 240), $this->pipeline(new Cover(200, 150), format: 'png'));
 
         $this->assertSame([200, 150], $driver->dimensions($contents));
+    }
+
+    public function testRefusesAnImageOverThePixelLimitBeforeDecodingIt(): void
+    {
+        $driver = new GdDriver(50_000_000);
+        // Only a header, so reaching the decoder would fail with a different error.
+        $contents = "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NNC5', 20_000, 20_000, 8, 2, 0, 0, 0) . pack('N', 0);
+
+        foreach ([
+            static fn () => $driver->process($contents, new ImagePipeline),
+            static fn () => $driver->dimensions($contents),
+            static fn () => $driver->dominantColor($contents),
+        ] as $decode) {
+            try {
+                $decode();
+                $this->fail('An image over the pixel limit was decoded.');
+            } catch (ImageException $exception) {
+                $this->assertSame('The image is larger than the limit of [50000000] pixels.', $exception->getMessage());
+            }
+        }
+    }
+
+    #[TestWith([new Resize(1000, null)])]
+    #[TestWith([new Cover(200, 200)])]
+    #[TestWith([new Contain(200, 200)])]
+    #[TestWith([new Crop(200, 200)])]
+    #[TestWith([new Rotate(45)])]
+    public function testRefusesToEnlargeAnImagePastThePixelLimit(Transformation $transformation): void
+    {
+        $driver = new GdDriver(10_000);
+        $contents = $this->fakeImageContents(100, 100);
+
+        $this->assertSame([50, 100], $driver->dimensions($driver->process($contents, $this->pipeline(new Resize(50, null)))));
+        $this->assertSame([100, 100], $driver->dimensions($driver->process($contents, $this->pipeline(new Rotate(90)))));
+
+        $this->expectException(ImageException::class);
+        $this->expectExceptionMessageIs('The image is larger than the limit of [10000] pixels.');
+
+        $driver->process($contents, $this->pipeline($transformation));
+    }
+
+    public function testThePixelLimitCountsEveryFrameOfAnAnimation(): void
+    {
+        $driver = new GdDriver(5);
+
+        $this->assertSame([1, 1], $driver->dimensions($this->animatedGifContents(5)));
+
+        $this->expectException(ImageException::class);
+        $this->expectExceptionMessageIs('The image is larger than the limit of [5] pixels.');
+
+        $driver->dimensions($this->animatedGifContents(6));
+    }
+
+    /**
+     * Build an animated GIF with the given number of one-pixel frames.
+     */
+    protected function animatedGifContents(int $frames): string
+    {
+        return "GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00"
+            . str_repeat("!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00", $frames)
+            . ';';
     }
 
     protected function fakeImageContents(int $width = 100, int $height = 100): string

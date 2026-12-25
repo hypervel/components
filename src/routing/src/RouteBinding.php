@@ -40,6 +40,7 @@ class RouteBinding
 
             $callable = [$container->make($class), $method];
 
+            // @phpstan-ignore callable.nonCallable (the binding class defines the method it names)
             return $callable($value, $route);
         };
     }
@@ -76,6 +77,7 @@ class RouteBinding
                 return $callback($value);
             }
 
+            // @phpstan-ignore argument.type (the binding resolved a model from that class)
             throw (new ModelNotFoundException)->setModel($class);
         };
     }

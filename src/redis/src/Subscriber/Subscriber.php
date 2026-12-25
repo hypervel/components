@@ -10,6 +10,7 @@ use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
+use SensitiveParameter;
 use Throwable;
 
 use function array_map;
@@ -49,11 +50,13 @@ class Subscriber
     public function __construct(
         public string $host,
         public int $port = 6379,
+        #[SensitiveParameter]
         public string|array|null $password = null,
         public float $timeout = 5.0,
         public string $prefix = '',
         public ?string $username = null,
         public ?string $scheme = null,
+        #[SensitiveParameter]
         public array $context = [],
         protected ?StdoutLoggerInterface $logger = null,
     ) {

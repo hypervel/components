@@ -10,6 +10,8 @@ interface ViewFinderInterface
 {
     /**
      * Hint path delimiter value.
+     *
+     * @var non-empty-string
      */
     public const string HINT_PATH_DELIMITER = '::';
 

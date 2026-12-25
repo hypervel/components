@@ -59,6 +59,7 @@ class SentryHandler extends AbstractProcessingHandler
         private readonly bool $reportExceptions = true,
         private readonly bool $useFormattedMessage = false,
     ) {
+        // @phpstan-ignore argument.type (Monolog rejects a level it does not know)
         parent::__construct($level, $bubble);
     }
 

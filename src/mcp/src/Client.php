@@ -37,6 +37,7 @@ use Hypervel\Mcp\Support\MirroredParameters;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use SensitiveParameter;
 
 use function implode;
 use function in_array;
@@ -415,7 +416,7 @@ class Client
      *
      * @param array<string, mixed> $data
      */
-    public function __unserialize(array $data): void
+    public function __unserialize(#[SensitiveParameter] array $data): void
     {
         $this->name = Arr::get($data, 'name');
 

@@ -25,7 +25,6 @@ use stdClass;
 use WeakMap;
 use WeakReference;
 
-use function array_shift;
 use function array_unshift;
 use function array_values;
 use function is_callable;
@@ -116,12 +115,11 @@ class DeferredMeter implements MeterInterface
         AsynchronousInstrument $instrument,
         AsynchronousInstrument ...$instruments,
     ): ObservableCallbackInterface {
-        array_unshift($instruments, $instrument);
+        $remaining = array_values($instruments);
+        $instruments = [$instrument, ...$remaining];
 
         if ($this->delegate !== null && ! $this->containsOwnedDeferredInstrument($instruments)) {
-            $instrument = array_shift($instruments);
-
-            return $this->delegate->batchObserve($callback, $instrument, ...$instruments);
+            return $this->delegate->batchObserve($callback, $instrument, ...$remaining);
         }
 
         return $this->registerObservableCallback($callback, $instruments, true);

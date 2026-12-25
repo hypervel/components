@@ -8,8 +8,10 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Redis\RedisConnection;
 
 use function array_fill_keys;
+use function assert;
 use function in_array;
 use function is_array;
+use function is_object;
 use function time;
 
 /**
@@ -25,6 +27,7 @@ class ClusterTagIndex
     public static function replace(RedisConnection $connection, string $tagsKey, array $tags, ?int $seconds): bool
     {
         $multi = $connection->multi();
+        assert(is_object($multi));
         $multi->del($tagsKey);
 
         if ($tags !== []) {

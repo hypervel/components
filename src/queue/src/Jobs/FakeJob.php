@@ -53,7 +53,7 @@ class FakeJob extends Job
      */
     public function getRawBody(): string
     {
-        return json_encode($this->payload);
+        return json_encode($this->payload, JSON_THROW_ON_ERROR);
     }
 
     /**

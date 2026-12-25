@@ -17,6 +17,7 @@ use Hypervel\Engine\Exceptions\HttpClientException as EngineException;
 use Hypervel\Engine\Http\Client;
 use Hypervel\Engine\Http\RawResponse;
 use Psr\Http\Message\RequestInterface;
+use SensitiveParameter;
 use Swoole\Timer;
 
 use function ceil;
@@ -130,7 +131,7 @@ class SwooleConnection
      *
      * @param array<string, string[]> $headers
      */
-    private function exchange(string $method, string $target, array $headers, string $contents): RawResponse
+    private function exchange(string $method, string $target, #[SensitiveParameter] array $headers, string $contents): RawResponse
     {
         try {
             return $this->client->request($method, $target, $headers, $contents);

@@ -15,6 +15,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use Redis;
 use RedisCluster;
+use RedisException;
 use RuntimeException;
 
 class CacheRedisLockTest extends TestCase
@@ -318,6 +319,15 @@ class CacheRedisLockTest extends TestCase
             ->returns(5);
 
         $this->assertSame(5.0, $lock->getRemainingLifetime());
+    }
+
+    public function testGetRemainingLifetimeRejectsFailedRead(): void
+    {
+        [$lock, $redis] = $this->getLock();
+        $redis->expects('ttl')->with('foo')->returns(false);
+
+        $this->expectException(RedisException::class);
+        $lock->getRemainingLifetime();
     }
 
     public function testGetRemainingLifetimeReturnsNullWhenKeyDoesNotExist(): void

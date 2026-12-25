@@ -75,9 +75,7 @@ class PutMany
                 $preparedEntries[$namespacedKey] = $this->serialization->serialize($connection, $value);
             }
 
-            $namespacedKeys = array_keys($preparedEntries);
-
-            $results = $this->context->pipeline($connection, function (Redis $pipeline) use ($prefix, $preparedEntries, $seconds, $tagIds, $namespacedKeys): void {
+            $results = $this->context->pipeline($connection, function (Redis $pipeline) use ($prefix, $preparedEntries, $seconds, $tagIds): void {
                 // Publish values first so Prune cannot discard fresh memberships.
                 // Unlike SET NX, unconditional SETEX needs no
                 // conditional membership publication; keep these writes in one pipeline.
@@ -85,16 +83,9 @@ class PutMany
                     $pipeline->setex($prefix . $namespacedKey, $seconds, $serialized);
                 }
 
-                $score = $this->context->expirationScore($seconds);
-
-                // Batch ZADD: one command per tag with all cache keys as members
-                // ZADD format: key, score1, member1, score2, member2, ...
                 foreach ($tagIds as $tagId) {
-                    $zaddArguments = [];
-                    foreach ($namespacedKeys as $key) {
-                        $zaddArguments[] = $score;
-                        $zaddArguments[] = $key;
-                    }
+                    $zaddArguments ??= $this->zaddArguments(array_keys($preparedEntries), $seconds);
+                    // @phpstan-ignore argument.type (each pair starts with an integer score)
                     $pipeline->zadd($prefix . $tagId, ...$zaddArguments);
                 }
             });
@@ -142,16 +133,8 @@ class PutMany
                 return false;
             }
 
-            $score = $this->context->expirationScore($seconds);
-
-            // Batch ZADD: one command per tag with all cache keys as members
-            // Each tag's sorted set is in one slot, so variadic ZADD works in cluster
             foreach ($tagIds as $tagId) {
-                $zaddArguments = [];
-                foreach ($namespacedKeys as $key) {
-                    $zaddArguments[] = $score;
-                    $zaddArguments[] = $key;
-                }
+                $zaddArguments ??= $this->zaddArguments($namespacedKeys, $seconds);
                 if ($connection->zadd($prefix . $tagId, ...$zaddArguments) === false) {
                     $allSucceeded = false;
                 }
@@ -159,5 +142,24 @@ class PutMany
 
             return $allSucceeded;
         });
+    }
+
+    /**
+     * Build the score and member pairs once for all tags in the batch.
+     *
+     * @param list<string> $keys
+     * @return list<int|string>
+     */
+    private function zaddArguments(array $keys, int $seconds): array
+    {
+        $score = $this->context->expirationScore($seconds);
+        $arguments = [];
+
+        foreach ($keys as $key) {
+            $arguments[] = $score;
+            $arguments[] = $key;
+        }
+
+        return $arguments;
     }
 }

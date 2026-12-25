@@ -16,8 +16,8 @@ use function basename;
 use function dirname;
 use function file_exists;
 use function Hypervel\Prompts\select;
+use function intval;
 use function is_null;
-use function octdec;
 
 class ConfigPublishCommand extends Command
 {
@@ -89,7 +89,7 @@ class ConfigPublishCommand extends Command
                 throw new RuntimeException("Unable to determine permissions for [{$destination}].");
             }
 
-            $mode = octdec($permissions);
+            $mode = intval($permissions, 8);
         }
 
         $files->replace($destination, $files->get($file), $mode);

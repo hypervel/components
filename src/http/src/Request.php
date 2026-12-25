@@ -1459,6 +1459,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
             }
         }
 
+        // @phpstan-ignore return.type (the connecting address is a trusted proxy, so one address is always kept)
         return $clientIps ? array_reverse($clientIps) : [$firstTrustedIp];
     }
 

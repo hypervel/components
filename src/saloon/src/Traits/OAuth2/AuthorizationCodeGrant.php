@@ -114,6 +114,9 @@ trait AuthorizationCodeGrant
     /**
      * Exchange an authorization code for an access token.
      *
+     * The state returned to the callback must match the state the authorization URL was created
+     * with. Pass false for $validateState only when the state has already been checked elsewhere.
+     *
      * @template TRequest of Request
      * @param null|callable(TRequest): void $requestModifier
      * @return ($returnResponse is true ? Response : OAuthAuthenticator)
@@ -129,10 +132,15 @@ trait AuthorizationCodeGrant
         ?callable $requestModifier = null,
         #[SensitiveParameter]
         ?string $codeVerifier = null,
+        bool $validateState = true,
     ): OAuthAuthenticator|Response {
         $config = $this->oauthConfig();
         $config->validate();
-        $this->validateState($state, $expectedState);
+
+        if ($validateState) {
+            $this->validateState($state, $expectedState);
+        }
+
         $request = $this->resolveAccessTokenRequest($code, $config);
 
         // Adding the verifier here keeps PKCE working with a custom token request resolver.
@@ -142,7 +150,7 @@ trait AuthorizationCodeGrant
 
         $request = $config->modify($request);
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
         $response = $this->send($request);
 
@@ -182,7 +190,7 @@ trait AuthorizationCodeGrant
 
         $request = $config->modify($this->resolveRefreshTokenRequest($config, $refreshToken));
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
         $response = $this->send($request);
 
@@ -241,7 +249,7 @@ trait AuthorizationCodeGrant
         $config = $this->oauthConfig();
         $request = $config->modify($this->resolveUserRequest($config))->authenticate($oauthAuthenticator);
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
 
         return $this->send($request);
@@ -285,15 +293,13 @@ trait AuthorizationCodeGrant
         #[SensitiveParameter]
         ?string $expectedState,
     ): void {
-        if ($state === null && $expectedState === null) {
-            return;
+        if ($state === null || $state === '' || $expectedState === null || $expectedState === '') {
+            throw new InvalidStateException(
+                'The returned state and the expected state are both required. Pass them to getAccessToken(), or pass [validateState: false] when the state is checked elsewhere.'
+            );
         }
 
-        if ($state === null
-            || $state === ''
-            || $expectedState === null
-            || $expectedState === ''
-            || ! hash_equals($expectedState, $state)) {
+        if (! hash_equals($expectedState, $state)) {
             throw new InvalidStateException;
         }
     }

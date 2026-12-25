@@ -199,6 +199,7 @@ class Compiler
 
                 $collected = [];
 
+                // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
                 foreach ($values as $element) {
                     if (! $counted) {
                         $evaluation->charge(1);
@@ -229,6 +230,7 @@ class Compiler
             // Each element's visit to the right-hand side charges for it.
             $collected = [];
 
+            // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
             foreach ($values as $element) {
                 $result = $right($element, $evaluation);
 

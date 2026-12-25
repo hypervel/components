@@ -419,6 +419,8 @@ class Sftp
 
     /**
      * Call an ssh2_sftp_* function dynamically.
+     *
+     * @param callable-string $function
      */
     protected function callSftp(string $function, mixed ...$parameters): mixed
     {

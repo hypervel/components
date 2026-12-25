@@ -15,7 +15,6 @@ use function array_keys;
 use function array_push;
 use function count;
 use function is_array;
-use function is_object;
 
 class ValidationAccumulator
 {
@@ -201,7 +200,7 @@ class ValidationAccumulator
             && ! $rule instanceof RuleContract
             && ! $rule instanceof ValidationRuleContract
         ) {
-            return is_object($otherRule)
+            return ($otherRule instanceof Exists || $otherRule instanceof Unique)
                 && $otherRule::class === $rule::class
                 && $rule->queryParameters() === $otherRule->queryParameters()
                 && $rule->queryConditions()->toArray() === $otherRule->queryConditions()->toArray();

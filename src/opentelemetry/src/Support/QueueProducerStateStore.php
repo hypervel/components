@@ -69,6 +69,7 @@ class QueueProducerStateStore implements NonCopyableContext
             // Terminal events cannot distinguish byte-identical payloads, so LIFO discards no
             // correlation fact. Pop the stored list itself: reading it into a local first would
             // separate the array on every pop and make draining a bucket quadratic.
+            // @phpstan-ignore assign.propertyType (an emptied list is removed before the method returns)
             $state = array_pop($this->statesByPayload[$payload]);
 
             if ($this->statesByPayload[$payload] !== []) {
@@ -76,6 +77,7 @@ class QueueProducerStateStore implements NonCopyableContext
             }
         }
 
+        // @phpstan-ignore assign.propertyType (an emptied list is removed before the method returns)
         unset($this->statesByPayload[$payload]);
 
         if ($state->uuid !== null) {

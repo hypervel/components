@@ -62,17 +62,19 @@ class PropertyRules
      */
     public function removeType(string|ValidationRule ...$classes): static
     {
-        foreach ($this->rules as $i => $rule) {
+        $rules = $this->rules;
+
+        foreach ($rules as $i => $rule) {
             foreach ($classes as $class) {
                 if ($rule instanceof $class) {
-                    unset($this->rules[$i]);
+                    unset($rules[$i]);
 
                     continue 2;
                 }
             }
         }
 
-        $this->rules = array_values($this->rules);
+        $this->rules = array_values($rules);
 
         return $this;
     }

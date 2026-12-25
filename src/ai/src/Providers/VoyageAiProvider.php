@@ -20,6 +20,7 @@ use Hypervel\Ai\Providers\Concerns\HasRerankingGateway;
 use Hypervel\Ai\Providers\Concerns\Reranks;
 use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function in_array;
 use function is_string;
@@ -37,6 +38,7 @@ class VoyageAiProvider extends Provider implements EmbeddingProvider, RerankingP
      * @param array<string, mixed> $config
      */
     public function __construct(
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events,
     ) {

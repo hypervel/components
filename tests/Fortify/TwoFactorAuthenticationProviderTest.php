@@ -9,6 +9,7 @@ use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Repository as CacheRepositoryContract;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\TwoFactorAuthenticationProvider;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Fortify\Fixtures\FixedClock;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -23,6 +24,7 @@ use function strlen;
 
 class TwoFactorAuthenticationProviderTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     private const int TIMESTAMP = 1234567890;
@@ -200,6 +202,18 @@ class TwoFactorAuthenticationProviderTest extends TestCase
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught);
         }
+    }
+
+    public function testSecretAndCodeAreHiddenFromExceptionTraces(): void
+    {
+        $cache = Double::for(CacheRepositoryContract::class)->strict();
+        $cache->expects('add')->times(2)->resolves(fn () => throw new RuntimeException('Cache unavailable'));
+
+        $provider = $this->provider(cache: $cache);
+        $code = $this->codeAt(self::SECRET, self::TIMESTAMP);
+
+        $this->assertTraceArgumentsHide(self::SECRET, fn () => $provider->verify(self::SECRET, $code));
+        $this->assertTraceArgumentsHide($code, fn () => $provider->verify(self::SECRET, $code));
     }
 
     public function testGeneratedSecretCanBeVerified(): void

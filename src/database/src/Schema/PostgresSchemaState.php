@@ -7,6 +7,7 @@ namespace Hypervel\Database\Schema;
 use Hypervel\Database\Connection;
 use Hypervel\Support\Collection;
 use Override;
+use SensitiveParameter;
 use Symfony\Component\Process\Process;
 
 use function array_map;
@@ -92,7 +93,7 @@ class PostgresSchemaState extends SchemaState
      * Get the base variables for a dump / load command.
      */
     #[Override]
-    protected function baseVariables(array $config): array
+    protected function baseVariables(#[SensitiveParameter] array $config): array
     {
         $config['host'] ??= '';
 

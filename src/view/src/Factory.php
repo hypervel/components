@@ -73,13 +73,6 @@ class Factory implements FactoryContract
     protected array $pathEngineCache = [];
 
     /**
-     * The cache of normalized names for views.
-     *
-     * @var array<string, string>
-     */
-    protected array $normalizedNameCache = [];
-
-    /**
      * The registered pre-render observers.
      *
      * These are boot-time registrations (e.g. Telescope ViewWatcher, Sentry view
@@ -182,15 +175,13 @@ class Factory implements FactoryContract
      */
     public function first(array $views, Arrayable|array $data = [], array $mergeData = []): ViewContract
     {
-        $view = Arr::first($views, function ($view) {
-            return $this->exists($view);
-        });
-
-        if ($view === null) {
-            throw new InvalidArgumentException('None of the views in the given array exist.');
+        foreach ($views as $view) {
+            if ($this->exists($view)) {
+                return $this->make($view, $data, $mergeData);
+            }
         }
 
-        return $this->make($view, $data, $mergeData);
+        throw new InvalidArgumentException('None of the views in the given array exist.');
     }
 
     /**
@@ -238,6 +229,7 @@ class Factory implements FactoryContract
         else {
             $result = str_starts_with($empty, 'raw|')
                 ? substr($empty, 4)
+                // @phpstan-ignore argument.type (the empty result can be a raw string or a view name selected at runtime)
                 : $this->make($empty)->render();
         }
 
@@ -246,10 +238,13 @@ class Factory implements FactoryContract
 
     /**
      * Normalize a view name.
+     *
+     * Unlike upstream, the result is not cached: the factory lives for the worker,
+     * and a cache keyed by caller-supplied names would keep every name ever asked for.
      */
     protected function normalizeName(string $name): string
     {
-        return $this->normalizedNameCache[$name] ??= ViewName::normalize($name);
+        return ViewName::normalize($name);
     }
 
     /**

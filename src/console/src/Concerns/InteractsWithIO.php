@@ -267,6 +267,7 @@ trait InteractsWithIO
         $bar->finish();
 
         if (is_iterable($totalSteps)) {
+            // @phpstan-ignore return.type (the iterable is returned unchanged, but the check makes PHPStan forget the template)
             return $totalSteps;
         }
 
@@ -288,6 +289,7 @@ trait InteractsWithIO
     {
         $styled = $style ? "<{$style}>{$string}</{$style}>" : $string;
 
+        // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
         $this->output?->writeln($styled, $this->parseVerbosity($verbosity));
     }
 

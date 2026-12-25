@@ -15,7 +15,6 @@ use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Ai\Gateway\Concerns\ResolvesDocumentFilenames;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_map;
@@ -53,17 +52,15 @@ trait MapsAttachments
                 ],
                 $attachment instanceof LocalImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode(file_get_contents($attachment->path))],
+                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content())],
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    )],
+                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content())],
                 ],
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get())],
+                    'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent())],
                 ],
                 $attachment instanceof RemoteDocument => [
                     'type' => 'document_url',
@@ -77,7 +74,7 @@ trait MapsAttachments
                 ],
                 $attachment instanceof UploadedFile => [
                     'type' => 'document_url',
-                    'document_url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get()),
+                    'document_url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent()),
                     'document_name' => $attachment->getClientOriginalName(),
                 ],
                 default => throw new InvalidArgumentException(

@@ -120,6 +120,7 @@ use Hypervel\Tenancy\Http\Middleware\VerifyTenantAccess;
 use Hypervel\Tenancy\Http\Middleware\VerifyTenantSession;
 use Hypervel\Tenancy\Http\TenantCorsPolicy;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tenancy\Models\TenantAccessGrant;
 use Hypervel\Tenancy\Models\TenantDomain;
 use Hypervel\Tenancy\Models\TenantNotification;
 use Hypervel\Tenancy\Observers\TenantScopedObserver;
@@ -451,6 +452,7 @@ class TenancyServiceProvider extends ServiceProvider
         TenantTablePolicyRegistrar $policies,
     ): void {
         $this->app->booted(function () use ($policies): void {
+            /** @var class-string<TenantAccessGrant> $model */
             $model = $this->app->make(ConfigRepository::class)->string('tenancy.access_grants.model');
             $grantTable = (new $model)->getTable();
             $policies->register(

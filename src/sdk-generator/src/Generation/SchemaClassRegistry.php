@@ -29,6 +29,7 @@ use function compact;
 use function count;
 use function in_array;
 use function is_array;
+use function is_string;
 use function ksort;
 use function serialize;
 use function sort;
@@ -119,7 +120,8 @@ class SchemaClassRegistry
             foreach ($candidates as [$node, $kind, $base, $directory]) {
                 foreach ($groups as $index => $group) {
                     if ($comparator->declarationsEquivalent($group['members'][0]->composition->use, $node->composition->use)) {
-                        $groups[$index]['members'][] = $node;
+                        $group['members'][] = $node;
+                        $groups[$index] = $group;
 
                         continue 2;
                     }
@@ -193,7 +195,7 @@ class SchemaClassRegistry
                 $source = $memberPrimary->node;
                 $identity = $source->location->source . "\0" . $memberPrimary->address->key();
                 $metadata[$identity] ??= is_array($source->value)
-                    ? array_filter($source->value, static fn (int|string $name): bool => str_starts_with((string) $name, 'x-'), ARRAY_FILTER_USE_KEY)
+                    ? array_filter($source->value, static fn (int|string $name): bool => is_string($name) && str_starts_with($name, 'x-'), ARRAY_FILTER_USE_KEY)
                     : [];
                 $this->assignments[$member->composition->use->key()] = $classKey;
             }
@@ -253,7 +255,7 @@ class SchemaClassRegistry
                     if ($field->codec === ValueCodec::Raw || $field->schema?->inline) {
                         $description = $source->get('description');
                         $fieldDocumentation[$wireName] = new SchemaDocumentation(
-                            Description::normalize($description?->kind === SourceKind::String ? $description->value : null),
+                            Description::normalize($description?->kind === SourceKind::String ? $description->string() : null),
                             $source->get('deprecated')?->value === true,
                         );
                         $secret = $source->get('format')?->value === 'password';
@@ -286,8 +288,9 @@ class SchemaClassRegistry
 
                 foreach ($buckets[$bucket][$family] ?? [] as $index => $group) {
                     if ($signature === $group['signature'] && $this->sameFormValues($form, $group['body']->form, $comparator)) {
-                        $buckets[$bucket][$family][$index]['owners'][] = $owner;
-                        $buckets[$bucket][$family][$index]['bodies'][] = $body;
+                        $group['owners'][] = $owner;
+                        $group['bodies'][] = $body;
+                        $buckets[$bucket][$family][$index] = $group;
 
                         continue 2;
                     }

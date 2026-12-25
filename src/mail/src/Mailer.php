@@ -393,6 +393,7 @@ class Mailer implements MailerContract, MailQueueContract
     {
         $message->forgetTo();
 
+        // @phpstan-ignore offsetAccess.notFound (this runs only when a global address is set), offsetAccess.notFound (this runs only when a global address is set)
         $message->to($this->to['address'], $this->to['name'], true);
 
         $message->forgetCc();

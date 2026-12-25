@@ -12,6 +12,7 @@ use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Queue\Concerns\RegistersQueueConnectors;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Support\Traits\CapsuleManagerTrait;
+use SensitiveParameter;
 use UnitEnum;
 
 /**
@@ -121,7 +122,7 @@ class Manager
      *
      * @param array<string, mixed> $config
      */
-    public function addConnection(array $config, string $name = 'default'): void
+    public function addConnection(#[SensitiveParameter] array $config, string $name = 'default'): void
     {
         $this->container->make('config')->set("queue.connections.{$name}", $config);
     }

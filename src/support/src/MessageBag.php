@@ -383,6 +383,7 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
      */
     public function count(): int
     {
+        // @phpstan-ignore return.type (the recursive count includes every top-level element)
         return count($this->messages, COUNT_RECURSIVE) - count($this->messages);
     }
 

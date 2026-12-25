@@ -40,6 +40,7 @@ class RedirectIfAuthenticated
 
         foreach ($checkGuards as $guard) {
             if (Auth::guard($guard)->check()) {
+                // @phpstan-ignore return.type (a redirect needs a destination and a missing one must fail here)
                 return redirect($this->redirectTo($request));
             }
         }

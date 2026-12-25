@@ -673,12 +673,12 @@ class CustomUrlGeneratorResolver implements UrlGenerator
         return 'https://hypervel.org/current';
     }
 
-    public function previous(bool|string $fallback = false): string
+    public function previous(false|string $fallback = false): string
     {
         return 'https://hypervel.org/previous';
     }
 
-    public function previousPath(bool|string $fallback = false): string
+    public function previousPath(false|string $fallback = false): string
     {
         return '/previous';
     }

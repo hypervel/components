@@ -404,6 +404,7 @@ class Transport implements Transient
             // output. Abort natively, then rethrow after curl returns to PHP.
             $options[CURLOPT_READFUNCTION] = static function (CurlHandle $handle, mixed $stream, int $length) use ($upload, &$callbackFailure): string|int {
                 try {
+                    // @phpstan-ignore argument.type (curl requests a positive byte count)
                     return $upload->read($length);
                 } catch (Throwable $exception) {
                     $callbackFailure = FrameworkCoroutine::preferCancellation($callbackFailure, $exception);

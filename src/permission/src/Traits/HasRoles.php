@@ -227,6 +227,7 @@ trait HasRoles
             return new EloquentCollection;
         }
 
+        // @phpstan-ignore return.type (the registrar returns models of the validated role class)
         return $registrar
             ->getRoles([$roleKey => array_column($assignments, $roleKey)], false, $this->getRoleClass())
             ->values();
@@ -275,6 +276,7 @@ trait HasRoles
 
         $key = Guard::getModelKeyName($this->getRoleClass());
         $roleIds = array_map(
+            // @phpstan-ignore argument.type (an enum is never a role model)
             fn ($role) => $this->requireModelKey($role),
             $roles,
         );
@@ -411,23 +413,23 @@ trait HasRoles
         mixed $roles,
         ?PermissionPartition $partition,
     ): array {
-        return collect(Arr::wrap($roles))
-            ->flatten()
-            ->reduce(function ($array, $role) use ($partition) {
-                if ($role === null || $role === '') {
-                    return $array;
-                }
+        $keys = [];
 
-                $role = $this->getStoredRole($role, $partition);
-                $roleKey = $this->requireModelKey($role);
+        foreach (Arr::flatten(Arr::wrap($roles)) as $role) {
+            if ($role === null || $role === '') {
+                continue;
+            }
 
-                if (! in_array($roleKey, $array, true)) {
-                    $this->ensureModelSharesGuard($role);
-                    $array[] = $roleKey;
-                }
+            $role = $this->getStoredRole($role, $partition);
+            $roleKey = $this->requireModelKey($role);
 
-                return $array;
-            }, []);
+            if (! in_array($roleKey, $keys, true)) {
+                $this->ensureModelSharesGuard($role);
+                $keys[] = $roleKey;
+            }
+        }
+
+        return $keys;
     }
 
     /**
@@ -805,6 +807,7 @@ trait HasRoles
         $hasGuard = $guard !== null && $guard !== '';
 
         if ($roles instanceof EloquentCollection) {
+            // @phpstan-ignore argument.type (an Eloquent collection holds models, never nested lists)
             $this->ensureRoleCollectionMatchesPartition($roles);
 
             return $roles->intersect(
@@ -859,7 +862,7 @@ trait HasRoles
     /**
      * Determine if the model has all of the given role(s).
      *
-     * @param array<array-key, Role|string|UnitEnum>|Collection<array-key, Role|string|UnitEnum>|Role|string|UnitEnum $roles
+     * @param array<array-key, (Model&Role)|string|UnitEnum>|Collection<array-key, (Model&Role)|string|UnitEnum>|(Model&Role)|string|UnitEnum $roles
      */
     public function hasAllRoles(array|Collection|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
@@ -912,7 +915,7 @@ trait HasRoles
     /**
      * Determine if the model has exactly all of the given role(s).
      *
-     * @param array<array-key, Role|string|UnitEnum>|Collection<array-key, Role|string|UnitEnum>|Role|string|UnitEnum $roles
+     * @param array<array-key, (Model&Role)|string|UnitEnum>|Collection<array-key, (Model&Role)|string|UnitEnum>|(Model&Role)|string|UnitEnum $roles
      */
     public function hasExactRoles(array|Collection|Role|string|UnitEnum $roles, ?string $guard = null): bool
     {
@@ -926,7 +929,7 @@ trait HasRoles
             $roles = $this->convertPipeToArray($roles);
         }
 
-        if (is_string($roles) || $roles instanceof Role || $roles instanceof UnitEnum) {
+        if (! is_array($roles) && ! $roles instanceof Collection) {
             $roles = [$roles];
         }
 

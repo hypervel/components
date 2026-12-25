@@ -8,7 +8,6 @@ use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
 use SessionHandlerInterface;
 
-use function json_encode;
 use function serialize;
 
 class EncryptedStore extends Store
@@ -36,7 +35,7 @@ class EncryptedStore extends Store
         try {
             return $this->encrypter->decrypt($data);
         } catch (DecryptException) {
-            return $this->serialization === 'json' ? json_encode([]) : serialize([]);
+            return $this->serialization === 'json' ? '[]' : serialize([]);
         }
     }
 

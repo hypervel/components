@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Foundation\Console;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\AboutCommand;
 use Hypervel\Support\Facades\Artisan;
+use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\Assert;
@@ -80,16 +81,24 @@ class AboutCommandTest extends TestCase
         });
     }
 
-    public function testItDisplaysAnEmptyUrlWhenTheApplicationHasNoCanonicalUrl(): void
+    public function testItPreservesApplicationAndPackageValuesInJson(): void
     {
         config(['app.url' => null]);
+        AboutCommand::add('My Package', [
+            'Requires PHP' => '>=8.5 <9.0',
+            'Status' => Str::of('<fg=green;options=bold>ENABLED</>'),
+            '9200' => 'Active',
+        ]);
         $this->withoutMockingConsoleOutput();
 
         $this->artisan(AboutCommand::class, ['--json' => null]);
 
-        $output = json_decode(Artisan::output(), true);
+        $output = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame('', $output['environment']['url']);
+        $this->assertSame('>=8.5 <9.0', $output['my_package']['requires_php']);
+        $this->assertSame('ENABLED', $output['my_package']['status']);
+        $this->assertSame('Active', $output['my_package'][9200]);
     }
 
     #[DataProvider('proxyCacheStates')]

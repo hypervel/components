@@ -25,7 +25,6 @@ use function define;
 use function defined;
 use function exec;
 use function file_exists;
-use function getmypid;
 use function glob;
 use function hash_equals;
 use function Hypervel\Filesystem\glob_quote;
@@ -36,6 +35,7 @@ use function is_readable;
 use function is_string;
 use function json_decode;
 use function json_encode;
+use function posix_getpid;
 use function posix_getuid;
 use function preg_match;
 use function preg_split;
@@ -306,7 +306,7 @@ class Bootstrapper
     protected static function createRuntimeCopy(string $sourcePath, string $workingPath): string
     {
         $token = ParallelTesting::processToken() ?? 'default';
-        $pid = getmypid();
+        $pid = posix_getpid();
         // Normalize the temp dir so that BASE_PATH matches paths derived via
         // realpath(). On macOS, sys_get_temp_dir() returns /var/folders/...
         // but glob() resolves symlinks to /private/var/folders/..., causing
@@ -370,7 +370,7 @@ class Bootstrapper
 
         register_shutdown_function(static function () use ($pid): void {
             // A forked child inherits this callback but owns no runtime copy.
-            if (getmypid() !== $pid) {
+            if (posix_getpid() !== $pid) {
                 return;
             }
 
@@ -769,9 +769,8 @@ class Bootstrapper
         exec('ps -eo pid=,ppid= 2>/dev/null', $output);
 
         foreach ($output as $line) {
-            $parts = preg_split('/\s+/', trim($line));
-            if (count($parts) === 2) {
-                $map[(int) $parts[1]][] = (int) $parts[0];
+            if (preg_match('/^(\d+)\s+(\d+)$/', trim($line), $matches) === 1) {
+                $map[(int) $matches[2]][] = (int) $matches[1];
             }
         }
 

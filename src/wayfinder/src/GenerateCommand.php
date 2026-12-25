@@ -23,11 +23,8 @@ use ReflectionClass;
 use RuntimeException;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
-use function array_combine;
 use function array_fill_keys;
 use function array_filter;
-use function array_keys;
-use function array_map;
 use function array_pop;
 use function array_slice;
 use function array_unique;
@@ -542,15 +539,11 @@ class GenerateCommand extends Command
      */
     private function safeParamNames(string $method): array
     {
-        $reserved = [
-            'args' => 'routeArgs',
-            'options' => 'routeOptions',
-            'parsedArgs' => 'routeParsedArgs',
+        return [
+            'args' => $method === 'args' ? 'routeArgs' : 'args',
+            'options' => $method === 'options' ? 'routeOptions' : 'options',
+            'parsedArgs' => $method === 'parsedArgs' ? 'routeParsedArgs' : 'parsedArgs',
         ];
-
-        $params = array_map(fn (string $default, string $name) => $method === $name ? $default : $name, $reserved, array_keys($reserved));
-
-        return array_combine(array_keys($reserved), $params);
     }
 
     /**
@@ -921,7 +914,9 @@ class GenerateCommand extends Command
         $startLine = $method->getStartLine();
         $endLine = $method->getEndLine();
 
+        // @phpstan-ignore argument.type (a middleware's handle method is declared in a source file and an unreadable one must fail here)
         $lines = file($fileName);
+        // @phpstan-ignore argument.type (a middleware's handle method is declared in a source file and an unreadable one must fail here)
         $methodContents = implode('', array_slice($lines, $startLine - 1, $endLine - $startLine + 1));
 
         if (! str_contains($methodContents, 'URL::defaults')) {

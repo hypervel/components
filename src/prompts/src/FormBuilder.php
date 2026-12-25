@@ -124,7 +124,9 @@ class FormBuilder
     /**
      * Prompt the user to select an option.
      *
-     * @param array<int|string, string>|Collection<int|string, string> $options
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string>|Collection<TKey, string> $options
      * @param string|true $required
      */
     public function select(string $label, array|Collection $options, int|string|null $default = null, int $scroll = 5, mixed $validate = null, string $hint = '', bool|string $required = true, ?string $name = null, ?Closure $transform = null): self
@@ -135,7 +137,9 @@ class FormBuilder
     /**
      * Prompt the user to select multiple options.
      *
-     * @param array<int|string, string>|Collection<int|string, string> $options
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string>|Collection<TKey, string> $options
      * @param array<int|string>|Collection<int, int|string> $default
      */
     public function multiselect(string $label, array|Collection $options, array|Collection $default = [], int $scroll = 5, bool|string $required = false, mixed $validate = null, string $hint = 'Use the space bar to select options.', ?string $name = null, ?Closure $transform = null): self
@@ -162,7 +166,7 @@ class FormBuilder
     /**
      * Prompt the user for text input with auto-completion.
      *
-     * @param array<string>|Closure(string): array<string>|Collection<int, string> $options
+     * @param array<string>|Closure(string): (array<string>|Collection<int, string>)|Collection<int, string> $options
      */
     public function suggest(string $label, array|Closure|Collection $options, string $placeholder = '', string $default = '', int $scroll = 5, bool|string $required = false, mixed $validate = null, string $hint = '', ?string $name = null, ?Closure $transform = null): self
     {
@@ -285,6 +289,8 @@ class FormBuilder
      *
      * @param array<int, array<int, string>|string>|Collection<int, array<int, string>|string> $headers
      * @param array<int, array<int, string>>|Collection<int, array<int, string>> $rows
+     *
+     * @phpstan-param ($rows is null ? list<list<string>>|Collection<int, list<string>> : list<string|list<string>>|Collection<int, string|list<string>>) $headers
      */
     public function table(array|Collection $headers = [], array|Collection|null $rows = null, ?string $name = null): self
     {

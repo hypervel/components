@@ -33,6 +33,7 @@ use InvalidArgumentException;
 use JsonException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use Psr\Http\Message\StreamInterface;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function array_values;
@@ -207,7 +208,7 @@ class Factory
      * @return $this
      */
     #[BootOnly(whenShared: true)]
-    public function globalOptions(array|Closure $options): static
+    public function globalOptions(#[SensitiveParameter] array|Closure $options): static
     {
         $this->globalOptions = $options;
 
@@ -417,7 +418,7 @@ class Factory
             return $this;
         }
         $this->stubCallbacks = $this->stubCallbacks->merge(new Collection([
-            function ($request, $options) use ($callback) {
+            function ($request, #[SensitiveParameter] $options) use ($callback) {
                 $response = $callback;
 
                 while ($response instanceof Closure) {
@@ -470,7 +471,7 @@ class Factory
     #[TestsOnly(whenShared: true)]
     public function stubUrl(string $url, array|Closure|int|PromiseInterface|ResponseSequence|string $callback): static
     {
-        return $this->fake(function ($request, $options) use ($url, $callback) {
+        return $this->fake(function ($request, #[SensitiveParameter] $options) use ($url, $callback) {
             $pattern = Str::start($url, '*');
             $requestUrl = $request->url();
 
@@ -746,7 +747,7 @@ class Factory
      * @return $this
      */
     #[BootOnly(whenShared: true)]
-    public function registerConnection(string $name, array $config = []): static
+    public function registerConnection(string $name, #[SensitiveParameter] array $config = []): static
     {
         return $this->setConnectionConfig($name, $config);
     }
@@ -860,7 +861,7 @@ class Factory
      *
      * @param array<string, mixed> $options
      */
-    protected function createConnectionHandler(array $options): callable
+    protected function createConnectionHandler(#[SensitiveParameter] array $options): callable
     {
         $handler = HandlerFactory::create($options);
         unset($options['max_idle_handles'], $options['max_idle_multi_handlers']);
@@ -923,7 +924,7 @@ class Factory
      * @return $this
      */
     #[BootOnly(whenShared: true)]
-    public function setConnectionConfig(string $name, array $config): static
+    public function setConnectionConfig(string $name, #[SensitiveParameter] array $config): static
     {
         $this->validateConnectionConfig($config);
 
@@ -999,7 +1000,7 @@ class Factory
      *
      * @param array<string, mixed> $config
      */
-    protected function validateConnectionConfig(array $config): void
+    protected function validateConnectionConfig(#[SensitiveParameter] array $config): void
     {
         ReservedOptions::reject($config, true, 'registered connection configuration');
 
@@ -1015,7 +1016,7 @@ class Factory
      *
      * @param array<string, mixed> $options
      */
-    private function validateSwooleOptions(array $options): void
+    private function validateSwooleOptions(#[SensitiveParameter] array $options): void
     {
         if (array_key_exists('max_idle_multi_handlers', $options)) {
             throw new UnsupportedTransportException('max_idle_multi_handlers');
@@ -1038,7 +1039,7 @@ class Factory
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         if (static::hasMacro($method)) {
             return $this->macroCall($method, $parameters);

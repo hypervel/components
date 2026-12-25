@@ -36,6 +36,7 @@ class ServerRestartStrategy implements RestartStrategy
 
     protected bool $stopping = false;
 
+    /** @var non-empty-string */
     protected string $bin;
 
     /** @var non-empty-list<non-empty-string> */

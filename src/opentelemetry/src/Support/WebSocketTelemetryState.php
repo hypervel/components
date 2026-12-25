@@ -14,7 +14,7 @@ class WebSocketTelemetryState
     /**
      * Create WebSocket message telemetry state.
      *
-     * @param array<string, int|string> $attributes
+     * @param array<non-empty-string, int|string> $attributes
      */
     public function __construct(
         public Frame $frame,

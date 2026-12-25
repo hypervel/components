@@ -122,6 +122,7 @@ trait CopyTestbenchFiles
      */
     protected function testbenchEnvironmentFile(): string
     {
+        // @phpstan-ignore return.type (the variable holds the environment file name)
         return match (true) {
             property_exists($this, 'environmentFile') => $this->environmentFile,
             // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (selects the environment file to copy)

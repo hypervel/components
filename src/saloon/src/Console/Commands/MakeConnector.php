@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Console\Commands;
 
-use Closure;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -69,8 +68,6 @@ class MakeConnector extends MakeCommand
 
     /**
      * Prompt for missing input arguments using the returned questions.
-     *
-     * @return array<string, Closure|string>
      */
     protected function promptForMissingArgumentsUsing(): array
     {

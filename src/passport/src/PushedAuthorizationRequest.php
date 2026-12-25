@@ -6,12 +6,15 @@ namespace Hypervel\Passport;
 
 use Carbon\CarbonInterface;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Passport\Http\RequestParameters;
 
 /**
+ * @phpstan-import-type OAuthParameters from RequestParameters
+ *
  * @property string $id
  * @property null|string $client_id
  * @property null|string $registration_id
- * @property array<array-key, mixed> $parameters
+ * @property OAuthParameters $parameters
  * @property array<int, string> $scopes
  * @property string $redirect_uri
  * @property CarbonInterface $expires_at

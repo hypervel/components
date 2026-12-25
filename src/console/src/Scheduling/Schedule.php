@@ -40,10 +40,12 @@ use function array_filter;
 use function array_last;
 use function array_pop;
 use function array_values;
-use function class_exists;
 use function Hypervel\Support\enum_value;
 use function in_array;
+use function is_a;
 use function is_array;
+use function is_float;
+use function is_int;
 use function is_null;
 use function is_numeric;
 use function is_string;
@@ -188,13 +190,11 @@ class Schedule
      */
     public function command(SymfonyCommand|string $command, array $parameters = []): Event
     {
-        if ($command instanceof SymfonyCommand) {
-            $command = $command::class;
+        if (! $command instanceof SymfonyCommand && is_a($command, SymfonyCommand::class, true)) {
+            $command = Container::getInstance()->make($command);
         }
 
-        if (class_exists($command)) {
-            $command = Container::getInstance()->make($command);
-
+        if ($command instanceof SymfonyCommand) {
             $event = $this->exec(
                 $command->getName(),
                 $parameters,
@@ -272,6 +272,7 @@ class Schedule
         }
 
         $this->getDispatcher()->dispatch(
+            // @phpstan-ignore method.notFound (queued jobs use the Queueable trait)
             $job->onConnection($connection)->onQueue($queue)
         );
     }
@@ -287,6 +288,7 @@ class Schedule
             throw new RuntimeException('Cache driver not available. Scheduling unique jobs not supported.');
         }
 
+        // @phpstan-ignore method.notFound (queued jobs use the Queueable trait)
         $job = $job->onConnection($connection)->onQueue($queue);
 
         $lock = new UniqueLock(Container::getInstance()->make(Cache::class));
@@ -388,11 +390,19 @@ class Schedule
                 return $this->compileArrayInput($key, $value);
             }
 
-            if (! is_numeric($value) && ! preg_match('/^(-.$|--.*)/i', $value)) {
+            $named = ! is_numeric($key);
+
+            // Numbers and standalone flags stay readable in schedule:list. Everything else is quoted,
+            // so no value can end the argument it belongs to.
+            $literal = $named
+                ? '/^-?\d+(?:\.\d+)?$/D'
+                : '/^(?:-?\d+(?:\.\d+)?|-[A-Za-z0-9]|--[\w:.=-]*)$/D';
+
+            if (! is_int($value) && ! is_float($value) && preg_match($literal, $value) !== 1) {
                 $value = ProcessUtils::escapeArgument($value);
             }
 
-            return is_numeric($key) ? $value : "{$key}={$value}";
+            return $named ? $this->escapeParameterName($key) . "={$value}" : $value;
         })->implode(' ');
     }
 
@@ -408,16 +418,28 @@ class Schedule
         });
 
         if (is_string($key) && str_starts_with($key, '--')) {
+            $key = $this->escapeParameterName($key);
+
             $value = $value->map(function ($value) use ($key) {
                 return "{$key}={$value}";
             });
         } elseif (is_string($key) && str_starts_with($key, '-')) {
+            $key = $this->escapeParameterName($key);
+
             $value = $value->map(function ($value) use ($key) {
                 return "{$key} {$value}";
             });
         }
 
         return $value->implode(' ');
+    }
+
+    /**
+     * Quote a parameter name unless the shell reads every character of it literally.
+     */
+    protected function escapeParameterName(string $name): string
+    {
+        return preg_match('/^[\w:.-]+$/D', $name) === 1 ? $name : ProcessUtils::escapeArgument($name);
     }
 
     /**

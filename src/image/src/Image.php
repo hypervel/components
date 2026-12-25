@@ -38,6 +38,8 @@ use function base64_encode;
 use function getimagesizefromstring;
 use function in_array;
 use function is_null;
+use function is_string;
+use function str_starts_with;
 use function trim;
 
 class Image implements Responsable, Stringable
@@ -450,6 +452,9 @@ class Image implements Responsable, Stringable
 
         $path = trim($path . '/' . $name, '/');
 
+        // Reading the type rejects contents that are not an image before they are written.
+        $this->mimeType();
+
         $result = Container::getInstance()->make(FilesystemFactory::class)
             ->disk($disk)
             ->put($path, $this->toBytes(), $options);
@@ -555,10 +560,23 @@ class Image implements Responsable, Stringable
 
     /**
      * Get the MIME type of the processed image.
+     *
+     * @throws ImageException
      */
     public function mimeType(): string
     {
-        return $this->mimeType ??= (new finfo(FILEINFO_MIME_TYPE))->buffer($this->toBytes());
+        if ($this->mimeType !== null) {
+            return $this->mimeType;
+        }
+
+        $mimeType = (new finfo(FILEINFO_MIME_TYPE))->buffer($this->toBytes());
+
+        // An image that is not transformed is returned as it was given, whatever it contains.
+        if (! is_string($mimeType) || ! str_starts_with($mimeType, 'image/')) {
+            throw new ImageException('The contents are not an image.');
+        }
+
+        return $this->mimeType = $mimeType;
     }
 
     /**
@@ -722,8 +740,11 @@ class Image implements Responsable, Stringable
      */
     public function toResponse(Request $request): Response
     {
+        // An SVG opened on its own can run script, so the response is sandboxed as served files are.
         return new Response($this->toBytes(), 200, [
             'Content-Type' => $this->mimeType(),
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

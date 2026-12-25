@@ -14,8 +14,6 @@ use Hypervel\Data\Support\Lazy\RelationalLazy;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Traits\Macroable;
 
-use function call_user_func_array;
-
 abstract class Lazy
 {
     use Macroable {
@@ -145,6 +143,6 @@ abstract class Lazy
             return $this->callMacro($name, $arguments);
         }
 
-        return call_user_func_array([$this->resolve(), $name], $arguments);
+        return $this->resolve()->{$name}(...$arguments);
     }
 }

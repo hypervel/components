@@ -131,10 +131,13 @@ class PermissionRegistrar
 
     protected static ?TenancyIntegration $tenancy = null;
 
+    /** @var class-string<Model&PermissionContract> */
     protected string $permissionClass;
 
+    /** @var class-string<Model&RoleContract> */
     protected string $roleClass;
 
+    /** @var null|class-string<Model> */
     protected ?string $teamClass;
 
     public string $pivotRole;
@@ -1693,6 +1696,7 @@ class PermissionRegistrar
      * Get the permissions based on the passed params.
      *
      * @param array<string, mixed> $params
+     * @param null|class-string<Model> $permissionClass
      * @return Collection<int, Model>
      */
     public function getPermissions(array $params = [], bool $onlyOne = false, ?string $permissionClass = null): Collection
@@ -1736,6 +1740,7 @@ class PermissionRegistrar
      * @internal
      *
      * @param array<int, int|string|Stringable> $roleKeys
+     * @param null|class-string<Model> $permissionClass
      * @return Collection<int, Model>
      */
     public function getPermissionsForRoles(array $roleKeys, ?string $permissionClass = null): Collection
@@ -1779,6 +1784,7 @@ class PermissionRegistrar
      * Get the roles based on the passed params.
      *
      * @param array<string, mixed> $params
+     * @param null|class-string<Model> $roleClass
      * @return Collection<int, Model>
      */
     public function getRoles(array $params = [], bool $onlyOne = false, ?string $roleClass = null): Collection
@@ -1841,8 +1847,8 @@ class PermissionRegistrar
      * Normalize a requested base model's primary-key filter to the configured model.
      *
      * @param array<string, mixed> $params
-     * @param class-string $requestedClass
-     * @param class-string $configuredClass
+     * @param class-string<Model> $requestedClass
+     * @param class-string<Model> $configuredClass
      * @return array<string, mixed>
      */
     private function normalizeConfiguredModelKeyFilter(
@@ -2015,20 +2021,20 @@ class PermissionRegistrar
      */
     protected function filterModels(Collection $models, array $params, bool $onlyOne): Collection
     {
-        $method = $onlyOne ? 'first' : 'filter';
-
-        $result = $models->{$method}(static function (Model $model) use ($params): bool {
+        $matches = static function (Model $model) use ($params): bool {
             return array_all($params, fn ($value, $attribute) => self::attributeMatches(
                 $model->getAttribute($attribute),
                 $value,
             ));
-        });
+        };
 
-        if ($onlyOne) {
-            return new Collection($result ? [$result] : []);
+        if (! $onlyOne) {
+            return $models->filter($matches);
         }
 
-        return $result;
+        $model = $models->first($matches);
+
+        return new Collection($model === null ? [] : [$model]);
     }
 
     /**
@@ -2289,7 +2295,7 @@ class PermissionRegistrar
     /**
      * Get roles for cache.
      *
-     * @return Collection<int, Model>
+     * @return Collection<int, Model&RoleContract>
      */
     protected function getRolesForCache(): Collection
     {
@@ -2385,7 +2391,7 @@ class PermissionRegistrar
      */
     private function serializeStockPermissionsForCache(array $except, bool &$hasDeniedRolePermissions): array
     {
-        $permissions = $this->permissionClass::select()->get();
+        $permissions = Permission::select()->get();
 
         if ($permissions->isEmpty()) {
             return [];

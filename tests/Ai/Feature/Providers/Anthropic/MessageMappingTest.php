@@ -27,6 +27,7 @@ use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
+use RuntimeException;
 use stdClass;
 
 use function array_column;
@@ -258,6 +259,19 @@ class MessageMappingTest extends TestCase
         $this->expectExceptionMessage('Invalid base64 file content.');
 
         agent()->prompt('Read this.', attachments: [new Base64Document('invalid!', 'text/plain')], provider: 'anthropic');
+    }
+
+    public function testMissingStoredDocumentFailsBeforeSending(): void
+    {
+        Storage::fake('docs');
+        Http::preventStrayRequests();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('File [invoice.txt] does not exist on disk [docs].');
+
+        agent()->prompt('Read this.', attachments: [
+            Document::fromStorage('invoice.txt', 'docs')->withMimeType('text/plain'),
+        ], provider: 'anthropic');
     }
 
     public function testStoredTextDocumentMapsToTextSourceBlock(): void

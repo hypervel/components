@@ -24,7 +24,6 @@ use function array_push;
 use function func_get_args;
 use function is_array;
 use function is_null;
-use function str_contains;
 use function strripos;
 use function strstr;
 use function substr;
@@ -76,7 +75,7 @@ trait InteractsWithInput
         if ($position !== false) {
             $header = substr($header, $position + 7);
 
-            return str_contains($header, ',') ? strstr($header, ',', true) : $header;
+            return ($token = strstr($header, ',', true)) !== false ? $token : $header;
         }
 
         return null;

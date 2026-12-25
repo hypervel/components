@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use SensitiveParameter;
+
 /**
  * @template TTarget
  */
@@ -25,7 +27,7 @@ class HigherOrderTapProxy
      * @param array<array-key, mixed> $parameters
      * @return TTarget
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         $this->target->{$method}(...$parameters);
 

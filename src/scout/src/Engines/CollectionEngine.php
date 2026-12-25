@@ -288,10 +288,16 @@ class CollectionEngine extends Engine
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var Model&SearchableInterface $model */
+        /** @var SearchableInterface&TModel $model */
         $results = $results['results'];
 
         if (count($results) === 0) {

@@ -6,11 +6,14 @@ namespace Hypervel\Tests\Saloon\Unit;
 
 use Hypervel\Saloon\Exceptions\PendingRequestException;
 use Hypervel\Saloon\Http\RequestOptionValidator;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class RequestOptionValidatorTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
+
     #[DataProvider('reservedOptions')]
     public function testItRejectsOptionsOwnedByTheSaloonLifecycle(string $option): void
     {
@@ -41,6 +44,14 @@ class RequestOptionValidatorTest extends TestCase
         ] as $option) {
             yield $option => [$option];
         }
+    }
+
+    public function testRejectedOptionsAreHiddenFromExceptionTraces(): void
+    {
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => RequestOptionValidator::validate(['auth' => ['user', 'secret-password']], 'request options'),
+        );
     }
 
     public function testItAllowsTransportOptions(): void

@@ -675,6 +675,8 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
 
     /**
      * Get the number of items for the current page.
+     *
+     * @return int<0, max>
      */
     public function count(): int
     {
@@ -688,6 +690,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public function getCollection(): Collection
     {
+        // @phpstan-ignore return.type (the items are the collection type the paginator was given)
         return $this->items;
     }
 
@@ -705,6 +708,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public function setCollection(Collection $collection): static
     {
+        // @phpstan-ignore assign.propertyType (the items are the collection type the paginator was given)
         $this->items = $collection;
 
         return $this;

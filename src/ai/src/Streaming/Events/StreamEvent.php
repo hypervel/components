@@ -80,6 +80,6 @@ abstract class StreamEvent implements Stringable
      */
     public function __toString(): string
     {
-        return (string) json_encode($this->toArray());
+        return (string) json_encode($this->toArray(), JSON_INVALID_UTF8_SUBSTITUTE);
     }
 }

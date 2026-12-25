@@ -9,7 +9,7 @@ interface Castable
     /**
      * Create the cast for this type.
      *
-     * @param list<mixed> $arguments
+     * @param array<array-key, mixed> $arguments
      */
     public static function dataCastUsing(array $arguments): Cast;
 }

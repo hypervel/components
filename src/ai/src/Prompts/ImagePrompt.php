@@ -19,6 +19,7 @@ class ImagePrompt
      * Create an image prompt.
      *
      * @param array<array-key, Image|UploadedFile>|Collection<array-key, Image|UploadedFile> $attachments
+     * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */
     public function __construct(

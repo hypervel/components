@@ -27,6 +27,7 @@ use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_chunk;
 use function array_diff;
@@ -68,6 +69,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function __construct(
         protected TurbopufferClient $turbopuffer,
+        #[SensitiveParameter]
         protected array $config = [],
         protected bool $softDelete = false
     ) {
@@ -140,6 +142,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
         }
 
         if ($embeddingSettings !== null && $this->usesNativeEmbeddings($embeddingSettings)) {
+            // @phpstan-ignore offsetAccess.notFound (embeddingSettings() requires a schema entry for the native embedding attribute)
             $embed = &$indexSettings['schema'][$embeddingSettings['attribute']]['embed'];
 
             if (is_array($embed) && isset($embed['dimensions'])) {
@@ -204,8 +207,10 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
                 }
             }
 
-            foreach (array_keys($batch) as $index) {
-                $records[$index]['row'][$settings['attribute']] = $vectors[$index];
+            foreach ($batch as $index => $record) {
+                $record['row'][$settings['attribute']] = $vectors[$index];
+
+                $records[$index] = $record;
             }
         }
 
@@ -744,10 +749,16 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var Model&SearchableInterface $model */
+        /** @var SearchableInterface&TModel $model */
         if (empty($results['rows'])) {
             return LazyCollection::empty();
         }

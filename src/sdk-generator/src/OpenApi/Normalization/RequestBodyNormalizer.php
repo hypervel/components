@@ -101,8 +101,8 @@ class RequestBodyNormalizer
 
         return new RequestBody(
             'body',
-            $required->node->value ?? false,
-            $description?->node->value ?? $declaredDescription?->node->value,
+            $required?->node->boolean() ?? false,
+            $description?->node->string() ?? $declaredDescription?->node->string(),
             $representations,
             $rawSource,
             $source,

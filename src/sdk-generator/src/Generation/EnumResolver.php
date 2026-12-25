@@ -23,6 +23,7 @@ use function array_intersect_key;
 use function array_values;
 use function count;
 use function in_array;
+use function is_array;
 use function ksort;
 use function reset;
 use function sort;
@@ -69,7 +70,7 @@ class EnumResolver
                 }
 
                 if ($extension->kind !== SourceKind::Array || $extension->value === []
-                    || ! array_all($extension->value, static fn (SourceNode $value): bool => $value->kind === SourceKind::String)) {
+                    || ! array_all($extension->items(), static fn (SourceNode $value): bool => $value->kind === SourceKind::String)) {
                     throw new InvalidOpenApiException('An x-extensible-enum must be a non-empty list of strings.', $extension->location);
                 }
 
@@ -77,7 +78,7 @@ class EnumResolver
                     throw new InvalidOpenApiException('An x-extensible-enum requires a string-compatible schema.', $extension->location);
                 }
 
-                $sets[] = $extension->value;
+                $sets[] = $extension->items();
             }
         }
 
@@ -95,7 +96,7 @@ class EnumResolver
                     continue;
                 }
 
-                if (in_array($value->kind, [SourceKind::Object, SourceKind::Array], true)) {
+                if (is_array($value->value)) {
                     throw new InvalidOpenApiException('Container-valued enums require an exact type mapping.', $value->location);
                 }
 
@@ -190,6 +191,7 @@ class EnumResolver
             $members = [];
 
             foreach ($enum->values as $value) {
+                // @phpstan-ignore argument.type (resolve() rejects container values and, outside scalar mode, big integers)
                 $key = LiteralValue::key($value->value);
                 $members[$key] ??= $value;
             }

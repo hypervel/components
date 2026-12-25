@@ -28,6 +28,19 @@ class ObjectSchemaTest extends TestCase
         $this->assertFalse($result['properties']['address']['additionalProperties']);
     }
 
+    public function testNumericPropertyNamesKeepNestedObjectsClosed(): void
+    {
+        $schema = new JsonSchemaTypeFactory;
+        $result = (new ObjectSchema([
+            $schema->object([$schema->string()->required()]),
+        ]))->toSchema();
+
+        $nested = $result['properties']->{'0'};
+        $this->assertFalse($nested['additionalProperties']);
+        $this->assertSame(['0'], $nested['required']);
+        $this->assertSame('string', $nested['properties']->{'0'}['type']);
+    }
+
     public function testObjectsNestedInArraysIncludeAdditionalPropertiesFalse(): void
     {
         $schema = new JsonSchemaTypeFactory;

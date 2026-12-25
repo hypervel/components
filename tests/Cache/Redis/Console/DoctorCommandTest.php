@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache\Redis\Console;
 
-use Closure;
 use Error;
 use Generator;
 use Hypervel\Cache\CacheManager;
@@ -23,7 +22,7 @@ use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
@@ -91,10 +90,7 @@ class DoctorCommandTest extends RedisCacheTestCase
     #[DataProvider('serverRequirements')]
     public function testRedisVersionCheckUsesFeatureRequirement(string $taggingMode, array $info, bool $supported): void
     {
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $connection->client()->allows('info')->with('server')->returns($info);
-
-        $check = new RedisVersionCheck($connection, $taggingMode);
+        $check = new RedisVersionCheck($this->redisWithServerInfo($info), $taggingMode);
 
         $this->assertSame($supported, $check->run()->passed());
 
@@ -122,10 +118,10 @@ class DoctorCommandTest extends RedisCacheTestCase
 
     public function testHashFieldExpirationCheckSkipsAllMode(): void
     {
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $connection->client()->expects('hsetex')->never();
-        $connection->client()->expects('hexpire')->never();
-        $connection->client()->expects('del')->never();
+        $connection = Double::for(DoctorRedisProxy::class)->strict();
+        $connection->expects('hsetex')->never();
+        $connection->expects('hexpire')->never();
+        $connection->expects('del')->never();
 
         $check = new HashFieldExpirationCheck($connection, 'all');
         $result = $check->run();
@@ -142,14 +138,14 @@ class DoctorCommandTest extends RedisCacheTestCase
 
     public function testHashFieldExpirationCheckProbesHsetexAndHexpireInAnyMode(): void
     {
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $connection->client()->expects('hsetex')
+        $connection = Double::for(DoctorRedisProxy::class)->strict();
+        $connection->expects('hsetex')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'), ['field' => '1'], ['EX' => 60])
             ->returns(1);
-        $connection->client()->expects('hexpire')
+        $connection->expects('hexpire')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'), 60, ['field'])
             ->returns([1]);
-        $connection->client()->expects('del')
+        $connection->expects('del')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'))
             ->returns(1);
 
@@ -168,12 +164,12 @@ class DoctorCommandTest extends RedisCacheTestCase
 
     public function testHashFieldExpirationCheckReportsFixInstructionsWhenProbeFails(): void
     {
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $connection->client()->expects('hsetex')
+        $connection = Double::for(DoctorRedisProxy::class)->strict();
+        $connection->expects('hsetex')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'), ['field' => '1'], ['EX' => 60])
             ->throws(new RuntimeException('unsupported command'));
-        $connection->client()->expects('hexpire')->never();
-        $connection->client()->expects('del')
+        $connection->expects('hexpire')->never();
+        $connection->expects('del')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'))
             ->returns(0);
 
@@ -195,14 +191,14 @@ class DoctorCommandTest extends RedisCacheTestCase
 
     public function testHashFieldExpirationCheckReportsFailureWhenProbeReturnsFalse(): void
     {
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $connection->client()->expects('hsetex')
+        $connection = Double::for(DoctorRedisProxy::class)->strict();
+        $connection->expects('hsetex')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'), ['field' => '1'], ['EX' => 60])
             ->returns(false);
-        $connection->client()->expects('hexpire')
+        $connection->expects('hexpire')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'), 60, ['field'])
             ->returns(false);
-        $connection->client()->expects('del')
+        $connection->expects('del')
             ->with(Argument::matches('/^erc:doctor:hash-field-expiration-test:/'))
             ->returns(0);
 
@@ -352,13 +348,8 @@ class DoctorCommandTest extends RedisCacheTestCase
     {
         config()->set('cache.default', 'redis');
         $displayException = new Error('system information failed');
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $storeContext = Double::for(StoreContext::class)->strict();
-        $storeContext->expects('withConnection')
-            ->resolves(fn (callable $callback): mixed => $callback($connection));
-
         $store = Double::for(RedisStore::class)->strict();
-        $store->expects('getContext')->returns($storeContext);
+        $store->expects('connection')->returns(Double::for(RedisProxy::class)->strict());
         $store->expects('getTagMode')->returns(TagMode::Any);
         $store->expects('getPrefix')->returns('cache:');
 
@@ -436,18 +427,9 @@ class DoctorCommandTest extends RedisCacheTestCase
 
         $this->app->instance('config', $config);
 
-        // Mock Redis store
-        $context = Double::for(StoreContext::class)->strict();
-        $context->allows('withConnection')
-            ->resolves(function (callable $callback): mixed {
-                $connection = $this->mockConnection()->shouldTransform(false);
-                $connection->client()->allows('info')->with('server')->returns(['redis_version' => '7.0.0']);
-                return $callback($connection);
-            });
-
         $store = Double::for(RedisStore::class)->strict();
         $store->allows('getTagMode')->returns(TagMode::Any);
-        $store->allows('getContext')->returns($context);
+        $store->allows('connection')->returns($this->redisWithServerInfo(['redis_version' => '7.0.0']));
         $store->allows('getPrefix')->returns('cache:');
 
         $repository = Double::for(Repository::class)->strict();
@@ -493,18 +475,9 @@ class DoctorCommandTest extends RedisCacheTestCase
 
         $this->app->instance('config', $config);
 
-        // Mock Redis store
-        $context = Double::for(StoreContext::class)->strict();
-        $context->allows('withConnection')
-            ->resolves(function (callable $callback): mixed {
-                $connection = $this->mockConnection()->shouldTransform(false);
-                $connection->client()->allows('info')->with('server')->returns(['redis_version' => '7.0.0']);
-                return $callback($connection);
-            });
-
         $store = Double::for(RedisStore::class)->strict();
         $store->allows('getTagMode')->returns(TagMode::All);
-        $store->allows('getContext')->returns($context);
+        $store->allows('connection')->returns($this->redisWithServerInfo(['redis_version' => '7.0.0']));
         $store->allows('getPrefix')->returns('cache:');
 
         $repository = Double::for(Repository::class)->strict();
@@ -540,90 +513,14 @@ class DoctorCommandTest extends RedisCacheTestCase
         $this->assertStringContainsString('Testing cache store: 0', $outputText);
     }
 
-    public function testDoctorRunsChecksWhileRedisConnectionIsBorrowed(): void
+    public function testRefusedHashFieldTtlReturnsFalse(): void
     {
-        $config = Double::for(ConfigRepository::class)->strict();
-        $config->allows('string')
-            ->with('cache.default')
-            ->returns('redis');
-
-        $this->app->instance('config', $config);
-
-        $borrowedConnection = false;
-        $assertConnectionBorrowed = function () use (&$borrowedConnection): void {
-            $this->assertTrue($borrowedConnection);
-        };
-
-        $connection = $this->mockConnection()->shouldTransform(false);
-        $connection->client()->expects('info')
-            ->with('server')
-            ->returns(['redis_version' => '7.0.0']);
-
-        $context = Double::for(StoreContext::class)->strict();
-        $context->expects('withConnection')
-            ->times(2)
-            ->resolves(function (callable $callback) use (&$borrowedConnection, $connection): mixed {
-                $borrowedConnection = true;
-
-                try {
-                    return $callback($connection);
-                } finally {
-                    $borrowedConnection = false;
-                }
-            });
-
+        $redis = Double::for(DoctorRedisProxy::class)->strict();
+        $redis->expects('httl')->with('tag', ['key'])->returns(false);
         $store = Double::for(RedisStore::class)->strict();
-        $store->allows('getTagMode')->returns(TagMode::Any);
-        $store->allows('getContext')->returns($context);
-        $store->allows('getPrefix')->returns('cache:');
+        $context = new DoctorContext(new Repository($store), $store, $redis, 'cache:', 'redis');
 
-        $repository = Double::for(Repository::class)->strict();
-        $repository->allows('getStore')->returns($store);
-
-        $cacheManager = Double::for(CacheManager::class)->strict();
-        $cacheManager->allows('store')
-            ->with('redis')
-            ->returns($repository);
-
-        $this->app->instance(CacheContract::class, $cacheManager);
-
-        $command = new class($assertConnectionBorrowed) extends DoctorCommand {
-            public function __construct(private readonly Closure $assertConnectionBorrowed)
-            {
-                parent::__construct();
-            }
-
-            protected function runEnvironmentChecks(
-                string $storeName,
-                RedisStore $store,
-                string $taggingMode,
-                RedisConnection $redis
-            ): bool {
-                ($this->assertConnectionBorrowed)();
-
-                return true;
-            }
-
-            protected function runFunctionalChecks(DoctorContext $context): void
-            {
-                ($this->assertConnectionBorrowed)();
-            }
-
-            protected function runCleanupVerification(DoctorContext $context): void
-            {
-                ($this->assertConnectionBorrowed)();
-            }
-
-            protected function cleanup(DoctorContext $context, bool $silent = false): void
-            {
-                ($this->assertConnectionBorrowed)();
-            }
-        };
-
-        $command->setHypervel($this->app);
-        $result = $command->run(new ArrayInput(['--store' => 'redis']), new BufferedOutput);
-
-        $this->assertSame(0, $result);
+        $this->assertFalse($context->hashFieldTtl('tag', 'key'));
     }
 
     public function testDoctorDisplaysTagMode(): void
@@ -638,18 +535,9 @@ class DoctorCommandTest extends RedisCacheTestCase
 
         $this->app->instance('config', $config);
 
-        // Mock Redis store with 'all' mode
-        $context = Double::for(StoreContext::class)->strict();
-        $context->allows('withConnection')
-            ->resolves(function (callable $callback): mixed {
-                $connection = $this->mockConnection()->shouldTransform(false);
-                $connection->client()->allows('info')->with('server')->returns(['redis_version' => '7.0.0']);
-                return $callback($connection);
-            });
-
         $store = Double::for(RedisStore::class)->strict();
         $store->allows('getTagMode')->returns(TagMode::All);
-        $store->allows('getContext')->returns($context);
+        $store->allows('connection')->returns($this->redisWithServerInfo(['redis_version' => '7.0.0']));
         $store->allows('getPrefix')->returns('cache:');
 
         $repository = Double::for(Repository::class)->strict();
@@ -729,17 +617,9 @@ class DoctorCommandTest extends RedisCacheTestCase
 
         $this->app->instance('config', $config);
 
-        $context = Double::for(StoreContext::class)->strict();
-        $context->allows('withConnection')
-            ->resolves(function (callable $callback): mixed {
-                $connection = $this->mockConnection()->shouldTransform(false);
-                $connection->client()->allows('info')->with('server')->returns(['redis_version' => '7.2.4']);
-                return $callback($connection);
-            });
-
         $store = Double::for(RedisStore::class)->strict();
         $store->allows('getTagMode')->returns(TagMode::Any);
-        $store->allows('getContext')->returns($context);
+        $store->allows('connection')->returns($this->redisWithServerInfo(['redis_version' => '7.2.4']));
         $store->allows('getPrefix')->returns('cache:');
 
         $repository = Double::for(Repository::class)->strict();
@@ -763,6 +643,21 @@ class DoctorCommandTest extends RedisCacheTestCase
         $this->assertStringContainsString('System Information', $outputText);
         $this->assertStringContainsString('PHP Version', $outputText);
         $this->assertStringContainsString('Hypervel', $outputText);
+    }
+
+    /**
+     * Provide server information for the command header and version check.
+     *
+     * @param array<string, mixed> $info
+     */
+    private function redisWithServerInfo(array $info): RedisProxy
+    {
+        $connection = $this->mockConnection();
+        $connection->client()->allows('info')->with('server')->returns($info);
+        $redis = $this->createRedisFactory($connection)->connection('default');
+        $redis->allows('ensureNotQueueing')->returns($redis);
+
+        return $redis;
     }
 
     /**
@@ -796,7 +691,7 @@ class DoctorCommandTest extends RedisCacheTestCase
             ->times(self::CLEANUP_TEST_TAG_COUNT * $cleanupInvocations)
             ->returns($taggedCache);
 
-        $connection = $this->mockConnection()->shouldTransform(false);
+        $connection = Double::for(RedisProxy::class)->strict();
         $patternCalls = 0;
         $connection->expects('flushByPattern')
             ->times(self::CLEANUP_PATTERN_COUNT * $cleanupInvocations)
@@ -821,10 +716,12 @@ class DoctorCommandTest extends RedisCacheTestCase
                 yield ['unrelated'];
             });
 
+        $raw = $this->mockConnection()->shouldTransform(false);
         $storeContext->allows('withConnection')
-            ->resolves(fn (callable $callback): mixed => $callback($connection));
+            ->resolves(fn (callable $callback): mixed => $callback($raw));
 
         $store = Double::for(RedisStore::class)->strict();
+        $store->allows('connection')->returns($connection);
         $store->allows('getContext')->returns($storeContext);
         $store->allows('getTagMode')->returns(TagMode::Any);
         $store->allows('getPrefix')->returns('cache:');
@@ -849,6 +746,29 @@ class DoctorCommandTest extends RedisCacheTestCase
         $cacheManager->expects('store')->with('redis')->returns($context->cache);
         $this->app->instance(CacheContract::class, $cacheManager);
     }
+}
+
+abstract class DoctorRedisProxy extends RedisProxy
+{
+    /**
+     * Set hash fields with an expiration.
+     */
+    abstract public function hsetex(string $key, array $fields, array $expiry): int|false;
+
+    /**
+     * Expire hash fields.
+     */
+    abstract public function hexpire(string $key, int $ttl, array $fields): array|false;
+
+    /**
+     * Read hash field lifetimes.
+     */
+    abstract public function httl(string $key, array $fields): array|false;
+
+    /**
+     * Remove a test key.
+     */
+    abstract public function del(string $key): int|false;
 }
 
 class ControlledDoctorCommand extends DoctorCommand
@@ -901,7 +821,7 @@ class ControlledDoctorCommand extends DoctorCommand
         string $storeName,
         RedisStore $store,
         string $taggingMode,
-        RedisConnection $redis,
+        RedisProxy $redis,
     ): bool {
         return true;
     }
@@ -940,7 +860,7 @@ class SystemInformationDoctorCommand extends DoctorCommand
         string $storeName,
         RedisStore $store,
         string $taggingMode,
-        RedisConnection $redis,
+        RedisProxy $redis,
     ): bool {
         return true;
     }

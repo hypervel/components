@@ -372,7 +372,7 @@ class ServerTest extends TestCase
                 'event' => 'pusher:subscribe',
                 'data' => [
                     'channel' => 'private-test-channel',
-                    'auth' => 'app-key:' . hash_hmac('sha256', $connection->id() . ':private-test-channel', 'reverb-secret'),
+                    'auth' => 'reverb-key:' . hash_hmac('sha256', $connection->id() . ':private-test-channel', 'reverb-secret'),
                 ],
             ])
         );
@@ -392,7 +392,7 @@ class ServerTest extends TestCase
                 'event' => 'pusher:subscribe',
                 'data' => [
                     'channel' => 'presence-test-channel',
-                    'auth' => 'app-key:' . hash_hmac('sha256', $connection->id() . ':presence-test-channel', 'reverb-secret'),
+                    'auth' => 'reverb-key:' . hash_hmac('sha256', $connection->id() . ':presence-test-channel', 'reverb-secret'),
                 ],
             ])
         );

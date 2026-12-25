@@ -12,6 +12,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
+use SensitiveParameter;
 use UnitEnum;
 
 use function base64_decode;
@@ -245,7 +246,7 @@ class PasswordBrokerManager implements FactoryContract
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         return $this->broker()->{$method}(...$parameters);
     }

@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Cache\Redis;
 
 use Hypervel\Cache\Redis\AnyTaggedCache;
 use Hypervel\Cache\Redis\AnyTagSet;
+use Hypervel\Cache\Repository;
+use Hypervel\Redis\Exceptions\LuaScriptException;
 use RedisException;
 
 /**
@@ -92,6 +94,20 @@ class ExceptionPropagationTest extends RedisCacheTestCase
         $this->expectExceptionMessageIsOrContains('NOAUTH');
 
         $store->decrement('counter', 1);
+    }
+
+    public function testFunnelReportsScriptFailureInsteadOfTimingOut(): void
+    {
+        $connection = $this->mockConnection();
+        $connection->client()->allows('_pack')->returns('owner');
+        $connection->client()->expects('evalSha')->returns(false);
+        $connection->client()->allows('getLastError')->returns('ERR script failed');
+        $cache = new Repository($this->createStore($connection));
+
+        $this->expectException(LuaScriptException::class);
+        $this->expectExceptionMessage('ERR script failed');
+
+        $cache->funnel('uploads')->limit(1)->block(0)->acquire();
     }
 
     public function testForeverThrowsOnRedisError(): void

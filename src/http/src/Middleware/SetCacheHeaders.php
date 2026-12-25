@@ -45,6 +45,7 @@ class SetCacheHeaders
                 return is_int($key) ? $value : "{$key}={$value}";
             })
             ->filter()
+            // @phpstan-ignore argument.type (a directive listed without a name is a string)
             ->map(fn ($value) => Str::finish($value, ';'))
             ->pipe(fn ($options) => rtrim(static::class . ':' . $options->implode(''), ';'));
     }

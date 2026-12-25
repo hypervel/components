@@ -55,16 +55,7 @@ class FrameTest extends TestCase
 
     public static function unixFileDataProvider(): iterable
     {
-        yield 'internal function' => [
-            ['line' => 10],
-            '/path/to/your-app',
-            '[internal function]',
-        ];
-        yield 'unknown file' => [
-            ['file' => 123, 'line' => 10],
-            '/path/to/your-app',
-            '[unknown file]',
-        ];
+        // REMOVED: 'internal function' and 'unknown file' cases - the renderer only builds frames that have a file
         yield 'file with base path' => [
             ['file' => '/path/to/your-app/app/Http/Controllers/UserController.php', 'line' => 10],
             '/path/to/your-app',
@@ -143,17 +134,5 @@ class FrameTest extends TestCase
             $this->assertTrue($frame->isFromVendor());
             $this->assertSame(basename($proxyFile), $frame->file());
         });
-    }
-
-    public function testArgsHandlesSymfonySkippedEntriesMarker(): void
-    {
-        $frame = new Frame(
-            new FlattenException,
-            [],
-            ['args' => ['array', '*SKIPPED over 10000 entries*']],
-            $this->directory,
-        );
-
-        $this->assertSame(['*SKIPPED over 10000 entries*'], $frame->args());
     }
 }

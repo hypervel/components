@@ -1022,6 +1022,8 @@ class Connection
 
     /**
      * Call a Swoole-provided ssh2_* function dynamically.
+     *
+     * @param callable-string $function
      */
     protected function callSsh2(string $function, mixed ...$parameters): mixed
     {

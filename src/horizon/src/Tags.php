@@ -80,7 +80,7 @@ class Tags
     /**
      * Determine tags for the given job.
      *
-     * @param array<int, mixed> $jobs
+     * @param array<int, object> $jobs
      * @return array<int, string>
      */
     protected static function explicitTags(array $jobs): array

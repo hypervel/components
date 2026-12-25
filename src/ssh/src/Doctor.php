@@ -143,7 +143,7 @@ class Doctor
             return null;
         }
 
-        return (new ReflectionFunction('ssh2_connect'))->getExtensionName();
+        return (new ReflectionFunction('ssh2_connect'))->getExtensionName() ?: null;
     }
 
     /**

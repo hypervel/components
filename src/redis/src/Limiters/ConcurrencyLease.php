@@ -8,6 +8,9 @@ use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Redis\LuaScripts;
 use Hypervel\Redis\RedisProxy;
 use InvalidArgumentException;
+use RedisException;
+
+use function is_int;
 
 /**
  * A held slot in a Redis funnel limiter.
@@ -75,6 +78,10 @@ class ConcurrencyLease implements RefreshableLease
     public function getRemainingLifetime(): ?float
     {
         $ttl = $this->redis->ensureNotQueueing()->ttl($this->key);
+
+        if (! is_int($ttl)) {
+            throw new RedisException('Redis TTL failed.');
+        }
 
         if ($ttl < 0) {
             return null;

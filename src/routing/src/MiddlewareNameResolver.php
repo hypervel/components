@@ -51,6 +51,7 @@ class MiddlewareNameResolver
         // which may be run using the Pipeline which accepts this string format.
         [$name, $parameters] = array_pad(explode(':', $name, 2), 2, null);
 
+        // @phpstan-ignore binaryOp.invalid (a closure alias cannot take parameters and the split name is a string)
         return ($map[$name] ?? $name) . (! is_null($parameters) ? ':' . $parameters : '');
     }
 
@@ -104,6 +105,7 @@ class MiddlewareNameResolver
                 $middleware = $map[$middleware];
             }
 
+            // @phpstan-ignore binaryOp.invalid (a closure alias cannot take parameters and the split name is a string)
             $results[] = $middleware . (! is_null($parameters) ? ':' . $parameters : '');
         }
 

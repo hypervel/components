@@ -120,6 +120,13 @@ class MultiSelectPromptTest extends TestCase
         $this->assertSame(['5'], multiselect('Stores', [5 => 'North', 12 => 'South'], default: ['5', '12']));
     }
 
+    public function testTogglingWithoutOptionsSelectsNothing(): void
+    {
+        Prompt::fake([Key::SPACE, Key::ENTER]);
+
+        $this->assertSame([], multiselect('Stores', []));
+    }
+
     public function testSelectingAllOptionsIgnoresUnknownDefaults(): void
     {
         Prompt::fake([Key::CTRL_A, Key::ENTER]);

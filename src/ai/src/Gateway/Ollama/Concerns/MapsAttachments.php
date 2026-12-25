@@ -11,7 +11,6 @@ use Hypervel\Ai\Files\RemoteImage;
 use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_map;
@@ -38,11 +37,9 @@ trait MapsAttachments
 
             return match (true) {
                 $attachment instanceof Base64Image => $attachment->base64,
-                $attachment instanceof LocalImage => base64_encode(file_get_contents($attachment->path)),
-                $attachment instanceof StoredImage => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
-                $attachment instanceof UploadedFile && $this->isImage($attachment) => base64_encode($attachment->get()),
+                $attachment instanceof LocalImage => base64_encode($attachment->content()),
+                $attachment instanceof StoredImage => base64_encode($attachment->content()),
+                $attachment instanceof UploadedFile && $this->isImage($attachment) => base64_encode($attachment->getContent()),
                 $attachment instanceof RemoteImage => throw new InvalidArgumentException('Ollama does not support remote image URLs. Use a local or base64 image instead.'),
                 default => throw new InvalidArgumentException('Ollama does not support document attachments. Only image attachments are supported.'),
             };

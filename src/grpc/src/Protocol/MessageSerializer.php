@@ -82,6 +82,7 @@ class MessageSerializer
             && count($deserialize) === 2
             && ($deserialize[1] ?? null) === 'decode'
         ) {
+            /** @var class-string<Message> $messageClass */
             $messageClass = $deserialize[0];
 
             try {
@@ -102,6 +103,7 @@ class MessageSerializer
         }
 
         try {
+            // @phpstan-ignore callable.nonCallable (anything that is not a message class paired with decode is callable)
             $message = $deserialize($payload);
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {

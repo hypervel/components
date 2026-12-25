@@ -15,6 +15,7 @@ use Hypervel\Horizon\Events\JobReserved;
 use Hypervel\Horizon\Events\JobsMigrated;
 use Hypervel\Horizon\Events\RedisEvent;
 use Hypervel\Horizon\RedisQueue;
+use Hypervel\Horizon\Stopwatch;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\Queue as BaseQueue;
 use Hypervel\Redis\Exceptions\LuaScriptException;
@@ -269,6 +270,20 @@ class QueueProcessingTest extends IntegrationTestCase
         $this->work();
 
         $this->assertSame('reserved', $status);
+    }
+
+    public function testReleasedJobsDoNotLeaveATimerBehind(): void
+    {
+        Queue::push(new BasicJob);
+
+        $job = Queue::pop();
+        $stopwatch = $this->app->make(Stopwatch::class);
+
+        $this->assertCount(1, $stopwatch->timers);
+
+        $job->release(0);
+
+        $this->assertSame([], $stopwatch->timers);
     }
 
     public function testStaleReservedJobsAreMarkedAsPendingAfterMigrating(): void

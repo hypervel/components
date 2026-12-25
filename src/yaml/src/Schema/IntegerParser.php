@@ -151,7 +151,7 @@ class IntegerParser
     /**
      * Accumulate one digit, promoting to decimal limbs only on native overflow.
      *
-     * @param int|list<int> $number
+     * @param int|non-empty-list<int> $number
      */
     private static function multiplyAdd(int|array &$number, int $base, int $digit): void
     {
@@ -181,16 +181,18 @@ class IntegerParser
     /**
      * Split unsigned decimal digits into little-endian limbs.
      *
-     * @return list<int>
+     * @return non-empty-list<int>
      */
     private static function toLimbs(string $digits): array
     {
         $limbs = [];
+        $end = strlen($digits);
 
-        for ($end = strlen($digits); $end > 0; $end -= self::LIMB_DIGITS) {
+        do {
             $start = max(0, $end - self::LIMB_DIGITS);
             $limbs[] = (int) substr($digits, $start, $end - $start);
-        }
+            $end -= self::LIMB_DIGITS;
+        } while ($end > 0);
 
         return $limbs;
     }

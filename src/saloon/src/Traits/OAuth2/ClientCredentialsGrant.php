@@ -75,7 +75,7 @@ trait ClientCredentialsGrant
         $config->validate(withRedirectUrl: false);
         $request = $config->modify($this->resolveAccessTokenRequest($config, $scopes, $scopeSeparator));
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
         $response = $this->send($request);
 

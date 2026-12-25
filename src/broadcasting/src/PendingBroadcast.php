@@ -14,6 +14,8 @@ class PendingBroadcast
 {
     /**
      * Create a new pending broadcast instance.
+     *
+     * @param object $event
      */
     public function __construct(
         protected Dispatcher $eventDispatcher,

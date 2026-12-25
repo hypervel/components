@@ -7,6 +7,7 @@ namespace Hypervel\Validation;
 use Hypervel\Contracts\Validation\Validator as ValidatorContract;
 use Hypervel\Foundation\Precognition;
 
+use function is_string;
 use function method_exists;
 
 /**
@@ -69,7 +70,7 @@ trait ValidatesWhenResolvedTrait
     {
         $exception = $validator->getException();
 
-        throw new $exception($validator);
+        throw is_string($exception) ? new $exception($validator) : $exception;
     }
 
     /**

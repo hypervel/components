@@ -41,7 +41,7 @@ class Redirector
      *
      * @param array<string, mixed> $headers
      */
-    public function back(int $status = 302, array $headers = [], bool|string $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
+    public function back(int $status = 302, array $headers = [], false|string $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
     {
         $redirect = $this->createRedirect($this->generator->previous($fallback), $status, $headers);
 

@@ -442,7 +442,7 @@ class Passport
      * Get all of the scopes matching the given IDs.
      *
      * @param string[] $ids
-     * @return Scope[]
+     * @return list<Scope>
      */
     public static function scopesFor(array $ids): array
     {
@@ -1267,6 +1267,7 @@ class Passport
     #[BootOnly]
     public static function resolveClientsUsing(?Closure $callback): void
     {
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         static::$clientResolver = $callback;
     }
 

@@ -33,10 +33,12 @@ use function array_walk_recursive;
 use function count;
 use function floor;
 use function get_class;
+use function get_debug_type;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function json_decode;
 use function json_last_error;
@@ -356,9 +358,11 @@ class RequestWatcher extends Watcher
             } elseif (is_array($value)) {
                 $value = 'array(' . count($value) . ')';
             } elseif (is_string($value)) {
-                $value = $this->contentWithinLimits($value)
-                    ? $value
-                    : Telescope::PURGED_VALUE;
+                // Packages keep session IDs and access tokens here, so the value itself is never stored.
+                $value = 'string(' . strlen($value) . ')';
+            } elseif ($value !== null && ! is_scalar($value)) {
+                // A resource cannot be stored as JSON and would lose the whole batch of entries.
+                $value = get_debug_type($value);
             }
             $result[$key] = $value;
         }

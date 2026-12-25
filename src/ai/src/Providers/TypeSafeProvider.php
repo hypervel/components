@@ -10,6 +10,7 @@ use Hypervel\Ai\Gateway\TypeSafeGateway;
 use Hypervel\Ai\Providers\Concerns\Classifies;
 use Hypervel\Ai\Providers\Concerns\HasClassificationGateway;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class TypeSafeProvider extends Provider implements ClassificationProvider
 {
@@ -22,6 +23,7 @@ class TypeSafeProvider extends Provider implements ClassificationProvider
      * @param array<string, mixed> $config
      */
     public function __construct(
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events,
     ) {

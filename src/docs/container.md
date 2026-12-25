@@ -521,7 +521,21 @@ Pass `memo: true` to `Cache` to inject a request-scoped memoized repository. The
 
 When an unbound class directly injects execution-specific state through `Authenticated`, `CurrentUser`, `Context`, `Database`, `RouteParameter`, or a memoized `Cache`, the container keeps that class scoped to the current request or job. Classes that implement `SelfBuilding` or `Transient` retain their own construction semantics instead. Explicit bindings and `#[Singleton]` or `#[Scoped]` attributes still control the class's lifetime.
 
-This scope belongs to the class that declares the contextual attribute; it is not copied through the dependency graph. If a longer-lived service retains a scoped dependency, make the service scoped as well or resolve the dependency when the operation runs.
+This scope belongs to the class that declares the contextual attribute; it is not copied through the dependency graph. A class the container shares for the lifetime of the worker may not inject a scoped dependency through its constructor, since it would keep the first request's copy for every later request. The container throws a `BindingResolutionException` when it builds such a class, whether the class is an unbound class, a `singleton` binding, or marked `#[Singleton]`. Make the class scoped as well, or resolve the dependency when the operation runs:
+
+```php
+use Hypervel\Container\Attributes\Scoped;
+
+#[Scoped]
+class ReportBuilder
+{
+    public function __construct(
+        protected CurrentTenant $tenant,
+    ) {
+        // ...
+    }
+}
+```
 
 Furthermore, Hypervel provides `CurrentUser` and `Authenticated` attributes for injecting the currently authenticated user into a given route or class. `CurrentUser` requires that a user is authenticated; `Authenticated` returns `null` when no user is authenticated, which is useful for optional auth:
 
@@ -853,7 +867,7 @@ Use `Transient` only when freshness belongs to the class itself and every subcla
 
 A transient dependency injected into a longer-lived service is retained by that service. If the service needs a fresh instance for each operation, resolve the transient dependency at the call site instead of injecting it through the constructor.
 
-Hypervel applies `Transient` to framework families that always require fresh instances: Eloquent models and seeders; HTTP-client and API-client pending requests; collections, lazy collections, fluent values, message and view error bags, stringables, and dates; pipelines; and HTTP and JSON responses. Explicit container registrations may still select another lifetime. Query hydration and Eloquent's shared model metadata caches use their existing optimized paths.
+Hypervel applies `Transient` to framework families that always require fresh instances: Eloquent models and seeders; HTTP-client and API-client pending requests; collections, lazy collections, fluent values, message and view error bags, stringables, timeboxes, and dates; pipelines; and HTTP and JSON responses. Explicit container registrations may still select another lifetime. Query hydration and Eloquent's shared model metadata caches use their existing optimized paths.
 
 <a name="self-building-classes"></a>
 ### Self-Building Classes

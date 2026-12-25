@@ -16,10 +16,10 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function intval;
 use function is_array;
 use function is_file;
 use function is_string;
-use function octdec;
 use function serialize;
 use function sys_get_temp_dir;
 use function unserialize;
@@ -97,7 +97,7 @@ class ConfigCacheCommand extends Command
                 throw new RuntimeException("Unable to determine permissions for [{$configPath}].");
             }
 
-            $mode = octdec($permissions);
+            $mode = intval($permissions, 8);
         }
 
         $this->files->replace($configPath, $contents, $mode);

@@ -12,7 +12,7 @@ final class Details
     /**
      * Format a list of strings as bullets.
      *
-     * @param list<string> $items
+     * @param array<string> $items
      */
     public static function bullets(array $items): string
     {

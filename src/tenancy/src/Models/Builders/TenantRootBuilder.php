@@ -68,7 +68,7 @@ class TenantRootBuilder extends Builder
         $affected = parent::update($values);
 
         if ($affected === 0) {
-            $stored = $model->newModelQuery()->useWritePdo()->find($model->getKey(), ['status', 'imported_manifest_hash']);
+            $stored = $model->newModelQuery()->useWritePdo()->whereKey($model->getKey())->first(['status', 'imported_manifest_hash']);
             if ($stored !== null && Tenant::isWriteFrozenState($stored->getTenantStatus(), $stored->imported_manifest_hash)) {
                 throw $stored->getTenantStatus() === TenantStatus::Archived
                     ? TenantArchivedException::forWrite($model::class)

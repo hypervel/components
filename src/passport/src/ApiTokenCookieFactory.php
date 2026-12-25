@@ -12,6 +12,9 @@ use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\Facades\Date;
 use Symfony\Component\HttpFoundation\Cookie;
 
+/**
+ * @phpstan-import-type SessionCookieConfig from StartSession
+ */
 class ApiTokenCookieFactory
 {
     /**
@@ -73,7 +76,7 @@ class ApiTokenCookieFactory
     /**
      * Resolve the session cookie attributes for the current request.
      *
-     * @return array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
+     * @return SessionCookieConfig
      */
     protected function getCookieConfig(): array
     {

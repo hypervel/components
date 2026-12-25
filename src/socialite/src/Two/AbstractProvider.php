@@ -47,6 +47,8 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
 
     /**
      * The separating character for the requested scopes.
+     *
+     * @var non-empty-string
      */
     protected string $scopeSeparator = ',';
 
@@ -295,7 +297,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
     /**
      * Get the headers for the access token request.
      *
-     * @return array<array-key, array<int, string>|string>
+     * @return array<array-key, non-empty-array<int, string>|string>
      */
     protected function getTokenHeaders(#[SensitiveParameter] string $code): array
     {

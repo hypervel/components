@@ -21,6 +21,7 @@ use Hypervel\Ai\Responses\Data\RankedDocument;
 use Hypervel\Ai\Storage\DatabaseConversationStore;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Http\Client\Factory;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
@@ -223,8 +224,9 @@ class AiServiceProvider extends ServiceProvider
         ): Collection {
             $resolver = match (true) {
                 $by instanceof Closure => $by,
-                is_array($by) => fn (mixed $item): string|false => json_encode(
-                    (new Collection($by))->mapWithKeys(fn (string|int $field): array => [$field => data_get($item, $field)])->all()
+                is_array($by) => fn (mixed $item): string => json_encode(
+                    Arr::mapWithKeys($by, fn (string|int $field): array => [$field => data_get($item, $field)]),
+                    JSON_THROW_ON_ERROR,
                 ),
                 default => fn (mixed $item): mixed => data_get($item, $by),
             };

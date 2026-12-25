@@ -63,6 +63,11 @@ class NotificationMailMessageTest extends TestCase
         $this->assertSame('notifications::foo', $message->view[0]);
         $this->assertSame('notifications::bar', $message->view[1]);
         $this->assertSame(['foo' => 'bar'], $message->viewData);
+
+        $message->text('notifications::replacement');
+
+        $this->assertSame(['html' => 'notifications::foo', 'text' => 'notifications::replacement'], $message->view);
+        $this->assertSame(['foo' => 'bar'], $message->viewData);
     }
 
     public function testHtmlView(): void
@@ -78,6 +83,10 @@ class NotificationMailMessageTest extends TestCase
 
         $this->assertSame('notifications::foo', $message->view);
         $this->assertSame(['foo' => 'bar'], $message->viewData);
+
+        $message->text('notifications::plain', ['foo' => 'updated']);
+
+        $this->assertSame(['foo' => 'updated'], $message->viewData);
     }
 
     public function testPlainView(): void
@@ -93,6 +102,10 @@ class NotificationMailMessageTest extends TestCase
 
         $this->assertSame('notifications::foo', $message->view[1]);
         $this->assertSame(['foo' => 'bar'], $message->viewData);
+
+        $message->text('notifications::replacement');
+
+        $this->assertSame([], $message->viewData);
     }
 
     public function testCcIsSetCorrectly(): void

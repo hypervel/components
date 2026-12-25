@@ -47,7 +47,7 @@ abstract class LinkHeaderPaginator extends LinkPaginator
     /**
      * Parse pagination relations without splitting quoted values or URI commas.
      *
-     * @param list<string> $headers
+     * @param array<string> $headers
      * @return array{next?: UriInterface, last?: UriInterface}
      */
     protected function parseLinks(array $headers, UriInterface $currentUri): array
@@ -136,6 +136,7 @@ abstract class LinkHeaderPaginator extends LinkPaginator
                     continue;
                 }
 
+                // @phpstan-ignore foreach.nonIterable (preg_split with this fixed pattern returns a list)
                 foreach (preg_split('/[ \t]+/', strtolower(trim($relations))) as $relation) {
                     $key = match ($relation) {
                         $nextRelation => 'next',

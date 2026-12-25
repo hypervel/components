@@ -27,7 +27,7 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
  * @method static \Hypervel\Broadcasting\AnonymousEvent private(string $channel)
  * @method static void purge(\UnitEnum|string|null $name = null)
  * @method static \Pusher\Pusher pusher(array<string, mixed> $config)
- * @method static void queue(mixed $event)
+ * @method static void queue(\Hypervel\Contracts\Broadcasting\ShouldBroadcast $event)
  * @method static \Hypervel\Broadcasting\BroadcastManager removePoolableDriver(string $driver)
  * @method static string|null resolveConnectionFromQueueRoute(object $queueable, null|string|\UnitEnum $queue = null)
  * @method static string|null resolveQueueFromQueueRoute(object $queueable)

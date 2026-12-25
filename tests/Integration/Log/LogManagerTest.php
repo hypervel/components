@@ -519,6 +519,27 @@ class LogManagerTest extends TestCase
         $this->assertSame([], $manager->getChannels());
     }
 
+    public function testRawEmergencyLoggerIsWrappedInTheFrameworkLogger(): void
+    {
+        $emergency = new Monolog('emergency', [$handler = new TestHandler]);
+        $manager = new class($this->app, $emergency) extends LogManager {
+            public function __construct(ApplicationContract $app, private Monolog $emergency)
+            {
+                parent::__construct($app);
+            }
+
+            protected function createEmergencyLogger(): LoggerInterface
+            {
+                return $this->emergency;
+            }
+        };
+
+        $logger = $manager->channel('missing');
+
+        $this->assertSame($emergency, $logger->getLogger());
+        $this->assertTrue($handler->hasEmergencyThatContains('Unable to create configured logger.'));
+    }
+
     public function testLogManagerCreateSingleDriverWithConfiguredFormatter(): void
     {
         $manager = new LogManager($this->app);

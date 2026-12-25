@@ -90,15 +90,15 @@ trait BuildsTextRequests
             }
         }
 
+        if (isset($body['output_config'], $providerOptions['output_config'])) {
+            $providerOptions['output_config'] = array_merge($body['output_config'], $providerOptions['output_config']);
+        }
+
         if ($this->supportsSamplingParameters($model)) {
             $body = array_merge($body, Arr::whereNotNull([
                 'temperature' => $options?->temperature,
                 'top_p' => $options?->temperature === null ? $options?->topP : null,
             ]));
-        }
-
-        if (isset($body['output_config'], $providerOptions['output_config'])) {
-            $providerOptions['output_config'] = array_merge($body['output_config'], $providerOptions['output_config']);
         }
 
         return $this->applyPromptCacheBreakpoints(array_merge($body, $providerOptions), $options);

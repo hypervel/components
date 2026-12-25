@@ -6,6 +6,7 @@ namespace Hypervel\Support\Traits;
 
 use BadMethodCallException;
 use Error;
+use SensitiveParameter;
 
 use function preg_match;
 use function sprintf;
@@ -19,7 +20,7 @@ trait ForwardsCalls
      *
      * @throws BadMethodCallException
      */
-    protected function forwardCallTo(mixed $object, string $method, array $parameters): mixed
+    protected function forwardCallTo(mixed $object, string $method, #[SensitiveParameter] array $parameters): mixed
     {
         try {
             return $object->{$method}(...$parameters);
@@ -46,7 +47,7 @@ trait ForwardsCalls
      *
      * @throws BadMethodCallException
      */
-    protected function forwardDecoratedCallTo(mixed $object, string $method, array $parameters): mixed
+    protected function forwardDecoratedCallTo(mixed $object, string $method, #[SensitiveParameter] array $parameters): mixed
     {
         $result = $this->forwardCallTo($object, $method, $parameters);
 

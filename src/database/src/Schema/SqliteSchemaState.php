@@ -10,6 +10,7 @@ use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Collection;
 use LogicException;
 use Override;
+use SensitiveParameter;
 
 use function array_map;
 use function array_merge;
@@ -120,7 +121,7 @@ class SqliteSchemaState extends SchemaState
      * Get the base variables for a dump / load command.
      */
     #[Override]
-    protected function baseVariables(array $config): array
+    protected function baseVariables(#[SensitiveParameter] array $config): array
     {
         return array_map(strval(...), [
             'HYPERVEL_LOAD_DATABASE' => $config['database'],

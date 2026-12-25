@@ -19,7 +19,6 @@ use Hypervel\Ai\Files\StoredDocument;
 use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 
@@ -75,7 +74,7 @@ trait MapsAttachments
                     'source' => [
                         'type' => 'base64',
                         'media_type' => $attachment->mimeType(),
-                        'data' => base64_encode(file_get_contents($attachment->path)),
+                        'data' => base64_encode($attachment->content()),
                     ],
                 ],
                 $attachment instanceof StoredImage => [
@@ -83,9 +82,7 @@ trait MapsAttachments
                     'source' => [
                         'type' => 'base64',
                         'media_type' => $attachment->mimeType(),
-                        'data' => base64_encode(
-                            (string) Storage::disk($attachment->disk)->get($attachment->path)
-                        ),
+                        'data' => base64_encode($attachment->content()),
                     ],
                 ],
                 $attachment instanceof ProviderDocument => [
@@ -107,8 +104,8 @@ trait MapsAttachments
                     'type' => 'document',
                     'source' => $this->documentSource(
                         $attachment->mimeType(),
-                        fn (): string|false => file_get_contents($attachment->path),
-                        fn (): string => base64_encode(file_get_contents($attachment->path)),
+                        fn (): string => $attachment->content(),
+                        fn (): string => base64_encode($attachment->content()),
                     ),
                 ],
                 $attachment instanceof RemoteDocument => [
@@ -119,8 +116,8 @@ trait MapsAttachments
                     'type' => 'document',
                     'source' => $this->documentSource(
                         $attachment->mimeType(),
-                        fn (): ?string => Storage::disk($attachment->disk)->get($attachment->path),
-                        fn (): string => base64_encode((string) Storage::disk($attachment->disk)->get($attachment->path)),
+                        fn (): string => $attachment->content(),
+                        fn (): string => base64_encode($attachment->content()),
                     ),
                 ],
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
@@ -128,15 +125,15 @@ trait MapsAttachments
                     'source' => [
                         'type' => 'base64',
                         'media_type' => $attachment->getClientMimeType(),
-                        'data' => base64_encode($attachment->get()),
+                        'data' => base64_encode($attachment->getContent()),
                     ],
                 ],
                 $attachment instanceof UploadedFile => [
                     'type' => 'document',
                     'source' => $this->documentSource(
                         $attachment->getClientMimeType(),
-                        fn (): string|false => $attachment->get(),
-                        fn (): string => base64_encode($attachment->get()),
+                        fn (): string => $attachment->getContent(),
+                        fn (): string => base64_encode($attachment->getContent()),
                     ),
                 ],
                 default => throw new InvalidArgumentException('Unsupported attachment type [' . $attachment::class . ']'),
@@ -155,7 +152,7 @@ trait MapsAttachments
     /**
      * Build the Anthropic document `source` block for the given mime type.
      *
-     * @param callable():(null|false|string) $rawResolver
+     * @param callable():string $rawResolver
      * @param callable():string $base64Resolver
      * @return array<string, string>
      */
@@ -169,7 +166,7 @@ trait MapsAttachments
             ];
         }
 
-        $raw = (string) $rawResolver();
+        $raw = $rawResolver();
 
         if (str_starts_with($raw, '%PDF-')) {
             return [

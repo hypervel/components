@@ -7,7 +7,6 @@ namespace Hypervel\Telescope;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
-use function get_class;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -58,7 +57,7 @@ trait RegistersWatchers
             $watcher = $app->make(is_string($key) ? $key : $watcher)
                 ->setOptions(is_array($watcher) ? $watcher : []);
 
-            static::$watchers[] = get_class($watcher);
+            static::$watchers[] = $watcher::class;
 
             $watcher->register($app);
         }

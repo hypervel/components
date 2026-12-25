@@ -110,6 +110,7 @@ class Js implements Htmlable, Stringable
             $data = $data->toArray();
         }
 
+        // @phpstan-ignore return.type (REQUIRED_FLAGS includes JSON_THROW_ON_ERROR)
         return json_encode($data, $flags | static::REQUIRED_FLAGS | JSON_INVALID_UTF8_SUBSTITUTE, $depth);
     }
 
@@ -125,6 +126,7 @@ class Js implements Htmlable, Stringable
         }
 
         if (Str::startsWith($json, ['"', '{', '['])) {
+            // @phpstan-ignore argument.type (REQUIRED_FLAGS includes JSON_THROW_ON_ERROR)
             return "JSON.parse('" . substr(json_encode($json, $flags | static::REQUIRED_FLAGS), 1, -1) . "')";
         }
 

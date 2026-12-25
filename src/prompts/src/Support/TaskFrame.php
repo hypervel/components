@@ -95,6 +95,7 @@ class TaskFrame
             throw new RuntimeException("Unknown task message type [{$identifier}].");
         }
 
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the buffer holds a complete header)
         $length = unpack('Nlength', $this->buffer, $this->cursor + 1)['length'];
 
         if ($remaining < self::HEADER_LENGTH + $length) {

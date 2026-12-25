@@ -124,6 +124,7 @@ class Parser
     {
         $parts = preg_split('/\s+:\s+/', trim($token), 2);
 
+        // @phpstan-ignore return.type (preg_split with a limit of two returns a list), argument.type (preg_split with a limit of two returns a list)
         return count($parts) === 2 ? $parts : [$token, ''];
     }
 }

@@ -1582,6 +1582,42 @@ class RedisConnectionTest extends TestCase
         $this->assertSame($redis, $result);
     }
 
+    #[DataProvider('namedCommandArguments')]
+    public function testQueuedCommandsBindNamedArguments(string $command, array $arguments, string $method, array $expected): void
+    {
+        $redis = Double::for(Redis::class)->strict();
+        $redis->expects('getMode')->returns(Redis::MULTI);
+        $redis->expects($method)->with(...$expected)->returns($redis);
+        $connection = (new PhpRedisConnectionStub)->setActiveConnection($redis)->shouldTransform();
+
+        $this->assertSame($redis, $connection->{$command}(...$arguments));
+    }
+
+    /**
+     * Provide named calls and their native command arguments.
+     *
+     * @return array<string, array{string, array<string, mixed>, string, list<mixed>}>
+     */
+    public static function namedCommandArguments(): array
+    {
+        return [
+            'set' => ['set', ['value' => 'v', 'key' => 'k', 'expireResolution' => 30], 'set', ['k', 'v', 30]],
+            'hash read' => ['hmget', ['fields' => ['f'], 'key' => 'k'], 'hMGet', ['k', ['f']]],
+            'hash write' => ['hmset', ['fieldValues' => ['f' => 'v'], 'key' => 'k'], 'hMSet', ['k', ['f' => 'v']]],
+            'hash insert' => ['hsetnx', ['key' => 'f', 'value' => 'v', 'hash' => 'k'], 'hSetNx', ['k', 'f', 'v']],
+            'list removal' => ['lrem', ['value' => 'v', 'key' => 'k', 'count' => 2], 'lRem', ['k', 'v', 2]],
+            'sorted set' => ['zadd', ['score_or_options' => ['ch' => 1], 'key' => 'k'], 'zAdd', ['k', [], 1, 'ch']],
+            'numeric member' => ['zadd', ['more_scores_and_mems' => '88', 'score_or_options' => 1.0, 'key' => 'k'], 'zAdd', ['k', [], 1.0, '88']],
+            'range' => ['zrangebyscore', ['max' => '5', 'min' => '1', 'key' => 'k'], 'zRangeByScore', ['k', '1', '5', []]],
+            'reverse range' => ['zrevrangebyscore', ['min' => '1', 'max' => '5', 'key' => 'k'], 'zRevRangeByScore', ['k', '5', '1', []]],
+            'intersection' => ['zinterstore', ['keys' => ['a', 'b'], 'output' => 'k'], 'zinterstore', ['k', ['a', 'b'], null, 'sum']],
+            'union' => ['zunionstore', ['keys' => ['a', 'b'], 'output' => 'k'], 'zunionstore', ['k', ['a', 'b'], null, 'sum']],
+            'script' => ['eval', ['numberOfKeys' => 0, 'script' => 'return 1'], 'eval', ['return 1', [], 0]],
+            'cached script' => ['evalsha', ['numkeys' => 0, 'script' => 'return 1'], 'eval', ['return 1', [], 0]],
+            'raw command' => ['executeRaw', ['parameters' => ['GET', 'k']], 'rawCommand', ['GET', 'k']],
+        ];
+    }
+
     #[DataProvider('numericCommandArguments')]
     public function testNumericArgumentsPreserveFailuresAndQueuedReturns(string $method, array $arguments, array $expected): void
     {
@@ -2212,7 +2248,7 @@ class RedisConnectionTest extends TestCase
             ->with('hash', ['field1', 'field2'])
             ->returns(['field1' => 'value1', 'field2' => 'value2']);
 
-        $result = $connection->__call('hmget', ['hash', ['field1', 'field2']]);
+        $result = $connection->hmget(key: 'hash', fields: ['field1', 'field2']);
 
         $this->assertEquals(['value1', 'value2'], $result);
     }
@@ -2266,7 +2302,7 @@ class RedisConnectionTest extends TestCase
             ->with('hash', ['field1' => 'value1', 'field2' => 'value2'])
             ->returns(true);
 
-        $result = $connection->__call('hmset', ['hash', ['field1' => 'value1', 'field2' => 'value2']]);
+        $result = $connection->hmset(key: 'hash', fieldValues: ['field1' => 'value1', 'field2' => 'value2']);
 
         $this->assertTrue($result);
     }
@@ -2573,32 +2609,21 @@ class RedisConnectionTest extends TestCase
         $this->assertFalse($connection->__call('zrangebyscore', ['sortedset', '1', '5']));
     }
 
-    public function testFlushdbAsync(): void
+    #[TestWith([['ASYNC'], [false]])]
+    #[TestWith([['sync'], [true]])]
+    #[TestWith([['sync' => false], [false]])]
+    #[TestWith([[], []])]
+    public function testFlushdbPreservesMode(array $arguments, array $expected): void
     {
-        $connection = $this->mockRedisConnection(transform: true);
+        foreach ([Redis::ATOMIC, Redis::PIPELINE] as $mode) {
+            $redis = Double::for(Redis::class)->strict();
+            $redis->expects('getMode')->returns($mode);
+            $result = $mode === Redis::ATOMIC ? true : $redis;
+            $redis->expects('flushdb')->with(...$expected)->returns($result);
+            $connection = (new PhpRedisConnectionStub)->setActiveConnection($redis)->shouldTransform();
 
-        $connection->nativeClientForTest()
-            ->expects('flushdb')
-            ->with(true)
-            ->returns(true);
-
-        $result = $connection->__call('flushdb', ['ASYNC']);
-
-        $this->assertTrue($result);
-    }
-
-    public function testFlushdbSync(): void
-    {
-        $connection = $this->mockRedisConnection(transform: true);
-
-        $connection->nativeClientForTest()
-            ->expects('flushdb')
-            ->with()
-            ->returns(true);
-
-        $result = $connection->__call('flushdb', []);
-
-        $this->assertTrue($result);
+            $this->assertSame($result, $connection->flushdb(...$arguments));
+        }
     }
 
     public function testExecuteRaw(): void
@@ -2730,10 +2755,10 @@ class RedisConnectionTest extends TestCase
 
         $connection->nativeClientForTest()
             ->expects('zAdd')
-            ->with('zset', [], 1.0, 'member1', 2.0, 'member2')
+            ->with('zset', [], 1.0, 'nx', 2.0, 'member2')
             ->returns(2);
 
-        $result = $connection->__call('zadd', ['zset', 1.0, 'member1', 2.0, 'member2']);
+        $result = $connection->__call('zadd', ['zset', 1.0, 'nx', 2.0, 'member2']);
 
         $this->assertEquals(2, $result);
     }

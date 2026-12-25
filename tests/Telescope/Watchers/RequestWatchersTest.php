@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Telescope\Watchers;
 
 use Closure;
+use Hypervel\Context\CoroutineContext;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response as HttpResponse;
@@ -536,6 +537,31 @@ class RequestWatchersTest extends FeatureTestCase
 
         $this->assertArrayHasKey('coroutine_context', $entry->content);
         $this->assertIsArray($entry->content['coroutine_context']);
+    }
+
+    public function testRequestWatcherDescribesCoroutineContextValuesWithoutStoringThem(): void
+    {
+        $stream = fopen('php://memory', 'r');
+
+        Route::get('/coroutine', function () use ($stream) {
+            CoroutineContext::set('__test.token', 'secret-token');
+            CoroutineContext::set('__test.stream', $stream);
+            CoroutineContext::set('__test.count', 3);
+            CoroutineContext::set('__test.enabled', true);
+
+            return 'ok';
+        });
+
+        $this->get('/coroutine');
+
+        fclose($stream);
+
+        $context = $this->loadTelescopeEntries()->first()->content['coroutine_context'];
+
+        $this->assertSame('string(12)', $context['__test.token']);
+        $this->assertSame('resource (stream)', $context['__test.stream']);
+        $this->assertSame(3, $context['__test.count']);
+        $this->assertTrue($context['__test.enabled']);
     }
 
     private function nestedValue(int $depth): array

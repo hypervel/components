@@ -29,6 +29,7 @@ use ReflectionClass;
 use function array_key_exists;
 use function array_keys;
 use function is_array;
+use function is_string;
 use function method_exists;
 use function sprintf;
 
@@ -194,6 +195,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
                 }
 
                 if ($name === FailOnUnknownFields::class) {
+                    // @phpstan-ignore property.notFound (the attribute name was matched above)
                     $failOnUnknownFields ??= $attribute->newInstance()->value;
                 }
             }
@@ -279,7 +281,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     {
         $exception = $validator->getException();
 
-        throw (new $exception($validator))
+        throw (is_string($exception) ? new $exception($validator) : $exception)
             ->errorBag($this->errorBag)
             ->redirectTo($this->getRedirectUrl());
     }

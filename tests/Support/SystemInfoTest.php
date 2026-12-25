@@ -51,4 +51,26 @@ PHP;
 
         $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
     }
+
+    public function testDiagnosticsWorkWhenShellExecIsDisabled(): void
+    {
+        $script = <<<'PHP'
+require $argv[1];
+
+$systemInfo = new Hypervel\Support\SystemInfo;
+$systemInfo->detectVirtualization();
+$systemInfo->getTotalMemory();
+PHP;
+        $process = new Process([
+            PHP_BINARY,
+            '-d',
+            'disable_functions=shell_exec',
+            '-r',
+            $script,
+            dirname(__DIR__, 2) . '/vendor/autoload.php',
+        ]);
+        $process->run();
+
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+    }
 }

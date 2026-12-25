@@ -2,14 +2,19 @@
 
 namespace ViewStringSignatures;
 
+use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Contracts\Routing\ResponseFactory;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
 use Hypervel\Mail\Mailable;
+use Hypervel\Mcp\Response as McpResponse;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Routing\Router;
+use Hypervel\Support\Facades\Response;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\View;
 use Hypervel\Testing\TestResponse;
+use Hypervel\View\Component;
 
 function factoryMake(Factory $factory): void
 {
@@ -75,4 +80,32 @@ function mailableText(Mailable $mailable): void
 {
     $mailable->text('emails.mailable.view');
     $mailable->text('emails.mailable.text-does-not-exist');
+}
+
+function responseViews(ResponseFactory $responses, Registrar $routes): void
+{
+    McpResponse::view('home');
+    McpResponse::view('home-does-not-exist');
+    response()->view(['home-does-not-exist', 'home']);
+    response()->view('home-does-not-exist');
+    $responses->view('home-does-not-exist');
+    Response::view('home-does-not-exist');
+    $routes->view('/uri', 'route-view-does-not-exist');
+}
+
+function renderViews(Component $component, Factory $factory, bool $flag): void
+{
+    $component->view('home-does-not-exist');
+    $factory->renderWhen($flag, 'home-does-not-exist');
+    View::renderUnless($flag, 'home-does-not-exist');
+    View::renderEach('home-does-not-exist', [1], 'item');
+    View::renderEach('home', [], 'item', 'raw|No items');
+}
+
+function mailParts(MailMessage $message): void
+{
+    $message->view(['html' => null, 'raw' => 'Plain text']);
+    $message->view(['html' => 'home-does-not-exist']);
+    $message->view([null, 'home']);
+    $message->view([null, 'home-does-not-exist']);
 }

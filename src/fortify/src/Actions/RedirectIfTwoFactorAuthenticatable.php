@@ -43,59 +43,86 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $user = $this->validateCredentials($request);
+        $callback = Fortify::authenticateUsingCallback();
 
-        if (! in_array(TwoFactorAuthenticatable::class, class_uses_recursive($user), true)) {
+        if ($callback instanceof Closure) {
+            $user = $this->validateUsingCustomCallback($request, $callback);
+
+            if ($this->hasEnabledTwoFactorAuthentication($user)) {
+                return $this->twoFactorChallengeResponse($request, $user);
+            }
+
+            // The callback may check a one-time code or call another service, so it runs once:
+            // AttemptToAuthenticate signs in this user instead of calling it again.
+            $request->attributes->set(AttemptToAuthenticate::VALIDATED_USER_ATTRIBUTE, $user);
+
             return $next($request);
         }
 
-        /** @var Authenticatable&Model&TwoFactorAuthenticationUser $user */
-        if ($user->hasEnabledTwoFactorAuthentication()) {
-            return $this->twoFactorChallengeResponse($request, $user);
+        $user = $this->provider()->retrieveByCredentials($request->only(Fortify::username(), 'password'));
+
+        // Verifying a password blocks the worker, so it happens here only when this step answers
+        // the request. Every other sign-in is verified once, by the guard in AttemptToAuthenticate.
+        if (! $this->hasEnabledTwoFactorAuthentication($user)) {
+            return $next($request);
         }
 
-        return $next($request);
+        $this->validateCredentials($request, $user);
+
+        return $this->twoFactorChallengeResponse($request, $user);
     }
 
     /**
-     * Attempt to validate the incoming credentials.
+     * Determine if the given user has enabled two factor authentication.
+     *
+     * @phpstan-assert-if-true Authenticatable&Model&TwoFactorAuthenticationUser $user
+     */
+    protected function hasEnabledTwoFactorAuthentication(?Authenticatable $user): bool
+    {
+        if ($user === null || ! in_array(TwoFactorAuthenticatable::class, class_uses_recursive($user), true)) {
+            return false;
+        }
+
+        /** @var Authenticatable&Model&TwoFactorAuthenticationUser $user */
+        return $user->hasEnabledTwoFactorAuthentication();
+    }
+
+    /**
+     * Attempt to authenticate using a custom callback.
      *
      * @throws ValidationException
      */
-    protected function validateCredentials(Request $request): Authenticatable&Model
+    protected function validateUsingCustomCallback(Request $request, Closure $callback): Authenticatable
     {
-        if (Fortify::authenticateUsingCallback() instanceof Closure) {
-            $callback = Fortify::authenticateUsingCallback();
+        return (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable {
+            $user = $callback($request);
 
-            return (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable&Model {
-                $user = $callback($request);
+            if (! $user instanceof Authenticatable || ! Fortify::allowsLogin($user)) {
+                $this->fireFailedEvent($request, $user instanceof Authenticatable ? $user : null);
 
-                if (! $user instanceof Authenticatable || ! $user instanceof Model || ! Fortify::allowsLogin($user)) {
-                    $this->fireFailedEvent($request, $user instanceof Authenticatable ? $user : null);
+                $this->throwFailedAuthenticationException($request);
+            }
 
-                    $this->throwFailedAuthenticationException($request);
-                }
+            // Only failed attempts need a fixed duration, so successful logins skip the wait, as SessionGuard does.
+            $timebox->returnEarly();
 
-                // Only failed attempts need a fixed duration, so successful logins skip the wait, as SessionGuard does.
-                $timebox->returnEarly();
+            return $user;
+        }, $this->config->integer('auth.timebox_duration'));
+    }
 
-                return $user;
-            }, $this->config->integer('auth.timebox_duration'));
-        }
-
+    /**
+     * Attempt to validate the incoming credentials for the given user.
+     *
+     * @throws ValidationException
+     */
+    protected function validateCredentials(Request $request, Authenticatable $user): void
+    {
         $provider = $this->provider();
 
-        return (new Timebox)->call(function (Timebox $timebox) use ($request, $provider): Authenticatable&Model {
-            $user = $provider->retrieveByCredentials($request->only(Fortify::username(), 'password'));
-
+        (new Timebox)->call(function (Timebox $timebox) use ($request, $provider, $user): void {
             $password = $request->input('password');
 
-            if (
-                ! $user instanceof Authenticatable
-                || ! $user instanceof Model
-                || ! $provider->validateCredentials($user, ['password' => $password])
-                || ! Fortify::allowsLogin($user)
-            ) {
+            if (! $provider->validateCredentials($user, ['password' => $password]) || ! Fortify::allowsLogin($user)) {
                 $this->fireFailedEvent($request, $user);
 
                 $this->throwFailedAuthenticationException($request);
@@ -107,8 +134,6 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
 
             // Only failed attempts need a fixed duration, so successful logins skip the wait, as SessionGuard does.
             $timebox->returnEarly();
-
-            return $user;
         }, $this->config->integer('auth.timebox_duration'));
     }
 

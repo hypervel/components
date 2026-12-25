@@ -30,7 +30,6 @@ class NamedType extends Type
      * Create a new named type.
      *
      * @param null|class-string<BaseData> $dataClass
-     * @param null|class-string|literal-string $iterableClass
      */
     public function __construct(
         public readonly string $name,

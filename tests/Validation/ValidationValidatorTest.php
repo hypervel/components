@@ -7247,6 +7247,17 @@ class ValidationValidatorTest extends TestCase
         $this->assertFalse($v->passes());
     }
 
+    public function testValidateExtensionOfAFileThatWasNotUploaded(): void
+    {
+        $trans = $this->getArrayTranslator();
+
+        $v = new Validator($trans, ['x' => new File(__FILE__)], ['x' => 'extensions:php']);
+        $this->assertTrue($v->passes());
+
+        $v = new Validator($trans, ['x' => new File(__FILE__)], ['x' => 'extensions:pdf']);
+        $this->assertFalse($v->passes());
+    }
+
     public function testValidateMimeEnforcesPhpCheck(): void
     {
         $trans = $this->getArrayTranslator();

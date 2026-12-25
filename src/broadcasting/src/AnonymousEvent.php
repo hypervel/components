@@ -44,11 +44,18 @@ class AnonymousEvent implements ShouldBroadcast
     protected bool $shouldBroadcastNow = false;
 
     /**
+     * The channels the event should broadcast on.
+     *
+     * @var array<array-key, Channel|string>
+     */
+    protected array $channels;
+
+    /**
      * Create a new anonymous broadcastable event instance.
      *
      * @param array<array-key, Channel|string>|Channel|string $channels
      */
-    public function __construct(protected array|Channel|string $channels)
+    public function __construct(array|Channel|string $channels)
     {
         $this->channels = Arr::wrap($channels);
     }

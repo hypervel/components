@@ -282,7 +282,7 @@ class WorkCommand extends Command
                 'queue' => $queue,
                 'status' => $status,
                 'timestamp' => $this->now()->format('Y-m-d\TH:i:s.uP'),
-            ]), OutputInterface::OUTPUT_RAW);
+            ], JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
 
             return;
         }
@@ -317,7 +317,7 @@ class WorkCommand extends Command
                 'jobs_processed' => $event->jobsProcessed,
                 'memory' => is_null($event->memoryUsage) ? null : round($event->memoryUsage, 1),
                 'timestamp' => $this->now()->format('Y-m-d\TH:i:s.uP'),
-            ]));
+            ], JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
 
             return;
         }

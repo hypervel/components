@@ -14,6 +14,7 @@ use Hypervel\Yaml\BigInteger;
 use stdClass;
 
 use function array_map;
+use function array_values;
 use function preg_match;
 use function str_starts_with;
 use function strlen;
@@ -46,7 +47,7 @@ class OperationSelection
      */
     public function includeOperations(string ...$operations): static
     {
-        $this->includes['operation'] = [...($this->includes['operation'] ?? []), ...$operations];
+        $this->includes['operation'] = [...($this->includes['operation'] ?? []), ...array_values($operations)];
 
         return $this;
     }
@@ -56,7 +57,7 @@ class OperationSelection
      */
     public function excludeOperations(string ...$operations): static
     {
-        $this->excludes['operation'] = [...($this->excludes['operation'] ?? []), ...$operations];
+        $this->excludes['operation'] = [...($this->excludes['operation'] ?? []), ...array_values($operations)];
 
         return $this;
     }
@@ -66,7 +67,7 @@ class OperationSelection
      */
     public function includeTags(string ...$tags): static
     {
-        $this->includes['tag'] = [...($this->includes['tag'] ?? []), ...$tags];
+        $this->includes['tag'] = [...($this->includes['tag'] ?? []), ...array_values($tags)];
 
         return $this;
     }
@@ -76,7 +77,7 @@ class OperationSelection
      */
     public function excludeTags(string ...$tags): static
     {
-        $this->excludes['tag'] = [...($this->excludes['tag'] ?? []), ...$tags];
+        $this->excludes['tag'] = [...($this->excludes['tag'] ?? []), ...array_values($tags)];
 
         return $this;
     }
@@ -86,7 +87,7 @@ class OperationSelection
      */
     public function includeMethods(Method|string ...$methods): static
     {
-        $this->includes['method'] = [...($this->includes['method'] ?? []), ...array_map(static fn (Method|string $method): string => $method instanceof Method ? $method->value : $method, $methods)];
+        $this->includes['method'] = [...($this->includes['method'] ?? []), ...array_map(static fn (Method|string $method): string => $method instanceof Method ? $method->value : $method, array_values($methods))];
 
         return $this;
     }
@@ -96,7 +97,7 @@ class OperationSelection
      */
     public function excludeMethods(Method|string ...$methods): static
     {
-        $this->excludes['method'] = [...($this->excludes['method'] ?? []), ...array_map(static fn (Method|string $method): string => $method instanceof Method ? $method->value : $method, $methods)];
+        $this->excludes['method'] = [...($this->excludes['method'] ?? []), ...array_map(static fn (Method|string $method): string => $method instanceof Method ? $method->value : $method, array_values($methods))];
 
         return $this;
     }
@@ -106,7 +107,7 @@ class OperationSelection
      */
     public function includePaths(string ...$paths): static
     {
-        $this->includes['path'] = [...($this->includes['path'] ?? []), ...$paths];
+        $this->includes['path'] = [...($this->includes['path'] ?? []), ...array_values($paths)];
 
         return $this;
     }
@@ -116,7 +117,7 @@ class OperationSelection
      */
     public function excludePaths(string ...$paths): static
     {
-        $this->excludes['path'] = [...($this->excludes['path'] ?? []), ...$paths];
+        $this->excludes['path'] = [...($this->excludes['path'] ?? []), ...array_values($paths)];
 
         return $this;
     }
@@ -126,7 +127,7 @@ class OperationSelection
      */
     public function includeSources(string ...$sources): static
     {
-        $this->includes['source'] = [...($this->includes['source'] ?? []), ...$sources];
+        $this->includes['source'] = [...($this->includes['source'] ?? []), ...array_values($sources)];
 
         return $this;
     }
@@ -136,7 +137,7 @@ class OperationSelection
      */
     public function excludeSources(string ...$sources): static
     {
-        $this->excludes['source'] = [...($this->excludes['source'] ?? []), ...$sources];
+        $this->excludes['source'] = [...($this->excludes['source'] ?? []), ...array_values($sources)];
 
         return $this;
     }

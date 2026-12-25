@@ -54,7 +54,7 @@ class RedisSharedState implements SharedState
         $channelKey = $this->channelKey($appId, $channel);
 
         if ($userId === null) {
-            $channelCount = (int) $this->redis->incr($channelKey);
+            $channelCount = $this->redis->incr($channelKey);
             $memberAdded = false;
         } else {
             [$channelCount, $userCount] = $this->redis->evalWithShaCache(
@@ -71,6 +71,7 @@ class RedisSharedState implements SharedState
             channelVacated: false,
             memberAdded: $memberAdded,
             memberRemoved: false,
+            // @phpstan-ignore argument.type (the command requires an immediate standalone reply and the integer type rejects a failed one)
             subscriptionCount: $channelCount,
         );
     }
@@ -219,9 +220,9 @@ class RedisSharedState implements SharedState
      */
     public function clearSmoothingPending(string $appId, string $channel, int $ttlMs): bool
     {
-        return (int) $this->redis->del(
+        return $this->redis->del(
             $this->key(self::CHANNEL_SMOOTHING_KEY_TYPE, $appId, $channel),
-        ) > 0;
+        ) === 1;
     }
 
     /**
@@ -242,9 +243,9 @@ class RedisSharedState implements SharedState
      */
     public function clearMemberSmoothingPending(string $appId, string $channel, string $userId, int $ttlMs): bool
     {
-        return (int) $this->redis->del(
+        return $this->redis->del(
             $this->key(self::MEMBER_SMOOTHING_KEY_TYPE, $appId, $channel, $userId),
-        ) > 0;
+        ) === 1;
     }
 
     /**

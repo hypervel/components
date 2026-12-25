@@ -18,7 +18,6 @@ use Hypervel\Ai\Providers\Tools\WebFetch;
 use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Ai\Tools\ToolNameResolver;
 use Hypervel\JsonSchema\JsonSchemaTypeFactory;
-use Hypervel\Support\Arr;
 use RuntimeException;
 
 use function array_diff;
@@ -99,10 +98,10 @@ trait MapsTools
         }
 
         if (isset($schema['properties'])) {
-            $schema['properties'] = Arr::map(
-                $schema['properties'],
-                fn (array $property): array => $this->convertNullableTypes($property),
-            );
+            foreach ($schema['properties'] as &$property) {
+                $property = $this->convertNullableTypes($property);
+            }
+            unset($property);
         }
 
         if (isset($schema['items']) && is_array($schema['items'])) {

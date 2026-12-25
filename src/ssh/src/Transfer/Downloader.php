@@ -79,6 +79,7 @@ class Downloader
 
                 try {
                     while (! feof($remoteStream)) {
+                        // @phpstan-ignore argument.type (fread rejects a length below one)
                         $chunk = fread($remoteStream, $this->bufferSize);
 
                         if ($chunk === false) {

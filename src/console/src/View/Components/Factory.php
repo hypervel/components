@@ -26,7 +26,7 @@ use function ucfirst;
  * @method void line(string $style, string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method mixed secret(string $question, bool $fallback = true)
  * @method void task(string $description, ?callable $task = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
- * @method void twoColumnDetail(Stringable|string|int|float $first, Stringable|string|int|float|null $second = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
+ * @method void twoColumnDetail(Stringable|string|int|float $first, Stringable|string|int|float|bool|null $second = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method void warn(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  */
 class Factory
@@ -57,6 +57,7 @@ class Factory
             ));
         }
 
+        // @phpstan-ignore method.notFound (console components define render)
         return (new $component($this->output))->render(...$parameters);
     }
 }

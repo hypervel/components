@@ -259,13 +259,14 @@ class CompiledRouteCollection extends AbstractRouteCollection
         }
 
         $contexts = [];
+        $listenerTables = [];
 
         foreach ($ports as $listener) {
             $table = $tables[$listener];
-            $tables[$listener] = [$table, $this->prepareMatchers($table, $contexts)];
+            $listenerTables[$listener] = [$table, $this->prepareMatchers($table, $contexts)];
         }
 
-        return $tables;
+        return $listenerTables;
     }
 
     /**

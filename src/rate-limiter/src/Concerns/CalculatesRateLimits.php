@@ -76,7 +76,7 @@ trait CalculatesRateLimits
      *
      * @param list<array{key: string, policy: AdmissionPolicy}> $policies
      * @param array<string, array{int, int, int}> $states
-     * @return list<LimitResult>
+     * @return ($policies is non-empty-list ? non-empty-list<LimitResult> : list<LimitResult>)
      */
     protected function calculateMany(array $policies, int $now, array &$states): array
     {

@@ -38,6 +38,7 @@ class AsEnumCollection implements RequestCastable
             'An enum class is required for the FormRequest enum collection cast.',
         );
 
+        // @phpstan-ignore argument.type (the cast argument names the enum)
         return new class($enum) implements CastsRequestInput {
             /**
              * Create an enum collection caster.

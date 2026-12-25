@@ -56,6 +56,14 @@ class EventDispatcher implements Dispatcher
         return $callback();
     }
 
+    /**
+     * Determine if events are being deferred in the current coroutine.
+     */
+    public function isDeferring(): bool
+    {
+        return false;
+    }
+
     public function push(string $event, mixed $payload = []): void
     {
     }

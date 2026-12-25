@@ -770,7 +770,6 @@ class Gate implements GateContract
     /**
      * Get the policy class from the UsePolicy attribute.
      *
-     * @param class-string $class
      * @return null|class-string
      */
     protected function getPolicyFromAttribute(string $class, bool $includeParents = false): ?string
@@ -853,7 +852,7 @@ class Gate implements GateContract
     /**
      * Build a policy class instance of the given type.
      */
-    public function resolvePolicy(object|string $class): mixed
+    public function resolvePolicy(string $class): mixed
     {
         return $this->container->make($class);
     }
@@ -862,6 +861,7 @@ class Gate implements GateContract
      * Resolve the callback for a policy check.
      *
      * @param array<array-key, mixed> $arguments
+     * @return callable|false
      */
     protected function resolvePolicyCallback(mixed $user, string $ability, array $arguments, mixed $policy): bool|callable
     {
@@ -896,6 +896,7 @@ class Gate implements GateContract
     /**
      * Call the "before" method on the given policy, if applicable.
      *
+     * @param object $policy
      * @param array<array-key, mixed> $arguments
      */
     protected function callPolicyBefore(mixed $policy, mixed $user, string $ability, array $arguments): mixed

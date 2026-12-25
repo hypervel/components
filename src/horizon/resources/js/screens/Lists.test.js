@@ -117,6 +117,16 @@ it.each([
     await flushPromises();
 });
 
+it('shows the newest retry status in the failed job tooltip', async () => {
+    const page = response('jobs', 'failed');
+    page.data.jobs[0].retried_by = [{ status: 'completed' }, { status: 'failed' }];
+    http.get.mockResolvedValue(page);
+    mountList(FailedJobs);
+    await flushPromises();
+
+    expect(wrapper.get('small[title]').attributes('title')).toBe('Total retries: 2, Last retry status: Completed');
+});
+
 it('keeps failed-job cursors consistent on the first page, next page and refresh', async () => {
     http.get.mockResolvedValue(response('jobs', 'job'));
     mountList(FailedJobs);

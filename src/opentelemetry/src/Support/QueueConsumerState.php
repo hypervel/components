@@ -20,7 +20,7 @@ class QueueConsumerState
     /**
      * Create consumer telemetry state.
      *
-     * @param array<string, string> $attributes
+     * @param array<non-empty-string, string> $attributes
      */
     public function __construct(
         public int $startedAt,

@@ -12,7 +12,7 @@ abstract class Controller extends BaseController
     /**
      * Get redirect to path after logged in.
      */
-    protected function redirectToAfterLoggedIn(): ?string
+    protected function redirectToAfterLoggedIn(): string
     {
         $start = Workbench::config('start') ?? '/';
         $hasAuthentication = Workbench::config('auth') ?? false;

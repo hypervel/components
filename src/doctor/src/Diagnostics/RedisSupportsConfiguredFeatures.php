@@ -78,7 +78,8 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
 
         foreach ($connections as $connection) {
             try {
-                $error = RedisRequirements::hashFieldExpirationServerError(Redis::connection($connection)->info('server'));
+                $info = RedisRequirements::serverInfo(Redis::connection($connection));
+                $error = RedisRequirements::hashFieldExpirationServerError($info);
 
                 if ($error !== null) {
                     $failures[$connection] = $error;

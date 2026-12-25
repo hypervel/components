@@ -51,6 +51,8 @@ class WorkerStateRule implements Rule
 
     private const string SHARED_TIP = 'Pass request values to the methods that use them or keep them in CoroutineContext. If the whole object belongs to one request, mark it #[Scoped].';
 
+    private const string CAST_TIP = 'Keep values for one call in local variables, and values for one request in CoroutineContext.';
+
     private const string STATIC_TIP = 'Keep per-request values in CoroutineContext, and set static state only during boot.';
 
     private const string CACHE_TIP = 'Use a cache store with an expiry, or keep per-request values in CoroutineContext.';
@@ -161,10 +163,26 @@ class WorkerStateRule implements Rule
                     continue;
                 }
 
+                $captured = [];
+
                 foreach ($class['captures'] as $capture) {
                     if (! $lifetimes->isFreshParameter($class['class'], $capture['property'])) {
                         $errors[] = $this->buildError($this->sharedState($class['class'], $capture['property'], $capture['state']), $file, $capture['line']);
+                        $captured[$capture['property']] = true;
                     }
+                }
+
+                // The container refuses to build these; an inherited constructor is reported at the class.
+                foreach ($lifetimes->getScopedDependencies($class['class']) as $parameter) {
+                    if (isset($captured[$parameter])) {
+                        continue;
+                    }
+
+                    $errors[] = $this->buildError([
+                        'identifier' => 'hypervel.workerSharedState',
+                        'message' => sprintf('Constructor parameter $%s of %s is scoped to one request or job, but the container shares %s for the whole worker.', $parameter, $class['class'], $class['class']),
+                        'tip' => 'Mark the class #[Scoped], register it with scoped(), or resolve the dependency when it is used.',
+                    ], $file, $class['parameters'][$parameter] ?? $class['line']);
                 }
             }
         }
@@ -217,7 +235,10 @@ class WorkerStateRule implements Rule
         $copyOnly = $write['copied'] && $method !== null && $lifetimes->runsOnCopy($write['class'], $method);
         $shared = ! $write['static'] && ! $copyOnly && $lifetimes->isShared($write['class']);
 
-        if ($this->helper->checkUnboundedWorkerCaches && $write['cacheKey'] && ($write['static'] || $shared)) {
+        // Eloquent keeps one cast object per model class and cast declaration for the whole worker.
+        $cast = ! $write['static'] && $context === 'cast';
+
+        if ($this->helper->checkUnboundedWorkerCaches && $write['cacheKey'] && ($write['static'] || $shared || $cast)) {
             return [
                 'identifier' => 'hypervel.unboundedWorkerCache',
                 'message' => sprintf(
@@ -227,6 +248,19 @@ class WorkerStateRule implements Rule
                     $write['property'],
                 ),
                 'tip' => self::CACHE_TIP,
+            ];
+        }
+
+        if ($cast && $this->helper->checkWorkerSharedState) {
+            return [
+                'identifier' => 'hypervel.workerSharedState',
+                'message' => sprintf(
+                    '%s::%s() writes $this->%s, but Eloquent reuses the cast for every model and request.',
+                    $write['class'],
+                    $method,
+                    $write['property'],
+                ),
+                'tip' => self::CAST_TIP,
             ];
         }
 

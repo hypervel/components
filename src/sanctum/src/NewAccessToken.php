@@ -7,6 +7,7 @@ namespace Hypervel\Sanctum;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Jsonable;
 use JsonException;
+use SensitiveParameter;
 use Stringable;
 
 use function json_encode;
@@ -18,6 +19,7 @@ class NewAccessToken implements Stringable, Arrayable, Jsonable
      */
     public function __construct(
         public PersonalAccessToken $accessToken,
+        #[SensitiveParameter]
         public string $plainTextToken
     ) {
     }

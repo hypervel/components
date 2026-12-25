@@ -92,6 +92,7 @@ class SoftDeletedInDatabase extends Constraint
      */
     public function toString(): string
     {
+        // @phpstan-ignore return.type (encoding with partial output returns a string)
         return json_encode($this->data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 }

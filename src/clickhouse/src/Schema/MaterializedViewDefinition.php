@@ -9,10 +9,10 @@ use Hypervel\ClickHouse\Connection;
 use Hypervel\ClickHouse\Query\Builder as QueryBuilder;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Database\Query\Expression;
+use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
 use function array_replace;
-use function count;
 use function is_array;
 
 class MaterializedViewDefinition implements Transient
@@ -108,7 +108,7 @@ class MaterializedViewDefinition implements Transient
      */
     public function orderBy(array|Expression|string ...$columns): static
     {
-        $this->orders = count($columns) === 1 && is_array($columns[0]) ? $columns[0] : $columns;
+        $this->orders = Arr::flatten($columns, 1);
 
         return $this;
     }
@@ -228,11 +228,11 @@ class MaterializedViewDefinition implements Transient
     /**
      * Wait for the listed refreshable views before refreshing this view.
      *
-     * @param list<string>|string ...$views
+     * @param array<string>|string ...$views
      */
     public function dependsOn(array|string ...$views): static
     {
-        $this->dependencies = count($views) === 1 && is_array($views[0]) ? $views[0] : $views;
+        $this->dependencies = Arr::flatten($views, 1);
 
         return $this;
     }

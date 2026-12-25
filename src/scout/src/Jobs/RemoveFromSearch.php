@@ -66,6 +66,7 @@ class RemoveFromSearch implements ShouldQueue
      */
     protected function restoreCollection(ModelIdentifier $value): RemoveableScoutCollection
     {
+        /** @var null|class-string<Model&SearchableInterface> $class */
         $class = $value->getClass();
 
         if ($class === null || $value->id === []) {
@@ -77,7 +78,6 @@ class RemoveFromSearch implements ShouldQueue
 
         return new RemoveableScoutCollection(array_map(
             function (int|string $id) use ($class, $value): Model {
-                /** @var Model&SearchableInterface $model */
                 $model = (new $class)->setConnection($value->connection);
 
                 return $model->setKeyType(is_string($id) ? 'string' : 'int')

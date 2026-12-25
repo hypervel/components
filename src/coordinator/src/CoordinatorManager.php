@@ -42,7 +42,8 @@ class CoordinatorManager
     }
 
     /**
-     * Remove the coordinator by the identifier to prevent memory leaks.
+     * Remove the coordinator for the identifier without resuming it.
+     * Resume its waiters first; coroutines still waiting on it stay blocked.
      */
     public static function clear(string $identifier): void
     {

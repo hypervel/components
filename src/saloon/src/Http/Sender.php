@@ -53,7 +53,14 @@ class Sender
             ->connection($connection)
             ->withOptions($options);
 
-        if (($body = $pendingRequest->preparedBody()) !== null) {
+        // A request whose default cache key was built has already been through the PSR hooks.
+        // It is sent as the hooks left it, and they run again only for a redirect.
+        $hooked = $pendingRequest->capturedPsrRequest();
+        $method = $hooked?->getMethod() ?? $pendingRequest->method()->value;
+        $uri = $hooked?->getUri() ?? $pendingRequest->uri();
+        $body = $hooked !== null ? $hooked->getBody() : $pendingRequest->preparedBody();
+
+        if ($body !== null) {
             $httpRequest->withBody($body, null);
         }
 
@@ -65,11 +72,11 @@ class Sender
         $leftOrigin = false;
 
         $httpRequest
-            ->withHeaders(HeaderNormalizer::normalize($pendingRequest->headers()))
-            ->withRequestMiddleware(function (RequestInterface $request) use ($pendingRequest, &$leftOrigin): RequestInterface {
+            ->withHeaders($hooked?->getHeaders() ?? HeaderNormalizer::normalize($pendingRequest->headers()))
+            ->withRequestMiddleware(function (RequestInterface $request) use ($pendingRequest, $uri, &$hooked, &$leftOrigin): RequestInterface {
                 // Upstream Saloon forwards custom authentication headers on redirects: Guzzle strips only
                 // Authorization and Cookie. Remove the remaining credentials before PSR hooks sign the request.
-                $leftOrigin = $leftOrigin || UriComparator::isCrossOrigin($pendingRequest->uri(), $request->getUri());
+                $leftOrigin = $leftOrigin || UriComparator::isCrossOrigin($uri, $request->getUri());
 
                 if ($leftOrigin) {
                     foreach ($pendingRequest->authenticationHeaderNames() as $name) {
@@ -77,18 +84,20 @@ class Sender
                     }
                 }
 
-                $request = $pendingRequest->handlePsrRequest($request);
-                $pendingRequest->notifyPsrRequestObservers($request);
+                if ($hooked !== null) {
+                    $hooked = null;
+                } else {
+                    $request = $pendingRequest->handlePsrRequest($request);
+                    $pendingRequest->notifyPsrRequestObservers($request);
+                }
+
                 $pendingRequest->setPsrRequest($request);
 
                 return $request;
             });
 
         try {
-            $httpResponse = $httpRequest->send(
-                $pendingRequest->method()->value,
-                (string) $pendingRequest->uri(),
-            );
+            $httpResponse = $httpRequest->send($method, (string) $uri);
         } catch (HttpRequestException $exception) {
             // A transfer that fails after the response headers arrive keeps its partial response. The HTTP client
             // throws that as a request exception for a 4xx or 5xx status and as a connection exception otherwise, so

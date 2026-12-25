@@ -16,7 +16,7 @@ class ObjectSchema extends Schema
     /**
      * Create a new output schema.
      *
-     * @param array<string, Type> $schema
+     * @param array<array-key, Type> $schema
      */
     public function __construct(
         array $schema,
@@ -54,10 +54,13 @@ class ObjectSchema extends Schema
         if ($type === 'object' || (is_array($type) && in_array('object', $type, true))) {
             $schema['additionalProperties'] = false;
 
-            foreach ($schema['properties'] ?? [] as $key => $property) {
-                if (is_array($property)) {
-                    $schema['properties'][$key] = static::disableAdditionalProperties($property);
+            if (isset($schema['properties'])) {
+                foreach ($schema['properties'] as &$property) {
+                    if (is_array($property)) {
+                        $property = static::disableAdditionalProperties($property);
+                    }
                 }
+                unset($property);
             }
         }
 

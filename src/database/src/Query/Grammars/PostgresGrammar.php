@@ -686,7 +686,7 @@ class PostgresGrammar extends Grammar
             foreach ($join->wheres as $where) {
                 $method = "where{$where['type']}";
 
-                $joinWheres[] = $where['boolean'] . ' ' . $this->{$method}($query, $where);
+                $joinWheres[] = $this->normalizeBoolean($where['boolean']) . ' ' . $this->{$method}($query, $where);
             }
         }
 

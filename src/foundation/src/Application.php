@@ -828,8 +828,10 @@ class Application extends Container implements ApplicationContract
             return $this->bootstrapPath($default);
         }
 
+        // @phpstan-ignore return.type (a cache path variable holds a path)
         return Str::startsWith($env, $this->absoluteCachePathPrefixes)
             ? $env
+            // @phpstan-ignore argument.type (a cache path variable holds a path)
             : $this->basePath($env);
     }
 
@@ -1220,6 +1222,7 @@ class Application extends Container implements ApplicationContract
      */
     public function resolveProvider(string $provider): ServiceProvider
     {
+        // @phpstan-ignore return.type (a provider name names a service provider class)
         return new $provider($this);
     }
 

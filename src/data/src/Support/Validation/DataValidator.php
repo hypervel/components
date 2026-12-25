@@ -30,9 +30,7 @@ use function array_keys;
 use function get_debug_type;
 use function is_array;
 use function is_bool;
-use function is_object;
 use function is_string;
-use function method_exists;
 use function sprintf;
 use function str_replace;
 
@@ -81,6 +79,7 @@ class DataValidator
             return $request;
         }
 
+        // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
         $result = $this->container->call([$class, 'authorize']);
 
         if (! is_bool($result) && ! $result instanceof Response) {
@@ -251,6 +250,7 @@ class DataValidator
 
         if ($dataClass->hasLifecycleMethod('withValidator')) {
             $this->container->call(
+                // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
                 [$class, 'withValidator'],
                 ['validator' => $validator],
             );
@@ -265,6 +265,7 @@ class DataValidator
         }
 
         $callbacks = $this->container->call(
+            // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
             [$class, 'after'],
             ['validator' => $validator],
         );
@@ -277,14 +278,7 @@ class DataValidator
             ));
         }
 
-        /** @var array<array-key, callable|object|string> $callbacks */
-        foreach ($callbacks as $callback) {
-            $validator->after(
-                is_object($callback) && method_exists($callback, 'after')
-                    ? $callback->after(...)
-                    : $callback,
-            );
-        }
+        $validator->after($callbacks);
     }
 
     /**
@@ -339,6 +333,7 @@ class DataValidator
             return $dataClass->stopOnFirstFailure;
         }
 
+        // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
         $result = $this->container->call([$dataClass->name, 'stopOnFirstFailure']);
 
         if (! is_bool($result)) {
@@ -364,6 +359,7 @@ class DataValidator
             return $attributeValue;
         }
 
+        // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
         $result = $this->container->call([$dataClass->name, $method]);
 
         if (! is_string($result)) {

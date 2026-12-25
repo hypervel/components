@@ -71,9 +71,9 @@ final class ForeverStorageCheck implements CheckInterface
     private function testAnyModeHashTtl(DoctorContext $context, CheckResult $result, string $tag, string $key): void
     {
         // Verify hash field also has no expiration
-        $fieldTtl = $context->redis->httl($context->tagHashKey($tag), [$key]);
+        $fieldTtl = $context->hashFieldTtl($context->tagHashKey($tag), $key);
         $result->assert(
-            $fieldTtl[0] === -1,
+            $fieldTtl === -1,
             'forever() with tags: hash field has no expiration (any mode)'
         );
     }

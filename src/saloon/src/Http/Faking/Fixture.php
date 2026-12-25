@@ -240,6 +240,7 @@ class Fixture
         }
 
         try {
+            // @phpstan-ignore argument.type (store() encodes array data first)
             $body = json_decode($recordedResponse->data, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return $recordedResponse;
@@ -266,6 +267,7 @@ class Fixture
 
         if ($patterns !== []) {
             $recordedResponse->data = FixtureRedactor::replaceSensitiveRegexPatterns(
+                // @phpstan-ignore argument.type (store() encodes array data first)
                 $recordedResponse->data,
                 $patterns,
             );

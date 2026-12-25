@@ -17,6 +17,8 @@ trait CreatesGeminiClient
 
     /**
      * Get an HTTP client for the Gemini API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

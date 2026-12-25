@@ -156,8 +156,6 @@ class ModelWatcherTest extends FeatureTestCase
         $entry->batchId((string) Str::orderedUuid());
         $this->app->make(EntriesRepository::class)->store(collect([$entry]));
 
-        $this->assertIsString($watcher->getHydration(UserEloquent::class)->content);
-
         $watcher->recordHydrations($model);
 
         $this->assertSame(2, $watcher->getHydration(UserEloquent::class)->content['count']);

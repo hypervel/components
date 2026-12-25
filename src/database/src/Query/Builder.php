@@ -768,6 +768,7 @@ class Builder implements BuilderContract
      */
     protected static function tableAlias(string $table): string
     {
+        // @phpstan-ignore argument.type (preg_split with this fixed pattern returns a list)
         return array_last(preg_split('/\s+as\s+/i', $table));
     }
 
@@ -2692,6 +2693,7 @@ class Builder implements BuilderContract
 
         $index = 0;
 
+        // @phpstan-ignore foreach.nonIterable (preg_split with this fixed pattern returns a list)
         foreach ($segments as $segment) {
             // If the segment is not a boolean connector, we can assume it is a column's name
             // and we will add it to the query as a new constraint as a where clause, then
@@ -4149,12 +4151,14 @@ class Builder implements BuilderContract
         $index = array_key_last($this->wheres);
         $union = (bool) $this->unions;
         // Like limit() and orderBy(), a page retains the owner it had when added.
+        // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
         $this->wheres[$index]['keyset'] = [
             'offset' => $offset,
             'count' => count($this->bindings['where']) - $offset,
             'union' => $union,
         ];
         if ($column !== null) {
+            // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
             $this->wheres[$index]['keysetSourceColumn'] = $column;
         }
         if ($union) {
@@ -4330,10 +4334,12 @@ class Builder implements BuilderContract
         ['column' => $parameter, 'original' => $column, 'direction' => $direction] = $orders[$index];
         $this->where(function (self $query) use ($orders, $bindings, $index, $parameter, $column, $direction): void {
             $query->where($column, $direction === 'asc' ? '>' : '<', $bindings[$parameter]);
+            // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
             $query->wheres[array_key_last($query->wheres)]['keysetColumn'] = $parameter;
             if ($index < count($orders) - 1) {
                 $query->orWhere(function (self $query) use ($orders, $bindings, $index, $parameter, $column): void {
                     $query->where($column, '=', $bindings[$parameter]);
+                    // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
                     $query->wheres[array_key_last($query->wheres)]['keysetColumn'] = $parameter;
                     $query->addCursorComparisons($orders, $bindings, $index + 1);
                 });
@@ -4432,6 +4438,7 @@ class Builder implements BuilderContract
             foreach ($query->unions ?? [] as $index => $union) {
                 $member = clone $union['query'];
                 $member = $member->applyUnionKeysetConditions($this, $unionConditions, array_keys($parameters));
+                // @phpstan-ignore assign.propertyType (replacing an existing union member's query preserves the list)
                 $query->unions[$index]['query'] = $member;
                 $query->addBinding($member->getBindings(), 'union');
             }
@@ -4468,6 +4475,7 @@ class Builder implements BuilderContract
                     unset($wheres[$index]);
                 } elseif ($nested !== $where['query']->wheres) {
                     $where['query'] = clone $where['query'];
+                    // @phpstan-ignore property.notFound (nested predicates always hold query builders)
                     $where['query']->wheres = $nested;
                     $wheres[$index] = $where;
                 }
@@ -4493,6 +4501,7 @@ class Builder implements BuilderContract
         }
         if ($where['type'] === 'Nested') {
             $where['query'] = clone $where['query'];
+            // @phpstan-ignore property.notFound (nested predicates always hold query builders), property.notFound (nested predicates always hold query builders)
             $where['query']->wheres = array_map($this->normalizeKeysetColumns(...), $where['query']->wheres);
         }
 
@@ -4630,6 +4639,7 @@ class Builder implements BuilderContract
         $sameLayout = is_string($this->from) && is_string($member->from)
             && $this->selectsAllSourceColumns() && $member->selectsAllSourceColumns()
             && $this->connection === $member->connection
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (a source name splits into at least one part), offsetAccess.nonOffsetAccessible (a source name splits into at least one part)
             && preg_split('/\s+as\s+/i', $this->from)[0] === preg_split('/\s+as\s+/i', $member->from)[0];
 
         $columns = array_values($this->columns ?? []);
@@ -4702,6 +4712,7 @@ class Builder implements BuilderContract
             foreach ($this->unions as $index => $union) {
                 $member = clone $union['query'];
                 $member = $member->applyUnionKeysetConditions($root, $conditions, $parameters);
+                // @phpstan-ignore assign.propertyType (replacing an existing union member's query preserves the list)
                 $this->unions[$index]['query'] = $member;
                 $this->addBinding($member->getBindings(), 'union');
             }
@@ -4749,6 +4760,7 @@ class Builder implements BuilderContract
         }
         if ($where['type'] === 'Nested') {
             $where['query'] = clone $where['query'];
+            // @phpstan-ignore property.notFound (nested predicates always hold query builders)
             foreach ($where['query']->wheres as $index => $nested) {
                 $where['query']->wheres[$index] = $this->rebindKeysetColumns($nested, $mapping, $output);
             }
@@ -4846,9 +4858,11 @@ class Builder implements BuilderContract
             return 0;
         }
         if (is_object($results[0])) {
+            // @phpstan-ignore return.type (SQL counts are nonnegative)
             return (int) $results[0]->aggregate;
         }
 
+        // @phpstan-ignore return.type (SQL counts are nonnegative)
         return (int) array_change_key_case((array) $results[0])['aggregate'];
     }
 
@@ -5201,6 +5215,7 @@ class Builder implements BuilderContract
      */
     public function count(ExpressionContract|string $columns = '*'): int
     {
+        // @phpstan-ignore return.type (SQL counts are nonnegative)
         return (int) $this->aggregate(__FUNCTION__, Arr::wrap($columns));
     }
 
@@ -5434,6 +5449,7 @@ class Builder implements BuilderContract
 
         $this->applyBeforeQueryCallbacks();
 
+        // @phpstan-ignore return.type (affected row counts are nonnegative)
         return $this->connection->affectingStatement(
             $this->grammar->compileInsertOrIgnore($this, $values),
             $this->recordBindings($values)
@@ -5618,6 +5634,7 @@ class Builder implements BuilderContract
 
         $sql = $this->grammar->compileUpdate($this, $columns);
 
+        // @phpstan-ignore return.type (affected row counts are nonnegative)
         return $this->connection->update($sql, $this->cleanBindings(
             isset($this->joins)
                 ? $this->grammar->prepareBindingsForUpdateWithJoins($this->bindings, $bindings)

@@ -139,6 +139,7 @@ abstract class TestCommandBase extends Command
                     $this->binary(),
                     $parallel ? $this->paratestArguments($options) : $this->phpunitArguments($options),
                 ),
+                // @phpstan-ignore argument.type (Symfony converts scalar values to strings)
                 env: $parallel ? $this->paratestEnvironmentVariables() : $this->phpunitEnvironmentVariables(),
             ))->setTimeout(null);
 
@@ -500,6 +501,7 @@ abstract class TestCommandBase extends Command
             $variables[] = $entry->getName();
         }
 
+        // @phpstan-ignore return.type (Dotenv's parser rejects empty names)
         return $variables;
     }
 

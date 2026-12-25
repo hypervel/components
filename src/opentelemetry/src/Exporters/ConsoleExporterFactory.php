@@ -11,13 +11,14 @@ use OpenTelemetry\SDK\Metrics\MetricExporter\ConsoleMetricExporter;
 use OpenTelemetry\SDK\Metrics\MetricExporterInterface;
 use OpenTelemetry\SDK\Trace\SpanExporter\ConsoleSpanExporter;
 use OpenTelemetry\SDK\Trace\SpanExporterInterface;
+use SensitiveParameter;
 
 class ConsoleExporterFactory implements ExporterFactory
 {
     /**
      * Create a console span exporter.
      */
-    public function spanExporter(array $config): SpanExporterInterface
+    public function spanExporter(#[SensitiveParameter] array $config): SpanExporterInterface
     {
         return new ConsoleSpanExporter(transport: new ConsoleTransport);
     }
@@ -25,7 +26,7 @@ class ConsoleExporterFactory implements ExporterFactory
     /**
      * Create a console metric exporter.
      */
-    public function metricExporter(array $config): MetricExporterInterface
+    public function metricExporter(#[SensitiveParameter] array $config): MetricExporterInterface
     {
         return new ConsoleMetricExporter(transport: new ConsoleTransport);
     }
@@ -33,7 +34,7 @@ class ConsoleExporterFactory implements ExporterFactory
     /**
      * Create a console log-record exporter.
      */
-    public function logExporter(array $config): LogRecordExporterInterface
+    public function logExporter(#[SensitiveParameter] array $config): LogRecordExporterInterface
     {
         return new ConsoleExporter(transport: new ConsoleTransport);
     }

@@ -10,6 +10,8 @@ use Hypervel\Http\StreamedEvent;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventStreamResponseTest extends TestCase
@@ -88,6 +90,29 @@ class EventStreamResponseTest extends TestCase
         $content = $this->get('/stream')->streamedContent();
 
         $this->assertSame("event: update\ndata: harmless\ndata: \ndata: event: injected\ndata: data: evil\n\n", $content);
+    }
+
+    #[TestWith(["safe\ndata: injected"])]
+    #[TestWith(["safe\rdata: injected"])]
+    public function testEventStreamEventNameCannotStartAnotherField(string $event): void
+    {
+        Exceptions::fake();
+
+        Route::get('/stream', function () use ($event): StreamedResponse {
+            return response()->eventStream(function () use ($event): Generator {
+                yield 'before';
+
+                yield new StreamedEvent(event: $event, data: 'legit');
+            });
+        });
+
+        $content = $this->get('/stream')->streamedContent();
+
+        $this->assertSame("event: update\ndata: before\n\n", $content);
+
+        Exceptions::assertReported(
+            fn (InvalidArgumentException $e): bool => $e->getMessage() === 'A streamed event name may not contain a line break.'
+        );
     }
 
     public function testEventStreamExceptionDoesNotLeakToClient(): void

@@ -53,7 +53,7 @@ class EnumGenerator
         $cases = [];
 
         foreach ($shape->values as $member) {
-            $value = $shape->backingType === 'int' ? (int) $member->value : $member->value;
+            $value = $shape->caseValue($member);
             $name = $this->names->resolve((string) $value, NameKind::EnumCase, $member);
 
             if (isset($cases[$name])) {

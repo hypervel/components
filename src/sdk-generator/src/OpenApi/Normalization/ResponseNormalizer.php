@@ -50,7 +50,7 @@ class ResponseNormalizer
         $responses = [];
         $pattern = $version === OpenApiVersion::Swagger20 ? '/\A(?:[1-5][0-9]{2}|default)\z/' : '/\A(?:[1-5][0-9]{2}|[1-5]XX|default)\z/';
 
-        foreach ($source->node->value as $status => $node) {
+        foreach ($source->node->members() as $status => $node) {
             if (str_starts_with((string) $status, 'x-')) {
                 continue;
             }
@@ -128,7 +128,7 @@ class ResponseNormalizer
 
         return new Response(
             $status,
-            $description?->node->value ?? $declaredDescription->node->value,
+            $description?->node->string() ?? $declaredDescription->node->string(),
             $headers,
             $content,
             $rawSource,

@@ -6,11 +6,11 @@ namespace Hypervel\Support\Facades;
 
 /**
  * @method static void alert(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\Hypervel\Contracts\Support\Jsonable|string|\Stringable $message, mixed[] $context = [])
- * @method static \Psr\Log\LoggerInterface build(array<string, mixed> $config)
- * @method static \Psr\Log\LoggerInterface channel(\UnitEnum|string|null $channel = null)
+ * @method static \Hypervel\Log\Logger build(array<string, mixed> $config)
+ * @method static \Hypervel\Log\Logger channel(\UnitEnum|string|null $channel = null)
  * @method static void critical(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\Hypervel\Contracts\Support\Jsonable|string|\Stringable $message, mixed[] $context = [])
  * @method static void debug(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\Hypervel\Contracts\Support\Jsonable|string|\Stringable $message, mixed[] $context = [])
- * @method static \Psr\Log\LoggerInterface driver(\UnitEnum|string|null $driver = null)
+ * @method static \Hypervel\Log\Logger driver(\UnitEnum|string|null $driver = null)
  * @method static void emergency(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\Hypervel\Contracts\Support\Jsonable|string|\Stringable $message, mixed[] $context = [])
  * @method static void error(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\Hypervel\Contracts\Support\Jsonable|string|\Stringable $message, mixed[] $context = [])
  * @method static \Hypervel\Log\LogManager extend(string $driver, \Closure $callback)
@@ -25,7 +25,7 @@ namespace Hypervel\Support\Facades;
  * @method static void setDefaultDriver(\UnitEnum|string $name)
  * @method static \Hypervel\Log\LogManager shareContext(array<array-key, mixed> $context)
  * @method static array<array-key, mixed> sharedContext()
- * @method static \Psr\Log\LoggerInterface stack(array<int, null|\Psr\Log\LoggerInterface|string|\UnitEnum> $channels, string|null $channel = null)
+ * @method static \Hypervel\Log\Logger stack(array<int, null|\Psr\Log\LoggerInterface|string|\UnitEnum> $channels, string|null $channel = null)
  * @method static void warning(array<array-key, mixed>|\Hypervel\Contracts\Support\Arrayable|\Hypervel\Contracts\Support\Jsonable|string|\Stringable $message, mixed[] $context = [])
  * @method static \Hypervel\Log\LogManager withoutContext(null|array<int, int|string> $keys = null)
  * @method static array<array-key, mixed> getContext()

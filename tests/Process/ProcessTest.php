@@ -20,6 +20,7 @@ use Hypervel\Process\FakeProcessDescription;
 use Hypervel\Process\InvokedProcess;
 use Hypervel\Process\InvokedProcessPool;
 use Hypervel\Process\PendingProcess;
+use Hypervel\Process\Pipe;
 use Hypervel\Process\Pool;
 use Hypervel\Process\ProcessState;
 use Hypervel\Support\Collection;
@@ -92,6 +93,23 @@ class ProcessTest extends TestCase
         $this->assertStringContainsString('ProcessTest.php', $results[1]->output());
 
         $this->assertTrue($results->successful());
+    }
+
+    public function testPoolAndPipeAcceptCallablesThatAreNotClosures(): void
+    {
+        $factory = new Factory;
+        $factory->fake(['*' => 'done']);
+
+        $callback = new class {
+            public function __invoke(Pipe|Pool $processes): void
+            {
+                $processes->command('ls');
+            }
+        };
+
+        $this->assertSame("done\n", $factory->pool($callback)->start()->wait()[0]->output());
+        $this->assertSame("done\n", $factory->concurrently($callback)[0]->output());
+        $this->assertSame("done\n", $factory->pipe($callback)->output());
     }
 
     public function testEmptyProcessPoolReturnsEmptyResults(): void

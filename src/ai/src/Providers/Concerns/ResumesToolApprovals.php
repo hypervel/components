@@ -36,8 +36,8 @@ trait ResumesToolApprovals
     /**
      * Replace another provider's raw paused-turn replay state with its generic mapping, since raw blocks are only valid verbatim on the provider that produced them.
      *
-     * @param array<int, Message> $messages
-     * @return array<int, Message>
+     * @param list<Message> $messages
+     * @return list<Message>
      */
     protected function withoutForeignReplayBlocks(array $messages): array
     {

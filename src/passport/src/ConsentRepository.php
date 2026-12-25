@@ -76,6 +76,7 @@ class ConsentRepository
             if ($namespace === 'resources') {
                 foreach ($values as $resource => $resourceScopes) {
                     $permissions['resources'][$resource] = $this->mergePermissions(
+                        // @phpstan-ignore argument.type (PHPStan loses the pairing between a consent namespace and its value)
                         $permissions['resources'][$resource] ?? [],
                         $resourceScopes,
                         $approved['permissions']['resources'][$resource] ?? [],
@@ -88,8 +89,11 @@ class ConsentRepository
                 }
             } else {
                 $permissions[$namespace] = $this->mergePermissions(
+                    // @phpstan-ignore argument.type (PHPStan loses the pairing between a consent namespace and its value)
                     $permissions[$namespace] ?? [],
+                    // @phpstan-ignore argument.type (PHPStan loses the pairing between a consent namespace and its value)
                     $values,
+                    // @phpstan-ignore argument.type (PHPStan loses the pairing between a consent namespace and its value)
                     $approved['permissions'][$namespace] ?? [],
                 );
             }

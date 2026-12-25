@@ -263,9 +263,11 @@ class ValidationRuleFactory
     {
         [$keyword, $parameters] = ValidationRuleParser::parse($rule);
 
+        // @phpstan-ignore argument.type (a string or parameterized rule parses to a keyword)
         $ruleClass = $this->mapping()[StrCache::snake($keyword)] ?? null;
 
         if ($ruleClass === null) {
+            // @phpstan-ignore argument.type (a string or parameterized rule parses to a keyword)
             throw CouldNotCreateValidationRule::create(is_string($rule) ? $rule : $keyword);
         }
 

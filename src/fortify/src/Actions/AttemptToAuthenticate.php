@@ -20,6 +20,11 @@ class AttemptToAuthenticate
     use DispatchesEvents;
 
     /**
+     * The request attribute holding a user the custom callback has already authenticated.
+     */
+    public const string VALIDATED_USER_ATTRIBUTE = 'fortify.validated_user';
+
+    /**
      * Create a new controller instance.
      */
     public function __construct(
@@ -66,7 +71,10 @@ class AttemptToAuthenticate
     {
         $callback = Fortify::authenticateUsingCallback();
 
-        $user = (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable {
+        $user = $request->attributes->get(self::VALIDATED_USER_ATTRIBUTE);
+        $request->attributes->remove(self::VALIDATED_USER_ATTRIBUTE);
+
+        $user ??= (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable {
             $user = $callback instanceof Closure ? $callback($request) : null;
 
             if (! $user instanceof Authenticatable || ! Fortify::allowsLogin($user)) {

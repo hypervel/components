@@ -76,6 +76,11 @@ interface Dispatcher
     public function defer(callable $callback, ?array $events = null): mixed;
 
     /**
+     * Determine if events are being deferred in the current coroutine.
+     */
+    public function isDeferring(): bool;
+
+    /**
      * Register an event and payload to be fired later.
      */
     public function push(string $event, mixed $payload = []): void;

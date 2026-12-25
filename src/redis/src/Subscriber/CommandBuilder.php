@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis\Subscriber;
 
+use SensitiveParameter;
+
 use function count;
 use function is_array;
 use function is_int;
@@ -15,9 +17,9 @@ class CommandBuilder
     /**
      * Build a RESP (Redis Serialization Protocol) command string.
      *
-     * @param null|array<int, mixed>|int|string $args
+     * @param null|array<array-key, mixed>|int|string $args
      */
-    public static function build(int|string|array|null $args): string
+    public static function build(#[SensitiveParameter] int|string|array|null $args): string
     {
         if ($args === 'ping') {
             return 'PING' . Constants::CRLF;
@@ -29,9 +31,9 @@ class CommandBuilder
     /**
      * Encode a RESP value, treating every string inside an array as data.
      *
-     * @param null|array<int, mixed>|int|string $value
+     * @param null|array<array-key, mixed>|int|string $value
      */
-    private static function encode(int|string|array|null $value): string
+    private static function encode(#[SensitiveParameter] int|string|array|null $value): string
     {
         if (is_array($value)) {
             $result = '*' . count($value) . Constants::CRLF;

@@ -52,6 +52,7 @@ class SimpleViewResponse implements AuthorizationViewResponse, AccountSelectionV
     public function toResponse(Request $request): Response
     {
         if (is_string($this->view)) {
+            // @phpstan-ignore argument.type (the application chooses the view at runtime)
             return response()->view($this->view, $this->parameters);
         }
 

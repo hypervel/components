@@ -70,6 +70,7 @@ trait InteractsWithAlgolia
 
         try {
             Algolia::setHttpClient($this->createAlgoliaHttpClient());
+            // @phpstan-ignore argument.type (the variable holds the application ID), argument.type (the variable holds the API key)
             $this->algolia = AlgoliaSearchClient::create($appId, $secret);
             $this->algolia->listIndices();
             $this->cleanupAlgoliaIndices();

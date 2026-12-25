@@ -25,6 +25,7 @@ use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\ProcessUtils;
 use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
 use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use Hypervel\Tests\Queue\Fixtures\JobToTestWithSchedule;
@@ -36,9 +37,12 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Symfony\Component\Process\Process;
 
 use function array_column;
 use function Hypervel\Coroutine\parallel;
+use function json_decode;
 use function usleep;
 
 enum ScheduleTestQueueStringEnum: string
@@ -405,6 +409,32 @@ class ScheduleTest extends TestCase
         $this->assertSame("path/to/command --id='1' --id='2'", $events[11]->command);
     }
 
+    public function testExecLeavesFlagsAndNumbersUnquoted(): void
+    {
+        $schedule = new Schedule;
+        $event = $schedule->exec('path/to/command', ['--force', '-v', '--queue=default', '--tries' => 3, '--delay' => '1.5']);
+
+        $this->assertSame('path/to/command --force -v --queue=default --tries=3 --delay=1.5', $event->command);
+    }
+
+    #[TestWith([['--payload; printf INJECTED'], ['--payload; printf INJECTED']], 'flag value with a separator')]
+    #[TestWith([["--force\nprintf INJECTED"], ["--force\nprintf INJECTED"]], 'flag value with a newline')]
+    #[TestWith([['--name' => '--value $(printf INJECTED)'], ['--name=--value $(printf INJECTED)']], 'named value starting with dashes')]
+    #[TestWith([['--id' => "1\nprintf INJECTED"], ["--id=1\nprintf INJECTED"]], 'number with a newline')]
+    #[TestWith([['--name; printf INJECTED' => 'value'], ['--name; printf INJECTED=value']], 'name with a separator')]
+    #[TestWith([['--name `printf INJECTED`' => ['one', 'two']], ['--name `printf INJECTED`=one', '--name `printf INJECTED`=two']], 'long array name')]
+    #[TestWith([['-n; printf INJECTED' => ['one']], ['-n; printf INJECTED', 'one']], 'short array name')]
+    public function testExecParametersReachTheCommandAsLiteralArguments(array $parameters, array $expected): void
+    {
+        $command = ProcessUtils::escapeArgument(PHP_BINARY) . ' -r ' . ProcessUtils::escapeArgument('echo json_encode(array_slice($argv, 1));') . ' --';
+        $event = (new Schedule)->exec($command, $parameters);
+
+        $process = Process::fromShellCommandline($event->command);
+        $process->mustRun();
+
+        $this->assertSame($expected, json_decode($process->getOutput(), true));
+    }
+
     public function testExecCreatesNewCommandWithTimezone(): void
     {
         $schedule = new Schedule('UTC');
@@ -431,6 +461,14 @@ class ScheduleTest extends TestCase
         $this->assertSame('queue:listen', $events[0]->command);
         $this->assertSame('queue:listen --tries=3', $events[1]->command);
         $this->assertSame('queue:listen --tries=3', $events[2]->command);
+    }
+
+    public function testCommandSchedulesPlainSymfonyCommandInstance(): void
+    {
+        $schedule = new Schedule;
+        $event = $schedule->command(new SymfonyCommand('plain:command'));
+
+        $this->assertSame('plain:command', $event->command);
     }
 
     public function testCreateNewArtisanCommandUsingCommandClass(): void

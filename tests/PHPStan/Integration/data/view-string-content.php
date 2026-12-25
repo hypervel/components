@@ -32,4 +32,10 @@ function content(?string $dynamic): void
     if ($dynamic === null || view()->exists($dynamic)) {
         new Content(view: $dynamic, html: $dynamic, text: $dynamic, markdown: $dynamic);
     }
+
+    (new Content)->view('missing-fluent-view');
+    (new Content)->html('missing-fluent-html');
+    (new Content)->text('missing-fluent-text');
+    (new Content)->markdown('missing-fluent-markdown');
+    (new Content)->view('home')->html('home')->text('emails.mailable.view')->markdown('emails.mailable.markdown');
 }

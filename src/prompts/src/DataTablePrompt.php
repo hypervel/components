@@ -17,15 +17,16 @@ use function array_map;
 use function array_slice;
 use function array_values;
 use function ceil;
+use function explode;
 use function implode;
 use function is_array;
 use function max;
 use function mb_strtolower;
 use function mb_strwidth;
 use function min;
-use function preg_split;
 use function sort;
 use function str_contains;
+use function str_replace;
 
 class DataTablePrompt extends Prompt
 {
@@ -68,8 +69,10 @@ class DataTablePrompt extends Prompt
     /**
      * Create a new DataTable instance.
      *
+     * @template TKey of array-key
+     *
      * @param array<int, array<int, string>|string>|Collection<int, array<int, string>|string> $headers
-     * @param null|array<int|string, array<int, string>>|Collection<int|string, array<int, string>> $rows
+     * @param null|array<TKey, array<int, string>>|Collection<TKey, array<int, string>> $rows
      *
      * @phpstan-param ($rows is null ? list<list<string>>|Collection<int, list<string>> : list<string|list<string>>|Collection<int, string|list<string>>) $headers
      */
@@ -227,7 +230,7 @@ class DataTablePrompt extends Prompt
             foreach (array_values($row) as $index => $cell) {
                 $cellWidth = 0;
 
-                foreach (preg_split('/\r\n|\n/', $cell) as $line) {
+                foreach (explode("\n", str_replace("\r\n", "\n", $cell)) as $line) {
                     $cellWidth = max($cellWidth, $visibleWidth($line));
                 }
 
@@ -237,11 +240,11 @@ class DataTablePrompt extends Prompt
             }
         }
 
-        $naturalWidths = array_fill(0, $columns, 0);
+        $naturalWidths = [];
 
         foreach ($columnWidths as $index => $widths) {
             if ($widths === []) {
-                $naturalWidths[$index] = $headerWidths[$index];
+                $naturalWidths[] = $headerWidths[$index];
 
                 continue;
             }
@@ -252,7 +255,7 @@ class DataTablePrompt extends Prompt
             $maximum = $widths[array_key_last($widths)];
 
             // Use P90 only when the maximum is a clear outlier.
-            $naturalWidths[$index] = max(
+            $naturalWidths[] = max(
                 $headerWidths[$index],
                 $maximum <= $percentile * 2 ? $maximum : $percentile,
             );

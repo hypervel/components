@@ -75,6 +75,7 @@ class BroadcastNotificationCreated implements ShouldBroadcast
     protected function channelName(): array|string
     {
         if (method_exists($this->notifiable, 'receivesBroadcastNotificationsOn')) {
+            // @phpstan-ignore method.nonObject (the notifiable is an object)
             return $this->notifiable->receivesBroadcastNotificationsOn($this->notification);
         }
 

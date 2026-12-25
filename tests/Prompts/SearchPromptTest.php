@@ -60,6 +60,13 @@ class SearchPromptTest extends TestCase
         $this->assertSame('Blue', $result);
     }
 
+    public function testLabelIsNullBeforeAnOptionIsHighlighted(): void
+    {
+        $prompt = new SearchPrompt('What is your favorite color?', fn (string $value) => ['Red']);
+
+        $this->assertNull($prompt->label());
+    }
+
     public function testSupportsHomeKeyWhileNavigatingOptions(): void
     {
         Prompt::fake(['r', Key::DOWN, Key::DOWN, Key::HOME[0], Key::ENTER]);

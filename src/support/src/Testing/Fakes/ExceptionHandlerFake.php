@@ -129,6 +129,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
                 continue;
             }
 
+            // @phpstan-ignore argument.type (the reported class exactly matches the callback's first parameter)
             if (is_string($exception) || $exception($reported) === true) {
                 return [$class, true];
             }

@@ -77,7 +77,7 @@ final readonly class ProcessIdentity
     /**
      * Return Hypervel-specific resource attributes.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     public function resourceAttributes(): array
     {

@@ -10,6 +10,7 @@ use League\Flysystem\FilesystemAdapter as FlysystemAdapter;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\PathPrefixer;
 use League\Flysystem\UnableToReadFile;
+use SensitiveParameter;
 
 class ReadThroughFilesystem extends FilesystemAdapter
 {
@@ -23,6 +24,7 @@ class ReadThroughFilesystem extends FilesystemAdapter
     public function __construct(
         FilesystemOperator $driver,
         FlysystemAdapter $adapter,
+        #[SensitiveParameter]
         array $config,
         protected Cloud $primary,
         protected Cloud $fallback,

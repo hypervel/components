@@ -24,6 +24,7 @@ use Hypervel\Queue\Connectors\SqsConnector;
 use Hypervel\Queue\SqsQueue;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -51,6 +52,7 @@ use function time;
 
 class QueueSqsConnectorTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     protected string $tempDir;
@@ -685,6 +687,14 @@ class QueueSqsConnectorTest extends TestCase
             'key only' => ['key', null],
             'secret only' => [null, 'secret'],
         ];
+    }
+
+    public function testConnectionConfigIsHiddenFromExceptionTraces(): void
+    {
+        $this->assertTraceArgumentsHide(
+            'secret-access-key',
+            fn () => (new SqsConnector)->connect($this->config(['secret' => 'secret-access-key'])),
+        );
     }
 
     public function testConnectBuildsStaticCredentialsWithToken(): void

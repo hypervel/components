@@ -198,7 +198,7 @@ class AuthCodeFlowConnectorTest extends TestCase
 
         Saloon::fake($mockClient);
 
-        $authenticator = $connector->getAccessToken('code');
+        $authenticator = $connector->getAccessToken('code', 'state', 'state');
 
         $this->assertInstanceOf(AccessTokenAuthenticator::class, $authenticator);
         $this->assertSame('access', $authenticator->getAccessToken());
@@ -218,7 +218,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         $connector = new OAuth2Connector;
         Saloon::fake($mockClient);
 
-        $authenticator = $connector->getAccessToken('code');
+        $authenticator = $connector->getAccessToken('code', 'state', 'state');
 
         $this->assertEquals($now->modify('+3600 seconds'), $authenticator->getExpiresAt());
     }
@@ -231,7 +231,7 @@ class AuthCodeFlowConnectorTest extends TestCase
             MockResponse::make(['access_token' => 'access', 'expires_in' => 3600]),
         ]);
 
-        $expiresAt = (new OAuth2Connector)->getAccessToken('code')->getExpiresAt();
+        $expiresAt = (new OAuth2Connector)->getAccessToken('code', 'state', 'state')->getExpiresAt();
 
         $this->assertInstanceOf(CarbonImmutable::class, $expiresAt);
         $this->assertEquals(new DateTimeImmutable('2026-01-01T01:00:00+00:00'), $expiresAt);
@@ -250,7 +250,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         $connector = new CustomResponseOAuth2Connector('hello');
         Saloon::fake($mockClient);
 
-        $authenticator = $connector->getAccessToken('code');
+        $authenticator = $connector->getAccessToken('code', 'state', 'state');
 
         $this->assertInstanceOf(CustomOAuthAuthenticator::class, $authenticator);
         $this->assertEquals($now->modify('+3600 seconds'), $authenticator->getExpiresAt());
@@ -267,7 +267,7 @@ class AuthCodeFlowConnectorTest extends TestCase
 
         Saloon::fake($mockClient);
 
-        $authenticator = $connector->getAccessToken('code', requestModifier: function (Request $request): void {
+        $authenticator = $connector->getAccessToken('code', 'state', 'state', requestModifier: function (Request $request): void {
             $request->withQueryParameters(['yee' => 'haw']);
         });
 
@@ -288,7 +288,7 @@ class AuthCodeFlowConnectorTest extends TestCase
             MockResponse::make(['access_token' => 'access']),
         ]);
 
-        $connector->getAccessToken('code', codeVerifier: 'verifier');
+        $connector->getAccessToken('code', 'state', 'state', codeVerifier: 'verifier');
 
         $this->assertSame('verifier', $mockClient->lastPendingRequest()->body()['code_verifier']);
     }
@@ -316,7 +316,7 @@ class AuthCodeFlowConnectorTest extends TestCase
 
         Saloon::fake($mockClient);
 
-        $response = $connector->getAccessToken('code', null, null, true);
+        $response = $connector->getAccessToken('code', 'state', 'state', true);
 
         $this->assertInstanceOf(Response::class, $response);
         $this->assertSame(['access_token' => 'access', 'refresh_token' => 'refresh', 'expires_in' => 3600], $response->json());
@@ -326,7 +326,7 @@ class AuthCodeFlowConnectorTest extends TestCase
     {
         Saloon::fake([MockResponse::make(['provider_specific' => true])]);
 
-        $response = (new OAuth2Connector)->getAccessToken('code', returnResponse: true);
+        $response = (new OAuth2Connector)->getAccessToken('code', 'state', 'state', returnResponse: true);
 
         $this->assertSame(['provider_specific' => true], $response->json());
     }
@@ -338,7 +338,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         $this->expectException(UnexpectedValueException::class);
         $this->expectExceptionMessageIs('The OAuth token response contains an invalid refresh token.');
 
-        (new OAuth2Connector)->getAccessToken('code');
+        (new OAuth2Connector)->getAccessToken('code', 'state', 'state');
     }
 
     public function testItWillThrowAnExceptionIfStateIsInvalid(): void
@@ -362,6 +362,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         ]);
 
         foreach ([
+            [null, null],
             ['returned', null],
             [null, 'expected'],
             ['', 'expected'],
@@ -377,6 +378,24 @@ class AuthCodeFlowConnectorTest extends TestCase
         }
 
         $this->assertSame('access', $connector->getAccessToken('code', 'state', 'state')->getAccessToken());
+        $mockClient->assertSentCount(1);
+    }
+
+    public function testExchangingACodeWithoutStateIsRejectedUnlessValidationIsTurnedOff(): void
+    {
+        $connector = new OAuth2Connector;
+        $mockClient = Saloon::fake([
+            MockResponse::make(['access_token' => 'access']),
+        ]);
+
+        try {
+            $connector->getAccessToken('code');
+            $this->fail('A code was exchanged without checking state.');
+        } catch (InvalidStateException $exception) {
+            $this->assertStringContainsString('validateState: false', $exception->getMessage());
+        }
+
+        $this->assertSame('access', $connector->getAccessToken('code', validateState: false)->getAccessToken());
         $mockClient->assertSentCount(1);
     }
 
@@ -408,7 +427,7 @@ class AuthCodeFlowConnectorTest extends TestCase
             MockResponse::make(['access_token' => 'renewed', 'scope' => 'read']),
         ]);
 
-        $original = $connector->getAccessToken('code');
+        $original = $connector->getAccessToken('code', 'state', 'state');
         $renewed = $connector->refreshAccessToken($original);
 
         $this->assertSame(['read', 'write'], $original->getScopes());
@@ -602,7 +621,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         $customConnector = new CustomResponseOAuth2Connector('Howdy!');
         Saloon::fake($mockClient);
 
-        $authenticator = $customConnector->getAccessToken('code');
+        $authenticator = $customConnector->getAccessToken('code', 'state', 'state');
 
         $this->assertInstanceOf(CustomOAuthAuthenticator::class, $authenticator);
         $this->assertSame('Howdy!', $authenticator->getGreeting());
@@ -630,7 +649,7 @@ class AuthCodeFlowConnectorTest extends TestCase
 
         Saloon::fake($mockClient);
 
-        $authenticator = $connector->getAccessToken('code');
+        $authenticator = $connector->getAccessToken('code', 'state', 'state');
 
         $this->assertInstanceOf(AccessTokenAuthenticator::class, $authenticator);
         $this->assertSame('access', $authenticator->getAccessToken());
@@ -721,7 +740,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         $connector = new CustomRequestOAuth2Connector;
         Saloon::fake($mockClient);
 
-        $accessTokenResponse = $connector->getAccessToken('code', returnResponse: true);
+        $accessTokenResponse = $connector->getAccessToken('code', 'state', 'state', returnResponse: true);
 
         $this->assertInstanceOf(CustomAccessTokenRequest::class, $accessTokenResponse->request());
 

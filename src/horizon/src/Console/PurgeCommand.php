@@ -13,7 +13,6 @@ use Hypervel\Horizon\ProcessInspector;
 use Hypervel\Support\Str;
 
 use function constant;
-use function exec;
 use function is_numeric;
 use function posix_get_last_error;
 use function posix_strerror;
@@ -74,9 +73,10 @@ class PurgeCommand extends Command
         collect($expired)
             ->whenNotEmpty(fn () => $this->components->info('Sending TERM signal to expired processes of [' . $master . ']'))
             ->each(function ($processId) use ($master, $signal) {
-                $this->components->task("Process: {$processId}", function () use ($processId, $signal) {
-                    exec("kill -s {$signal} {$processId}");
-                });
+                // The ID comes from Redis, so a damaged entry is forgotten without signaling anything.
+                if (ProcessInspector::isProcessId($processId)) {
+                    $this->components->task("Process: {$processId}", fn () => posix_kill((int) $processId, $signal));
+                }
 
                 $this->processes->forgetOrphans($master, [$processId]);
             })->whenNotEmpty(fn () => $this->output->writeln(''));

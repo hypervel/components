@@ -53,14 +53,14 @@ class DevCommands
     /**
      * The names of commands that should be included when running the "dev" command.
      *
-     * @var list<string>
+     * @var array<array-key, string>
      */
     protected static array $only = [];
 
     /**
      * The names of commands that should be excluded when running the "dev" command.
      *
-     * @var list<string>
+     * @var array<array-key, string>
      */
     protected static array $except = [];
 
@@ -395,7 +395,7 @@ class DevCommands
     /**
      * Resolve the first external caller frame from a debug backtrace.
      *
-     * @param array<int, array{file?: string, line?: int, class?: string, function?: string}> $trace
+     * @param array<int, array{file?: string, line?: int, class?: class-string, function?: string}> $trace
      * @return array{file?: string, line?: int, class?: string, function?: string}
      */
     protected static function resolveSource(array $trace): array
@@ -418,7 +418,7 @@ class DevCommands
     /**
      * Determine the registration priority from a debug backtrace.
      *
-     * @param array<int, array{file?: string, line?: int, class?: string, function?: string}> $trace
+     * @param array<int, array{file?: string, line?: int, class?: class-string, function?: string}> $trace
      * @return DevCommand::PRIORITY_DEFAULT|DevCommand::PRIORITY_USERLAND|DevCommand::PRIORITY_VENDOR
      */
     protected static function resolvePriority(array $trace): int

@@ -9,6 +9,7 @@ use Hypervel\RateLimiter\Contracts\Store;
 use Hypervel\RateLimiter\Exceptions\InvalidRateLimitException;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\CarbonImmutable;
+use RedisException;
 use UnexpectedValueException;
 
 use function array_column;
@@ -586,7 +587,11 @@ LUA;
     public function clear(string $key): bool
     {
         return $this->redis->connection($this->connection)->ensureNotQueueing()->withConnection(
-            static fn (RedisConnection $connection): bool => (int) $connection->del($key) > 0,
+            static fn (RedisConnection $connection): bool => match ($connection->del($key)) {
+                1 => true,
+                0 => false,
+                default => throw new RedisException('Redis DEL failed.'),
+            },
             transform: false,
         );
     }

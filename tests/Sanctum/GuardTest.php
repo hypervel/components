@@ -26,6 +26,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Sanctum\Fixtures\TestUser;
 use Hypervel\Tests\Sanctum\Fixtures\User as SanctumTestUser;
 use InvalidArgumentException;
@@ -47,6 +48,8 @@ use function usleep;
 
 class GuardTest extends DatabaseTestCase
 {
+    use InteractsWithExceptionTraces;
+
     protected bool $tokenCacheEnabled = true;
 
     protected function tearDown(): void
@@ -323,6 +326,15 @@ class GuardTest extends DatabaseTestCase
                 'authenticated' => true,
                 'user_id' => $user->id,
             ]);
+    }
+
+    public function testTokenLookupHidesTheTokenFromExceptionTraces(): void
+    {
+        $model = new class extends PersonalAccessToken {
+            protected ?string $table = 'missing_personal_access_tokens';
+        };
+
+        $this->assertTraceArgumentsHide('secret-token', fn () => $model::findToken('1|secret-token'));
     }
 
     public function testTokenAuthenticationRefillsAfterLastUsedUpdateThenStaysHot(): void

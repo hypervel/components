@@ -177,6 +177,7 @@ class ProxyManager
 
                 $pattern = str_replace(['*', '\\'], ['.*', '\\\\'], $classRule);
 
+                // @phpstan-ignore foreach.nonIterable (a class name pattern compiles to a valid expression)
                 foreach (preg_grep("/^{$pattern}$/", $classNames ??= array_keys($reflectionClassMap)) as $class) {
                     $proxies[$class] = true;
                 }
@@ -277,6 +278,7 @@ class ProxyManager
     {
         $sources = [];
 
+        // @phpstan-ignore foreach.nonIterable (the pattern names the generator's own source files)
         foreach (glob(glob_quote(__DIR__) . '/*.php') as $path) {
             $sources[basename($path)] = $this->filesystem->get($path);
         }

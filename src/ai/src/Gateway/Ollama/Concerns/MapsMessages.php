@@ -50,7 +50,7 @@ trait MapsMessages
     /**
      * Map a user message to Ollama Chat API format.
      *
-     * @param array<int, array<string, mixed>> $chatMessages
+     * @param list<array<string, mixed>> $chatMessages
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$chatMessages): void
     {
@@ -73,7 +73,7 @@ trait MapsMessages
     /**
      * Map an assistant message to Ollama Chat API format.
      *
-     * @param array<int, array<string, mixed>> $chatMessages
+     * @param list<array<string, mixed>> $chatMessages
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$chatMessages): void
     {
@@ -101,7 +101,7 @@ trait MapsMessages
     /**
      * Map a tool result message to Ollama Chat API format.
      *
-     * @param array<int, array<string, mixed>> $chatMessages
+     * @param list<array<string, mixed>> $chatMessages
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$chatMessages): void
     {

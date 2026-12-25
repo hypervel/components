@@ -51,7 +51,7 @@ class SchemaIndex
         if ($dialect !== null) {
             try {
                 if ($dialect->kind !== SourceKind::String
-                    || SourceUri::parse($dialect->value, 'jsonSchemaDialect must use valid URI escaping.')->getScheme() === '') {
+                    || SourceUri::parse($dialect->string(), 'jsonSchemaDialect must use valid URI escaping.')->getScheme() === '') {
                     throw new InvalidArgumentException('jsonSchemaDialect must be an absolute URI string with valid escaping.');
                 }
             } catch (InvalidArgumentException $exception) {
@@ -92,6 +92,7 @@ class SchemaIndex
         $pointer = $target->address->pointer;
 
         while (! isset($scopes[$pointer])) {
+            // @phpstan-ignore argument.type (every document registers its root scope)
             $pointer = substr($pointer, 0, strrpos($pointer, '/'));
         }
 
@@ -143,7 +144,7 @@ class SchemaIndex
                 }
 
                 try {
-                    $uri = SourceUri::parse($identifier->value, 'Schema $id must use valid URI escaping.');
+                    $uri = SourceUri::parse($identifier->string(), 'Schema $id must use valid URI escaping.');
 
                     if ($uri->getFragment() !== '') {
                         throw new InvalidArgumentException('Schema $id cannot contain a nonempty fragment.');
@@ -164,11 +165,11 @@ class SchemaIndex
                     continue;
                 }
 
-                if ($anchor->kind !== SourceKind::String || ! preg_match('/\A[A-Za-z_][-A-Za-z0-9._]*\z/', $anchor->value)) {
+                if ($anchor->kind !== SourceKind::String || ! preg_match('/\A[A-Za-z_][-A-Za-z0-9._]*\z/', $anchor->string())) {
                     throw new InvalidOpenApiException("Schema {$keyword} must be a valid plain-name identifier.", $anchor->location);
                 }
 
-                $this->register($scope->base->withFragment($anchor->value), $target, $anchor->location);
+                $this->register($scope->base->withFragment($anchor->string()), $target, $anchor->location);
             }
         }
 

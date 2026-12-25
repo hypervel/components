@@ -18,6 +18,7 @@ use PDOException;
 use PDOStatement;
 use ReflectionMethod;
 use RuntimeException;
+use SensitiveParameter;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -76,6 +77,8 @@ class PdoConnection extends Connection
 
     /**
      * The maximum number of statement bindings supported by the current physical connection generation.
+     *
+     * @var null|positive-int
      */
     protected ?int $maxBindings = null;
 
@@ -114,7 +117,7 @@ class PdoConnection extends Connection
      * @param (Closure(): PDO)|PDO $pdo
      * @param array<string, mixed> $config
      */
-    public function __construct(PDO|Closure $pdo, string $database = '', string $tablePrefix = '', array $config = [])
+    public function __construct(PDO|Closure $pdo, string $database = '', string $tablePrefix = '', #[SensitiveParameter] array $config = [])
     {
         $this->pdo = $pdo;
 
@@ -952,7 +955,7 @@ class PdoConnection extends Connection
      * @param array<string, mixed> $config
      * @return $this
      */
-    public function setReadPdoConfig(array $config): static
+    public function setReadPdoConfig(#[SensitiveParameter] array $config): static
     {
         $this->readConnectionConfig = $config;
 
@@ -1206,6 +1209,8 @@ class PdoConnection extends Connection
 
     /**
      * Get the maximum number of bindings supported by one statement.
+     *
+     * @return positive-int
      */
     public function maxBindings(): int
     {
@@ -1214,6 +1219,8 @@ class PdoConnection extends Connection
 
     /**
      * Resolve the maximum number of bindings supported by one statement.
+     *
+     * @return positive-int
      */
     protected function resolveMaxBindings(): int
     {

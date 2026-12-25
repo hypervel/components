@@ -10,6 +10,8 @@ class SkipIfBatchCancelled
 {
     /**
      * Process the job.
+     *
+     * @param object $job
      */
     public function handle(mixed $job, callable $next): mixed
     {

@@ -25,15 +25,18 @@ class Pool
     protected array $pendingProcesses = [];
 
     /**
+     * The callback that resolves the pending processes.
+     */
+    protected Closure $callback;
+
+    /**
      * Create a new process pool.
-     *
-     * @param Factory $factory the process factory instance
-     * @param Closure $callback the callback that resolves the pending processes
      */
     public function __construct(
         protected Factory $factory,
-        protected Closure $callback
+        callable $callback
     ) {
+        $this->callback = $callback(...);
     }
 
     /**

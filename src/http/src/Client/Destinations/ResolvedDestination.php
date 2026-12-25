@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
 
 use function array_map;
+use function array_values;
 use function count;
 use function filter_var;
 use function hash;
@@ -30,7 +31,7 @@ final readonly class ResolvedDestination
     /**
      * Create a new resolved destination instance.
      *
-     * @param list<string> $fallbackAddresses
+     * @param array<string> $fallbackAddresses
      */
     private function __construct(
         public UriInterface $uri,
@@ -47,7 +48,7 @@ final readonly class ResolvedDestination
             );
         }
 
-        $addresses = [$address, ...$fallbackAddresses];
+        $addresses = [$address, ...array_values($fallbackAddresses)];
 
         foreach ($addresses as $candidate) {
             if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {

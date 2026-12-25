@@ -6,6 +6,7 @@ namespace Hypervel\Prompts;
 
 use Closure;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Prompts\Support\Utils;
 use Hypervel\Prompts\Themes\Default\Concerns\InteractsWithStrings;
 use Hypervel\Support\Attributes\Unsupported;
 use RuntimeException;
@@ -66,7 +67,11 @@ class Stream extends Prompt
     {
         if ($this->direct) {
             $this->message .= $message;
-            static::output()->write($message, false, OutputInterface::OUTPUT_RAW);
+            static::output()->write(
+                static::output()->isDecorated() ? Utils::sanitizeTerminalFormatting($message) : Utils::stripTerminalControls($message),
+                false,
+                OutputInterface::OUTPUT_RAW,
+            );
 
             return $this;
         }

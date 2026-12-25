@@ -12,9 +12,10 @@ use Hypervel\Support\Str;
 
 use function array_any;
 use function array_keys;
+use function array_last;
 use function array_map;
 use function is_string;
-use function max;
+use function ksort;
 use function serialize;
 use function sort;
 use function str_contains;
@@ -81,7 +82,9 @@ class PaginationSelector
         $selected = null;
         $selectedBy = null;
 
-        foreach ($candidates === [] ? [] : $candidates[max(array_keys($candidates))] as $candidate) {
+        ksort($candidates);
+
+        foreach (array_last($candidates) ?? [] as $candidate) {
             if ($selected !== null && $selected->configuration->key() !== $candidate['value']->configuration->key()) {
                 throw new InvalidDefinitionException("Pagination rules [{$selectedBy}] and [{$candidate['selector']}] in [{$this->definition}] select different protocols for [{$identifier}]. Add an exact operation override.");
             }

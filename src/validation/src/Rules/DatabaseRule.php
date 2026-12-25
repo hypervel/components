@@ -90,12 +90,12 @@ trait DatabaseRule
      */
     public function where(Closure|string $column, mixed $value = null): static
     {
-        if ($value instanceof Arrayable || is_array($value)) {
-            return $this->whereIn($column, $value);
-        }
-
         if ($column instanceof Closure) {
             return $this->using($column);
+        }
+
+        if ($value instanceof Arrayable || is_array($value)) {
+            return $this->whereIn($column, $value);
         }
 
         if (is_null($value)) {

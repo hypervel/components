@@ -110,11 +110,14 @@ class Reflector
             ));
         } while ($includeParents && false !== $reflectionClass = $reflectionClass->getParentClass());
 
+        // @phpstan-ignore return.type (the keys are the target and its parents)
         return $includeParents ? new Collection($attributes) : array_first($attributes);
     }
 
     /**
      * Get the class name of the given parameter's type, if possible.
+     *
+     * @return null|class-string
      */
     public static function getParameterClassName(ReflectionParameter $parameter): ?string
     {
@@ -130,7 +133,7 @@ class Reflector
     /**
      * Get the class names of the given parameter's type, including union types.
      *
-     * @return list<string>
+     * @return list<class-string>
      */
     public static function getParameterClassNames(ReflectionParameter $parameter): array
     {
@@ -157,19 +160,22 @@ class Reflector
 
     /**
      * Get the given type's class name.
+     *
+     * @return class-string
      */
     protected static function getTypeName(ReflectionParameter $parameter, ReflectionNamedType $type): string
     {
         $name = $type->getName();
 
-        if ($name === 'self') {
-            return $parameter->getDeclaringClass()?->getName() ?? $name;
+        if ($name === 'self' && $class = $parameter->getDeclaringClass()) {
+            return $class->getName();
         }
 
         if ($name === 'parent' && $parent = $parameter->getDeclaringClass()?->getParentClass()) {
             return $parent->getName();
         }
 
+        // @phpstan-ignore return.type (a named type that is not built in names a class)
         return $name;
     }
 

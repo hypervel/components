@@ -49,7 +49,6 @@ use ReflectionUnionType;
 use Traversable;
 
 use function array_key_first;
-use function array_map;
 use function count;
 use function in_array;
 use function is_a;
@@ -165,6 +164,7 @@ class DataTypeFactory
                     $targetClass,
                     $iterableAnnotations,
                 ) ?? ($forProperty && ! $reflectionType->isBuiltin()
+                    // @phpstan-ignore argument.type (a non-builtin native type names a class)
                     ? $this->annotationReader->getForCollectionClass(ClassMetadataCache::reflectClass($name))
                     : null)) {
                 $annotationClass = ClassMetadataCache::reflectClass($annotation->declaringClass);
@@ -247,14 +247,11 @@ class DataTypeFactory
         }
 
         if ($type instanceof PhpDocUnionTypeNode || $type instanceof PhpDocIntersectionTypeNode) {
-            $types = array_map(
-                fn (TypeNode $subType): Type => $this->buildPhpDocType(
-                    $subType,
-                    $targetClass,
-                    $declaringClass,
-                ),
-                $type->types,
-            );
+            $types = [];
+
+            foreach ($type->types as $subType) {
+                $types[] = $this->buildPhpDocType($subType, $targetClass, $declaringClass);
+            }
 
             return $type instanceof PhpDocUnionTypeNode
                 ? new UnionType($types)
@@ -270,7 +267,7 @@ class DataTypeFactory
         }
 
         if ($type instanceof GenericTypeNode) {
-            $name = $this->normalizePhpDocType($type->type->name);
+            $name = $this->normalizePhpDocType((string) $type->type);
             $genericTypes = $type->genericTypes;
 
             if ($name === 'list' || $name === 'non-empty-list') {
@@ -337,6 +334,7 @@ class DataTypeFactory
             name: $name,
             builtIn: $builtIn,
             kind: $kind,
+            // @phpstan-ignore argument.type (a data object kind names a data class)
             dataClass: $dataClass,
             iterableClass: $kind->isNonDataIterable() || $kind->isDataCollectable() ? $name : null,
             iterableItemType: $itemType,

@@ -585,10 +585,12 @@
         ],
         "generate:grpc-health": "bash bin/generate-grpc-health.sh",
         "lint": [
+            "Composer\\Config::disableProcessTimeout",
             "php-cs-fixer fix --diff --dry-run",
             "@lint:skeletons @no_additional_args"
         ],
         "lint:fix": [
+            "Composer\\Config::disableProcessTimeout",
             "php-cs-fixer fix",
             "@lint:skeletons:fix @no_additional_args"
         ],

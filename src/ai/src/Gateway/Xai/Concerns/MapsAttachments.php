@@ -17,7 +17,6 @@ use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Ai\Gateway\Concerns\ResolvesDocumentFilenames;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
@@ -56,13 +55,11 @@ trait MapsAttachments
                 ],
                 $attachment instanceof LocalImage => [
                     'type' => 'input_image',
-                    'image_url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode(file_get_contents($attachment->path)),
+                    'image_url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content()),
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'input_image',
-                    'image_url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    ),
+                    'image_url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content()),
                 ],
                 $attachment instanceof ProviderDocument => array_filter([
                     'type' => 'input_file',
@@ -76,7 +73,7 @@ trait MapsAttachments
                 ],
                 $attachment instanceof LocalDocument => [
                     'type' => 'input_file',
-                    'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode(file_get_contents($attachment->path)),
+                    'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode($attachment->content()),
                     'filename' => $attachment->name(),
                 ],
                 $attachment instanceof RemoteDocument => array_filter([
@@ -86,18 +83,16 @@ trait MapsAttachments
                 ]),
                 $attachment instanceof StoredDocument => [
                     'type' => 'input_file',
-                    'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    ),
+                    'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode($attachment->content()),
                     'filename' => $attachment->name(),
                 ],
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'input_image',
-                    'image_url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get()),
+                    'image_url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent()),
                 ],
                 $attachment instanceof UploadedFile => [
                     'type' => 'input_file',
-                    'file_data' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get()),
+                    'file_data' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent()),
                     'filename' => $attachment->getClientOriginalName(),
                 ],
                 default => throw new InvalidArgumentException('Unsupported attachment type [' . $attachment::class . ']'),

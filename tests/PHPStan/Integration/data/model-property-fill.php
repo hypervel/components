@@ -3,6 +3,8 @@
 namespace ModelPropertyFill;
 
 use App\User;
+use Countable;
+use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
 
 function fillUser(User $user): void
@@ -42,4 +44,16 @@ function numericKeys(User $user): void
     ModelWithCast::create(['2024' => 1]);
     ModelWithCast::create(['9999' => 1]);
     $user->fill($user->getAttributes());
+}
+
+function fillIntersections(Authenticatable&Model $abstract, Countable&User $concrete): void
+{
+    $abstract->forceFill(['foo' => 'bar']);
+    $concrete->forceFill(['foo' => 'bar']);
+}
+
+/** @param array<int<0, max>, mixed> $attributes */
+function rangeKeys(User $user, array $attributes): void
+{
+    $user->fill($attributes);
 }

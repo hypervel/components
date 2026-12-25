@@ -21,6 +21,7 @@ trait ResolvesScoutModelClass
     /**
      * Resolve the fully-qualified model class name.
      *
+     * @return class-string
      * @throws ScoutException
      */
     protected function resolveModelClass(string $class): string

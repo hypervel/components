@@ -6,6 +6,7 @@ namespace Hypervel\Ai\Gateway\Anthropic;
 
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
+use stdClass;
 
 use function array_is_list;
 use function array_key_exists;
@@ -158,6 +159,9 @@ class AnthropicSchemaSanitizer
         foreach (['properties', '$defs', 'definitions', 'anyOf', 'allOf'] as $keyword) {
             if (is_array($schema[$keyword] ?? null)) {
                 $schema[$keyword] = array_map($sanitize, $schema[$keyword]);
+            } elseif (($schema[$keyword] ?? null) instanceof stdClass) {
+                // The JSON Schema serializer keeps sequential numeric property names on an object.
+                $schema[$keyword] = (object) array_map($sanitize, (array) $schema[$keyword]);
             }
         }
 

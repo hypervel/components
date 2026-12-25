@@ -433,6 +433,7 @@ abstract class HasOneOrMany extends Relation
             $this->save($model);
         }
 
+        // @phpstan-ignore return.type (@TODO: Remove once PHPStan preserves iterable templates after foreach.)
         return $models;
     }
 

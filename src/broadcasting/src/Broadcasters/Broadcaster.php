@@ -307,6 +307,7 @@ abstract class Broadcaster implements BroadcasterContract
      */
     protected function extractParametersFromClass(string $callback): array
     {
+        // @phpstan-ignore argument.type (reflection checks the channel class name)
         $reflection = new ReflectionClass($callback);
 
         if (! $reflection->hasMethod('join')) {

@@ -135,9 +135,9 @@ class DatabaseStore implements PrunableStore, Store
     /**
      * Calculate a locked group and persist its accepted state.
      *
-     * @param list<array{key: string, policy: AdmissionPolicy}> $policies
+     * @param non-empty-list<array{key: string, policy: AdmissionPolicy}> $policies
      * @param array<string, array{int, int, int}> $states
-     * @return list<LimitResult>
+     * @return non-empty-list<LimitResult>
      */
     protected function consumeStates(ConnectionInterface $connection, array $policies, array $states): array
     {
@@ -303,8 +303,8 @@ class DatabaseStore implements PrunableStore, Store
             }
         }
 
-        $mutate = function (ConnectionInterface $connection, array $stored) use ($key, $callback): BackoffResult|CooldownResult|LimitResult {
-            [$value, $secondaryValue, $expiresAt] = $stored;
+        $mutate = function (ConnectionInterface $connection, int $value, int $secondaryValue, int $expiresAt) use ($key, $callback): BackoffResult|CooldownResult|LimitResult {
+            $stored = [$value, $secondaryValue, $expiresAt];
             $result = $callback(
                 $this->currentDatabaseTimeInMicroseconds($connection),
                 $value,
@@ -322,7 +322,7 @@ class DatabaseStore implements PrunableStore, Store
         $result = $connection->transaction(function (ConnectionInterface $connection) use ($key, $mutate): BackoffResult|CooldownResult|LimitResult|null {
             $stored = $this->stateForUpdate($connection, $key);
 
-            return $stored === null ? null : $mutate($connection, $stored);
+            return $stored === null ? null : $mutate($connection, ...$stored);
         }, attempts: 3);
 
         if ($result !== null) {
@@ -335,7 +335,7 @@ class DatabaseStore implements PrunableStore, Store
         return $connection->transaction(
             fn (ConnectionInterface $connection): BackoffResult|CooldownResult|LimitResult => $mutate(
                 $connection,
-                $this->initializeStateRowForUpdate($connection, $key),
+                ...$this->initializeStateRowForUpdate($connection, $key),
             ),
             attempts: 3,
         );

@@ -103,6 +103,7 @@ class Response
      */
     public static function view(string $view, array $data = [], array $mergeData = []): static
     {
+        // @phpstan-ignore argument.type (the stub checks the caller's view name, but this method sees a plain string)
         return static::text(view($view, $data, $mergeData)->render());
     }
 

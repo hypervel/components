@@ -7,6 +7,7 @@ namespace Hypervel\Database\Connectors;
 use InvalidArgumentException;
 use PDO;
 use Pdo\Mysql;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function ceil;
@@ -38,7 +39,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
     /**
      * Establish a database connection.
      */
-    public function connect(array $config): PDO
+    public function connect(#[SensitiveParameter] array $config): PDO
     {
         // Validate before opening a socket; session configuration runs only after connecting.
         $this->getLockTimeout($config);
@@ -71,7 +72,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      * @param array<string, mixed> $config
      * @return array<int, mixed>
      */
-    public function getOptions(array $config): array
+    public function getOptions(#[SensitiveParameter] array $config): array
     {
         $options = parent::getOptions($config);
 
@@ -90,7 +91,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function getDsn(array $config): string
+    protected function getDsn(#[SensitiveParameter] array $config): string
     {
         return $this->hasSocket($config)
             ? $this->getSocketDsn($config)
@@ -102,7 +103,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function hasSocket(array $config): bool
+    protected function hasSocket(#[SensitiveParameter] array $config): bool
     {
         return isset($config['unix_socket']) && ! empty($config['unix_socket']);
     }
@@ -112,7 +113,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function getSocketDsn(array $config): string
+    protected function getSocketDsn(#[SensitiveParameter] array $config): string
     {
         return "mysql:unix_socket={$config['unix_socket']};dbname={$config['database']}" . $this->getCharsetDsn($config);
     }
@@ -122,7 +123,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function getHostDsn(array $config): string
+    protected function getHostDsn(#[SensitiveParameter] array $config): string
     {
         return (isset($config['port'])
             ? "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']}"
@@ -137,7 +138,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function getCharsetDsn(array $config): string
+    protected function getCharsetDsn(#[SensitiveParameter] array $config): string
     {
         return isset($config['charset']) ? ";charset={$config['charset']}" : '';
     }
@@ -147,7 +148,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureConnection(PDO $connection, array $config): void
+    protected function configureConnection(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (isset($config['isolation_level'])) {
             $connection->exec(sprintf('SET SESSION TRANSACTION ISOLATION LEVEL %s;', $config['isolation_level']));
@@ -192,7 +193,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @throws InvalidArgumentException
      */
-    protected function getSqlMode(PDO $connection, array $config): ?string
+    protected function getSqlMode(PDO $connection, #[SensitiveParameter] array $config): ?string
     {
         if (isset($config['modes'])) {
             return implode(',', $config['modes']);

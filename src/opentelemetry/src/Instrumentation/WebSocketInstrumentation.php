@@ -266,7 +266,7 @@ class WebSocketInstrumentation extends AbstractInstrumentation
     /**
      * Return bounded WebSocket message attributes.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     protected function messageAttributes(Frame $frame, string $server): array
     {

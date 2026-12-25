@@ -7,6 +7,7 @@ namespace Hypervel\Passport;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Passport\Exceptions\ClientAuthorizationException;
+use Hypervel\Passport\Http\RequestParameters;
 use Hypervel\Passport\Http\Responses\AuthorizationResponse;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\RedirectUriValidators\RedirectUriValidator;
@@ -25,6 +26,9 @@ use function is_string;
 use function preg_match;
 use function trim;
 
+/**
+ * @phpstan-import-type OAuthParameters from RequestParameters
+ */
 class AuthorizationRequestResolver
 {
     /**
@@ -132,7 +136,7 @@ class AuthorizationRequestResolver
     /**
      * Recover a safe error destination when League rejects before returning an authorization.
      *
-     * @param array<array-key, list<string>|string> $parameters
+     * @param OAuthParameters $parameters
      */
     public function error(OAuthServerException $exception, array $parameters): Response
     {

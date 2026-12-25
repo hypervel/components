@@ -353,7 +353,7 @@ class AgentUserInteraction
     protected static function attachmentPartsFrom(Message|ConversationMessage $message): array
     {
         $attachments = match (true) {
-            $message instanceof UserMessage => $message->attachments,
+            $message instanceof UserMessage => $message->attachments->whereInstanceOf(File::class),
             $message instanceof ConversationMessage => (new Collection($message->attachments ?? []))
                 ->map(fn (mixed $attachment): ?File => is_array($attachment) ? File::fromArray($attachment) : null)
                 ->filter(),

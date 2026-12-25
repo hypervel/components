@@ -54,9 +54,9 @@ final class MemoryLeakPreventionCheck implements CheckInterface
         $tagKey = $context->tagHashKey($context->prefixed('leak-test'));
 
         // Verify field has expiration
-        $ttl = $context->redis->httl($tagKey, [$context->prefixed('leak:short')]);
+        $ttl = $context->hashFieldTtl($tagKey, $context->prefixed('leak:short'));
         $result->assert(
-            $ttl[0] > 0 && $ttl[0] <= 3,
+            $ttl > 0 && $ttl <= 3,
             'Hash field has TTL set (will auto-expire)'
         );
 
@@ -74,7 +74,7 @@ final class MemoryLeakPreventionCheck implements CheckInterface
 
         // Hypervel uses lazy cleanup mode - orphans remain until prune command runs
         $result->assert(
-            $context->redis->hExists($context->tagHashKey($context->prefixed('beta')), $context->prefixed('leak:shared')),
+            $context->redis->hExists($context->tagHashKey($context->prefixed('beta')), $context->prefixed('leak:shared')) === true,
             'Orphaned field exists in shared tag hash (lazy cleanup - will be cleaned by prune command)'
         );
     }

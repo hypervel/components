@@ -25,12 +25,18 @@ class Pipe
     protected array $pendingProcesses = [];
 
     /**
+     * The callback that resolves the pending processes.
+     */
+    protected Closure $callback;
+
+    /**
      * Create a new series of piped processes.
      */
     public function __construct(
         protected Factory $factory,
-        protected Closure $callback
+        callable $callback
     ) {
+        $this->callback = $callback(...);
     }
 
     /**

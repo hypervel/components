@@ -329,6 +329,7 @@ class RouteCoroutineIsolationTest extends TestCase
             $router->respondWithRoute('inner');
 
             $observed['current_after'] = $router->current();
+            $observed['request_route_after'] = $router->getCurrentRequest()->route();
             $observed['container_after'] = $this->app->make(Route::class);
             $observed['outer_parameters'] = $outer->parameters();
             $observed['outer_original_parameters'] = $outer->originalParameters();
@@ -347,6 +348,7 @@ class RouteCoroutineIsolationTest extends TestCase
         $this->assertSame('outer', $response->getContent());
         $this->assertSame($outer, $observed['current_before']);
         $this->assertSame($outer, $observed['current_after']);
+        $this->assertSame($outer, $observed['request_route_after']);
         $this->assertSame($outer, $observed['container_before']);
         $this->assertSame($outer, $observed['container_after']);
         $this->assertSame(['inner' => 'value'], $observed['inner_parameters']);

@@ -348,25 +348,19 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     protected function parseCommand(string|SymfonyCommand $command, array $parameters): array
     {
-        if (is_subclass_of($command, SymfonyCommand::class)) {
-            $callingClass = true;
-
-            if (is_object($command)) {
-                $command = $command::class;
-            }
-
+        if ($command instanceof SymfonyCommand) {
+            $command = $command->getName();
+        } elseif (is_subclass_of($command, SymfonyCommand::class)) {
             $command = $this->container->make($command)->getName();
-        }
-
-        if (! isset($callingClass) && empty($parameters)) {
+        } elseif (empty($parameters)) {
             $command = $this->getCommandName($input = new StringInput($command));
-        } else {
-            array_unshift($parameters, $command);
 
-            $input = new ArrayInput($parameters);
+            return [$command, $input];
         }
 
-        return [$command, $input];
+        array_unshift($parameters, $command);
+
+        return [$command, new ArrayInput($parameters)];
     }
 
     /**
@@ -376,7 +370,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     {
         $lastOutput = CoroutineContext::get(self::LAST_OUTPUT_CONTEXT_KEY);
 
-        return $lastOutput && method_exists($lastOutput, 'fetch')
+        return is_object($lastOutput) && method_exists($lastOutput, 'fetch')
             ? $lastOutput->fetch()
             : '';
     }

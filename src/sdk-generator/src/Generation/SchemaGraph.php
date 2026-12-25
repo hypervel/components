@@ -329,19 +329,16 @@ class SchemaGraph
             $types = $this->schemas->impliedTypes($composition->branches);
         }
 
-        $forbidsValue = $use->inline
-            ? fn (array $sources): bool => $this->compositions->forbidsValue($sources, inline: true)
-            : $this->compositions->forbidsValue(...);
         $object = $concrete && ($types === null || in_array('object', $types, true))
             ? $this->objects->normalize(
                 $composition->branches,
                 fn (array $sources): bool => $this->schemas->isExcluded($sources, $use->direction),
                 additionalRequired: $composition->presenceRequired(),
-                forbidsValue: $forbidsValue,
+                forbidsValue: fn (array $sources): bool => $this->compositions->forbidsValue($sources, $use->inline),
             )
             : null;
         $array = $concrete && ($types === null || in_array('array', $types, true))
-            ? $this->arrays->normalize($composition->branches, $forbidsValue)
+            ? $this->arrays->normalize($composition->branches, fn (array $sources): bool => $this->compositions->forbidsValue($sources, $use->inline))
             : null;
 
         return new SchemaNode($composition, null, $object, $array, $discriminators, $alternatives, $types, $enum);

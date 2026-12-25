@@ -6,10 +6,13 @@ namespace Hypervel\Horizon;
 
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 
+use function array_column;
 use function array_diff;
+use function array_merge;
+use function array_push;
+use function is_int;
+use function is_string;
 
 class ProcessInspector
 {
@@ -53,17 +56,30 @@ class ProcessInspector
      */
     public function monitoring(): array
     {
-        return collect(app(SupervisorRepository::class)->all())
-            ->pluck('pid')
-            ->pipe(function (Collection $processes) {
-                foreach ($processes as $process) {
-                    $processes = $processes->merge($this->exec->run('pgrep -P ' . (string) $process));
-                }
+        $supervisors = array_column(app(SupervisorRepository::class)->all(), 'pid');
+        $processes = $supervisors;
 
-                return $processes;
-            })
-            ->merge(
-                Arr::pluck(app(MasterSupervisorRepository::class)->all(), 'pid')
-            )->all();
+        foreach ($supervisors as $processId) {
+            // The ID comes from Redis and ends up in a shell command.
+            if (static::isProcessId($processId)) {
+                array_push($processes, ...$this->exec->run('pgrep -P ' . (int) $processId));
+            }
+        }
+
+        return array_merge($processes, array_column(app(MasterSupervisorRepository::class)->all(), 'pid'));
+    }
+
+    /**
+     * Determine if the given stored value is the ID of a single process.
+     *
+     * Zero and negative IDs address process groups, so they are refused along with anything that is not a plain number.
+     * IDs above the 32-bit range are refused too, because posix_kill() throws for them.
+     */
+    public static function isProcessId(mixed $value): bool
+    {
+        return (is_int($value) || is_string($value))
+            && ($processId = (int) $value) > 0
+            && $processId <= 2_147_483_647
+            && (string) $processId === (string) $value;
     }
 }

@@ -181,7 +181,8 @@ class TextGenerationOptions
      * Resolve an option from the agent's method, falling back to the attribute.
      *
      * @param ReflectionClass<object> $reflection
-     * @param class-string $attribute
+     * @param class-string<MaxSteps|MaxTokens|Temperature|TopP> $attribute
+     * @return ($attribute is class-string<MaxSteps|MaxTokens> ? null|int : null|float|int)
      */
     private static function resolve(Agent $agent, ReflectionClass $reflection, string $method, string $attribute): int|float|null
     {

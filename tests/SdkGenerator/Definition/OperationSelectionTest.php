@@ -46,6 +46,17 @@ class OperationSelectionTest extends TestCase
         $this->assertFalse($builder->freeze('/sdk/sdk.php')->excludeDeprecated);
     }
 
+    public function testSelectorsSpreadFromNamedArraysAreAllKept(): void
+    {
+        $configuration = (new OperationSelection)
+            ->includeOperations(...['first' => 'listPods'])->includeOperations(...['first' => 'getPod'])
+            ->excludeMethods(...['first' => Method::DELETE])->excludeMethods(...['first' => 'PATCH'])
+            ->freeze('/sdk/sdk.php');
+
+        $this->assertSame(['listPods', 'getPod'], $configuration->includes['operation']);
+        $this->assertSame(['DELETE', 'PATCH'], $configuration->excludes['method']);
+    }
+
     #[DataProvider('invalidFilters')]
     public function testInvalidSelectorsFailBeforeReadingSources(OperationSelection $selection, string $message): void
     {

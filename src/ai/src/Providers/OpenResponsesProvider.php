@@ -10,6 +10,7 @@ use Hypervel\Ai\Gateway\OpenResponses\OpenResponsesGateway;
 use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 use Override;
+use SensitiveParameter;
 
 class OpenResponsesProvider extends Provider implements TextProvider
 {
@@ -22,7 +23,7 @@ class OpenResponsesProvider extends Provider implements TextProvider
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

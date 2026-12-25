@@ -15,7 +15,6 @@ use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_merge;
-use function array_pad;
 use function explode;
 use function str_contains;
 
@@ -83,10 +82,9 @@ class MonitorCommand extends Command
     protected function parseQueues(string $queues): Collection
     {
         return (new Stringable($queues))->explode(',')->map(function (string $queue): array {
-            [$connection, $queue] = array_pad(explode(':', $queue, 2), 2, null);
-
-            if (! isset($queue)) {
-                $queue = $connection;
+            if (str_contains($queue, ':')) {
+                [$connection, $queue] = explode(':', $queue, 2);
+            } else {
                 $connection = $this->config->string('queue.default');
             }
 

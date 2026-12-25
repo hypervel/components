@@ -153,8 +153,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
     {
         $pattern = $this->getGlobPattern();
         // Monolog quotes literal [, * and ? as bracket expressions in the directory prefix.
-        preg_match('{^(?:[^*?\[]|\[[*?\[]\])*}', $pattern, $literalPrefix);
-        $slashPosition = strrpos($literalPrefix[0], '/');
+        $slashPosition = preg_match('{^(?:[^*?\[]|\[[*?\[]\])+}', $pattern, $literalPrefix) === 1
+            ? strrpos($literalPrefix[0], '/')
+            : false;
         $directory = $slashPosition === false ? './' : strtr(substr($pattern, 0, $slashPosition + 1), ['[[]' => '[', '[*]' => '*', '[?]' => '?']);
         $relativePattern = $slashPosition === false ? $pattern : substr($pattern, $slashPosition + 1);
 
@@ -176,6 +177,7 @@ class RotatingFileHandler extends MonologRotatingFileHandler
         try {
             $entries = new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_SELF);
 
+            /** @var FilesystemIterator $entry */
             foreach ($entries as $entry) {
                 $name = $entry->getFilename();
                 if (! fnmatch($segment, $name, FNM_NOESCAPE)) {

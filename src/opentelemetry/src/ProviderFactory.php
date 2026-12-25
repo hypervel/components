@@ -43,6 +43,7 @@ use OpenTelemetry\SDK\Trace\TracerProviderInterface;
 use OpenTelemetry\SemConv\Attributes\DeploymentAttributes;
 use OpenTelemetry\SemConv\Attributes\ServiceAttributes;
 use RuntimeException;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_replace;
@@ -68,6 +69,7 @@ class ProviderFactory
      * @param Closure(string): ExporterFactory $resolveExporterFactory
      */
     public function create(
+        #[SensitiveParameter]
         array $configuration,
         ProcessIdentity $identity,
         Closure $resolveExporterFactory,
@@ -103,6 +105,7 @@ class ProviderFactory
      * @param Closure(string): ExporterFactory $resolveExporterFactory
      */
     protected function metrics(
+        #[SensitiveParameter]
         array $configuration,
         Closure $resolveResource,
         Closure $resolveExporterFactory,
@@ -155,6 +158,7 @@ class ProviderFactory
      * @param Closure(string): ExporterFactory $resolveExporterFactory
      */
     protected function traces(
+        #[SensitiveParameter]
         array $configuration,
         Closure $resolveResource,
         Closure $resolveExporterFactory,
@@ -206,6 +210,7 @@ class ProviderFactory
      * @param Closure(string): ExporterFactory $resolveExporterFactory
      */
     protected function logs(
+        #[SensitiveParameter]
         array $configuration,
         Closure $resolveResource,
         Closure $resolveExporterFactory,
@@ -252,7 +257,7 @@ class ProviderFactory
      *
      * @param array<string, mixed> $configuration
      */
-    protected function resource(array $configuration, ProcessIdentity $identity): ResourceInfo
+    protected function resource(#[SensitiveParameter] array $configuration, ProcessIdentity $identity): ResourceInfo
     {
         $service = $configuration['service'];
         $explicit = $configuration['resource_attributes'];
@@ -297,7 +302,7 @@ class ProviderFactory
      * @param array<string, mixed> $configuration
      * @return array<string, mixed>
      */
-    protected function exporterConfiguration(array $configuration, string $name): array
+    protected function exporterConfiguration(#[SensitiveParameter] array $configuration, string $name): array
     {
         return $configuration['exporters'][$name];
     }
@@ -337,7 +342,6 @@ class ProviderFactory
      * Resolve and validate a configured service.
      *
      * @template T of object
-     * @param class-string $class
      * @param class-string<T> $contract
      * @return T
      */

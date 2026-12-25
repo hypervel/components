@@ -35,6 +35,7 @@ class ToolInvoker implements Errable
      */
     public function invoke(Tool $tool, JsonRpcRequest $request): Generator|JsonRpcResponse
     {
+        // @phpstan-ignore argument.type (concrete tools declare handle with their own injected parameters)
         $response = $this->callHandler(fn (): mixed => Container::getInstance()->call([$tool, 'handle']), $request);
 
         return is_iterable($response)

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify\Contracts;
 
+use SensitiveParameter;
+
 interface TwoFactorAuthenticationProvider
 {
     /**
@@ -14,10 +16,10 @@ interface TwoFactorAuthenticationProvider
     /**
      * Get the two factor authentication QR code URL.
      */
-    public function qrCodeUrl(string $companyName, string $companyEmail, string $secret): string;
+    public function qrCodeUrl(string $companyName, string $companyEmail, #[SensitiveParameter] string $secret): string;
 
     /**
      * Verify the given token.
      */
-    public function verify(string $secret, string $code): bool;
+    public function verify(#[SensitiveParameter] string $secret, #[SensitiveParameter] string $code): bool;
 }

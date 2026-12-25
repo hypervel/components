@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Saloon\Http;
 
 use Hypervel\Saloon\Exceptions\PendingRequestException;
+use SensitiveParameter;
 
 use function array_key_exists;
 
@@ -37,7 +38,7 @@ final class RequestOptionValidator
      *
      * @param array<string, mixed> $options
      */
-    public static function validate(array $options, string $source): void
+    public static function validate(#[SensitiveParameter] array $options, string $source): void
     {
         foreach (self::RESERVED_OPTIONS as $option) {
             if (array_key_exists($option, $options)) {

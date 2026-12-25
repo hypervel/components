@@ -41,6 +41,7 @@ use Hypervel\Grpc\Protocol\FrameEncoder;
 use Hypervel\Grpc\Protocol\MessageSerializer;
 use Hypervel\Grpc\Protocol\Timeout;
 use Hypervel\Grpc\StatusCode;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Grpc\Fixtures\ClientCallClient;
 use Hypervel\Tests\Grpc\Fixtures\ClientCallClientFactory;
 use Hypervel\Tests\TestCase;
@@ -75,6 +76,7 @@ use function usleep;
 
 class BaseClientTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     /** @var list<TestingBaseClient> */
@@ -625,6 +627,20 @@ class BaseClientTest extends TestCase
         yield 'invalid native timeout fallback' => [[
             'swoole' => ['timeout' => -1],
         ], 'timeout setting must be a positive finite'];
+    }
+
+    public function testOptionsAndMetadataAreHiddenFromExceptionTraces(): void
+    {
+        $this->bindFactory(new ClientCallClientFactory(new ClientCallClient));
+
+        $this->assertTraceArgumentsHide(
+            'secret-passphrase',
+            fn () => new TestingBaseClient('example.test:50051', ['tls' => ['passphrase' => 'secret-passphrase']]),
+        );
+        $this->assertTraceArgumentsHide(
+            'secret-token',
+            fn () => new TestingBaseClient('example.test:50051', ['metadata' => ['authorization' => "secret-token\n"]]),
+        );
     }
 
     #[DataProvider('reservedSwooleTlsSettingProvider')]

@@ -13,6 +13,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Collection;
+use SensitiveParameter;
 use Stringable;
 use Throwable;
 
@@ -32,6 +33,7 @@ abstract class Provider implements Stringable, ProviderContract
      */
     public function __construct(
         protected Gateway $gateway,
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events
     ) {
@@ -129,6 +131,7 @@ abstract class Provider implements Stringable, ProviderContract
             return [self::nameOf($providers) => $model];
         }
 
+        // @phpstan-ignore return.type (numeric keys supply providers and named keys supply model names or null)
         return (new Collection($providers))->mapWithKeys(fn (mixed $value, int|string $key): array => is_numeric($key)
             ? [self::nameOf($value) => null]
             : [$key => $value])->all();
@@ -156,6 +159,7 @@ abstract class Provider implements Stringable, ProviderContract
                 : [$key, $value];
         }
 
+        // @phpstan-ignore return.type (numeric keys supply providers and named keys supply model names or null)
         return $pairs;
     }
 

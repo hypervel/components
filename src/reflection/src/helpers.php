@@ -31,16 +31,22 @@ if (! function_exists('lazy')) {
             }
         };
 
+        /**
+         * @var Closure(TValue): mixed $callback
+         * @var int $options
+         */
         [$class, $callback, $options] = is_string($class)
             ? [$class, $callback, $options]
             : [$closureReflector->typeFromParameter($class), $class, $callback ?: $options];
 
+        /** @var ReflectionClass<TValue> $reflectionClass */
         $reflectionClass = ClassMetadataCache::reflectClass($class);
 
         $instance = $reflectionClass->newLazyGhost(function ($instance) use ($callback) {
             $result = $callback($instance);
 
             if (is_array($result)) {
+                // @phpstan-ignore method.notFound (the class decides whether it has a constructor)
                 $instance->__construct(...$result);
             }
         }, $options);
@@ -79,17 +85,18 @@ if (! function_exists('proxy')) {
             }
         };
 
+        /**
+         * @var Closure(TValue, array<string, mixed>): TValue $callback
+         * @var int $options
+         */
         [$class, $callback, $options] = is_string($class)
             ? [$class, $callback, $options]
             : [$closureReflector->get($class), $class, $callback ?: $options];
 
+        /** @var ReflectionClass<TValue> $reflectionClass */
         $reflectionClass = ClassMetadataCache::reflectClass($class);
 
-        $proxy = $reflectionClass->newLazyProxy(function () use ($callback, $eager, &$proxy) {
-            $instance = $callback($proxy, $eager);
-
-            return $instance;
-        }, $options);
+        $proxy = $reflectionClass->newLazyProxy(fn ($proxy) => $callback($proxy, $eager), $options);
 
         foreach ($eager as $property => $value) {
             $reflectionClass->getProperty($property)->setRawValueWithoutLazyInitialization($proxy, $value);

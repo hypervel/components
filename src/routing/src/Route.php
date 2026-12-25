@@ -233,6 +233,8 @@ class Route
      *
      * Serialized closures are decoded once. Direct callable objects are retained
      * on the shared route for the worker lifetime.
+     *
+     * @var null|(callable&object)
      */
     protected ?object $callable = null;
 
@@ -388,19 +390,17 @@ class Route
      */
     protected function runCallable(): mixed
     {
-        if (! $this->callable) {
-            $this->callable = $this->isSerializedClosure()
-                ? unserialize($this->action['uses'], ['allowed_classes' => [
-                    SerializableClosure::class,
-                    UnsignedSerializableClosure::class,
-                    NativeSerializer::class,
-                    SignedSerializer::class,
-                    SelfReference::class,
-                ]])->getClosure()
-                : $this->action['uses'];
-        }
+        $callable = $this->callable ??= $this->isSerializedClosure()
+            ? unserialize($this->action['uses'], ['allowed_classes' => [
+                SerializableClosure::class,
+                UnsignedSerializableClosure::class,
+                NativeSerializer::class,
+                SignedSerializer::class,
+                SelfReference::class,
+            ]])->getClosure()
+            : $this->action['uses'];
 
-        return $this->callableDispatcher()->dispatch($this, $this->callable);
+        return $this->callableDispatcher()->dispatch($this, $callable);
     }
 
     /**
@@ -1069,8 +1069,12 @@ class Route
             return $this->getDomain();
         }
 
-        if ($domain instanceof BackedEnum && ! is_string($domain = $domain->value)) {
-            throw new InvalidArgumentException('Enum must be string backed.');
+        if ($domain instanceof BackedEnum) {
+            $domain = $domain->value;
+
+            if (! is_string($domain)) {
+                throw new InvalidArgumentException('Enum must be string backed.');
+            }
         }
 
         $parsed = RouteUri::parse($domain);
@@ -1105,6 +1109,7 @@ class Route
      */
     public function getDomain(): ?string
     {
+        // @phpstan-ignore return.type (the domain action is a string)
         return isset($this->action['domain'])
             ? str_replace(['http://', 'https://'], '', $this->action['domain'])
             : null;
@@ -1567,6 +1572,7 @@ class Route
     private function controllerMiddlewareAttributes(string $class, string $method, string $attribute): array
     {
         try {
+            // @phpstan-ignore argument.type (reflection checks the controller name)
             $current = new ReflectionClass($class);
         } catch (ReflectionException) {
             return [];
@@ -1619,6 +1625,7 @@ class Route
      */
     public function excludedMiddleware(): array
     {
+        // @phpstan-ignore return.type (excluded middleware are names)
         return array_merge(
             (array) ($this->action['excluded_middleware'] ?? []),
             $this->excludedControllerMiddleware(),

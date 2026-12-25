@@ -14,6 +14,7 @@ use Hypervel\Ai\Providers\Concerns\GeneratesTranscriptions;
 use Hypervel\Ai\Providers\Concerns\HasAudioGateway;
 use Hypervel\Ai\Providers\Concerns\HasTranscriptionGateway;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class ElevenLabsProvider extends Provider implements AudioProvider, TranscriptionProvider
 {
@@ -28,6 +29,7 @@ class ElevenLabsProvider extends Provider implements AudioProvider, Transcriptio
      * @param array<string, mixed> $config
      */
     public function __construct(
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events
     ) {

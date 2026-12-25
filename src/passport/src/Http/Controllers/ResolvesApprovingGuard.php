@@ -10,6 +10,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Http\Request;
 use Hypervel\Passport\Bridge\DeviceCode;
 use Hypervel\Passport\Client;
+use Hypervel\Passport\Consent;
 use Hypervel\Passport\Events\AuthorizationUserResolved;
 use Hypervel\Passport\Exceptions\InvalidAuthTokenException;
 use Hypervel\Passport\Passport;
@@ -26,6 +27,9 @@ use function array_map;
 use function get_object_vars;
 use function is_string;
 
+/**
+ * @phpstan-import-type ConsentPermissions from Consent
+ */
 trait ResolvesApprovingGuard
 {
     /**
@@ -60,7 +64,7 @@ trait ResolvesApprovingGuard
      *
      * @param array<array-key, mixed> $parameters
      * @param list<Scope> $scopes
-     * @return array<string, mixed>
+     * @return array{user_id: string, provider: ?string, guard: string, attributes: array<string, mixed>, permissions: ConsentPermissions, remember_consent_for: null|array<string, mixed>}
      */
     protected function authorizationState(
         Request $request,
@@ -96,6 +100,7 @@ trait ResolvesApprovingGuard
             );
         }
 
+        // @phpstan-ignore return.type (the resources entry maps each resource to its scopes; every other entry is a list)
         return [
             'user_id' => (string) $user->getAuthIdentifier(),
             'provider' => $provider,
@@ -144,7 +149,7 @@ trait ResolvesApprovingGuard
     /**
      * Recheck the client and scopes saved with the consent request.
      *
-     * @param list<ScopeEntityInterface> $scopes
+     * @param array<ScopeEntityInterface> $scopes
      */
     protected function getClientForApproval(string $identifier, string $grantType, array $scopes): Client
     {

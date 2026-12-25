@@ -19,6 +19,7 @@ use Hypervel\Support\Js;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Uri;
+use InvalidArgumentException;
 use ReflectionFunction;
 use SplFileInfo;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -155,6 +156,12 @@ class ResponseFactory implements FactoryContract
 
         if ($message instanceof StreamedEvent) {
             $event = $message->event;
+
+            // A line break in the name would start another field or another event.
+            if (strpbrk($event, "\r\n") !== false) {
+                throw new InvalidArgumentException('A streamed event name may not contain a line break.');
+            }
+
             $message = $message->data;
         }
 

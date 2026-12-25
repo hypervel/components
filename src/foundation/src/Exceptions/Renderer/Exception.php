@@ -160,6 +160,7 @@ class Exception
         foreach ($this->frames() as $frame) {
             $isVendor = $frame->isFromVendor();
 
+            // @phpstan-ignore offsetAccess.notFound (appending frames preserves each group's is_vendor flag)
             if (empty($groups) || $groups[array_key_last($groups)]['is_vendor'] !== $isVendor) {
                 $groups[] = [
                     'is_vendor' => $isVendor,
@@ -170,6 +171,7 @@ class Exception
             $groups[array_key_last($groups)]['frames'][] = $frame;
         }
 
+        // @phpstan-ignore return.type (appending frames preserves each group's is_vendor flag)
         return $groups;
     }
 
@@ -232,10 +234,14 @@ class Exception
     {
         $parameters = $this->request()->route()?->parameters();
 
-        return $parameters ? json_encode(array_map(
+        if (! $parameters) {
+            return null;
+        }
+
+        return json_encode(array_map(
             fn ($value) => $value instanceof Model ? $value->withoutRelations() : $value,
             $parameters
-        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) : null;
+        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) ?: null;
     }
 
     /**

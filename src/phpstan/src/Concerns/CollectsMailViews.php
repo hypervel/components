@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Concerns;
 
-use Hypervel\View\ViewName;
 use PhpParser\Node\Expr;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
+
+use function array_push;
 
 /** @internal */
 trait CollectsMailViews
@@ -29,16 +30,17 @@ trait CollectsMailViews
             return null;
         }
 
-        $views = $this->getViewNames($view, $scope) ?? [];
+        $type = $scope->getType($view);
+        $views = $this->viewNamesFromType($type);
 
-        foreach ($scope->getType($view)->getConstantArrays() as $array) {
-            $keys = $array->hasOffsetValueType(new ConstantIntegerType(0))->yes()
-                ? [new ConstantIntegerType(0), new ConstantIntegerType(1)]
-                : [new ConstantStringType('html'), new ConstantStringType('text')];
+        foreach ($this->viewTypes($type) as $member) {
+            foreach ($member->getConstantArrays() as $array) {
+                $keys = $array->hasOffsetValueType(new ConstantIntegerType(0))->yes()
+                    ? [new ConstantIntegerType(0), new ConstantIntegerType(1)]
+                    : [new ConstantStringType('html'), new ConstantStringType('text')];
 
-            foreach ($keys as $key) {
-                foreach ($array->getOffsetValueType($key)->getConstantStrings() as $name) {
-                    $views[] = ViewName::normalize($name->getValue());
+                foreach ($keys as $key) {
+                    array_push($views, ...$this->viewNamesFromType($array->getOffsetValueType($key)));
                 }
             }
         }

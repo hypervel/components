@@ -16,6 +16,8 @@ trait CreatesMistralClient
 
     /**
      * Get an HTTP client for the Mistral API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

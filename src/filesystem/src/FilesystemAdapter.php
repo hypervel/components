@@ -55,6 +55,7 @@ use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 use ReflectionFunction;
 use RuntimeException;
+use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -149,6 +150,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
     public function __construct(
         protected FilesystemOperator $driver,
         protected FlysystemAdapter $adapter,
+        #[SensitiveParameter]
         array $config = []
     ) {
         $this->config = $config;
@@ -432,6 +434,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      * Write the contents of a file.
      *
      * @param File|resource|StreamInterface|string|UploadedFile $contents
+     * @return ($contents is File|UploadedFile ? false|string : bool)
      */
     public function put(string $path, mixed $contents, mixed $options = []): bool|string
     {
@@ -465,6 +468,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
             is_resource($contents)
                 ? $this->driver->writeStream($path, $contents, $options)
+                // @phpstan-ignore argument.type (a closed stream is no longer a resource and the writer rejects it)
                 : $this->driver->write($path, $contents, $options);
         } catch (UnableToWriteFile|UnableToSetVisibility $e) {
             if ($this->shouldThrow($e)) {
@@ -1026,7 +1030,9 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
         $parsed = parse_url($url);
 
         return $uri
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (the configured base URL is absolute)
             ->withScheme($parsed['scheme'])
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (the configured base URL is absolute)
             ->withHost($parsed['host'])
             ->withPort($parsed['port'] ?? null);
     }
@@ -1161,6 +1167,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function withDriver(Closure $callback): mixed
     {
+        // @phpstan-ignore argument.type (the caller's callback names the driver the disk was built with)
         return $callback($this->driver);
     }
 
@@ -1175,6 +1182,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function withAdapter(Closure $callback): mixed
     {
+        // @phpstan-ignore argument.type (the caller's callback names the adapter the disk was built with)
         return $callback($this->adapter);
     }
 

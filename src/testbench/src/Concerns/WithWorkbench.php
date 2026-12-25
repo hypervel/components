@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Testbench\Concerns;
 
 use Database\Seeders\DatabaseSeeder;
+use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
@@ -47,7 +48,7 @@ trait WithWorkbench
      *
      * @internal
      */
-    protected function bootDiscoverRoutesForWorkbench(object $app): void
+    protected function bootDiscoverRoutesForWorkbench(ApplicationContract $app): void
     {
         $config = static::cachedConfigurationForWorkbench();
 

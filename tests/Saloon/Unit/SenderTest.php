@@ -159,6 +159,7 @@ class SenderTest extends TestCase
         ?string $rewriteHost,
         array $authenticatedRequests,
         string $authentication = 'built-in',
+        bool $hooksAlreadyRan = false,
     ): void {
         $http = new class extends Factory {
             public array $requests = [];
@@ -258,9 +259,15 @@ class SenderTest extends TestCase
             ->prepareBody();
         $sender = new Sender($http, $this->config());
 
+        if ($hooksAlreadyRan) {
+            // Building the default cache key runs the hooks before the request is sent.
+            $pendingRequest->createPsrRequest();
+        }
+
         $response = $sender->send($pendingRequest, $sender->resolveTransport($pendingRequest));
 
         $this->assertCount(count($authenticatedRequests), $http->requests);
+        $this->assertCount(count($authenticatedRequests), $request->hookHeaders);
         foreach ($authenticatedRequests as $index => $authenticated) {
             $physicalRequest = $http->requests[$index];
             $this->assertSame($authenticated ? 'secret' : '', $physicalRequest->getHeaderLine('X-Api-Key'));
@@ -288,6 +295,8 @@ class SenderTest extends TestCase
             'absolute endpoint' => ['https://uploads.example.com/files', ['/download'], null, [true, true]],
             'PSR host rewrite' => ['/users', [], 'proxy.example.com', [true]],
             'return to original origin' => ['/users', ['https://other.example.com/download', 'https://api.example.com/result'], null, [true, false, false]],
+            'hooks already ran' => ['/users', ['https://other.example.com/download'], null, [true, false], 'built-in', true],
+            'hooks already ran with a PSR host rewrite' => ['/users', [], 'proxy.example.com', [true], 'built-in', true],
         ];
     }
 

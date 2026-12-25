@@ -806,6 +806,7 @@ class Blueprint
             $this->indexCommand('foreign', $columns, $name)->getAttributes()
         );
 
+        // @phpstan-ignore assign.propertyType (this replaces the index command just appended)
         $this->commands[count($this->commands) - 1] = $command;
 
         return $command;
@@ -1714,6 +1715,7 @@ class Blueprint
         // convention of the table name, followed by the columns, followed by an
         // index type, such as primary or index, which makes the index unique.
         $index = $index === null || $index === ''
+            // @phpstan-ignore argument.type (expression indexes require an explicit name)
             ? $this->createIndexName($type, $columns)
             : $index;
 
@@ -1784,6 +1786,7 @@ class Blueprint
      */
     protected function newColumnDefinition(array $attributes): ColumnDefinition
     {
+        // @phpstan-ignore return.type (subclasses specializing the column type override this factory)
         return new ColumnDefinition($attributes);
     }
 

@@ -7,8 +7,8 @@ namespace Hypervel\View;
 use ErrorException;
 use Hypervel\Container\Container;
 use Hypervel\Http\Request;
-use Hypervel\Support\Reflector;
 
+use function is_callable;
 use function method_exists;
 
 class ViewException extends ErrorException
@@ -20,7 +20,7 @@ class ViewException extends ErrorException
     {
         $exception = $this->getPrevious();
 
-        if (Reflector::isCallable($reportCallable = [$exception, 'report'])) {
+        if (is_callable($reportCallable = [$exception, 'report'])) {
             return Container::getInstance()->call($reportCallable);
         }
 

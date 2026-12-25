@@ -495,6 +495,7 @@ class Builder implements BuilderContract
             func_num_args() === 2
         );
 
+        // @phpstan-ignore argument.type (the argument count determines the callback's builder before forwarding)
         return $this->where($column, $operator, $value, 'or');
     }
 
@@ -516,6 +517,7 @@ class Builder implements BuilderContract
             return $this;
         }
 
+        // @phpstan-ignore argument.type (the argument count determines the callback's builder before forwarding)
         return $this->where($column, $operator, $value, $boolean . ' not');
     }
 
@@ -531,6 +533,7 @@ class Builder implements BuilderContract
             [$value, $operator] = [$operator, '='];
         }
 
+        // @phpstan-ignore argument.type (the argument count determines the callback's builder before forwarding)
         return $this->whereNot($column, $operator, $value, 'or');
     }
 
@@ -1140,6 +1143,7 @@ class Builder implements BuilderContract
         }
 
         $rows = $builder->query->getForModels($columns);
+        // @phpstan-ignore argument.type (canReadAttributeRows() means the parent query fetches associative arrays)
         $batch = $rows === [] ? null : $builder->model->newArrayBatch($rows, $builder->query->getConnection()->getWritableName());
 
         if ($batch === null) {
@@ -1279,6 +1283,7 @@ class Builder implements BuilderContract
         }
 
         foreach ($loaders as $loader) {
+            // @phpstan-ignore argument.type (canReadAttributeRows() means the parent query fetches associative arrays)
             $loader->extract($rows);
         }
 
@@ -2763,6 +2768,7 @@ class Builder implements BuilderContract
      */
     public function setModel(Model $model): static
     {
+        // @phpstan-ignore assign.propertyType (the receiver's new model type takes effect after the call)
         $this->model = $model;
 
         $this->query->from($model->getTable());
@@ -3047,6 +3053,7 @@ class Builder implements BuilderContract
     {
         $clone = $this->clone();
 
+        // @phpstan-ignore argument.type (the underlying driver query can define additional binding types)
         return $clone->setQuery($clone->getQuery()->cloneWithoutBindings($except));
     }
 

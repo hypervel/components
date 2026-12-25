@@ -40,7 +40,7 @@ trait MapsMessages
     /**
      * Map a user message to a Gemini user input step.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$input): void
     {
@@ -60,7 +60,7 @@ trait MapsMessages
     /**
      * Map an assistant message to the Gemini steps that produced it.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$input): void
     {
@@ -103,7 +103,7 @@ trait MapsMessages
     /**
      * Map a tool result message to Gemini function result steps.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input): void
     {

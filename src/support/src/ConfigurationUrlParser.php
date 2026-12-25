@@ -6,6 +6,7 @@ namespace Hypervel\Support;
 
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_map;
@@ -51,7 +52,7 @@ class ConfigurationUrlParser
      * @param array<string, mixed>|string $config
      * @return array<string, mixed>
      */
-    public function parseConfiguration(array|string $config): array
+    public function parseConfiguration(#[SensitiveParameter] array|string $config): array
     {
         if (is_string($config)) {
             $config = ['url' => $config];
@@ -88,7 +89,7 @@ class ConfigurationUrlParser
      * @param array<string, mixed> $url
      * @return array<string, mixed>
      */
-    protected function getPrimaryOptions(array $url): array
+    protected function getPrimaryOptions(#[SensitiveParameter] array $url): array
     {
         return array_filter([
             'driver' => $this->getDriver($url),
@@ -105,7 +106,7 @@ class ConfigurationUrlParser
      *
      * @param array<string, mixed> $url
      */
-    protected function getDriver(array $url): ?string
+    protected function getDriver(#[SensitiveParameter] array $url): ?string
     {
         $alias = $url['scheme'] ?? null;
 
@@ -121,7 +122,7 @@ class ConfigurationUrlParser
      *
      * @param array<string, mixed> $url
      */
-    protected function getDatabase(array $url): ?string
+    protected function getDatabase(#[SensitiveParameter] array $url): ?string
     {
         $path = $url['path'] ?? null;
 
@@ -134,7 +135,7 @@ class ConfigurationUrlParser
      * @param array<string, mixed> $url
      * @return array<string, mixed>
      */
-    protected function getQueryOptions(array $url): array
+    protected function getQueryOptions(#[SensitiveParameter] array $url): array
     {
         $queryString = $url['query'] ?? null;
 
@@ -156,7 +157,7 @@ class ConfigurationUrlParser
      *
      * @throws InvalidArgumentException
      */
-    protected function parseUrl(string $url): array
+    protected function parseUrl(#[SensitiveParameter] string $url): array
     {
         $url = preg_replace('#^(sqlite3?):///#', '$1://null/', $url);
 
@@ -172,7 +173,7 @@ class ConfigurationUrlParser
     /**
      * Convert string casted values to their native types.
      */
-    protected function parseStringsToNativeTypes(mixed $value): mixed
+    protected function parseStringsToNativeTypes(#[SensitiveParameter] mixed $value): mixed
     {
         if (is_array($value)) {
             return array_map($this->parseStringsToNativeTypes(...), $value);

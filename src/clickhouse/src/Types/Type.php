@@ -12,12 +12,11 @@ use function array_keys;
 use function array_map;
 use function array_pop;
 use function array_values;
-use function chr;
 use function count;
 use function ctype_digit;
-use function hexdec;
 use function implode;
 use function in_array;
+use function pack;
 use function preg_match;
 use function preg_replace_callback;
 use function strlen;
@@ -28,6 +27,9 @@ use function substr;
 use function trim;
 use function ucfirst;
 
+/**
+ * @phpstan-type CompositeType Type&object{arguments: list<Type>}
+ */
 readonly class Type implements Stringable
 {
     /**
@@ -822,17 +824,13 @@ readonly class Type implements Stringable
         if ($quote === '`' || $quote === '"') {
             self::scanQuoted($source, $offset);
             $field = substr($source, $start + 1, $offset - $start - 2);
-            $field = preg_replace_callback('/\\\(x[0-9A-Fa-f]{2}|.)|' . $quote . $quote . '/s', static function (array $match) use ($quote): string {
-                if ($match[0] === $quote . $quote) {
-                    return $quote;
-                }
-
-                $escaped = $match[1];
+            $field = preg_replace_callback('/\\\(?:x[0-9A-Fa-f]{2}|.)|' . $quote . $quote . '/s', static function (array $match): string {
+                $escaped = substr($match[0], 1);
 
                 return match ($escaped) {
                     '0' => "\0", 'a' => "\x07", 'b' => "\x08", 'e' => "\x1b", 'f' => "\x0c",
                     'n' => "\n", 'r' => "\r", 't' => "\t", 'v' => "\x0b",
-                    default => strlen($escaped) === 3 ? chr((int) hexdec(substr($escaped, 1))) : $escaped,
+                    default => strlen($escaped) === 3 ? pack('H2', substr($escaped, 1)) : $escaped,
                 };
             }, $field);
         } else {

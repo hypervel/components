@@ -64,7 +64,6 @@ use function array_shift;
 use function call_user_func;
 use function compact;
 use function explode;
-use function getmypid;
 use function hrtime;
 use function is_array;
 use function is_callable;
@@ -76,6 +75,7 @@ use function memory_get_usage;
 use function pcntl_async_signals;
 use function pcntl_signal;
 use function pcntl_signal_get_handler;
+use function posix_getpid;
 use function register_shutdown_function;
 use function round;
 use function sprintf;
@@ -2188,7 +2188,7 @@ class Worker
      */
     protected function terminateProcess(int $status): never
     {
-        posix_kill(getmypid(), SIGKILL);
+        posix_kill(posix_getpid(), SIGKILL);
 
         // A container's PID 1 ignores its own SIGKILL. Replace the process to exit
         // without running application preload or resuming any job coroutines.

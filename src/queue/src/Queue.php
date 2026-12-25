@@ -39,10 +39,10 @@ use Hypervel\Queue\Events\JobQueued;
 use Hypervel\Queue\Events\JobQueueing;
 use Hypervel\Queue\Events\JobQueueingCanceled;
 use Hypervel\Queue\Events\JobQueueingFailed;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\Facades\Context;
 use Hypervel\Support\FailureReporter;
@@ -52,6 +52,7 @@ use Hypervel\Support\Str;
 use LogicException;
 use ReflectionMethod;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
@@ -446,7 +447,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
 
             $payload = json_encode($value, JSON_UNESCAPED_UNICODE);
 
-            if (json_last_error() !== JSON_ERROR_NONE) {
+            if ($payload === false) {
                 throw new InvalidPayloadException(
                     sprintf(
                         'Unable to JSON encode payload for job [%s] on queue [%s]. Error (%d): %s',
@@ -811,6 +812,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     #[BootOnly]
     public static function resolveJobLockScopeUsing(?Closure $resolver): void
     {
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         static::$jobLockScopeResolver = $resolver;
     }
 
@@ -1216,10 +1218,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             return [[], $jobs];
         }
 
-        return (new Collection($jobs))
-            ->partition(fn ($job) => $this->shouldDispatchAfterCommit($job))
-            ->map(fn ($partition) => $partition->all())
-            ->all();
+        return Arr::partition($jobs, $this->shouldDispatchAfterCommit(...));
     }
 
     /**
@@ -1492,7 +1491,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]
-    public function setConfig(array $config): static
+    public function setConfig(#[SensitiveParameter] array $config): static
     {
         $this->config = $config;
         $this->dispatchViaOutbox = $config['outbox'] ?? false;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Fortify\Contracts;
 
 use Hypervel\Contracts\Auth\CanResetPassword;
+use SensitiveParameter;
 
 interface ResetsUserPasswords
 {
@@ -13,5 +14,5 @@ interface ResetsUserPasswords
      *
      * @param array<string, mixed> $input
      */
-    public function reset(CanResetPassword $user, array $input): void;
+    public function reset(CanResetPassword $user, #[SensitiveParameter] array $input): void;
 }

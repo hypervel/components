@@ -14,7 +14,7 @@ final readonly class QueueProducerState
      *
      * The UUID stays with the state so exact-payload removal can clear its fallback index.
      *
-     * @param array<string, string> $attributes
+     * @param array<non-empty-string, string> $attributes
      */
     public function __construct(
         public int $startedAt,

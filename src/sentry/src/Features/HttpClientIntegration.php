@@ -18,6 +18,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
+use SensitiveParameter;
 use Sentry\Breadcrumb;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\DataCollection\HttpMessageType;
@@ -94,7 +95,7 @@ class HttpClientIntegration extends Feature
      */
     protected function instrumentRequests(callable $handler): callable
     {
-        return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+        return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
             if (($options['sentry_enabled'] ?? true) === false) {
                 return $handler($request, $options);
             }
@@ -278,7 +279,7 @@ class HttpClientIntegration extends Feature
      *
      * @param array<string, mixed> $options
      */
-    private static function configurePropagation(array &$options, HubInterface $hub, ?Span $span): void
+    private static function configurePropagation(#[SensitiveParameter] array &$options, HubInterface $hub, ?Span $span): void
     {
         if (($options[PendingRequest::TRACE_PROPAGATION_OPTION] ?? true) === false) {
             return;

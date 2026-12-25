@@ -25,6 +25,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -82,6 +83,7 @@ class CurlStreamingBody implements StreamInterface
         protected ?CurlStreamingConnection $connection,
         protected ?EasyHandle $easy,
         protected CurlStreamingSink $buffer,
+        #[SensitiveParameter]
         protected array $options,
         protected float $startedAt,
         protected ?float $headerDeadline,
@@ -98,8 +100,10 @@ class CurlStreamingBody implements StreamInterface
         $response = null;
 
         try {
+            // @phpstan-ignore argument.type (Guzzle still documents PHP 7's resource handle)
             $this->buffer->setHandle($this->easy->handle);
 
+            // @phpstan-ignore argument.type (Guzzle still documents PHP 7's resource handle)
             if (curl_multi_add_handle($this->connection->handle, $this->easy->handle) !== CURLM_OK) {
                 throw new RuntimeException('Unable to start the streaming request.');
             }
@@ -281,7 +285,7 @@ class CurlStreamingBody implements StreamInterface
         $this->factory = null;
         $this->easy = null;
 
-        $retry = function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+        $retry = function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
             if ($this->exposed) {
                 return Create::rejectionFor(new RuntimeException('Cannot retry a streaming request after exposing its response.'));
             }
@@ -453,6 +457,7 @@ class CurlStreamingBody implements StreamInterface
         if ($this->attached) {
             $this->attached = false;
 
+            // @phpstan-ignore argument.type (Guzzle still documents PHP 7's resource handle)
             if (curl_multi_remove_handle($connection->handle, $this->easy->handle) !== CURLM_OK) {
                 throw new RuntimeException('Unable to detach the streaming request.');
             }

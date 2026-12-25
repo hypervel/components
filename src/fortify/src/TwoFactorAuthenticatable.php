@@ -12,6 +12,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
+use SensitiveParameter;
 use UnexpectedValueException;
 
 use function array_key_exists;
@@ -87,7 +88,7 @@ trait TwoFactorAuthenticatable
     /**
      * Consume the given recovery code if it is still valid.
      */
-    public function consumeRecoveryCode(string $code): bool
+    public function consumeRecoveryCode(#[SensitiveParameter] string $code): bool
     {
         $consumed = $this->getConnection()->transaction(function () use ($code): bool {
             /** @var null|(Model&TwoFactorAuthenticationUser) $user */
@@ -143,7 +144,7 @@ trait TwoFactorAuthenticatable
     /**
      * Replace the given recovery code with a new one in the user's stored codes.
      */
-    public function replaceRecoveryCode(string $code): void
+    public function replaceRecoveryCode(#[SensitiveParameter] string $code): void
     {
         $this->consumeRecoveryCode($code);
     }
@@ -151,7 +152,7 @@ trait TwoFactorAuthenticatable
     /**
      * Dispatch the recovery code replaced event if listeners are registered.
      */
-    protected function dispatchRecoveryCodeReplacedEvent(string $code): void
+    protected function dispatchRecoveryCodeReplacedEvent(#[SensitiveParameter] string $code): void
     {
         $events = Container::getInstance()->make(Dispatcher::class);
 

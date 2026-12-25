@@ -11,8 +11,6 @@ use Hypervel\Redis\LuaScripts;
 use Hypervel\Redis\RedisConnection;
 
 use function array_map;
-use function array_merge;
-use function count;
 use function is_string;
 
 /**
@@ -54,29 +52,14 @@ class RedisConcurrencyLimiter extends ConcurrencyLimiter
     /**
      * Atomically claim a free slot via a single Lua script.
      *
-     * Two correctness invariants:
-     *
-     * 1. The Lua script writes the prefixed slot key to Redis and returns the
-     *    UNPREFIXED slot name (e.g. "my-funnel1") so RedisStore::lock()
-     *    prepends the prefix exactly once when constructing the Lock object.
-     *
-     * 2. The owner ID must be pre-packed via $connection->pack() before being
-     *    passed into Lua. phpredis does NOT auto-serialize eval() ARGV (regular
-     *    commands like set() do). RedisLock::release() later packs $this->owner
-     *    before its owner-check Lua, so the value Redis stores at acquire time
-     *    must already be in packed form. If we passed raw $id here, Redis would
-     *    store the raw string, but release would compare against a packed value
-     *    - silent mismatch, slot leaks until TTL. We pass the RAW $id to
-     *    RedisStore::lock() so the returned RedisLock's owner field is raw; release
-     *    will pack it consistently with what we stored.
-     *
-     * Using withConnection() also keeps both pack() and eval() on the same
-     * checked-out pool connection, avoiding two pool roundtrips per attempt.
+     * The script returns the unprefixed slot name because RedisStore::lock()
+     * adds the prefix. Pack the owner on the connection running the script
+     * because phpredis leaves Lua arguments untouched. Give the lock the raw
+     * owner so RedisLock::release() packs it exactly once.
      */
     protected function claimSlot(string $id): false|Lock
     {
-        // Without slots there's nothing to claim. Calling eval with zero KEYS
-        // would error inside Lua via unpack({}) → redis.call('mget') with no args.
+        // Redis rejects MGET without keys.
         if ($this->prefixedSlots === []) {
             return false;
         }
@@ -90,11 +73,11 @@ class RedisConcurrencyLimiter extends ConcurrencyLimiter
         return $lockConnection->withConnection(function (RedisConnection $connection) use ($id, $store): false|Lock {
             $packedOwner = $connection->pack([$id])[0];
 
-            $result = $connection->eval(...array_merge(
-                [LuaScripts::acquireConcurrencySlot(), count($this->prefixedSlots)],
+            $result = $connection->evalWithShaCache(
+                LuaScripts::acquireConcurrencySlot(),
                 $this->prefixedSlots,
                 [$this->name, $this->releaseAfter, $packedOwner],
-            ));
+            );
 
             return is_string($result) ? $store->lock($result, $this->releaseAfter, $id) : false;
         });

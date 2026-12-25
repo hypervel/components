@@ -167,6 +167,7 @@ class DownCommand extends Command
     {
         (new RegisterErrorViewPaths)();
 
+        // @phpstan-ignore argument.type (the option names the view)
         return view($this->option('render'), [
             'retryAfter' => $this->option('retry'),
         ])->render();

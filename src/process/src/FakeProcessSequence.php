@@ -28,14 +28,21 @@ class FakeProcessSequence
     protected FakeProcessDescription|ProcessResultContract|null $emptyProcess = null;
 
     /**
+     * The process results and descriptions in the sequence.
+     *
+     * @var list<FakeProcessDescription|ProcessResultContract>
+     */
+    protected array $processes = [];
+
+    /**
      * Create a new fake process sequence instance.
      *
      * @param array<int, array<int, string>|FakeProcessDescription|ProcessResultContract|string> $processes
      */
-    public function __construct(protected array $processes = [])
+    public function __construct(array $processes = [])
     {
-        foreach ($this->processes as $key => $process) {
-            $this->processes[$key] = $this->toProcessResult($process);
+        foreach ($processes as $process) {
+            $this->processes[] = $this->toProcessResult($process);
         }
     }
 
@@ -103,11 +110,11 @@ class FakeProcessSequence
      */
     public function __invoke(): FakeProcessDescription|ProcessResultContract
     {
-        if ($this->failWhenEmpty && count($this->processes) === 0) {
-            throw new OutOfBoundsException('A process was invoked, but the process result sequence is empty.');
-        }
+        if ($this->processes === []) {
+            if ($this->failWhenEmpty) {
+                throw new OutOfBoundsException('A process was invoked, but the process result sequence is empty.');
+            }
 
-        if (! $this->failWhenEmpty && count($this->processes) === 0) {
             return $this->emptyProcess ?? new FakeProcessResult;
         }
 

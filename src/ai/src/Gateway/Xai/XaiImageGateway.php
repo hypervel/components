@@ -96,7 +96,7 @@ class XaiImageGateway implements ImageGateway
             $attachment instanceof RemoteImage => ['url' => $attachment->url],
             $attachment instanceof Base64Image => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . $attachment->base64],
             $attachment instanceof Image && $attachment instanceof StorableFile => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content())],
-            $attachment instanceof UploadedFile => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get())],
+            $attachment instanceof UploadedFile => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent())],
             default => throw new InvalidArgumentException('Unsupported image attachment type [' . get_debug_type($attachment) . ']'),
         };
     }

@@ -436,6 +436,14 @@ class EventFake implements Fake, DispatcherContract
     }
 
     /**
+     * Determine if events are being deferred in the current coroutine.
+     */
+    public function isDeferring(): bool
+    {
+        return $this->dispatcher->isDeferring();
+    }
+
+    /**
      * Dispatch an event and call the listeners.
      */
     public function until(object|string $event, mixed $payload = []): mixed

@@ -54,6 +54,7 @@ class AccessTokenRepository implements AccessTokenRepositoryInterface
             }
         }
 
+        // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
         return new Passport::$accessTokenEntity($userIdentifier, $scopes, $clientEntity);
     }
 

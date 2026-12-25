@@ -4,11 +4,27 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Type;
 
+use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Support\Facades\Schedule as ScheduleFacade;
+use PHPStan\Analyser\OutOfClassScope;
 use PHPStan\Testing\TypeInferenceTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class MethodsClassReflectionExtensionTest extends TypeInferenceTestCase
 {
+    public function testScheduleGroupMethodsAreStaticOnlyOnTheFacade(): void
+    {
+        $provider = $this->createReflectionProvider();
+        $schedule = $provider->getClass(Schedule::class);
+        $facade = $provider->getClass(ScheduleFacade::class);
+        $scope = new OutOfClassScope;
+
+        foreach (['daily', 'after', 'tagEvent'] as $method) {
+            $this->assertFalse($schedule->getMethod($method, $scope)->isStatic(), $method);
+            $this->assertTrue($facade->getMethod($method, $scope)->isStatic(), $method);
+        }
+    }
+
     #[DataProvider('dataFileAsserts')]
     public function testFileAsserts(
         string $assertType,

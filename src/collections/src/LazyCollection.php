@@ -932,6 +932,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
             }
         }
 
+        // @phpstan-ignore return.type (the identity check excludes the placeholder)
         return $needle === $placeholder ? value($default) : $needle;
     }
 

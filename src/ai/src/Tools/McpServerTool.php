@@ -50,6 +50,8 @@ class McpServerTool implements Approvable, Tool
 
     /**
      * Create a new MCP server tool wrapper instance.
+     *
+     * @param ServerTool $tool
      */
     public function __construct(protected object $tool)
     {
@@ -102,6 +104,7 @@ class McpServerTool implements Approvable, Tool
         CoroutineContext::set(self::MCP_REQUEST, new (self::MCP_REQUEST)($request->toArray()));
 
         try {
+            // @phpstan-ignore argument.type (concrete tools declare handle with their own injected parameters)
             return $this->convertResponse($container->call([$this->tool, 'handle']));
         } finally {
             $previous !== null
@@ -113,7 +116,7 @@ class McpServerTool implements Approvable, Tool
     /**
      * Get the tool's schema definition.
      *
-     * @return array<string, Type>
+     * @return array<array-key, Type>
      */
     public function schema(JsonSchema $schema): array
     {
@@ -146,7 +149,7 @@ class McpServerTool implements Approvable, Tool
      * Flatten Response, ResponseFactory, string, and nested array items into a flat list of Response instances.
      *
      * @param array<int, mixed> $items
-     * @return array<int, object>
+     * @return array<int, Response>
      */
     protected function normalize(array $items): array
     {
@@ -162,11 +165,11 @@ class McpServerTool implements Approvable, Tool
     /**
      * Reduce a list of responses to the last non-notification response's text.
      *
-     * @param array<int, object> $responses
+     * @param array<int, Response> $responses
      */
     protected function finalResponse(array $responses): string
     {
-        $final = collect($responses)->last(fn (object $response): bool => ! $response->isNotification());
+        $final = collect($responses)->last(fn (Response $response): bool => ! $response->isNotification());
 
         if ($final === null) {
             return '';

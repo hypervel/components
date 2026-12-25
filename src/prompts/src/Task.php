@@ -376,7 +376,7 @@ class Task extends Prompt
     {
         $symbol = static::output()->isDecorated() ? $this->green('✔') : '✔';
 
-        static::output()->writeln(" {$symbol} {$this->label}");
+        static::writeFormatted(" {$symbol} {$this->label}" . PHP_EOL);
     }
 
     /**
@@ -524,6 +524,7 @@ class Task extends Prompt
      */
     protected function createSocketPair(): array|false
     {
+        // @phpstan-ignore return.type (a socket pair holds two sockets)
         return stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
     }
 

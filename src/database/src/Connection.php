@@ -35,6 +35,7 @@ use Hypervel\Support\Number;
 use Hypervel\Support\Traits\Macroable;
 use LogicException;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
@@ -294,7 +295,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(string $database = '', string $tablePrefix = '', array $config = [])
+    public function __construct(string $database = '', string $tablePrefix = '', #[SensitiveParameter] array $config = [])
     {
         // First we will setup the default properties. We keep track of the DB
         // name we are connected to since it is needed when some reflective

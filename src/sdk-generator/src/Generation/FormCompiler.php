@@ -93,6 +93,7 @@ class FormCompiler
             );
 
             if ($field === null) {
+                // @phpstan-ignore offsetAccess.notFound (only a constraint can forbid a value)
                 $restriction = $constraints[array_key_last($constraints)]->node->location;
 
                 if (in_array((string) $name, $form->shape->required, true)) {

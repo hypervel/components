@@ -13,6 +13,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function method_exists;
@@ -136,7 +137,7 @@ abstract class MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    protected function callCustomCreator(array $config): mixed
+    protected function callCustomCreator(#[SensitiveParameter] array $config): mixed
     {
         return $this->customCreators[$config[$this->driverKey]]($this->app, $config);
     }
@@ -229,7 +230,7 @@ abstract class MultipleInstanceManager
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         return $this->instance()->{$method}(...$parameters);
     }

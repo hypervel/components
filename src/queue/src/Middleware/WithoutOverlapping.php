@@ -10,7 +10,10 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueProtocol;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
+use Hypervel\Support\SafeCaller;
+use Throwable;
 use UnitEnum;
 
 use function hash;
@@ -78,17 +81,26 @@ class WithoutOverlapping
      */
     public function handle(mixed $job, callable $next): mixed
     {
-        $lock = Container::getInstance()
-            ->make(CacheFactory::class)
+        $container = Container::getInstance();
+        $lock = $container->make(CacheFactory::class)
             ->store($this->storeName)
             ->lock($this->getLockKey($job), $this->expiresAfter);
 
         if ($lock->get()) {
             try {
                 $next($job);
-            } finally {
-                $lock->release();
+            } catch (Throwable $failure) {
+                try {
+                    $lock->release();
+                } catch (Throwable $releaseFailure) {
+                    throw FailureReporter::preferCancellation($failure, $releaseFailure);
+                }
+
+                throw $failure;
             }
+
+            // A failed release must not cause a successful job to run again.
+            $container->make(SafeCaller::class)->call($lock->release(...));
         } elseif (! is_null($this->releaseAfter)) {
             $job->release($this->releaseAfter);
         }
@@ -196,6 +208,7 @@ class WithoutOverlapping
         }
 
         $jobName = method_exists($job, 'displayName')
+            // @phpstan-ignore method.nonObject (job-specific keys require job instances)
             ? hash('xxh128', $job->displayName())
             : $job::class;
 

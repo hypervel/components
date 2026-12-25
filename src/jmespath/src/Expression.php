@@ -355,6 +355,7 @@ final class Expression
         }
 
         if (is_array($value) || $value instanceof stdClass) {
+            // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
             foreach ($value as $key => $element) {
                 $weight += (is_string($key) ? strlen($key) : 0) + self::weighLiteral($element);
             }

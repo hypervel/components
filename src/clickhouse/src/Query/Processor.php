@@ -66,6 +66,7 @@ class Processor extends BaseProcessor
 
             while (in_array($type->name, ['Nullable', 'LowCardinality'], true)) {
                 $nullable = $nullable || $type->name === 'Nullable';
+                /** @var Type $type */
                 $type = $type->arguments[0];
             }
 
@@ -96,6 +97,7 @@ class Processor extends BaseProcessor
     public function processIndexes(array $results): array
     {
         return array_map(static function ($result): array {
+            /** @var object{key_columns: list<null|string>}&stdClass $result */
             $result = (object) $result;
 
             return [
@@ -297,6 +299,7 @@ class Processor extends BaseProcessor
             }
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $child) {
             yield from $this->schemaReferences($child, $database, $localClusters, $tablesOnly);
         }
@@ -430,6 +433,7 @@ class Processor extends BaseProcessor
             return true;
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $child) {
             if ($this->schemaHasNamedColumn($child, $database)) {
                 return true;
@@ -478,6 +482,7 @@ class Processor extends BaseProcessor
             }
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $child) {
             if ($this->schemaHasAmbiguousSources($child, $database, $tables)) {
                 return true;
@@ -506,6 +511,7 @@ class Processor extends BaseProcessor
             $node = clone $node;
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $key => $child) {
             if (($node->type ?? null) === 'Dictionary' && $key === 'source') {
                 continue;
@@ -534,6 +540,7 @@ class Processor extends BaseProcessor
                 $changed = true;
             }
 
+            /** @var stdClass $target */
             foreach ($node->targets->targets ?? [] as $target) {
                 if (isset($target->table_name) && (($target->table_database ?? '') === '' || $target->table_database === $database)) {
                     $this->ensurePublicSchemaReference($target->table_name, $context['owners']);

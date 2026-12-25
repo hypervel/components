@@ -69,7 +69,7 @@ class ApiRequest extends HttpClientRequest
      *
      * @param array<int, string>|string $value
      */
-    public function withHeader(string $key, array|string $value): static
+    public function withHeader(string $key, #[SensitiveParameter] array|string $value): static
     {
         return $this->withHeaders([$key => $value]);
     }
@@ -79,7 +79,7 @@ class ApiRequest extends HttpClientRequest
      *
      * @param array<string, array<int, string>|string> $headers
      */
-    public function withHeaders(array $headers): static
+    public function withHeaders(#[SensitiveParameter] array $headers): static
     {
         foreach ($headers as $key => $value) {
             $this->request = $this->request->withHeader($key, $value);
@@ -177,7 +177,7 @@ class ApiRequest extends HttpClientRequest
      *
      * @param array<int, string>|string $value
      */
-    public function withAddedHeader(string $key, array|string $value): static
+    public function withAddedHeader(string $key, #[SensitiveParameter] array|string $value): static
     {
         return $this->withAddedHeaders([$key => $value]);
     }
@@ -187,7 +187,7 @@ class ApiRequest extends HttpClientRequest
      *
      * @param array<string, array<int, string>|string> $headers
      */
-    public function withAddedHeaders(array $headers): static
+    public function withAddedHeaders(#[SensitiveParameter] array $headers): static
     {
         foreach ($headers as $key => $value) {
             $this->request = $this->request->withAddedHeader($key, $value);

@@ -74,6 +74,7 @@ class DeviceAuthorizationController
         ));
 
         $user = $this->getApprovingGuard()->user();
+        // @phpstan-ignore argument.type (the authenticated user's identifier is not empty)
         $deviceCode->setUserIdentifier((string) $user->getAuthIdentifier());
 
         $scopes = $this->parseScopes($deviceCode);
@@ -102,7 +103,7 @@ class DeviceAuthorizationController
     /**
      * Transform the device code entity's scopes into Scope instances.
      *
-     * @return Scope[]
+     * @return list<Scope>
      */
     protected function parseScopes(DeviceCodeEntityInterface $deviceCode): array
     {

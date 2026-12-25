@@ -21,6 +21,7 @@ use Hypervel\Telescope\Telescope;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
+use SensitiveParameter;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Throwable;
 use UnitEnum;
@@ -66,7 +67,7 @@ class ClientRequestWatcher extends Watcher
      */
     protected function recordRequests(callable $handler): callable
     {
-        return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+        return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
             if (! Telescope::isRecording()
                 || ($options['telescope_enabled'] ?? null) === false
                 || $this->shouldIgnoreHost($request->getUri()->getHost())
@@ -118,7 +119,7 @@ class ClientRequestWatcher extends Watcher
      * @param array<string, mixed> $options
      * @param array<array-key, string> $customTags
      */
-    protected function recordTransfer(RequestInterface $request, ?TransferStats $stats, ?ResponseInterface $response, array $options, array $customTags): void
+    protected function recordTransfer(RequestInterface $request, ?TransferStats $stats, ?ResponseInterface $response, #[SensitiveParameter] array $options, array $customTags): void
     {
         $request = $stats?->getRequest() ?? $request;
         $content = [
@@ -163,7 +164,7 @@ class ClientRequestWatcher extends Watcher
      * @param array<string, mixed> $options
      * @return array<array-key, mixed>|string
      */
-    protected function buildPayload(RequestInterface $request, array $options): array|string
+    protected function buildPayload(RequestInterface $request, #[SensitiveParameter] array $options): array|string
     {
         if (isset($options[PendingRequest::DATA_OPTION])) {
             return $this->structuredPayload($request, $options[PendingRequest::DATA_OPTION]);

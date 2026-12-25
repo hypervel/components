@@ -76,6 +76,8 @@ class QueueImportCommand extends Command
 
     /**
      * Dispatch range jobs for an integer-keyed model using min/max arithmetic.
+     *
+     * @param class-string $class
      */
     protected function dispatchIntegerRange(string $class, Model $model, int $chunk, string $order, ?string $queueName, ?string $connection): int
     {
@@ -149,9 +151,11 @@ class QueueImportCommand extends Command
     /**
      * Dispatch range jobs for a string-keyed model using key-cursor chunking.
      *
-     * Walks the table by primary key (selecting only the key column), and
+     * Walks the table by Scout key (selecting only the key column), and
      * dispatches one MakeRangeSearchable per chunk with the first/last keys
      * in that chunk. Workers re-query their range via whereBetween.
+     *
+     * @param class-string $class
      */
     protected function dispatchStringRange(string $class, Model $model, int $chunk, string $order, ?string $queueName, ?string $connection): int
     {

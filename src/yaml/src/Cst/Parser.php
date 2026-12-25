@@ -15,6 +15,7 @@ use InvalidArgumentException;
 use LogicException;
 
 use function array_key_last;
+use function array_last;
 use function array_pop;
 use function array_splice;
 use function count;
@@ -356,7 +357,7 @@ class Parser
         } elseif ($top instanceof BlockScalar) {
             $top->properties[] = $token;
         } elseif ($top instanceof BlockCollection && $top->type === TokenType::BlockMap) {
-            $item = $top->items[array_key_last($top->items)];
+            $item = array_last($top->items);
 
             if ($item->value !== null) {
                 $top->items[] = new CollectionItem(key: $token, separator: []);
@@ -374,7 +375,7 @@ class Parser
                 return;
             }
         } elseif ($top instanceof BlockCollection) {
-            $item = $top->items[array_key_last($top->items)];
+            $item = array_last($top->items);
 
             if ($item->value !== null) {
                 $top->items[] = new CollectionItem(value: $token);
@@ -509,6 +510,7 @@ class Parser
         $scalar->end = [];
         $map = $this->createBlockMap($scalar->offset, $scalar->indent, [new CollectionItem($start, $scalar, $separator)]);
         $this->onKeyLine = true;
+        // @phpstan-ignore assign.propertyType (the stack holds the token being replaced)
         $this->stack[array_key_last($this->stack)] = $map;
     }
 
@@ -541,7 +543,7 @@ class Parser
      */
     protected function blockMap(BlockCollection $map): void
     {
-        $item = $map->items[array_key_last($map->items)];
+        $item = array_last($map->items);
 
         switch ($this->type) {
             case TokenType::Newline:
@@ -721,7 +723,7 @@ class Parser
      */
     protected function blockSequence(BlockCollection $sequence): void
     {
-        $item = $sequence->items[array_key_last($sequence->items)];
+        $item = array_last($sequence->items);
 
         switch ($this->type) {
             case TokenType::Newline:
@@ -862,7 +864,7 @@ class Parser
 
             if ($parent instanceof BlockCollection && $parent->type === TokenType::BlockMap
                 && (($this->type === TokenType::MapValueIndicator && $parent->indent === $collection->indent)
-                    || ($this->type === TokenType::Newline && $parent->items[array_key_last($parent->items)]->separator === null))) {
+                    || ($this->type === TokenType::Newline && array_last($parent->items)->separator === null))) {
                 $this->pop();
                 $this->step();
             } elseif ($this->type === TokenType::MapValueIndicator && ! $parent instanceof FlowCollection) {
@@ -872,6 +874,7 @@ class Parser
                 $separator[] = $this->sourceToken();
                 $map = $this->createBlockMap($collection->offset, $collection->indent, [new CollectionItem($start, $collection, $separator)]);
                 $this->onKeyLine = true;
+                // @phpstan-ignore assign.propertyType (the stack holds the token being replaced)
                 $this->stack[array_key_last($this->stack)] = $map;
             } else {
                 $this->lineEnd($collection);
@@ -1051,7 +1054,7 @@ class Parser
         }
 
         if ($parent instanceof BlockCollection) {
-            $item = $parent->items[array_key_last($parent->items)];
+            $item = array_last($parent->items);
 
             if ($parent->type === TokenType::BlockMap && $item->separator !== null) {
                 return $this->takeStartProperties($item->separator);

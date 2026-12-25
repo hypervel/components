@@ -20,7 +20,7 @@ final readonly class DelegatedCheck
     /**
      * @param string $ruleName Parsed rule name (e.g., 'Exists', 'Required'). Empty for
      *                         Rule objects dispatched via validateUsingCustomRule().
-     * @param array<int, mixed> $parameters parsed rule parameters
+     * @param list<mixed> $parameters parsed rule parameters
      * @param mixed $originalRule The exploded rule, or its plain structured values in a cached base plan.
      *                            Base validators dispatch the captured DatabaseRulePlan for database
      *                            checks. Validator subclasses retain their original rule objects.

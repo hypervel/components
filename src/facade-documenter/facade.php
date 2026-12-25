@@ -125,6 +125,7 @@ collect($arguments)
 
         $resolvedMethods = $proxies
             ->each(fn ($fqcn) => debug("  - {$fqcn}"))
+            // @phpstan-ignore argument.type (reflection checks each name read from a docblock)
             ->map(fn ($fqcn) => new ReflectionClass($fqcn))
             ->flatMap(fn ($class) => [$class, ...resolveDocMixins($class)])
             ->flatMap(resolveMethods(...))
@@ -181,7 +182,8 @@ collect($arguments)
 
         // To support generics, we want to preserve any mixins on the class...
 
-        $directMixins = resolveDocTags($facade->getDocComment() ?: '', '@mixin ');
+        $currentDocblock = $facade->getDocComment() ?: '';
+        $directMixins = resolveDocTags($currentDocblock, '@mixin ');
 
         if ($methods->isEmpty()) {
             echo "Skipping [{$facadeName}] as no methods were found." . PHP_EOL;
@@ -199,7 +201,7 @@ collect($arguments)
          */
         PHP;
 
-        if (($facade->getDocComment() ?: '') === $docblock) {
+        if ($currentDocblock === $docblock) {
             return;
         }
 
@@ -213,6 +215,7 @@ collect($arguments)
         // Update the facade docblock...
 
         echo "Updating docblock for [{$facadeName}]." . PHP_EOL;
+        /** @var string $path */
         $path = $facade->getFileName();
         $contents = $filesystem->get($path);
         $permissions = $filesystem->chmod($path);
@@ -223,8 +226,8 @@ collect($arguments)
 
         $filesystem->replace(
             $path,
-            str_replace($facade->getDocComment(), $docblock, $contents),
-            octdec($permissions),
+            str_replace($currentDocblock, $docblock, $contents),
+            intval($permissions, 8),
         );
     });
 
@@ -260,7 +263,7 @@ function debug(string $message): void
  * Resolve the proxies for the Facade.
  *
  * @param ReflectionClass<object> $class
- * @return Collection<int, class-string>
+ * @return Collection<int, string>
  */
 function resolveProxies($class)
 {
@@ -273,7 +276,7 @@ function resolveProxies($class)
  *
  * @param string $class
  * @param ReflectionClass<object> $source
- * @return class-string
+ * @return string
  */
 function determineFqcn($class, $source)
 {
@@ -310,6 +313,8 @@ function determineFqcn($class, $source)
 
 /**
  * Resolve the canonical name of an existing class.
+ *
+ * @return null|class-string
  */
 function resolveCanonicalClassName(string $name): ?string
 {
@@ -324,6 +329,7 @@ function resolveCanonicalClassName(string $name): ?string
  * Resolve a class name relative to the method that declares it.
  *
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
+ * @return null|class-string
  */
 function resolveRelativeClassName($method, string $name): ?string
 {
@@ -346,7 +352,7 @@ function resolveRelativeClassName($method, string $name): ?string
  * Resolve the classes referenced in the @see docblocks.
  *
  * @param ReflectionClass<object> $class
- * @return Collection<int, class-string>
+ * @return Collection<int, string>
  */
 function resolveDocSees($class)
 {
@@ -528,7 +534,7 @@ function resolveInheritedMethods(ReflectionMethodDecorator $method): array
 /**
  * Parse the given docblock.
  *
- * @param string $docblock
+ * @param false|string $docblock
  * @return PhpDocNode
  */
 function parseDocblock($docblock)
@@ -787,7 +793,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
             // nonsense like "string<Foo>" or "int<Foo::HEADER_*>" in the final
             // docblock. Real generic classes (e.g. Collection<Foo>) fall
             // through to the default branch which preserves <...>.
-            $identifier = $typeNode->type->name;
+            $identifier = (string) $typeNode->type;
 
             if ($identifier === 'class-string' || isStringRefinementType($identifier)) {
                 return 'string';
@@ -1208,7 +1214,7 @@ function resolveKeyOrValueOf($node, $method, $keyType)
  *
  * @param string $className
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
- * @return null|string
+ * @return null|class-string
  */
 function resolveClassConstantClass($className, $method)
 {
@@ -1270,7 +1276,7 @@ function canPreserveConditionalTarget($method, $typeNode)
     }
 
     if ($typeNode instanceof GenericTypeNode) {
-        $identifier = $typeNode->type->name;
+        $identifier = (string) $typeNode->type;
 
         if (isStringRefinementType($identifier)
             || isIntegerRefinementType($identifier)
@@ -1524,7 +1530,7 @@ function resolveType($method, $type)
 /**
  * Resolve the docblock tags.
  *
- * @param string $docblock
+ * @param false|string $docblock
  * @param string $tag
  * @return Collection<int, string>
  */
@@ -1580,6 +1586,7 @@ function resolveDocMixins($class, $encountered = new Collection)
         ->map(fn (MixinTagValueNode $mixin): string => (string) ($mixin->type instanceof GenericTypeNode ? $mixin->type->type : $mixin->type))
         ->map(fn ($mixin) => determineFqcn($mixin, $class))
         ->each(fn ($mixin) => debug("  - {$mixin}"))
+        // @phpstan-ignore argument.type (reflection checks each name read from a docblock)
         ->map(fn ($mixin) => new ReflectionClass($mixin))
         ->flatMap(fn ($mixin) => [$mixin, ...resolveDocMixins($mixin, $encountered)]);
 }
@@ -1724,7 +1731,7 @@ function normaliseDetails($method)
             'optional' => $parameter->isOptional() && ! $parameter->isVariadic(),
             'default' => $parameter->isDefaultValueAvailable()
                 ? $parameter->getDefaultValue()
-                : "❌ Unknown default for [{$parameter->getName()}] in [{$parameter->getDeclaringClass()?->getName()}::{$parameter->getDeclaringFunction()->getName()}] ❌",
+                : "❌ Unknown default for [{$parameter->getName()}] in [{$method->getDeclaringClass()->getName()}::{$method->getName()}] ❌",
             'variadic' => $parameter->isVariadic(),
             'type' => mergeDocblockTypeWithNativeNullability(
                 resolveDocParamType($method, $parameter, $templates),
@@ -1828,7 +1835,7 @@ function resolveNestedTraits(ReflectionClass $class, array &$resolved = []): arr
  * Resolve the classes imports.
  *
  * @param ReflectionClass<object> $class
- * @return Collection<string, class-string>
+ * @return Collection<string, string>
  */
 function resolveClassImports($class)
 {
@@ -1840,8 +1847,11 @@ function resolveClassImports($class)
         return collect($classImports[$className]);
     }
 
+    // @phpstan-ignore argument.type (docblock types are only resolved for classes with a source file)
     $source = file_get_contents($class->getFileName());
+    // @phpstan-ignore argument.type (an unreadable source file must fail here)
     $prefix = implode("\n", array_slice(explode("\n", $source), 0, $class->getStartLine() - 1));
+    /** @var list<PhpToken> $tokens */
     $tokens = PhpToken::tokenize($prefix);
     $imports = [];
     $namespaceName = '';
@@ -1943,7 +1953,7 @@ function nextSignificantPhpTokenIndex(array $tokens, int $offset): ?int
  * Parse the class imports from one namespace-level use statement.
  *
  * @param list<PhpToken> $tokens
- * @return array<string, class-string>
+ * @return array<string, string>
  */
 function parseClassUseStatement(array $tokens): array
 {
@@ -2019,7 +2029,7 @@ function splitClassUseSegments(array $tokens): array
  * Convert parsed use segments into an alias map.
  *
  * @param list<list<PhpToken>> $segments
- * @return array<string, class-string>
+ * @return array<string, string>
  */
 function parseClassUseSegments(array $segments, string $prefix = ''): array
 {
@@ -2068,7 +2078,7 @@ function parseClassUseSegments(array $segments, string $prefix = ''): array
  * matching its representation keeps generated metadata stable after formatting.
  *
  * @param string $method
- * @param Collection<string, class-string> $imports
+ * @param Collection<string, string> $imports
  * @return string
  */
 function shortenImportedGlobalTypes($method, $imports)

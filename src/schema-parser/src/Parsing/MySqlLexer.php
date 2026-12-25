@@ -194,6 +194,7 @@ class MySqlLexer extends Lexer
 
         if ($byte >= '0' && $byte <= '9' && $start !== $this->qualified) {
             preg_match('/\G\d+\.?\d*(?:[eE][-+]?\d+)?/', $sql, $matches, 0, $start);
+            // @phpstan-ignore offsetAccess.notFound (the digit at the offset starts a number)
             $number = strlen($matches[0]);
             $after = $sql[$start + $number] ?? '';
 

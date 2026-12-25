@@ -6,11 +6,11 @@ namespace Hypervel\Console\Scheduling;
 
 use Closure;
 use DateTimeZone;
+use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use UnitEnum;
 
-use function array_values;
 use function count;
 use function explode;
 use function func_get_args;
@@ -391,8 +391,8 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run at the given minutes and hours.
      *
-     * @param array<int, int<0, 59>|string>|int<0, 59>|string $minutes
-     * @param array<int, int<0, 23>|string>|int<0, 23>|string $hours
+     * @param array<int, int|string>|int|string $minutes
+     * @param array<int, int|string>|int|string $hours
      * @return $this
      */
     protected function hourBasedSchedule(array|int|string $minutes, array|int|string $hours): static
@@ -580,13 +580,9 @@ trait ManagesFrequencies
      */
     public function daysOfMonth(int|array ...$days): static
     {
-        $days = array_values($days);
-        $days = count($days) === 1 && is_array($days[0]) ? $days[0] : $days;
-
-        /** @var array<int> $days */
         $this->dailyAt('0:0');
 
-        return $this->spliceIntoPosition(3, implode(',', $days));
+        return $this->spliceIntoPosition(3, implode(',', Arr::flatten($days, 1)));
     }
 
     /**
@@ -676,6 +672,7 @@ trait ManagesFrequencies
     {
         $segments = preg_split('/\s+/', $this->expression);
 
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the fixed pattern always splits)
         $segments[$position - 1] = (string) $value;
 
         return $this->cron(implode(' ', $segments));

@@ -23,7 +23,7 @@ use function is_array;
  * @method static void dispatchAfterResponse(mixed $command, mixed $handler = null)
  * @method static mixed dispatchNow(mixed $command, mixed $handler = null)
  * @method static mixed dispatchSync(mixed $command, mixed $handler = null)
- * @method static mixed dispatchToQueue(mixed $command)
+ * @method static mixed dispatchToQueue(object $command)
  * @method static \Hypervel\Bus\Batch|null findBatch(string $batchId)
  * @method static mixed getCommandHandler(mixed $command)
  * @method static bool hasCommandHandler(mixed $command)

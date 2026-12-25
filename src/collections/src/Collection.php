@@ -651,6 +651,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->items[$key ?? ''];
         }
 
+        // @phpstan-ignore argument.type (offsetSet accepts a new key)
         $this->offsetSet($key, $value = value($value));
 
         return $value;
@@ -1156,6 +1157,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     public function push(mixed ...$values): static
     {
         foreach ($values as $value) {
+            // @phpstan-ignore assign.propertyType (the property keeps the original key type inside the mutator)
             $this->items[] = $value;
         }
 
@@ -1172,6 +1174,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function unshift(mixed ...$values): static
     {
+        // @phpstan-ignore assign.propertyType (the property keeps the original key type inside the mutator)
         array_unshift($this->items, ...$values);
 
         return $this;
@@ -2093,6 +2096,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function add(mixed $item): static
     {
+        // @phpstan-ignore assign.propertyType (the property keeps the original key type inside the mutator)
         $this->items[] = $item;
 
         return $this;
@@ -2149,6 +2153,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     public function offsetSet($offset, $value): void
     {
         if (is_null($offset)) {
+            // @phpstan-ignore assign.propertyType (the property keeps the original key type inside the mutator)
             $this->items[] = $value;
         } else {
             $this->items[$offset] = $value;

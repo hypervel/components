@@ -34,6 +34,7 @@ class PendingImageGeneration
 
     public ?string $size = null;
 
+    /** @var null|'high'|'low'|'medium' */
     public ?string $quality = null;
 
     public ?int $timeout = null;

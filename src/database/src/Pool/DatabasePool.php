@@ -21,6 +21,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -246,7 +247,7 @@ class DatabasePool extends ConnectionPool
      *
      * @param array<string, mixed> $config
      */
-    protected function supportsSessionLeases(ConnectionFactory $factory, ConnectionName $name, array $config, bool $allowExtensions = false): bool
+    protected function supportsSessionLeases(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config, bool $allowExtensions = false): bool
     {
         if (! $allowExtensions && $factory->getExtension($config, $name->base) !== null) {
             return false;
@@ -282,7 +283,7 @@ class DatabasePool extends ConnectionPool
      *
      * @param array<string, mixed> $config
      */
-    protected function writesReachDifferentServers(ConnectionFactory $factory, ConnectionName $name, array $config): bool
+    protected function writesReachDifferentServers(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): bool
     {
         $role = $this->connectionRole($factory, $name, $config);
         $servers = [];
@@ -318,7 +319,7 @@ class DatabasePool extends ConnectionPool
      * @param array<string, mixed> $config
      * @return 'read'|'write'
      */
-    protected function connectionRole(ConnectionFactory $factory, ConnectionName $name, array $config): string
+    protected function connectionRole(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): string
     {
         return $name->isRead() && $factory->hasReadConfig($config) ? 'read' : 'write';
     }
@@ -330,7 +331,7 @@ class DatabasePool extends ConnectionPool
      * @param array<string, mixed> $config
      * @return list<array<string, mixed>>
      */
-    protected function roleEndpoints(ConnectionFactory $factory, string $role, array $config): array
+    protected function roleEndpoints(ConnectionFactory $factory, string $role, #[SensitiveParameter] array $config): array
     {
         $records = isset($config[$role][0]) ? $config[$role] : [$config[$role]];
 
@@ -390,7 +391,7 @@ class DatabasePool extends ConnectionPool
      *
      * @param array<string, mixed> $config
      */
-    protected function isInMemorySqlite(array $config): bool
+    protected function isInMemorySqlite(#[SensitiveParameter] array $config): bool
     {
         if (($config['driver'] ?? '') !== 'sqlite') {
             return false;
@@ -407,7 +408,7 @@ class DatabasePool extends ConnectionPool
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function readPoolConfig(ConnectionFactory $factory, ConnectionName $name, array $config): array
+    protected function readPoolConfig(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): array
     {
         $records = isset($config['read'][0]) ? $config['read'] : [$config['read']];
         $poolConfig = null;
@@ -436,7 +437,7 @@ class DatabasePool extends ConnectionPool
      *
      * @param array<string, mixed> $config
      */
-    protected function ensureNotDerivedInMemorySqlitePool(ConnectionName $name, array $config): void
+    protected function ensureNotDerivedInMemorySqlitePool(ConnectionName $name, #[SensitiveParameter] array $config): void
     {
         if (($config['driver'] ?? null) !== 'sqlite') {
             return;

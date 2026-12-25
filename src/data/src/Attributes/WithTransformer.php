@@ -13,7 +13,7 @@ use function is_a;
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_PROPERTY)]
 class WithTransformer
 {
-    /** @var list<mixed> */
+    /** @var array<array-key, mixed> */
     public readonly array $arguments;
 
     /**

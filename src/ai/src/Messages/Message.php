@@ -41,6 +41,7 @@ class Message
         return match (true) {
             $message instanceof self => $message,
             is_array($message) => new self($message['role'], $message['content']),
+            // @phpstan-ignore property.notFound (the supplied message object has a role), property.notFound (the supplied message object has content)
             is_object($message) => new self($message->role, $message->content),
             default => throw new InvalidArgumentException('Unable to create message from given value.'),
         };

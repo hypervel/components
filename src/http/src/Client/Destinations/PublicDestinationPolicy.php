@@ -326,9 +326,11 @@ class PublicDestinationPolicy implements DestinationPolicy
         // DNS64 uses this prefix to reach IPv4 services; authorize the translated
         // destination while retaining the original address for routing and overrides.
         $destination = IpUtils::checkIp($address, '64:ff9b::/96')
+            // @phpstan-ignore argument.type (an address inside the prefix is a valid IPv6 address)
             ? inet_ntop(substr(inet_pton($address), 12))
             : $address;
 
+        // @phpstan-ignore argument.type (an address inside the prefix is a valid IPv6 address)
         if (IpUtils::checkIp($destination, self::DISALLOWED_NETWORKS)
             && ! IpUtils::checkIp($address, $this->allowedNetworks)
             && ! $this->allowsAddress($uri, $address)) {

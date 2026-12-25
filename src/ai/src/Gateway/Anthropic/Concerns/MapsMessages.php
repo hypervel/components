@@ -43,7 +43,7 @@ trait MapsMessages
     /**
      * Map a user message to Anthropic format.
      *
-     * @param array<int, array<string, mixed>> $mapped
+     * @param list<array<string, mixed>> $mapped
      */
     protected function mapUserMessage(UserMessage|Message $message, array &$mapped): void
     {
@@ -62,7 +62,7 @@ trait MapsMessages
     /**
      * Map an assistant message to Anthropic format.
      *
-     * @param array<int, array<string, mixed>> $mapped
+     * @param list<array<string, mixed>> $mapped
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$mapped): void
     {
@@ -109,7 +109,7 @@ trait MapsMessages
     /**
      * Map a tool result message to Anthropic format.
      *
-     * @param array<int, array<string, mixed>> $mapped
+     * @param list<array<string, mixed>> $mapped
      */
     protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$mapped): void
     {

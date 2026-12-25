@@ -10,6 +10,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\CarbonImmutable;
 use RuntimeException;
 use SessionHandlerInterface;
+use SplFileInfo;
 
 use function session_create_id;
 use function str_starts_with;
@@ -90,6 +91,7 @@ class FileSessionHandler implements SessionHandlerInterface
 
         $deletedSessions = 0;
 
+        /** @var SplFileInfo $file */
         foreach (new FilesystemIterator($this->path) as $file) {
             if (! str_starts_with($file->getFilename(), '.') && $file->isFile() && $file->getMTime() <= $expiration) {
                 if ($this->files->delete($file->getPathname())) {

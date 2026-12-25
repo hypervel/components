@@ -518,10 +518,13 @@ class ServerFactory
             ? 'file://' . Passport::keyPath('oauth-public.key')
             : str_replace('\n', "\n", $public);
 
-        return [
-            new ServerKey($public, $private),
-            ...array_map(static fn (string $key): ServerKey => new ServerKey($key), $this->config->array('passport.verification_keys')),
-        ];
+        $keys = [new ServerKey($public, $private)];
+
+        foreach ($this->config->array('passport.verification_keys') as $key) {
+            $keys[] = new ServerKey($key);
+        }
+
+        return $keys;
     }
 
     /**

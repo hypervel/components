@@ -299,6 +299,7 @@ trait Searchable
         // @phpstan-ignore staticProperty.notFound (models may define the documented custom builder property), property.staticAccess (virtual DB columns or unknown schemas appear as instance properties)
         $builder = static::$scoutBuilder ?? Builder::class;
 
+        // @phpstan-ignore method.unresolvableReturnType (models declare the optional builder property, so its type is unknown here)
         return Container::getInstance()->makeWith($builder, [
             'model' => new static,
             'query' => $query,
@@ -619,10 +620,7 @@ trait Searchable
     public static function resolveSearchAttribute(string $attributeClass): ?object
     {
         // Reuse the worker-lifetime class metadata cache so no trait-local static cache is needed.
-        /** @var null|TAttribute $instance */
-        $instance = ClassMetadataCache::getAttribute(static::class, $attributeClass)?->instance;
-
-        return $instance;
+        return ClassMetadataCache::getAttribute(static::class, $attributeClass)?->instance;
     }
 
     /**

@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
+use Hypervel\Support\SafeCaller;
 use Throwable;
 use UnitEnum;
 
@@ -93,9 +94,8 @@ class ThrottlesExceptions
      */
     public function handle(mixed $job, callable $next): mixed
     {
-        $limiter = Container::getInstance()
-            ->make(RateLimiter::class)
-            ->store($this->storeName);
+        $container = Container::getInstance();
+        $limiter = $container->make(RateLimiter::class)->store($this->storeName);
         $policy = new Limit(
             maxAttempts: $this->maxAttempts,
             decaySeconds: $this->decaySeconds,
@@ -109,8 +109,6 @@ class ThrottlesExceptions
 
         try {
             $next($job);
-
-            $limiter->clear($policy);
         } catch (Throwable $throwable) {
             $queueJob = $job->job ?? null;
 
@@ -143,6 +141,9 @@ class ThrottlesExceptions
                     : $this->getTimeUntilNextRetryAfterException($throwable),
             );
         }
+
+        // A failed reset must not cause a successful job to run again.
+        $container->make(SafeCaller::class)->call(static fn (): bool => $limiter->clear($policy));
 
         return null;
     }
@@ -282,6 +283,7 @@ class ThrottlesExceptions
         }
 
         $jobName = method_exists($job, 'displayName')
+            // @phpstan-ignore method.nonObject (job-specific keys require job instances)
             ? $job->displayName()
             : $job::class;
 

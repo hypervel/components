@@ -19,6 +19,7 @@ use Hypervel\Database\LeasableConnection;
 use Hypervel\Database\PdoConnection;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -71,6 +72,7 @@ class PooledConnection implements PoolConnection
     public function __construct(
         protected Container $container,
         protected DatabasePool $pool,
+        #[SensitiveParameter]
         protected array $config
     ) {
         $this->factory = $container->make('db.factory');

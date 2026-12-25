@@ -6,6 +6,13 @@ namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Reverb\Events\ChannelCreated;
+use Hypervel\Reverb\Events\ChannelRemoved;
+use Hypervel\Reverb\Events\ConnectionClosed;
+use Hypervel\Reverb\Events\ConnectionEstablished;
+use Hypervel\Reverb\Events\ConnectionPruned;
+use Hypervel\Reverb\Events\MessageReceived;
+use Hypervel\Reverb\Events\MessageSent;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
@@ -27,7 +34,7 @@ class ReverbWatcher extends Watcher
      */
     public function register(Application $app): void
     {
-        if (! class_exists(\Hypervel\Reverb\Events\MessageReceived::class)) {
+        if (! class_exists(MessageReceived::class)) {
             return;
         }
 
@@ -87,38 +94,27 @@ class ReverbWatcher extends Watcher
      */
     protected function extractEventData(string $eventName, object $event): array
     {
-        return match ($eventName) {
-            'connection_established' => [
+        return match (true) {
+            $event instanceof MessageReceived, $event instanceof MessageSent => [
+                'event' => $eventName,
+                'socket_id' => $event->connection->id(),
+                'app_id' => $event->connection->app()->id(),
+                'message' => $this->truncateMessage($event->message),
+            ],
+            $event instanceof ConnectionEstablished => [
                 'event' => $eventName,
                 'socket_id' => $event->connection->id(),
                 'app_id' => $event->connection->app()->id(),
                 'origin' => $event->connection->origin(),
             ],
-            'connection_closed' => [
+            $event instanceof ConnectionClosed, $event instanceof ConnectionPruned => [
                 'event' => $eventName,
                 'socket_id' => $event->connection->id(),
                 'app_id' => $event->connection->app()->id(),
             ],
-            'channel_created', 'channel_removed' => [
+            $event instanceof ChannelCreated, $event instanceof ChannelRemoved => [
                 'event' => $eventName,
                 'channel' => $event->channel->name(),
-            ],
-            'connection_pruned' => [
-                'event' => $eventName,
-                'socket_id' => $event->connection->id(),
-                'app_id' => $event->connection->app()->id(),
-            ],
-            'message_received' => [
-                'event' => $eventName,
-                'socket_id' => $event->connection->id(),
-                'app_id' => $event->connection->app()->id(),
-                'message' => $this->truncateMessage($event->message),
-            ],
-            'message_sent' => [
-                'event' => $eventName,
-                'socket_id' => $event->connection->id(),
-                'app_id' => $event->connection->app()->id(),
-                'message' => $this->truncateMessage($event->message),
             ],
             default => ['event' => $eventName],
         };
@@ -166,13 +162,13 @@ class ReverbWatcher extends Watcher
     protected function eventMap(): array
     {
         return [
-            'connection_established' => \Hypervel\Reverb\Events\ConnectionEstablished::class,
-            'connection_closed' => \Hypervel\Reverb\Events\ConnectionClosed::class,
-            'channel_created' => \Hypervel\Reverb\Events\ChannelCreated::class,
-            'channel_removed' => \Hypervel\Reverb\Events\ChannelRemoved::class,
-            'connection_pruned' => \Hypervel\Reverb\Events\ConnectionPruned::class,
-            'message_received' => \Hypervel\Reverb\Events\MessageReceived::class,
-            'message_sent' => \Hypervel\Reverb\Events\MessageSent::class,
+            'connection_established' => ConnectionEstablished::class,
+            'connection_closed' => ConnectionClosed::class,
+            'channel_created' => ChannelCreated::class,
+            'channel_removed' => ChannelRemoved::class,
+            'connection_pruned' => ConnectionPruned::class,
+            'message_received' => MessageReceived::class,
+            'message_sent' => MessageSent::class,
         ];
     }
 

@@ -267,7 +267,7 @@ class Stringifier
         $tag = $node->tag;
 
         if ($tag === null) {
-            if ($node instanceof ScalarNode) {
+            if ($definition instanceof ScalarTag) {
                 $implicit = $context->schema->isImplicit($definition, $context->atKey);
             } else {
                 $implicit = $definition->name() === ($node instanceof Mapping ? 'tag:yaml.org,2002:map' : 'tag:yaml.org,2002:seq');

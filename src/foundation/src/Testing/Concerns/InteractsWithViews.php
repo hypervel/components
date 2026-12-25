@@ -29,6 +29,7 @@ trait InteractsWithViews
      */
     protected function view(string $view, Arrayable|array $data = []): TestView
     {
+        // @phpstan-ignore argument.type (the test names the view)
         return new TestView(view($view, $data));
     }
 
@@ -63,6 +64,7 @@ trait InteractsWithViews
                 throw new RuntimeException("Unable to move the temporary Blade view to [{$tempFile}].");
             }
 
+            // @phpstan-ignore argument.type (the temporary view was created above)
             return new TestView(view($tempFileInfo['filename'], $data));
         } finally {
             @unlink($placeholder);

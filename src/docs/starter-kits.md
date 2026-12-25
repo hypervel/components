@@ -208,7 +208,7 @@ When a user registers or resets their password, Fortify invokes action classes l
 For example, to customize your application's registration logic, you should edit the `CreateNewUser` action:
 
 ```php
-public function create(array $input): User
+public function create(#[SensitiveParameter] array $input): User
 {
     Validator::make($input, [
         'name' => ['required', 'string', 'max:255'],

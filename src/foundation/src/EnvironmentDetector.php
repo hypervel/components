@@ -6,10 +6,10 @@ namespace Hypervel\Foundation;
 
 use Closure;
 
-use function array_slice;
 use function explode;
 use function is_null;
 use function str_starts_with;
+use function substr;
 
 class EnvironmentDetector
 {
@@ -65,7 +65,7 @@ class EnvironmentDetector
             }
 
             if (str_starts_with($value, '--env=')) {
-                return head(array_slice(explode('=', $value), 1));
+                return explode('=', substr($value, 6))[0];
             }
         }
 

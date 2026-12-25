@@ -65,7 +65,7 @@ class RetryFailedJob
             $retry['batchJobId'] = $payload['batchJobId'] ?? $payload['uuid'];
         }
 
-        return json_encode(array_merge($payload, $retry));
+        return json_encode(array_merge($payload, $retry), JSON_THROW_ON_ERROR);
     }
 
     /**

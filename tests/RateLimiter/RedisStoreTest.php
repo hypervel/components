@@ -18,7 +18,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
+use RedisException;
 use UnexpectedValueException;
 
 use function compact;
@@ -176,7 +178,10 @@ class RedisStoreTest extends TestCase
         }
     }
 
-    public function testClearDeletesThePhysicalKeyOnTheConfiguredConnection(): void
+    #[TestWith([1])]
+    #[TestWith([0])]
+    #[TestWith([false])]
+    public function testClearDeletesThePhysicalKeyOnTheConfiguredConnection(false|int $reply): void
     {
         $redis = Double::for(RedisFactory::class)->strict();
         $proxy = Double::for(RedisProxy::class)->strict();
@@ -188,9 +193,14 @@ class RedisStoreTest extends TestCase
         $proxy->expects('withConnection')
             ->with(Argument::type('callable'), false)
             ->resolves(static fn (callable $callback): mixed => $callback($connection));
-        $client->expects('del')->with('physical-key')->returns(1);
+        $client->expects('del')->with('physical-key')->returns($reply);
 
-        $this->assertTrue((new RedisStore($redis, 'limiter'))->clear('physical-key'));
+        if ($reply === false) {
+            $client->allows('getLastError')->returns('NOREPLICAS Not enough good replicas to write.');
+            $this->expectException(RedisException::class);
+        }
+
+        $this->assertSame($reply === 1, (new RedisStore($redis, 'limiter'))->clear('physical-key'));
     }
 
     private function store(mixed $response, array &$captured): RedisStore

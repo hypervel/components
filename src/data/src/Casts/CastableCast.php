@@ -15,7 +15,7 @@ class CastableCast implements Cast
      * Create a cast backed by a Castable type.
      *
      * @param class-string<Castable> $castableClass
-     * @param list<mixed> $arguments
+     * @param array<array-key, mixed> $arguments
      */
     public function __construct(
         public readonly string $castableClass,

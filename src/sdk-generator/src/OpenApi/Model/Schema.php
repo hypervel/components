@@ -23,7 +23,7 @@ readonly class Schema
      * @param array<array-key, SourceTarget> $properties
      * @param list<string> $required
      * @param list<SourceTarget> $prefixItems
-     * @param array<string, list<SourceTarget>> $composition
+     * @param array<string, non-empty-list<SourceTarget>> $composition
      * @param array<string, SourceTarget> $structuralKeywords
      * @param null|non-empty-list<SourceNode> $enum
      */
@@ -110,6 +110,6 @@ readonly class Schema
     {
         return is_bool($constraint)
             ? $constraint
-            : ($constraint->node->kind === SourceKind::Boolean ? $constraint->node->value : null);
+            : ($constraint->node->kind === SourceKind::Boolean ? $constraint->node->boolean() : null);
     }
 }

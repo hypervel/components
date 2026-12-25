@@ -44,6 +44,11 @@ class Utils
     public const string TERMINAL_FORMATTING_PATTERN = '(?:\x1B\[[\x30-\x3F]*[\x20-\x2F]*m|' . self::OSC8_PATTERN . ')';
 
     /**
+     * The control characters a terminal acts on without an escape sequence: C0, DEL and UTF-8 encoded C1.
+     */
+    private const string CONTROL_CHARACTERS = '[\x00-\x1F\x7F]|\xC2[\x80-\x9F]';
+
+    /**
      * The largest chunk offered to a single write attempt.
      */
     private const int WRITE_CHUNK_BYTES = 65536;
@@ -183,6 +188,12 @@ class Utils
         $body = str_ends_with($escape, "\x07")
             ? substr($escape, 4, -1)
             : substr($escape, 4, -2);
+
+        // A control character can end the link early, leaving the rest of it for the terminal to run.
+        if (preg_match('/' . self::CONTROL_CHARACTERS . '/', $body) === 1) {
+            return null;
+        }
+
         [, $uri] = explode(';', $body, 2);
 
         return $uri === '' ? '' : $escape;
@@ -290,7 +301,7 @@ class Utils
     private static function filterTerminalControls(string $text, bool $preserveFormatting): string
     {
         if (! str_contains($text, "\e")) {
-            return $text;
+            return self::stripControlCharacters($text);
         }
 
         $filtered = '';
@@ -301,13 +312,13 @@ class Utils
             $escapePosition = strpos($text, "\e", $cursor);
 
             if ($escapePosition === false) {
-                $filtered .= substr($text, $cursor);
+                $filtered .= self::stripControlCharacters(substr($text, $cursor));
 
                 break;
             }
 
             if ($escapePosition > $cursor) {
-                $filtered .= substr($text, $cursor, $escapePosition - $cursor);
+                $filtered .= self::stripControlCharacters(substr($text, $cursor, $escapePosition - $cursor));
                 $cursor = $escapePosition;
             }
 
@@ -423,5 +434,13 @@ class Utils
         }
 
         return $filtered;
+    }
+
+    /**
+     * Remove control characters, keeping tabs and line feeds.
+     */
+    private static function stripControlCharacters(string $text): string
+    {
+        return preg_replace('/(?![\t\n])(?:' . self::CONTROL_CHARACTERS . ')/', '', $text);
     }
 }

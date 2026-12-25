@@ -36,6 +36,7 @@ class IdTokenValidator
     public function validateHint(#[SensitiveParameter] string $encoded, ?string $clientId = null): UnencryptedToken
     {
         try {
+            // @phpstan-ignore argument.type (the parser rejects an empty hint)
             $token = (new Parser(new JoseEncoder))->parse($encoded);
         } catch (Exception $exception) {
             throw OAuthServerException::invalidRequest('id_token_hint', 'The identity hint is not a valid signed ID token.', $exception);

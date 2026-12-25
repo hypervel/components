@@ -108,57 +108,65 @@ class AiIntegration extends Feature
      */
     public function onBoot(): void
     {
-        $listeners = [];
-
-        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_INVOKE_AGENT)) {
-            $listeners += [
-                PromptingAgent::class => 'handlePromptingAgentForTracing',
-                StreamingAgent::class => 'handlePromptingAgentForTracing',
-                AgentPrompted::class => 'handleAgentPromptedForTracing',
-                AgentStreamed::class => 'handleAgentPromptedForTracing',
-                StartingStep::class => 'handleStartingStepForTracing',
-            ];
-
-            if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_CHAT)) {
-                $listeners += [
-                    StepCompleted::class => 'handleStepCompletedForTracing',
-                    StepFailed::class => 'handleStepFailedForTracing',
-                ];
-            }
-        }
-
-        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_EXECUTE_TOOL)) {
-            $listeners += [
-                InvokingTool::class => 'handleInvokingToolForTracing',
-                ToolInvoked::class => 'handleToolInvokedForTracing',
-                ToolFailed::class => 'handleToolFailedForTracing',
-            ];
-        }
-
-        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_INVOKE_AGENT)
-            || $this->isTracingFeatureEnabled(self::FEATURE_KEY_EXECUTE_TOOL)) {
-            $listeners += [
-                AgentFailed::class => 'handleAgentFailedForTracing',
-                AgentFailedOver::class => 'handleAgentFailedOverForTracing',
-                AgentStreamAbandoned::class => 'handleAgentStreamAbandonedForTracing',
-            ];
-        }
-
-        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_EMBEDDINGS)) {
-            $listeners += [
-                GeneratingEmbeddings::class => 'handleGeneratingEmbeddingsForTracing',
-                EmbeddingsGenerated::class => 'handleEmbeddingsGeneratedForTracing',
-                EmbeddingsFailed::class => 'handleEmbeddingsFailedForTracing',
-            ];
-        }
-
         // Step events replace upstream's HttpRequestIntegration and URL matching;
         // Guzzle instrumentation supplies HTTP children without global AI HTTP listeners.
         $events = $this->container->make('events');
 
-        foreach ($listeners as $event => $method) {
-            $events->listen($event, function (object $event) use ($method): void {
-                $this->container->make(self::class)->{$method}($event);
+        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_INVOKE_AGENT)) {
+            $events->listen([PromptingAgent::class, StreamingAgent::class], function (PromptingAgent $event): void {
+                $this->container->make(self::class)->handlePromptingAgentForTracing($event);
+            });
+            $events->listen([AgentPrompted::class, AgentStreamed::class], function (AgentPrompted $event): void {
+                $this->container->make(self::class)->handleAgentPromptedForTracing($event);
+            });
+            $events->listen(StartingStep::class, function (StartingStep $event): void {
+                $this->container->make(self::class)->handleStartingStepForTracing($event);
+            });
+
+            if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_CHAT)) {
+                $events->listen(StepCompleted::class, function (StepCompleted $event): void {
+                    $this->container->make(self::class)->handleStepCompletedForTracing($event);
+                });
+                $events->listen(StepFailed::class, function (StepFailed $event): void {
+                    $this->container->make(self::class)->handleStepFailedForTracing($event);
+                });
+            }
+        }
+
+        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_EXECUTE_TOOL)) {
+            $events->listen(InvokingTool::class, function (InvokingTool $event): void {
+                $this->container->make(self::class)->handleInvokingToolForTracing($event);
+            });
+            $events->listen(ToolInvoked::class, function (ToolInvoked $event): void {
+                $this->container->make(self::class)->handleToolInvokedForTracing($event);
+            });
+            $events->listen(ToolFailed::class, function (ToolFailed $event): void {
+                $this->container->make(self::class)->handleToolFailedForTracing($event);
+            });
+        }
+
+        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_INVOKE_AGENT)
+            || $this->isTracingFeatureEnabled(self::FEATURE_KEY_EXECUTE_TOOL)) {
+            $events->listen(AgentFailed::class, function (AgentFailed $event): void {
+                $this->container->make(self::class)->handleAgentFailedForTracing($event);
+            });
+            $events->listen(AgentFailedOver::class, function (AgentFailedOver $event): void {
+                $this->container->make(self::class)->handleAgentFailedOverForTracing($event);
+            });
+            $events->listen(AgentStreamAbandoned::class, function (AgentStreamAbandoned $event): void {
+                $this->container->make(self::class)->handleAgentStreamAbandonedForTracing($event);
+            });
+        }
+
+        if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_EMBEDDINGS)) {
+            $events->listen(GeneratingEmbeddings::class, function (GeneratingEmbeddings $event): void {
+                $this->container->make(self::class)->handleGeneratingEmbeddingsForTracing($event);
+            });
+            $events->listen(EmbeddingsGenerated::class, function (EmbeddingsGenerated $event): void {
+                $this->container->make(self::class)->handleEmbeddingsGeneratedForTracing($event);
+            });
+            $events->listen(EmbeddingsFailed::class, function (EmbeddingsFailed $event): void {
+                $this->container->make(self::class)->handleEmbeddingsFailedForTracing($event);
             });
         }
     }

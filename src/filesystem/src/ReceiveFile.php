@@ -7,6 +7,7 @@ namespace Hypervel\Filesystem;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Support\Facades\Storage;
+use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\PathTraversalDetected;
 
 use function filter_var;
@@ -15,12 +16,9 @@ class ReceiveFile
 {
     /**
      * Create a new invokable controller to receive files.
-     *
-     * @param array<string, mixed> $config
      */
     public function __construct(
         protected string $disk,
-        protected array $config,
         protected bool $isProduction,
     ) {
     }
@@ -44,7 +42,7 @@ class ReceiveFile
             );
 
             return response()->noContent();
-        } catch (PathTraversalDetected) {
+        } catch (PathTraversalDetected|CorruptedPathDetected) {
             abort(404);
         }
     }

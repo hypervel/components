@@ -57,6 +57,7 @@ class ScalarComposer
         } else {
             $definition = match (true) {
                 $tagName !== null => $this->explicitTag($source, $tagName, $tag),
+                // @phpstan-ignore argument.type (only flow scalars have the plain scalar type)
                 $token->type === TokenType::Scalar => $this->implicitTag($source, $token, $atKey),
                 default => $this->schema->string(),
             };

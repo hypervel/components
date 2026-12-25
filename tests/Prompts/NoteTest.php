@@ -39,6 +39,18 @@ class NoteTest extends TestCase
         $this->assertSame("\n <info>Literal</info> Styled\n\n", Prompt::content());
     }
 
+    public function testDecoratedNoteKeepsColorsAndLinksButNoOtherTerminalControls(): void
+    {
+        Prompt::fake();
+        $link = "\e]8;;https://hypervel.org\e\\Docs\e]8;;\e\\";
+
+        note("\e[31mRed\e[0m \e]52;c;c2VjcmV0\x07\e[2J\u{9B}2J\rdone {$link}");
+
+        $content = Prompt::content();
+        $this->assertStringContainsString("\e[31mRed\e[0m 2Jdone {$link}", $content);
+        $this->assertStringNotContainsString("\e]52", $content);
+    }
+
     public function testCanFallBack(): void
     {
         Prompt::fallbackWhen(true);

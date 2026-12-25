@@ -509,6 +509,7 @@ class SQLiteGrammar extends Grammar
      */
     public function compileTruncate(Builder $query): array
     {
+        // @phpstan-ignore argument.type (the parser requires a table name and rejects other sources)
         [$schema, $table] = $this->connection->getSchemaBuilder()->parseSchemaAndTable($query->from);
 
         $table = $this->connection->getTablePrefix() . $table;

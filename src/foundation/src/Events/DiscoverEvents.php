@@ -77,6 +77,7 @@ class DiscoverEvents
         foreach ($listeners as $listener) {
             try {
                 $listener = new ReflectionClass(
+                    // @phpstan-ignore argument.type (reflection checks the candidate name and missing classes are skipped)
                     static::classFromFile($listener, $basePath)
                 );
             } catch (ReflectionException) {

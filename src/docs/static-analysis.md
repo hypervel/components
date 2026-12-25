@@ -1049,7 +1049,7 @@ Methods that accept a view name, such as `view()` and `View::make()`, require a 
 
 You may also enable the `checkUnusedViews` parameter to report views that no code refers to by a known name, such as a string or a constant. Views rendered by computed names or used by other packages may still be in use, so treat these diagnostics as a list to review rather than proof that a view can be deleted.
 
-View usage is recognized in view helpers, view routes, mail definitions, Blade directives that render views, such as `@extends`, `@include` and `@each`, and anonymous component tags such as `<x-alert>`, including components in directories registered with `Blade::anonymousComponentPath()` or `Blade::anonymousComponentNamespace()`. By default, your application's view paths are checked. To check other directories instead, use the `viewDirectories` parameter:
+View usage is recognized in view helpers, routes, Blade component classes, HTTP and MCP responses, mail definitions, Blade directives that render views, such as `@extends`, `@include` and `@each`, and anonymous component tags such as `<x-alert>`, including components in directories registered with `Blade::anonymousComponentPath()` or `Blade::anonymousComponentNamespace()`. By default, your application's view paths are checked. To check other directories instead, use the `viewDirectories` parameter:
 
 ```neon
 parameters:
@@ -1293,6 +1293,8 @@ Pass request values to the methods that use them, or keep them in [CoroutineCont
 
 - A property of a shared service that keeps the current request, a response, a user, an uploaded file or a model, whether a method assigns it or the constructor receives it. (`hypervel.workerSharedState`)
 - A shared middleware, controller or job that writes to its own properties while handling a request or running a job. (`hypervel.workerSharedState`)
+- A shared service whose constructor injects a [scoped](/docs/{{version}}/container#binding-scoped) service, or a value from an attribute such as `CurrentUser`. The container refuses to build such a class. (`hypervel.workerSharedState`)
+- A [custom cast](/docs/{{version}}/eloquent-mutators#custom-casts) that writes to its own properties outside its constructor, since Eloquent reuses one cast object for every model and request. (`hypervel.workerSharedState`)
 - A static property or global variable written while handling a request or running a job, or one that keeps any of the values above. Global variables are `$GLOBALS` entries, and names a function binds with a `global` statement that isn't inside a condition or loop. The unbounded-cache check does not inspect global arrays. (`hypervel.staticStateMutation`)
 - An array on a static property or shared service whose keys come from the request or user, such as `$this->visits[$request->ip()]`, since it can grow for as long as the worker runs. Use a cache store with an expiry instead. Keys limited to a small set of values, such as booleans or constants, are not reported, and neither is an array the same method has just reset. When the array is bounded in a way the analysis cannot see, ignore the diagnostic with a reason. (`hypervel.unboundedWorkerCache`)
 

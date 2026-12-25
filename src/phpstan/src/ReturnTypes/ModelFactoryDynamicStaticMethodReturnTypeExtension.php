@@ -209,6 +209,7 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
      */
     private function getFactoryFromNamingConvention(ClassReflection $modelReflection): ?ClassReflection
     {
+        // @phpstan-ignore argument.type (the model reflection's name loses its Model bound)
         return $this->findFactory(Factory::resolveFactoryName($modelReflection->getName()));
     }
 

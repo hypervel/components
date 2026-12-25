@@ -652,10 +652,16 @@ class Router implements BindingRegistrar, RegistrarContract
     public function respondWithRoute(string $name): SymfonyResponse
     {
         $currentRequest = $this->getCurrentRequest();
+        $routeResolver = $currentRequest->getRouteResolver();
 
         $route = tap($this->routes->getByName($name))->bind($currentRequest); // @phpstan-ignore method.notFound (tap proxy __call)
 
-        return $this->runRoute($currentRequest, $route);
+        try {
+            return $this->runRoute($currentRequest, $route);
+        } finally {
+            // The request belongs to the outer route again once the named route has responded.
+            $currentRequest->setRouteResolver($routeResolver);
+        }
     }
 
     /**

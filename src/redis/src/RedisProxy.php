@@ -28,6 +28,7 @@ use Redis;
 use RedisCluster;
 use RedisClusterException;
 use RedisException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -205,7 +206,7 @@ class RedisProxy implements ConnectionContract
      * Execute commands in a pipeline.
      *
      * @param null|(callable(Redis): mixed) $callback
-     * @return ($callback is null ? false|Redis : array<int, mixed>|false)
+     * @return ($callback is null ? Redis : array<int, mixed>|false)
      */
     public function pipeline(?callable $callback = null): Redis|array|false
     {
@@ -227,7 +228,7 @@ class RedisProxy implements ConnectionContract
      * Execute multi-exec commands with optional callback.
      *
      * @return ($callback is null
-     *     ? ($command is 'pipeline' ? Redis|false : Redis|RedisCluster|false)
+     *     ? ($command is 'pipeline' ? Redis : Redis|RedisCluster|false)
      *     : array<int, mixed>|false)
      */
     private function executeMultiExec(string $command, ?callable $callback = null): Redis|RedisCluster|array|false
@@ -933,10 +934,12 @@ class RedisProxy implements ConnectionContract
      * @param array<string, mixed> $context
      */
     private function createSubscriber(
+        #[SensitiveParameter]
         array $config,
         string $host,
         int $port,
         ?string $scheme,
+        #[SensitiveParameter]
         array $context,
     ): Subscriber {
         /** @var null|array<int, string>|string $password */

@@ -16,6 +16,7 @@ use Hypervel\Database\Connection as BaseConnection;
 use Hypervel\Database\Schema\SchemaState as BaseSchemaState;
 use InvalidArgumentException;
 use RuntimeException;
+use SensitiveParameter;
 use stdClass;
 
 use function array_column;
@@ -112,6 +113,7 @@ class SchemaState extends BaseSchemaState implements Transient
             }
 
             if ($rows !== []) {
+                // @phpstan-ignore argument.type (mapping preserves the keys of the buffered rows)
                 $statements[] = $grammar->compileSchemaMigrationInsert(self::IDENTIFIER, $migrationTable, $rows);
             }
         }
@@ -289,8 +291,10 @@ class SchemaState extends BaseSchemaState implements Transient
                 continue;
             }
 
+            /** @var object{dictionary: stdClass}&stdClass $definition */
             $definition = clone $definitions[$name];
             $definition->dictionary = clone $definition->dictionary;
+            /** @var stdClass $source */
             $source = clone $definition->dictionary->source;
             $source->elements = clone $source->elements;
 
@@ -306,6 +310,7 @@ class SchemaState extends BaseSchemaState implements Transient
                     continue;
                 }
 
+                /** @var stdClass $pair */
                 $pair = clone $pair;
                 $pair->second = (object) ['type' => 'Literal', 'value' => (object) ['field_type' => 'String', 'value' => $value]];
                 $source->elements->children[$key] = $pair;
@@ -369,7 +374,7 @@ class SchemaState extends BaseSchemaState implements Transient
     /**
      * Schema state uses the existing HTTP connection, not an external process.
      */
-    protected function baseVariables(array $config): array
+    protected function baseVariables(#[SensitiveParameter] array $config): array
     {
         return [];
     }

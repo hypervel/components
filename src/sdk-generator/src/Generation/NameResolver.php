@@ -247,6 +247,7 @@ class NameResolver
                 }
 
                 $name = $kind === 'property' ? $rule['schema'] . '.' . $rule['property']
+                    // @phpstan-ignore offsetAccess.notFound (each rule list holds the key named by its kind)
                     : ($kind === 'resource' ? implode('/', $rule['resource']->segments) : $rule[$kind]);
 
                 throw InvalidDefinitionException::withSuggestions(

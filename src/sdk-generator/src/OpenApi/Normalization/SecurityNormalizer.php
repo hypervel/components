@@ -138,14 +138,14 @@ class SecurityNormalizer
         $alternatives = [];
         $optional = false;
 
-        foreach ($source->node->value as $alternative) {
+        foreach ($source->node->items() as $alternative) {
             if ($alternative->kind !== SourceKind::Object) {
                 throw new InvalidOpenApiException('A security requirement must be an object.', $alternative->location);
             }
 
             $requirements = [];
 
-            foreach ($alternative->value as $name => $scopes) {
+            foreach ($alternative->members() as $name => $scopes) {
                 $this->scheme((string) $name, $scopes->location);
 
                 if ($scopes->kind !== SourceKind::Array) {
@@ -154,12 +154,12 @@ class SecurityNormalizer
 
                 $values = [];
 
-                foreach ($scopes->value as $scope) {
+                foreach ($scopes->items() as $scope) {
                     if ($scope->kind !== SourceKind::String) {
                         throw new InvalidOpenApiException('A required scope or role must be a string.', $scope->location);
                     }
 
-                    $values[] = $scope->value;
+                    $values[] = $scope->string();
                 }
 
                 $requirements[$name] = $values;

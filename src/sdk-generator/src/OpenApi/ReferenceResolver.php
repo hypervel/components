@@ -100,7 +100,7 @@ class ReferenceResolver
                 throw new InvalidOpenApiException('A reference must be a URI string.', $location);
             }
 
-            $value = $reference->node->value;
+            $value = $reference->node->string();
         }
 
         $base = $kind === ReferenceKind::Schema && $this->version($reference)->hasSchemaIdentifiers()

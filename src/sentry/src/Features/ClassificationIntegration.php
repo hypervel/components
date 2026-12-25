@@ -43,15 +43,15 @@ class ClassificationIntegration extends Feature
     {
         $events = $this->container->make('events');
 
-        foreach ([
-            Classifying::class => 'handleClassifyingForTracing',
-            Classified::class => 'handleClassifiedForTracing',
-            ClassificationFailed::class => 'handleClassificationFailedForTracing',
-        ] as $event => $method) {
-            $events->listen($event, function (object $event) use ($method): void {
-                $this->container->make(self::class)->{$method}($event);
-            });
-        }
+        $events->listen(Classifying::class, function (Classifying $event): void {
+            $this->container->make(self::class)->handleClassifyingForTracing($event);
+        });
+        $events->listen(Classified::class, function (Classified $event): void {
+            $this->container->make(self::class)->handleClassifiedForTracing($event);
+        });
+        $events->listen(ClassificationFailed::class, function (ClassificationFailed $event): void {
+            $this->container->make(self::class)->handleClassificationFailedForTracing($event);
+        });
 
         // ClassificationFailed identifies the invocation directly; upstream HTTP-host
         // and provider-failover matching is unnecessary, including for custom providers.

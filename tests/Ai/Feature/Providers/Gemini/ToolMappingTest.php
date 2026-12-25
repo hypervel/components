@@ -8,6 +8,7 @@ use Hypervel\Ai\Providers\Tools\CodeExecution;
 use Hypervel\Ai\Providers\Tools\FileSearch;
 use Hypervel\Ai\Providers\Tools\FileSearchQuery;
 use Hypervel\Ai\Providers\Tools\WebSearch;
+use Hypervel\Mcp\Client\Primitives\Tool;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\Fixtures\Agents\NamedToolAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\NestedObjectToolAgent;
@@ -25,6 +26,7 @@ use function Hypervel\Ai\agent;
 use function Hypervel\Tests\Ai\Fixtures\sentRequest;
 use function in_array;
 use function is_array;
+use function json_decode;
 
 require_once __DIR__ . '/../../../Fixtures/helpers.php';
 
@@ -112,6 +114,24 @@ class ToolMappingTest extends TestCase
             'email' => ['type' => 'string', 'nullable' => true],
             'age' => ['type' => 'integer', 'nullable' => true],
         ], sentRequest()->data()['tools'][0]['parameters']['properties']);
+    }
+
+    public function testNumericMcpParametersRemainNullableObjectProperties(): void
+    {
+        Http::fake(['generativelanguage.googleapis.com/*' => $this->fakeTextResponse('ok')]);
+        $tool = Tool::from(null, [
+            'name' => 'survey',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => ['0' => ['type' => ['string', 'null']]],
+            ],
+        ]);
+
+        agent(tools: [$tool])->prompt('Run survey', provider: 'gemini');
+
+        $properties = json_decode(sentRequest()->body())->tools[0]->parameters->properties;
+        $this->assertSame('string', $properties->{'0'}->type);
+        $this->assertTrue($properties->{'0'}->nullable);
     }
 
     public function testToolWithANameMethodEmitsTheDeclaredName(): void

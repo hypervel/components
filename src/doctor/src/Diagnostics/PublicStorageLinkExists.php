@@ -218,6 +218,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
         }
 
         foreach (new FilesystemIterator($path) as $file) {
+            // @phpstan-ignore method.nonObject (the iterator's default flags yield file objects)
             if (! in_array($file->getFilename(), ['.gitignore', '.gitkeep'], true)) {
                 return false;
             }

@@ -188,7 +188,7 @@ class StringRule implements Stringable, Transient
     /**
      * Format literal values as CSV parameters.
      *
-     * @param list<string> $values
+     * @param array<string> $values
      */
     protected function formatValues(array $values): string
     {

@@ -68,7 +68,7 @@ use function Hypervel\Support\enum_value;
  * @method static bool moveToDisk(\Hypervel\Contracts\Filesystem\Filesystem|UnitEnum|string $disk, string $from, string|null $to = null, array<string, mixed>|string $options = [])
  * @method static string path(string $path)
  * @method static bool prepend(string $path, string $data, string $separator = "\n")
- * @method static string|bool put(string $path, \Hypervel\Http\File|resource|\Psr\Http\Message\StreamInterface|string|\Hypervel\Http\UploadedFile $contents, mixed $options = [])
+ * @method static ($contents is \Hypervel\Http\File|\Hypervel\Http\UploadedFile ? false|string : bool) put(string $path, \Hypervel\Http\File|resource|\Psr\Http\Message\StreamInterface|string|\Hypervel\Http\UploadedFile $contents, mixed $options = [])
  * @method static string|false putFile(\Hypervel\Http\File|\Hypervel\Http\UploadedFile|string $path, null|array<string, mixed>|\Hypervel\Http\File|string|\Hypervel\Http\UploadedFile $file = null, mixed $options = [])
  * @method static string|false putFileAs(\Hypervel\Http\File|\Hypervel\Http\UploadedFile|string $path, \Hypervel\Http\File|\Hypervel\Http\UploadedFile|string|null $file, null|array<string, mixed>|string $name = null, mixed $options = [])
  * @method static null|resource readStream(string $path)

@@ -28,9 +28,9 @@ use function dirname;
 use function explode;
 use function Hypervel\Support\php_binary;
 use function implode;
+use function intval;
 use function is_dir;
 use function ltrim;
-use function octdec;
 use function preg_match;
 use function rtrim;
 use function sort;
@@ -289,8 +289,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
     /**
      * Qualify the given model class base name.
-     *
-     * @return class-string
      */
     protected function qualifyModel(string $model): string
     {
@@ -413,7 +411,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
                 throw new RuntimeException("Unable to determine the permissions for [{$path}].");
             }
 
-            $mode = octdec($permissions);
+            $mode = intval($permissions, 8);
         }
 
         $this->files->replace($path, $contents, $mode);

@@ -16,7 +16,6 @@ use function array_shift;
 use function array_unique;
 use function array_values;
 use function implode;
-use function property_exists;
 
 class ValidateSignature
 {
@@ -67,6 +66,7 @@ class ValidateSignature
      */
     public function handle(Request $request, Closure $next, string ...$args): Response
     {
+        // @phpstan-ignore argument.type (the pipeline passes middleware parameters by position)
         [$relative, $ignore] = $this->parseArguments($args);
 
         if ($request->hasValidSignatureWhileIgnoring($ignore, ! $relative)) {
@@ -90,12 +90,8 @@ class ValidateSignature
             array_shift($args);
         }
 
-        $ignore = array_merge(
-            property_exists($this, 'except') ? $this->except : $this->ignore,
-            $args
-        );
-
-        return [$relative, array_merge($ignore, static::$neverValidate)];
+        // Laravel also reads an $except property from subclasses written for its older application skeletons.
+        return [$relative, array_merge($this->ignore, $args, static::$neverValidate)];
     }
 
     /**

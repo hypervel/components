@@ -172,7 +172,7 @@
              * Construct the tooltip label for a retried job.
              */
             retriedJobTooltip(job) {
-                let lastRetry = job.retried_by[job.retried_by.length - 1];
+                const lastRetry = job.retried_by[0];
 
                 return `Total retries: ${job.retried_by.length}, Last retry status: ${this.upperFirst(lastRetry.status)}`;
             },

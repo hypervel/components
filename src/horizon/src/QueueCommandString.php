@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use Hypervel\Support\ProcessUtils;
+
 use function sprintf;
 
 class QueueCommandString
@@ -15,8 +17,8 @@ class QueueCommandString
     {
         return sprintf(
             '--name=%s --supervisor=%s %s',
-            $options->workersName,
-            $options->name,
+            ProcessUtils::escapeArgument($options->workersName),
+            ProcessUtils::escapeArgument($options->name),
             static::toOptionsString($options)
         );
     }
@@ -28,15 +30,15 @@ class QueueCommandString
     {
         return sprintf(
             '--workers-name=%s --balance=%s --max-processes=%s --min-processes=%s --nice=%s --balance-cooldown=%s --balance-max-shift=%s --parent-id=%s --auto-scaling-strategy=%s %s',
-            $options->workersName,
-            $options->balance,
+            ProcessUtils::escapeArgument($options->workersName),
+            ProcessUtils::escapeArgument($options->balance),
             $options->maxProcesses,
             $options->minProcesses,
             $options->nice,
             $options->balanceCooldown,
             $options->balanceMaxShift,
             $options->parentId,
-            $options->autoScalingStrategy,
+            ProcessUtils::escapeArgument($options->autoScalingStrategy),
             static::toOptionsString($options)
         );
     }
@@ -47,12 +49,12 @@ class QueueCommandString
     public static function toOptionsString(SupervisorOptions $options, bool $paused = false): string
     {
         $string = sprintf(
-            '--backoff=%s --max-time=%s --max-jobs=%s --memory=%s --queue="%s" --sleep=%s --timeout=%s --tries=%s --rest=%s --concurrency=%s',
-            $options->backoff,
+            '--backoff=%s --max-time=%s --max-jobs=%s --memory=%s --queue=%s --sleep=%s --timeout=%s --tries=%s --rest=%s --concurrency=%s',
+            ProcessUtils::escapeArgument($options->backoff),
             $options->maxTime,
             $options->maxJobs,
             $options->memory,
-            $options->queue,
+            ProcessUtils::escapeArgument($options->queue),
             $options->sleep,
             $options->timeout,
             $options->maxTries,

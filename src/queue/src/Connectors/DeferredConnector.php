@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Queue\DeferredQueue;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
+use SensitiveParameter;
 
 class DeferredConnector implements ConnectorInterface
 {
@@ -22,7 +23,7 @@ class DeferredConnector implements ConnectorInterface
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): Queue
+    public function connect(#[SensitiveParameter] array $config): Queue
     {
         return (new DeferredQueue(Arr::get($config, 'after_commit', true)))
             ->setExceptionCallback($this->exceptionCallback);

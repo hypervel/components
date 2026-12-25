@@ -34,7 +34,8 @@ readonly class SchemaScope
             return false;
         }
 
-        $dialect = str_ends_with($this->dialect->value, '#') ? substr($this->dialect->value, 0, -1) : $this->dialect->value;
+        $dialect = $this->dialect->string();
+        $dialect = str_ends_with($dialect, '#') ? substr($dialect, 0, -1) : $dialect;
 
         return in_array($dialect, [
             'http://json-schema.org/draft/2020-12/schema',

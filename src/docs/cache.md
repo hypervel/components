@@ -322,7 +322,7 @@ CACHE_STORE=failover
 
 When a cache store operation fails and failover is activated, Hypervel will dispatch the `Hypervel\Cache\Events\CacheFailedOver` event, allowing you to report or log that a cache store has failed. Its `storeName` identifies the failed backing store, while `failoverStoreName` identifies the configured failover store when available.
 
-Reads, writes, increments, locks, and other ordinary operations stop after the first store call that does not throw. `forget` and `flush` instead attempt every configured store so a stale lower-priority value cannot reappear later. They return `false` after a partial failure; if every store throws, the last exception is rethrown.
+Reads, writes, increments, locks, and other ordinary operations stop after the first store call that does not throw. `forget`, `flush`, and flushing [cache tags](#cache-tags) instead attempt every configured store so a stale lower-priority value cannot reappear later. They return `false` after a partial failure; if every store throws, the last exception is rethrown.
 
 Each operation selects the first available backing store independently. If availability changes, a lock and a later `restoreLock` or read are not guaranteed to use the same backing store.
 

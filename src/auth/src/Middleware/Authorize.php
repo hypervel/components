@@ -54,8 +54,8 @@ class Authorize
     /**
      * Get the arguments parameter for the gate.
      *
-     * @param array<int, Model|string> $models
-     * @return array<int, mixed>
+     * @param array<array-key, Model|string> $models
+     * @return array<array-key, mixed>
      */
     protected function getGateArguments(Request $request, array $models): array
     {

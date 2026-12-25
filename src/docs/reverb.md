@@ -166,7 +166,7 @@ The `max_channels_per_connection` option limits how many channels a single WebSo
 
 The `accept_client_events_from` option controls which connections may send client events. The default value, `members`, allows client events from connections subscribed to the target private or presence channel. You may use `all` to allow client events from any connection, or any other value to disable client events.
 
-The `max_message_size` option limits the size of each WebSocket message sent by a connected client. Reverb also has a server-level `max_request_size` option that limits HTTP API request bodies sent to the Reverb port:
+The `max_message_size` option limits the size of each WebSocket message sent by a connected client. Reverb closes a connection that sends a larger message. Reverb also has a server-level `max_request_size` option that limits HTTP API request bodies sent to the Reverb port:
 
 ```php
 'servers' => [
@@ -441,7 +441,7 @@ The sender's `send` method receives the Reverb application, the application's we
 
 Immediate webhooks are sent while Reverb is handling the event that triggered them, and batches are sent from the flush job. So, your sender should hand the payload off quickly, such as by queueing a job or storing it, rather than making the HTTP request itself. The `send` method should only return once the payload has been accepted and should throw an exception if handing it off fails, so that Reverb can send the batch again. Starting background work and returning immediately is not enough. When you bind your own sender, Reverb's `timeout`, `retries`, and `retry_delay` options and the `WebhookFailed` event only apply if your sender uses them.
 
-In the following example, `DeliverReverbWebhook` is a job defined by your application:
+In the following example, `DeliverReverbWebhook` is a job defined by your application. The webhook configuration may contain custom headers with credentials, so the `SensitiveParameter` attribute keeps it out of exception stack traces:
 
 ```php
 <?php
@@ -452,13 +452,14 @@ use App\Jobs\DeliverReverbWebhook;
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookSender;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
+use SensitiveParameter;
 
 class ReverbWebhookSender implements WebhookSender
 {
     /**
      * Send a prepared webhook payload for the application.
      */
-    public function send(Application $application, array $config, WebhookPayload $payload): void
+    public function send(Application $application, #[SensitiveParameter] array $config, WebhookPayload $payload): void
     {
         DeliverReverbWebhook::dispatch($application->id(), $config['url'], $payload->toJson());
     }

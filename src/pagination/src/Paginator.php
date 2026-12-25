@@ -113,6 +113,7 @@ class Paginator extends AbstractPaginator implements Arrayable, ArrayAccess, Cou
      */
     public function render(?string $view = null, array $data = []): Htmlable
     {
+        // @phpstan-ignore argument.type (the application chooses the view at runtime)
         return static::viewFactory()->make($view ?: static::$defaultSimpleView, array_merge($data, [
             'paginator' => $this,
         ]));

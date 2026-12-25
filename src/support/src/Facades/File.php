@@ -11,7 +11,7 @@ use SensitiveParameter;
  * @method static array<int, \Symfony\Component\Finder\SplFileInfo> allFiles(array<int, string>|string $directory, bool $hidden = false)
  * @method static int|false append(string $path, string $data, bool $lock = false)
  * @method static string basename(string $path)
- * @method static string|bool chmod(string $path, int|null $mode = null)
+ * @method static ($mode is null ? false|string : bool) chmod(string $path, int|null $mode = null)
  * @method static bool cleanDirectory(string $directory)
  * @method static void clearStatCache(string $path)
  * @method static bool copy(string $path, string $target)

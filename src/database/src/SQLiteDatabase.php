@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_pad;
 use function explode;
@@ -63,7 +64,7 @@ class SQLiteDatabase
      *
      * @throws InvalidArgumentException
      */
-    public static function isInMemoryConfiguration(array $configuration): bool
+    public static function isInMemoryConfiguration(#[SensitiveParameter] array $configuration): bool
     {
         $configuration = (new ConfigurationUrlParser)->parseConfiguration($configuration);
         $database = $configuration['database'] ?? null;

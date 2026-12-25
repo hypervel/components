@@ -927,7 +927,6 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             return array_map(fn ($attribute): object => $attribute->newInstance(), $attributes);
         }
 
-        /** @var null|TAttribute $attribute */
         $attribute = method_exists($model, 'resolveSearchAttribute')
             ? $model->resolveSearchAttribute($attributeClass)
             : ClassMetadataCache::getAttribute($model::class, $attributeClass)?->instance;
@@ -1075,10 +1074,16 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
     /**
      * Map the given results to instances of the given model via a lazy collection.
+     *
+     * @template TModel of Model
+     *
+     * @param Builder<TModel> $builder
+     * @param TModel $model
+     * @return LazyCollection<int, TModel>
      */
     public function lazyMap(Builder $builder, mixed $results, Model $model): LazyCollection
     {
-        /** @var EloquentCollection<int, Model&SearchableInterface> $collection */
+        /** @var EloquentCollection<int, TModel> $collection */
         $collection = $results['results'];
 
         return new LazyCollection($collection->all());

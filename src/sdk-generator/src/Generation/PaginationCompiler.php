@@ -150,10 +150,16 @@ class PaginationCompiler
         $fields = [];
 
         foreach ($configuration->fields as $role => $field) {
-            $fields[$role] = isset($field['header']) ? $field['header'] : $this->paths->compile($root, $field['path']);
+            if (isset($field['header'])) {
+                $fields[$role] = $field['header'];
+
+                continue;
+            }
+
+            $fields[$role] = $path = $this->paths->compile($root, $field['path']);
 
             if (in_array($role, ['links', 'hasNextLink'], true)
-                && ($failure = $this->links($fields[$role]->schema, $role === 'links')) !== null) {
+                && ($failure = $this->links($path->schema, $role === 'links')) !== null) {
                 return $failure;
             }
         }

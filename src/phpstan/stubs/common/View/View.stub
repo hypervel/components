@@ -2,9 +2,23 @@
 
 namespace Hypervel\View;
 
+use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\View\Factory as FactoryContract;
+use Hypervel\Contracts\View\View as ViewContract;
 
 // View's ArrayAccess generic is declared in its source.
+
+abstract class Component
+{
+    /**
+     * Get the evaluated view contents for the given view.
+     *
+     * @param view-string $view
+     * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @param array<string, mixed> $mergeData
+     */
+    public function view(string $view, Arrayable|array $data = [], array $mergeData = []): ViewContract;
+}
 
 class Factory implements FactoryContract
 {}

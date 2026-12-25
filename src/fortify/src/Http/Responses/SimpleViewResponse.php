@@ -42,6 +42,7 @@ class SimpleViewResponse implements LoginViewResponse, ResetPasswordViewResponse
     public function toResponse(Request $request): Response
     {
         if (! is_callable($this->view) || is_string($this->view)) {
+            // @phpstan-ignore argument.type (the application chooses the view at runtime)
             return response()->view($this->view, ['request' => $request]);
         }
 

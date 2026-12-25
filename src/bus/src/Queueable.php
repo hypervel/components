@@ -169,7 +169,7 @@ trait Queueable
      */
     public function withDeduplicator(array|callable|null $deduplicator): static
     {
-        $this->deduplicator = match (true) {
+        $this->deduplicator = match (true) { // @phpstan-ignore assign.propertyType (Wrapping closures preserves callable pairs and channel keys.)
             $deduplicator instanceof Closure => new SerializableClosure($deduplicator),
             // Notifications may pass callbacks keyed by channel; keep them serializable.
             is_array($deduplicator) => array_map(

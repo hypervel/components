@@ -151,6 +151,7 @@ class MorphToMany extends BelongsToMany
             $pivot->setPivotConstraints($groups);
         }
 
+        // @phpstan-ignore return.type (the default branch supplies the default MorphPivot template type)
         return $pivot;
     }
 

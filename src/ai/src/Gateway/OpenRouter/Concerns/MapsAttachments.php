@@ -21,7 +21,6 @@ use Hypervel\Ai\Files\StoredImage;
 use Hypervel\Ai\Gateway\Concerns\ResolvesDocumentFilenames;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Storage;
 use InvalidArgumentException;
 
 use function array_filter;
@@ -63,13 +62,11 @@ trait MapsAttachments
                 ],
                 $attachment instanceof LocalImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode(file_get_contents($attachment->path))],
+                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content())],
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    )],
+                    'image_url' => ['url' => 'data:' . ($attachment->mimeType() ?? 'image/png') . ';base64,' . base64_encode($attachment->content())],
                 ],
                 $attachment instanceof Base64Document => [
                     'type' => 'file',
@@ -82,7 +79,7 @@ trait MapsAttachments
                     'type' => 'file',
                     'file' => [
                         'filename' => $attachment->name(),
-                        'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode(file_get_contents($attachment->path)),
+                        'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode($attachment->content()),
                     ],
                 ],
                 $attachment instanceof RemoteDocument => [
@@ -96,28 +93,26 @@ trait MapsAttachments
                     'type' => 'file',
                     'file' => [
                         'filename' => $attachment->name(),
-                        'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode(
-                            (string) Storage::disk($attachment->disk)->get($attachment->path)
-                        ),
+                        'file_data' => 'data:' . ($attachment->mimeType() ?? 'application/octet-stream') . ';base64,' . base64_encode($attachment->content()),
                     ],
                 ],
                 $attachment instanceof Audio && $attachment instanceof StorableFile => $this->mapAudioAttachment($attachment),
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get())],
+                    'image_url' => ['url' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent())],
                 ],
                 $attachment instanceof UploadedFile && $this->isAudio($attachment) => [
                     'type' => 'input_audio',
                     'input_audio' => [
                         'format' => $this->audioFormat($attachment->getClientMimeType()),
-                        'data' => base64_encode($attachment->get()),
+                        'data' => base64_encode($attachment->getContent()),
                     ],
                 ],
                 $attachment instanceof UploadedFile => [
                     'type' => 'file',
                     'file' => [
                         'filename' => $attachment->getClientOriginalName(),
-                        'file_data' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->get()),
+                        'file_data' => 'data:' . $attachment->getClientMimeType() . ';base64,' . base64_encode($attachment->getContent()),
                     ],
                 ],
                 $attachment instanceof ProviderDocument,

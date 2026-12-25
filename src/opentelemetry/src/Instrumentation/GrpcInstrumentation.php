@@ -173,6 +173,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
 
         if ($this->tracer !== null) {
             $span = $this->tracer
+                // @phpstan-ignore argument.type (an RPC span name is never empty)
                 ->spanBuilder($attributes[RpcAttributes::RPC_METHOD])
                 ->setSpanKind(SpanKind::KIND_CLIENT)
                 ->setParent($parent)
@@ -237,6 +238,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
         if ($this->tracer !== null) {
             $spanName = $sharedAttributes[RpcAttributes::RPC_METHOD];
             $span = $this->tracer
+                // @phpstan-ignore argument.type (an RPC span name is never empty)
                 ->spanBuilder($spanName === self::RPC_METHOD_OTHER ? RpcAttributes::RPC_SYSTEM_NAME_VALUE_GRPC : $spanName)
                 ->setSpanKind(SpanKind::KIND_SERVER)
                 ->setParent($parent)
@@ -346,7 +348,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
     /**
      * Return shared logical RPC attributes.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function sharedAttributes(GrpcOperation $operation): array
     {
@@ -359,7 +361,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
     /**
      * Return logical client-call attributes.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     protected function clientAttributes(ClientGrpcOperation $operation): array
     {
@@ -372,7 +374,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
     /**
      * Return truthful configured server endpoint attributes.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     protected function serverEndpointAttributes(ServerGrpcOperation $operation): array
     {

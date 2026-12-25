@@ -170,6 +170,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function ancestorsOf(Model|int|string $id, array $columns = ['*']): BaseCollection
     {
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->whereAncestorOf($id)->get($columns);
     }
 
@@ -181,6 +182,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function ancestorsAndSelf(Model|int|string $id, array $columns = ['*']): BaseCollection
     {
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->whereAncestorOf($id, true)->get($columns);
     }
 
@@ -279,8 +281,10 @@ class QueryBuilder extends EloquentBuilder
     public function descendantsOf(Model|int|string $id, array $columns = ['*'], bool $andSelf = false): BaseCollection
     {
         try {
+            // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
             return $this->whereDescendantOf($id, 'and', false, $andSelf)->get($columns);
         } catch (ModelNotFoundException $e) {
+            // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
             return $this->model->newCollection();
         }
     }
@@ -379,6 +383,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function leaves(array $columns = ['*']): BaseCollection
     {
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->whereIsLeaf()->get($columns);
     }
 
@@ -453,6 +458,8 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Order by node position.
+     *
+     * @param 'asc'|'desc' $dir
      */
     public function defaultOrder(string $dir = 'asc'): static
     {
@@ -1324,6 +1331,7 @@ class QueryBuilder extends EloquentBuilder
         $changed = 0;
 
         foreach ($placements as $placement) {
+            // @phpstan-ignore argument.type (a node's right bound is an integer, but a template bound cannot name the HasNode trait)
             if ($this->applyRepairPlacement($model, $placement, $gapCut, $grown)) {
                 ++$changed;
             }
@@ -1470,23 +1478,21 @@ class QueryBuilder extends EloquentBuilder
             'index' => 0,
             'parent_id' => $parentId,
             'depth' => $depth,
+            'closing' => null,
         ]];
 
         while ($stack !== []) {
             $frameIndex = array_key_last($stack);
 
-            if (isset($stack[$frameIndex]['node'])) {
+            if ($stack[$frameIndex]['index'] >= count($stack[$frameIndex]['nodes'])) {
                 $frame = array_pop($stack);
 
-                $placements[] = [$frame['node'], $frame['lft'], $cut, $frame['parent_id'], $frame['depth']];
+                if ($frame['closing'] !== null) {
+                    [$closingNode, $closingLft, $closingParentId, $closingDepth] = $frame['closing'];
+                    $placements[] = [$closingNode, $closingLft, $cut, $closingParentId, $closingDepth];
 
-                ++$cut;
-
-                continue;
-            }
-
-            if ($stack[$frameIndex]['index'] >= count($stack[$frameIndex]['nodes'])) {
-                array_pop($stack);
+                    ++$cut;
+                }
 
                 continue;
             }
@@ -1494,27 +1500,27 @@ class QueryBuilder extends EloquentBuilder
             $node = $stack[$frameIndex]['nodes'][$stack[$frameIndex]['index']];
             ++$stack[$frameIndex]['index'];
 
-            $stack[] = [
-                'node' => $node,
-                'lft' => $cut++,
-                'parent_id' => $stack[$frameIndex]['parent_id'],
-                'depth' => $stack[$frameIndex]['depth'],
-            ];
-
+            $lft = $cut++;
             $key = $node->{$keyName};
 
             if ($key === null || ! array_key_exists($key, $childrenByParent)) {
+                $placements[] = [$node, $lft, $cut, $stack[$frameIndex]['parent_id'], $stack[$frameIndex]['depth']];
+
+                ++$cut;
+
                 continue;
             }
 
             $children = $childrenByParent[$key];
             unset($childrenByParent[$key]);
 
+            // A parent is placed when its children's frame closes, once its right bound is known.
             $stack[] = [
                 'nodes' => $children,
                 'index' => 0,
                 'parent_id' => $key,
                 'depth' => $stack[$frameIndex]['depth'] + 1,
+                'closing' => [$node, $lft, $stack[$frameIndex]['parent_id'], $stack[$frameIndex]['depth']],
             ];
         }
 

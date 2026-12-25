@@ -6,7 +6,6 @@ namespace Hypervel\Testbench\Concerns;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Arr;
-use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Workbench\Workbench;
@@ -76,7 +75,7 @@ trait InteractsWithWorkbench
      *
      * @internal
      *
-     * @return null|array<int, class-string<ServiceProvider>>
+     * @return null|array<int, class-string>
      */
     protected function getPackageProvidersUsingWorkbench(ApplicationContract $app): ?array
     {

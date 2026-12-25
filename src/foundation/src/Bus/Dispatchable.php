@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Support\Fluent;
+use SensitiveParameter;
 
 use function value;
 
@@ -16,7 +17,7 @@ trait Dispatchable
     /**
      * Dispatch the job with the given arguments.
      */
-    public static function dispatch(mixed ...$arguments): PendingDispatch
+    public static function dispatch(#[SensitiveParameter] mixed ...$arguments): PendingDispatch
     {
         return static::newPendingDispatch(new static(...$arguments));
     }
@@ -26,7 +27,7 @@ trait Dispatchable
      *
      * @return Fluent<array-key, mixed>|PendingDispatch
      */
-    public static function dispatchIf(bool|Closure $boolean, mixed ...$arguments): Fluent|PendingDispatch
+    public static function dispatchIf(bool|Closure $boolean, #[SensitiveParameter] mixed ...$arguments): Fluent|PendingDispatch
     {
         if ($boolean instanceof Closure) {
             $dispatchable = new static(...$arguments);
@@ -46,7 +47,7 @@ trait Dispatchable
      *
      * @return Fluent<array-key, mixed>|PendingDispatch
      */
-    public static function dispatchUnless(bool|Closure $boolean, mixed ...$arguments): Fluent|PendingDispatch
+    public static function dispatchUnless(bool|Closure $boolean, #[SensitiveParameter] mixed ...$arguments): Fluent|PendingDispatch
     {
         if ($boolean instanceof Closure) {
             $dispatchable = new static(...$arguments);
@@ -76,7 +77,7 @@ trait Dispatchable
     /**
      * Dispatch a command to its appropriate handler after the current process.
      */
-    public static function dispatchAfterResponse(mixed ...$arguments): mixed
+    public static function dispatchAfterResponse(#[SensitiveParameter] mixed ...$arguments): mixed
     {
         return static::dispatch(...$arguments)->afterResponse();
     }

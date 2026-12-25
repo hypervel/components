@@ -120,6 +120,7 @@ if (! function_exists('data_get')) {
                 $result = [];
                 $remaining = array_slice($key, $offset);
 
+                // @phpstan-ignore foreach.nonIterable (PHP iterates public object properties)
                 foreach ($target as $item) {
                     $result[] = data_get($item, $remaining);
                 }
@@ -190,10 +191,12 @@ if (! function_exists('data_set')) {
                     }
                 }
             } elseif ($segments) {
+                // @phpstan-ignore foreach.nonIterable (PHP iterates public object properties)
                 foreach ($target as &$inner) {
                     data_set($inner, $segments, $value, $overwrite);
                 }
             } elseif ($overwrite) {
+                // @phpstan-ignore foreach.nonIterable (PHP iterates public object properties)
                 foreach ($target as &$inner) {
                     $inner = $value;
                 }
@@ -266,6 +269,7 @@ if (! function_exists('data_forget')) {
                         }
                     }
                 } else {
+                    // @phpstan-ignore foreach.nonIterable (PHP iterates public object properties)
                     foreach ($target as &$inner) {
                         data_forget($inner, $segments);
                     }

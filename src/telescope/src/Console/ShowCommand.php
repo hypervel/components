@@ -67,7 +67,7 @@ class ShowCommand extends Command
 
             $batchEntries = $batchId
                 ? collect($storage->get(null, EntryQueryOptions::forBatchId($batchId)->limit(-1)))->reverse()->values()
-                : collect();
+                : new Collection;
 
             $batchEntries = $batchEntries->reject(fn (EntryResult $other): bool => $other->id === $entry->id)
                 ->when($types->isNotEmpty(), fn (Collection $entries): Collection => $entries->whereIn('type', $types))
@@ -345,7 +345,7 @@ class ShowCommand extends Command
     /**
      * Render the batch context for the given entry.
      *
-     * @param Collection<string, Collection<int, EntryResult>> $batchByType
+     * @param Collection<array-key, Collection<int, EntryResult>> $batchByType
      * @param Collection<int, string> $requestedTypes
      */
     protected function renderBatchContext(string $batchId, Collection $batchByType, Collection $requestedTypes): void

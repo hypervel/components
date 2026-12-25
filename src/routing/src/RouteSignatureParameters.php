@@ -109,6 +109,7 @@ class RouteSignatureParameters
     {
         [$class, $method] = Str::parseCallback($uses);
 
+        // @phpstan-ignore argument.type (reflection checks the controller name)
         return static::resolveActionMethod(new ReflectionClass($class), $method)?->getParameters() ?? [];
     }
 

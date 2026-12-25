@@ -136,6 +136,8 @@ trait ResolvesRouteDependencies
 
     /**
      * Resolve a class dependency or its optional enum default.
+     *
+     * @param class-string $className
      */
     private function resolveClassParameter(string $className, ?ReflectionParameter $parameter = null): mixed
     {

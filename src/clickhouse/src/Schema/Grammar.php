@@ -446,6 +446,7 @@ class Grammar extends BaseGrammar
      */
     public function compileDropColumn(Blueprint $blueprint, Fluent $command): array
     {
+        // @phpstan-ignore return.type (the blueprint normalizes the column keys)
         return array_map(
             fn (string $column): string => 'alter table ' . $this->tableWithCluster($blueprint) . ' drop column ' . $this->wrapValue($column),
             $command['columns'],

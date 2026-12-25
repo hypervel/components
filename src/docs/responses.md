@@ -198,17 +198,20 @@ By default, thanks to the `Hypervel\Cookie\Middleware\EncryptCookies` middleware
 })
 ```
 
-Alternatively, you may encrypt only a specific set of cookies by passing them to the `only` argument. Every cookie not listed will remain unencrypted and readable by the client:
+Alternatively, you may encrypt only a specific set of cookies by passing them to the `only` argument. Every cookie not listed, including the cookies Hypervel sets itself such as the session cookie, will remain unencrypted and may be read and changed by the client:
 
 ```php
 ->withMiddleware(function (Middleware $middleware): void {
     $middleware->encryptCookies(only: [
-        'session_cookie',
+        'cookie_name',
     ]);
 })
 ```
 
 When the `only` list is not empty, it takes precedence over the `except` list.
+
+> [!WARNING]
+> The `only` argument may not be used with the `cookie` [session driver](/docs/{{version}}/session), which stores each session in a cookie named after the session's ID. Hypervel will throw an exception when a session is read.
 
 > [!NOTE]
 > In general, cookie encryption should never be disabled, as this exposes your cookies to potential client-side data exposure and tampering.

@@ -57,7 +57,7 @@ trait HasNode
     /**
      * Pending operations.
      *
-     * @var list<mixed>
+     * @var array<mixed>
      */
     protected array $pending = [];
 
@@ -1319,7 +1319,14 @@ trait HasNode
      */
     public function newCollection(array $models = []): Collection
     {
-        return new Collection($models);
+        /** @var Collection<array-key, static> $collection */
+        $collection = new Collection($models);
+
+        if (Model::isAutomaticallyEagerLoadingRelationships()) {
+            $collection->withRelationshipAutoloading();
+        }
+
+        return $collection;
     }
 
     /**
@@ -1339,7 +1346,7 @@ trait HasNode
 
         $instance->save();
 
-        $relation = new Collection;
+        $relation = $instance->newCollection();
 
         foreach ((array) $children as $child) {
             $relation->add(static::create($child, $instance));

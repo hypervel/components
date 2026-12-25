@@ -11,6 +11,7 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Redis\PhpRedisClusterConnection;
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -27,6 +28,7 @@ class CleanupVerificationCheckTest extends TestCase
         $store = Double::for(RedisStore::class)->strict();
         $storeContext = Double::for(StoreContext::class)->strict();
         $store->expects('getContext')->returns($storeContext);
+        $storeContext->expects('withConnection')->resolves(static fn (callable $callback): mixed => $callback($connection));
         $storeContext->expects('registeredTags')->resolves(static function (): Generator {
             yield ['other'];
             yield ['_doctor:test:leftover'];
@@ -34,7 +36,7 @@ class CleanupVerificationCheckTest extends TestCase
         $context = new DoctorContext(
             cache: new Repository($store),
             store: $store,
-            redis: $connection,
+            redis: Double::for(RedisProxy::class)->strict(),
             cachePrefix: 'cache:',
             storeName: 'redis',
         );

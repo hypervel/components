@@ -41,7 +41,7 @@ class Connector
      *
      * @throws Exception
      */
-    public function createConnection(string $dsn, array $config, array $options): PDO
+    public function createConnection(string $dsn, #[SensitiveParameter] array $config, array $options): PDO
     {
         if (($options[PDO::ATTR_ERRMODE] ?? PDO::ERRMODE_EXCEPTION) !== PDO::ERRMODE_EXCEPTION) {
             throw new InvalidArgumentException('Database connection [options] must use PDO::ERRMODE_EXCEPTION.');
@@ -111,7 +111,7 @@ class Connector
      * @param array<string, mixed> $config
      * @return array<int, mixed>
      */
-    public function getOptions(array $config): array
+    public function getOptions(#[SensitiveParameter] array $config): array
     {
         $options = $config['options'] ?? [];
 
@@ -148,7 +148,7 @@ class Connector
      *
      * @param array<string, mixed> $config
      */
-    protected function getLockTimeout(array $config): ?int
+    protected function getLockTimeout(#[SensitiveParameter] array $config): ?int
     {
         if (! isset($config['lock_timeout'])) {
             return null;

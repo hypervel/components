@@ -16,6 +16,8 @@ final class SessionCookie
 {
     /**
      * Apply the request's session scope to a credential cookie, including when expiring it.
+     *
+     * @param null|''|'lax'|'none'|'strict' $sameSite
      */
     public static function scope(
         Cookie $cookie,

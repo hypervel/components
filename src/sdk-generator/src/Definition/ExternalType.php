@@ -45,7 +45,7 @@ class ExternalType
      */
     public function providedBy(string ...$packages): static
     {
-        $this->packages = [...$this->packages, ...$packages];
+        $this->packages = [...$this->packages, ...array_values($packages)];
 
         return $this;
     }
@@ -83,6 +83,7 @@ class ExternalType
         }
 
         try {
+            // @phpstan-ignore argument.type (reflection checks the name and the failure is caught)
             $type = new ReflectionClass($this->class);
         } catch (ReflectionException $exception) {
             throw new InvalidDefinitionException("Cannot resolve external type [{$this->class}] in [{$definition}].", previous: $exception);

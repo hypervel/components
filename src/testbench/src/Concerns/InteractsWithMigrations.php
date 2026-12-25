@@ -123,6 +123,7 @@ trait InteractsWithMigrations
 
         $options['--realpath'] = true;
 
+        // @phpstan-ignore return.type (an array that is not a list holds the command options by name)
         return $options;
     }
 

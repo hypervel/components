@@ -95,6 +95,8 @@ class Terminal
 
     /**
      * Read output from the terminal.
+     *
+     * @param positive-int $length
      */
     public function read(int $length = 8192): string
     {

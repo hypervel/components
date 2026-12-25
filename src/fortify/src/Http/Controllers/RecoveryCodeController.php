@@ -38,7 +38,7 @@ class RecoveryCodeController extends Controller
             Fortify::currentEncrypter()->decrypt($recoveryCodes),
             true,
             flags: JSON_THROW_ON_ERROR,
-        ));
+        ), headers: ['Cache-Control' => 'no-store, private']);
     }
 
     /**

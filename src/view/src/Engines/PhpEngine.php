@@ -52,6 +52,7 @@ class PhpEngine implements Engine
             $this->handleViewException($e, $obLevel);
         }
 
+        // @phpstan-ignore argument.type (the buffer opened above is still active)
         return ltrim(ob_get_clean());
     }
 

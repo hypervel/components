@@ -53,6 +53,7 @@ class PurgeCommand extends Command
             // Names must match exactly, so "01" and "1" stay distinct.
             $features = array_values(array_diff(
                 array_map($store->name(...), $features ?: $store->stored()),
+                // @phpstan-ignore argument.type (an --except given without a name must fail before anything is purged)
                 array_map($store->name(...), $except),
             ));
         }

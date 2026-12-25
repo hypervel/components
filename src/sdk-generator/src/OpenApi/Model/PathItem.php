@@ -11,7 +11,7 @@ readonly class PathItem
     /**
      * Retain the route occurrence and each resolved field's original address.
      *
-     * @param array<string, SourceTarget> $fields
+     * @param array<int|string, SourceTarget> $fields
      */
     public function __construct(
         public SourceTarget $rawSource,

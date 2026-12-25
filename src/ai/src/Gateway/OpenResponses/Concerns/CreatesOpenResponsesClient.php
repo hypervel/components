@@ -17,6 +17,8 @@ trait CreatesOpenResponsesClient
 
     /**
      * Get an HTTP client for the Open Responses API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

@@ -14,6 +14,7 @@ use League\Flysystem\FilesystemAdapter as FlysystemAdapter;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToReadFile;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
 use function array_merge;
@@ -32,7 +33,7 @@ class AwsS3V3Adapter extends FilesystemAdapter
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(FilesystemOperator $driver, FlysystemAdapter $adapter, array $config, S3Client $client)
+    public function __construct(FilesystemOperator $driver, FlysystemAdapter $adapter, #[SensitiveParameter] array $config, S3Client $client)
     {
         $config['directory_separator'] = '/';
 

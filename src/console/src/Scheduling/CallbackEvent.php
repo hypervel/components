@@ -121,6 +121,7 @@ class CallbackEvent extends Event
     {
         try {
             $result = is_object($this->callback)
+                // @phpstan-ignore argument.type (an invokable object and __invoke form a callable)
                 ? $container->call([$this->callback, '__invoke'], $this->parameters)
                 : $container->call($this->callback, $this->parameters);
 

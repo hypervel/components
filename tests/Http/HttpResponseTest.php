@@ -12,6 +12,7 @@ use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Contracts\Support\MessageProvider;
 use Hypervel\Contracts\Support\Renderable;
 use Hypervel\Cookie\CookieJar;
+use Hypervel\Http\Exceptions\HttpResponseException;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
@@ -24,6 +25,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonSerializable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\HeaderBag;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -425,6 +427,18 @@ class HttpResponseTest extends TestCase
 
         $response = new RedirectResponse('foo.bar');
         $response->doesNotExist('bar');
+    }
+
+    public function testHttpResponseExceptionAcceptsPreviousExceptionWithStringCode(): void
+    {
+        $previous = new class('Connection lost') extends RuntimeException {
+            protected $code = 'HY000';
+        };
+
+        $exception = new HttpResponseException(new Response, $previous);
+
+        $this->assertSame(0, $exception->getCode());
+        $this->assertSame($previous, $exception->getPrevious());
     }
 }
 

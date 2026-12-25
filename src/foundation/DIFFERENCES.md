@@ -18,6 +18,7 @@
 - The default `dev` server process runs `php artisan watch` so the Watcher package can own and restart the long-running Swoole server. Official Hypervel skeletons and starter kits include `hypervel/watcher` as a development dependency.
 - Laravel's default Pail process is omitted because Hypervel has no Pail-equivalent command. Application logging remains controlled by the application's logging configuration.
 - Laravel's optional Whoops exception renderer is omitted. Hypervel's built-in renderer provides framework-aware query details and Blade source mapping while applications may still bind a custom `ExceptionRenderer` implementation.
+- A `dontFlash` name without a dot, including the default password fields, is left out of flashed input at any depth, so a nested field such as `account[password]` is not stored in the session. Laravel removes it at the top level only. A name with a dot is still one exact path.
 - Laravel's deprecated `HandleExceptions::forgetApp()` is omitted. Use `HandleExceptions::flushState()` for test cleanup.
 - Laravel's `DatabaseMigrations` trait runs `migrate:rollback` during teardown. Hypervel [drops the tables on each database it refreshed](https://hypervel.org/docs/database-testing#resetting-the-database-after-each-test). Use disposable test databases and clean up external resources in the test.
 - Laravel Mix and the `mix()` helper are not ported; use Vite instead.

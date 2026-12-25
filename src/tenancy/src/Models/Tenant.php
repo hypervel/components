@@ -24,6 +24,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Casts\AsTenantSettings;
 use Hypervel\Tenancy\Contracts\Tenant as TenantContract;
+use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveStatementLimits;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Builders\TenantRootBuilder;
@@ -59,7 +60,7 @@ use function trim;
  * @property ?CarbonInterface $purge_eligible_at
  * @property ?CarbonInterface $purge_started_at
  * @property ?string $imported_manifest_hash
- * @property null|array{roots?: list<string>, participants?: list<string>, discarded_participants?: array<array-key, true>, skipped_rows?: array<string, int>, cleaner_progress?: array<string, array<string, mixed>|true>} $import_finalization
+ * @property null|array{roots?: list<string>, participants?: list<string>, discarded_participants?: array<array-key, true>, skipped_rows?: array<string, int>, cleaner_progress?: array<class-string<TenantExternalStateCleaner>, array<string, mixed>|true>} $import_finalization
  * @property ?CarbonInterface $created_at
  * @property ?CarbonInterface $updated_at
  * @property-read HasMany<TenantDomain, $this> $domains

@@ -9,7 +9,6 @@ use DateTimeZone;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Container\Container;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
@@ -24,7 +23,6 @@ use Hypervel\Support\Stringable;
 use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
-use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -39,7 +37,6 @@ use function array_shift;
 use function date_default_timezone_get;
 use function date_default_timezone_set;
 use function hash;
-use function spl_object_id;
 use function strlen;
 
 enum EventTestTimezoneStringEnum: string
@@ -86,20 +83,6 @@ class EventTest extends TestCase
 
     // REMOVED: Laravel's buildCommand() and user() tests; coroutine tasks do not use shell wrappers.
 
-    public function testSendOutputToWithIsNotFile(): void
-    {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
-
-        $event->sendOutputTo($output = 'test.log');
-        $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('isFile')
-            ->with($output)
-            ->returns(false);
-
-        $this->container->instance(Filesystem::class, $filesystem);
-        $event->writeOutput($this->container);
-    }
-
     public function testSendOutputTo(): void
     {
         $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
@@ -111,9 +94,6 @@ class EventTest extends TestCase
             ->returns($result = 'PHP 8.3.17 (cli) (built: Feb 11 2025 22:03:03) (NTS)');
 
         $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('isFile')
-            ->with($output)
-            ->returns(true);
         $filesystem->expects('put')
             ->with($output, $result)
             ->returns(strlen($result));
@@ -122,30 +102,6 @@ class EventTest extends TestCase
         $this->container->instance(Filesystem::class, $filesystem);
 
         $event->writeOutput($this->container);
-    }
-
-    public function testSendOutputToWithSystemProcess(): void
-    {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
-        $event->isSystem = true;
-
-        $event->sendOutputTo($output = 'test.log');
-
-        $process = $this->mockProcess();
-        $process->expects('getOutput')
-            ->returns($result = 'PHP 8.3.17 (cli) (built: Feb 11 2025 22:03:03) (NTS)');
-        CoroutineContext::set($key = '__console.scheduling_process.' . spl_object_id($event), $process);
-
-        $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('put')
-            ->with($output, $result)
-            ->returns(strlen($result));
-
-        $this->container->instance(Filesystem::class, $filesystem);
-
-        $event->writeOutput($this->container);
-
-        CoroutineContext::forget($key);
     }
 
     public function testDaysOfMonthMethod(): void
@@ -162,6 +118,9 @@ class EventTest extends TestCase
         $event = new Event(new FakeEventMutex, 'php -i');
         $event->daysOfMonth(days: [1, 15]);
         $this->assertSame('0 0 1,15 * *', $event->getExpression());
+
+        $event->daysOfMonth([1, 2], 15);
+        $this->assertSame('0 0 1,2,15 * *', $event->getExpression());
     }
 
     public function testEventDoesNotRunWhenPausedByDefault(): void
@@ -373,7 +332,6 @@ class EventTest extends TestCase
         });
 
         $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('isFile')->with($output)->returns(true);
         $filesystem->expects('put')->with($output, 'output')->returns(false);
         $this->container->instance(Filesystem::class, $filesystem);
 
@@ -435,7 +393,6 @@ class EventTest extends TestCase
         if ($failurePhase === 'output') {
             $event->sendOutputTo('test.log')->after($cancel);
             $filesystem = Double::for(Filesystem::class)->strict();
-            $filesystem->expects('isFile')->with('test.log')->returns(true);
             $filesystem->expects('put')->with('test.log', 'output')->returns(false);
             $this->container->instance(Filesystem::class, $filesystem);
             $mutex->expects('forget');
@@ -488,9 +445,6 @@ class EventTest extends TestCase
             ->returns($result = 'PHP 8.3.17 (cli) (built: Feb 11 2025 22:03:03) (NTS)');
 
         $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('isFile')
-            ->with($output)
-            ->returns(true);
         $filesystem->expects('append')
             ->with($output, $result)
             ->returns(strlen($result));
@@ -510,7 +464,6 @@ class EventTest extends TestCase
         $kernel->expects('output')->returns($result = 'output');
 
         $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('isFile')->with($output)->returns(true);
         $filesystem->expects('put')->with($output, $result)->returns(false);
 
         $this->container->instance(KernelContract::class, $kernel);
@@ -531,7 +484,6 @@ class EventTest extends TestCase
         $kernel->expects('output')->returns($result = 'output');
 
         $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('isFile')->with($output)->returns(true);
         $filesystem->expects('append')->with($output, $result)->returns(3);
 
         $this->container->instance(KernelContract::class, $kernel);
@@ -597,87 +549,23 @@ class EventTest extends TestCase
         $event->callAfterCallbacks($this->container);
     }
 
-    public function testProcessIsRetainedThroughAfterCallbacksAndReleasedAfterSuccess(): void
-    {
-        $outputDuringCallback = null;
-        $process = $this->mockProcess();
-        $process->expects('getOutput')->returns('process output');
-
-        $event = new EventTestProcessEvent(Double::for(EventMutex::class)->strict(), $process);
-        $event->after(function (Event $event) use (&$outputDuringCallback): void {
-            $outputDuringCallback = $event->getOutput($this->container);
-        });
-
-        $event->run($this->container);
-
-        $this->assertSame('process output', $outputDuringCallback);
-        $this->assertFalse($event->hasRetainedProcess());
-    }
-
-    public function testProcessIsReleasedAfterExecutionFailure(): void
-    {
-        $event = new EventTestProcessEvent(
-            Double::for(EventMutex::class)->strict(),
-            $this->mockProcess(),
-            new RuntimeException('execution failed')
-        );
-
-        try {
-            $event->run($this->container);
-            $this->fail('The execution exception was not thrown.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('execution failed', $exception->getMessage());
-        }
-
-        $this->assertFalse($event->hasRetainedProcess());
-    }
-
-    public function testProcessIsReleasedAfterOutputFailure(): void
-    {
-        $afterCalled = false;
-        $process = $this->mockProcess();
-        $process->expects('getOutput')->returns('process output');
-
-        $event = new EventTestProcessEvent(Double::for(EventMutex::class)->strict(), $process);
-        $event->sendOutputTo($output = 'test.log');
-        $event->after(function () use (&$afterCalled): void {
-            $afterCalled = true;
-        });
-
-        $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('put')->with($output, 'process output')->returns(false);
-        $this->container->instance(Filesystem::class, $filesystem);
-
-        try {
-            $event->run($this->container);
-            $this->fail('The output exception was not thrown.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('Unable to write the scheduled event output to [test.log].', $exception->getMessage());
-        }
-
-        $this->assertTrue($afterCalled);
-        $this->assertFalse($event->hasRetainedProcess());
-    }
-
     #[TestWith([false])]
     #[TestWith([true])]
-    public function testOutputCancellationReleasesTheMutexAndProcessWithoutRunningAfterCallbacks(bool $cleanupThrows): void
+    public function testOutputCancellationReleasesTheMutexWithoutRunningAfterCallbacks(bool $cleanupThrows): void
     {
         $cancellation = new CanceledException('Output write canceled.');
         $cleanup = $cleanupThrows ? new RuntimeException('Output cleanup failed.') : null;
         $afterCalled = false;
-        $process = $this->mockProcess();
-        $process->expects('getOutput')->returns('process output');
         $mutex = Double::for(EventMutex::class)->strict();
         $mutex->expects('create')->returns(true);
         $mutex->expects('forget');
-        $event = new EventTestProcessEvent($mutex, $process);
+        $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping()->sendOutputTo('test.log');
         $event->after(static function () use (&$afterCalled): void {
             $afterCalled = true;
         });
         $filesystem = Double::for(Filesystem::class)->strict();
-        $filesystem->expects('put')->with('test.log', 'process output')->resolves(
+        $filesystem->expects('put')->with('test.log', 'output')->resolves(
             static function () use ($cancellation, $cleanup): never {
                 try {
                     throw $cancellation;
@@ -698,23 +586,7 @@ class EventTest extends TestCase
         }
 
         $this->assertFalse($afterCalled);
-        $this->assertFalse($event->hasRetainedProcess());
         $event->releaseMutexOnTerminationSignal();
-    }
-
-    public function testProcessIsReleasedAfterAfterCallbackFailure(): void
-    {
-        $event = new EventTestProcessEvent(Double::for(EventMutex::class)->strict(), $this->mockProcess());
-        $event->after(fn () => throw new RuntimeException('after callback failed'));
-
-        try {
-            $event->run($this->container);
-            $this->fail('The after callback exception was not thrown.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('after callback failed', $exception->getMessage());
-        }
-
-        $this->assertFalse($event->hasRetainedProcess());
     }
 
     public function testNextRunDate(): void
@@ -723,6 +595,17 @@ class EventTest extends TestCase
         $event->dailyAt('10:15');
 
         $this->assertSame('10:15:00', $event->nextRunDate()->toTimeString());
+    }
+
+    public function testNextRunDateWithTimezoneObject(): void
+    {
+        $event = new Event(new FakeEventMutex, 'php -i');
+        $event->dailyAt('10:15')->timezone(new DateTimeZone('Asia/Tokyo'));
+
+        $nextRunDate = $event->nextRunDate();
+
+        $this->assertSame('10:15:00', $nextRunDate->toTimeString());
+        $this->assertSame('Asia/Tokyo', $nextRunDate->getTimezone()->getName());
     }
 
     public function testCustomMutexName(): void
@@ -1131,17 +1014,6 @@ class EventTest extends TestCase
         $event->environments(ScheduledEventTestEnvironment::Local, ScheduledEventTestEnvironment::Production);
         $this->assertSame(['local', 'production'], $event->environments);
     }
-
-    /**
-     * Create a process double that tolerates Symfony's destructor calling stop(0).
-     */
-    private function mockProcess(): Process&DoubleInterface
-    {
-        $process = Double::for(Process::class)->strict();
-        $process->allows('stop')->with(0.0)->returns(0);
-
-        return $process;
-    }
 }
 
 class EventTestInvokableFilter
@@ -1209,41 +1081,5 @@ class EventTestFailingExitCodeEvent extends EventTestExecutableEvent
     protected function setExitCode(int $exitCode): void
     {
         throw new RuntimeException('exit publication failed');
-    }
-}
-
-class EventTestProcessEvent extends Event
-{
-    /**
-     * Create a new process event.
-     */
-    public function __construct(
-        EventMutex $mutex,
-        protected Process $process,
-        protected ?Throwable $executionException = null
-    ) {
-        parent::__construct($mutex, 'test:process', isSystem: true);
-    }
-
-    /**
-     * Determine whether the process remains in coroutine context.
-     */
-    public function hasRetainedProcess(): bool
-    {
-        return CoroutineContext::has($this->processContextKey());
-    }
-
-    /**
-     * Retain the process and simulate its execution outcome.
-     */
-    protected function execute(ContainerContract $container): int
-    {
-        CoroutineContext::set($this->processContextKey(), $this->process);
-
-        if ($this->executionException !== null) {
-            throw $this->executionException;
-        }
-
-        return 0;
     }
 }

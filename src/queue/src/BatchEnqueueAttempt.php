@@ -38,7 +38,7 @@ class BatchEnqueueAttempt
     /**
      * Keep the weight of sends that may have reached the transport.
      *
-     * @param array<int, int|string> $offsets
+     * @param array<int, decimal-int-string|int> $offsets
      */
     public function attempting(array $offsets): void
     {
@@ -48,7 +48,7 @@ class BatchEnqueueAttempt
     /**
      * Record a confirmed write before running any post-send listeners.
      *
-     * @param array<int, int|string> $offsets
+     * @param array<int, decimal-int-string|int> $offsets
      */
     public function accepted(array $offsets): void
     {
@@ -59,7 +59,7 @@ class BatchEnqueueAttempt
     /**
      * Clear uncertainty when the transport confirms rejection.
      *
-     * @param array<int, int|string> $offsets
+     * @param array<int, decimal-int-string|int> $offsets
      */
     public function rejected(array $offsets): void
     {

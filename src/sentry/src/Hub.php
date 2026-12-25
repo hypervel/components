@@ -32,7 +32,7 @@ use Sentry\Tracing\Transaction;
 use Sentry\Tracing\TransactionContext;
 use Throwable;
 
-use function array_key_last;
+use function array_last;
 use function array_pop;
 use function count;
 use function is_float;
@@ -592,15 +592,13 @@ class Hub implements HubInterface
      */
     private function getStackTop(): Layer
     {
-        $stack = $this->getStack();
-
-        return $stack[array_key_last($stack)];
+        return array_last($this->getStack());
     }
 
     /**
      * Get the current coroutine's initialized layer stack.
      *
-     * @return list<Layer>
+     * @return non-empty-list<Layer>
      */
     private function getStack(): array
     {

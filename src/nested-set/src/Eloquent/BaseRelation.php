@@ -31,12 +31,19 @@ use function usort;
  *
  * @template TModel of Model
  *
+ * @phpstan-type ResultBucket<TNode of Model> array{
+ *     models: list<TNode>, keys: list<null|string>, lfts: list<int>,
+ *     rgts: list<int>, positions: list<int>, ordered: bool
+ * }
+ *
  * @extends Relation<TModel, TModel, NestedSetCollection<int, TModel>>
  */
 abstract class BaseRelation extends Relation
 {
     /**
      * The maximum number of "or" constraints chained in one eager constraint group.
+     *
+     * @var positive-int
      */
     protected const int EAGER_CONSTRAINT_GROUP_SIZE = 64;
 
@@ -146,6 +153,7 @@ abstract class BaseRelation extends Relation
             });
         }
 
+        // @phpstan-ignore return.type (the node's own query has the builder class of the query it replaces)
         return $query;
     }
 
@@ -173,9 +181,11 @@ abstract class BaseRelation extends Relation
     public function getResults(): Collection
     {
         if (! $this->parent->exists) {
+            // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
             return $this->related->newCollection();
         }
 
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->query->get();
     }
 
@@ -368,7 +378,7 @@ abstract class BaseRelation extends Relation
      * Group eager results by scope in left-bound order, keeping their query positions.
      *
      * @param Collection<int, TModel> $results
-     * @return array<string, array{models: list<TModel>, keys: list<null|string>, lfts: list<int>, rgts: list<int>, positions: list<int>, ordered: bool}>
+     * @return array<string, ResultBucket<TModel>>
      */
     protected function sortedResultBuckets(Collection $results, bool $includeRgt): array
     {
@@ -416,7 +426,7 @@ abstract class BaseRelation extends Relation
     /**
      * Restore query order among matched bucket entries when the bucket was re-sorted.
      *
-     * @param array{models: list<TModel>, keys: list<null|string>, lfts: list<int>, rgts: list<int>, positions: list<int>, ordered: bool} $bucket
+     * @param ResultBucket<TModel> $bucket
      * @param list<int> $matches bucket indexes in left-bound order
      * @return list<TModel>
      */

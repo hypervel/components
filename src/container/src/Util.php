@@ -51,6 +51,8 @@ class Util
      * Get the class name of the given parameter's type, if possible.
      *
      * From Reflector::getParameterClassName() in Hypervel\Support.
+     *
+     * @return null|class-string
      */
     public static function getParameterClassName(ReflectionParameter $parameter): ?string
     {
@@ -62,14 +64,15 @@ class Util
 
         $name = $type->getName();
 
-        if ($name === 'self') {
-            return $parameter->getDeclaringClass()?->getName() ?? $name;
+        if ($name === 'self' && $class = $parameter->getDeclaringClass()) {
+            return $class->getName();
         }
 
         if ($name === 'parent' && $parent = $parameter->getDeclaringClass()?->getParentClass()) {
             return $parent->getName();
         }
 
+        // @phpstan-ignore return.type (a named type that is not built in names a class)
         return $name;
     }
 

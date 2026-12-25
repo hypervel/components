@@ -29,7 +29,6 @@ use function Hypervel\Prompts\intro;
 use function Hypervel\Prompts\warning;
 use function implode;
 use function in_array;
-use function preg_replace;
 use function sprintf;
 use function str_replace;
 
@@ -185,9 +184,7 @@ class CliRenderer
      */
     private function detailText(string $text): string
     {
-        $text = str_replace(["\r\n", "\r"], "\n", Utils::stripTerminalControls($text));
-
-        return OutputFormatter::escape((string) preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', $text));
+        return OutputFormatter::escape(Utils::stripTerminalControls(str_replace(["\r\n", "\r"], "\n", $text)));
     }
 
     /**

@@ -16,6 +16,8 @@ trait CreatesDeepSeekClient
 
     /**
      * Get an HTTP client for the DeepSeek API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

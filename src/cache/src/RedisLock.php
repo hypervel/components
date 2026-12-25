@@ -10,6 +10,9 @@ use Hypervel\Redis\LuaScripts;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use InvalidArgumentException;
+use RedisException;
+
+use function is_int;
 
 class RedisLock extends Lock implements RefreshableLock
 {
@@ -109,6 +112,10 @@ class RedisLock extends Lock implements RefreshableLock
     public function getRemainingLifetime(): ?float
     {
         $ttl = $this->connection()->ttl($this->name);
+
+        if (! is_int($ttl)) {
+            throw new RedisException('Redis TTL failed.');
+        }
 
         // -2 = key doesn't exist, -1 = key has no expiry
         if ($ttl < 0) {

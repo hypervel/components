@@ -29,6 +29,7 @@ use Hypervel\SdkGenerator\Rendering\ResponseRenderer;
 use Hypervel\SdkGenerator\Rendering\ValueRenderer;
 use LogicException;
 use Nette\PhpGenerator\ClassType;
+use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\Literal;
 use Nette\PhpGenerator\PhpNamespace;
 use Psr\Http\Message\UriInterface;
@@ -46,9 +47,7 @@ use function implode;
 use function in_array;
 use function rtrim;
 use function str_replace;
-use function strrpos;
 use function strtr;
-use function substr;
 use function ucfirst;
 
 class PaginationGenerator
@@ -143,9 +142,8 @@ class PaginationGenerator
             PaginationStrategy::Links => LinkPaginator::class,
             PaginationStrategy::LinkHeader => LinkHeaderPaginator::class,
         };
-        $position = strrpos($className, '\\');
-        $scope = new PhpNamespace(substr($className, 0, $position));
-        $class = $scope->addClass(substr($className, $position + 1))->setExtends($parent);
+        $scope = new PhpNamespace(Helpers::extractNamespace($className));
+        $class = $scope->addClass(Helpers::extractShortName($className))->setExtends($parent);
         $class->addComment('@extends ' . Imports::add($scope, $parent) . '<' . $this->itemType->document($scope) . '>');
         if ($this->operation->source->deprecated) {
             $class->addComment('@deprecated');
@@ -418,6 +416,7 @@ class PaginationGenerator
             if ($role === 'nextCursor' && isset($branch->fields['hasMore'])) {
                 $usesPage = true;
                 $read = "\$value = \$page['value'];\n\$pointer = '';\n\n"
+                    // @phpstan-ignore argument.type (only page counters can come from headers)
                     . $values->extractPath($branch->fields['hasMore'], $failure)
                     . 'if (! ' . $this->wire($scope, 'boolean') . "(\$value, \$pointer)) {\n    {$terminal}\n}\n\n";
             }
@@ -522,6 +521,7 @@ class PaginationGenerator
 
         foreach ($this->pagination->responses as $index => $branch) {
             $read = "\$value = \$page['value'];\n\$pointer = '';\n\n"
+                // @phpstan-ignore argument.type (only page counters can come from headers)
                 . $values->extractPath($branch->fields[$role], $presenceOnly ? 'return false;' : 'return [];')
                 . ($presenceOnly ? '' : "\$links = [];\n\n")
                 . <<<PHP
@@ -575,6 +575,7 @@ class PaginationGenerator
             $condition .= ' && ! in_array($status, ' . ValueRenderer::literal($branch->response->bodylessStatuses) . ', true)';
         }
 
+        // @phpstan-ignore argument.type (a paginated response decodes one JSON media type)
         $body = $responses->mediaCheck($branch->response->media) . "\n\n" . $body;
 
         return "if ({$condition}) {\n    " . str_replace("\n", "\n    ", $body) . "\n}\n\n";

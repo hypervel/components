@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use RedisException;
+
+use function is_array;
 use function version_compare;
 
 class RedisRequirements
@@ -39,6 +42,25 @@ class RedisRequirements
         }
 
         return null;
+    }
+
+    /**
+     * Read server information and any refusal from the same connection.
+     *
+     * @internal
+     * @return array<string, mixed>
+     */
+    public static function serverInfo(RedisProxy $redis): array
+    {
+        return $redis->ensureNotQueueing()->withConnection(static function (RedisConnection $connection): array {
+            $info = $connection->info('server');
+
+            if (! is_array($info)) {
+                throw new RedisException($connection->getLastError() ?? 'Redis did not return server information.');
+            }
+
+            return $info;
+        });
     }
 
     /**

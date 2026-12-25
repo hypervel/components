@@ -20,6 +20,7 @@ use Hypervel\Support\Sleep;
 use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Runtime;
 use Throwable;
@@ -57,7 +58,7 @@ class CurlStreamingHandler
      *
      * @param array<string, mixed> $options
      */
-    public function __construct(array $options = [], protected int $maxIdleConnections = 0)
+    public function __construct(#[SensitiveParameter] array $options = [], protected int $maxIdleConnections = 0)
     {
         $sharing = CurlShareHandleState::fromOption($options['transport_sharing'] ?? null);
         $this->factory = new CurlFactory(
@@ -72,11 +73,11 @@ class CurlStreamingHandler
      *
      * @param array<string, mixed> $options
      */
-    public static function wrap(callable $fallback, array $options = [], int $maxIdleConnections = 0): Closure
+    public static function wrap(callable $fallback, #[SensitiveParameter] array $options = [], int $maxIdleConnections = 0): Closure
     {
         $streaming = null;
 
-        return static function (RequestInterface $request, array $requestOptions) use ($fallback, $options, $maxIdleConnections, &$streaming): PromiseInterface {
+        return static function (RequestInterface $request, #[SensitiveParameter] array $requestOptions) use ($fallback, $options, $maxIdleConnections, &$streaming): PromiseInterface {
             if (empty($requestOptions['stream']) || ! self::supports($requestOptions)) {
                 return $fallback($request, $requestOptions);
             }
@@ -92,7 +93,7 @@ class CurlStreamingHandler
      *
      * @param array<string, mixed> $options
      */
-    public static function supports(array $options): bool
+    public static function supports(#[SensitiveParameter] array $options): bool
     {
         return Coroutine::inCoroutine()
             && (Runtime::getHookFlags() & SWOOLE_HOOK_NATIVE_CURL) !== 0
@@ -107,7 +108,7 @@ class CurlStreamingHandler
      * @param array<string, mixed> $options
      * @return PromiseInterface<ResponseInterface>
      */
-    public function __invoke(RequestInterface $request, array $options): PromiseInterface
+    public function __invoke(RequestInterface $request, #[SensitiveParameter] array $options): PromiseInterface
     {
         // Guzzle has consumed the stack; retaining it would keep its response alive.
         unset($options['handler']);

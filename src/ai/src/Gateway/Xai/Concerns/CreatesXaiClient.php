@@ -16,6 +16,8 @@ trait CreatesXaiClient
 
     /**
      * Get an HTTP client for the xAI API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

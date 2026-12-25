@@ -48,17 +48,21 @@ use Hypervel\Http\Request;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Password;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionProperty;
+use RuntimeException;
+use SensitiveParameter;
 use Workbench\App\Models\User;
 
 use function json_decode;
 
 class FortifyApiTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     #[DataProvider('controllersWithoutRequiredConstructorsProvider')]
@@ -209,6 +213,18 @@ class FortifyApiTest extends TestCase
 
         $this->assertTrue($action(Double::for(StatefulGuard::class)->strict(), new User, 'secret'));
         $this->assertTrue($action->customCallbackInvoked);
+    }
+
+    public function testConfirmPasswordHidesThePasswordFromExceptionTraces(): void
+    {
+        Fortify::confirmPasswordsUsing(
+            static fn (User $user, #[SensitiveParameter] string $password): bool => throw new RuntimeException('Confirmation failed'),
+        );
+
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => (new ConfirmPassword)(Double::for(StatefulGuard::class)->strict(), new User, 'secret-password'),
+        );
     }
 
     public function testLoginRateLimiterDispatchesThroughProtectedThrottleKeyMethod(): void

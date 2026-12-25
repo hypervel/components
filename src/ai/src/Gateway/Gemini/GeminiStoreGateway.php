@@ -262,6 +262,8 @@ class GeminiStoreGateway implements StoreGateway, ListsStoreFiles
 
     /**
      * Get an HTTP client for the Gemini File Search API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider): PendingRequest
     {

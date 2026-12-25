@@ -81,6 +81,7 @@ class WebSocketRuntimeContextTest extends TestCase
         $route = Double::for(Route::class)->strict();
         $route->allows('getControllerClass')->returns(SentryWebSocketRuntimeHandler::class);
         $router = Double::for(Router::class)->strict();
+        $router->allows('current')->returns($route);
         $router->allows('gatherRouteMiddleware')->with(Argument::same($route))->returns([]);
         $router->expects('dispatchToCallback')
             ->resolves(static function (HttpRequest $request) use ($route): Response {

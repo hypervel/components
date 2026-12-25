@@ -104,9 +104,11 @@ class AttributeParser
      */
     protected static function resolveAttribute(ReflectionAttribute $attribute): array
     {
-        $instance = isset(class_implements($attribute->getName())[Resolvable::class])
-            ? transform($attribute->newInstance(), static fn (Resolvable $instance) => $instance->resolve())
-            : $attribute->newInstance();
+        $instance = $attribute->newInstance();
+
+        if ($instance instanceof Resolvable) {
+            $instance = $instance->resolve();
+        }
 
         if ($instance === null) {
             return [null, null];

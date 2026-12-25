@@ -76,12 +76,14 @@ class RedisWorkloadRepository implements WorkloadRepository
      */
     private function processes(): array
     {
-        return collect($this->supervisors->all())->pluck('processes')->reduce(function ($final, $queues) {
-            foreach ($queues as $queue => $processes) {
-                $final[$queue] = isset($final[$queue]) ? $final[$queue] + $processes : $processes;
-            }
+        $totals = [];
 
-            return $final;
-        }, []);
+        foreach ($this->supervisors->all() as $supervisor) {
+            foreach ($supervisor->processes as $queue => $count) {
+                $totals[$queue] = ($totals[$queue] ?? 0) + $count;
+            }
+        }
+
+        return $totals;
     }
 }

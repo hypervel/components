@@ -37,8 +37,17 @@ use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\Interfaces\ImageManagerInterface;
 
+use function abs;
 use function class_exists;
+use function cos;
+use function count;
+use function deg2rad;
+use function getimagesizefromstring;
 use function in_array;
+use function intdiv;
+use function max;
+use function round;
+use function sin;
 use function substr;
 
 abstract class InterventionDriver implements Driver
@@ -57,8 +66,10 @@ abstract class InterventionDriver implements Driver
 
     /**
      * Create a new Intervention driver instance.
+     *
+     * @param null|int $maxPixels the most pixels an image may hold once decoded, counting every frame
      */
-    public function __construct()
+    public function __construct(protected ?int $maxPixels = null)
     {
         $this->ensureRequirementsAreMet();
         $this->manager = $this->createManager();
@@ -68,6 +79,68 @@ abstract class InterventionDriver implements Driver
      * Create the underlying Intervention image manager.
      */
     abstract protected function createManager(): ImageManagerInterface;
+
+    /**
+     * Read the width, height and number of frames the driver would decode, without decoding them.
+     *
+     * @return null|array{0: int, 1: int, 2: int} null when the header cannot be read
+     */
+    protected function measure(string $contents): ?array
+    {
+        $size = @getimagesizefromstring($contents);
+
+        return $size === false ? null : [$size[0], $size[1], 1];
+    }
+
+    /**
+     * Decode the given image contents.
+     *
+     * A small file can describe an image that needs gigabytes once decoded, which would stop the worker
+     * and every request it is serving, so the size is read from the header first.
+     *
+     * @throws ImageException
+     */
+    protected function decode(string $contents): ImageInterface
+    {
+        if ($this->maxPixels !== null && ($size = $this->measure($contents)) !== null) {
+            $this->ensureWithinPixelLimit(...$size);
+        }
+
+        return $this->manager->decode($contents);
+    }
+
+    /**
+     * Ensure an image of the given size is within the pixel limit.
+     *
+     * @throws ImageException
+     */
+    protected function ensureWithinPixelLimit(int $width, int $height, int $frames): void
+    {
+        if ($this->maxPixels === null) {
+            return;
+        }
+
+        // Dividing the limit cannot overflow, where multiplying the sizes could.
+        if ($width > intdiv(intdiv($this->maxPixels, max($frames, 1)), max($height, 1))) {
+            throw new ImageException("The image is larger than the limit of [{$this->maxPixels}] pixels.");
+        }
+    }
+
+    /**
+     * Get the size of the canvas that holds an image once it is rotated.
+     *
+     * @return array{0: int, 1: int}
+     */
+    protected function rotatedSize(int $width, int $height, float $angle): array
+    {
+        $sine = abs(sin(deg2rad($angle)));
+        $cosine = abs(cos(deg2rad($angle)));
+
+        return [
+            (int) round($width * $cosine + $height * $sine),
+            (int) round($width * $sine + $height * $cosine),
+        ];
+    }
 
     /**
      * Ensure Intervention Image is installed.
@@ -95,13 +168,30 @@ abstract class InterventionDriver implements Driver
             throw new ImageException("The image format [{$mimeType}] is not supported.");
         }
 
-        $image = $this->manager->decode($contents);
+        $image = $this->decode($contents);
 
         foreach ($pipeline->transformations as $transformation) {
             if ($handler = $this->transformationHandlerFor($transformation)) {
                 $image = $handler($image, $transformation);
 
                 continue;
+            }
+
+            // Scaling never enlarges, so these are the transformations that can ask for a larger image.
+            $size = match (true) {
+                $transformation instanceof Cover,
+                $transformation instanceof Contain,
+                $transformation instanceof Crop => [$transformation->width, $transformation->height],
+                $transformation instanceof Resize => [
+                    $transformation->width ?? $image->width(),
+                    $transformation->height ?? $image->height(),
+                ],
+                $transformation instanceof Rotate => $this->rotatedSize($image->width(), $image->height(), $transformation->angle),
+                default => null,
+            };
+
+            if ($size !== null) {
+                $this->ensureWithinPixelLimit($size[0], $size[1], count($image));
             }
 
             $image = match (true) {
@@ -168,7 +258,7 @@ abstract class InterventionDriver implements Driver
      */
     public function dimensions(string $contents): array
     {
-        $image = $this->manager->decode($contents);
+        $image = $this->decode($contents);
 
         try {
             return [$image->width(), $image->height()];
@@ -192,7 +282,7 @@ abstract class InterventionDriver implements Driver
      */
     public function dominantColor(string $contents): string
     {
-        $image = $this->manager->decode($contents);
+        $image = $this->decode($contents);
 
         try {
             return $this->dominantColorFrom($image);

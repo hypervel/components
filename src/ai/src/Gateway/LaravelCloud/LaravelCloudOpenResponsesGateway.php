@@ -121,7 +121,7 @@ class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway implements E
     /**
      * Map an assistant message, replaying only the state an Open Responses model produced.
      *
-     * @param array<int, array<string, mixed>> $input
+     * @param list<array<string, mixed>> $input
      */
     #[Override]
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$input, Provider $provider): void

@@ -12,7 +12,9 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -183,6 +185,7 @@ class AuthServiceProvider extends ServiceProvider
     {
         $ability = (string) enum_value($ability);
         $segments = preg_split('/\s+as\s+/i', $ability, 2);
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (preg_split with this fixed pattern returns a list)
         $ability = trim($segments[0]);
         $explicitAlias = isset($segments[1]) ? trim($segments[1]) : null;
 
@@ -387,7 +390,7 @@ class AuthServiceProvider extends ServiceProvider
      */
     protected function registerEventRebindHandler(): void
     {
-        $this->app->rebinding('events', function ($app, $dispatcher) {
+        $this->app->rebinding('events', function (Container $app, Dispatcher $dispatcher): void {
             if (! $app->resolved('auth')) {
                 return;
             }

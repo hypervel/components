@@ -62,6 +62,7 @@ class ClassValidator
 
         foreach ([...($class->getExtends() === null ? [] : [$class->getExtends()]), ...array_keys($class->getTraits())] as $name) {
             try {
+                // @phpstan-ignore argument.type (reflection checks the name and the failure is caught)
                 $reflection = new ReflectionClass($name);
             } catch (ReflectionException $exception) {
                 throw new GenerationException("Cannot inspect [{$name}] used by [{$artifact->className()}] at [{$artifact->source()->location}].", previous: $exception);

@@ -190,6 +190,7 @@ class SQLiteLexer extends Lexer
 
         if (($byte >= '0' && $byte <= '9') || ($byte === '.' && ($sql[$this->position + 1] ?? '') >= '0' && ($sql[$this->position + 1] ?? '') <= '9')) {
             preg_match('/\G(?:0[xX][0-9A-Fa-f_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)/', $sql, $matches, 0, $this->position);
+            // @phpstan-ignore offsetAccess.notFound (the digit at the offset starts a number)
             $this->position += strlen($matches[0]);
 
             return TokenType::Number;

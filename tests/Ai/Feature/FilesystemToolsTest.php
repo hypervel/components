@@ -196,6 +196,17 @@ class FilesystemToolsTest extends TestCase
         $this->assertStringNotContainsString('root.txt', $result);
     }
 
+    public function testOneInvalidFilenameDoesNotDiscardTheDirectoryListing(): void
+    {
+        $disk = Double::for(FilesystemAdapter::class)->strict();
+        $disk->expects('directories')->with('docs')->returns([]);
+        $disk->expects('files')->with('docs')->returns(["docs/old\xff.txt", 'docs/ok.txt']);
+
+        $result = (new ListFiles($disk))->handle(new Request(['path' => 'docs']));
+
+        $this->assertContains('docs/ok.txt', json_decode($result, true)['files']);
+    }
+
     public function testListFilesCanRecurseIntoSubdirectories(): void
     {
         Storage::disk('local')->put('docs/a.txt', 'A');

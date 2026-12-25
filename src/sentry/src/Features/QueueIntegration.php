@@ -340,6 +340,7 @@ class QueueIntegration extends Feature
         }
 
         $state->jobFrames[$index]['ended'] = true;
+        // @phpstan-ignore offsetAccess.notFound (the frame found above holds its span)
         if ($event->canceled && $state->jobFrames[$index]['span'] !== null) {
             $state->jobFrames[$index]['span'] = null;
             $this->maybeFinishSpan($event->exception === null ? null : $this->cancellationStatus($event->exception));

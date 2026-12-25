@@ -19,7 +19,7 @@ use function strtolower;
  */
 class ParameterMapping
 {
-    /** @var list<array{name: string, in: ?string, action: 'exclude'|'fixed'|'required', value?: ParameterValue}> */
+    /** @var list<array{name: string, in: ?string, action: 'exclude'|'required'}|array{name: string, in: ?string, action: 'fixed', value: ParameterValue}> */
     private array $parameters = [];
 
     /**

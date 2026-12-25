@@ -210,6 +210,7 @@ class ResponseMapping
 
         if ($this->responseClass !== null) {
             try {
+                // @phpstan-ignore argument.type (reflection checks the name and the failure is caught)
                 $response = new ReflectionClass($this->responseClass);
             } catch (ReflectionException $exception) {
                 throw new InvalidDefinitionException("Cannot resolve response class [{$this->responseClass}] in [{$definition}].", previous: $exception);

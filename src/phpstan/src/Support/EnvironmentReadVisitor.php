@@ -10,7 +10,7 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\NodeVisitorAbstract;
 
-use function array_key_last;
+use function array_last;
 use function array_pop;
 
 /**
@@ -66,12 +66,12 @@ class EnvironmentReadVisitor extends NodeVisitorAbstract
         if ($node instanceof ClassLike) {
             $this->classes[] = isset($node->namespacedName) ? $node->namespacedName->toString() : null;
         } elseif ($node instanceof ClassMethod) {
-            $this->functions[] = $this->classes[array_key_last($this->classes)] . '::' . $node->name->toString();
+            $this->functions[] = array_last($this->classes) . '::' . $node->name->toString();
         } elseif ($node instanceof Function_) {
             $this->functions[] = isset($node->namespacedName) ? $node->namespacedName->toString() : null;
         }
 
-        $class = $this->classes === [] ? null : $this->classes[array_key_last($this->classes)];
+        $class = array_last($this->classes);
         $name = $this->scanner->readName($node, $class);
 
         if ($name === null) {
@@ -82,7 +82,7 @@ class EnvironmentReadVisitor extends NodeVisitorAbstract
             $this->names[$name] = true;
         } elseif (! $this->scanner->readsComputedNames(
             $class,
-            $this->functions === [] ? null : $this->functions[array_key_last($this->functions)],
+            array_last($this->functions),
         )) {
             $this->dynamic = true;
         }

@@ -8,12 +8,12 @@ use Error;
 use Hypervel\Cache\Redis\Console\Benchmark\BenchmarkContext;
 use Hypervel\Cache\Redis\Console\BenchmarkCommand;
 use Hypervel\Cache\Redis\Exceptions\BenchmarkMemoryException;
-use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\TagMode;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -289,14 +289,15 @@ class BenchmarkCommandTest extends TestCase
         $store = Double::for(RedisStore::class)->strict();
 
         if ($displayException === null) {
-            $storeContext = Double::for(StoreContext::class)->strict();
-            $storeContext->expects('withConnection')
+            $redis = Double::for(RedisProxy::class)->strict();
+            $redis->expects('ensureNotQueueing')->returns($redis);
+            $redis->expects('withConnection')
                 ->returns(['redis_version' => '8.0.0']);
 
-            $store->expects('getContext')->returns($storeContext);
+            $store->expects('connection')->returns($redis);
             $store->expects('getTagMode')->returns(TagMode::Any);
         } else {
-            $store->expects('getContext')->never();
+            $store->expects('connection')->never();
             $store->expects('getTagMode')->never();
         }
 

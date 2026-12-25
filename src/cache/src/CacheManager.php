@@ -166,6 +166,7 @@ class CacheManager implements FactoryContract
             ['store' => $store->getName(), 'events' => false]
         );
 
+        // @phpstan-ignore return.type (the spy extends the repository)
         return $isSpy ? Mockery::spy($repository) : $repository;
     }
 

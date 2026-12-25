@@ -80,6 +80,8 @@ class FeatureManager
 
     /**
      * The column that partitions stored feature values.
+     *
+     * @var null|non-empty-string
      */
     protected ?string $partitionColumn = null;
 
@@ -233,6 +235,7 @@ class FeatureManager
             $partitionResolver,
             $this->storedValueCache($config, $name),
             [],
+            // @phpstan-ignore argument.type (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
             $composedGuard,
             tenancy: $this->tenancy,
         );

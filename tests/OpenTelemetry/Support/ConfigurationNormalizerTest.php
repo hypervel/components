@@ -13,6 +13,7 @@ use Hypervel\OpenTelemetry\Instrumentation\QueueInstrumentation;
 use Hypervel\OpenTelemetry\Instrumentation\RuntimeInstrumentation;
 use Hypervel\OpenTelemetry\Support\ConfigurationNormalizer;
 use Hypervel\OpenTelemetry\Support\InstrumentationOptions;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -24,6 +25,8 @@ use function putenv;
 
 class ConfigurationNormalizerTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
+
     public function testFillsReplaceableSignalAndExporterRecordDefaults(): void
     {
         $configuration = $this->configuration();
@@ -44,6 +47,20 @@ class ConfigurationNormalizerTest extends TestCase
         $this->assertSame('otlp', $normalized['exporters']['otlp']['driver']);
         $this->assertSame('https://collector.test', $normalized['exporters']['otlp']['endpoint']);
         $this->assertSame('http/protobuf', $normalized['exporters']['otlp']['protocol']);
+    }
+
+    public function testConfigurationIsHiddenFromExceptionTraces(): void
+    {
+        $configuration = $this->configuration();
+        $configuration['exporters']['otlp'] = [
+            'driver' => '',
+            'headers' => ['authorization' => 'Bearer secret-token'],
+        ];
+
+        $this->assertTraceArgumentsHide(
+            'secret-token',
+            fn () => (new ConfigurationNormalizer)->normalize($configuration),
+        );
     }
 
     public function testRatioSamplerAcceptsIntegerOrFloatAndValidatesItsRange(): void

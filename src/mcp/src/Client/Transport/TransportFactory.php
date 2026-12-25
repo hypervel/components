@@ -7,6 +7,7 @@ namespace Hypervel\Mcp\Client\Transport;
 use Hypervel\Mcp\Client\Contracts\Transport;
 use Hypervel\Mcp\Exceptions\ClientException;
 use Hypervel\Support\Arr;
+use SensitiveParameter;
 
 use function array_values;
 use function is_array;
@@ -21,7 +22,7 @@ class TransportFactory
      *
      * @param array<string, mixed> $recipe
      */
-    public static function fromRecipe(array $recipe): Transport
+    public static function fromRecipe(#[SensitiveParameter] array $recipe): Transport
     {
         return match (Arr::get($recipe, 'driver')) {
             'stdio' => self::stdio($recipe),
@@ -35,7 +36,7 @@ class TransportFactory
      *
      * @param array<string, mixed> $recipe
      */
-    protected static function stdio(array $recipe): StdioTransport
+    protected static function stdio(#[SensitiveParameter] array $recipe): StdioTransport
     {
         $command = Arr::get($recipe, 'command');
         $args = Arr::get($recipe, 'args', []);
@@ -58,7 +59,7 @@ class TransportFactory
      *
      * @param array<string, mixed> $recipe
      */
-    protected static function http(array $recipe): HttpTransport
+    protected static function http(#[SensitiveParameter] array $recipe): HttpTransport
     {
         $url = Arr::get($recipe, 'url');
 
@@ -91,7 +92,7 @@ class TransportFactory
      *
      * @param array<string, mixed> $recipe
      */
-    protected static function applyTimeout(Transport $transport, array $recipe): void
+    protected static function applyTimeout(Transport $transport, #[SensitiveParameter] array $recipe): void
     {
         $timeout = Arr::get($recipe, 'timeoutSeconds');
 

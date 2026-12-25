@@ -19,6 +19,7 @@ use Mockery\HigherOrderMessage;
 use Mockery\LegacyMockInterface;
 use Mockery\MockInterface;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
 use function func_get_args;
@@ -364,8 +365,10 @@ abstract class Facade
      * @throws RuntimeException
      * @throws Throwable when the resolved service throws
      */
-    public static function __callStatic(string $method, array $args): mixed
+    public static function __callStatic(string $method, #[SensitiveParameter] array $args): mixed
     {
+        // The target method's own frame shows these arguments again unless its
+        // author marked them, so hiding them here loses nothing.
         $instance = static::getFacadeRoot();
 
         if (! $instance) {

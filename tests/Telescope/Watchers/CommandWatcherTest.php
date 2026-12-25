@@ -124,7 +124,7 @@ class CommandWatcherTest extends FeatureTestCase
 
         Telescope::afterStoring(function (array $entries) use (&$storedBatches): void {
             $storedBatches[] = array_map(
-                fn ($entry) => Json::decode($entry->content)['command'],
+                fn ($entry) => $entry->content['command'],
                 $entries,
             );
         });

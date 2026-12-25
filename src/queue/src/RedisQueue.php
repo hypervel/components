@@ -42,6 +42,7 @@ use function substr;
 
 /**
  * @phpstan-import-type PreparedBatchJob from Queue
+ * @phpstan-type PopResult array{false, false, false}|array{string, string, false|int}
  */
 class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
 {
@@ -105,6 +106,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function pendingSize(UnitEnum|string|null $queue = null): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->getConnection()->ensureNotQueueing()->llen($this->getQueueRedisKey($queue));
     }
 
@@ -113,6 +115,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function delayedSize(UnitEnum|string|null $queue = null): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->getConnection()->ensureNotQueueing()->zcard($this->getQueueRedisKey($queue) . ':delayed');
     }
 
@@ -121,6 +124,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function reservedSize(UnitEnum|string|null $queue = null): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->getConnection()->ensureNotQueueing()->zcard($this->getQueueRedisKey($queue) . ':reserved');
     }
 
@@ -129,20 +133,13 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalSize(): int
     {
-        return $this->getConnection()->withPinnedConnection(
-            fn (): int => $this->allQueueNames()->sum(function (string $name): int {
-                // Discovered names identify storage; forwarding them again would count the destination twice.
-                $queue = $this->formatQueueRedisKey($name);
-
-                return $this->getConnection()->eval(
-                    LuaScripts::size(),
-                    3,
-                    $queue,
-                    $queue . ':delayed',
-                    $queue . ':reserved',
-                );
-            }),
-        );
+        return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->eval(
+            LuaScripts::size(),
+            3,
+            $queue,
+            $queue . ':delayed',
+            $queue . ':reserved',
+        ));
     }
 
     /**
@@ -150,9 +147,8 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalPendingSize(): int
     {
-        return $this->getConnection()->withPinnedConnection(
-            fn (): int => $this->allQueueNames()->sum(fn (string $name): int => $this->getConnection()->llen($this->formatQueueRedisKey($name))),
-        );
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
+        return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->llen($queue));
     }
 
     /**
@@ -160,9 +156,8 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalDelayedSize(): int
     {
-        return $this->getConnection()->withPinnedConnection(
-            fn (): int => $this->allQueueNames()->sum(fn (string $name): int => $this->getConnection()->zcard($this->formatQueueRedisKey($name) . ':delayed')),
-        );
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
+        return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->zcard($queue . ':delayed'));
     }
 
     /**
@@ -170,9 +165,29 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalReservedSize(): int
     {
-        return $this->getConnection()->withPinnedConnection(
-            fn (): int => $this->allQueueNames()->sum(fn (string $name): int => $this->getConnection()->zcard($this->formatQueueRedisKey($name) . ':reserved')),
-        );
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
+        return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->zcard($queue . ':reserved'));
+    }
+
+    /**
+     * Sum the job counts across physical queues on one connection.
+     *
+     * @param Closure(RedisProxy, string): int $size
+     */
+    private function sumQueueSizes(Closure $size): int
+    {
+        $connection = $this->getConnection();
+
+        return $connection->withPinnedConnection(function () use ($connection, $size): int {
+            $total = 0;
+
+            foreach ($this->allQueueNames() as $name) {
+                // Forwarding discovered names again would count the destination twice.
+                $total += $size($connection, $this->formatQueueRedisKey($name));
+            }
+
+            return $total;
+        });
     }
 
     /**
@@ -679,7 +694,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     /**
      * Migrate due jobs and reserve the next job.
      *
-     * @return array{false|string, false|string, false|int}
+     * @return PopResult
      */
     protected function reserveNextJob(string $queue, bool $block): array
     {
@@ -697,7 +712,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      * Migrate due jobs and reserve the next job in a single Redis script.
      *
      * @param null|Closure(list<string>, list<string>): void $afterMigration receives the delayed and expired jobs the script moved, before any blocking wait
-     * @return array{false|string, false|string, false|int}
+     * @return PopResult
      */
     protected function migrateAndPop(string $queue, bool $block, ?Closure $afterMigration = null): array
     {
@@ -750,7 +765,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     /**
      * Retrieve the next job from the queue.
      *
-     * @return array{false|string, false|string, false|int}
+     * @return PopResult
      */
     protected function retrieveNextJob(string $queue, bool $block = true): array
     {
@@ -766,8 +781,8 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     /**
      * Wait for a notification after an empty poll and retry without migrating again.
      *
-     * @param array{false|string, false|string, false|int}|array{}|false $nextJob
-     * @return array{false|string, false|string, false|int}
+     * @param array{}|false|PopResult $nextJob
+     * @return PopResult
      */
     private function resolvePopResult(string $queue, array|false $nextJob, bool $block): array
     {

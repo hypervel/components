@@ -104,6 +104,7 @@ class EnvironmentEncryptCommandTest extends TestCase
     {
         $this->artisan('env:encrypt')
             ->expectsQuestion('What encryption key would you like to use?', 'generate')
+            ->expectsOutputToContain('base64:')
             ->expectsOutputToContain('.env.encrypted')
             ->assertExitCode(0);
 
@@ -181,11 +182,11 @@ class EnvironmentEncryptCommandTest extends TestCase
         $this->assertSame(0644, $this->filesystem->modes[base_path('.env.encrypted')]);
     }
 
-    public function testItEncryptsWithGivenKeyAndDisplaysIt(): void
+    public function testItEncryptsWithGivenKeyWithoutDisplayingIt(): void
     {
         $this->artisan('env:encrypt', ['--key' => $key = 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])
             ->expectsOutputToContain('Environment successfully encrypted')
-            ->expectsOutputToContain($key)
+            ->doesntExpectOutputToContain($key)
             ->expectsOutputToContain('.env.encrypted')
             ->assertExitCode(0);
 
@@ -193,13 +194,13 @@ class EnvironmentEncryptCommandTest extends TestCase
         $this->assertSame('APP_NAME=Hypervel', $encrypter->decrypt($this->filesystem->files[base_path('.env.encrypted')]));
     }
 
-    public function testItEncryptsWithGivenGeneratedBase64KeyAndDisplaysIt(): void
+    public function testItEncryptsWithGivenGeneratedBase64KeyWithoutDisplayingIt(): void
     {
         $key = Encrypter::generateKey('AES-256-CBC');
 
         $this->artisan('env:encrypt', ['--key' => 'base64:' . base64_encode($key)])
             ->expectsOutputToContain('Environment successfully encrypted')
-            ->expectsOutputToContain('base64:' . base64_encode($key))
+            ->doesntExpectOutputToContain(base64_encode($key))
             ->expectsOutputToContain('.env.encrypted')
             ->assertExitCode(0);
 
@@ -519,13 +520,13 @@ ENV;
         }
     }
 
-    public function testItEncryptsWithInteractivelyGivenKeyAndDisplaysIt(): void
+    public function testItEncryptsWithInteractivelyGivenKeyWithoutDisplayingIt(): void
     {
         $this->artisan('env:encrypt')
             ->expectsQuestion('What encryption key would you like to use?', 'ask')
             ->expectsQuestion('What is the encryption key?', $key = 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP')
             ->expectsOutputToContain('Environment successfully encrypted')
-            ->expectsOutputToContain($key)
+            ->doesntExpectOutputToContain($key)
             ->expectsOutputToContain('.env.encrypted')
             ->assertExitCode(0);
 

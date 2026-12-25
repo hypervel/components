@@ -16,6 +16,7 @@ use Hypervel\Support\Fluent;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\MessageBag;
 use Hypervel\Support\Stringable;
+use Hypervel\Support\Timebox;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -102,6 +103,15 @@ class FrameworkTransientTest extends TestCase
                 static fn (Stringable $stringable): string => (string) $stringable,
                 'x',
                 '',
+            ],
+            'timebox' => [
+                Timebox::class,
+                static function (Timebox $timebox): void {
+                    $timebox->returnEarly();
+                },
+                static fn (Timebox $timebox): bool => $timebox->earlyReturn,
+                true,
+                false,
             ],
             'pipeline' => [
                 Pipeline::class,

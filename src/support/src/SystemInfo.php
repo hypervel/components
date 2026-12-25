@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use function file_exists;
+use function function_exists;
 use function ini_get;
 use function preg_match;
 use function shell_exec;
@@ -41,7 +42,8 @@ class SystemInfo
 
                 return Number::fileSize($kb * 1024, precision: 1);
             }
-        } elseif (PHP_OS_FAMILY === 'Darwin') {
+        } elseif (PHP_OS_FAMILY === 'Darwin' && function_exists('shell_exec')) {
+            // Calling a function listed in "disable_functions" throws, which "@" does not hide.
             $output = @shell_exec('sysctl -n hw.memsize 2>/dev/null');
 
             if ($output) {
@@ -61,10 +63,10 @@ class SystemInfo
     {
         if (PHP_OS_FAMILY === 'Linux') {
             // Check for common virtualization indicators
-            $dmiDecodeOutput = @shell_exec('cat /sys/class/dmi/id/product_name 2>/dev/null');
+            $productName = @file_get_contents('/sys/class/dmi/id/product_name');
 
-            if ($dmiDecodeOutput) {
-                $product = strtolower(trim($dmiDecodeOutput));
+            if ($productName) {
+                $product = strtolower(trim($productName));
 
                 if (str_contains($product, 'virtualbox')) {
                     return 'VirtualBox';

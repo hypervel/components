@@ -6,6 +6,7 @@ namespace Hypervel\Filesystem;
 
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Storage;
+use League\Flysystem\CorruptedPathDetected;
 use League\Flysystem\PathTraversalDetected;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,12 +16,10 @@ class ServeFile
 {
     /**
      * Create a new invokable controller to serve files.
-     *
-     * @param array<string, mixed> $config
      */
     public function __construct(
         protected string $disk,
-        protected array $config,
+        protected string $visibility,
         protected bool $isProduction,
     ) {
     }
@@ -51,7 +50,7 @@ class ServeFile
             }
 
             return $response;
-        } catch (PathTraversalDetected) {
+        } catch (PathTraversalDetected|CorruptedPathDetected) {
             abort(404);
         }
     }
@@ -63,7 +62,7 @@ class ServeFile
     {
         // The upload flag belongs to the signed query, not the request body.
         return ! filter_var($request->query('upload'), FILTER_VALIDATE_BOOLEAN) && (
-            ($this->config['visibility'] ?? 'private') === 'public'
+            $this->visibility === 'public'
             || $request->hasValidRelativeSignature()
         );
     }

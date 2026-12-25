@@ -12,6 +12,7 @@ use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Sentry\Features\Feature;
 use RuntimeException;
+use SensitiveParameter;
 
 use function is_string;
 use function sprintf;
@@ -49,7 +50,7 @@ class Integration extends Feature
 
             $filesystemManager->extend(
                 $driverName,
-                function (Container $application, array $config, ?string $name) use ($filesystemManager, $driverName, $canRecordSpans, $canRecordBreadcrumbs, $defaultRecordSpans, $defaultRecordBreadcrumbs): Filesystem {
+                function (Container $application, #[SensitiveParameter] array $config, ?string $name) use ($filesystemManager, $driverName, $canRecordSpans, $canRecordBreadcrumbs, $defaultRecordSpans, $defaultRecordBreadcrumbs): Filesystem {
                     $disk = $name ?? ($config['sentry_disk_name'] ?? null);
 
                     if (! is_string($disk) || $disk === '') {

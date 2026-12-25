@@ -92,7 +92,7 @@ class DataIterableAnnotationReader
         }
 
         return $itemType === null ? null : new DataIterableAnnotation(
-            containerType: $extends->type->type->name,
+            containerType: (string) $extends->type->type,
             itemType: $itemType,
             declaringClass: $class->getName(),
         );
@@ -206,7 +206,7 @@ class DataIterableAnnotationReader
             return [];
         }
 
-        $container = $type->type->name;
+        $container = (string) $type->type;
         $genericTypes = $type->genericTypes;
 
         if ($genericTypes === []) {

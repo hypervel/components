@@ -7,6 +7,7 @@ namespace Hypervel\Hashing;
 use Hypervel\Contracts\Hashing\Hasher;
 use Hypervel\Support\Manager;
 use SensitiveParameter;
+use UnitEnum;
 
 use function method_exists;
 
@@ -37,6 +38,14 @@ class HashManager extends Manager implements Hasher
     public function createArgon2idDriver(): Argon2IdHasher
     {
         return new Argon2IdHasher($this->config->array('hashing.argon'));
+    }
+
+    /**
+     * Get a hasher driver instance.
+     */
+    public function driver(UnitEnum|string|null $driver = null): Hasher
+    {
+        return parent::driver($driver);
     }
 
     /**

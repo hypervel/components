@@ -388,6 +388,7 @@ class MercureBroadcaster extends Broadcaster
     protected function broadcastingIdentifier(mixed $user): string
     {
         return (string) (method_exists($user, 'getAuthIdentifierForBroadcasting')
+            // @phpstan-ignore method.nonObject (the authenticated user is an object)
             ? $user->getAuthIdentifierForBroadcasting()
             : $user->getAuthIdentifier());
     }

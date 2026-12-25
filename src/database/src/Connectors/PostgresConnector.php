@@ -7,6 +7,7 @@ namespace Hypervel\Database\Connectors;
 use Hypervel\Database\Concerns\ParsesSearchPath;
 use PDO;
 use RuntimeException;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function ceil;
@@ -60,7 +61,7 @@ class PostgresConnector extends Connector implements ConnectorInterface
      * a SET applied to one backend is lost when the pooler hands the next
      * query to a different backend.
      */
-    public function connect(array $config): PDO
+    public function connect(#[SensitiveParameter] array $config): PDO
     {
         if (! defined('SWOOLE_HOOK_PDO_PGSQL')) {
             throw new RuntimeException('PostgreSQL connections require Swoole built with PostgreSQL support. Rebuild it with --enable-swoole-pgsql.');
@@ -79,7 +80,7 @@ class PostgresConnector extends Connector implements ConnectorInterface
      * @param array<string, mixed> $config
      * @return array<int, mixed>
      */
-    public function getOptions(array $config): array
+    public function getOptions(#[SensitiveParameter] array $config): array
     {
         $options = parent::getOptions($config);
 
@@ -96,7 +97,7 @@ class PostgresConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function getDsn(array $config): string
+    protected function getDsn(#[SensitiveParameter] array $config): string
     {
         // First we will create the basic DSN setup as well as the port if it is in
         // in the configuration options. This will give us the basic DSN we will
@@ -142,7 +143,7 @@ class PostgresConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function addServerOptions(string $dsn, array $config): string
+    protected function addServerOptions(string $dsn, #[SensitiveParameter] array $config): string
     {
         $parts = [];
 
@@ -201,7 +202,7 @@ class PostgresConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function addSslOptions(string $dsn, array $config): string
+    protected function addSslOptions(string $dsn, #[SensitiveParameter] array $config): string
     {
         foreach (['sslmode', 'sslcert', 'sslkey', 'sslrootcert'] as $option) {
             if (isset($config[$option])) {
@@ -217,7 +218,7 @@ class PostgresConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function addKeepaliveOptions(string $dsn, array $config): string
+    protected function addKeepaliveOptions(string $dsn, #[SensitiveParameter] array $config): string
     {
         foreach (['keepalives', 'keepalives_idle', 'keepalives_interval', 'keepalives_count'] as $option) {
             if (isset($config[$option])) {

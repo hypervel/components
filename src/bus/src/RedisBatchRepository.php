@@ -16,6 +16,7 @@ use Hypervel\Support\Collection;
 use LogicException;
 use Redis;
 use RuntimeException;
+use stdClass;
 
 use function array_chunk;
 use function array_column;
@@ -425,7 +426,7 @@ class RedisBatchRepository extends DatabaseBatchRepository
     /**
      * Read the progress of a bounded group without taking a lock on unchanged waiting batches.
      *
-     * @param array<string, object> $rows
+     * @param array<string, stdClass> $rows
      * @return array<string, BatchJobCounts>
      */
     protected function loadSnapshots(array $rows): array

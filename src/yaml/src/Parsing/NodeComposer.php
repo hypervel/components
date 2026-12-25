@@ -143,6 +143,7 @@ class NodeComposer
         $this->decorate($node, $properties, true);
 
         if ($properties->comment !== '') {
+            // @phpstan-ignore assign.propertyType (the range was set when the node was composed)
             $node->range[2] = $properties->end;
         }
 

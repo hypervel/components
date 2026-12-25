@@ -227,7 +227,7 @@ class SchemaTableTest extends TestCase
         $table = new Blueprint($connection, 'events');
         $table->create();
         $table->uint64('tenant.id')->primary();
-        $table->orderBy(['tenant.id', new Expression('cityHash64(id)')]);
+        $table->orderBy(columns: ['tenant.id', new Expression('cityHash64(id)')]);
 
         $expected = ['create table `events` (`tenant.id` UInt64) engine = MergeTree primary key (`tenant.id`) order by (`tenant.id`, cityHash64(id))'];
         $this->assertSame($expected, $table->toSql());
@@ -241,7 +241,7 @@ class SchemaTableTest extends TestCase
         $table->uint64('id');
         $table->uint64('tenant_id');
         $table->primary('id');
-        $table->orderBy(new Expression('id'), 'tenant_id');
+        $table->orderBy([new Expression('id')], 'tenant_id');
 
         $this->assertSame([
             'create table `events` (`id` UInt64, `tenant_id` UInt64) engine = MergeTree primary key (`id`) order by (id, `tenant_id`)',

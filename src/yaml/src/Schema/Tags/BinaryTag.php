@@ -66,6 +66,7 @@ class BinaryTag extends StringTag
 
             if (strlen($text) > $width) {
                 $separator = $style === ScalarStyle::Literal ? "\n" : ' ';
+                // @phpstan-ignore argument.type (the width is at least 1)
                 $text = rtrim(chunk_split($text, $width, $separator), $separator);
             }
         }

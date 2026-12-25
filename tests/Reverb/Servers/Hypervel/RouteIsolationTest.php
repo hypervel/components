@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Reverb\Servers\Hypervel;
 
+use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Reverb\Servers\Hypervel\ReverbRouter;
 use Hypervel\Reverb\Servers\Hypervel\WebSocketServer;
 use Hypervel\Tests\Reverb\TestCase;
@@ -40,5 +41,15 @@ class RouteIsolationTest extends TestCase
         $router = $method->invoke($wsServer);
 
         $this->assertInstanceOf(ReverbRouter::class, $router);
+    }
+
+    public function testWebSocketServerRunsNoApplicationGlobalMiddleware(): void
+    {
+        $wsServer = $this->app->make(WebSocketServer::class);
+
+        $method = new ReflectionMethod($wsServer, 'getGlobalMiddleware');
+
+        $this->assertNotEmpty($this->app->make(HttpKernel::class)->getGlobalMiddleware());
+        $this->assertSame([], $method->invoke($wsServer));
     }
 }

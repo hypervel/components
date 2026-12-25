@@ -44,7 +44,7 @@ class WebClient extends Client
      *
      * @param array<string, string> $headers
      */
-    public function withHeaders(array $headers): static
+    public function withHeaders(#[SensitiveParameter] array $headers): static
     {
         $this->httpTransport->withHeaders($headers);
 

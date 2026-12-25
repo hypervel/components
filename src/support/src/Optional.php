@@ -6,6 +6,7 @@ namespace Hypervel\Support;
 
 use ArrayAccess;
 use Hypervel\Support\Traits\Macroable;
+use SensitiveParameter;
 
 use function is_array;
 use function is_object;
@@ -108,7 +109,7 @@ class Optional implements ArrayAccess
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         if (static::hasMacro($method)) {
             return $this->macroCall($method, $parameters);

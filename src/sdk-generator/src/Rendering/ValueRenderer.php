@@ -483,6 +483,7 @@ class ValueRenderer
     {
         $use = $node->composition->use;
         $shape = $node->object;
+        // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
         $child = SchemaUse::fromConstraints($shape->additionalProperties, $use->direction, $use->inline);
         $body = $input ? '' : '$value = get_object_vars($value);' . "\n\n";
 
@@ -645,7 +646,7 @@ class ValueRenderer
 
             if ($conversion?->kind === ScalarConversionKind::Enum && $conversion->node->enum->mode === EnumMode::Native
                 && $kinds !== null && ! in_array('null', $kinds, true)
-                && array_all($conversion->node->enum->values, static fn ($member): bool => in_array((string) ($conversion->node->enum->backingType === 'int' ? (int) $member->value : $member->value), $tags, true))) {
+                && array_all($conversion->node->enum->values, static fn ($member): bool => in_array((string) $conversion->node->enum->caseValue($member), $tags, true))) {
                 return $body;
             }
 

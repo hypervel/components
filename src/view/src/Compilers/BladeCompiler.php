@@ -6,6 +6,7 @@ namespace Hypervel\View\Compilers;
 
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Contracts\View\View as ViewContract;
@@ -226,7 +227,15 @@ class BladeCompiler extends Compiler
             $this->setPath($path);
         }
 
-        $contents = $this->compileString($this->files->get($this->getPath()));
+        try {
+            $source = $this->files->get($this->getPath());
+        } catch (FileNotFoundException $exception) {
+            // Unlike upstream, a worker outlives "view:clear", which deletes the generated
+            // sources of inline component templates the worker still holds view names for.
+            $source = Component::restoreInlineViewSource($this->getPath()) ?? throw $exception;
+        }
+
+        $contents = $this->compileString($source);
 
         if ($this->getPath() !== '') {
             $contents = $this->appendFilePath($contents);
@@ -451,6 +460,7 @@ class BladeCompiler extends Compiler
             }
         };
 
+        // @phpstan-ignore argument.type (the component's view was just created from its string)
         $view = $factory->make($component->resolveView(), $data);
 
         return tap($view->render(), function () use ($component, $string, $view, $deleteCachedView) {
@@ -816,8 +826,8 @@ class BladeCompiler extends Compiler
             return [$expression];
         }
 
-        $segments = [''];
-        $segment = 0;
+        $segments = [];
+        $segment = '';
         $depth = 0;
 
         foreach ($tokens as $token) {
@@ -830,7 +840,7 @@ class BladeCompiler extends Compiler
                     ++$depth;
                 }
 
-                $segments[$segment] .= $token[1];
+                $segment .= $token[1];
 
                 continue;
             }
@@ -839,14 +849,17 @@ class BladeCompiler extends Compiler
                 ++$depth;
             } elseif (in_array($token, [')', ']', '}'], true)) {
                 --$depth;
-            } elseif ($token === ',' && $depth === 0 && $segment < $limit - 1) {
-                $segments[++$segment] = '';
+            } elseif ($token === ',' && $depth === 0 && count($segments) < $limit - 1) {
+                $segments[] = $segment;
+                $segment = '';
 
                 continue;
             }
 
-            $segments[$segment] .= $token;
+            $segment .= $token;
         }
+
+        $segments[] = $segment;
 
         return $segments;
     }

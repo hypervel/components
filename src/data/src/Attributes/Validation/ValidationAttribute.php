@@ -30,6 +30,7 @@ abstract class ValidationAttribute extends ValidationRule implements Stringable
      */
     public function __toString(): string
     {
+        // @phpstan-ignore argument.type (rule objects print through their own string form)
         return implode('|', (new RuleDenormalizer)->execute($this, ValidationPath::create()));
     }
 

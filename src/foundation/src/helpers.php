@@ -239,7 +239,7 @@ if (! function_exists('back')) {
      *
      * @param array<string, mixed> $headers
      */
-    function back(int $status = 302, array $headers = [], mixed $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
+    function back(int $status = 302, array $headers = [], false|string $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
     {
         return app('redirect')->back($status, $headers, $fallback, $enforceSameOrigin);
     }
@@ -412,6 +412,7 @@ if (! function_exists('cookie')) {
     /**
      * Create a new cookie instance.
      *
+     * @param null|''|'lax'|'none'|'strict' $sameSite
      * @return ($name is null ? CookieJar : Cookie)
      */
     function cookie(UnitEnum|string|null $name = null, ?string $value = null, int $minutes = 0, ?string $path = null, ?string $domain = null, ?bool $secure = null, bool $httpOnly = true, bool $raw = false, ?string $sameSite = null): CookieJar|Cookie
@@ -567,6 +568,7 @@ if (! function_exists('info')) {
     {
         if ($callerLocation) {
             $traces = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1);
+            // @phpstan-ignore offsetAccess.notFound (info() is called from a source file), offsetAccess.notFound (info() is called from a source file)
             $context['caller_location'] = sprintf('%s:%s', $traces[0]['file'], $traces[0]['line']);
         }
 
@@ -1134,6 +1136,7 @@ if (! function_exists('view')) {
             return $factory;
         }
 
+        // @phpstan-ignore argument.type (a view name is given whenever arguments are passed)
         return $factory->make($view, $data, $mergeData);
     }
 }

@@ -27,6 +27,7 @@ use Hypervel\Ai\Providers\Concerns\Reranks;
 use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
 use Override;
+use SensitiveParameter;
 
 use function array_filter;
 
@@ -50,6 +51,7 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
      * @param array<string, mixed> $config
      */
     public function __construct(
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events
     ) {
@@ -149,6 +151,9 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
 
     /**
      * Get the default / normalized image options for the provider.
+     *
+     * @param null|string $quality also accepts Bedrock's native standard and premium values
+     * @return array{quality: string, size: string}
      */
     public function defaultImageOptions(?string $size = null, ?string $quality = null): array
     {

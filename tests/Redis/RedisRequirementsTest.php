@@ -4,12 +4,36 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Redis;
 
+use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Redis;
+use RedisException;
 
 class RedisRequirementsTest extends TestCase
 {
+    use VerifiesDoubles;
+
+    public function testServerInfoReportsTheRefusalFromTheBorrowedConnection(): void
+    {
+        $client = Double::for(Redis::class)->strict();
+        $client->allows('getMode')->returns(Redis::ATOMIC);
+        $client->expects('info')->with('server')->returns(false);
+        $client->allows('getLastError')->returns("ERR unknown command 'INFO'");
+        $connection = (new PhpRedisConnectionStub)->setActiveConnection($client)->shouldTransform(true);
+        $redis = Double::for(RedisProxy::class)->strict();
+        $redis->expects('ensureNotQueueing')->returns($redis);
+        $redis->expects('withConnection')->resolves(static fn (callable $callback): array => $callback($connection));
+
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessage("ERR unknown command 'INFO'");
+        RedisRequirements::serverInfo($redis);
+    }
+
     #[DataProvider('clientVersions')]
     public function testClientRequirement(string $version, bool $supported): void
     {

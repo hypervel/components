@@ -489,12 +489,13 @@ class ScoutSettingsTest extends TestCase
         config()->set('scout.prefix', 'app_');
         config()->set('scout.tenancy.models', [
             ScoutSettingsModel::class => [
-                'indexes' => ['app_scout_settings_replica'],
+                'indexes' => ['app_scout_settings_replica', 'app_42'],
             ],
         ]);
         $settings = [
             ScoutSettingsModel::class,
             'scout_settings_replica' => ['custom' => true],
+            '42' => ['custom' => true],
             'standalone_global_index' => ['searchableAttributes' => ['title']],
         ];
 

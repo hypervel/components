@@ -26,6 +26,7 @@ use function in_array;
  * @method static bool hasListeners(string $eventName)
  * @method static bool hasMacro(string $name)
  * @method static bool hasWildcardListeners(string $eventName)
+ * @method static bool isDeferring()
  * @method static void listen(array<array-key, string>|Closure|\Hypervel\Events\QueuedClosure|string $events, null|array{class-string|object, string}|callable|\Hypervel\Events\QueuedClosure|string $listener = null)
  * @method static void macro(string $name, callable $macro)
  * @method static Closure makeListener(array{class-string|object, string}|callable|string $listener, bool $wildcard = false)

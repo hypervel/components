@@ -54,7 +54,7 @@ use function strlen;
 
 /**
  * @phpstan-import-type PreparedBatchJob from Queue
- * @phpstan-type SqsBatchEntry array{Id: string, MessageBody: string, ...<string, mixed>}
+ * @phpstan-type SqsBatchEntry array{Id: decimal-int-string, MessageBody: string, ...<string, mixed>}
  */
 class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {
@@ -643,6 +643,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
                 $store = $overflow === [] ? null : $this->overflowStore();
                 $fifo = str_ends_with($queueUrl, '.fifo');
 
+                // @phpstan-ignore argument.type (the stored options only add delay and FIFO fields)
                 foreach ($this->chunkBatchEntries($entries) as $chunk) {
                     if ($store !== null) {
                         $this->storeBatchOverflowPayloads($chunk, $overflow, $store);

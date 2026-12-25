@@ -22,7 +22,9 @@ use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Exception\CommandNotFoundException;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 use function Hypervel\Coroutine\parallel;
@@ -469,6 +471,24 @@ class ConsoleApplicationTest extends TestCase
 
         $this->assertSame(0, $exitCode);
         $this->assertSame(['prompted' => true, 'name' => 'foo'], json_decode($output->fetch(), true));
+    }
+
+    public function testCallMethodCanCallPlainSymfonyCommandInstance(): void
+    {
+        $artisan = $this->createApp($this->app);
+        $output = new BufferedOutput;
+
+        $command = (new SymfonyCommand('plain:command'))->setCode(function (InputInterface $input, OutputInterface $output): int {
+            $output->write('ran');
+
+            return 0;
+        });
+        $artisan->addCommands([$command]);
+
+        $exitCode = $artisan->call($command, [], $output);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame('ran', $output->fetch());
     }
 
     public function testSequentialCallsUseFreshCommandInstances(): void

@@ -66,6 +66,7 @@ class ToolChoice
         }
 
         if (is_string($value)) {
+            // @phpstan-ignore argument.type (the constructor validates dynamic modes)
             return new self($value);
         }
 

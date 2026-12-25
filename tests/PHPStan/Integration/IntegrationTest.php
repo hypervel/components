@@ -289,22 +289,39 @@ class IntegrationTest extends PHPStanTestCase
                 ],
                 29 => ['Parameter $view of class Hypervel\Mail\Mailables\Content constructor expects view-string|null, string given.'],
                 30 => ['Parameter $text of class Hypervel\Mail\Mailables\Content constructor expects view-string|null, string given.'],
+                36 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::view() expects view-string, string given.'],
+                37 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::html() expects view-string, string given.'],
+                38 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::text() expects view-string, string given.'],
+                39 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::markdown() expects view-string, string given.'],
             ],
         ];
+
+        $mailViewError = 'Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::view() expects array{Closure|Hypervel\Contracts\Support\Htmlable|view-string|null, Closure|Hypervel\Contracts\Support\Htmlable|view-string|null}|array{html?: Closure|Hypervel\Contracts\Support\Htmlable|view-string|null, text?: Closure|Hypervel\Contracts\Support\Htmlable|view-string|null, raw?: string|null, ...<string, mixed>}|view-string, ';
 
         yield [
             __DIR__ . '/data/view-string-signatures.php',
             [
-                17 => ['Parameter #1 $view of method Hypervel\Contracts\View\Factory::make() expects view-string, string given.'],
-                23 => ['Parameter #2 $view of method Hypervel\Routing\Router::view() expects view-string, string given.'],
-                29 => ['Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::view() expects array<view-string>|view-string, string given.'],
-                31 => ['Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::markdown() expects view-string, string given.'],
-                38 => ['Parameter #1 $value of method Hypervel\Testing\TestResponse<Hypervel\Http\Response>::assertViewIs() expects view-string, string given.'],
-                52 => ['Parameter #1 $view of method ViewStringSignatures\UsesInteractsWithViews::view() expects view-string, string given.'],
-                59 => ['Parameter #1 $view of static method Hypervel\View\Factory::make() expects view-string, string given.'],
-                65 => ['Parameter #2 $view of static method Hypervel\Routing\Router::view() expects view-string, string given.'],
-                71 => ['Parameter #1 $textView of method Hypervel\Notifications\Messages\MailMessage::text() expects view-string, string given.'],
-                77 => ['Parameter #1 $textView of method Hypervel\Mail\Mailable::text() expects view-string, string given.'],
+                22 => ['Parameter #1 $view of method Hypervel\Contracts\View\Factory::make() expects view-string, string given.'],
+                28 => ['Parameter #2 $view of method Hypervel\Routing\Router::view() expects view-string, string given.'],
+                34 => [$mailViewError . "'emails.mail-message…' given."],
+                36 => ['Parameter #1 $view of method Hypervel\Notifications\Messages\MailMessage::markdown() expects view-string, string given.'],
+                43 => ['Parameter #1 $value of method Hypervel\Testing\TestResponse<Hypervel\Http\Response>::assertViewIs() expects view-string, string given.'],
+                57 => ['Parameter #1 $view of method ViewStringSignatures\UsesInteractsWithViews::view() expects view-string, string given.'],
+                64 => ['Parameter #1 $view of static method Hypervel\View\Factory::make() expects view-string, string given.'],
+                70 => ['Parameter #2 $view of static method Hypervel\Routing\Router::view() expects view-string, string given.'],
+                76 => ['Parameter #1 $textView of method Hypervel\Notifications\Messages\MailMessage::text() expects view-string, string given.'],
+                82 => ['Parameter #1 $textView of method Hypervel\Mail\Mailable::text() expects view-string, string given.'],
+                88 => ['Parameter #1 $view of static method Hypervel\Mcp\Response::view() expects view-string, string given.'],
+                90 => ['Parameter #1 $view of method Hypervel\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
+                91 => ['Parameter #1 $view of method Hypervel\Contracts\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
+                92 => ['Parameter #1 $view of static method Hypervel\Routing\ResponseFactory::view() expects array<int, string>|view-string, string given.'],
+                93 => ['Parameter #2 $view of method Hypervel\Contracts\Routing\Registrar::view() expects view-string, string given.'],
+                98 => ['Parameter #1 $view of method Hypervel\View\Component::view() expects view-string, string given.'],
+                99 => ['Parameter #2 $view of method Hypervel\Contracts\View\Factory::renderWhen() expects view-string, string given.'],
+                100 => ['Parameter #2 $view of static method Hypervel\View\Factory::renderUnless() expects view-string, string given.'],
+                101 => ['Parameter #1 $view of static method Hypervel\View\Factory::renderEach() expects view-string, string given.'],
+                108 => [$mailViewError . "array{html: 'home-does-not-exist'} given."],
+                110 => [$mailViewError . "array{null, 'home-does-not-exist'} given."],
             ],
         ];
 
@@ -515,13 +532,14 @@ class IntegrationTest extends PHPStanTestCase
         yield 'fill' => [
             __DIR__ . '/data/model-property-fill.php',
             [
-                10 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<string, string> given.'],
-                11 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of App\User, mixed>, array<string, string> given.'],
-                29 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
-                30 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
-                40 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<int, string> given.'],
-                41 => ['Parameter #1 $attributes of static method App\User::create() expects array<model property of App\User, mixed>, array<int, int> given.'],
-                43 => ['Parameter #1 $attributes of static method ModelPropertyFill\ModelWithCast::create() expects array<model property of ModelPropertyFill\ModelWithCast, mixed>, array<int, int> given.'],
+                12 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<string, string> given.'],
+                13 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of App\User, mixed>, array<string, string> given.'],
+                31 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
+                32 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
+                42 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<int, string> given.'],
+                43 => ['Parameter #1 $attributes of static method App\User::create() expects array<model property of App\User, mixed>, array<int, int> given.'],
+                45 => ['Parameter #1 $attributes of static method ModelPropertyFill\ModelWithCast::create() expects array<model property of ModelPropertyFill\ModelWithCast, mixed>, array<int, int> given.'],
+                52 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of App\User&Countable, mixed>, array<string, string> given.'],
             ],
         ];
 

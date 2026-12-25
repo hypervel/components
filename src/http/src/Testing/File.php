@@ -69,6 +69,9 @@ class File extends UploadedFile
 
     /**
      * Create a new fake image.
+     *
+     * @param int<1, max> $width
+     * @param int<1, max> $height
      */
     public static function image(string $name, int $width = 10, int $height = 10): self
     {
@@ -120,6 +123,7 @@ class File extends UploadedFile
      */
     protected function tempFilePath(): string
     {
+        // @phpstan-ignore offsetAccess.notFound (a temporary file has a path)
         return stream_get_meta_data($this->tempFile)['uri'];
     }
 }

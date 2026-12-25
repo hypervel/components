@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Repositories;
 
+use Closure;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\LuaScripts;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
-use Hypervel\Support\Arr;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use stdClass;
 use Throwable;
 
+use function array_any;
 use function array_combine;
 use function array_shift;
 use function array_values;
 use function count;
 use function is_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function method_exists;
@@ -100,6 +102,7 @@ class RedisJobRepository implements JobRepository
      */
     public function nextJobId(): string
     {
+        // @phpstan-ignore cast.string (INCR requires an immediate reply)
         return (string) $this->connection()->ensureNotQueueing()->incr('job_id');
     }
 
@@ -108,6 +111,7 @@ class RedisJobRepository implements JobRepository
      */
     public function totalRecent(): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zCard('recent_jobs');
     }
 
@@ -116,6 +120,7 @@ class RedisJobRepository implements JobRepository
      */
     public function totalFailed(): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zCard('failed_jobs');
     }
 
@@ -216,6 +221,7 @@ class RedisJobRepository implements JobRepository
     {
         $afterIndex = $afterIndex === null ? -1 : $afterIndex;
 
+        // @phpstan-ignore argument.type (ZRANGE without scores returns a list of IDs)
         return $this->getJobs($this->connection()->ensureNotQueueing()->zRange(
             $type,
             $afterIndex + 1,
@@ -230,6 +236,7 @@ class RedisJobRepository implements JobRepository
     {
         $minutes = $this->minutesForType($type);
 
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zcount(
             $type,
             '-inf',
@@ -402,19 +409,7 @@ class RedisJobRepository implements JobRepository
      */
     protected function updateRetryInformationOnParent(JobPayload $payload, bool $failed): void
     {
-        if ($retries = $this->connection()->ensureNotQueueing()->hget($payload->retryOf(), 'retried_by')) {
-            $retries = $this->updateRetryStatus(
-                $payload,
-                json_decode($retries, true),
-                $failed
-            );
-
-            $this->connection()->hset(
-                $payload->retryOf(),
-                'retried_by',
-                json_encode($retries)
-            );
-        }
+        $this->updateRetries($payload->retryOf(), fn (array $retries) => $this->updateRetryStatus($payload, $retries, $failed));
     }
 
     /**
@@ -425,11 +420,21 @@ class RedisJobRepository implements JobRepository
      */
     protected function updateRetryStatus(JobPayload $payload, array $retries, bool $failed): array
     {
-        return collect($retries)->map(function ($retry) use ($payload, $failed) {
-            return $retry['id'] === $payload->id()
-                    ? Arr::set($retry, 'status', $failed ? 'failed' : 'completed')
-                    : $retry;
-        })->all();
+        $id = $payload->id();
+        $status = $failed ? 'failed' : 'completed';
+
+        foreach ($retries as $index => $retry) {
+            if ($retry['id'] === $id) {
+                $retries[$index]['status'] = $status;
+
+                return $retries;
+            }
+        }
+
+        // A worker can finish before the publishing request records the retry.
+        $retries[] = $this->newRetry($id, $status);
+
+        return $retries;
     }
 
     /**
@@ -627,15 +632,49 @@ class RedisJobRepository implements JobRepository
      */
     public function storeRetryReference(string $id, string $retryId): void
     {
-        $retries = json_decode($this->connection()->ensureNotQueueing()->hget($id, 'retried_by') ?: '[]');
+        $this->updateRetries($id, function (array $retries) use ($retryId) {
+            if (! array_any($retries, static fn (array $retry) => $retry['id'] === $retryId)) {
+                $retries[] = $this->newRetry($retryId, 'pending');
+            }
 
-        $retries[] = [
-            'id' => $retryId,
-            'status' => 'pending',
+            return $retries;
+        });
+    }
+
+    /**
+     * Create a retry history entry.
+     *
+     * @return array{id: string, status: string, retried_at: int}
+     */
+    private function newRetry(string $id, string $status): array
+    {
+        return [
+            'id' => $id,
+            'status' => $status,
             'retried_at' => CarbonImmutable::now()->getTimestamp(),
         ];
+    }
 
-        $this->connection()->hmset($id, ['retried_by' => json_encode($retries)]);
+    /**
+     * Merge a retry into the failed job's history.
+     *
+     * @param Closure(array<int, array<string, mixed>>): array<int, array<string, mixed>> $update
+     */
+    private function updateRetries(string $id, Closure $update): void
+    {
+        $this->connection()->ensureNotQueueing()->withConnection(static function (RedisConnection $connection) use ($id, $update): void {
+            $stored = '';
+            $client = $connection->client();
+
+            do {
+                $retries = $stored === '' ? [] : json_decode($client->_unpack($stored), true, flags: JSON_THROW_ON_ERROR);
+
+                $stored = $connection->evalWithShaCache(LuaScripts::updateRetries(), [$id], [
+                    $stored,
+                    $client->_pack(json_encode($update($retries), JSON_THROW_ON_ERROR)),
+                ]);
+            } while (is_string($stored));
+        });
     }
 
     /**
@@ -643,6 +682,7 @@ class RedisJobRepository implements JobRepository
      */
     public function deleteFailed(string $id): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zrem('failed_jobs', $id) !== 1
             ? 0
             : $this->connection()->del($id);

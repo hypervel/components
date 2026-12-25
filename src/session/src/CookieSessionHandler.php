@@ -7,8 +7,10 @@ namespace Hypervel\Session;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Cookie\QueueingFactory as CookieJar;
+use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Http\Request;
 use Hypervel\Support\InteractsWithTime;
+use LogicException;
 use RuntimeException;
 use SessionHandlerInterface;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -74,6 +76,15 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     public function read(string $sessionId): false|string
     {
+        // The session is stored in a cookie named after its ID, which no list can name.
+        // Left unencrypted, the client could write its own session, login included.
+        if (EncryptCookies::encryptsOnlyListedCookies()) {
+            throw new LogicException(
+                'The cookie session driver cannot be used when only listed cookies are encrypted. '
+                . 'Encrypt every cookie or use another session driver.'
+            );
+        }
+
         $value = $this->getRequest()->cookies->get($sessionId) ?: '';
         $decoded = @unserialize($value, ['allowed_classes' => false]);
 

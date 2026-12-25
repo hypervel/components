@@ -14,7 +14,6 @@ use Hypervel\Support\Traits\ReadsClassAttributes;
 use Throwable;
 
 use function hash;
-use function is_object;
 use function max;
 use function method_exists;
 
@@ -38,7 +37,7 @@ class DebounceLock
      *
      * @return array{owner: string, maxWaitExceeded: bool}
      */
-    public function acquire(mixed $job, ?int $debounceFor = null, ?int $maxWait = null): array
+    public function acquire(object $job, ?int $debounceFor = null, ?int $maxWait = null): array
     {
         [$cache, $key, $ttl, $maxWait] = $this->resolveLockValues($job, $debounceFor, $maxWait);
 
@@ -57,6 +56,7 @@ class DebounceLock
         $result = $this->acquireResolvedLock($cache, $key, $ttl, $maxWait);
 
         if (isset(class_uses_recursive($job)[Queueable::class])) {
+            // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)
             $job->debounceOwner = $result['owner'];
         }
 
@@ -70,7 +70,7 @@ class DebounceLock
      *
      * @return array{Cache, string, int, null|int}
      */
-    protected function resolveLockValues(mixed $job, ?int $debounceFor, ?int $maxWait): array
+    protected function resolveLockValues(object $job, ?int $debounceFor, ?int $maxWait): array
     {
         $cache = $this->resolveCache($job);
         $debounceDelay = $debounceFor ?? $this->getDebounceDelay($job) ?? 0;
@@ -144,7 +144,7 @@ class DebounceLock
     /**
      * Get the current owner for the given job.
      */
-    public function getCurrentOwner(mixed $job): ?string
+    public function getCurrentOwner(object $job): ?string
     {
         /** @var null|string $owner */
         $owner = $this->resolveCache($job)->get(static::getKeyForConnection($job, $this->connection));
@@ -155,7 +155,7 @@ class DebounceLock
     /**
      * Remove the debounce token for the given job.
      */
-    public function release(mixed $job, string $owner = ''): void
+    public function release(object $job, string $owner = ''): void
     {
         $cache = $this->resolveCache($job);
 
@@ -165,7 +165,7 @@ class DebounceLock
     /**
      * Remove the maximum wait timestamp for the given job.
      */
-    public function releaseMaxWait(mixed $job): void
+    public function releaseMaxWait(object $job): void
     {
         $this->resolveCache($job)->forget(static::getKeyForConnection($job, $this->connection) . ':first_dispatched_at');
     }
@@ -203,34 +203,24 @@ class DebounceLock
     /**
      * Get the debounce delay for the given job.
      */
-    public function getDebounceDelay(mixed $job): ?int
+    public function getDebounceDelay(object $job): ?int
     {
-        $debounceFor = $this->getAttributeValue($job, DebounceFor::class, 'debounceFor');
-
-        if ($debounceFor === null) {
-            return null;
-        }
-
-        /** @var int $debounceFor */
-        return $debounceFor;
+        return $this->getAttributeValue($job, DebounceFor::class, 'debounceFor');
     }
 
     /**
      * Get the maximum debounce wait time for the given job.
      */
-    public function getMaxDebounceWait(mixed $job): ?int
+    public function getMaxDebounceWait(object $job): ?int
     {
-        /** @var null|int $debounceMaxWait */
-        $debounceMaxWait = $job->debounceMaxWait
+        return $job->debounceMaxWait
             ?? $this->getAttributeInstance($job, DebounceFor::class)?->maxWait;
-
-        return $debounceMaxWait;
     }
 
     /**
      * Generate the cache key for the given job.
      */
-    public static function getKey(mixed $job): string
+    public static function getKey(object $job): string
     {
         return static::getKeyForConnection($job, null);
     }
@@ -238,7 +228,7 @@ class DebounceLock
     /**
      * Generate the cache key for the given job and resolved queue connection.
      */
-    public static function getKeyForConnection(mixed $job, ?string $connection): string
+    public static function getKeyForConnection(object $job, ?string $connection): string
     {
         $debounceId = method_exists($job, 'debounceId')
             ? $job->debounceId()
@@ -248,9 +238,7 @@ class DebounceLock
             ? hash('xxh128', $job->displayName())
             : $job::class;
 
-        $scope = is_object($job)
-            ? Queue::resolveJobLockScope($job, $connection)
-            : null;
+        $scope = Queue::resolveJobLockScope($job, $connection);
 
         return Queue::protocol()->debounceLockPrefix
             . ($scope !== null ? $scope . ':' : '')
@@ -260,7 +248,7 @@ class DebounceLock
     /**
      * Resolve the cache store for the given job.
      */
-    protected function resolveCache(mixed $job): Cache
+    protected function resolveCache(object $job): Cache
     {
         return method_exists($job, 'debounceVia')
             ? ($job->debounceVia() ?? $this->cache)

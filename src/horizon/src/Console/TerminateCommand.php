@@ -8,6 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
+use Hypervel\Horizon\ProcessInspector;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 use Hypervel\Support\InteractsWithTime;
@@ -47,7 +48,9 @@ class TerminateCommand extends Command
             return Str::startsWith($master->name, MasterSupervisor::basename());
         })->all();
 
+        // A damaged ID from Redis is never signaled: zero and negative IDs address process groups.
         collect(Arr::pluck($masters, 'pid'))
+            ->filter(ProcessInspector::isProcessId(...))
             ->whenNotEmpty(fn () => $this->components->info('Sending TERM signal to processes.'))
             ->whenEmpty(fn () => $this->components->info('No processes to terminate.'))
             ->each(function ($processId) {

@@ -8,6 +8,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container as ContainerContract;
+use Hypervel\Contracts\Database\Eloquent\CastsAttributes;
+use Hypervel\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Database\Eloquent\Model;
@@ -66,7 +68,7 @@ use function strtolower;
  *
  * @phpstan-type FunctionFacts array{class: null|string, method: null|string, closure: bool, context: null|string, position: int, traitLocation?: array{file: string, description: string}}
  * @phpstan-type ConfigWrite array{type: 'config', line: int, abstracts: null|list<string>, parameter: null|string, property: null|array{string, string}, function: FunctionFacts}
- * @phpstan-type RouteAction array{type: 'action', start: int, end: int, nested: list<array{int, int}>, configParameters: array<string, string>}
+ * @phpstan-type RouteAction array{type: 'action', start: int, end: int, nested: array<array{int, int}>, configParameters: array<string, string>}
  * @phpstan-type HelperCall array{type: 'call', class: string, method: string, callee: string}
  */
 #[AutowiredService]
@@ -180,7 +182,8 @@ class WorkerStateHelper
      * flushState() method or one marked as boot-time or test-only.
      *
      * The context is the operation the code always runs in when the class alone decides it: a queued
-     * class's handle(), __invoke() or failed(), or a form request's method. The rule adds booted
+     * class's handle(), __invoke() or failed(), a form request's method, or a custom cast's method
+     * other than its constructor, since Eloquent reuses one cast object. The rule adds booted
      * middleware and controller actions, the helpers those methods call on their own instance, and
      * route closures by the node's position.
      *
@@ -202,6 +205,8 @@ class WorkerStateHelper
             $closure, $class === null, $method === null, $method->isStatic() => null,
             $class->is(ShouldQueue::class) && in_array(strtolower($method->getName()), self::JOB_METHODS, true) => 'job',
             $class->is(FormRequest::class) => 'request',
+            ($class->is(CastsAttributes::class) || $class->is(CastsInboundAttributes::class))
+                && strtolower($method->getName()) !== '__construct' => 'cast',
             default => null,
         };
 

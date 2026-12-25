@@ -122,6 +122,7 @@ class HandleExceptions
 
         if (! $app->environment('testing')) {
             if ($installsHandlers) {
+                // @phpstan-ignore assign.propertyType (display_errors is a core setting)
                 $this->displayErrors = ini_get('display_errors');
             }
 

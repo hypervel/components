@@ -121,7 +121,7 @@ class CacheSwooleStoreTest extends TestCase
         $table = $this->createState(bytes: 8)->table();
 
         $this->expectException(ValueTooLargeForColumnException::class);
-        $this->expectExceptionMessageIsOrContains('Should be less than 8 characters but got 9 characters.');
+        $this->expectExceptionMessageIs('Value is too large for the [value] column. It may be at most 8 bytes but is 9 bytes.');
 
         $table->set('foo', ['value' => '123456789']);
     }

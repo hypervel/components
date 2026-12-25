@@ -13,7 +13,7 @@ final readonly class CachedResponse
     /**
      * Create a cached response value.
      *
-     * @param array<string, list<string>> $headers
+     * @param array<array<string>> $headers
      */
     public function __construct(
         public int $status,

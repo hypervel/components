@@ -64,6 +64,7 @@ final class RuleCompiler
                     $declarations[$rule] = ['plan' => $plan, 'cacheData' => $plan->cacheData()];
                 }
 
+                // @phpstan-ignore offsetAccess.notFound (the shared map holds a plan for a database rule), offsetAccess.notFound (the shared map holds a plan for a database rule)
                 ['plan' => $rule, 'cacheData' => $data] = $declarations[$rule];
                 $rules[$index] = $rule;
                 $cacheable = $cacheable && $data !== null;
@@ -91,6 +92,7 @@ final class RuleCompiler
     public static function prepareParameterizedRule(ParameterizedRule $rule, WeakMap $declarations): array
     {
         if (isset($declarations[$rule])) {
+            // @phpstan-ignore return.type (the shared map holds a prepared declaration for a parameterized rule)
             return $declarations[$rule];
         }
 
@@ -184,7 +186,7 @@ final class RuleCompiler
     /**
      * Pre-scan all rule parts to collect compile-time context.
      *
-     * @param list<array{0: mixed, 1: array<int, mixed>}> $parsedRules
+     * @param list<array{0: mixed, 1: list<mixed>}> $parsedRules
      * @param list<string> $numericRules
      * @return array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool}
      */
@@ -232,7 +234,7 @@ final class RuleCompiler
      * resolved, and eligible string rules are compiled as InlineCheck.
      * Everything else becomes a DelegatedCheck.
      *
-     * @param array{0: mixed, 1: array<int, mixed>} $parsedRule
+     * @param array{0: mixed, 1: list<mixed>} $parsedRule
      * @param array{numeric: bool, dateFormat: ?string, hasSiblingArrayRule: bool, sometimes: bool} $context
      */
     private static function compileRule(mixed $rule, array $parsedRule, AttributePlan $plan, array $context): void
@@ -294,7 +296,7 @@ final class RuleCompiler
      * Handles the same input forms and flag resolution as compileRule() but
      * skips tryInline() so every declared rule becomes a DelegatedCheck.
      *
-     * @param null|array{0: mixed, 1: array<int, mixed>} $parsedRule
+     * @param null|array{0: mixed, 1: list<mixed>} $parsedRule
      */
     private static function compileRuleDelegated(mixed $rule, AttributePlan $plan, ?array $parsedRule = null): void
     {

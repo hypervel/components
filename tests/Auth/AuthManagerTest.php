@@ -38,6 +38,7 @@ use Hypervel\Foundation\Auth\User as FoundationUser;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Auth as AuthFacade;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -45,12 +46,14 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionProperty;
+use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
 use function usleep;
 
 class AuthManagerTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     public function testGetDefaultDriverFromConfig(): void
@@ -188,6 +191,25 @@ class AuthManagerTest extends TestCase
 
         $this->assertSame($guard, $manager->guard(''));
         $this->assertSame($manager->guard(), $manager->guard(''));
+    }
+
+    public function testForwardedGuardCallsHideCredentialsFromExceptionTraces(): void
+    {
+        $manager = new AuthManager($container = $this->getContainer());
+        $container->make('config')
+            ->set('auth.defaults.guard', 'foo');
+        $container->make('config')
+            ->set('auth.guards.foo', ['driver' => 'bar']);
+
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('connection')->resolves(fn () => throw new RuntimeException('Database is unavailable.'));
+        $provider = new DatabaseUserProvider($resolver, Double::for(HashContract::class)->strict(), 'users');
+        $manager->extend('bar', fn () => new TokenGuard('foo', $provider, $container));
+
+        $this->assertTraceArgumentsHide(
+            'secret-token',
+            fn () => $manager->validate(['api_token' => 'secret-token']),
+        );
     }
 
     public function testExtendCallbackIsBoundToManager(): void

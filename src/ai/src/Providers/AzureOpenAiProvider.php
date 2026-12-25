@@ -40,6 +40,7 @@ use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 use Override;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_merge;
@@ -66,7 +67,7 @@ class AzureOpenAiProvider extends Provider implements EmbeddingProvider, FilePro
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

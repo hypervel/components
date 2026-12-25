@@ -98,6 +98,7 @@ use LogicException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_column;
 use function array_diff_key;
 use function array_filter;
 use function array_intersect_key;
@@ -115,6 +116,7 @@ use function is_string;
 use function iterator_to_array;
 use function ksort;
 use function max;
+use function mb_scrub;
 use function min;
 use function round;
 use function strlen;
@@ -1189,7 +1191,7 @@ class TextGenerationLoop
         // Unlike upstream, the exception message is only included in debug mode. It can carry query bindings,
         // server paths and other details that should not reach the provider, the conversation or the client...
         return config()->boolean('app.debug')
-            ? 'The tool call failed: ' . $exception->getMessage()
+            ? 'The tool call failed: ' . mb_scrub($exception->getMessage(), 'UTF-8')
             : 'The tool call failed.';
     }
 
@@ -1309,7 +1311,7 @@ class TextGenerationLoop
     {
         [$pendingToolCalls, $resolvedTools, $validatedArguments] = $validatedApproval ?? $this->validateApproval($approval, $messages, $tools);
 
-        $context?->claimPendingApprovals($pendingToolCalls->pluck('id')->all());
+        $context?->claimPendingApprovals(array_column($pendingToolCalls->all(), 'id'));
 
         $toolResults = [];
         $hasBareRejection = false;

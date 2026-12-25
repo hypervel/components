@@ -7,6 +7,7 @@ namespace Hypervel\Saloon\Traits\RequestProperties;
 use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\Cookie\SetCookie;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 trait HasCookies
 {
@@ -22,7 +23,7 @@ trait HasCookies
      *
      * @return $this
      */
-    public function withCookie(SetCookie $cookie): static
+    public function withCookie(#[SensitiveParameter] SetCookie $cookie): static
     {
         if ($cookie->getDomain() === null) {
             throw new InvalidArgumentException('An outgoing cookie must have a domain.');
@@ -43,7 +44,7 @@ trait HasCookies
      * @param array<string, string> $cookies
      * @return $this
      */
-    public function withCookies(array $cookies, string $domain): static
+    public function withCookies(#[SensitiveParameter] array $cookies, string $domain): static
     {
         foreach (CookieJar::fromArray($cookies, $domain) as $cookie) {
             $this->withCookie($cookie);

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Collectors;
 
+use Hypervel\Mcp\Response as McpResponse;
 use Hypervel\PHPStan\Concerns\CollectsViewNames;
+use Hypervel\Support\Facades\Response;
 use Hypervel\Support\Facades\Route;
 use PhpParser\Node;
 use PhpParser\Node\Expr\StaticCall;
@@ -30,7 +32,7 @@ class UsedRouteFacadeViewCollector implements Collector
     }
 
     /**
-     * Collect the view registered by a Route::view() call.
+     * Collect views used by routes and responses.
      *
      * @param StaticCall $node
      * @return null|list<string>
@@ -53,12 +55,13 @@ class UsedRouteFacadeViewCollector implements Collector
             return null;
         }
 
-        $class = $scope->resolveName($class);
+        $type = new ObjectType($scope->resolveName($class));
 
-        if (! (new ObjectType(Route::class))->isSuperTypeOf(new ObjectType($class))->yes()) {
-            return null;
-        }
-
-        return $this->getViewNames($node->getArg('view', 1)?->value, $scope);
+        return match (true) {
+            (new ObjectType(Route::class))->isSuperTypeOf($type)->yes() => $this->getViewNames($node->getArg('view', 1)?->value, $scope),
+            (new ObjectType(Response::class))->isSuperTypeOf($type)->yes() => $this->getViewNamesWithFallbacks($node->getArg('view', 0)?->value, $scope),
+            (new ObjectType(McpResponse::class))->isSuperTypeOf($type)->yes() => $this->getViewNames($node->getArg('view', 0)?->value, $scope),
+            default => null,
+        };
     }
 }

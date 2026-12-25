@@ -142,7 +142,7 @@ class ImageManager extends Manager
      */
     protected function createGdDriver(): GdDriver
     {
-        return new GdDriver;
+        return new GdDriver($this->config->nullableInteger('images.max_pixels'));
     }
 
     /**
@@ -150,7 +150,7 @@ class ImageManager extends Manager
      */
     protected function createImagickDriver(): ImagickDriver
     {
-        return new ImagickDriver;
+        return new ImagickDriver($this->config->nullableInteger('images.max_pixels'));
     }
 
     /**

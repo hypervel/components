@@ -130,6 +130,7 @@ class Composer
                 $this->document->comment = $this->document->comment === null ? $end['comment'] : $this->document->comment . "\n" . $end['comment'];
             }
 
+            // @phpstan-ignore assign.propertyType (the range was set when the node was composed)
             $this->document->range[2] = $end['offset'];
 
             return;

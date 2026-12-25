@@ -10,6 +10,7 @@ use Hypervel\Prompts\Stream;
 use Hypervel\Prompts\Support\Utils;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use RuntimeException;
 use WeakReference;
@@ -81,6 +82,23 @@ class StreamTest extends TestCase
         $stream->close();
 
         $this->assertSame("Hello, World!\nDone.", Prompt::content());
+    }
+
+    #[TestWith([true, "\e[31mRed\e[0m done"])]
+    #[TestWith([false, 'Red done'])]
+    public function testDirectStreamDoesNotCarryTerminalControls(bool $decorated, string $expected): void
+    {
+        Prompt::fake();
+        Prompt::terminal()->shouldReceive('isOutputTty')->andReturn(false);
+        Prompt::setOutput(new BufferedConsoleOutput(decorated: $decorated));
+        $chunk = "\e[31mRed\e[0m \e]52;c;c2VjcmV0\x07\rdone";
+        $stream = new Stream;
+
+        $stream->append($chunk);
+        $stream->close();
+
+        $this->assertSame($expected, Prompt::content());
+        $this->assertSame($chunk, $stream->value());
     }
 
     public function testCloseRestoresCursorBeforeRetainedStreamIsDestroyed(): void

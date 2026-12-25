@@ -10,6 +10,7 @@ use Hypervel\Ai\Classification;
 use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\Data\ChoiceAnswer;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use Stringable;
@@ -133,8 +134,7 @@ final class CollectionChoice
     {
         return match (true) {
             $describe instanceof Closure => $describe($item),
-            is_array($describe) => (new Collection($describe))
-                ->mapWithKeys(fn (string $field): array => [$field => data_get($item, $field)])->all(),
+            is_array($describe) => Arr::mapWithKeys($describe, fn (string $field): array => [$field => data_get($item, $field)]),
             is_string($describe) => data_get($item, $describe),
             default => null,
         };

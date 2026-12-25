@@ -58,6 +58,7 @@ class TenantTableOwnershipResolver
         }
 
         $target = stripos($table, ' as ') !== false
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (preg_split with this fixed pattern returns a list)
             ? preg_split('/\s+as\s+/i', $table, 2)[0]
             : $table;
         $cacheKey = "{$effectiveConnection}\0{$target}";

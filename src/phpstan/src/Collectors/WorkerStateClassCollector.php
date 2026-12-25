@@ -21,8 +21,11 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\InClassNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use ReflectionNamedType;
+use ReflectionParameter;
 
 use function array_all;
+use function array_any;
 use function array_is_list;
 use function array_keys;
 use function array_walk_recursive;
@@ -31,9 +34,10 @@ use function is_string;
 
 /**
  * Collects the classes that are worker-lifetime roots by declaration, the request or operation
- * state their promoted constructor parameters keep, and the observers models register when they boot.
+ * state their promoted constructor parameters keep, the lines of the constructor parameters the container
+ * resolves, and the observers models register when they boot.
  *
- * @phpstan-type ClassFacts array{class: string, singleton: bool, queued: bool, formRequest: bool, captures: list<array{property: string, line: int, state: string}>, observers: list<string>, events: list<string>}
+ * @phpstan-type ClassFacts array{class: string, line: int, singleton: bool, queued: bool, formRequest: bool, captures: list<array{property: string, line: int, state: string}>, parameters: array<string, int>, observers: list<string>, events: list<string>}
  *
  * @implements Collector<InClassNode, ClassFacts>
  */
@@ -75,7 +79,7 @@ class WorkerStateClassCollector implements Collector
     }
 
     /**
-     * Collect the class's root declarations, promoted state captures and model observers.
+     * Collect the class's root declarations, promoted state captures, resolved constructor parameters and model observers.
      *
      * @param InClassNode $node
      * @param DependencyTracker&Scope $scope
@@ -117,16 +121,33 @@ class WorkerStateClassCollector implements Collector
 
         [$observers, $events] = $concrete && $class->is(Model::class) ? $this->getObservers($class, $scope) : [[], []];
 
-        if (! $singleton && ! $queued && ! $formRequest && $captures === [] && $observers === []) {
+        // The container can only resolve a scoped value for a parameter typed as a class or given by an attribute.
+        $injected = $concrete && array_any(
+            $class->getNativeReflection()->getConstructor()?->getParameters() ?? [],
+            static fn (ReflectionParameter $parameter): bool => $parameter->getAttributes() !== []
+                || ($parameter->getType() instanceof ReflectionNamedType && ! $parameter->getType()->isBuiltin()),
+        );
+
+        if (! $singleton && ! $queued && ! $formRequest && ! $injected && $captures === [] && $observers === []) {
             return null;
+        }
+
+        $parameterLines = [];
+
+        foreach ($injected ? $constructor->params ?? [] : [] as $parameter) {
+            if ($parameter->var instanceof Variable && is_string($parameter->var->name)) {
+                $parameterLines[$parameter->var->name] = $parameter->getStartLine();
+            }
         }
 
         return [
             'class' => $class->getName(),
+            'line' => $node->getStartLine(),
             'singleton' => $singleton,
             'queued' => $queued,
             'formRequest' => $formRequest,
             'captures' => $captures,
+            'parameters' => $parameterLines,
             'observers' => $observers,
             'events' => $events,
         ];

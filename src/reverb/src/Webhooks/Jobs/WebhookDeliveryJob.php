@@ -14,6 +14,7 @@ use Hypervel\Reverb\Webhooks\Events\WebhookFailed;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Http;
 use InvalidArgumentException;
+use SensitiveParameter;
 use Throwable;
 
 use function array_filter;
@@ -52,10 +53,12 @@ class WebhookDeliveryJob implements ShouldQueue
         public WebhookPayload $payload,
         public string $url,
         public string $appKey,
+        #[SensitiveParameter]
         public string $appSecret,
         int $retries = 3,
         int $retryDelay = 1,
         int $timeout = 5,
+        #[SensitiveParameter]
         public array $headers = [],
     ) {
         if ($retries < 0) {
@@ -81,7 +84,7 @@ class WebhookDeliveryJob implements ShouldQueue
         $protected = ['x-pusher-key', 'x-pusher-signature', 'content-type'];
         $safeHeaders = array_filter(
             $this->headers,
-            fn ($value, $key) => ! in_array(strtolower($key), $protected, true),
+            fn (#[SensitiveParameter] $value, $key) => ! in_array(strtolower($key), $protected, true),
             ARRAY_FILTER_USE_BOTH
         );
 

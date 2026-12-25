@@ -284,6 +284,7 @@ class MorphTo extends BelongsTo
     {
         $class = Model::getActualClassNameForMorph($type);
 
+        // @phpstan-ignore return.type (the morph map resolves the related model at runtime)
         return tap(new $class, function ($instance) {
             if (in_array($instance->getConnectionName(), [null, ''], true)) {
                 $instance->setConnection($this->getConnection()->getWritableName());

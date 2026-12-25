@@ -9,6 +9,7 @@ use Hypervel\Queue\FailoverQueue;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Support\Arr;
+use SensitiveParameter;
 
 class FailoverConnector implements ConnectorInterface
 {
@@ -24,7 +25,7 @@ class FailoverConnector implements ConnectorInterface
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): Queue
+    public function connect(#[SensitiveParameter] array $config): Queue
     {
         return new FailoverQueue(
             $this->manager,

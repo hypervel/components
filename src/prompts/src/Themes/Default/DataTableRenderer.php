@@ -17,13 +17,13 @@ use function array_slice;
 use function array_sum;
 use function array_values;
 use function count;
+use function explode;
 use function floor;
 use function implode;
 use function is_array;
 use function max;
 use function mb_strwidth;
 use function min;
-use function preg_split;
 use function range;
 use function round;
 use function str_repeat;
@@ -309,7 +309,7 @@ class DataTableRenderer extends Renderer implements Scrolling
 
             foreach ($widths as $i => $w) {
                 $text = $rowValues[$i] ?? '';
-                $subLines = preg_split('/\r\n|\n/', $text);
+                $subLines = explode("\n", str_replace("\r\n", "\n", $text));
                 $cellLines[$i] = $subLines;
                 $maxSubRows = max($maxSubRows, count($subLines));
             }

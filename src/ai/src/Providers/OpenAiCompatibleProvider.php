@@ -26,6 +26,7 @@ use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
 use InvalidArgumentException;
 use Override;
+use SensitiveParameter;
 
 class OpenAiCompatibleProvider extends Provider implements ClassificationProvider, EmbeddingProvider, TextProvider, TranscriptionProvider
 {
@@ -44,7 +45,7 @@ class OpenAiCompatibleProvider extends Provider implements ClassificationProvide
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

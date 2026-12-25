@@ -41,6 +41,7 @@ readonly class ExternalMethod
     public static function resolve(string $class, string $method, bool $static, int $arguments, string $definition): self
     {
         try {
+            // @phpstan-ignore argument.type (reflection checks the name and the failure is caught)
             $classReflection = new ReflectionClass($class);
             $reflection = $classReflection->getMethod($method);
         } catch (ReflectionException $exception) {
@@ -146,6 +147,7 @@ readonly class ExternalMethod
         return match ($type->getName()) {
             'static' => $this->class,
             'self' => $this->reflection->getDeclaringClass()->getName(),
+            // @phpstan-ignore method.nonObject (a parent type requires a parent class)
             'parent' => $this->reflection->getDeclaringClass()->getParentClass()->getName(),
             default => $type->getName(),
         };

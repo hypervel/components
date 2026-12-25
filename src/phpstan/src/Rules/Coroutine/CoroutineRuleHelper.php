@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Coroutine\Coroutine;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\ArgPlaceholder;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
@@ -641,9 +642,9 @@ class CoroutineRuleHelper
     /**
      * Replace each argument that reads a local the block may change with an unknown value.
      *
-     * @param array<Arg|VariadicPlaceholder> $args
+     * @param array<Arg|ArgPlaceholder|VariadicPlaceholder> $args
      * @param array<Node> $statements
-     * @return array<Arg|VariadicPlaceholder>
+     * @return array<Arg|ArgPlaceholder|VariadicPlaceholder>
      */
     private function generalizeArguments(array $args, array $statements): array
     {

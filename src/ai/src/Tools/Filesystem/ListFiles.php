@@ -38,7 +38,7 @@ class ListFiles extends FilesystemTool
             'files' => $request->boolean('recursive')
                 ? $disk->allFiles($path)
                 : $disk->files($path),
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     /**

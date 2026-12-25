@@ -82,6 +82,7 @@ use function is_callable;
 use function is_null;
 use function is_string;
 use function method_exists;
+use function str_contains;
 use function substr;
 
 class Handler implements ExceptionHandlerContract
@@ -258,10 +259,6 @@ class Handler implements ExceptionHandlerContract
     #[BootOnly(whenShared: true)]
     public function reportable(callable $reportUsing): ReportableHandler
     {
-        if (! $reportUsing instanceof Closure) {
-            $reportUsing = Closure::fromCallable($reportUsing);
-        }
-
         return tap(new ReportableHandler($reportUsing), function ($callback) {
             $this->reportCallbacks[] = $callback;
         });
@@ -298,13 +295,13 @@ class Handler implements ExceptionHandlerContract
      * @throws InvalidArgumentException
      */
     #[BootOnly(whenShared: true)]
-    public function map(callable|string $from, Closure|string|null $to = null): static
+    public function map(Closure|string $from, Closure|string|null $to = null): static
     {
         if (is_string($to)) {
             $to = fn ($exception) => new $to('', 0, $exception);
         }
 
-        if (is_callable($from) && is_null($to)) {
+        if ($from instanceof Closure && is_null($to)) {
             $from = $this->firstClosureParameterType($to = $from);
         }
 
@@ -477,7 +474,8 @@ class Handler implements ExceptionHandlerContract
      * Indicate that the given attributes should never be flashed to the session on validation errors.
      *
      * The attributes persist on the shared handler and are omitted from every
-     * subsequent validation redirect in the worker.
+     * subsequent validation redirect in the worker. A name without a dot is
+     * omitted at any depth of the input; a name with a dot is one exact path.
      *
      * @param array<int, string>|string $attributes
      * @return $this
@@ -563,7 +561,7 @@ class Handler implements ExceptionHandlerContract
     {
         $this->reportedException($e);
 
-        if (Reflector::isCallable($reportCallable = [$e, 'report'])
+        if (is_callable($reportCallable = [$e, 'report'])
             && $this->container->call($reportCallable) !== false
         ) {
             return;
@@ -1117,11 +1115,57 @@ class Handler implements ExceptionHandlerContract
         if (CoroutineContext::get(Store::CONTEXT_KEY)) {
             $errorBag = $request->input('_error_bag');
 
-            $redirect->withInput(Arr::except($request->input(), $this->dontFlash))
+            $redirect->withInput($this->inputToFlash($request->input()))
                 ->withErrors($exception->errors(), is_string($errorBag) ? $errorBag : $exception->errorBag);
         }
 
         return $redirect;
+    }
+
+    /**
+     * Get the input to flash to the session for a validation redirect.
+     *
+     * Unlike upstream, a "dontFlash" name without a dot is removed at any depth,
+     * so a nested field such as "account[password]" is not flashed either.
+     *
+     * @param array<array-key, mixed> $input
+     * @return array<array-key, mixed>
+     */
+    protected function inputToFlash(array $input): array
+    {
+        $names = [];
+        $paths = [];
+
+        foreach ($this->dontFlash as $attribute) {
+            if (str_contains($attribute, '.')) {
+                $paths[] = $attribute;
+            } else {
+                $names[$attribute] = true;
+            }
+        }
+
+        return $this->withoutInputNamed(Arr::except($input, $paths), $names);
+    }
+
+    /**
+     * Remove the named inputs from the array at any depth.
+     *
+     * @param array<array-key, mixed> $input
+     * @param array<string, true> $names
+     * @return array<array-key, mixed>
+     */
+    private function withoutInputNamed(array $input, array $names): array
+    {
+        foreach ($input as $key => $value) {
+            // List positions are integers and never name a field.
+            if (is_string($key) && isset($names[$key])) {
+                unset($input[$key]);
+            } elseif (is_array($value)) {
+                $input[$key] = $this->withoutInputNamed($value, $names);
+            }
+        }
+
+        return $input;
     }
 
     /**
@@ -1248,6 +1292,7 @@ class Handler implements ExceptionHandlerContract
         if ($view = $this->getHttpExceptionView($e)) {
             try {
                 return response()->view(
+                    // @phpstan-ignore argument.type (getHttpExceptionView checked that the view exists)
                     $view,
                     [
                         'errors' => new ViewErrorBag,

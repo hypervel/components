@@ -127,7 +127,7 @@ class PermissionServiceProvider extends ServiceProvider
     protected function registerBladeExtensions(): void
     {
         $this->callAfterResolving('blade.compiler', function (BladeCompiler $bladeCompiler): void {
-            $bladeMethodWrapper = '\\' . static::class . '::bladeMethodWrapper';
+            $bladeMethodWrapper = static::bladeMethodWrapper(...);
 
             // permission checks
             $bladeCompiler->if('haspermission', fn () => $bladeMethodWrapper('checkPermissionTo', ...func_get_args()));

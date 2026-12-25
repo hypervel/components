@@ -32,6 +32,6 @@ class TwoFactorQrCodeController extends Controller
         return response()->json([
             'svg' => $user->twoFactorQrCodeSvg(),
             'url' => $user->twoFactorQrCodeUrl(),
-        ]);
+        ], headers: ['Cache-Control' => 'no-store, private']);
     }
 }

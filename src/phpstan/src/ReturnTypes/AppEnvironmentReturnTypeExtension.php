@@ -58,7 +58,7 @@ class AppEnvironmentReturnTypeExtension implements DynamicMethodReturnTypeExtens
      * Hypervel: upstream counts the arguments, but an unpacked empty array passes none. A narrower
      * declaration than the inferred type is kept.
      *
-     * @param list<Arg> $args
+     * @param array<Arg> $args
      */
     public static function getEnvironmentType(array $args, Scope $scope, Type $declaredType): ?Type
     {

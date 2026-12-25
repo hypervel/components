@@ -8,6 +8,7 @@ use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Queue\DatabaseQueue;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
+use SensitiveParameter;
 
 class DatabaseConnector implements ConnectorInterface
 {
@@ -22,7 +23,7 @@ class DatabaseConnector implements ConnectorInterface
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): Queue
+    public function connect(#[SensitiveParameter] array $config): Queue
     {
         return new DatabaseQueue(
             $this->connections,

@@ -29,6 +29,7 @@ use function array_values;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function in_array;
+use function is_array;
 use function method_exists;
 use function spl_object_id;
 use function sprintf;
@@ -155,7 +156,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      *
      * @internal
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function putManyAcrossBackends(array $values, int $seconds): bool
     {
@@ -283,6 +284,14 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
 
         return $exception === null
             && ! in_array(false, $results, true);
+    }
+
+    /**
+     * Begin executing a new tags operation.
+     */
+    public function tags(mixed $names): TaggedCache
+    {
+        return new NamespacedTaggedCache($this, new FailoverTagSet($this, is_array($names) ? $names : func_get_args()));
     }
 
     /**

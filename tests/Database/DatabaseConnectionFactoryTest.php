@@ -14,6 +14,7 @@ use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Connectors\ConnectorInterface;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteConnection;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -29,6 +30,7 @@ use function count;
 
 class DatabaseConnectionFactoryTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     protected DB $db;
@@ -381,6 +383,22 @@ class DatabaseConnectionFactoryTest extends TestCase
         $container->expects('bound')->returns(false);
         $factory = new ConnectionFactory($container->instance());
         $factory->createConnector(['driver' => 'foo']);
+    }
+
+    public function testConnectionConfigIsHiddenFromExceptionTraces(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $config = ['host' => '127.0.0.1', 'database' => 'app', 'password' => 'secret-password'];
+
+        $this->assertTraceArgumentsHide('secret-password', fn () => $factory->make(['driver' => 'foo'] + $config));
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => $factory->make(['driver' => 'mysql', 'lock_timeout' => 0] + $config)->getPdo(),
+        );
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => $factory->make(['url' => 'foo://root:secret-password@127.0.0.1/app']),
+        );
     }
 
     public function testCustomConnectorsCanBeResolvedViaContainer(): void

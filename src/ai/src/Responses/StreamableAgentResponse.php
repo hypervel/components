@@ -17,10 +17,8 @@ use Hypervel\Ai\Streaming\Protocols\AgentUserInteractionProtocol;
 use Hypervel\Ai\Streaming\Protocols\StreamProtocol;
 use Hypervel\Ai\Streaming\Protocols\VercelDataProtocol;
 use Hypervel\Broadcasting\Channel;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Events\Dispatcher;
 use Hypervel\Http\IterableStreamedResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
@@ -71,7 +69,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     /** @var null|Closure(Closure): mixed */
     protected ?Closure $contextRunner = null;
 
-    /** @var null|Closure(?Throwable): void */
+    /** @var null|Closure(?Throwable, self): void */
     protected ?Closure $iterationFailureHandler = null;
 
     /**
@@ -107,7 +105,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
      * Consume the stream and broadcast its events, batching deltas when enabled.
      *
      * @param array<array-key, Channel|string>|Channel $channels
-     * @param array<int, class-string<StreamEvent>> $except
+     * @param array<array-key, class-string<StreamEvent>> $except
      *
      * @internal
      */
@@ -125,7 +123,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
         // Dispatch must stay with its caller when listeners or queue writes depend on that scope.
         if (config()->boolean('ai.broadcasting.batching.enabled')
             && Coroutine::inCoroutine()
-            && ! CoroutineContext::get(Dispatcher::DEFERRING_CONTEXT_KEY, false)
+            && ! app('events')->isDeferring()
             && (! app()->bound('db.transactions') || ! app('db.transactions')->hasApplicableTransaction())) {
             $batcher = new BroadcastBatcher(
                 $send,
@@ -272,7 +270,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     /**
      * Handle failed or abandoned iterations, including completion callback failures.
      *
-     * @param Closure(?Throwable): void $handler null indicates abandonment without an exception
+     * @param Closure(?Throwable, self): void $handler null indicates abandonment without an exception
      *
      * @internal
      */
@@ -446,7 +444,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
             throw $exception;
         } finally {
             if (! $completed && $this->iterationFailureHandler !== null) {
-                $this->runInContext(fn () => ($this->iterationFailureHandler)($failure));
+                $this->runInContext(fn () => ($this->iterationFailureHandler)($failure, $this));
             }
         }
     }

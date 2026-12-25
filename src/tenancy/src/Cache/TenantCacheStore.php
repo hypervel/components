@@ -92,11 +92,14 @@ class TenantCacheStore implements LockProvider, Store
      */
     public function add(string $key, mixed $value, int $seconds): bool
     {
-        return $this->store->add(
-            $this->qualify($key),
-            $value,
-            $seconds,
-        );
+        $key = $this->qualify($key);
+
+        if ($this->store instanceof RedisStore) {
+            return $this->store->add($key, $value, $seconds);
+        }
+
+        // The array store has no add method. Its reads and writes never yield, so this cannot interleave.
+        return $this->store->get($key) === null && $this->store->put($key, $value, $seconds);
     }
 
     /**

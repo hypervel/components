@@ -23,7 +23,6 @@ use Hypervel\Ai\Streaming\Events\ToolApprovalRequest;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
-use WeakReference;
 
 use function Hypervel\Ai\pipeline;
 
@@ -139,18 +138,16 @@ trait StreamsText
             }
         }
 
-        // Avoid retaining the response through its own failure callback.
-        $responseReference = WeakReference::create($response);
         $iterationCompleted = false;
 
-        return $response->usingContext($prompt->contextRunner())->onIterationFailure(function (?Throwable $exception) use ($invocationId, $prompt, $responseReference, &$iterationCompleted): void {
+        return $response->usingContext($prompt->contextRunner())->onIterationFailure(function (?Throwable $exception, StreamableAgentResponse $response) use ($invocationId, $prompt, &$iterationCompleted): void {
             if ($iterationCompleted) { // @phpstan-ignore if.alwaysFalse (The completion callback updates this shared flag.)
                 return;
             }
 
             if ($exception !== null) {
                 // The response owns the "has anything reached the consumer" flag so this failure check and the caller's failover decision can never drift apart...
-                $this->recordAgentFailure($invocationId, $prompt, $exception, retryable: ! $responseReference->get()->hasYielded());
+                $this->recordAgentFailure($invocationId, $prompt, $exception, retryable: ! $response->hasYielded());
             } elseif ($this->events->hasListeners(AgentStreamAbandoned::class)) {
                 $this->events->dispatch(new AgentStreamAbandoned($invocationId, $prompt));
             }

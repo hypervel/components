@@ -66,6 +66,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Testing\Fakes\QueueFake;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Broadcasting\Fixtures\RedisBroadcasterConnection;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -95,6 +96,7 @@ use function strtr;
 
 class BroadcastManagerTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     public function testEventCanBeBroadcastNow(): void
@@ -1353,6 +1355,16 @@ class BroadcastManagerTest extends TestCase
         $this->expectExceptionMessageIsOrContains('at least 32 bytes');
 
         (new BroadcastManager($this->getApp([])))->mercure($this->mercureConfig(['secret' => 'too-short']));
+    }
+
+    public function testConnectionConfigIsHiddenFromExceptionTraces(): void
+    {
+        $manager = new BroadcastManager($this->getApp([]));
+
+        $this->assertTraceArgumentsHide(
+            'short-secret',
+            fn () => $manager->mercure($this->mercureConfig(['secret' => 'short-secret'])),
+        );
     }
 
     public function testMercureRejectsANegativePublishExpiration(): void

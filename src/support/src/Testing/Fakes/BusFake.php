@@ -388,9 +388,13 @@ class BusFake implements Fake, QueueingDispatcher
     protected function resetChainPropertiesToDefaults(mixed $job): mixed
     {
         return tap(clone $job, function ($job) {
+            // @phpstan-ignore property.notFound (chain heads supply these properties through the Queueable trait)
             $job->chainConnection = null;
+            // @phpstan-ignore property.notFound (chain heads supply these properties through the Queueable trait)
             $job->chainQueue = null;
+            // @phpstan-ignore property.notFound (chain heads supply these properties through the Queueable trait)
             $job->chainCatchCallbacks = null;
+            // @phpstan-ignore property.notFound (chain heads supply these properties through the Queueable trait)
             $job->chained = [];
         });
     }
@@ -720,7 +724,7 @@ class BusFake implements Fake, QueueingDispatcher
     /**
      * Dispatch a command to its appropriate handler behind a queue.
      */
-    public function dispatchToQueue(mixed $command): mixed
+    public function dispatchToQueue(object $command): mixed
     {
         if ($this->shouldFakeJob($command)) {
             $this->commands[$command::class][] = $this->getCommandRepresentation($command);

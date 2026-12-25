@@ -13,7 +13,7 @@ class ScoutTelemetryState
     /**
      * Create Scout engine-operation telemetry state.
      *
-     * @param array<string, string> $metricAttributes
+     * @param array<non-empty-string, string> $metricAttributes
      */
     public function __construct(
         public int $startedAt,

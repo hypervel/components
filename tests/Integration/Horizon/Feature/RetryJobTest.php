@@ -6,11 +6,14 @@ namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Exception;
 use Hypervel\Horizon\Contracts\JobRepository;
+use Hypervel\Horizon\Events\JobPushed;
 use Hypervel\Horizon\Http\Controllers\BatchesController;
+use Hypervel\Horizon\Http\Controllers\FailedJobsController;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Jobs\MonitorTag;
 use Hypervel\Horizon\Jobs\RetryFailedJob;
 use Hypervel\Support\Facades\Bus;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Support\Testing\Fakes\BatchRepositoryFake;
@@ -18,6 +21,7 @@ use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\ConditionallyFailin
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\FailingJob;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 
+use function Hypervel\Coroutine\parallel;
 use function json_decode;
 use function json_encode;
 use function serialize;
@@ -82,6 +86,57 @@ class RetryJobTest extends IntegrationTestCase
 
         // Test status is now completed on the retry...
         $this->assertSame('completed', $retried[0]['status']);
+    }
+
+    public function testRetryCanFinishBeforeThePushReturns(): void
+    {
+        $_SERVER['horizon.fail'] = true;
+        $id = Queue::push(new ConditionallyFailingJob);
+        $this->work();
+        unset($_SERVER['horizon.fail']);
+
+        Event::listen(JobPushed::class, fn () => $this->work());
+        dispatch(new RetryFailedJob($id));
+
+        $history = $this->app->make(FailedJobsController::class)->show($id)['retried_by'];
+        $this->assertSame('completed', $history->sole()->status);
+    }
+
+    public function testConcurrentRetryResultsAreKeptInNewestFirstOrder(): void
+    {
+        $id = Queue::push(new FailingJob);
+        $this->work();
+        dispatch(new RetryFailedJob($id));
+        dispatch(new RetryFailedJob($id));
+
+        $jobs = $this->app->make(JobRepository::class);
+        $redis = Redis::connection('horizon');
+        $history = json_decode($redis->hget($id, 'retried_by'));
+        $first = new JobPayload($redis->hget($history[0]->id, 'payload'));
+        $second = new JobPayload($redis->hget($history[1]->id, 'payload'));
+
+        // Opening the second connection during the writes can serialize the two completions.
+        $redis->withConnection(fn () => $redis->hget($id, 'id'));
+        parallel([
+            fn () => $jobs->completed($first),
+            fn () => $jobs->completed($second, true),
+        ]);
+
+        $history = $this->app->make(FailedJobsController::class)->show($id)['retried_by'];
+        $this->assertSame(['failed', 'completed'], $history->pluck('status')->all());
+    }
+
+    public function testRetryDoesNotRecreateAForgottenJob(): void
+    {
+        $id = Queue::push(new FailingJob);
+        $this->work();
+        $jobs = $this->app->make(JobRepository::class);
+        Event::listen(JobPushed::class, fn () => $jobs->deleteFailed($id));
+
+        dispatch(new RetryFailedJob($id));
+        $this->work();
+
+        $this->assertSame(0, Redis::connection('horizon')->exists($id));
     }
 
     public function testStatusIsUpdatedForDoubleFailingJobs(): void

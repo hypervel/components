@@ -81,6 +81,8 @@ class AnthropicFileGateway implements FileGateway
 
     /**
      * Get an HTTP client for the Anthropic Files API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

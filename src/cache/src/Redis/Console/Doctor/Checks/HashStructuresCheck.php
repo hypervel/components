@@ -65,9 +65,9 @@ final class HashStructuresCheck implements CheckInterface
         );
 
         // Verify field has expiration
-        $ttl = $context->redis->httl($tagKey, [$context->prefixed('hash:item')]);
+        $ttl = $context->hashFieldTtl($tagKey, $context->prefixed('hash:item'));
         $result->assert(
-            $ttl[0] > 0 && $ttl[0] <= 120,
+            $ttl > 0 && $ttl <= 120,
             'Hash field has expiration matching cache TTL'
         );
 

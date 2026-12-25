@@ -295,6 +295,7 @@ class Str
      */
     public static function ascii(string|int|float|bool|BaseStringable|null $value, string $language = 'en'): string
     {
+        // @phpstan-ignore argument.type (@TODO: Remove once portable-ascii accepts locale strings in the to_ascii() PHPDoc.)
         return ASCII::to_ascii((string) $value, $language, replace_single_chars_only: false);
     }
 
@@ -1074,6 +1075,7 @@ class Str
             return [$callback, $default];
         }
 
+        // @phpstan-ignore return.type (splitting at a known delimiter with a limit of two gives two strings)
         return static::contains($callback, '@') ? explode('@', $callback, 2) : [$callback, $default];
     }
 
@@ -1184,6 +1186,7 @@ class Str
 
                 $bytesSize = (int) ceil($size / 3) * 3;
 
+                // @phpstan-ignore argument.type (the loop only requests bytes while characters remain)
                 $bytes = random_bytes($bytesSize);
 
                 $string .= substr(str_replace(['/', '+', '='], '', base64_encode($bytes)), 0, $size);
@@ -2038,6 +2041,7 @@ class Str
      */
     public static function wordCount(string $string, ?string $characters = null): int
     {
+        // @phpstan-ignore return.type (format zero returns a nonnegative word count)
         return str_word_count($string, 0, $characters);
     }
 

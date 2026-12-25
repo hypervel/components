@@ -57,6 +57,7 @@ use Hypervel\Support\MultipleInstanceManager;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
+use SensitiveParameter;
 
 use function hash;
 use function is_array;
@@ -116,7 +117,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @throws InvalidArgumentException
      */
-    public function build(array $config): Provider
+    public function build(#[SensitiveParameter] array $config): Provider
     {
         $name = $config['name'] ?? 'ondemand_' . hash('sha256', json_encode($config, JSON_THROW_ON_ERROR));
 
@@ -452,7 +453,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createAnthropicDriver(array $config): AnthropicProvider
+    public function createAnthropicDriver(#[SensitiveParameter] array $config): AnthropicProvider
     {
         return new AnthropicProvider(
             new AnthropicGateway($this->app->make(Dispatcher::class)),
@@ -466,7 +467,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createAzureDriver(array $config): AzureOpenAiProvider
+    public function createAzureDriver(#[SensitiveParameter] array $config): AzureOpenAiProvider
     {
         return new AzureOpenAiProvider(
             $config,
@@ -479,7 +480,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createBedrockDriver(array $config): BedrockProvider
+    public function createBedrockDriver(#[SensitiveParameter] array $config): BedrockProvider
     {
         return new BedrockProvider(
             $config,
@@ -492,7 +493,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createCohereDriver(array $config): CohereProvider
+    public function createCohereDriver(#[SensitiveParameter] array $config): CohereProvider
     {
         return new CohereProvider(
             $config,
@@ -505,7 +506,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createDeepseekDriver(array $config): DeepSeekProvider
+    public function createDeepseekDriver(#[SensitiveParameter] array $config): DeepSeekProvider
     {
         return new DeepSeekProvider(
             $config,
@@ -518,7 +519,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createElevenDriver(array $config): ElevenLabsProvider
+    public function createElevenDriver(#[SensitiveParameter] array $config): ElevenLabsProvider
     {
         return new ElevenLabsProvider(
             $config,
@@ -531,7 +532,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createGeminiDriver(array $config): GeminiProvider
+    public function createGeminiDriver(#[SensitiveParameter] array $config): GeminiProvider
     {
         return new GeminiProvider(
             new GeminiGateway($this->app->make(Dispatcher::class)),
@@ -545,7 +546,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createGroqDriver(array $config): GroqProvider
+    public function createGroqDriver(#[SensitiveParameter] array $config): GroqProvider
     {
         return new GroqProvider(
             $config,
@@ -558,7 +559,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createJinaDriver(array $config): JinaProvider
+    public function createJinaDriver(#[SensitiveParameter] array $config): JinaProvider
     {
         return new JinaProvider(
             $config,
@@ -571,7 +572,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createMistralDriver(array $config): MistralProvider
+    public function createMistralDriver(#[SensitiveParameter] array $config): MistralProvider
     {
         return new MistralProvider(
             $config,
@@ -584,7 +585,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createLaravelCloudDriver(array $config): LaravelCloudProvider
+    public function createLaravelCloudDriver(#[SensitiveParameter] array $config): LaravelCloudProvider
     {
         return new LaravelCloudProvider(
             $config,
@@ -597,7 +598,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createOllamaDriver(array $config): OllamaProvider
+    public function createOllamaDriver(#[SensitiveParameter] array $config): OllamaProvider
     {
         return new OllamaProvider(
             $config,
@@ -610,7 +611,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createOpenaiDriver(array $config): OpenAiProvider
+    public function createOpenaiDriver(#[SensitiveParameter] array $config): OpenAiProvider
     {
         return new OpenAiProvider(
             new OpenAiGateway($this->app->make(Dispatcher::class)),
@@ -624,7 +625,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createOpenaiCompatibleDriver(array $config): OpenAiCompatibleProvider
+    public function createOpenaiCompatibleDriver(#[SensitiveParameter] array $config): OpenAiCompatibleProvider
     {
         return new OpenAiCompatibleProvider(
             $config,
@@ -637,7 +638,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createOpenResponsesDriver(array $config): OpenResponsesProvider
+    public function createOpenResponsesDriver(#[SensitiveParameter] array $config): OpenResponsesProvider
     {
         return new OpenResponsesProvider($config, $this->app->make(Dispatcher::class));
     }
@@ -647,7 +648,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createOpenrouterDriver(array $config): OpenRouterProvider
+    public function createOpenrouterDriver(#[SensitiveParameter] array $config): OpenRouterProvider
     {
         return new OpenRouterProvider(
             $config,
@@ -660,7 +661,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createTypesafeDriver(array $config): TypeSafeProvider
+    public function createTypesafeDriver(#[SensitiveParameter] array $config): TypeSafeProvider
     {
         return new TypeSafeProvider(
             $config,
@@ -673,7 +674,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createVoyageaiDriver(array $config): VoyageAiProvider
+    public function createVoyageaiDriver(#[SensitiveParameter] array $config): VoyageAiProvider
     {
         return new VoyageAiProvider(
             $config,
@@ -686,7 +687,7 @@ class AiManager extends MultipleInstanceManager
      *
      * @param array<string, mixed> $config
      */
-    public function createXaiDriver(array $config): XaiProvider
+    public function createXaiDriver(#[SensitiveParameter] array $config): XaiProvider
     {
         return new XaiProvider(
             $config,

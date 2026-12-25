@@ -61,7 +61,7 @@ class AssertableInertia extends AssertableJson
     /**
      * The Flash Data (if any).
      *
-     * @var array<string, mixed>
+     * @var array<array-key, mixed>
      */
     private array $flash;
 
@@ -285,7 +285,7 @@ class AssertableInertia extends AssertableJson
     /**
      * Assert that the given flash data array contains the given key, optionally with the expected value.
      *
-     * @param array<string, mixed> $flash
+     * @param array<array-key, mixed> $flash
      */
     public static function assertFlashHas(array $flash, string $key, mixed $expected = null): void
     {
@@ -306,7 +306,7 @@ class AssertableInertia extends AssertableJson
     /**
      * Assert that the given flash data array does not contain the given key.
      *
-     * @param array<string, mixed> $flash
+     * @param array<array-key, mixed> $flash
      */
     public static function assertFlashMissing(array $flash, string $key): void
     {

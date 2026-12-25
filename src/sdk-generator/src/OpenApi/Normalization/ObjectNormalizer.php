@@ -86,6 +86,7 @@ class ObjectNormalizer
             $constraints = $this->constraints($constraints);
 
             if ($restrictions === [] && $forbidsValue !== null && $forbidsValue($constraints)) {
+                // @phpstan-ignore offsetAccess.notFound (only a constraint can forbid a value)
                 $restrictions[] = $constraints[array_key_last($constraints)]->node->location;
             }
 

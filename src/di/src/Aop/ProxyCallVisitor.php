@@ -56,6 +56,7 @@ use PhpParser\Node\UnionType;
 use PhpParser\Node\VariadicPlaceholder;
 use PhpParser\NodeFinder;
 use PhpParser\NodeVisitorAbstract;
+use SensitiveParameter;
 
 use function array_any;
 use function array_map;
@@ -336,12 +337,23 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
         foreach ($parameters as $parameter) {
             $parameter = clone $parameter;
-            $parameter->attrGroups = [];
+            $parameter->attrGroups = [$this->sensitiveParameterAttribute()];
             $parameter->flags = 0;
             $helperParameters[] = $parameter;
         }
 
         return $helperParameters;
+    }
+
+    /**
+     * Build the attribute that keeps a generated parameter's value out of exception traces.
+     *
+     * Generated frames drop the source attributes, so without this an intercepted method
+     * would show a value its author marked as sensitive.
+     */
+    private function sensitiveParameterAttribute(): AttributeGroup
+    {
+        return new AttributeGroup([new Attribute(new FullyQualified(SensitiveParameter::class))]);
     }
 
     /**
@@ -356,7 +368,8 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             new Param(
                 new Variable($this->argumentMapVariable),
                 type: new Identifier('array'),
-                byRef: array_any($method->params, static fn (Param $parameter): bool => $parameter->byRef)
+                byRef: array_any($method->params, static fn (Param $parameter): bool => $parameter->byRef),
+                attrGroups: [$this->sensitiveParameterAttribute()]
             ),
         ];
 
@@ -471,7 +484,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function captureVariadicArguments(Param $variadic, int $fixedCount): Expression
     {
-        $values = new Variable($variadic->var->name);
+        $values = new Variable($this->parameterName($variadic));
         $limit = new FuncCall(new FullyQualified('max'), [
             new Arg(new Int_(0)),
             new Arg(new Node\Expr\BinaryOp\Minus(new Variable($this->argumentCountVariable), new Int_($fixedCount))),
@@ -502,8 +515,17 @@ class ProxyCallVisitor extends NodeVisitorAbstract
     {
         return new ArrayDimFetch(
             new Variable($this->argumentMapVariable),
-            new String_($parameter->var->name)
+            new String_($this->parameterName($parameter))
         );
+    }
+
+    /**
+     * Get the name of a declared parameter.
+     */
+    private function parameterName(Param $parameter): string
+    {
+        // @phpstan-ignore property.notFound (a parsed parameter is a named variable), return.type (a parsed parameter is a named variable)
+        return $parameter->var->name;
     }
 
     /**
@@ -518,7 +540,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $variadic = '';
 
         foreach ($parameters as $parameter) {
-            $name = $parameter->var->name;
+            $name = $this->parameterName($parameter);
             $order[] = new ArrayItem(new String_($name));
             $keys[] = new ArrayItem(
                 new Variable($name),
@@ -543,6 +565,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function rewriteArgumentFunction(FuncCall $call): ?Node\Expr
     {
+        // @phpstan-ignore argument.type (the visitor passes calls with a plain name)
         $resolution = $this->resolveArgumentFunction($call->name);
 
         if ($resolution === null || $call->isFirstClassCallable()) {
@@ -575,7 +598,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             ]),
             new FuncCall(
                 new FullyQualified($resolution['fallback']),
-                array_map(static fn (Arg $argument) => clone $argument, $call->args)
+                array_map(static fn (Arg $argument) => clone $argument, $arguments)
             ),
             $replacement,
             $call->getAttributes()
@@ -749,7 +772,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             }
 
             $arguments[] = new ArrayItem(new Coalesce(
-                new Variable($parameter->var->name),
+                new Variable($this->parameterName($parameter)),
                 new ConstFetch(new Name('null'))
             ));
         }
@@ -762,6 +785,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function rejectIndirectArgumentCall(FuncCall $call): void
     {
+        // @phpstan-ignore argument.type (the visitor passes calls with a plain name)
         if ($call->isFirstClassCallable() || ! $this->resolvesToGlobalFunction($call->name, self::INDIRECT_CALL_FUNCTIONS)) {
             return;
         }

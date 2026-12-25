@@ -47,6 +47,18 @@ class QueryGrammarTest extends TestCase
         $this->assertCount(1, $builder->columns);
     }
 
+    public function testPrewhereAndQualifyRejectAnInvalidClauseBoolean(): void
+    {
+        foreach (['prewhere', 'qualify'] as $method) {
+            try {
+                $this->builder()->from('events')->{$method}('id', '=', 1, 'or 1 = 1 or')->toSql();
+                $this->fail("Expected {$method}() to reject the boolean.");
+            } catch (InvalidArgumentException $exception) {
+                $this->assertSame('Clause boolean must be "and", "or", "and not", or "or not".', $exception->getMessage());
+            }
+        }
+    }
+
     public function testArraySubqueryAliasesAreCompiledOnceWithoutChangingTheSelection(): void
     {
         $builder = $this->builder()->select('selected')->from('events')

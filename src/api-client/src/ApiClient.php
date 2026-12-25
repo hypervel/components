@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\ApiClient;
 
 use Hypervel\Support\Traits\ForwardsCalls;
+use SensitiveParameter;
 
 /**
  * @template TResource of ApiResource = ApiResource
@@ -71,7 +72,7 @@ class ApiClient
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         return $this->forwardCallTo(
             $this->createPendingRequest(),

@@ -50,6 +50,7 @@ class GetPrompt implements Method
 
         $this->validateRequiredArguments($prompt, $request);
 
+        // @phpstan-ignore argument.type (concrete prompts declare handle with their own injected parameters)
         $response = $this->callHandler(fn (): mixed => Container::getInstance()->call([$prompt, 'handle']), $request);
 
         return is_iterable($response)

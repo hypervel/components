@@ -960,6 +960,16 @@ class AssertTest extends TestCase
         $assert->whereNot('bar', BackedEnum::Test);
     }
 
+    public function testIntegerKeysScopeAndCountListItems(): void
+    {
+        $assert = AssertableJson::fromArray([
+            ['id' => 1, 'tags' => ['a', 'b']],
+        ]);
+
+        $assert->has(0, fn (AssertableJson $item) => $item->where('id', 1)->etc());
+        $assert->count(0, 2);
+    }
+
     public function testScope(): void
     {
         $assert = AssertableJson::fromArray([

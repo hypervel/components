@@ -173,6 +173,7 @@ class DataCollection implements BaseDataCollectableContract, TransformableDataCo
             throw CannotCastData::dataCollectionTypeRequired();
         }
 
+        // @phpstan-ignore argument.type (the first cast argument names the data class)
         return new DataCollectionEloquentCast($arguments[0], static::class, array_slice($arguments, 1));
     }
 

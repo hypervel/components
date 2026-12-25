@@ -137,6 +137,7 @@ class CastDefinitionDynamicStaticMethodReturnTypeExtension implements DynamicSta
 
         $helper = [$class->getName(), $methodReflection->getName()];
 
+        // @phpstan-ignore callable.nonCallable (the reflected static method exists on its class)
         return new ConstantStringType($helper(...$values));
     }
 

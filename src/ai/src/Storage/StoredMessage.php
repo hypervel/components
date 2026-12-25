@@ -15,6 +15,7 @@ use function array_column;
 use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_merge;
 use function array_values;
 use function is_array;
 use function json_decode;
@@ -24,6 +25,8 @@ use function json_decode;
  *
  * `Message` is what the model sees; this is what was stored, and it keeps the
  * identity and timestamps a rendered transcript needs.
+ *
+ * @phpstan-type RecordedStep array{tool_calls?: list<array<string, mixed>>, provider_tool_calls?: array<int, array<string, mixed>>, ...}
  */
 class StoredMessage implements Arrayable, JsonSerializable
 {
@@ -32,7 +35,7 @@ class StoredMessage implements Arrayable, JsonSerializable
      *
      * @param array<string, mixed> $usage
      * @param array<string, mixed> $meta
-     * @param list<array<string, mixed>> $steps
+     * @param list<RecordedStep> $steps
      * @param list<array<string, mixed>> $attachments
      */
     public function __construct(
@@ -105,7 +108,7 @@ class StoredMessage implements Arrayable, JsonSerializable
      */
     public function toolCalls(): array
     {
-        return Arr::collapse(array_column($this->steps, 'tool_calls'));
+        return array_merge(...array_column($this->steps, 'tool_calls'));
     }
 
     /**
@@ -115,7 +118,7 @@ class StoredMessage implements Arrayable, JsonSerializable
      */
     public function providerToolCalls(): array
     {
-        return Arr::collapse(array_column($this->steps, 'provider_tool_calls'));
+        return array_merge(...array_column($this->steps, 'provider_tool_calls'));
     }
 
     /**

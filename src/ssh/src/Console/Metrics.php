@@ -104,7 +104,7 @@ class Metrics
     /**
      * Get the recorded metrics as serializable values.
      *
-     * @return array<string, null|float|int>
+     * @return array{operations: int, failures: int, bytes: int, retained_samples: int, mean_ms: null|float, min_ms: null|float, max_ms: null|float, p50_ms: null|float, p95_ms: null|float, p99_ms: null|float, ops_per_second: float, mebibytes_per_second: float}
      */
     public function toArray(float $elapsedSeconds): array
     {

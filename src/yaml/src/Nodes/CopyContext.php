@@ -94,8 +94,10 @@ class CopyContext
                 $copy->start[$index] = $this->copyToken($start, $depth);
             }
 
-            foreach ($copy->separator ?? [] as $index => $separator) {
-                $copy->separator[$index] = $this->copyToken($separator, $depth);
+            if ($copy->separator !== null) {
+                foreach ($copy->separator as $index => $separator) {
+                    $copy->separator[$index] = $this->copyToken($separator, $depth);
+                }
             }
 
             if ($copy->key !== null) {

@@ -30,6 +30,7 @@ class PhpRedisClusterClient extends RedisCluster
      */
     public function zinter(array $keys, ?array $weights = null, ?array $options = null): RedisCluster|array|false
     {
+        // @phpstan-ignore argument.type (a native client requires the extension)
         return version_compare(phpversion('redis'), '6.4.0RC1', '<')
             ? parent::zunion($keys, $weights, $options ?? [])
             : parent::zinter($keys, $weights, $options ?? []);
@@ -45,6 +46,7 @@ class PhpRedisClusterClient extends RedisCluster
      */
     public function zunion(array $keys, ?array $weights = null, ?array $options = null): RedisCluster|array|false
     {
+        // @phpstan-ignore argument.type (a native client requires the extension)
         return version_compare(phpversion('redis'), '6.4.0RC1', '<')
             ? parent::zinter($keys, $weights, $options ?? [])
             : parent::zunion($keys, $weights, $options ?? []);

@@ -100,6 +100,7 @@ final readonly class ParsedKey implements Key
      */
     public function contents(): string
     {
+        // @phpstan-ignore return.type (OpenSSL parsed the contents)
         return $this->contents;
     }
 

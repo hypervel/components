@@ -19,6 +19,9 @@ use GuzzleHttp\Psr7\Utils;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\CancellationError;
+use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
+use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\FilesystemOperatorAdapter;
 use Hypervel\Filesystem\GoogleCloudStorageAdapter;
 use Hypervel\Filesystem\ReadThroughFilesystemAdapter;
@@ -31,6 +34,7 @@ use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGoogleCloudAdapter;
 use League\Flysystem\PathTraversalDetected;
+use League\Flysystem\UnableToProvideChecksum;
 use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
@@ -39,12 +43,14 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function base64_encode;
 use function fread;
 use function ftruncate;
 use function fwrite;
 use function gzencode;
 use function Hypervel\Coroutine\parallel;
 use function is_resource;
+use function md5;
 use function rewind;
 use function stream_get_contents;
 use function stream_set_timeout;
@@ -56,31 +62,20 @@ class GoogleCloudStorageAdapterTest extends TestCase
 
     public function testResumableUploadPreservesCancellation(): void
     {
-        // @TODO: Remove this skip once google/cloud-core's ResumableUploader::upload preserves
-        // the original exception as ServiceException's cause instead of discarding it.
-        $this->markTestSkipped('google/cloud-core discards cancellation causes during resumable uploads.');
-
         $cancellation = new CanceledException('Upload canceled.');
         $requests = 0;
-        $client = new StorageClient([
-            'projectId' => 'test-project',
-            'credentialsFetcher' => new AnonymousCredentials,
-            'retries' => 0,
-            'httpHandler' => function (RequestInterface $request) use ($cancellation, &$requests): Response {
-                if (++$requests === 1) {
-                    $this->assertSame('POST', $request->getMethod());
-                    $this->assertStringContainsString('uploadType=resumable', $request->getUri()->getQuery());
+        $adapter = $this->managedAdapter(function (RequestInterface $request) use ($cancellation, &$requests): Response {
+            if (++$requests === 1) {
+                $this->assertSame('POST', $request->getMethod());
+                $this->assertStringContainsString('uploadType=resumable', $request->getUri()->getQuery());
 
-                    return new Response(200, ['Location' => 'https://storage.example.test/resume']);
-                }
+                return new Response(200, ['Location' => 'https://storage.googleapis.com/upload/resume']);
+            }
 
-                $this->assertSame('PUT', $request->getMethod());
+            $this->assertSame('PUT', $request->getMethod());
 
-                throw $cancellation;
-            },
-        ]);
-        $flysystem = new FlysystemGoogleCloudAdapter($client->bucket('test-bucket'));
-        $adapter = new GoogleCloudStorageAdapter(new Filesystem($flysystem), $flysystem, ['bucket' => 'test-bucket'], $client);
+            throw $cancellation;
+        });
         $source = fopen('php://temp', 'w+b');
         ftruncate($source, AbstractUploader::RESUMABLE_LIMIT + 1);
         $caught = null;
@@ -97,6 +92,113 @@ class GoogleCloudStorageAdapterTest extends TestCase
 
         $this->assertSame(2, $requests);
         $this->assertNotNull($caught, 'Cancellation must escape instead of returning a failed write.');
+        $this->assertTrue(Coroutine::causedByCancellation($caught));
+    }
+
+    public function testCanceledRequestIsNotRetried(): void
+    {
+        $requests = 0;
+        $adapter = $this->managedAdapter(function () use (&$requests): never {
+            ++$requests;
+
+            throw new CanceledException('Delete canceled.');
+        });
+        $caught = null;
+
+        try {
+            $adapter->delete('file.txt');
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame(1, $requests);
+        $this->assertNotNull($caught, 'Cancellation must escape instead of returning a failed delete.');
+        $this->assertTrue(Coroutine::causedByCancellation($caught));
+    }
+
+    public function testAnotherCoroutinesCancellationIsRetriedAsAnOrdinaryFailure(): void
+    {
+        $requests = 0;
+        $adapter = $this->managedAdapter(function () use (&$requests): never {
+            ++$requests;
+
+            throw new ForeignCancellationException('Shared work was canceled.', previous: new CanceledException);
+        });
+
+        $this->assertFalse($adapter->delete('file.txt'));
+        $this->assertSame(4, $requests);
+    }
+
+    public function testReadStreamThrowsTheFailureCarriedThroughTheClient(): void
+    {
+        $cancellation = new CanceledException('read canceled');
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('downloadAsStream')->throws(new CancellationError($cancellation));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, ['bucket' => 'bucket']);
+        $caught = null;
+
+        try {
+            $adapter->readStream('file.txt');
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($cancellation, $caught);
+    }
+
+    public function testChecksumReadsTheHashFromThePrefixedObject(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('info')->returns(['md5Hash' => base64_encode(md5('contents', true))]);
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('root/file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, ['bucket' => 'bucket', 'root' => 'root']);
+
+        $this->assertSame(md5('contents'), $adapter->checksum('file.txt'));
+
+        $this->expectException(PathTraversalDetected::class);
+
+        $adapter->checksum('../secret.txt');
+    }
+
+    public function testChecksumLeavesOtherAlgorithmsToFlysystem(): void
+    {
+        $driver = Double::for(Filesystem::class)->strict();
+        $driver->expects('checksum')->with('file.txt', ['checksum_algo' => 'sha256'])->returns('calculated');
+        $adapter = new GoogleCloudStorageAdapter(
+            $driver,
+            Double::for(FlysystemGoogleCloudAdapter::class)->strict(),
+            ['bucket' => 'bucket'],
+            Double::for(StorageClient::class)->strict(),
+        );
+
+        $this->assertSame('calculated', $adapter->checksum('file.txt', ['checksum_algo' => 'sha256']));
+    }
+
+    public function testChecksumPreservesCancellation(): void
+    {
+        $object = Double::for(StorageObject::class)->strict();
+        $object->expects('info')->throws(new CancellationError(new CanceledException('checksum canceled')));
+        $bucket = Double::for(Bucket::class)->strict();
+        $bucket->expects('object')->with('file.txt')->returns($object);
+        $client = Double::for(StorageClient::class)->strict();
+        $client->expects('bucket')->with('bucket')->returns($bucket);
+        $adapter = $this->adapter($client, ['bucket' => 'bucket']);
+        $caught = null;
+
+        try {
+            $adapter->checksum('file.txt');
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertInstanceOf(UnableToProvideChecksum::class, $caught);
         $this->assertTrue(Coroutine::causedByCancellation($caught));
     }
 
@@ -602,6 +704,25 @@ class GoogleCloudStorageAdapterTest extends TestCase
         }
     }
 
+    /**
+     * Build a disk through the manager around a client that sends its requests to the given handler.
+     */
+    private function managedAdapter(callable $handler): GoogleCloudStorageAdapter
+    {
+        return (new FilesystemManager(new Container))->createGcsDriver([
+            'bucket' => 'test-bucket',
+            'project_id' => 'test-project',
+            'client' => [
+                'credentialsFetcher' => new AnonymousCredentials,
+                'restDelayFunction' => static fn () => null,
+                'httpHandler' => $handler,
+            ],
+        ]);
+    }
+
+    /**
+     * Build an adapter around the given client.
+     */
     private function adapter(StorageClient $client, array $config): GoogleCloudStorageAdapter
     {
         return new GoogleCloudStorageAdapter(

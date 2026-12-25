@@ -157,6 +157,7 @@ class WorkerStateAnalysis
         return match ($context) {
             'job' => 'while running a job',
             'operation' => 'during an operation',
+            'cast' => 'while casting an attribute',
             default => 'while handling a request',
         };
     }

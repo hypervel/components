@@ -219,11 +219,12 @@ class SchemaComparator
             $cases = [];
 
             foreach ($node->enum->values as $value) {
-                $literal = $node->enum->backingType === 'int' ? (int) $value->value : $value->value;
+                $literal = $node->enum->caseValue($value);
                 $cases[LiteralValue::key($literal)] = $this->naming->resolve((string) $literal, NameKind::EnumCase, $value);
             }
 
             ksort($cases, SORT_STRING);
+            // @phpstan-ignore offsetAccess.notFound (every schema with a class, including enums, has a declaration)
             $this->enumDeclarations[$key] = serialize([$signature['declaration'], $node->enum->backingType, $cases]);
             $signature['enum'] = [$node->enum->mode->name, $node->enum->backingType, $node->enum->types, $cases];
         } else {

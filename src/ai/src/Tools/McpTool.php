@@ -15,10 +15,8 @@ use Hypervel\JsonSchema\JsonSchema as JsonSchemaFactory;
 use Hypervel\JsonSchema\Types\ObjectType;
 use Hypervel\JsonSchema\Types\Type;
 use Hypervel\Mcp\Client\Primitives\Tool as ClientTool;
+use Hypervel\Mcp\Client\Schema\ToolResult;
 use Throwable;
-
-use function is_array;
-use function is_callable;
 
 class McpTool implements Approvable, Tool
 {
@@ -37,6 +35,8 @@ class McpTool implements Approvable, Tool
 
     /**
      * Create a new MCP client tool wrapper instance.
+     *
+     * @param ClientTool $tool
      */
     public function __construct(protected object $tool)
     {
@@ -87,13 +87,13 @@ class McpTool implements Approvable, Tool
     /**
      * Get the tool's schema definition.
      *
-     * @return array<string, Type>
+     * @return array<array-key, Type>
      */
     public function schema(JsonSchema $schema): array
     {
-        $input = $this->tool->inputSchema ?? [];
+        $input = $this->tool->inputSchema;
 
-        if (! is_array($input) || $input === []) {
+        if ($input === []) {
             return [];
         }
 
@@ -110,14 +110,16 @@ class McpTool implements Approvable, Tool
 
     /**
      * Convert an MCP tool result into tool output.
+     *
+     * @param ToolResult $result
      */
     protected function convertResult(object $result): string
     {
-        if (($result->isError ?? false) === true) {
+        if ($result->isError) {
             return $this->errorResult($result);
         }
 
-        if (($result->structuredContent ?? null) !== null) {
+        if ($result->structuredContent !== null) {
             return $this->json($result->structuredContent);
         }
 
@@ -126,12 +128,14 @@ class McpTool implements Approvable, Tool
 
     /**
      * Convert an MCP error result into tool output.
+     *
+     * @param ToolResult $result
      */
     protected function errorResult(object $result): string
     {
         $text = $this->text($result);
 
-        if ($text === '' && ($result->structuredContent ?? null) !== null) {
+        if ($text === '' && $result->structuredContent !== null) {
             $text = $this->json($result->structuredContent);
         }
 
@@ -140,12 +144,12 @@ class McpTool implements Approvable, Tool
 
     /**
      * Extract the text content from an MCP tool result.
+     *
+     * @param ToolResult $result
      */
     protected function text(object $result): string
     {
-        return is_callable([$result, 'text'])
-            ? $result->text()
-            : (string) $result;
+        return $result->text();
     }
 
     /**

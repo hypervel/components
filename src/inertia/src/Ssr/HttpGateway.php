@@ -176,6 +176,8 @@ class HttpGateway implements ConfiguresSsrRequests, DisablesSsr, ExcludesSsrPath
 
     /**
      * Create the pending HTTP request for the SSR server.
+     *
+     * @return PendingRequest<false>
      */
     protected function pendingRequest(): PendingRequest
     {

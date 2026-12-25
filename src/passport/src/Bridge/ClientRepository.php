@@ -45,6 +45,7 @@ class ClientRepository implements ClientRepositoryInterface
         }
 
         return new Client(
+            // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
             $clientIdentifier,
             $record->name,
             $record->redirect_uris,

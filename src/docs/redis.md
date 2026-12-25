@@ -398,7 +398,7 @@ You may register custom Redis connection methods using the `macro` method:
 ```php
 use Hypervel\Support\Facades\Redis;
 
-Redis::macro('getMany', function (array $keys): array {
+Redis::macro('getMany', function (array $keys): array|false|\Redis|\RedisCluster {
     return $this->mget($keys);
 });
 
@@ -457,7 +457,7 @@ Most Redis facade calls check out a connection from the pool, execute the comman
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Facades\Redis;
 
-$values = Redis::withConnection(function (RedisConnection $connection): array {
+$values = Redis::withConnection(function (RedisConnection $connection): array|false|\Redis|\RedisCluster {
     $connection->set('first', 'John');
     $connection->set('second', 'Jane');
 
@@ -468,7 +468,7 @@ $values = Redis::withConnection(function (RedisConnection $connection): array {
 By default, Hypervel applies Laravel-style transformations to certain PhpRedis command results. If you need the raw PhpRedis result shape for a block of work, pass `transform: false` to `withConnection`:
 
 ```php
-$values = Redis::withConnection(function (RedisConnection $connection): array {
+$values = Redis::withConnection(function (RedisConnection $connection): array|false|\Redis|\RedisCluster {
     return $connection->mget(['first', 'missing']);
 }, transform: false);
 ```

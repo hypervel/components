@@ -260,6 +260,14 @@ class EncryptCookies
     }
 
     /**
+     * Determine if only listed cookies are encrypted.
+     */
+    public static function encryptsOnlyListedCookies(): bool
+    {
+        return static::$onlyEncrypt !== [];
+    }
+
+    /**
      * Determine if the cookie contents should be serialized.
      */
     public static function serialized(string $name): bool

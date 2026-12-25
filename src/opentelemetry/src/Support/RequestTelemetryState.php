@@ -25,7 +25,7 @@ class RequestTelemetryState implements NonCopyableContext
     /**
      * Create request-scoped telemetry state.
      *
-     * @param array<string, string> $activeRequestAttributes
+     * @param array<non-empty-string, string> $activeRequestAttributes
      */
     public function __construct(
         public Request $request,

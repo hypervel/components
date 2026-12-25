@@ -231,6 +231,7 @@ class WorkCommandTest extends TestCase
 
         $secondOutput = new BufferedOutput;
         $this->runWorkerCommand(new WorkerStopping(
+            queue: '<info>reports</info>',
             status: Worker::EXIT_MEMORY_LIMIT,
             reason: WorkerStopReason::MaxMemoryExceeded,
             jobsProcessed: 0,
@@ -241,7 +242,7 @@ class WorkCommandTest extends TestCase
         $this->assertSame([
             'level' => 'warning',
             'connection' => null,
-            'queue' => null,
+            'queue' => '<info>reports</info>',
             'status' => 'stopped',
             'reason' => 'memory',
             'exit_code' => 12,

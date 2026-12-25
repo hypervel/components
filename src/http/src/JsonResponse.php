@@ -130,6 +130,7 @@ class JsonResponse extends BaseJsonResponse implements Responsable, Transient
      */
     public function getData(bool $assoc = false, int $depth = Json::MAXIMUM_NESTING_DEPTH + 1): mixed
     {
+        // @phpstan-ignore argument.type (json_decode rejects a depth below one)
         return json_decode($this->data, $assoc, $depth);
     }
 

@@ -8,6 +8,8 @@ use Hypervel\Ai\Responses\Data\ToolResult as ToolResultData;
 use Hypervel\Ai\Streaming\Events\ToolResult;
 use Hypervel\Tests\TestCase;
 
+use function json_decode;
+
 class ToolResultTest extends TestCase
 {
     public function testAPreliminaryResultFlagsItselfWhileKeepingTheIdentityOfTheToolCallItBelongsTo(): void
@@ -47,5 +49,18 @@ class ToolResultTest extends TestCase
         );
 
         $this->assertArrayNotHasKey('preliminary', $event->toArray());
+    }
+
+    public function testIncompleteUtf8InDataStillEncodesTheEvent(): void
+    {
+        $event = new ToolResult(
+            'event-1',
+            new ToolResultData('call-1', 'read_menu', [], 'Menu', data: ['excerpt' => "Menu du Caf\xc3"]),
+            true,
+            null,
+            100,
+        );
+
+        $this->assertStringStartsWith('Menu du Caf', json_decode((string) $event, true)['data']['excerpt']);
     }
 }

@@ -22,7 +22,6 @@ use function is_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
-use function json_last_error;
 use function mb_strlen;
 use function openssl_decrypt;
 use function openssl_encrypt;
@@ -54,7 +53,7 @@ class Encrypter implements EncrypterContract
     /**
      * The supported cipher algorithms and their properties.
      *
-     * @var array<string, array{size: int, iv: positive-int, aead: bool}>
+     * @var array<string, array{size: positive-int, iv: positive-int, aead: bool}>
      */
     private static array $supportedCiphers = [
         'aes-128-cbc' => ['size' => 16, 'iv' => 16, 'aead' => false],
@@ -133,7 +132,7 @@ class Encrypter implements EncrypterContract
 
         $json = json_encode(['iv' => $iv, 'value' => $value, 'mac' => $mac, 'tag' => $tag], JSON_UNESCAPED_SLASHES);
 
-        if (json_last_error() !== JSON_ERROR_NONE) {
+        if ($json === false) {
             throw new EncryptException('Could not encrypt the data.');
         }
 

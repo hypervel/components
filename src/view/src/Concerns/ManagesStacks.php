@@ -43,6 +43,7 @@ trait ManagesStacks
         }
 
         $last = array_pop($state->pushStack);
+        // @phpstan-ignore argument.type (the buffer opened when the push started is still active)
         $this->extendPush($last, ob_get_clean());
 
         return $last;
@@ -91,6 +92,7 @@ trait ManagesStacks
         }
 
         $last = array_pop($state->pushStack);
+        // @phpstan-ignore argument.type (the buffer opened when the prepend started is still active)
         $this->extendPrepend($last, ob_get_clean());
 
         return $last;

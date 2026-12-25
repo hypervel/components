@@ -179,8 +179,6 @@ class RedisQueue extends BaseQueue
 
     /**
      * Migrate due jobs and reserve the next job.
-     *
-     * @return array{false|string, false|string, false|int}
      */
     #[Override]
     protected function reserveNextJob(string $queue, bool $block): array

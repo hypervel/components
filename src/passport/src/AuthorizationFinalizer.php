@@ -208,17 +208,20 @@ class AuthorizationFinalizer
                     $values = $permissions['resources'] = [];
                 }
 
+                // @phpstan-ignore offsetAccess.notFound (the key check above requires every submitted namespace to have been presented)
                 if (! is_array($values) || array_diff_key($values, $presented['permissions']['resources']) !== []) {
                     throw OAuthServerException::invalidRequest('permissions');
                 }
 
                 foreach ($values as $resource => $resourceScopes) {
                     $permissions['resources'][$resource] = array_values(array_intersect(
+                        // @phpstan-ignore offsetAccess.notFound (the key check above requires every submitted namespace to have been presented)
                         $this->selectedValues($resourceScopes, $presented['permissions']['resources'][$resource], 'permissions'),
                         $scopes,
                     ));
                 }
             } else {
+                // @phpstan-ignore argument.type (the key check above requires every submitted namespace to have been presented)
                 $permissions[$namespace] = $this->selectedValues($values, $presented['permissions'][$namespace], 'permissions');
             }
         }

@@ -39,6 +39,7 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        // @phpstan-ignore method.notFound (the workbench signs users in and out through a session guard)
         Auth::guard()->logout();
 
         $request->session()->invalidate();

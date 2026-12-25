@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Fortify\Contracts;
 
 use Hypervel\Contracts\Auth\Authenticatable;
+use SensitiveParameter;
 
 interface UpdatesUserPasswords
 {
@@ -13,5 +14,5 @@ interface UpdatesUserPasswords
      *
      * @param array<string, mixed> $input
      */
-    public function update(Authenticatable $user, array $input): void;
+    public function update(Authenticatable $user, #[SensitiveParameter] array $input): void;
 }

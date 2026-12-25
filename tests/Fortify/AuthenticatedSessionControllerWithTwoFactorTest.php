@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Fortify;
 
 use Carbon\CarbonInterval;
 use Carbon\FactoryImmutable;
+use Hypervel\Auth\GenericUser;
 use Hypervel\Database\Eloquent\MissingAttributeException;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationChallenged;
@@ -14,6 +15,7 @@ use Hypervel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Hashing\BcryptHasher;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Event;
@@ -25,6 +27,7 @@ use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\TestWith;
+use SensitiveParameter;
 
 use function json_decode;
 use function json_encode;
@@ -117,6 +120,82 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
 
             return null;
         });
+    }
+
+    #[TestWith([null, '/home'])]
+    #[TestWith(['test-secret', '/two-factor-challenge'])]
+    public function testCustomAuthenticationRunsOncePerSignIn(?string $secret, string $redirect): void
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+            'two_factor_secret' => $secret,
+        ]);
+        $calls = 0;
+
+        Fortify::authenticateUsing(static function () use ($user, &$calls): UserWithTwoFactor {
+            ++$calls;
+
+            return $user;
+        });
+
+        $this->post('/login', [
+            'email' => 'taylor@laravel.com',
+            'password' => 'secret',
+        ])->assertRedirect($redirect);
+
+        $this->assertSame(1, $calls);
+        $this->assertSame($secret === null, Auth::check());
+    }
+
+    public function testCustomAuthenticationAcceptsAUserThatIsNotAModel(): void
+    {
+        Fortify::authenticateUsing(static fn (): GenericUser => new GenericUser(['id' => 1]));
+
+        $this->post('/login', [
+            'email' => 'taylor@laravel.com',
+            'password' => 'secret',
+        ])->assertRedirect('/home');
+    }
+
+    public function testPasswordIsVerifiedOnceWhenTheUserHasNotEnabledTwoFactorAuthentication(): void
+    {
+        UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
+        $hasher = new CountingHasher;
+        Hash::extend('counting', static fn (): CountingHasher => $hasher);
+        config()->set('hashing.driver', 'counting');
+
+        $this->post('/login', [
+            'email' => 'taylor@laravel.com',
+            'password' => 'secret',
+        ])->assertRedirect('/home');
+
+        $this->assertSame(1, $hasher->checks);
+    }
+
+    public function testTwoFactorUserWithAWrongPasswordIsNotChallenged(): void
+    {
+        UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+            'two_factor_secret' => 'test-secret',
+        ]);
+
+        Sleep::fake();
+
+        $this->post('/login', [
+            'email' => 'taylor@laravel.com',
+            'password' => 'wrong-password',
+        ])->assertSessionHasErrors('email')->assertSessionMissing('login.id');
+
+        Sleep::assertSleptTimes(1);
     }
 
     public function testUserIsRedirectedToChallengeWhenUsingTwoFactorAuthentication(): void
@@ -475,5 +554,20 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
 
         $response->assertRedirect('/login');
         $this->assertNull(Auth::getUser());
+    }
+}
+
+class CountingHasher extends BcryptHasher
+{
+    public int $checks = 0;
+
+    /**
+     * Check the given plain value against a hash, counting the call.
+     */
+    public function check(#[SensitiveParameter] string $value, ?string $hashedValue, array $options = []): bool
+    {
+        ++$this->checks;
+
+        return parent::check($value, $hashedValue, $options);
     }
 }

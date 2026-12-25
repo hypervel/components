@@ -6,9 +6,11 @@ namespace Hypervel\Redis;
 
 use Hypervel\ConnectionPool\Exceptions\ConnectionException;
 use InvalidArgumentException;
+use LogicException;
 use Redis;
 use RedisCluster;
 use RedisException;
+use SensitiveParameter;
 use Throwable;
 
 use function array_any;
@@ -25,7 +27,7 @@ use function json_decode;
 use function json_encode;
 use function str_starts_with;
 use function strlen;
-use function strtoupper;
+use function strtolower;
 use function substr;
 use function swoole_clear_error;
 
@@ -105,6 +107,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      */
     public function masters(): array
     {
+        // @phpstan-ignore method.notFound (reconnect supplies a cluster client)
         return $this->connection->_masters();
     }
 
@@ -132,7 +135,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
             return $cursor === 0 && empty($result) ? false : [$cursor, $result];
         }
 
-        $masters = $this->connection->_masters();
+        $masters = $this->masters();
 
         if (empty($masters)) {
             throw new InvalidArgumentException('No master nodes found in the cluster.');
@@ -141,6 +144,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
         // Restore the active node and its untouched phpredis cursor between calls...
         if (is_string($cursor) && str_starts_with($cursor, self::SCAN_CURSOR_PREFIX)) {
             [$scanned, $node, $nodeCursor, $initialCursor] = json_decode(
+                // @phpstan-ignore argument.type (the driver encodes its own cursors)
                 base64_decode(substr($cursor, strlen(self::SCAN_CURSOR_PREFIX)), true),
                 true,
                 flags: JSON_THROW_ON_ERROR
@@ -266,12 +270,11 @@ class PhpRedisClusterConnection extends PhpRedisConnection
     /**
      * Prepare a raw command for the node owning its first argument.
      *
+     * @param array<int, mixed> $parameters
      * @return array{string, array<int, mixed>}
      */
-    protected function prepareExecuteRaw(mixed ...$arguments): array
+    protected function prepareExecuteRaw(array $parameters): array
     {
-        /** @var array<int, mixed> $parameters */
-        $parameters = $arguments[0];
         /** @var string $command */
         $command = array_shift($parameters);
         $route = $parameters[0] ?? $this->defaultNode();
@@ -291,16 +294,24 @@ class PhpRedisClusterConnection extends PhpRedisConnection
     }
 
     /**
+     * Reject an all-master flush inside a single-slot transaction.
+     */
+    protected function prepareFlushdb(mixed ...$arguments): never
+    {
+        throw new LogicException('A Redis Cluster transaction cannot flush every master node. Flush the database outside the transaction.');
+    }
+
+    /**
      * Flush the selected Redis database on all master nodes.
      */
     protected function callFlushdb(mixed ...$arguments): mixed
     {
-        $async = strtoupper((string) ($arguments[0] ?? null)) === 'ASYNC';
+        $mode = strtolower((string) ($arguments[0] ?? null));
         $successful = true;
 
         foreach ($this->masters() as $master) {
-            if ($async) {
-                $result = $this->connection->rawCommand($master, 'flushdb', 'async');
+            if ($mode === 'async' || $mode === 'sync') {
+                $result = $this->connection->rawCommand($master, 'flushdb', $mode);
             } else {
                 $result = $this->connection->flushdb($master);
             }
@@ -420,7 +431,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      * @param array<string, mixed> $context
      * @return array<string, mixed>
      */
-    protected function normalizeClusterContext(array $context): array
+    protected function normalizeClusterContext(#[SensitiveParameter] array $context): array
     {
         if (isset($context['ssl']) && is_array($context['ssl'])) {
             return $context['ssl'];
@@ -455,11 +466,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      */
     private function defaultNode(): string|array
     {
-        if ($this->defaultNode === null) {
-            $this->defaultNode = $this->connection->_masters()[0]
-                ?? throw new InvalidArgumentException('Unable to determine default node. No master nodes found in the cluster.');
-        }
-
-        return $this->defaultNode;
+        return $this->defaultNode ??= $this->masters()[0]
+            ?? throw new InvalidArgumentException('Unable to determine default node. No master nodes found in the cluster.');
     }
 }

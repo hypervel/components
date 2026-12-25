@@ -20,6 +20,7 @@ class QueuedImagePrompt
      * Create a queued image prompt.
      *
      * @param array<array-key, Image|UploadedFile>|Collection<array-key, Image|UploadedFile> $attachments
+     * @param null|'high'|'low'|'medium' $quality
      * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
      * @param array<string, mixed> $providerOptions
      */

@@ -350,6 +350,7 @@ class TenantArchiveObjectReader
         $contents = '';
 
         while (strlen($contents) < $length && ! feof($stream)) {
+            // @phpstan-ignore argument.type (the loop only runs while bytes remain)
             $chunk = fread($stream, $length - strlen($contents));
 
             if ($chunk === false) {

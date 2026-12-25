@@ -6,6 +6,8 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
+use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Redis\RedisConnection;
 
 use function array_merge;
 use function array_slice;
@@ -37,7 +39,13 @@ final class CleanupVerificationCheck implements CheckInterface
         $result = new CheckResult;
 
         $testPrefix = $context->getTestPrefix();
-        $remainingKeys = $this->findTestKeys($context, $testPrefix);
+        $storeContext = $context->store->getContext();
+        [$remainingKeys, $registryOrphans] = $storeContext->withConnection(
+            fn (RedisConnection $connection): array => [
+                $this->findTestKeys($context, $connection, $testPrefix),
+                $this->findRegistryOrphans($storeContext, $connection, $testPrefix),
+            ],
+        );
 
         $result->assert(
             empty($remainingKeys),
@@ -46,7 +54,6 @@ final class CleanupVerificationCheck implements CheckInterface
                 : 'Cleanup incomplete - ' . count($remainingKeys) . ' test key(s) remain: ' . implode(', ', array_slice($remainingKeys, 0, 5))
         );
 
-        $registryOrphans = $this->findRegistryOrphans($context, $testPrefix);
         $result->assert(
             $registryOrphans === [],
             $registryOrphans === []
@@ -62,7 +69,7 @@ final class CleanupVerificationCheck implements CheckInterface
      *
      * @return array<string>
      */
-    private function findTestKeys(DoctorContext $context, string $testPrefix): array
+    private function findTestKeys(DoctorContext $context, RedisConnection $connection, string $testPrefix): array
     {
         $remainingKeys = [];
 
@@ -73,7 +80,7 @@ final class CleanupVerificationCheck implements CheckInterface
         );
 
         foreach ($patterns as $pattern) {
-            foreach ($context->redis->safeScan($pattern, 100) as $key) {
+            foreach ($connection->safeScan($pattern, 100) as $key) {
                 $remainingKeys[] = $key;
             }
         }
@@ -86,10 +93,10 @@ final class CleanupVerificationCheck implements CheckInterface
      *
      * @return array<string>
      */
-    private function findRegistryOrphans(DoctorContext $context, string $testPrefix): array
+    private function findRegistryOrphans(StoreContext $context, RedisConnection $connection, string $testPrefix): array
     {
         $orphans = [];
-        foreach ($context->store->getContext()->registeredTags($context->redis) as $tags) {
+        foreach ($context->registeredTags($connection) as $tags) {
             foreach ($tags as $tag) {
                 if (str_starts_with($tag, $testPrefix)) {
                     $orphans[] = $tag;

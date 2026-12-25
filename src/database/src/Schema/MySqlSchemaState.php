@@ -10,6 +10,7 @@ use Hypervel\Database\MySqlConnection;
 use Override;
 use Pdo\Mysql;
 use RuntimeException;
+use SensitiveParameter;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -307,7 +308,7 @@ class MySqlSchemaState extends SchemaState
      * @param array<string, mixed> $config
      * @return array{requested: bool, verify: bool, ca: ?string, cert: ?string, key: ?string, capath: ?string, cipher: ?string}
      */
-    protected function sslOptions(array $config): array
+    protected function sslOptions(#[SensitiveParameter] array $config): array
     {
         $options = $config['options'] ?? [];
         $ssl = [
@@ -347,7 +348,7 @@ class MySqlSchemaState extends SchemaState
      * Get the base variables for a dump / load command.
      */
     #[Override]
-    protected function baseVariables(array $config): array
+    protected function baseVariables(#[SensitiveParameter] array $config): array
     {
         $config['host'] ??= '';
         $ssl = $this->sslOptions($config);
@@ -374,7 +375,7 @@ class MySqlSchemaState extends SchemaState
      *
      * @throws Throwable
      */
-    protected function executeDumpProcess(Process $process, ?callable $output, array $variables, int $depth = 0): Process
+    protected function executeDumpProcess(Process $process, ?callable $output, #[SensitiveParameter] array $variables, int $depth = 0): Process
     {
         if ($depth > 30) {
             throw new Exception('Dump execution exceeded maximum depth of 30.');

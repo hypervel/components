@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh\Connectors;
 
+use Closure;
+
 class ConnectedSession
 {
     /**
-     * @param array<int, callable> $disconnectCallbacks
+     * @param array<int, Closure> $disconnectCallbacks
      */
     public function __construct(
         protected mixed $session,
@@ -26,7 +28,7 @@ class ConnectedSession
     /**
      * Get callbacks that clean up connector-owned resources on disconnect.
      *
-     * @return array<int, callable>
+     * @return array<int, Closure>
      */
     public function disconnectCallbacks(): array
     {

@@ -76,8 +76,10 @@ class StreamRoundTrip
                 }
             }
 
-            if ($received < $payload->size()) {
-                $chunk = fread($stream, min(WorkloadPayload::CHUNK_SIZE, $payload->size() - $received));
+            $remaining = $payload->size() - $received;
+
+            if ($remaining > 0) {
+                $chunk = fread($stream, min(WorkloadPayload::CHUNK_SIZE, $remaining));
 
                 if ($chunk === false) {
                     throw new SshException('Unable to read the SSH workload stream.');

@@ -10,7 +10,6 @@ use Hypervel\Queue\Queue;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 
 use function hash;
-use function is_object;
 use function method_exists;
 
 class UniqueLock
@@ -29,7 +28,7 @@ class UniqueLock
     /**
      * Attempt to acquire a lock for the given job.
      */
-    public function acquire(mixed $job): bool
+    public function acquire(object $job): bool
     {
         [$uniqueFor, $cache, $key, $supportsOwnership] = $this->resolveLockValues($job);
 
@@ -74,7 +73,7 @@ class UniqueLock
      *
      * @return array{int, Cache, string, bool}
      */
-    protected function resolveLockValues(mixed $job): array
+    protected function resolveLockValues(object $job): array
     {
         $uniqueFor = method_exists($job, 'uniqueFor')
             ? ($job->uniqueFor() ?? 0)
@@ -98,7 +97,7 @@ class UniqueLock
      * @return false|string false when the lock was not acquired, otherwise its owner or an empty string when no owner was captured
      */
     protected function acquireResolvedLock(
-        mixed $job,
+        object $job,
         Cache $cache,
         string $key,
         int $uniqueFor,
@@ -118,6 +117,7 @@ class UniqueLock
             : '';
 
         if ($usesQueueable && $supportsOwnership) {
+            // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)
             $job->uniqueLockOwner = $owner;
         }
 
@@ -129,13 +129,14 @@ class UniqueLock
      *
      * @param string $owner the captured lock owner for a job without Queueable state
      */
-    public function release(mixed $job, bool $onlyOwned = false, string $owner = ''): void
+    public function release(object $job, bool $onlyOwned = false, string $owner = ''): void
     {
         $cache = method_exists($job, 'uniqueVia')
             ? ($job->uniqueVia() ?? $this->cache)
             : $this->cache;
 
         $owner = isset(class_uses_recursive($job)[Queueable::class])
+            // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)
             ? $job->uniqueLockOwner
             : $owner;
 
@@ -167,7 +168,7 @@ class UniqueLock
     /**
      * Generate the lock key for the given job.
      */
-    public static function getKey(mixed $job): string
+    public static function getKey(object $job): string
     {
         return static::getKeyForConnection($job, null);
     }
@@ -175,7 +176,7 @@ class UniqueLock
     /**
      * Generate the lock key for the given job and resolved queue connection.
      */
-    public static function getKeyForConnection(mixed $job, ?string $connection): string
+    public static function getKeyForConnection(object $job, ?string $connection): string
     {
         $uniqueId = method_exists($job, 'uniqueId')
             ? $job->uniqueId()
@@ -185,9 +186,7 @@ class UniqueLock
             ? hash('xxh128', $job->displayName())
             : $job::class;
 
-        $scope = is_object($job)
-            ? Queue::resolveJobLockScope($job, $connection)
-            : null;
+        $scope = Queue::resolveJobLockScope($job, $connection);
 
         return Queue::protocol()->uniqueLockPrefix
             . ($scope !== null ? $scope . ':' : '')

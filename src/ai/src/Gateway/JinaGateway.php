@@ -108,6 +108,8 @@ class JinaGateway implements EmbeddingGateway, RerankingGateway
 
     /**
      * Get an HTTP client for the Jina API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(EmbeddingProvider|RerankingProvider $provider, int $timeout = 30): PendingRequest
     {

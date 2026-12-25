@@ -256,7 +256,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
         foreach ($result['output']['message']['content'] ?? [] as $block) {
             if ($structured && ($block['toolUse']['name'] ?? null) === self::STRUCTURED_OUTPUT_TOOL) {
-                $structuredOutput = json_encode($block['toolUse']['input'] ?? []);
+                $structuredOutput = json_encode($block['toolUse']['input'] ?? [], JSON_THROW_ON_ERROR);
 
                 continue;
             }
@@ -535,7 +535,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                     $arguments = json_decode($pending['input'] !== '' ? $pending['input'] : '{}', true) ?? [];
 
                     if ($structured && $pending['name'] === self::STRUCTURED_OUTPUT_TOOL) {
-                        $structuredOutput = json_encode($arguments);
+                        $structuredOutput = json_encode($arguments, JSON_THROW_ON_ERROR);
                     } else {
                         $toolCall = new ToolCall($pending['id'], $pending['name'], $arguments);
                         $toolCalls[$index] = $toolCall;
@@ -680,6 +680,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                 $providerOptions['output_dimension'] = $dimensions;
             }
 
+            // @phpstan-ignore argument.type (the provider rejects non-text inputs before dispatch)
             return $this->generateCohereEmbeddings($provider, $model, $client, $inputs, $providerOptions);
         }
 
@@ -697,7 +698,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                         'body' => json_encode(array_merge($providerOptions, [
                             'inputText' => $input,
                             'dimensions' => $dimensions,
-                        ])),
+                        ]), JSON_THROW_ON_ERROR),
                     ]),
                 );
 
@@ -743,7 +744,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                         ['input_type' => 'search_document'],
                         $providerOptions,
                         ['texts' => array_values($inputs)],
-                    )),
+                    ), JSON_THROW_ON_ERROR),
                 ]),
             );
 

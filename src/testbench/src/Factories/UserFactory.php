@@ -58,7 +58,7 @@ class UserFactory extends Factory
      */
     public function modelName(): string
     {
-        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (falls back to the variable the auth configuration reads when that key is missing)
+        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (falls back to the variable the auth configuration reads when that key is missing), return.type (the variable names the user model)
         return $this->model ?? config()->nullableString('auth.providers.users.model', null) ?? Env::get('AUTH_MODEL', User::class);
     }
 

@@ -75,6 +75,7 @@ class ResponseSequence
         $string = file_get_contents($filePath);
 
         return $this->pushResponse(
+            // @phpstan-ignore argument.type (a missing fixture file must fail here)
             Factory::response($string, $status, $headers)
         );
     }

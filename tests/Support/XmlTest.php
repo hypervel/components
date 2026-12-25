@@ -8,6 +8,7 @@ use Hypervel\Support\Xml;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JsonException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function simplexml_load_string;
 
@@ -52,6 +53,40 @@ class XmlTest extends TestCase
         $this->assertStringContainsString('<item0><name>first</name></item0>', $xml);
         $this->assertStringContainsString('<item1><name>second</name></item1>', $xml);
         $this->assertSame('A & B', Xml::toArray($xml)['item2']['name']);
+    }
+
+    #[TestWith(['a><admin>true</admin><x'])]
+    #[TestWith(['first name'])]
+    #[TestWith(['soap:Body'])]
+    #[TestWith(['1st'])]
+    #[TestWith([' 1 '])]
+    #[TestWith(['+1'])]
+    public function testToXmlRejectsAKeyThatIsNotAnElementName(string $key): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid XML element name');
+
+        Xml::toXml(['nested' => [$key => 'value']]);
+    }
+
+    #[TestWith(['a><admin>true</admin><x'])]
+    #[TestWith(['soap:Envelope'])]
+    #[TestWith(['1st'])]
+    public function testToXmlRejectsARootThatIsNotAnElementName(string $root): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("Invalid XML element name [{$root}].");
+
+        Xml::toXml(['name' => 'value'], root: $root);
+    }
+
+    public function testToXmlKeepsElementNamesWithPunctuationAndNonAsciiLetters(): void
+    {
+        $xml = Xml::toXml(['first-name.v2' => 'a', '_id' => 'b', '名前' => 'c']);
+
+        $this->assertStringContainsString('<first-name.v2>a</first-name.v2>', $xml);
+        $this->assertStringContainsString('<_id>b</_id>', $xml);
+        $this->assertStringContainsString('<名前>c</名前>', $xml);
     }
 
     public function testXmlFailed(): void

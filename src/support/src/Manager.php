@@ -13,6 +13,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
+use SensitiveParameter;
 use UnitEnum;
 
 use function method_exists;
@@ -216,7 +217,7 @@ abstract class Manager
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         return $this->driver()->{$method}(...$parameters);
     }

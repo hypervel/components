@@ -58,6 +58,7 @@ use Hypervel\Support\Stringable;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Uri;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -115,6 +116,7 @@ use function usleep;
 
 class HttpClientTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     protected bool $runTestsInCoroutine = false;
@@ -4139,6 +4141,26 @@ class HttpClientTest extends TestCase
     public function testPendingRequestHasNoPromiseBeforeAnAsyncRequest(): void
     {
         $this->assertNull((new PendingRequest($this->factory))->getPromise());
+    }
+
+    public function testHeadersAndOptionsAreHiddenFromExceptionTraces(): void
+    {
+        $request = new PendingRequest($this->factory);
+
+        $this->assertTraceArgumentsHide(
+            'secret-token',
+            fn () => $request->withHeaders(['Authorization' => ['Bearer secret-token', new stdClass]])->get('http://example.test'),
+        );
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => $request->withOptions(['auth' => ['user', 'secret-password'], 'pool' => true]),
+        );
+
+        $this->factory->preventStrayRequests();
+        $this->assertTraceArgumentsHide(
+            'secret-password',
+            fn () => $this->factory->withOptions(['proxy' => 'http://user:secret-password@proxy.test'])->get('http://example.test'),
+        );
     }
 
     public function testRequestsCanBeAsync(): void

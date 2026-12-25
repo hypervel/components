@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Prompts\Themes\Default;
 
+use Hypervel\Prompts\Support\Utils;
 use Hypervel\Prompts\Title;
+
+use function str_replace;
 
 class TitleRenderer extends Renderer
 {
@@ -13,6 +16,9 @@ class TitleRenderer extends Renderer
      */
     public function __invoke(Title $title): string
     {
-        return "\033]0;{$title->title}\007";
+        // A control character in the title would end the sequence early and run whatever follows it.
+        $text = str_replace(["\t", "\n"], '', Utils::stripTerminalControls($title->title));
+
+        return "\033]0;{$text}\007";
     }
 }

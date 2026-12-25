@@ -11,6 +11,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
+use SensitiveParameter;
 use Throwable;
 
 use function sprintf;
@@ -86,7 +87,7 @@ trait Macroable
      * @throws BadMethodCallException if the macro does not exist
      * @throws Throwable if the macro throws
      */
-    public static function __callStatic(string $method, array $parameters): mixed
+    public static function __callStatic(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         if (! static::hasMacro($method)) {
             throw new BadMethodCallException(sprintf(
@@ -114,7 +115,7 @@ trait Macroable
      * @throws BadMethodCallException if the macro does not exist
      * @throws Throwable if the macro throws
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         if (! static::hasMacro($method)) {
             throw new BadMethodCallException(sprintf(

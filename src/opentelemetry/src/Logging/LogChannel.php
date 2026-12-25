@@ -46,6 +46,7 @@ class LogChannel
                 $this->exceptionContexts,
                 $this->app,
                 $this->attributeValidator,
+                // @phpstan-ignore argument.type (Monolog rejects a level it does not know)
                 $level,
             ),
         ]);

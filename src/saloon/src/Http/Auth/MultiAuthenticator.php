@@ -12,7 +12,7 @@ class MultiAuthenticator implements Authenticator
     /**
      * The authenticators.
      *
-     * @var list<Authenticator>
+     * @var array<Authenticator>
      */
     protected readonly array $authenticators;
 

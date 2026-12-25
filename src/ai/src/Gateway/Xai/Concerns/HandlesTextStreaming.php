@@ -27,7 +27,6 @@ use Hypervel\Support\Str;
 use Psr\Http\Message\StreamInterface;
 
 use function count;
-use function end;
 use function in_array;
 use function json_decode;
 use function preg_match;
@@ -58,7 +57,7 @@ trait HandlesTextStreaming
         $currentText = '';
         $toolCalls = [];
         $pendingToolCalls = [];
-        $reasoningItems = [];
+        $latestReasoning = null;
         $lastTextMessageId = null;
         $usage = null;
         $responseData = [];
@@ -164,7 +163,7 @@ trait HandlesTextStreaming
             }
 
             if ($type === 'response.output_item.done' && ($data['item']['type'] ?? '') === 'reasoning') {
-                $reasoningItems[] = [
+                $latestReasoning = [
                     'id' => $data['item']['id'] ?? null,
                     'summary' => $data['item']['summary'] ?? [],
                 ];
@@ -224,11 +223,9 @@ trait HandlesTextStreaming
                     'arguments' => '',
                 ];
 
-                if (filled($reasoningItems)) {
-                    $latestReasoning = end($reasoningItems);
-
+                if ($latestReasoning !== null) {
                     $toolCall['reasoning_id'] = $latestReasoning['id'];
-                    $toolCall['reasoning_summary'] = $latestReasoning['summary'] ?? [];
+                    $toolCall['reasoning_summary'] = $latestReasoning['summary'];
                 }
 
                 $pendingToolCalls[$index] = $toolCall;

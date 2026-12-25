@@ -99,8 +99,9 @@ class SchemaNormalizer
 
         $format = $this->string($source, 'format');
         $enum = $source->get('enum');
+        $enumValues = null;
 
-        if ($enum !== null && ($enum->node->kind !== SourceKind::Array || $enum->node->value === [])) {
+        if ($enum !== null && ($enum->node->kind !== SourceKind::Array || ($enumValues = $enum->node->items()) === [])) {
             throw new InvalidOpenApiException('A schema enum must be a non-empty array.', $enum->node->location);
         }
 
@@ -124,7 +125,7 @@ class SchemaNormalizer
                 $source,
                 types: $types,
                 items: $items ?? true,
-                enum: $enum?->node->value,
+                enum: $enumValues,
                 extensibleEnum: $source->node->get('x-extensible-enum'),
                 format: $format,
                 default: $source->node->get('default'),
@@ -155,10 +156,10 @@ class SchemaNormalizer
             required: $required,
             items: $items ?? true,
             prefixItems: $prefixItems === null ? [] : $this->schemaList($prefixItems, boolean: true),
-            additionalProperties: ! $modern && $additional?->node->kind === SourceKind::Boolean ? $additional->node->value : ($additional ?? true),
+            additionalProperties: ! $modern && $additional?->node->kind === SourceKind::Boolean ? $additional->node->boolean() : ($additional ?? true),
             composition: $composition,
             structuralKeywords: $this->structuralKeywords($source),
-            enum: $enum?->node->value,
+            enum: $enumValues,
             extensibleEnum: $source->node->get('x-extensible-enum'),
             format: $format,
             title: $this->string($source, 'title'),
@@ -175,7 +176,7 @@ class SchemaNormalizer
     /**
      * Retain composition targets that can constrain the root wire kind.
      *
-     * @return array<string, list<SourceTarget>>
+     * @return array<string, non-empty-list<SourceTarget>>
      */
     private function composition(SourceTarget $source, OpenApiVersion $version, bool $modern): array
     {
@@ -227,10 +228,12 @@ class SchemaNormalizer
 
         if ($value?->node->kind === SourceKind::String) {
             $types = [$value->node];
-        } elseif ($modern && $value?->node->kind === SourceKind::Array && $value->node->value !== []) {
-            $types = $value->node->value;
         } else {
-            throw new InvalidOpenApiException('A value type must be a string, or a non-empty array of strings in OpenAPI 3.1 and later.', $value?->node->location ?? $source->node->location->child('type'));
+            $types = $modern && $value?->node->kind === SourceKind::Array ? $value->node->items() : [];
+
+            if ($types === []) {
+                throw new InvalidOpenApiException('A value type must be a string, or a non-empty array of strings in OpenAPI 3.1 and later.', $value?->node->location ?? $source->node->location->child('type'));
+            }
         }
 
         $allowed = ['string', 'integer', 'number', 'boolean', 'array'];
@@ -277,7 +280,7 @@ class SchemaNormalizer
 
         $properties = [];
 
-        foreach ($source->node->value as $name => $node) {
+        foreach ($source->node->members() as $name => $node) {
             $target = new SourceTarget($node, $source->address->child($name));
             $this->schemaValue($target, $boolean);
             $properties[$name] = $target;
@@ -289,17 +292,17 @@ class SchemaNormalizer
     /**
      * Retain ordered schema alternatives and tuple positions without expanding them.
      *
-     * @return list<SourceTarget>
+     * @return non-empty-list<SourceTarget>
      */
     private function schemaList(SourceTarget $source, bool $boolean): array
     {
-        if ($source->node->kind !== SourceKind::Array || $source->node->value === []) {
+        if ($source->node->kind !== SourceKind::Array || ($nodes = $source->node->items()) === []) {
             throw new InvalidOpenApiException('This schema field must be a non-empty array of schemas.', $source->node->location);
         }
 
         $schemas = [];
 
-        foreach ($source->node->value as $index => $node) {
+        foreach ($nodes as $index => $node) {
             $target = new SourceTarget($node, $source->address->child($index));
             $this->schemaValue($target, $boolean);
             $schemas[] = $target;
@@ -335,12 +338,12 @@ class SchemaNormalizer
 
         $result = [];
 
-        foreach ($source->node->value as $node) {
+        foreach ($source->node->items() as $node) {
             if ($node->kind !== SourceKind::String || in_array($node->value, $result, true)) {
                 throw new InvalidOpenApiException('Required properties must contain unique strings.', $node->location);
             }
 
-            $result[] = $node->value;
+            $result[] = $node->string();
         }
 
         return $result;
@@ -404,7 +407,7 @@ class SchemaNormalizer
             throw new InvalidOpenApiException("Schema field [{$field}] must be a string.", $value->location);
         }
 
-        return $value?->value;
+        return $value?->string();
     }
 
     /**
@@ -418,6 +421,6 @@ class SchemaNormalizer
             throw new InvalidOpenApiException("Schema field [{$field}] must be a boolean.", $value->location);
         }
 
-        return $value->value ?? false;
+        return $value?->boolean() ?? false;
     }
 }

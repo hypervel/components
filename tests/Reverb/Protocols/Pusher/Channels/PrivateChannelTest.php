@@ -9,8 +9,10 @@ use Hypervel\Reverb\Protocols\Pusher\Channels\PrivateChannel;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelConnectionManager;
 use Hypervel\Reverb\Protocols\Pusher\Exceptions\ConnectionUnauthorized;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ArrayChannelConnectionManager;
+use Hypervel\Support\Str;
 use Hypervel\Tests\Reverb\Fixtures\FakeConnection;
 use Hypervel\Tests\Reverb\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class PrivateChannelTest extends TestCase
 {
@@ -71,6 +73,19 @@ class PrivateChannelTest extends TestCase
         } finally {
             $this->assertFalse($channel->subscribed($this->connection));
         }
+    }
+
+    #[TestWith(['app-key:'])]
+    #[TestWith([':'])]
+    #[TestWith([''])]
+    public function testFailsToSubscribeIfTheTokenDoesNotCarryTheApplicationKey(string $prefix): void
+    {
+        $channel = new PrivateChannel('private-test-channel');
+        $signature = Str::after(static::validAuth($this->connection->id(), 'private-test-channel'), ':');
+
+        $this->expectException(ConnectionUnauthorized::class);
+
+        $channel->subscribe($this->connection, $prefix . $signature);
     }
 
     public function testFailsToSubscribeToAPrivateChannelWithNoAuthToken(): void

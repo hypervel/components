@@ -16,6 +16,6 @@ trait CreatesDtoFromResponse
      */
     public function createDtoFromResponse(Response $response): mixed
     {
-        return null;
+        return null; // @phpstan-ignore return.type (a request or connector that declares a data object overrides this)
     }
 }

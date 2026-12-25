@@ -204,7 +204,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * Retrieve multiple items from the cache by key.
      *
      * @param iterable<string|UnitEnum> $keys
-     * @return iterable<string, mixed>
+     * @return iterable<array-key, mixed>
      */
     public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
@@ -451,7 +451,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      *
      * @internal
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function putManyAcrossBackends(array $values, DateInterval|DateTimeInterface|int $ttl): bool
     {
@@ -476,7 +476,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     /**
      * Dispatch batch write events around a multi-key store write.
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     private function writeMany(
         array $values,
@@ -721,6 +721,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function rememberNullable(UnitEnum|string $key, DateInterval|DateTimeInterface|int|null $ttl, Closure $callback): mixed
     {
+        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
         return $this->remember($key, $ttl, fn () => $callback() ?? NullSentinel::VALUE);
     }
 
@@ -792,6 +793,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function rememberForeverNullable(UnitEnum|string $key, Closure $callback): mixed
     {
+        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
         return $this->rememberForever($key, fn () => $callback() ?? NullSentinel::VALUE);
     }
 
@@ -873,6 +875,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function flexibleNullable(UnitEnum|string $key, array $ttl, mixed $callback, ?array $lock = null, bool $alwaysDefer = false): mixed
     {
+        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
         return $this->flexible($key, $ttl, fn () => value($callback) ?? NullSentinel::VALUE, $lock, $alwaysDefer);
     }
 
@@ -1574,8 +1577,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      * $this->store->many(), which plain stores already implement as a raw read.
      *
      * @param list<string> $keys
-     * @return array<string, mixed> keyed by the input keys (not itemKey-prefixed);
-     *                              value may be null (miss), NullSentinel::VALUE (cached-null), or a real value
+     * @return array<array-key, mixed> keyed by the input keys (not itemKey-prefixed);
+     *                                 value may be null (miss), NullSentinel::VALUE (cached-null), or a real value
      */
     public function manyRaw(array $keys): array
     {
@@ -1592,8 +1595,8 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         if (static::class !== self::class) {
             $itemKeys = [];
 
-            foreach ($keys as $index => $key) {
-                $itemKeys[$index] = $this->itemKey($key);
+            foreach ($keys as $key) {
+                $itemKeys[] = $this->itemKey($key);
             }
         }
 

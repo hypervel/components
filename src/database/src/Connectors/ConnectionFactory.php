@@ -21,6 +21,7 @@ use InvalidArgumentException;
 use LogicException;
 use PDO;
 use PDOException;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function array_merge;
@@ -48,7 +49,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    public function make(array $config, ?string $name = null): Connection
+    public function make(#[SensitiveParameter] array $config, ?string $name = null): Connection
     {
         $config = $this->parseConfig($config, $name);
 
@@ -82,7 +83,7 @@ class ConnectionFactory
      *
      * @internal
      */
-    public function makeWithPdo(array $config, PDO|Closure $pdo, PDO|Closure|null $readPdo = null): PdoConnection
+    public function makeWithPdo(#[SensitiveParameter] array $config, PDO|Closure $pdo, PDO|Closure|null $readPdo = null): PdoConnection
     {
         return $this->createConnection(
             $config['driver'],
@@ -98,7 +99,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    public function getExtension(array $config, ?string $name): ?callable
+    public function getExtension(#[SensitiveParameter] array $config, ?string $name): ?callable
     {
         $driver = $config['driver'] ?? null;
 
@@ -143,7 +144,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    public function makeSqliteFromSharedPdo(PDO $pdo, array $config, ?string $name = null): PdoConnection
+    public function makeSqliteFromSharedPdo(PDO $pdo, #[SensitiveParameter] array $config, ?string $name = null): PdoConnection
     {
         $config = $this->parseConfig($config, $name);
         $this->ensureNoSharedInMemorySqliteExtension($config);
@@ -168,7 +169,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    public function makeSharedInMemorySqliteConnection(array $config, ?string $name = null): PdoConnection
+    public function makeSharedInMemorySqliteConnection(#[SensitiveParameter] array $config, ?string $name = null): PdoConnection
     {
         $config = $this->parseConfig($config, $name);
         $this->ensureNoSharedInMemorySqliteExtension($config);
@@ -186,7 +187,7 @@ class ConnectionFactory
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    public function parseConfig(array $config, ?string $name): array
+    public function parseConfig(#[SensitiveParameter] array $config, ?string $name): array
     {
         $config = (new ConfigurationUrlParser)->parseConfiguration($config);
 
@@ -198,7 +199,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    public function hasReadConfig(array $config): bool
+    public function hasReadConfig(#[SensitiveParameter] array $config): bool
     {
         return isset($config[ConnectionName::READ]);
     }
@@ -209,7 +210,7 @@ class ConnectionFactory
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    public function configForRead(array $config): array
+    public function configForRead(#[SensitiveParameter] array $config): array
     {
         $name = $config['name'] ?? null;
         $config = $this->parseConfig($config, $name);
@@ -230,7 +231,7 @@ class ConnectionFactory
      *
      * @internal
      */
-    public function configForWrite(array $config): array
+    public function configForWrite(#[SensitiveParameter] array $config): array
     {
         return $this->getWriteConfig($this->parseConfig($config, $config['name'] ?? null));
     }
@@ -240,7 +241,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    protected function createPdoConnectionFromConfig(array $config): PdoConnection
+    protected function createPdoConnectionFromConfig(#[SensitiveParameter] array $config): PdoConnection
     {
         if (isset($config['read'])) {
             return $this->createReadWriteConnection($config);
@@ -254,7 +255,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    protected function createSingleConnection(array $config): PdoConnection
+    protected function createSingleConnection(#[SensitiveParameter] array $config): PdoConnection
     {
         $pdo = $this->createPdoResolver($config);
 
@@ -272,7 +273,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    protected function createReadWriteConnection(array $config): PdoConnection
+    protected function createReadWriteConnection(#[SensitiveParameter] array $config): PdoConnection
     {
         $connection = $this->createSingleConnection($this->getWriteConfig($config));
 
@@ -289,7 +290,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    protected function createReadPdo(array $config): Closure
+    protected function createReadPdo(#[SensitiveParameter] array $config): Closure
     {
         return $this->createPdoResolver($this->getReadConfig($config));
     }
@@ -300,7 +301,7 @@ class ConnectionFactory
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function getReadConfig(array $config): array
+    protected function getReadConfig(#[SensitiveParameter] array $config): array
     {
         return $this->parseConfig(
             $this->mergeReadWriteConfig(
@@ -317,7 +318,7 @@ class ConnectionFactory
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function getWriteConfig(array $config): array
+    protected function getWriteConfig(#[SensitiveParameter] array $config): array
     {
         return $this->parseConfig(
             $this->mergeReadWriteConfig(
@@ -334,7 +335,7 @@ class ConnectionFactory
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function getReadWriteConfig(array $config, string $type): array
+    protected function getReadWriteConfig(#[SensitiveParameter] array $config, string $type): array
     {
         /** @var array<string, mixed>|list<array<string, mixed>> $typeConfig */
         $typeConfig = $config[$type];
@@ -351,7 +352,7 @@ class ConnectionFactory
      * @param array<string, mixed> $merge
      * @return array<string, mixed>
      */
-    protected function mergeReadWriteConfig(array $config, array $merge): array
+    protected function mergeReadWriteConfig(#[SensitiveParameter] array $config, #[SensitiveParameter] array $merge): array
     {
         return Arr::except(array_merge($config, $merge), ['read', 'write']);
     }
@@ -361,7 +362,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    protected function createPdoResolver(array $config): Closure
+    protected function createPdoResolver(#[SensitiveParameter] array $config): Closure
     {
         return array_key_exists('host', $config)
             ? $this->createPdoResolverWithHosts($config)
@@ -375,7 +376,7 @@ class ConnectionFactory
      *
      * @throws PDOException
      */
-    protected function createPdoResolverWithHosts(array $config): Closure
+    protected function createPdoResolverWithHosts(#[SensitiveParameter] array $config): Closure
     {
         return function () use ($config) {
             $exception = null;
@@ -404,7 +405,7 @@ class ConnectionFactory
      *
      * @throws InvalidArgumentException
      */
-    protected function parseHosts(array $config): array
+    protected function parseHosts(#[SensitiveParameter] array $config): array
     {
         $hosts = Arr::wrap($config['host']);
 
@@ -420,7 +421,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    protected function createPdoResolverWithoutHosts(array $config): Closure
+    protected function createPdoResolverWithoutHosts(#[SensitiveParameter] array $config): Closure
     {
         return fn () => $this->createConnector($config)->connect($config);
     }
@@ -432,7 +433,7 @@ class ConnectionFactory
      *
      * @throws InvalidArgumentException
      */
-    public function createConnector(array $config): ConnectorInterface
+    public function createConnector(#[SensitiveParameter] array $config): ConnectorInterface
     {
         if (! isset($config['driver'])) {
             throw new InvalidArgumentException('A driver must be specified.');
@@ -458,7 +459,7 @@ class ConnectionFactory
      *
      * @throws InvalidArgumentException
      */
-    protected function createConnection(string $driver, PDO|Closure $connection, string $database, string $prefix = '', array $config = []): PdoConnection
+    protected function createConnection(string $driver, PDO|Closure $connection, string $database, string $prefix = '', #[SensitiveParameter] array $config = []): PdoConnection
     {
         if ($resolver = Connection::getResolver($driver)) {
             $resolvedConnection = $resolver($connection, $database, $prefix, $config);
@@ -484,7 +485,7 @@ class ConnectionFactory
      *
      * @param array<string, mixed> $config
      */
-    private function ensureNoSharedInMemorySqliteExtension(array $config): void
+    private function ensureNoSharedInMemorySqliteExtension(#[SensitiveParameter] array $config): void
     {
         $name = $config['name'] ?? null;
 

@@ -134,7 +134,7 @@ class TwoFactorLoginRequest extends FormRequest
         $model = $this->providerModel();
 
         if (! $this->session()->has('login.id')
-            || ! $user = $model::query()->find($this->session()->get('login.id'))) {
+            || ! $user = $model::query()->whereKey($this->session()->get('login.id'))->first()) {
             throw new HttpResponseException(
                 $this->container()->make(FailedTwoFactorLoginResponse::class)->toResponse($this)
             );

@@ -78,6 +78,7 @@ class AccessToken implements ScopeAuthorizable, Arrayable, Jsonable, JsonSeriali
         }
 
         return in_array('*', $this->attributes['oauth_scopes'], true)
+            // @phpstan-ignore argument.type (the scopes attribute holds scope names)
             || $this->scopeExistsIn($scope, $this->attributes['oauth_scopes']);
     }
 
@@ -164,7 +165,7 @@ class AccessToken implements ScopeAuthorizable, Arrayable, Jsonable, JsonSeriali
      */
     public function toJson(int $options = 0): string
     {
-        return json_encode($this->jsonSerialize(), $options);
+        return json_encode($this->jsonSerialize(), $options | JSON_THROW_ON_ERROR);
     }
 
     /**

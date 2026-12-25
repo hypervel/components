@@ -20,7 +20,7 @@ trait SelectsQualifiedRules
     /**
      * Prefer an exact source scope while counting every matching registration.
      *
-     * @template T of array{source: ?string, operation?: string, scheme?: string}
+     * @template T of array{source: ?string, operation: string}|array{source: ?string, scheme: string}
      * @param list<T> $rules
      * @return null|T
      */
@@ -40,7 +40,7 @@ trait SelectsQualifiedRules
     /**
      * Record every eligible exact rule independently of winner selection.
      *
-     * @template T of array{source: ?string, operation?: string, scheme?: string}
+     * @template T of array{source: ?string, operation: string}|array{source: ?string, scheme: string}
      * @param list<T> $rules
      * @return Generator<int, T>
      */
@@ -55,6 +55,7 @@ trait SelectsQualifiedRules
 
             $this->matched[$kind][$index] = true;
 
+            // @phpstan-ignore generator.valueType (the rule is yielded unchanged, but comparing its fields makes PHPStan forget the template)
             yield $index => $rule;
         }
     }

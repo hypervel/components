@@ -23,6 +23,8 @@ interface Factory
 
     /**
      * Queue the given event for broadcast.
+     *
+     * @param ShouldBroadcast $event
      */
     public function queue(mixed $event): void;
 

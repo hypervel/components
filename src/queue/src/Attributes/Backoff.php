@@ -28,6 +28,7 @@ readonly class Backoff
     {
         $backoff = array_values($backoff);
 
+        // @phpstan-ignore assign.propertyType (a schedule is a single array or individual delays)
         $this->backoff = count($backoff) === 1 ? $backoff[0] : $backoff;
     }
 }

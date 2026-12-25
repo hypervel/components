@@ -7,6 +7,7 @@ namespace Hypervel\Grpc\Protocol;
 use Hypervel\Grpc\Exceptions\ProtocolException;
 use Hypervel\Grpc\Metadata;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_is_list;
 use function base64_decode;
@@ -35,7 +36,7 @@ class MetadataCodec
      *
      * @return array<string, string>
      */
-    public static function encode(Metadata $metadata): array
+    public static function encode(#[SensitiveParameter] Metadata $metadata): array
     {
         $headers = [];
 
@@ -60,7 +61,7 @@ class MetadataCodec
      *
      * @param array<array-key, list<string>|string> $headers
      */
-    public static function decode(array $headers): Metadata
+    public static function decode(#[SensitiveParameter] array $headers): Metadata
     {
         $metadata = [];
 
@@ -106,7 +107,7 @@ class MetadataCodec
      *
      * @param array<array-key, list<string>|string> $headers
      */
-    public static function wireSize(array $headers): int
+    public static function wireSize(#[SensitiveParameter] array $headers): int
     {
         $size = 0;
 
@@ -128,6 +129,7 @@ class MetadataCodec
      * @return list<string>
      */
     private static function normalizeWireValues(
+        #[SensitiveParameter]
         string|array $wireValues,
         bool $protocolException = true,
     ): array {
@@ -157,7 +159,7 @@ class MetadataCodec
     /**
      * Decode one padded or unpadded binary metadata value.
      */
-    private static function decodeBinaryValue(string $value): string
+    private static function decodeBinaryValue(#[SensitiveParameter] string $value): string
     {
         $remainder = strlen($value) % 4;
 

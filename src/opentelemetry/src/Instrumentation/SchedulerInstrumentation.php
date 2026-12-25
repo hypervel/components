@@ -301,7 +301,7 @@ class SchedulerInstrumentation extends AbstractInstrumentation
     /**
      * Record enabled scheduled-task metrics.
      *
-     * @param array<string, string> $attributes
+     * @param array<non-empty-string, string> $attributes
      */
     protected function recordMetrics(
         SchedulerTelemetryState $state,

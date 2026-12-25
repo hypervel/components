@@ -230,7 +230,7 @@ class TenantAccessGrantManager
                         ->whereKey($ids)
                         ->delete();
 
-                    $keys = $grants->map(fn (TenantAccessGrant $grant): string => $this->repository->subjectCacheKey($grant->tenant_id, $subject->getMorphClass(), $subjectId))->all();
+                    $keys = $grants->map(fn (TenantAccessGrant $grant): string => $this->repository->subjectCacheKey($grant->tenant_id, $subject->getMorphClass(), $subjectId))->values()->all();
                     $this->newGrantModel()->getConnection()->afterCommitOrNow(fn () => $this->repository->forgetMany($keys));
                 }
             },
@@ -335,6 +335,7 @@ class TenantAccessGrantManager
      */
     protected function newGrantModel(): TenantAccessGrant
     {
+        /** @var class-string<TenantAccessGrant> $class */
         $class = $this->config->string('tenancy.access_grants.model');
 
         return new $class;

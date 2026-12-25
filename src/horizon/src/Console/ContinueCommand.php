@@ -7,6 +7,7 @@ namespace Hypervel\Horizon\Console;
 use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
+use Hypervel\Horizon\ProcessInspector;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 
@@ -34,7 +35,9 @@ class ContinueCommand extends Command
             return Str::startsWith($master->name, MasterSupervisor::basename());
         })->all();
 
+        // A damaged ID from Redis is never signaled: zero and negative IDs address process groups.
         collect(Arr::pluck($masters, 'pid'))
+            ->filter(ProcessInspector::isProcessId(...))
             ->whenNotEmpty(fn () => $this->components->info('Sending CONT signal to processes.'))
             ->whenEmpty(fn () => $this->components->info('No processes to continue.'))
             ->each(function ($processId) {

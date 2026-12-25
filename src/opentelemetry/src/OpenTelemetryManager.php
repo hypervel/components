@@ -151,6 +151,7 @@ class OpenTelemetryManager
     /**
      * Run a callback inside an internal span.
      *
+     * @param non-empty-string $name
      * @param iterable<non-empty-string, null|array<array-key, mixed>|bool|float|int|string> $attributes
      */
     public function trace(string $name, Closure $callback, iterable $attributes = []): mixed

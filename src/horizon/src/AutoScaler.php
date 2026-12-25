@@ -66,22 +66,19 @@ class AutoScaler
      */
     protected function timeToClearPerQueue(Supervisor $supervisor, Collection $pools): Collection
     {
-        return $pools->mapWithKeys(function ($pool, $queue) use ($supervisor) {
+        return $pools->map(function ($pool, $queue) use ($supervisor) {
+            $size = 0;
+            $time = 0;
+
             // Numeric queue names become integer collection keys.
-            $queues = collect(explode(',', (string) $queue))->map(function ($_queue) use ($supervisor) {
+            foreach (explode(',', (string) $queue) as $queueName) {
                 // The Queue contract's pendingSize() returns readyNow()'s count and also works for pooled connections.
-                $size = $this->queue->connection($supervisor->options->connection)->pendingSize($_queue);
+                $pending = $this->queue->connection($supervisor->options->connection)->pendingSize($queueName);
+                $size += $pending;
+                $time += $pending * $this->metrics->runtimeForQueue($queueName);
+            }
 
-                return [
-                    'size' => $size,
-                    'time' => ($size * $this->metrics->runtimeForQueue($_queue)),
-                ];
-            });
-
-            return [$queue => [
-                'size' => $queues->sum('size'),
-                'time' => $queues->sum('time'),
-            ]];
+            return ['size' => $size, 'time' => $time];
         });
     }
 

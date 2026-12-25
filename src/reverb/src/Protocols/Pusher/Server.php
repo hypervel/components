@@ -242,7 +242,7 @@ class Server
         }
 
         try {
-            $connection->send(json_encode($error->payload()));
+            $connection->send(json_encode($error->payload(), JSON_THROW_ON_ERROR));
         } catch (WebSocketMessageException $failure) {
             FailureReporter::reportUnlessCanceled($failure);
         }

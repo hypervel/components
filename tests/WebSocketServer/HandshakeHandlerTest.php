@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Hypervel\Tests\WebSocketServer;
 
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Server\OnCloseInterface;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
 use Hypervel\Tests\TestCase;
+use Hypervel\Tests\WebSocketServer\Fixtures\WebSocketMessageStub;
 use Hypervel\Tests\WebSocketServer\Fixtures\WebSocketStub;
 use Hypervel\WebSocketServer\HandshakeHandler;
 use Hypervel\WebSocketServer\Security;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Swoole\Server as SwooleServer;
 use Symfony\Component\HttpFoundation\HeaderBag;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class HandshakeHandlerTest extends TestCase
 {
@@ -42,6 +47,49 @@ class HandshakeHandlerTest extends TestCase
         $handler->handleHandshake($this->request('MissingWebSocketHandler'));
     }
 
+    public function testOrdinaryControllerRouteIsNotUpgraded(): void
+    {
+        $handler = new HandshakeHandler(new Container);
+
+        $this->expectException(NotFoundHttpException::class);
+
+        $handler->handleHandshake($this->request(HandshakeHandlerTestHttpController::class));
+    }
+
+    public function testClosureRouteIsNotUpgraded(): void
+    {
+        $handler = new HandshakeHandler(new Container);
+        $route = new Route('GET', '/', ['uses' => fn (): string => 'ok']);
+        $request = Request::create('/');
+        $request->setRouteResolver(fn (): Route => $route);
+
+        $this->expectException(NotFoundHttpException::class);
+
+        $handler->handleHandshake($request);
+    }
+
+    #[DataProvider('handlerClasses')]
+    public function testHandlerImplementingAnyLifecycleContractIsUpgraded(string $controller): void
+    {
+        $handler = new HandshakeHandler(new Container);
+
+        $this->assertSame(101, $handler->handleHandshake($this->request($controller))->getStatusCode());
+    }
+
+    /**
+     * Get a handler class for each lifecycle contract.
+     *
+     * @return array<string, array{class-string}>
+     */
+    public static function handlerClasses(): array
+    {
+        return [
+            'open' => [WebSocketStub::class],
+            'message' => [WebSocketMessageStub::class],
+            'close' => [HandshakeHandlerTestCloseOnlyHandler::class],
+        ];
+    }
+
     /**
      * Create a request with the given route controller.
      *
@@ -57,5 +105,26 @@ class HandshakeHandlerTest extends TestCase
         ]);
 
         return $request;
+    }
+}
+
+class HandshakeHandlerTestHttpController
+{
+    /**
+     * Handle an ordinary HTTP request.
+     */
+    public function __invoke(): string
+    {
+        return 'ok';
+    }
+}
+
+class HandshakeHandlerTestCloseOnlyHandler implements OnCloseInterface
+{
+    /**
+     * Handle a connection close event.
+     */
+    public function onClose(SwooleServer $server, int $fd, int $reactorId): void
+    {
     }
 }

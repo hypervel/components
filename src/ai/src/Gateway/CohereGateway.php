@@ -202,6 +202,8 @@ class CohereGateway implements EmbeddingGateway, RerankingGateway, StepTextGatew
 
     /**
      * Get an HTTP client for the Cohere API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, int $timeout = 30): PendingRequest
     {

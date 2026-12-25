@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\View\Components;
 
-use Hypervel\Console\OutputStyle;
 use Hypervel\Console\QuestionHelper;
-use ReflectionClass;
+use ReflectionProperty;
 use Symfony\Component\Console\Helper\SymfonyQuestionHelper;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
 
 use function extract;
-use function is_iterable;
+use function is_array;
 use function ob_end_clean;
 use function ob_get_contents;
 use function ob_start;
@@ -44,6 +44,7 @@ abstract class Component
     {
         renderUsing($this->output);
 
+        // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
         render($this->compile($view, $data), $verbosity);
     }
 
@@ -60,6 +61,7 @@ abstract class Component
 
         include __DIR__ . '/../../../resources/views/components/' . $view . '.php';
 
+        // @phpstan-ignore return.type (output buffering was started above)
         return tap(ob_get_contents(), function () {
             ob_end_clean();
         });
@@ -69,15 +71,15 @@ abstract class Component
      * Mutate the given data with the given set of mutators.
      *
      * @param array<int, string>|string $data
-     * @param array<int, class-string> $mutators
-     * @return array<int, string>|string
+     * @param array<int, class-string<callable-object>> $mutators
+     * @return ($data is string ? string : array<int, string>)
      */
     protected function mutate(array|string $data, array $mutators): array|string
     {
         foreach ($mutators as $mutator) {
             $mutator = new $mutator;
 
-            if (is_iterable($data)) {
+            if (is_array($data)) {
                 foreach ($data as $key => $value) {
                     $data[$key] = $mutator($value);
                 }
@@ -94,9 +96,7 @@ abstract class Component
      */
     protected function usingQuestionHelper(callable $callable): mixed
     {
-        $property = (new ReflectionClass(OutputStyle::class))
-            ->getParentClass()
-            ->getProperty('questionHelper');
+        $property = new ReflectionProperty(SymfonyStyle::class, 'questionHelper');
 
         $currentHelper = $property->isInitialized($this->output)
             ? $property->getValue($this->output)

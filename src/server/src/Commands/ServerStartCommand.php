@@ -167,7 +167,9 @@ class ServerStartCommand extends SymfonyCommand
         }
 
         if (substr_count($host, ':') === 1) {
-            return explode(':', $host, 2);
+            [$address, $port] = explode(':', $host, 2);
+
+            return [$address, $port];
         }
 
         return [$host, null];

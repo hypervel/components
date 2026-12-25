@@ -41,6 +41,7 @@ class UriQueryString implements Arrayable, Stringable
             Arr::set($results, $key, Arr::get($query, $key));
         }
 
+        // @phpstan-ignore return.type (a null key copies the entire input array)
         return $results;
     }
 
