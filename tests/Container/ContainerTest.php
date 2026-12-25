@@ -1931,6 +1931,15 @@ class ContainerTest extends TestCase
                 ContainerScopedContractConsumer::class,
                 'dependency',
             ],
+            'auto-singleton of a contract bound to a scoped class' => [
+                static fn (Container $container) => $container->bind(
+                    ContainerImplicitLifetimeContract::class,
+                    ContainerScopedImplicitLifetimeConsumer::class,
+                ),
+                ContainerScopedContractConsumer::class,
+                ContainerScopedContractConsumer::class,
+                'dependency',
+            ],
             'auto-singleton of a class with a derived scope' => [
                 static fn (Container $container) => null,
                 ContainerDerivedScopeDependencyConsumer::class,

@@ -106,6 +106,13 @@ class Container implements ContainerContract
     protected array $bindings = [];
 
     /**
+     * The class each abstract is bound to, for the bindings registered with a class name.
+     *
+     * @var array<string, string>
+     */
+    protected array $boundConcretes = [];
+
+    /**
      * The container's method bindings.
      *
      * @var Closure[]
@@ -689,7 +696,10 @@ class Container implements ContainerContract
         // If the factory is not a Closure, it means it is just a class name which is
         // bound into this container to the abstract type and we will just wrap it
         // up inside its own Closure to give us more convenience when extending.
-        if (! $concrete instanceof Closure) {
+        if ($concrete instanceof Closure) {
+            unset($this->boundConcretes[$abstract]);
+        } else {
+            $this->boundConcretes[$abstract] = $concrete;
             $concrete = $this->getClosure($abstract, $concrete);
         }
 
@@ -820,8 +830,12 @@ class Container implements ContainerContract
             return false;
         }
 
-        // An interface bound by its attributes is registered as scoped only once it is first resolved.
+        // A bind() to a class name keeps that class's own lifetime. An interface bound by its
+        // attributes is registered as scoped only once it is first resolved.
         return $this->isScoped($abstract)
+            || (isset($this->boundConcretes[$abstract])
+                && ! $this->bindings[$abstract]['shared']
+                && $this->isScoped($this->boundConcretes[$abstract]))
             || (! isset($this->bindings[$abstract])
                 && interface_exists($abstract)
                 && $this->getScopedType($abstract) === 'scoped');
@@ -3050,6 +3064,7 @@ class Container implements ContainerContract
         $this->aliases = [];
         $this->resolved = [];
         $this->bindings = [];
+        $this->boundConcretes = [];
         $this->instances = [];
         $this->autoSingletons = [];
         $this->forgetRememberedResolutions();
