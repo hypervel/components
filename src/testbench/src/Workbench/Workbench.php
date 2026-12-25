@@ -8,6 +8,7 @@ use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Database\Eloquent\Factories\Factory;
 use Hypervel\Foundation\Http\HealthCheck;
 use Hypervel\Routing\Router;
@@ -37,7 +38,6 @@ use function is_null;
 use function is_string;
 use function is_subclass_of;
 use function json_decode;
-use function method_exists;
 use function realpath;
 use function rtrim;
 use function sprintf;
@@ -185,8 +185,8 @@ class Workbench
                 });
             }
 
-            after_resolving($app, 'view', static function ($view, $app) use ($discoversConfig, $workbenchViewPath) {
-                if ($discoversConfig['views'] === true && method_exists($view, 'addLocation')) {
+            after_resolving($app, 'view', static function (ViewFactory $view) use ($discoversConfig, $workbenchViewPath) {
+                if ($discoversConfig['views'] === true) {
                     $view->addLocation($workbenchViewPath);
                 }
 

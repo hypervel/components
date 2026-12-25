@@ -166,7 +166,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     {
         $actual = json_encode(
             Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE
+            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
         );
 
         foreach (Arr::sortRecursive($data) as $key => $value) {
@@ -198,7 +198,7 @@ class AssertableJsonString implements ArrayAccess, Countable
 
         $actual = json_encode(
             Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE
+            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
         );
 
         foreach (Arr::sortRecursive($data) as $key => $value) {
@@ -226,7 +226,7 @@ class AssertableJsonString implements ArrayAccess, Countable
     {
         $actual = json_encode(
             Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE
+            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
         );
 
         foreach (Arr::sortRecursive($data) as $key => $value) {
@@ -432,7 +432,7 @@ class AssertableJsonString implements ArrayAccess, Countable
      */
     protected function jsonSearchStrings(string|int $key, mixed $value): array
     {
-        $needle = Str::substr(json_encode([$key => $value], JSON_UNESCAPED_UNICODE), 1, -1);
+        $needle = Str::substr(json_encode([$key => $value], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 1, -1);
 
         return [
             $needle . ']',

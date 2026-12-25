@@ -74,6 +74,7 @@ trait HandlesDatabases
         $prepareDatabase = TestingFeature::once($this->ensureParallelDatabaseExists(...));
         // Dispatch directly so matching requirements can prepare the worker database before checking its version.
         foreach ($this->resolvePhpUnitAttributes()->get(RequiresDatabase::class, []) as $requirement) {
+            // @phpstan-ignore method.notFound (the collection holds RequiresDatabase attributes)
             $requirement->handle(
                 $app,
                 fn ($method, $parameters) => $this->{$method}(...$parameters),
