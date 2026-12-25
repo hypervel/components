@@ -528,12 +528,14 @@ class GdDriverTest extends TestCase
     #[TestWith([new Cover(200, 200)])]
     #[TestWith([new Contain(200, 200)])]
     #[TestWith([new Crop(200, 200)])]
+    #[TestWith([new Rotate(45)])]
     public function testRefusesToEnlargeAnImagePastThePixelLimit(Transformation $transformation): void
     {
         $driver = new GdDriver(10_000);
         $contents = $this->fakeImageContents(100, 100);
 
         $this->assertSame([50, 100], $driver->dimensions($driver->process($contents, $this->pipeline(new Resize(50, null)))));
+        $this->assertSame([100, 100], $driver->dimensions($driver->process($contents, $this->pipeline(new Rotate(90)))));
 
         $this->expectException(ImageException::class);
         $this->expectExceptionMessageIs('The image is larger than the limit of [10000] pixels.');

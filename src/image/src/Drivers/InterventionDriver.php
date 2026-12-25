@@ -37,12 +37,17 @@ use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\Interfaces\ImageManagerInterface;
 
+use function abs;
 use function class_exists;
+use function cos;
 use function count;
+use function deg2rad;
 use function getimagesizefromstring;
 use function in_array;
 use function intdiv;
 use function max;
+use function round;
+use function sin;
 use function substr;
 
 abstract class InterventionDriver implements Driver
@@ -122,6 +127,22 @@ abstract class InterventionDriver implements Driver
     }
 
     /**
+     * Get the size of the canvas that holds an image once it is rotated.
+     *
+     * @return array{0: int, 1: int}
+     */
+    protected function rotatedSize(int $width, int $height, float $angle): array
+    {
+        $sine = abs(sin(deg2rad($angle)));
+        $cosine = abs(cos(deg2rad($angle)));
+
+        return [
+            (int) round($width * $cosine + $height * $sine),
+            (int) round($width * $sine + $height * $cosine),
+        ];
+    }
+
+    /**
      * Ensure Intervention Image is installed.
      *
      * @throws ImageException
@@ -165,6 +186,7 @@ abstract class InterventionDriver implements Driver
                     $transformation->width ?? $image->width(),
                     $transformation->height ?? $image->height(),
                 ],
+                $transformation instanceof Rotate => $this->rotatedSize($image->width(), $image->height(), $transformation->angle),
                 default => null,
             };
 

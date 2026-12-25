@@ -71,7 +71,7 @@ The image configuration file allows you to specify your application's default im
 IMAGE_DRIVER=imagick
 ```
 
-A small file can describe a very large image, so the bundled drivers read an image's size before decoding it. If the image has more pixels than the `max_pixels` option allows, counting every frame of an animation, a `Hypervel\Image\ImageException` is thrown. The same exception is thrown when you resize an image past the limit. The default limit is 50 million pixels. You may change it using the `IMAGE_MAX_PIXELS` environment variable, or set the `max_pixels` option to `null` to disable it:
+A small file can describe a very large image, so the bundled drivers read an image's size before decoding it. If the image has more pixels than the `max_pixels` option allows, counting every frame of an animation, a `Hypervel\Image\ImageException` is thrown. The same exception is thrown when you resize or rotate an image past the limit. The default limit is 50 million pixels. You may change it using the `IMAGE_MAX_PIXELS` environment variable, or set the `max_pixels` option to `null` to disable it:
 
 ```ini
 IMAGE_MAX_PIXELS=100000000
