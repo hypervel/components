@@ -13,6 +13,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Collection;
+use SensitiveParameter;
 use Stringable;
 use Throwable;
 
@@ -32,6 +33,7 @@ abstract class Provider implements Stringable, ProviderContract
      */
     public function __construct(
         protected Gateway $gateway,
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events
     ) {

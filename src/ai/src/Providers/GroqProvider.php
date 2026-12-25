@@ -20,6 +20,7 @@ use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Ai\Providers\Tools\CodeExecution;
 use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class GroqProvider extends Provider implements SupportsCodeExecution, SupportsWebSearch, TextProvider, TranscriptionProvider
 {
@@ -34,7 +35,7 @@ class GroqProvider extends Provider implements SupportsCodeExecution, SupportsWe
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 
