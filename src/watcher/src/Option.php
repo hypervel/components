@@ -17,6 +17,7 @@ use function implode;
 use function is_dir;
 use function preg_match;
 use function str_starts_with;
+use function strcspn;
 use function strrpos;
 use function substr;
 
@@ -27,7 +28,7 @@ class Option
     protected const int DEFAULT_SCAN_INTERVAL = 2000;
 
     /**
-     * @param WatchPath[] $watchPaths
+     * @param list<WatchPath> $watchPaths
      */
     public function __construct(
         protected string $driver = self::DEFAULT_DRIVER,
@@ -115,9 +116,7 @@ class Option
      */
     protected static function parseGlob(string $glob): WatchPath
     {
-        preg_match('/[*?{\[]/', $glob, $matches, PREG_OFFSET_CAPTURE);
-        $wildcardPosition = $matches[0][1];
-        $prefix = substr($glob, 0, $wildcardPosition);
+        $prefix = substr($glob, 0, strcspn($glob, '*?{['));
         $slashPosition = strrpos($prefix, '/');
         $baseDirectory = $slashPosition === false ? '.' : substr($prefix, 0, $slashPosition);
 
@@ -131,7 +130,7 @@ class Option
     /**
      * Get all watch paths.
      *
-     * @return WatchPath[]
+     * @return list<WatchPath>
      */
     public function getWatchPaths(): array
     {
@@ -141,7 +140,7 @@ class Option
     /**
      * Get watch paths that are directories.
      *
-     * @return WatchPath[]
+     * @return list<WatchPath>
      */
     public function getDirectoryPaths(): array
     {
@@ -154,7 +153,7 @@ class Option
     /**
      * Get watch paths that are individual files.
      *
-     * @return WatchPath[]
+     * @return list<WatchPath>
      */
     public function getFilePaths(): array
     {
