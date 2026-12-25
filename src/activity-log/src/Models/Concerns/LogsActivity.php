@@ -273,7 +273,7 @@ trait LogsActivity
     /**
      * Get fillable attributes selected for logging.
      *
-     * @return list<string>
+     * @return array<string>
      */
     protected function fillableAttributes(): array
     {
