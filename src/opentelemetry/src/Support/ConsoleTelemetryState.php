@@ -16,7 +16,7 @@ class ConsoleTelemetryState
     /**
      * Create console-command telemetry state.
      *
-     * @param array<string, string> $attributes
+     * @param array<non-empty-string, string> $attributes
      */
     public function __construct(
         public Command $command,

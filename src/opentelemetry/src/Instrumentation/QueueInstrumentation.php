@@ -776,7 +776,7 @@ class QueueInstrumentation extends AbstractInstrumentation
     /**
      * Return low-cardinality attributes shared by queue spans and metrics.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function attributes(
         string $connection,
@@ -823,6 +823,9 @@ class QueueInstrumentation extends AbstractInstrumentation
 
     /**
      * Return a queue operation span name.
+     *
+     * @param non-empty-string $operation
+     * @return non-empty-string
      */
     protected function spanName(string $operation, ?string $queue): string
     {

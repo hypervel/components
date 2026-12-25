@@ -274,7 +274,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Return the method attributes for a physical request.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function methodAttributes(RequestInterface $request): array
     {
@@ -296,8 +296,8 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Return attributes shared by the span and duration metric.
      *
-     * @param array<string, string> $methodAttributes
-     * @return array<string, int|string>
+     * @param array<non-empty-string, string> $methodAttributes
+     * @return array<non-empty-string, int|string>
      */
     protected function requestAttributes(RequestInterface $request, array $methodAttributes): array
     {
@@ -318,9 +318,9 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Return recording-only request attributes.
      *
-     * @param array<string, string> $methodAttributes
+     * @param array<non-empty-string, string> $methodAttributes
      * @param array<string, mixed> $options
-     * @return array<string, int|list<string>|string>
+     * @return array<non-empty-string, array<string>|int|string>
      */
     protected function requestTraceAttributes(
         RequestInterface $request,
@@ -355,7 +355,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Apply an application-provided URL template to a recording span.
      *
-     * @param array<string, string> $methodAttributes
+     * @param array<non-empty-string, string> $methodAttributes
      */
     protected function applyUrlTemplate(
         SpanInterface $span,
@@ -398,7 +398,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Complete a successful physical request.
      *
-     * @param array<string, int|string> $requestAttributes
+     * @param array<non-empty-string, int|string> $requestAttributes
      */
     protected function completeResponse(
         ResponseInterface $response,
@@ -442,7 +442,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Complete a failed or canceled physical request.
      *
-     * @param array<string, int|string> $requestAttributes
+     * @param array<non-empty-string, int|string> $requestAttributes
      */
     protected function completeFailure(
         Throwable $exception,
@@ -483,7 +483,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     /**
      * Record the duration and end the client span.
      *
-     * @param array<string, int|string> $attributes
+     * @param array<non-empty-string, int|string> $attributes
      */
     protected function complete(
         ?SpanInterface $span,

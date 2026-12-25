@@ -166,7 +166,7 @@ class ScoutInstrumentation extends AbstractInstrumentation implements EngineOper
     /**
      * Return metric-safe Scout engine-operation attributes.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function metricAttributes(EngineOperation $operation): array
     {
