@@ -333,9 +333,9 @@ abstract class Relation implements BuilderContract
     public function sole(array|string $columns = ['*']): Model
     {
         // Relation::get() requires an array natively, unlike Laravel's untyped version.
-        $result = $this->limit(2)->get(is_array($columns) ? $columns : [$columns]);
+        $results = $this->limit(2)->get(is_array($columns) ? $columns : [$columns])->all();
 
-        $count = $result->count();
+        $count = count($results);
 
         if ($count === 0) {
             throw (new ModelNotFoundException)->setModel($this->related::class);
@@ -345,7 +345,7 @@ abstract class Relation implements BuilderContract
             throw new MultipleRecordsFoundException($count);
         }
 
-        return $result->first();
+        return array_first($results);
     }
 
     /**

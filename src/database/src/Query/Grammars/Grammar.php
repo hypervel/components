@@ -35,6 +35,7 @@ use function is_scalar;
 use function is_string;
 use function json_encode;
 use function ltrim;
+use function preg_last_error_msg;
 use function preg_replace;
 use function str_contains;
 use function str_replace;
@@ -188,22 +189,22 @@ class Grammar extends BaseGrammar
         $sql = [];
 
         foreach ($this->selectComponents as $component) {
-            if (isset($query->{$component})) {
+            if (($value = $query->{$component} ?? null) !== null) {
                 // This grammar's own compilers are called by name, which costs less than building
                 // each name. A component that only a subclass compiles is found by its name.
                 $sql[$component] = match ($component) {
-                    'aggregate' => $this->compileAggregate($query, $query->aggregate),
-                    'columns' => $this->compileColumns($query, $query->columns),
-                    'from' => $this->compileFrom($query, $query->from),
-                    'joins' => $this->compileJoins($query, $query->joins),
+                    'aggregate' => $this->compileAggregate($query, $value),
+                    'columns' => $this->compileColumns($query, $value),
+                    'from' => $this->compileFrom($query, $value),
+                    'joins' => $this->compileJoins($query, $value),
                     'wheres' => $this->compileWheres($query),
-                    'groups' => $this->compileGroups($query, $query->groups),
+                    'groups' => $this->compileGroups($query, $value),
                     'havings' => $this->compileHavings($query),
-                    'orders' => $this->compileOrders($query, $query->orders),
-                    'limit' => $this->compileLimit($query, $query->limit),
-                    'offset' => $this->compileOffset($query, $query->offset),
-                    'lock' => $this->compileLock($query, $query->lock),
-                    default => $this->{'compile' . ucfirst($component)}($query, $query->{$component}),
+                    'orders' => $this->compileOrders($query, $value),
+                    'limit' => $this->compileLimit($query, $value),
+                    'offset' => $this->compileOffset($query, $value),
+                    'lock' => $this->compileLock($query, $value),
+                    default => $this->{'compile' . ucfirst($component)}($query, $value),
                 };
             }
         }
@@ -1863,7 +1864,7 @@ class Grammar extends BaseGrammar
             return substr($value, 3);
         }
 
-        return preg_replace('/and |or /i', '', $value, 1);
+        return preg_replace('/and |or /i', '', $value, 1) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

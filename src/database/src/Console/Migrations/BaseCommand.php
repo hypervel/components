@@ -11,6 +11,7 @@ use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use PDOException;
 use RuntimeException;
 use Throwable;
@@ -48,6 +49,10 @@ abstract class BaseCommand extends Command
         // migrations may be run for any customized path from within the application.
         if ($this->input->hasOption('path') && $this->option('path')) {
             return (new Collection($this->option('path')))->flatMap(function ($path) {
+                if ($path === null) {
+                    throw new InvalidArgumentException('The --path option requires a value.');
+                }
+
                 if ($this->usingRealPath()) {
                     return [$path];
                 }

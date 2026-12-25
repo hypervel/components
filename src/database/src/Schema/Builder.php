@@ -872,10 +872,10 @@ class Builder
             throw new RuntimeException('Extensions are only supported by Postgres.');
         }
 
-        $name = $this->getConnection()->getSchemaGrammar()->wrap($name);
+        $name = $this->grammar->wrap($name);
 
         $this->getConnection()->statement(match (filled($schema)) {
-            true => "create extension if not exists {$name} schema {$this->getConnection()->getSchemaGrammar()->wrap($schema)}",
+            true => "create extension if not exists {$name} schema {$this->grammar->wrap($schema)}",
             false => "create extension if not exists {$name}",
         });
     }
@@ -992,7 +992,7 @@ class Builder
     /**
      * Parse the given database object reference and extract the schema and table.
      *
-     * @return array{null|string, string}
+     * @return ($withDefaultSchema is string ? array{string, string} : array{null|string, string})
      *
      * @throws InvalidArgumentException
      */

@@ -1839,6 +1839,9 @@ trait HasNode
 
     /**
      * Assert that a node has positive tree bounds.
+     *
+     * @phpstan-assert !null $node->getLft()
+     * @phpstan-assert !null $node->getRgt()
      */
     protected function assertNodeExists(self $node): static
     {

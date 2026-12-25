@@ -80,7 +80,7 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
         // "create" in the name. This will allow us to provide a convenient way
         // of creating migrations that create new tables for the application.
         if (! $table) {
-            [$table, $create] = TableGuesser::guess($name);
+            [$table, $create] = TableGuesser::guess($name) ?? [null, false];
         }
 
         $this->writeMigration($name, $table, $create);

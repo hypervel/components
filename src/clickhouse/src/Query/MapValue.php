@@ -19,8 +19,8 @@ use stdClass;
 use function array_column;
 use function array_is_list;
 use function array_key_exists;
-use function array_key_last;
 use function array_keys;
+use function array_last;
 use function count;
 use function in_array;
 use function is_array;
@@ -269,7 +269,7 @@ class MapValue implements ArrayAccess, Arrayable, Countable, IteratorAggregate, 
         $type = $this->type?->arguments[0];
 
         while ($type instanceof Type && in_array($type->name, ['LowCardinality', 'SimpleAggregateFunction'], true)) {
-            $type = $type->arguments[array_key_last($type->arguments)] ?? null;
+            $type = array_last($type->arguments);
         }
 
         if ($type instanceof Type && ! in_array($type->name, [

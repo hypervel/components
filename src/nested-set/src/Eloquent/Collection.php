@@ -182,6 +182,12 @@ class Collection extends BaseCollection
      */
     protected function groupNodesByParent(): array
     {
+        $first = $this->first();
+
+        if ($first === null) {
+            return [[], []];
+        }
+
         $groupedNodes = [];
         $roots = [];
         $parentIds = [];
@@ -226,7 +232,7 @@ class Collection extends BaseCollection
             }
         }
 
-        $this->ensureNoNodeIsItsOwnAncestor($parentIds);
+        $this->ensureNoNodeIsItsOwnAncestor($parentIds, $first::class);
 
         return [$groupedNodes, $roots];
     }
@@ -238,8 +244,9 @@ class Collection extends BaseCollection
      * linking one leaves "children" relations that lead back to themselves.
      *
      * @param array<array-key, null|int|string> $parentIds
+     * @param class-string $model
      */
-    protected function ensureNoNodeIsItsOwnAncestor(array $parentIds): void
+    protected function ensureNoNodeIsItsOwnAncestor(array $parentIds, string $model): void
     {
         // Each key records the walk that first reached it, so every node is followed once.
         $reachedFrom = [];
@@ -255,7 +262,7 @@ class Collection extends BaseCollection
             if ($key !== null && ($reachedFrom[$key] ?? null) === $start) {
                 throw new LogicException(sprintf(
                     'Nested set tree building for [%s] found the key [%s] among its own ancestors.',
-                    $this->first()::class,
+                    $model,
                     $key,
                 ));
             }

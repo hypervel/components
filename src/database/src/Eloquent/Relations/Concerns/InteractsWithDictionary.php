@@ -25,6 +25,8 @@ trait InteractsWithDictionary
     /**
      * Get a dictionary key attribute - casting it to a string if necessary.
      *
+     * @return ($attribute is null ? null : int|string)
+     *
      * @throws InvalidArgumentException
      */
     protected function getDictionaryKey(mixed $attribute): int|string|null

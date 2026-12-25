@@ -15,6 +15,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Override;
+use RuntimeException;
 use Stringable;
 
 use function array_key_first;
@@ -31,6 +32,7 @@ use function is_int;
 use function is_numeric;
 use function is_string;
 use function json_encode;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function reset;
@@ -68,7 +70,7 @@ class MySqlGrammar extends Grammar
             '${1}select /*+ MAX_EXECUTION_TIME(' . $milliseconds . ') */',
             $sql,
             1
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

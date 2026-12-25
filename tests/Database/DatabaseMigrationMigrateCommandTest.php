@@ -26,6 +26,7 @@ use Hypervel\Prompts\ConfirmPrompt;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
@@ -67,6 +68,16 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $migrator->expects('run')->with([__DIR__ . DIRECTORY_SEPARATOR . 'migrations'], ['pretend' => false, 'step' => false]);
 
         $this->runCommand($command);
+    }
+
+    public function testPathOptionWithoutAValueIsRejected(): void
+    {
+        $command = new MigrateCommand(Double::for(Migrator::class)->strict(), new EventsDispatcher);
+        $command->setHypervel(new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]));
+
+        $this->expectExceptionObject(new InvalidArgumentException('The --path option requires a value.'));
+
+        $this->runCommand($command, ['--path' => [null]]);
     }
 
     public function testMigrationsCanBeRunWithStoredSchema(): void
