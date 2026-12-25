@@ -35,7 +35,6 @@ use function array_values;
 use function current;
 use function in_array;
 use function is_array;
-use function is_callable;
 use function method_exists;
 use function sprintf;
 use function usort;
@@ -47,7 +46,7 @@ class Server implements ServerInterface
     /** @var array<string, string> */
     protected array $onRequestCallbacks = [];
 
-    /** @var array<string, null|Closure> */
+    /** @var array<string, Closure> */
     protected array $primaryResponseCallbacks = [];
 
     public function __construct(protected Container $container, protected LoggerInterface $logger, protected Dispatcher $eventDispatcher)
@@ -208,7 +207,7 @@ class Server implements ServerInterface
     /**
      * Register Swoole event callbacks on the server or port.
      *
-     * @param array<string, null|array{string, string}|Closure> $events
+     * @param array<string, array{string, string}|Closure> $events
      */
     protected function registerSwooleEvents(SwoolePort|SwooleServer $server, array $events, string $serverName): void
     {
@@ -225,10 +224,6 @@ class Server implements ServerInterface
             && ($settings['enable_coroutine'] ?? true)
             && ($mainServer->mode === SWOOLE_BASE
                 || ($mainServer->mode === SWOOLE_PROCESS && in_array((int) ($settings['dispatch_mode'] ?? 2), [2, 4, 8], true)));
-
-        if ($cancelResponses) {
-            $events[Event::ON_CLOSE] ??= null;
-        }
 
         foreach ($events as $event => $callback) {
             if (! Event::isSwooleEvent($event)) {
@@ -249,12 +244,12 @@ class Server implements ServerInterface
                 if ($class instanceof BootstrapsForServer) {
                     $class->bootstrapForServer($serverName);
                 }
-                $callback = [$class, $method];
+                $callback = Closure::fromCallable([$class, $method]);
             }
 
             if ($server instanceof SwooleServer
                 && in_array($event, [Event::ON_REQUEST, Event::ON_HANDSHAKE, Event::ON_CLOSE], true)) {
-                $this->primaryResponseCallbacks[$event] = $callback === null ? null : Closure::fromCallable($callback);
+                $this->primaryResponseCallbacks[$event] = $callback;
             }
 
             if ($cancelResponses && $event === Event::ON_CLOSE) {
@@ -262,31 +257,33 @@ class Server implements ServerInterface
                     try {
                         ResponseCancellation::cancel($connection);
                     } finally {
-                        if ($callback !== null) {
-                            $callback($server, $connection, $reactor);
-                        }
+                        $callback($server, $connection, $reactor);
                     }
                 };
             }
 
-            if (
-                ($event === Event::ON_REQUEST || $event === Event::ON_HANDSHAKE)
-                && is_callable($callback)
-            ) {
+            if ($event === Event::ON_REQUEST || $event === Event::ON_HANDSHAKE) {
                 $callback = $this->guardResponseCallback($callback, (bool) $server->ssl);
             }
 
             // Failures while receiving another worker's output must not kill a healthy
             // serving worker. Task, startup, and teardown callbacks remain fail-fast.
-            if (
-                ($event === Event::ON_PIPE_MESSAGE || $event === Event::ON_FINISH)
-                && is_callable($callback)
-            ) {
+            if ($event === Event::ON_PIPE_MESSAGE || $event === Event::ON_FINISH) {
                 $callback = $this->guardWorkerDeliveryCallback($callback);
             }
 
             if ($server->on($event, $callback) === false) {
                 throw new ServerException("Failed to register event [{$event}] on server [{$serverName}].");
+            }
+        }
+
+        if ($cancelResponses && ! isset($events[Event::ON_CLOSE])) {
+            $registered = $server->on(Event::ON_CLOSE, static function (SwooleServer $server, int $connection): void {
+                ResponseCancellation::cancel($connection);
+            });
+
+            if ($registered === false) {
+                throw new ServerException('Failed to register event [' . Event::ON_CLOSE . "] on server [{$serverName}].");
             }
         }
     }

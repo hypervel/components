@@ -286,13 +286,13 @@ class Client implements ClientInterface
      */
     private function decodeHeaders(array $headers): array
     {
+        $decoded = [];
+
         foreach ($headers as $name => $header) {
-            if (! is_array($header)) {
-                $headers[$name] = [$header];
-            }
+            $decoded[$name] = is_array($header) ? $header : [$header];
         }
 
-        return $headers;
+        return $decoded;
     }
 
     /**

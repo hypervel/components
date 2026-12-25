@@ -12,7 +12,7 @@ use SensitiveParameter;
  * @method static \Hypervel\Hashing\Argon2IdHasher createArgon2idDriver()
  * @method static \Hypervel\Hashing\ArgonHasher createArgonDriver()
  * @method static \Hypervel\Hashing\BcryptHasher createBcryptDriver()
- * @method static mixed driver(\UnitEnum|string|null $driver = null)
+ * @method static \Hypervel\Contracts\Hashing\Hasher driver(\UnitEnum|string|null $driver = null)
  * @method static \Hypervel\Hashing\HashManager extend(string $driver, \Closure $callback)
  * @method static \Hypervel\Hashing\HashManager forgetDrivers()
  * @method static \Hypervel\Contracts\Container\Container getContainer()

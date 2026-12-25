@@ -267,7 +267,7 @@ class ResponseBridge
      *     tempFileObject: ?SplTempFileObject,
      *     offset: int,
      *     maxlen: int,
-     *     chunkSize: int,
+     *     chunkSize: positive-int,
      *     trustXSendfileTypeHeader: bool
      * }
      */
@@ -280,7 +280,7 @@ class ResponseBridge
         $offset = (new ReflectionProperty(BinaryFileResponse::class, 'offset'))->getValue($response);
         /** @var int $maxlen */
         $maxlen = (new ReflectionProperty(BinaryFileResponse::class, 'maxlen'))->getValue($response);
-        /** @var int $chunkSize */
+        /** @var positive-int $chunkSize */
         $chunkSize = (new ReflectionProperty(BinaryFileResponse::class, 'chunkSize'))->getValue($response);
         /** @var bool $trustXSendfileTypeHeader */
         $trustXSendfileTypeHeader = (new ReflectionProperty(
@@ -304,7 +304,7 @@ class ResponseBridge
      *     tempFileObject: ?SplTempFileObject,
      *     offset: int,
      *     maxlen: int,
-     *     chunkSize: int,
+     *     chunkSize: positive-int,
      *     trustXSendfileTypeHeader: bool
      * } $state
      */

@@ -47,6 +47,8 @@ class CookieJar implements JarContract
 
     /**
      * The default SameSite option (defaults to lax).
+     *
+     * @var null|''|'lax'|'none'|'strict'
      */
     protected ?string $sameSite = 'lax';
 
@@ -206,7 +208,8 @@ class CookieJar implements JarContract
     /**
      * Get the path and domain, or the default values.
      *
-     * @return array{string, ?string, ?bool, ?string}
+     * @param null|''|'lax'|'none'|'strict' $sameSite
+     * @return array{string, ?string, ?bool, null|''|'lax'|'none'|'strict'}
      */
     protected function getPathAndDomain(?string $path, ?string $domain, ?bool $secure = null, ?string $sameSite = null): array
     {
@@ -220,6 +223,7 @@ class CookieJar implements JarContract
      * per-request mutation races across coroutines and affects every
      * subsequent request.
      *
+     * @param null|''|'lax'|'none'|'strict' $sameSite
      * @return $this
      */
     #[BootOnly(whenShared: true)]

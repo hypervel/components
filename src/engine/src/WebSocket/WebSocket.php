@@ -67,7 +67,7 @@ class WebSocket implements WebSocketInterface
                     );
                 }
 
-                if ($frame === false || $frame instanceof CloseFrame || $frame === '') {
+                if (! $frame instanceof SwFrame || $frame instanceof CloseFrame) {
                     if ($callback = $this->events[static::ON_CLOSE] ?? null) {
                         $callback($this->connection, $this->connection->fd);
                     }
