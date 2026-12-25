@@ -131,7 +131,7 @@ class Command extends SymfonyCommand
     /**
      * The Hypervel application instance.
      */
-    protected ?ApplicationContract $hypervel = null;
+    protected ApplicationContract $hypervel;
 
     public function __construct(?string $name = null)
     {
@@ -511,7 +511,7 @@ class Command extends SymfonyCommand
      */
     public function getHypervel(): ApplicationContract
     {
-        if ($this->hypervel === null) {
+        if (! isset($this->hypervel)) {
             throw new RuntimeException('The Hypervel application instance has not been set on this command.');
         }
 

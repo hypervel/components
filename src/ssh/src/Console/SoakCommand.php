@@ -203,12 +203,12 @@ COMMAND;
 
         if (! (bool) $this->option('force')) {
             $confirmed = (bool) $this->option('json')
-                ? $this->getOutput()?->getErrorStyle()->confirm('Run this SSH soak test?', false) === true
+                ? $this->getOutput()->getErrorStyle()->confirm('Run this SSH soak test?', false)
                 : $this->confirm('Run this SSH soak test?', false);
 
             if (! $confirmed) {
                 if ((bool) $this->option('json')) {
-                    $this->getOutput()?->getErrorStyle()->warning('SSH soak test cancelled.');
+                    $this->getOutput()->getErrorStyle()->warning('SSH soak test cancelled.');
                 } else {
                     $this->components->warn('SSH soak test cancelled.');
                 }
@@ -1079,13 +1079,13 @@ COMMAND;
         );
 
         if ((bool) $this->option('json')) {
-            $errorOutput = $this->getOutput()?->getErrorStyle();
+            $errorOutput = $this->getOutput()->getErrorStyle();
 
             if ($this->getHypervel()->isProduction()) {
-                $errorOutput?->warning('This SSH soak test will run against production targets.');
+                $errorOutput->warning('This SSH soak test will run against production targets.');
             }
 
-            $errorOutput?->table(['Setting', 'Value'], $rows);
+            $errorOutput->table(['Setting', 'Value'], $rows);
 
             return;
         }

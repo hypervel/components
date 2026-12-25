@@ -115,7 +115,7 @@ class Builder implements BuilderContract
      *
      * @var TModel
      */
-    protected ?Model $model = null;
+    protected Model $model;
 
     /**
      * The attributes that should be added to new models created by this builder.
@@ -2067,7 +2067,7 @@ class Builder implements BuilderContract
      */
     public function hasNamedScope(string $scope): bool
     {
-        return $this->model && $this->model->hasNamedScope($scope);
+        return isset($this->model) && $this->model->hasNamedScope($scope);
     }
 
     /**
