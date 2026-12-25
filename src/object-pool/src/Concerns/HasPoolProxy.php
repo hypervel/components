@@ -16,6 +16,7 @@ use InvalidArgumentException;
 
 use function array_key_exists;
 use function array_search;
+use function array_splice;
 use function array_values;
 use function in_array;
 use function is_a;
@@ -132,8 +133,7 @@ trait HasPoolProxy
             return $this;
         }
 
-        unset($this->poolableDrivers[$index]);
-        $this->poolableDrivers = array_values($this->poolableDrivers);
+        array_splice($this->poolableDrivers, $index, 1);
 
         return $this;
     }
