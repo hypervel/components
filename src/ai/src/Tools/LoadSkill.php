@@ -43,6 +43,8 @@ class LoadSkill implements Tool, Transient
 {
     /**
      * The maximum number of bytes that may be read from a bundled file.
+     *
+     * @var int<0, max>
      */
     protected const int MAX_BYTES = 256 * 1024;
 
@@ -261,7 +263,7 @@ class LoadSkill implements Tool, Transient
     /**
      * Get a copy of the tool that also loads the given skills.
      *
-     * @param iterable<Closure|Skill|string> $sources
+     * @param iterable<int, Closure|Skill|string> $sources
      */
     protected function withSkills(iterable $sources): static
     {

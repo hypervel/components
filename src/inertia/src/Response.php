@@ -21,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use UnitEnum;
 
 use function array_merge;
+use function array_replace;
 use function is_array;
 use function str_contains;
 use function str_ends_with;
@@ -177,7 +178,7 @@ class Response implements Responsable
     /**
      * Add flash data to the response.
      *
-     * @param array<string, mixed>|BackedEnum|string|UnitEnum $key
+     * @param array<array-key, mixed>|BackedEnum|string|UnitEnum $key
      * @return $this
      */
     public function flash(BackedEnum|UnitEnum|string|array $key, mixed $value = null): self
@@ -262,10 +263,10 @@ class Response implements Responsable
 
         // Keep track of the pulled flash data so the middleware may put it back in the
         // session when this page is replaced by a full page reload on a version change.
-        $request->attributes->set(RequestAttribute::PULLED_FLASH_DATA, [
-            ...$request->attributes->get(RequestAttribute::PULLED_FLASH_DATA, []),
-            ...$flash,
-        ]);
+        $request->attributes->set(RequestAttribute::PULLED_FLASH_DATA, array_replace(
+            $request->attributes->get(RequestAttribute::PULLED_FLASH_DATA, []),
+            $flash,
+        ));
 
         return ['flash' => $this->encodeBigIntegersWhenEnabled($flash)];
     }

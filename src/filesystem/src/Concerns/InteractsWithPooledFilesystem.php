@@ -278,6 +278,7 @@ trait InteractsWithPooledFilesystem
      * Write the contents of a file.
      *
      * @param File|resource|StreamInterface|string|UploadedFile $contents
+     * @return ($contents is File|UploadedFile ? false|string : bool)
      */
     public function put(string $path, mixed $contents, mixed $options = []): bool|string
     {
@@ -568,6 +569,7 @@ trait InteractsWithPooledFilesystem
     {
         return new FilesystemOperatorAdapter(
             $this->withDriver(...),
+            // @phpstan-ignore argument.type (the read returns a stream or throws)
             fn (string $path): mixed => $this->leasedStream(static function (FilesystemContract $filesystem) use ($path): mixed {
                 if ($filesystem instanceof AwsS3V3Adapter || $filesystem instanceof GoogleCloudStorageAdapter) {
                     return $filesystem->readStreamRangeOrFail($path);

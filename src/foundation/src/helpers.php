@@ -239,7 +239,7 @@ if (! function_exists('back')) {
      *
      * @param array<string, mixed> $headers
      */
-    function back(int $status = 302, array $headers = [], mixed $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
+    function back(int $status = 302, array $headers = [], false|string $fallback = false, bool $enforceSameOrigin = true): RedirectResponse
     {
         return app('redirect')->back($status, $headers, $fallback, $enforceSameOrigin);
     }

@@ -9,11 +9,10 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
-use PHPStan\Type\Constant\ConstantArrayType;
-use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\Type;
+use PHPStan\Type\UnionType;
 
-use function array_map;
-use function array_merge;
+use function array_push;
 use function in_array;
 use function str_starts_with;
 
@@ -44,7 +43,7 @@ trait CollectsViewNames
     {
         return match ($method) {
             'make' => $this->getViewNames($node->getArg('view', 0)?->value, $scope),
-            'first' => $this->getViewNameList($node->getArg('views', 0)?->value, $scope),
+            'first' => $this->getViewNamesWithFallbacks($node->getArg('views', 0)?->value, $scope),
             'renderwhen', 'renderunless' => $this->getViewNames($node->getArg('view', 1)?->value, $scope),
             'rendereach' => $this->getRenderEachViewNames($node, $scope),
             default => null,
@@ -61,40 +60,62 @@ trait CollectsViewNames
      */
     private function getViewNames(?Expr $view, Scope $scope): ?array
     {
-        if ($view === null) {
-            return null;
-        }
-
-        $names = array_map(
-            static fn (ConstantStringType $name): string => ViewName::normalize($name->getValue()),
-            $scope->getType($view)->getConstantStrings(),
-        );
-
-        return $names === [] ? null : $names;
+        return $view === null ? null : ($this->viewNamesFromType($scope->getType($view)) ?: null);
     }
 
     /**
-     * Get the views named by an array or iterable argument such as Factory::first().
+     * Inspect each alternative without expanding optional array keys into every possible combination.
+     *
+     * @return list<Type>
+     */
+    private function viewTypes(Type $type): array
+    {
+        return $type instanceof UnionType ? $type->getTypes() : [$type];
+    }
+
+    /**
+     * Keep known view names even when another branch returns null or a different type.
+     *
+     * @return list<string>
+     */
+    private function viewNamesFromType(Type $type): array
+    {
+        $names = [];
+
+        foreach ($this->viewTypes($type) as $member) {
+            foreach ($member->getConstantStrings() as $name) {
+                $names[] = ViewName::normalize($name->getValue());
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Get the views named by a single name or a list of fallbacks.
      *
      * @return null|list<string>
      */
-    private function getViewNameList(?Expr $views, Scope $scope): ?array
+    private function getViewNamesWithFallbacks(?Expr $views, Scope $scope): ?array
     {
         if ($views === null) {
             return null;
         }
 
         $type = $scope->getType($views);
-        $constantArrays = $type->getConstantArrays();
-        $valueTypes = $constantArrays !== []
-            ? array_merge(...array_map(static fn (ConstantArrayType $array): array => $array->getValueTypes(), $constantArrays))
-            : ($type->isIterable()->yes() ? [$type->getIterableValueType()] : []);
+        $names = $this->viewNamesFromType($type);
 
-        $names = [];
+        foreach ($this->viewTypes($type) as $member) {
+            $arrays = $member->getConstantArrays();
 
-        foreach ($valueTypes as $valueType) {
-            foreach ($valueType->getConstantStrings() as $name) {
-                $names[] = ViewName::normalize($name->getValue());
+            if ($arrays === [] && $member->isIterable()->yes()) {
+                array_push($names, ...$this->viewNamesFromType($member->getIterableValueType()));
+            }
+
+            foreach ($arrays as $array) {
+                foreach ($array->getValueTypes() as $value) {
+                    array_push($names, ...$this->viewNamesFromType($value));
+                }
             }
         }
 

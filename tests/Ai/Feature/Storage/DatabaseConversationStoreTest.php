@@ -51,6 +51,7 @@ use Hypervel\Database\Events\TransactionBeginning;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\DB;
@@ -1988,7 +1989,10 @@ class DatabaseConversationStoreTest extends TestCase
 
         $messageId = $store->storeUserMessage($conversationId, 'user', 1, ToolUsingAgent::class, new UserMessage(
             'What is in this?',
-            [new RemoteImage('https://example.com/order.png')],
+            [
+                new UploadedFile(__FILE__, 'upload.txt', test: true),
+                'order' => new RemoteImage('https://example.com/order.png'),
+            ],
         ));
 
         $attachments = json_decode((string) DB::table('agent_conversation_messages')->where('id', $messageId)->value('attachments'), true);

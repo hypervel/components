@@ -146,6 +146,7 @@ class AzureOpenAiGateway implements EmbeddingGateway, ImageGateway, StepTextGate
      * Send an image edit request with attachments.
      *
      * @param array<array-key, Image|UploadedFile> $attachments
+     * @param null|'high'|'low'|'medium' $quality
      * @param array<string, mixed> $providerOptions
      */
     protected function sendImageEditRequest(

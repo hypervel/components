@@ -1,0 +1,15 @@
+<?php
+
+namespace Hypervel\Mcp;
+
+class Response
+{
+    /**
+     * Create a response from a rendered view.
+     *
+     * @param view-string $view
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $mergeData
+     */
+    public static function view(string $view, array $data = [], array $mergeData = []): static;
+}

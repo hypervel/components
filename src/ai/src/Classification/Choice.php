@@ -11,6 +11,9 @@ use function count;
 
 final readonly class Choice implements Question
 {
+    /** @var non-empty-array<array-key, null|array<array-key, mixed>|string> */
+    public array $options;
+
     /**
      * Create a new single-choice question whose answer is one of the given options.
      *
@@ -21,11 +24,13 @@ final readonly class Choice implements Question
      */
     public function __construct(
         public string|array $instructions,
-        public array $options,
+        array $options,
     ) {
         if (count($options) < 2) {
             throw new InvalidArgumentException('A choice question requires at least two options.');
         }
+
+        $this->options = $options;
     }
 
     /**

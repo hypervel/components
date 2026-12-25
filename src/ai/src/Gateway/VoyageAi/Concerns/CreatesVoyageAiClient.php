@@ -16,6 +16,8 @@ trait CreatesVoyageAiClient
 
     /**
      * Get an HTTP client for the Voyage AI API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

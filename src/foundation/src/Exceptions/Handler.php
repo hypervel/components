@@ -565,7 +565,7 @@ class Handler implements ExceptionHandlerContract
     {
         $this->reportedException($e);
 
-        if (Reflector::isCallable($reportCallable = [$e, 'report'])
+        if (is_callable($reportCallable = [$e, 'report'])
             && $this->container->call($reportCallable) !== false
         ) {
             return;

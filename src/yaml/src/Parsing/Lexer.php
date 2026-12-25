@@ -447,12 +447,12 @@ class Lexer
      */
     protected function blockScalar(): void
     {
-        preg_match('/\G([|>][^ \t\r\n#]*)([ \t]*)([^\r\n]*)/', $this->source, $matches, offset: $this->position);
-        $header = $matches[1];
+        $headerLength = strcspn($this->source, " \t\r\n#", $this->position);
+        $header = substr($this->source, $this->position, $headerLength);
         $explicitIndent = -1;
         $keep = false;
 
-        for ($index = 1, $length = strlen($header); $index < $length; ++$index) {
+        for ($index = 1; $index < $headerLength; ++$index) {
             if ($header[$index] === '+') {
                 $keep = true;
             } elseif ($header[$index] >= '1' && $header[$index] <= '9') {
@@ -461,16 +461,9 @@ class Lexer
         }
 
         $this->tokens[] = $header;
-
-        if ($matches[2] !== '') {
-            $this->tokens[] = $matches[2];
-        }
-
-        if ($matches[3] !== '') {
-            $this->tokens[] = $matches[3];
-        }
-
-        $this->position += strlen($matches[0]);
+        $this->position += $headerLength;
+        $this->spaces(true);
+        $this->count(strcspn($this->source, "\r\n", $this->position));
         $this->newline();
         $lineStart = $this->position;
 

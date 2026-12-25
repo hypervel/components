@@ -59,7 +59,7 @@ class BedrockRerankingGateway implements RerankingGateway
                         'documents' => array_values($documents),
                         'top_n' => $limit,
                         'api_version' => str_starts_with($model, 'cohere.') ? 2 : null,
-                    ], fn (mixed $value): bool => $value !== null))),
+                    ], fn (mixed $value): bool => $value !== null)), JSON_THROW_ON_ERROR),
                 ]),
             );
 

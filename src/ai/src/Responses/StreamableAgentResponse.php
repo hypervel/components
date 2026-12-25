@@ -69,7 +69,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     /** @var null|Closure(Closure): mixed */
     protected ?Closure $contextRunner = null;
 
-    /** @var null|Closure(?Throwable): void */
+    /** @var null|Closure(?Throwable, self): void */
     protected ?Closure $iterationFailureHandler = null;
 
     /**
@@ -105,7 +105,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
      * Consume the stream and broadcast its events, batching deltas when enabled.
      *
      * @param array<array-key, Channel|string>|Channel $channels
-     * @param array<int, class-string<StreamEvent>> $except
+     * @param array<array-key, class-string<StreamEvent>> $except
      *
      * @internal
      */
@@ -270,7 +270,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     /**
      * Handle failed or abandoned iterations, including completion callback failures.
      *
-     * @param Closure(?Throwable): void $handler null indicates abandonment without an exception
+     * @param Closure(?Throwable, self): void $handler null indicates abandonment without an exception
      *
      * @internal
      */
@@ -444,7 +444,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
             throw $exception;
         } finally {
             if (! $completed && $this->iterationFailureHandler !== null) {
-                $this->runInContext(fn () => ($this->iterationFailureHandler)($failure));
+                $this->runInContext(fn () => ($this->iterationFailureHandler)($failure, $this));
             }
         }
     }

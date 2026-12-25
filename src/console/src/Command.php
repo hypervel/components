@@ -33,9 +33,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 use function array_unique;
-use function class_exists;
 use function Hypervel\Coroutine\run;
 use function Hypervel\Support\swoole_hook_flags;
+use function is_a;
 use function is_int;
 use function is_numeric;
 use function is_string;
@@ -467,7 +467,7 @@ class Command extends SymfonyCommand
     protected function resolveCommand(SymfonyCommand|string $command): SymfonyCommand
     {
         if (is_string($command)) {
-            if (! class_exists($command)) {
+            if (! is_a($command, SymfonyCommand::class, true)) {
                 $command = clone $this->getApplication()->find($command);
             } else {
                 $command = clone $this->hypervel->make($command);
@@ -476,9 +476,7 @@ class Command extends SymfonyCommand
             $command = clone $command;
         }
 
-        if ($command instanceof SymfonyCommand) {
-            $command->setApplication($this->getApplication());
-        }
+        $command->setApplication($this->getApplication());
 
         if ($command instanceof self) {
             $command->setHypervel($this->getHypervel());

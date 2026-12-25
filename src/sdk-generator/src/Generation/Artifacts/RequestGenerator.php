@@ -23,6 +23,7 @@ use Hypervel\SdkGenerator\Rendering\MethodParameters;
 use Hypervel\SdkGenerator\Rendering\ParameterRenderer;
 use Hypervel\SdkGenerator\Rendering\ResponseRenderer;
 use Hypervel\SdkGenerator\Rendering\ValueRenderer;
+use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\Literal;
 use Nette\PhpGenerator\PhpNamespace;
 
@@ -34,7 +35,6 @@ use function implode;
 use function is_string;
 use function str_starts_with;
 use function strlen;
-use function strrpos;
 use function substr;
 
 class RequestGenerator
@@ -60,9 +60,8 @@ class RequestGenerator
      */
     public function generate(CompiledOperation $operation, string $className, string $path): GeneratedType
     {
-        $position = strrpos($className, '\\');
-        $scope = new PhpNamespace(substr($className, 0, $position));
-        $class = $scope->addClass(substr($className, $position + 1))->setExtends(Request::class);
+        $scope = new PhpNamespace(Helpers::extractNamespace($className));
+        $class = $scope->addClass(Helpers::extractShortName($className))->setExtends(Request::class);
         $request = Imports::add($scope, Request::class);
         $method = Imports::add($scope, Method::class);
         $class->addProperty('method', new Literal($method . '::' . $operation->source->method))->setProtected()->setType(Method::class);

@@ -168,14 +168,14 @@ class Dispatcher implements DispatcherContract
     /**
      * The prepared event listeners keyed by registered event name.
      *
-     * @var array<string, array<int, Closure>>
+     * @var array<string, list<Closure>>
      */
     protected array $preparedListeners = [];
 
     /**
      * The prepared wildcard listeners keyed by registered pattern.
      *
-     * @var array<string, array<int, Closure>>
+     * @var array<string, list<Closure>>
      */
     protected array $preparedWildcardListeners = [];
 
@@ -485,6 +485,8 @@ class Dispatcher implements DispatcherContract
      * Determine if interface listeners should be resolved for the event.
      *
      * Relies on interface listener keys being classified at registration time.
+     *
+     * @phpstan-assert-if-true class-string $eventName
      */
     protected function shouldResolveInterfaceListeners(string $eventName): bool
     {
@@ -752,7 +754,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Check if the event should be broadcasted by the condition.
      */
-    protected function broadcastWhen(mixed $event): bool
+    protected function broadcastWhen(object $event): bool
     {
         return method_exists($event, 'broadcastWhen')
             ? $event->broadcastWhen()
@@ -852,6 +854,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Add the listeners for the event's interfaces to the given array.
      *
+     * @param class-string $eventName
      * @param list<Closure> $listeners
      * @return list<Closure>
      */
@@ -1234,7 +1237,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Create the listener and job for a queued listener.
      *
-     * @template TListener
+     * @template TListener of object
      *
      * @param class-string<TListener> $class
      * @param array<int, mixed> $arguments
@@ -1255,7 +1258,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Propagate listener options to the job.
      */
-    protected function propagateListenerOptions(mixed $listener, CallQueuedListener $job): CallQueuedListener
+    protected function propagateListenerOptions(object $listener, CallQueuedListener $job): CallQueuedListener
     {
         return tap($job, function ($job) use ($listener) {
             $data = array_values($job->data);

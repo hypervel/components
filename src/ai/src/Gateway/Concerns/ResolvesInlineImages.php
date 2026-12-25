@@ -38,7 +38,7 @@ trait ResolvesInlineImages
 
         $mime = $image->mimeType() ?? (new finfo(FILEINFO_MIME_TYPE))->buffer($content);
 
-        if (! array_key_exists($mime, $formats)) {
+        if ($mime === false || ! array_key_exists($mime, $formats)) {
             throw new InvalidArgumentException("{$endpoint} only accept " . Arr::join($formats, ', ', count($formats) > 2 ? ', or ' : ' or ') . " images; [{$mime}] given.");
         }
 

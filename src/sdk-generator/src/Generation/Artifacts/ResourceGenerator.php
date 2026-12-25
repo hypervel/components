@@ -20,6 +20,7 @@ use Hypervel\SdkGenerator\Rendering\MethodParameters;
 use Hypervel\SdkGenerator\Rendering\ParameterRenderer;
 use Hypervel\SdkGenerator\Rendering\ValueRenderer;
 use Nette\PhpGenerator\ClassType;
+use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\Parameter;
 use Nette\PhpGenerator\PhpNamespace;
 
@@ -29,8 +30,6 @@ use function array_map;
 use function array_values;
 use function implode;
 use function is_string;
-use function strrpos;
-use function substr;
 
 class ResourceGenerator
 {
@@ -49,9 +48,8 @@ class ResourceGenerator
      */
     public function generate(string $className, string $path, SourceNode $source, array $requests, array $children = []): GeneratedType
     {
-        $position = strrpos($className, '\\');
-        $scope = new PhpNamespace(substr($className, 0, $position));
-        $class = $scope->addClass(substr($className, $position + 1))->setExtends(BaseResource::class);
+        $scope = new PhpNamespace(Helpers::extractNamespace($className));
+        $class = $scope->addClass(Helpers::extractShortName($className))->setExtends(BaseResource::class);
         $connector = $this->context->model->definition->package->namespace . '\\' . $this->context->model->definition->connector->name;
         $class->addComment('@extends ' . Imports::add($scope, BaseResource::class) . '<' . Imports::add($scope, $connector) . '>');
         $methods = [];

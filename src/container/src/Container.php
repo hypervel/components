@@ -610,7 +610,7 @@ class Container implements ContainerContract
     /**
      * Determine if a ReflectionClass has scoping attributes applied.
      *
-     * @param ReflectionClass<object>|string $reflection
+     * @param class-string|ReflectionClass<object> $reflection
      * @return null|"scoped"|"singleton"
      */
     protected function getScopedType(ReflectionClass|string $reflection): ?string
@@ -1936,6 +1936,7 @@ class Container implements ContainerContract
             $name = $reflectedAttribute->getName();
 
             if ($name === BindWhen::class) {
+                /** @var BindWhen $instance */
                 $instance = $reflectedAttribute->newInstance();
 
                 if (($instance->condition)($this)) {
@@ -1946,6 +1947,7 @@ class Container implements ContainerContract
             }
 
             if ($name === Bind::class && $this->environmentResolver !== null) {
+                /** @var Bind $instance */
                 $instance = $reflectedAttribute->newInstance();
 
                 if ($instance->environments === ['*']) {
@@ -2112,6 +2114,8 @@ class Container implements ContainerContract
 
     /**
      * Determine whether the name can be reflected with one attempt at autoloading.
+     *
+     * @phpstan-assert-if-true class-string $name
      */
     private static function isReflectable(string $name): bool
     {
@@ -2383,8 +2387,6 @@ class Container implements ContainerContract
     /**
      * Instantiate a concrete instance of the given self building type.
      *
-     * @param class-string $concrete
-     *
      * @throws BindingResolutionException
      */
     protected function buildSelfBuildingInstance(
@@ -2399,7 +2401,7 @@ class Container implements ContainerContract
         $resolutionState->buildStack[] = $concrete;
 
         try {
-            $instance = $this->call([$concrete, 'newInstance']); // @phpstan-ignore argument.type (a class name and static method name form a callable)
+            $instance = $this->call([$concrete, 'newInstance']);
         } finally {
             array_pop($resolutionState->buildStack);
         }

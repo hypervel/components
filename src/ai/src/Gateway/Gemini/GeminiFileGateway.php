@@ -100,6 +100,8 @@ class GeminiFileGateway implements FileGateway
 
     /**
      * Get an HTTP client for the Gemini Files API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider): PendingRequest
     {

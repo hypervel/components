@@ -437,6 +437,14 @@ class AnthropicSchemaSanitizerTest extends TestCase
         $this->assertSame(['score', 'summary', 'tags'], $sanitized['required']);
     }
 
+    public function testNumericPropertyNamesKeepTheirLengthConstraintsInTheDescription(): void
+    {
+        $schema = (new ObjectSchema([JsonSchema::string()->max(20)]))->toSchema();
+        $result = AnthropicSchemaSanitizer::sanitize($schema);
+
+        $this->assertSame(['type' => 'string', 'description' => 'Must be at most 20 characters.'], $result['properties']->{'0'});
+    }
+
     public function testSanitizesANullablePropertyBuiltByTheHypervelJsonSchemaBuilder(): void
     {
         $sanitized = AnthropicSchemaSanitizer::sanitize(

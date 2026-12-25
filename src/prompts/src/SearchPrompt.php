@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use function array_is_list;
 use function array_keys;
 use function array_slice;
+use function array_values;
 use function count;
 use function is_array;
 
@@ -152,6 +153,10 @@ class SearchPrompt extends Prompt
      */
     public function label(): ?string
     {
-        return $this->matches[array_keys($this->matches)[$this->highlighted]] ?? null;
+        if ($this->matches === null || $this->highlighted === null) {
+            return null;
+        }
+
+        return array_values($this->matches)[$this->highlighted] ?? null;
     }
 }

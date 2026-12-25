@@ -219,7 +219,7 @@ class SchemaComparator
             $cases = [];
 
             foreach ($node->enum->values as $value) {
-                $literal = $node->enum->backingType === 'int' ? (int) $value->value : $value->value;
+                $literal = $node->enum->caseValue($value);
                 $cases[LiteralValue::key($literal)] = $this->naming->resolve((string) $literal, NameKind::EnumCase, $value);
             }
 

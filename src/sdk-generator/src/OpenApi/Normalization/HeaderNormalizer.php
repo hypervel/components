@@ -43,7 +43,7 @@ class HeaderNormalizer
 
         $result = [];
 
-        foreach ($headers->node->value as $name => $node) {
+        foreach ($headers->node->members() as $name => $node) {
             $name = (string) $name;
             $key = strtolower($name);
 
@@ -171,7 +171,7 @@ class HeaderNormalizer
             $collectionFormat,
             ! $swagger && $this->boolean($source, 'required'),
             ! $swagger && $this->boolean($source, 'deprecated'),
-            $description?->node->value ?? $declaredDescription,
+            $description?->node->string() ?? $declaredDescription,
             $rawSource,
             $source,
         );
@@ -188,7 +188,7 @@ class HeaderNormalizer
             throw new InvalidOpenApiException("Header field [{$field}] must be a string.", $value->location);
         }
 
-        return $value?->value;
+        return $value?->string();
     }
 
     /**
@@ -202,6 +202,6 @@ class HeaderNormalizer
             throw new InvalidOpenApiException("Header field [{$field}] must be a boolean.", $value->location);
         }
 
-        return $value->value ?? false;
+        return $value?->boolean() ?? false;
     }
 }

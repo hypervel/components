@@ -54,7 +54,7 @@ class EncodingNormalizer
         $pruned = array_fill_keys($excluded, true);
         $result = [];
 
-        foreach ($source->node->value as $name => $node) {
+        foreach ($source->node->members() as $name => $node) {
             if (! isset($declared[$name])) {
                 throw new InvalidOpenApiException("Encoding key [{$name}] must name a declared schema property.", $node->location);
             }
@@ -146,7 +146,7 @@ class EncodingNormalizer
             throw new InvalidOpenApiException("Encoding [{$field}] must be a string.", $value->node->location);
         }
 
-        return $value?->node->value;
+        return $value?->node->string();
     }
 
     /**
@@ -160,6 +160,6 @@ class EncodingNormalizer
             throw new InvalidOpenApiException("Encoding [{$field}] must be a boolean.", $value->node->location);
         }
 
-        return $value?->node->value;
+        return $value?->node->boolean();
     }
 }

@@ -133,7 +133,7 @@ class ServerNormalizer
 
         $relative = null;
 
-        foreach ($list->node->value as $key => $node) {
+        foreach ($list->node->items() as $key => $node) {
             $server = $this->server(new SourceTarget($node, $list->address->child($key)), []);
 
             if ($server === null) {
@@ -237,7 +237,7 @@ class ServerNormalizer
 
         $variables = [];
 
-        foreach ($target->node->value as $name => $node) {
+        foreach ($target->node->members() as $name => $node) {
             $variable = new SourceTarget($node, $target->address->child($name));
 
             if ($node->kind !== SourceKind::Object) {
@@ -255,12 +255,12 @@ class ServerNormalizer
 
                 $choices = [];
 
-                foreach ($enum->node->value as $choice) {
+                foreach ($enum->node->items() as $choice) {
                     if ($choice->kind !== SourceKind::String) {
                         throw new InvalidOpenApiException('A server variable choice must be a string.', $choice->location);
                     }
 
-                    $choices[] = $choice->value;
+                    $choices[] = $choice->string();
                 }
 
                 if (! in_array($default, $choices, true)) {
@@ -306,7 +306,7 @@ class ServerNormalizer
                 throw new InvalidOpenApiException('Swagger schemes must be a non-empty array.', $schemes->node->location);
             }
 
-            foreach ($schemes->node->value as $scheme) {
+            foreach ($schemes->node->items() as $scheme) {
                 if ($scheme->kind !== SourceKind::String || ! in_array($scheme->value, ['http', 'https', 'ws', 'wss'], true)) {
                     throw new InvalidOpenApiException('A Swagger scheme must be http, https, ws or wss.', $scheme->location);
                 }
@@ -387,6 +387,6 @@ class ServerNormalizer
             throw new InvalidOpenApiException("Server field [{$field}] must be a string.", $value?->node->location ?? $target->node->location->child($field));
         }
 
-        return $value->node->value;
+        return $value->node->string();
     }
 }

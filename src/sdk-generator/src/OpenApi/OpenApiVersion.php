@@ -35,7 +35,7 @@ enum OpenApiVersion: string
             return self::Swagger20;
         }
 
-        if ($openapi->kind !== SourceKind::String || ! preg_match('/\A3\.([012])\.[0-9]+\z/', $openapi->value, $matches)) {
+        if ($openapi->kind !== SourceKind::String || ! preg_match('/\A3\.([012])\.[0-9]+\z/', $openapi->string(), $matches)) {
             throw new InvalidOpenApiException('Supported openapi feature lines are 3.0, 3.1 and 3.2.', $openapi->location);
         }
 

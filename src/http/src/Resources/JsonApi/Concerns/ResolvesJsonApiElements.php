@@ -167,7 +167,7 @@ trait ResolvesJsonApiElements
             return $resourceId;
         }
 
-        if (! ($this->resource instanceof Model || method_exists($this->resource, 'getKey'))) {
+        if (! $this->resource instanceof Model && (! is_object($this->resource) || ! method_exists($this->resource, 'getKey'))) {
             throw ResourceIdentificationException::attemptingToDetermineIdFor($this);
         }
 
@@ -433,6 +433,8 @@ trait ResolvesJsonApiElements
 
     /**
      * Create a resource for the related model.
+     *
+     * @param null|class-string<JsonApiResource> $resourceClass
      */
     protected function makeRelatedResource(Model $relatedModel, ?string $resourceClass): JsonApiResource
     {
@@ -628,6 +630,7 @@ trait ResolvesJsonApiElements
             }
 
             if (isset($requested[$name])) {
+                // @phpstan-ignore argument.type (the resolver checks that a named resource class exists)
                 $relationships[$name] = new RelationResolver((string) $name, $value);
             } elseif (is_string($value)) {
                 // A missing resource class is a configuration error even when the client omits the relationship.

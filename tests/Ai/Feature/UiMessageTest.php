@@ -23,6 +23,7 @@ use Hypervel\Ai\Responses\Data\ToolResult;
 use Hypervel\Ai\Streaming\Protocols\VercelDataProtocol;
 use Hypervel\Ai\Vercel\Vercel;
 use Hypervel\Http\Request;
+use Hypervel\Http\UploadedFile;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Tests\Ai\Fixtures\Agents\AssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAssistantAgent;
@@ -681,6 +682,7 @@ class UiMessageTest extends TestCase
 
         $ui = Vercel::toUiMessages([
             new UserMessage('Look at this', [
+                UploadedFile::fake()->create('upload.png'),
                 (new StoredImage('photo.png', 'attachments'))->withMimeType('image/png'),
                 (new StoredImage('missing.png', 'attachments'))->withMimeType('image/png'),
                 new ProviderImage('file-123'),

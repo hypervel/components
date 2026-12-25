@@ -49,13 +49,10 @@ class IndexCommand extends Command
             $options = ['primaryKey' => $key];
         }
 
-        /** @var null|Model $model */
-        $model = null;
         $modelName = (string) $this->argument('name');
 
-        if (class_exists($modelName)) {
-            $model = new $modelName;
-        }
+        /** @var null|Model $model */
+        $model = class_exists($modelName) ? new $modelName : null;
 
         $name = $this->indexName($modelName, $config);
 

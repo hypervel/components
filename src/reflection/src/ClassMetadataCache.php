@@ -309,8 +309,8 @@ class ClassMetadataCache
         $traits = [];
 
         do {
-            foreach ($reflection->getTraits() as $name => $trait) {
-                $traits[$name] = true;
+            foreach ($reflection->getTraits() as $trait) {
+                $traits[$trait->name] = true;
                 $traits += static::resolveTraits($trait);
             }
         } while (($reflection = $reflection->getParentClass()) !== false);

@@ -151,6 +151,9 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
 
     /**
      * Get the default / normalized image options for the provider.
+     *
+     * @param null|string $quality also accepts Bedrock's native standard and premium values
+     * @return array{quality: string, size: string}
      */
     public function defaultImageOptions(?string $size = null, ?string $quality = null): array
     {

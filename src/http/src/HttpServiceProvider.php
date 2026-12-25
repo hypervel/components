@@ -67,9 +67,7 @@ class HttpServiceProvider extends ServiceProvider
             return;
         }
 
-        $strategies = ClassDiscovery::getStrategies();
-
-        if (! in_array(GuzzlePsr18Strategy::class, $strategies, true)) {
+        if (! in_array(GuzzlePsr18Strategy::class, [...ClassDiscovery::getStrategies()], true)) {
             ClassDiscovery::prependStrategy(GuzzlePsr18Strategy::class);
         }
     }

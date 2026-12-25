@@ -29,6 +29,7 @@ use Hypervel\SdkGenerator\Rendering\ResponseRenderer;
 use Hypervel\SdkGenerator\Rendering\ValueRenderer;
 use LogicException;
 use Nette\PhpGenerator\ClassType;
+use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\Literal;
 use Nette\PhpGenerator\PhpNamespace;
 use Psr\Http\Message\UriInterface;
@@ -46,9 +47,7 @@ use function implode;
 use function in_array;
 use function rtrim;
 use function str_replace;
-use function strrpos;
 use function strtr;
-use function substr;
 use function ucfirst;
 
 class PaginationGenerator
@@ -143,9 +142,8 @@ class PaginationGenerator
             PaginationStrategy::Links => LinkPaginator::class,
             PaginationStrategy::LinkHeader => LinkHeaderPaginator::class,
         };
-        $position = strrpos($className, '\\');
-        $scope = new PhpNamespace(substr($className, 0, $position));
-        $class = $scope->addClass(substr($className, $position + 1))->setExtends($parent);
+        $scope = new PhpNamespace(Helpers::extractNamespace($className));
+        $class = $scope->addClass(Helpers::extractShortName($className))->setExtends($parent);
         $class->addComment('@extends ' . Imports::add($scope, $parent) . '<' . $this->itemType->document($scope) . '>');
         if ($this->operation->source->deprecated) {
             $class->addComment('@deprecated');

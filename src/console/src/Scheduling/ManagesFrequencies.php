@@ -391,8 +391,8 @@ trait ManagesFrequencies
     /**
      * Schedule the event to run at the given minutes and hours.
      *
-     * @param array<int, int<0, 59>|string>|int<0, 59>|string $minutes
-     * @param array<int, int<0, 23>|string>|int<0, 23>|string $hours
+     * @param array<int, int|string>|int|string $minutes
+     * @param array<int, int|string>|int|string $hours
      * @return $this
      */
     protected function hourBasedSchedule(array|int|string $minutes, array|int|string $hours): static
@@ -672,6 +672,7 @@ trait ManagesFrequencies
     {
         $segments = preg_split('/\s+/', $this->expression);
 
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the fixed pattern always splits)
         $segments[$position - 1] = (string) $value;
 
         return $this->cron(implode(' ', $segments));

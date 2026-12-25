@@ -144,6 +144,7 @@ class SourceStructure
     /**
      * Yield typed members without interpreting malformed, unused containers.
      *
+     * @param SourceKind::Array|SourceKind::Object $container
      * @return Generator<int, array{SourceTarget, ReferenceKind}>
      */
     private function entries(?SourceTarget $target, ReferenceKind $kind, SourceKind $container, bool $extensions = false): Generator
@@ -152,7 +153,7 @@ class SourceStructure
             return;
         }
 
-        foreach ($target->node->value as $key => $node) {
+        foreach ($container === SourceKind::Object ? $target->node->members() : $target->node->items() as $key => $node) {
             if ($extensions && (str_starts_with((string) $key, 'x-') || $key === '$ref')) {
                 continue;
             }

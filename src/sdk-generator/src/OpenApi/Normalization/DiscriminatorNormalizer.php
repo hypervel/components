@@ -29,7 +29,7 @@ class DiscriminatorNormalizer
                 throw new InvalidOpenApiException('A Swagger discriminator must name a property.', $source->node->location);
             }
 
-            return new Discriminator($source->node->value, [], $source);
+            return new Discriminator($source->node->string(), [], $source);
         }
 
         if ($source->node->kind !== SourceKind::Object) {
@@ -54,7 +54,7 @@ class DiscriminatorNormalizer
                 throw new InvalidOpenApiException('Discriminator mappings must be an object of schema names or references.', $values->node->location);
             }
 
-            foreach ($values->node->value as $tag => $value) {
+            foreach ($values->node->members() as $tag => $value) {
                 if ($value->kind !== SourceKind::String) {
                     throw new InvalidOpenApiException('A discriminator mapping must be a schema name or reference string.', $value->location);
                 }
@@ -63,6 +63,6 @@ class DiscriminatorNormalizer
             }
         }
 
-        return new Discriminator($property->node->value, $mapping, $source);
+        return new Discriminator($property->node->string(), $mapping, $source);
     }
 }

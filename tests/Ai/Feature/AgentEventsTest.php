@@ -13,6 +13,7 @@ use Hypervel\Ai\Contracts\Agent;
 use Hypervel\Ai\Contracts\CanActAsTool;
 use Hypervel\Ai\Contracts\Conversational;
 use Hypervel\Ai\Contracts\ConversationStore;
+use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Events\AgentFailed;
 use Hypervel\Ai\Events\AgentFailedOver;
 use Hypervel\Ai\Events\AgentPrompted;
@@ -45,6 +46,9 @@ use Hypervel\Ai\Streaming\Events\Error;
 use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Hypervel\Ai\Tools\AgentTool;
+use Hypervel\Ai\Tools\Request;
+use Hypervel\Ai\Tools\Response;
+use Hypervel\Contracts\JsonSchema\JsonSchema;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Client\Request as HttpRequest;
@@ -883,6 +887,71 @@ class AgentEventsTest extends TestCase
         Event::assertDispatched(AgentFailedOver::class);
         Event::assertDispatched(AgentPrompted::class);
         Event::assertNotDispatched(AgentFailed::class);
+    }
+
+    #[WithConfig('app.debug', true)]
+    #[WithConfig('ai.conversations.generate_title', false)]
+    #[TestWith([false], 'tool output')]
+    #[TestWith([true], 'debug failure message')]
+    public function testIncompleteUtf8InToolTextDoesNotBreakTheNextRequestOrLoseTheTurn(bool $fails): void
+    {
+        $tool = Double::for(new NamedTool('read_menu'))->passthru();
+        $text = "Menu du Caf\xc3";
+
+        if ($fails) {
+            Exceptions::fake();
+            $tool->expects('handle')->throws(new RuntimeException($text));
+        } else {
+            $tool->expects('handle')->returns($text);
+        }
+
+        Http::fakeSequence()
+            ->pushResponse(fakeGroqToolCallResponse('read_menu'))
+            ->pushResponse(fakeGroqResponse('Done'));
+
+        $agent = (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->withTools([$tool]);
+        $response = $agent->prompt('Read the menu', provider: 'groq');
+
+        $this->assertSame('Done', $response->text);
+        $row = DB::table('agent_conversation_messages')->where('role', 'assistant')->sole();
+        $this->assertStringContainsString('Menu du Caf', json_decode($row->steps, true)[0]['tool_calls'][0]['result']);
+    }
+
+    #[WithConfig('ai.conversations.generate_title', false)]
+    public function testIncompleteUtf8InToolDataDoesNotLoseTheTurn(): void
+    {
+        $tool = new class implements Tool {
+            public function name(): string
+            {
+                return 'read_menu';
+            }
+
+            public function description(): string
+            {
+                return 'Reads the menu.';
+            }
+
+            public function handle(Request $request): Response
+            {
+                return new Response('Menu', ['excerpt' => "Menu du Caf\xc3"]);
+            }
+
+            public function schema(JsonSchema $schema): array
+            {
+                return [];
+            }
+        };
+
+        Http::fakeSequence()
+            ->pushResponse(fakeGroqToolCallResponse('read_menu'))
+            ->pushResponse(fakeGroqResponse('Done'));
+
+        $agent = (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->withTools([$tool]);
+        $response = $agent->prompt('Read the menu', provider: 'groq');
+
+        $this->assertSame('Done', $response->text);
+        $row = DB::table('agent_conversation_messages')->where('role', 'assistant')->sole();
+        $this->assertStringStartsWith('Menu du Caf', json_decode($row->steps, true)[0]['tool_calls'][0]['data']['excerpt']);
     }
 
     public function testFailoverAfterAToolStartsIsTerminalAndPersistsItsResult(): void

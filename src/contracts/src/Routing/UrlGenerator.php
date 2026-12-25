@@ -28,12 +28,12 @@ interface UrlGenerator
     /**
      * Get the URL for the previous request.
      */
-    public function previous(bool|string $fallback = false): string;
+    public function previous(false|string $fallback = false): string;
 
     /**
      * Get the previous path info for the request.
      */
-    public function previousPath(bool|string $fallback = false): string;
+    public function previousPath(false|string $fallback = false): string;
 
     /**
      * Generate an absolute URL to the given path.

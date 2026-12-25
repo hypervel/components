@@ -58,6 +58,8 @@ class TurbopufferClient
 
     /**
      * Create a pending HTTP request.
+     *
+     * @return PendingRequest<false>
      */
     protected function pendingRequest(): PendingRequest
     {

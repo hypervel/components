@@ -53,7 +53,7 @@ class ParameterNormalizer
 
             $seen = [];
 
-            foreach ($list->node->value as $index => $node) {
+            foreach ($list->node->items() as $index => $node) {
                 $rawSource = new SourceTarget($node, $list->address->child($index));
                 [$source, $description] = $this->resolve($rawSource, $references);
                 $name = $this->string($source, 'name', required: true);
@@ -285,7 +285,7 @@ class ParameterNormalizer
             $collectionFormat,
             ! $swagger && $location === 'query' && $this->boolean($source, 'allowReserved'),
             in_array($location, $swagger ? ['query', 'formData'] : ['query'], true) && $this->boolean($source, 'allowEmptyValue'),
-            $description?->node->value ?? $declaredDescription,
+            $description?->node->string() ?? $declaredDescription,
             ! $swagger && $this->boolean($source, 'deprecated'),
             $rawSource,
             $source,
@@ -307,7 +307,7 @@ class ParameterNormalizer
             throw new InvalidOpenApiException("Parameter field [{$field}] must be a string.", $value->location ?? $source->node->location->child($field));
         }
 
-        return $value->value;
+        return $value->string();
     }
 
     /**
@@ -321,6 +321,6 @@ class ParameterNormalizer
             throw new InvalidOpenApiException("Parameter field [{$field}] must be a boolean.", $value->location);
         }
 
-        return $value->value ?? $default;
+        return $value?->boolean() ?? $default;
     }
 }

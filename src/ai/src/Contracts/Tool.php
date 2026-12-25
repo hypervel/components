@@ -24,7 +24,7 @@ interface Tool
     /**
      * Get the tool's schema definition.
      *
-     * @return array<string, Type>
+     * @return array<array-key, Type>
      */
     public function schema(JsonSchema $schema): array;
 }

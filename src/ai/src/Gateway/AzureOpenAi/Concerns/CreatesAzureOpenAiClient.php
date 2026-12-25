@@ -16,6 +16,8 @@ trait CreatesAzureOpenAiClient
 
     /**
      * Get an HTTP client for the Azure OpenAI v1-compatible API.
+     *
+     * @return PendingRequest<false>
      */
     protected function client(Provider $provider, ?int $timeout = null): PendingRequest
     {

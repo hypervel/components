@@ -17,6 +17,7 @@ use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Log\LogManager;
 use Hypervel\Queue\Queue as BaseQueue;
 use Hypervel\Queue\QueueManager;
+use Hypervel\Routing\ResponseFactory;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\QueueFake;
@@ -67,6 +68,11 @@ class Log extends Facade {}
  * @mixin HttpRequest
  */
 class Request extends Facade {}
+
+/**
+ * @mixin ResponseFactory
+ */
+class Response extends Facade {}
 
 /**
  * @mixin Kernel

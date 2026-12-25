@@ -12,6 +12,9 @@ use function count;
 
 final readonly class Score implements Question
 {
+    /** @var non-empty-list<array<array-key, mixed>|string> */
+    public array $levels;
+
     /**
      * Create a new ordinal question whose answer is the expected position on the given levels.
      *
@@ -22,11 +25,13 @@ final readonly class Score implements Question
      */
     public function __construct(
         public string|array $instructions,
-        public array $levels,
+        array $levels,
     ) {
         if (! array_is_list($levels) || count($levels) < 2) {
             throw new InvalidArgumentException('A score question requires a list of at least two levels.');
         }
+
+        $this->levels = $levels;
     }
 
     /**

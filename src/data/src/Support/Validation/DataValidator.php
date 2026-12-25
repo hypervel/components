@@ -277,7 +277,7 @@ class DataValidator
             ));
         }
 
-        /** @var array<array-key, callable|object|string> $callbacks */
+        /** @var array<array-key, callable|object> $callbacks */
         foreach ($callbacks as $callback) {
             $validator->after(
                 is_object($callback) && method_exists($callback, 'after')

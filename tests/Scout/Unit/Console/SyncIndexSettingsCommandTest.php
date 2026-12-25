@@ -94,6 +94,8 @@ class SyncIndexSettingsCommandTest extends TestCase
         $engine = Double::for(SettingsEngine::class)->strict();
         $engine->expects('updateIndexSettings')
             ->with('test_posts', ['filterableAttributes' => ['status']]);
+        $engine->expects('updateIndexSettings')
+            ->with('42', ['filterableAttributes' => ['category']]);
 
         $manager = Double::for(EngineManager::class)->strict();
         $manager->expects('getDefaultDriver')
@@ -106,6 +108,7 @@ class SyncIndexSettingsCommandTest extends TestCase
             'prefix' => '',
             'meilisearch' => ['index-settings' => [
                 'test_posts' => ['filterableAttributes' => ['status']],
+                '42' => ['filterableAttributes' => ['category']],
             ]],
         ]]);
 
@@ -115,6 +118,8 @@ class SyncIndexSettingsCommandTest extends TestCase
             ->returns(null);
         $command->expects('info')
             ->with('Settings for the [test_posts] index synced successfully.');
+        $command->expects('info')
+            ->with('Settings for the [42] index synced successfully.');
 
         $result = $command->handle($manager, $config);
 

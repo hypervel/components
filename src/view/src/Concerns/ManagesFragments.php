@@ -38,6 +38,7 @@ trait ManagesFragments
 
         $last = array_pop($state->fragmentStack);
 
+        // @phpstan-ignore return.type (the buffer opened when the fragment started is still active), assign.propertyType (the buffer opened when the fragment started is still active)
         return $state->fragments[$last] = ob_get_clean();
     }
 

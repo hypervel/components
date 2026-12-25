@@ -44,6 +44,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use stdClass;
 use Throwable;
 
 use function array_intersect;
@@ -66,6 +67,13 @@ use function sort;
 class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationStore, PaginatesConversations, ResolvesPendingApprovals, StoresConversationTurns, VerifiesConversationOwnership
 {
     protected const string TURN_CONTEXT_KEY = '__ai.conversation_turn';
+
+    /**
+     * The flags used to encode stored JSON.
+     *
+     * Incomplete UTF-8 in tool data, approval data or a failure message must not prevent a turn from being saved.
+     */
+    protected const int JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
 
     /**
      * Create a new conversation store instance.
@@ -149,7 +157,10 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             'agent' => $agent,
             'role' => 'user',
             'content' => $message->content,
-            'attachments' => $message->attachments->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'attachments' => $message->attachments->isEmpty() ? '[]' : $message->attachments
+                ->whereInstanceOf(File::class)
+                ->values()
+                ->toJson(static::JSON_FLAGS),
             'steps' => '[]',
             'usage' => '[]',
             'meta' => '[]',
@@ -206,9 +217,9 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                 'role' => 'assistant',
                 'content' => $content,
                 'attachments' => '[]',
-                'steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                'usage' => json_encode($response->usage, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                'meta' => json_encode($this->metaFor($response, $exception), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'steps' => $steps->toJson(static::JSON_FLAGS),
+                'usage' => json_encode($response->usage, static::JSON_FLAGS),
+                'meta' => json_encode($this->metaFor($response, $exception), static::JSON_FLAGS),
                 'status' => $this->statusFor($response, $exception),
                 'has_replay_blocks' => $steps->contains(fn (array $step): bool => $step['replay_blocks'] !== []),
             ]));
@@ -312,6 +323,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
     /**
      * Find the row the given resume paused on, matching the turn its decisions name.
+     *
+     * @return null|stdClass
      */
     protected function pausedRowFor(string $conversationId, AgentPrompt $prompt): ?object
     {
@@ -340,6 +353,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
     /**
      * Append the steps a resumed run made to the row its turn paused on.
+     *
+     * @param stdClass $paused
      */
     protected function resumePausedRow(string $conversationId, object $paused, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): string
     {
@@ -372,9 +387,9 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
         $this->table($this->messagesTable())->where('id', $paused->id)->update([
             'content' => $content,
-            'steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'usage' => json_encode(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'meta' => json_encode($this->mergedMeta($paused, $response, $exception), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'steps' => $steps->toJson(static::JSON_FLAGS),
+            'usage' => json_encode(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage), static::JSON_FLAGS),
+            'meta' => json_encode($this->mergedMeta($paused, $response, $exception), static::JSON_FLAGS),
             'status' => $this->statusFor($response, $exception),
             'approval_claim' => null,
             'has_replay_blocks' => $steps->contains(fn (array $step): bool => $step['replay_blocks'] !== []),
@@ -391,6 +406,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Keep the citations the paused half of the turn collected, under the resuming provider and model.
      *
+     * @param stdClass $paused
      * @return array<string, mixed>
      */
     protected function mergedMeta(object $paused, AgentResponse $response, ?Throwable $exception = null): array
@@ -507,7 +523,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
                 }
 
                 $this->table($this->messagesTable())->where('id', $record->id)->update([
-                    'steps' => $this->withoutReplayBlocks($this->decodedSteps($record))->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'steps' => $this->withoutReplayBlocks($this->decodedSteps($record))->toJson(static::JSON_FLAGS),
                     'has_replay_blocks' => false,
                 ]);
             });
@@ -561,6 +577,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Get the tool-call IDs a stored row is still awaiting a decision on.
      *
+     * @param stdClass $record
      * @return array<int, string>
      */
     protected function pausedCallIds(object $record): array
@@ -571,6 +588,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Get the IDs of a stored row's tool calls that were gated behind an approval.
      *
+     * @param stdClass $record
      * @return array<int, string>
      */
     protected function gatedCallIds(object $record): array
@@ -584,6 +602,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Rebuild the approvals a stored row is still awaiting a decision on.
      *
+     * @param stdClass $record
      * @return Collection<int, PendingApproval>
      */
     protected function pendingApprovalsIn(object $record): Collection
@@ -660,6 +679,8 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
     /**
      * Rebuild a stored user turn.
+     *
+     * @param stdClass $record
      */
     protected function userMessageFrom(object $record): Message
     {
@@ -673,6 +694,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Rebuild a stored assistant turn step by step, so every tool result answers the message that made its call.
      *
+     * @param stdClass $record
      * @return array<int, Message>
      */
     protected function assistantTurnFrom(object $record): array
@@ -735,6 +757,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
     /**
      * Decode a stored row's steps.
      *
+     * @param stdClass $record
      * @return Collection<int, StoredStep>
      */
     protected function decodedSteps(object $record): Collection
@@ -890,7 +913,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             }
 
             $this->table($this->messagesTable())->where('id', $record->id)->update([
-                'steps' => $this->stepsWithApprovalResults($record, [$result])->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'steps' => $this->stepsWithApprovalResults($record, [$result])->toJson(static::JSON_FLAGS),
                 'updated_at' => now(),
             ]);
         });
@@ -941,13 +964,14 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
 
             $this->table($this->messagesTable())
                 ->where('id', $row->id)
-                ->update(['steps' => $this->stepsWithApprovalResults($row, $toolResults)->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'updated_at' => now()]);
+                ->update(['steps' => $this->stepsWithApprovalResults($row, $toolResults)->toJson(static::JSON_FLAGS), 'updated_at' => now()]);
         });
     }
 
     /**
      * Merge results into their original calls without overwriting recorded outcomes.
      *
+     * @param stdClass $row
      * @param array<int, ToolResult> $toolResults
      * @return Collection<int, array<string, mixed>>
      */

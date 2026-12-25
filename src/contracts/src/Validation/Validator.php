@@ -104,10 +104,10 @@ interface Validator extends MessageProvider
     /**
      * Add an after validation callback.
      *
-     * @param array<array-key, callable|object|string>|callable|string $callback
+     * @param array<array-key, callable|object>|callable $callback
      * @return $this
      */
-    public function after(array|callable|string $callback): static;
+    public function after(array|callable $callback): static;
 
     /**
      * Add a failed rule and error message to the collection.

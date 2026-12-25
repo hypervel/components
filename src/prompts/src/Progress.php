@@ -67,15 +67,22 @@ class Progress extends Prompt
     protected mixed $originalSignalHandler = null;
 
     /**
+     * The steps, held as a list when given as an iterator that cannot be counted.
+     *
+     * @var int|iterable<mixed>
+     */
+    public int|iterable $steps;
+
+    /**
      * Create a new ProgressBar instance.
      *
      * @param TSteps $steps
      */
-    public function __construct(public string $label, public int|iterable $steps, public string $hint = '')
+    public function __construct(public string $label, int|iterable $steps, public string $hint = '')
     {
-        if ($this->steps instanceof Traversable && ! is_countable($this->steps)) {
-            $this->steps = iterator_to_array($this->steps, false);
-        }
+        $this->steps = $steps instanceof Traversable && ! is_countable($steps)
+            ? iterator_to_array($steps, false)
+            : $steps;
 
         $this->total = match (true) {
             is_int($this->steps) => $this->steps,

@@ -70,6 +70,7 @@ use Hypervel\Validation\Rules\Unique;
 use Hypervel\Validation\Rules\Url;
 use Hypervel\Validation\Rules\Uuid;
 use InvalidArgumentException;
+use stdClass;
 use Stringable;
 use UnitEnum;
 
@@ -814,7 +815,7 @@ class Rule
      *
      * @param null|array<array-key, mixed> $data
      */
-    public static function compile(string $attribute, mixed $rules, ?array $data = null): object
+    public static function compile(string $attribute, mixed $rules, ?array $data = null): stdClass
     {
         $wrappedData = Arr::wrap($data);
 

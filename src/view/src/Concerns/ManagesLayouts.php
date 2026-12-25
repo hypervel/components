@@ -74,8 +74,10 @@ trait ManagesLayouts
         $last = array_pop($state->sectionStack);
 
         if ($overwrite) {
+            // @phpstan-ignore assign.propertyType (the buffer opened when the section started is still active)
             $state->sections[$last] = ob_get_clean();
         } else {
+            // @phpstan-ignore argument.type (the buffer opened when the section started is still active)
             $this->extendSection($last, ob_get_clean());
         }
 

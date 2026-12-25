@@ -39,6 +39,7 @@ trait DrawsScrollbars
             default => $this->replaceLastVisibleGrapheme($this->pad($line, $width), $this->gray('│')),
         }, array_values($lines), range(0, count($lines) - 1));
 
+        // @phpstan-ignore return.type (the lines are returned in the kind of container they came in)
         return $visible instanceof Collection ? new Collection($result) : $result;
     }
 

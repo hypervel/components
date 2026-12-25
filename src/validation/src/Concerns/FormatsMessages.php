@@ -159,6 +159,7 @@ trait FormatsMessages
                             return $message[$lowerRule];
                         }
                     } else {
+                        // @phpstan-ignore return.type (a key that names a rule holds a message or its size messages)
                         return $message;
                     }
                 }
@@ -191,6 +192,7 @@ trait FormatsMessages
                             continue;
                         }
 
+                        // @phpstan-ignore return.type (a key that names a rule holds a message or its size messages)
                         return $source[$sourceKey];
                     }
 
@@ -224,6 +226,7 @@ trait FormatsMessages
                         continue;
                     }
 
+                    // @phpstan-ignore return.type (a key that names a rule holds a message or its size messages)
                     return $message;
                 }
             }

@@ -51,6 +51,7 @@ trait InteractsWithFakeAgents
      *
      * On the shared manager, the fake gateway affects every request.
      *
+     * @param class-string<Agent> $agent
      * @param array<int, null|array<array-key, mixed>|Closure|string|TextResponse|ToolCall>|Closure $responses
      */
     #[TestsOnly(whenShared: true)]

@@ -593,7 +593,7 @@ class MiddlewareTest extends TestCase
         Route::middleware([StartSession::class, Middleware::class])->get('/posts/rendered-twice', function (Request $request) {
             Inertia::render('Posts')->toResponse($request);
 
-            Inertia::flash('status', 'Reordered!');
+            Inertia::flash('status', 'Reordered!')->flash('42', 'Invoice');
 
             return Inertia::render('Posts');
         });
@@ -606,6 +606,7 @@ class MiddlewareTest extends TestCase
             fn (AssertableInertia $page) => $page
                 ->hasFlash('message', 'Saved!')
                 ->hasFlash('status', 'Reordered!')
+                ->hasFlash('42', 'Invoice')
         );
     }
 

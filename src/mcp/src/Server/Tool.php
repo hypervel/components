@@ -95,7 +95,6 @@ abstract class Tool extends Primitive
         $rendersApp = $this->resolveAttribute(RendersApp::class);
 
         if ($rendersApp !== null) {
-            /** @var AppResource $appResource */
             $appResource = Container::getInstance()->make($rendersApp->resource);
 
             // Computed metadata belongs to this response, not the shared tool instance.

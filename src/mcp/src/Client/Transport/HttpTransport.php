@@ -436,6 +436,7 @@ class HttpTransport implements Transport, UsesProtocol, IsolatesExchanges
      * Prepare a request that does not follow redirects.
      *
      * @param array<string, string> $headers
+     * @return PendingRequest<false>
      */
     protected function request(array $headers = []): PendingRequest
     {
