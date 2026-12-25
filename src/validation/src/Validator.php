@@ -148,7 +148,7 @@ class Validator implements ValidatorContract
     /**
      * The rules to be applied to the data.
      *
-     * @var array<array-key, array<int, array<array-key, mixed>|object|string>>
+     * @var array<array-key, list<array<array-key, mixed>|object|string>>
      */
     protected array $rules = [];
 
@@ -458,7 +458,7 @@ class Validator implements ValidatorContract
     /**
      * The default numeric related validation rules.
      *
-     * @var string[]
+     * @var list<string>
      */
     protected array $defaultNumericRules = ['Numeric', 'Integer', 'Decimal'];
 
@@ -564,9 +564,10 @@ class Validator implements ValidatorContract
     /**
      * Add an after validation callback.
      *
+     * @param array<array-key, callable|object>|callable $callback
      * @return $this
      */
-    public function after(array|callable|string $callback): static
+    public function after(array|callable $callback): static
     {
         if (is_array($callback) && ! is_callable($callback)) {
             foreach ($callback as $rule) {
@@ -990,7 +991,7 @@ class Validator implements ValidatorContract
         [$connection, $table, $modelIdColumn] = $this->parseTable((string) $parameters[0]);
         $column = $this->getQueryColumn($parameters, $attribute);
 
-        if ($column === '' || $column === false) {
+        if ($column === '') {
             return null;
         }
 
@@ -1125,32 +1126,40 @@ class Validator implements ValidatorContract
 
     /**
      * Execute the callback if the data passes the validation rules.
+     *
+     * @template TWhenReturnType = never
+     *
+     * @param (callable($this): (null|TWhenReturnType|void)) $callback
+     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
+     * @return $this|TWhenReturnType
      */
     public function whenPasses(callable $callback, ?callable $default = null): mixed
     {
-        if ($this->passes()) {
-            return $callback($this) ?? $this;
-        }
-        if ($default) {
-            return $default($this) ?? $this;
-        }
+        $callback = $this->passes() ? $callback : $default;
 
-        return $this;
+        /** @var null|TWhenReturnType $result */
+        $result = $callback === null ? null : $callback($this);
+
+        return $result ?? $this;
     }
 
     /**
      * Execute the callback if the data fails the validation rules.
+     *
+     * @template TWhenReturnType = never
+     *
+     * @param (callable($this): (null|TWhenReturnType|void)) $callback
+     * @param null|(callable($this): (null|TWhenReturnType|void)) $default
+     * @return $this|TWhenReturnType
      */
     public function whenFails(callable $callback, ?callable $default = null): mixed
     {
-        if ($this->fails()) {
-            return $callback($this) ?? $this;
-        }
-        if ($default) {
-            return $default($this) ?? $this;
-        }
+        $callback = $this->fails() ? $callback : $default;
 
-        return $this;
+        /** @var null|TWhenReturnType $result */
+        $result = $callback === null ? null : $callback($this);
+
+        return $result ?? $this;
     }
 
     /**
@@ -1400,10 +1409,12 @@ class Validator implements ValidatorContract
 
     /**
      * Determine if the given rule depends on other fields.
+     *
+     * @phpstan-assert-if-true =string $rule
      */
     protected function dependsOnOtherFields(object|string $rule): bool
     {
-        return in_array($rule, $this->dependentRules);
+        return in_array($rule, $this->dependentRules, true);
     }
 
     /**
@@ -2368,7 +2379,7 @@ class Validator implements ValidatorContract
     {
         if (! is_a($exception, ValidationException::class, true)) {
             throw new InvalidArgumentException(
-                sprintf('Exception [%s] is invalid. It must extend [%s].', $exception, ValidationException::class)
+                sprintf('Exception [%s] is invalid. It must extend [%s].', is_string($exception) ? $exception : $exception::class, ValidationException::class)
             );
         }
 
