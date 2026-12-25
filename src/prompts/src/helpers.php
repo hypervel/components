@@ -70,9 +70,11 @@ if (! function_exists('\Hypervel\Prompts\select')) {
     /**
      * Prompt the user to select an option.
      *
-     * @param array<int|string, string>|Collection<int|string, string> $options
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string>|Collection<TKey, string> $options
      * @param string|true $required
-     * @return ($transform is null ? ($default is null|string ? ($options is array<string, string>|list<string> ? string : int|string) : int|string) : int|string)
+     * @return ($transform is null ? ($default is null|string ? ($options is array<string, string>|Collection<string, string>|list<string> ? string : int|string) : int|string) : int|string)
      */
     function select(string $label, array|Collection $options, int|string|null $default = null, int $scroll = 5, mixed $validate = null, string $hint = '', bool|string $required = true, ?Closure $transform = null, string|Closure $info = ''): int|string
     {
@@ -84,9 +86,11 @@ if (! function_exists('\Hypervel\Prompts\multiselect')) {
     /**
      * Prompt the user to select multiple options.
      *
-     * @param array<int|string, string>|Collection<int|string, string> $options
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string>|Collection<TKey, string> $options
      * @param array<int|string>|Collection<int, int|string> $default
-     * @return array<int|string>
+     * @return ($transform is null ? ($default is array<string>|Collection<int, string> ? ($options is array<string, string>|Collection<string, string>|list<string> ? array<int, string> : array<int|string>) : array<int|string>) : array<int|string>)
      */
     function multiselect(string $label, array|Collection $options, array|Collection $default = [], int $scroll = 5, bool|string $required = false, mixed $validate = null, string $hint = 'Use the space bar to select options.', ?Closure $transform = null, string|Closure $info = ''): array
     {
@@ -128,7 +132,7 @@ if (! function_exists('\Hypervel\Prompts\suggest')) {
     /**
      * Prompt the user for text input with auto-completion.
      *
-     * @param array<string>|Closure(string): array<string>|Collection<int, string> $options
+     * @param array<string>|Closure(string): (array<string>|Collection<int, string>)|Collection<int, string> $options
      */
     function suggest(string $label, array|Closure|Collection $options, string $placeholder = '', string $default = '', int $scroll = 5, bool|string $required = false, mixed $validate = null, string $hint = '', ?Closure $transform = null, string|Closure $info = ''): string
     {
@@ -281,6 +285,8 @@ if (! function_exists('\Hypervel\Prompts\table')) {
      *
      * @param array<int, array<int, string>|string>|Collection<int, array<int, string>|string> $headers
      * @param array<int, array<int, string>>|Collection<int, array<int, string>> $rows
+     *
+     * @phpstan-param ($rows is null ? list<list<string>>|Collection<int, list<string>> : list<string|list<string>>|Collection<int, string|list<string>>) $headers
      */
     function table(array|Collection $headers = [], array|Collection|null $rows = null): void
     {
@@ -433,8 +439,12 @@ if (! function_exists('\Hypervel\Prompts\datatable')) {
     /**
      * Display an interactive data table.
      *
+     * @template TKey of array-key
+     *
      * @param array<int, array<int, string>|string>|Collection<int, array<int, string>|string> $headers
-     * @param null|array<int|string, array<int, string>>|Collection<int|string, array<int, string>> $rows
+     * @param null|array<TKey, array<int, string>>|Collection<TKey, array<int, string>> $rows
+     *
+     * @phpstan-param ($rows is null ? list<list<string>>|Collection<int, list<string>> : list<string|list<string>>|Collection<int, string|list<string>>) $headers
      */
     function datatable(
         array|Collection $headers = [],

@@ -48,7 +48,9 @@ class MultiSelectPrompt extends Prompt
     /**
      * Create a new MultiSelectPrompt instance.
      *
-     * @param array<int|string, string>|Collection<int|string, string> $options
+     * @template TKey of array-key
+     *
+     * @param array<TKey, string>|Collection<TKey, string> $options
      * @param array<int|string>|Collection<int, int|string> $default
      */
     public function __construct(
@@ -167,7 +169,11 @@ class MultiSelectPrompt extends Prompt
      */
     protected function toggleHighlighted(): void
     {
-        $value = $this->choices()[$this->highlighted];
+        $value = $this->highlightedValue();
+
+        if ($value === null) {
+            return;
+        }
 
         if ($this->isSelected((string) $value)) {
             $this->values = array_filter($this->values, fn ($v) => (string) $v !== (string) $value);
