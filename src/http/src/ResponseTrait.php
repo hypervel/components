@@ -46,6 +46,7 @@ trait ResponseTrait
      */
     public function content(): string
     {
+        // @phpstan-ignore return.type (only streamed and file responses have no content)
         return $this->getContent();
     }
 

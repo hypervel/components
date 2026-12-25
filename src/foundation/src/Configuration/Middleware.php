@@ -720,6 +720,7 @@ class Middleware
      * lifetime and apply to every subsequent request.
      *
      * @param null|array<int, string>|string $at
+     * @param null|int-mask-of<Request::HEADER_*> $headers
      * @return $this
      */
     #[BootOnly]

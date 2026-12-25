@@ -78,6 +78,15 @@ class JsonApiResourceTest extends TestCase
         $resource->resolveResourceIdentifier(new JsonApiRequest);
     }
 
+    public function testArrayResourceWithoutAnIdentifierCannotBeIdentified(): void
+    {
+        $resource = new JsonApiResource(['name' => 'Taylor']);
+
+        $this->expectException(ResourceIdentificationException::class);
+
+        $resource->resolveResourceIdentifier(new JsonApiRequest);
+    }
+
     #[DataProvider('fallbackResourceIdentifierProvider')]
     public function testValidFallbackResourceIdentifiersArePreserved(object $value, string $expected): void
     {

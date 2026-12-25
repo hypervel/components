@@ -1568,11 +1568,15 @@ class PendingRequest implements Transient
     /**
      * Get the delay in milliseconds before the next retry attempt.
      */
-    protected function retryDelayInMilliseconds(int $attempt, mixed $exception): int|float
+    protected function retryDelayInMilliseconds(int $attempt, Throwable $exception): int|float
     {
-        return is_array($this->tries)
-            ? $this->tries[$attempt - 1] ?? 0
-            : value($this->retryDelay, $attempt, $exception);
+        if (is_array($this->tries)) {
+            return $this->tries[$attempt - 1] ?? 0;
+        }
+
+        return $this->retryDelay instanceof Closure
+            ? ($this->retryDelay)($attempt, $exception)
+            : $this->retryDelay;
     }
 
     /**
@@ -2312,13 +2316,11 @@ class PendingRequest implements Transient
                 throw new ResponseException($exception->getMessage(), $request, $psrResponse, $exception);
             }
 
-            $resource = is_resource($sink);
-
             for ($offset = 0; $offset < $length; $offset += self::STUB_SINK_CHUNK_SIZE) {
                 $chunk = substr($body, $offset, self::STUB_SINK_CHUNK_SIZE);
 
                 try {
-                    $written = $resource ? @fwrite($sink, $chunk) : $sink->write($chunk);
+                    $written = $sink instanceof StreamInterface ? $sink->write($chunk) : @fwrite($sink, $chunk);
 
                     if ($written === false) {
                         throw new RuntimeException('Unable to write to stream');
@@ -2332,12 +2334,12 @@ class PendingRequest implements Transient
                 }
             }
 
-            if ($resource) {
-                if (stream_get_meta_data($sink)['seekable'] && ! @rewind($sink)) {
-                    throw new RuntimeException('Unable to rewind stream');
+            if ($sink instanceof StreamInterface) {
+                if ($sink->isSeekable()) {
+                    $sink->rewind();
                 }
-            } elseif ($sink->isSeekable()) {
-                $sink->rewind();
+            } elseif (stream_get_meta_data($sink)['seekable'] && ! @rewind($sink)) {
+                throw new RuntimeException('Unable to rewind stream');
             }
 
             return $psrResponse;

@@ -33,6 +33,8 @@ class TrustProxies
 
     /**
      * The trusted proxies headers for the application.
+     *
+     * @var int-mask-of<Request::HEADER_*>|string
      */
     protected int|string $headers = Request::HEADER_X_FORWARDED_FOR
         | Request::HEADER_X_FORWARDED_HOST
@@ -50,6 +52,8 @@ class TrustProxies
 
     /**
      * The proxies headers that have been configured to always be trusted.
+     *
+     * @var null|int-mask-of<Request::HEADER_*>
      */
     protected static ?int $alwaysTrustHeaders = null;
 
@@ -144,7 +148,7 @@ class TrustProxies
     /**
      * Resolve the trusted-header bitmask.
      *
-     * @return int a bit field of Request::HEADER_*, to set which headers to trust from your proxies
+     * @return int-mask-of<Request::HEADER_*> a bit field of Request::HEADER_*, to set which headers to trust from your proxies
      */
     protected function getTrustedHeaderNames(): int
     {
@@ -170,6 +174,8 @@ class TrustProxies
 
     /**
      * Get the trusted headers.
+     *
+     * @return int-mask-of<Request::HEADER_*>|string
      */
     protected function headers(): int|string
     {
@@ -205,6 +211,8 @@ class TrustProxies
      *
      * The header set persists in a static property for the worker lifetime
      * and applies to every subsequent request.
+     *
+     * @param int-mask-of<Request::HEADER_*> $headers
      */
     #[BootOnly]
     public static function withHeaders(int $headers): void

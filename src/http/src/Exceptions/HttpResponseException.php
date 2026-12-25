@@ -8,6 +8,8 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+use function is_int;
+
 class HttpResponseException extends RuntimeException
 {
     /**
@@ -17,7 +19,10 @@ class HttpResponseException extends RuntimeException
         protected Response $response,
         ?Throwable $previous = null
     ) {
-        parent::__construct($previous?->getMessage() ?? '', $previous?->getCode() ?? 0, $previous);
+        // PDO and query exceptions carry a string SQLSTATE code, which an exception's integer code cannot hold.
+        $code = $previous?->getCode();
+
+        parent::__construct($previous?->getMessage() ?? '', is_int($code) ? $code : 0, $previous);
     }
 
     /**

@@ -55,6 +55,9 @@ class FileFactory
     /**
      * Create a new fake image.
      *
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     *
      * @throws LogicException
      */
     public function image(string $name, int $width = 10, int $height = 10): File
@@ -69,6 +72,8 @@ class FileFactory
     /**
      * Generate a dummy image of the given width and height.
      *
+     * @param int<1, max> $width
+     * @param int<1, max> $height
      * @return resource
      *
      * @throws LogicException
