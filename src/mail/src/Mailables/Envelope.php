@@ -20,7 +20,7 @@ class Envelope
     /**
      * The address sending the message.
      */
-    public Address|string|null $from;
+    public ?Address $from;
 
     /**
      * The recipients of the message.

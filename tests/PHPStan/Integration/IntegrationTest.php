@@ -289,6 +289,10 @@ class IntegrationTest extends PHPStanTestCase
                 ],
                 29 => ['Parameter $view of class Hypervel\Mail\Mailables\Content constructor expects view-string|null, string given.'],
                 30 => ['Parameter $text of class Hypervel\Mail\Mailables\Content constructor expects view-string|null, string given.'],
+                36 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::view() expects view-string, string given.'],
+                37 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::html() expects view-string, string given.'],
+                38 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::text() expects view-string, string given.'],
+                39 => ['Parameter #1 $view of method Hypervel\Mail\Mailables\Content::markdown() expects view-string, string given.'],
             ],
         ];
 

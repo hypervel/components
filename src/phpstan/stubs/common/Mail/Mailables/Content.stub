@@ -12,4 +12,28 @@ class Content
      * @param array<string, mixed> $with
      */
     public function __construct(?string $view = null, ?string $html = null, ?string $text = null, ?string $markdown = null, array $with = [], ?string $htmlString = null);
+
+    /**
+     * @param view-string $view
+     * @return $this
+     */
+    public function view(string $view): static;
+
+    /**
+     * @param view-string $view
+     * @return $this
+     */
+    public function html(string $view): static;
+
+    /**
+     * @param view-string $view
+     * @return $this
+     */
+    public function text(string $view): static;
+
+    /**
+     * @param view-string $view
+     * @return $this
+     */
+    public function markdown(string $view): static;
 }

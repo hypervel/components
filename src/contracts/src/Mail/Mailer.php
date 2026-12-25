@@ -30,14 +30,14 @@ interface Mailer
     /**
      * Send a new message with only an HTML part.
      *
-     * @param (Closure(Message): mixed)|string $callback
+     * @param callable-string|(Closure(Message): mixed) $callback
      */
     public function html(string $html, Closure|string $callback): ?SentMessage;
 
     /**
      * Send a new message with only a raw text part.
      *
-     * @param (Closure(Message): mixed)|string $callback
+     * @param callable-string|(Closure(Message): mixed) $callback
      */
     public function raw(string $text, Closure|string $callback): ?SentMessage;
 
@@ -45,7 +45,7 @@ interface Mailer
      * Send a new message with only a plain part.
      *
      * @param array<string, mixed> $data
-     * @param (Closure(Message): mixed)|string $callback
+     * @param callable-string|(Closure(Message): mixed) $callback
      */
     public function plain(string $view, array $data, Closure|string $callback): ?SentMessage;
 
@@ -62,7 +62,7 @@ interface Mailer
      *
      * @param array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|Mailable|string $view
      * @param array<string, mixed> $data
-     * @param null|(Closure(Message): mixed)|string $callback
+     * @param null|callable-string|(Closure(Message): mixed) $callback
      */
     public function send(array|Mailable|string $view, array $data = [], Closure|string|null $callback = null): ?SentMessage;
 
@@ -71,7 +71,7 @@ interface Mailer
      *
      * @param array{0: null|Closure|Htmlable|string, 1: null|Closure|Htmlable|string}|array{html?: null|Closure|Htmlable|string, text?: null|Closure|Htmlable|string, raw?: null|string}|Mailable|string $mailable
      * @param array<string, mixed> $data
-     * @param null|(Closure(Message): mixed)|string $callback
+     * @param null|callable-string|(Closure(Message): mixed) $callback
      */
     public function sendNow(array|Mailable|string $mailable, array $data = [], Closure|string|null $callback = null): ?SentMessage;
 }

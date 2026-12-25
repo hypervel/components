@@ -122,6 +122,8 @@ trait CreatesMercureDrivers
 
     /**
      * Determine if the given event only targets Mercure connections publishing synchronously.
+     *
+     * @param object $event
      */
     protected function broadcastsToSynchronousMercureConnections(mixed $event): bool
     {
@@ -261,6 +263,7 @@ trait CreatesMercureDrivers
      * Get the JWT secret for the given side ("subscribe" or "publish") of the given Mercure configuration.
      *
      * @param array<string, mixed> $config
+     * @return non-empty-string
      */
     protected function mercureSecret(array $config, string $side): string
     {

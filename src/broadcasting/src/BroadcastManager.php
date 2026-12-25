@@ -25,6 +25,7 @@ use Hypervel\Bus\UniqueLock;
 use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
 use Hypervel\Contracts\Broadcasting\ShouldBeUnique;
+use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcastNow;
 use Hypervel\Contracts\Broadcasting\ShouldRescue;
 use Hypervel\Contracts\Bus\Dispatcher;
@@ -255,6 +256,8 @@ class BroadcastManager implements BroadcastingFactoryContract
 
     /**
      * Queue the given event for broadcast.
+     *
+     * @param ShouldBroadcast $event
      */
     public function queue(mixed $event): void
     {
