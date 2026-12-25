@@ -348,6 +348,8 @@ class ScopedFilesystemProxy implements Filesystem
 
     /**
      * Write the contents of a scoped file.
+     *
+     * @return ($contents is File|UploadedFile ? false|string : bool)
      */
     public function put(string $path, mixed $contents, mixed $options = []): bool|string
     {

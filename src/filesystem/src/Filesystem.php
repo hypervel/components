@@ -15,6 +15,7 @@ use Hypervel\Support\Traits\Macroable;
 use Phar;
 use RuntimeException;
 use SensitiveParameter;
+use SplFileInfo as NativeSplFileInfo;
 use SplFileObject;
 use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Symfony\Component\Finder\Finder;
@@ -141,11 +142,13 @@ class Filesystem
 
             $locked = true;
             clearstatcache(true, $path);
-            $contents = @stream_get_contents($handle);
+            $read = @stream_get_contents($handle);
 
-            if ($contents === false) {
+            if ($read === false) {
                 throw new FileNotFoundException("Unable to read file at path {$path}.");
             }
+
+            $contents = $read;
         } catch (Throwable $throwable) {
             $exception = $throwable;
         }
@@ -735,6 +738,7 @@ class Filesystem
 
         $items = new FilesystemIterator($directory, $options);
 
+        /** @var NativeSplFileInfo $item */
         foreach ($items as $item) {
             // As we spin through items, we will check to see if the current file is actually
             // a directory or a file. When it is actually a directory we will need to call
@@ -791,6 +795,7 @@ class Filesystem
 
         $success = true;
 
+        /** @var NativeSplFileInfo $item */
         foreach ($items as $item) {
             // If the item is a directory, we can just recurse into the function and
             // delete that sub-directory otherwise we'll just delete the file and

@@ -104,6 +104,7 @@ class FilesystemPoolProxy extends PoolProxy implements Cloud, FlysystemFilesyste
         $lease = $this->lease();
 
         try {
+            /** @var FilesystemContract $filesystem */
             $filesystem = $lease->get();
             $stream = $operation($filesystem);
         } catch (Throwable $operationException) {

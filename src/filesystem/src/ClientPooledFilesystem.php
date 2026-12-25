@@ -21,21 +21,43 @@ class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesP
     use InteractsWithPooledFilesystem;
 
     /**
+     * The callback that creates a client.
+     *
+     * @var Closure(): object
+     */
+    protected Closure $clientFactory;
+
+    /**
+     * The callback that builds a filesystem around a client.
+     */
+    protected Closure $stackFactory;
+
+    /**
+     * The callback that runs when a client is released.
+     */
+    protected ?Closure $releaseCallback;
+
+    /**
      * Create a client-pooled filesystem.
      *
-     * @param Closure(): object $clientFactory
-     * @param Closure(object): FilesystemAdapter $stackFactory
+     * @template TClient of object
+     *
+     * @param Closure(): TClient $clientFactory
+     * @param Closure(TClient): FilesystemAdapter $stackFactory
      * @param array<string, mixed> $config
-     * @param ?Closure(object): void $releaseCallback
+     * @param ?Closure(TClient): void $releaseCallback
      */
     public function __construct(
         protected PoolDefinition $definition,
-        protected Closure $clientFactory,
-        protected Closure $stackFactory,
+        Closure $clientFactory,
+        Closure $stackFactory,
         protected Factory $pools,
         protected array $config,
-        protected ?Closure $releaseCallback = null,
+        ?Closure $releaseCallback = null,
     ) {
+        $this->clientFactory = $clientFactory;
+        $this->stackFactory = $stackFactory;
+        $this->releaseCallback = $releaseCallback;
     }
 
     /**
