@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Notifications\Slack;
 
+use SensitiveParameter;
+
 class SlackRoute
 {
     /**
@@ -23,7 +25,7 @@ class SlackRoute
     /**
      * Create a new Slack route instance.
      */
-    public function __construct(?string $channel = null, ?string $token = null)
+    public function __construct(?string $channel = null, #[SensitiveParameter] ?string $token = null)
     {
         $this->channel = $channel;
         $this->token = $token;
@@ -32,7 +34,7 @@ class SlackRoute
     /**
      * Fluently create a new Slack route instance.
      */
-    public static function make(?string $channel = null, ?string $token = null): static
+    public static function make(?string $channel = null, #[SensitiveParameter] ?string $token = null): static
     {
         return new static($channel, $token);
     }
