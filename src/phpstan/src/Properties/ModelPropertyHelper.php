@@ -36,6 +36,7 @@ use ReflectionException;
 use ReflectionNamedType;
 
 use function array_all;
+use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_values;
@@ -103,10 +104,14 @@ class ModelPropertyHelper
         return TrinaryLogic::lazyExtremeIdentity(
             TypeUtils::flattenTypes($modelType),
             static function (Type $type) use ($propertyName): TrinaryLogic {
-                $classReflections = $type->getObjectClassReflections();
-                $isAbstractModel = static fn (ClassReflection $classReflection): bool => $classReflection->isAbstract() && $classReflection->is(Model::class);
+                // An interface intersected with a model says nothing about the model's columns.
+                $models = array_filter(
+                    $type->getObjectClassReflections(),
+                    static fn (ClassReflection $classReflection): bool => $classReflection->is(Model::class),
+                );
+                $isAbstract = static fn (ClassReflection $classReflection): bool => $classReflection->isAbstract();
 
-                return $classReflections !== [] && array_all($classReflections, $isAbstractModel)
+                return $models !== [] && array_all($models, $isAbstract)
                     ? TrinaryLogic::createYes()
                     : $type->hasInstanceProperty($propertyName);
             },

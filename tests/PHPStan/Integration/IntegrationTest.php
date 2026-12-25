@@ -532,13 +532,14 @@ class IntegrationTest extends PHPStanTestCase
         yield 'fill' => [
             __DIR__ . '/data/model-property-fill.php',
             [
-                10 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<string, string> given.'],
-                11 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of App\User, mixed>, array<string, string> given.'],
-                29 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
-                30 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
-                40 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<int, string> given.'],
-                41 => ['Parameter #1 $attributes of static method App\User::create() expects array<model property of App\User, mixed>, array<int, int> given.'],
-                43 => ['Parameter #1 $attributes of static method ModelPropertyFill\ModelWithCast::create() expects array<model property of ModelPropertyFill\ModelWithCast, mixed>, array<int, int> given.'],
+                12 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<string, string> given.'],
+                13 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of App\User, mixed>, array<string, string> given.'],
+                31 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
+                32 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of static(ModelPropertyFill\FillOnModel), mixed>, array<string, string> given.'],
+                42 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::fill() expects array<model property of App\User, mixed>, array<int, string> given.'],
+                43 => ['Parameter #1 $attributes of static method App\User::create() expects array<model property of App\User, mixed>, array<int, int> given.'],
+                45 => ['Parameter #1 $attributes of static method ModelPropertyFill\ModelWithCast::create() expects array<model property of ModelPropertyFill\ModelWithCast, mixed>, array<int, int> given.'],
+                52 => ['Parameter #1 $attributes of method Hypervel\Database\Eloquent\Model::forceFill() expects array<model property of App\User&Countable, mixed>, array<string, string> given.'],
             ],
         ];
 
