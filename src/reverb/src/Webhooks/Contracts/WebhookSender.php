@@ -6,6 +6,7 @@ namespace Hypervel\Reverb\Webhooks\Contracts;
 
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
+use SensitiveParameter;
 
 interface WebhookSender
 {
@@ -21,5 +22,5 @@ interface WebhookSender
      *
      * @param array<string, mixed> $config the application's webhook configuration
      */
-    public function send(Application $application, array $config, WebhookPayload $payload): void;
+    public function send(Application $application, #[SensitiveParameter] array $config, WebhookPayload $payload): void;
 }

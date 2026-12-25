@@ -52,6 +52,7 @@ use Hypervel\Support\Str;
 use LogicException;
 use ReflectionMethod;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 use UnitEnum;
@@ -1489,7 +1490,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      * @return $this
      */
     #[BootOrTestsOnly(whenShared: true)]
-    public function setConfig(array $config): static
+    public function setConfig(#[SensitiveParameter] array $config): static
     {
         $this->config = $config;
         $this->dispatchViaOutbox = $config['outbox'] ?? false;

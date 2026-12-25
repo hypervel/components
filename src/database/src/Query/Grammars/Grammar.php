@@ -42,6 +42,7 @@ use function str_starts_with;
 use function strcspn;
 use function strlen;
 use function strrpos;
+use function strtolower;
 use function substr;
 use function trim;
 use function ucfirst;
@@ -83,6 +84,11 @@ class Grammar extends BaseGrammar
         'offset',
         'lock',
     ];
+
+    /**
+     * The booleans that may join one where or having clause to the next.
+     */
+    protected const array BOOLEANS = ['and' => true, 'or' => true, 'and not' => true, 'or not' => true];
 
     /**
      * Compile a select query into SQL.
@@ -335,7 +341,7 @@ class Grammar extends BaseGrammar
         $sql = [];
 
         foreach ($query->wheres as $key => $where) {
-            $sql[$key] = $where['boolean'] . ' ' . $this->{"where{$where['type']}"}($query, $where);
+            $sql[$key] = $this->normalizeBoolean($where['boolean']) . ' ' . $this->{"where{$where['type']}"}($query, $where);
         }
 
         return $sql;
@@ -945,7 +951,7 @@ class Grammar extends BaseGrammar
         $sql = [];
 
         foreach ($query->havings as $having) {
-            $sql[] = $having['boolean'] . ' ' . $this->compileHaving($having);
+            $sql[] = $this->normalizeBoolean($having['boolean']) . ' ' . $this->compileHaving($having);
         }
 
         return 'having ' . $this->removeLeadingBoolean(implode(' ', $sql));
@@ -1820,6 +1826,27 @@ class Grammar extends BaseGrammar
         }
 
         return $sql;
+    }
+
+    /**
+     * Get the boolean that joins a clause to the one before it, in lower case.
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function normalizeBoolean(string $boolean): string
+    {
+        // The boolean is written into the SQL as it is, and callers often take it from a request.
+        if (isset(static::BOOLEANS[$boolean])) {
+            return $boolean;
+        }
+
+        $lower = strtolower($boolean);
+
+        if (isset(static::BOOLEANS[$lower])) {
+            return $lower;
+        }
+
+        throw new InvalidArgumentException('Clause boolean must be "and", "or", "and not", or "or not".');
     }
 
     /**

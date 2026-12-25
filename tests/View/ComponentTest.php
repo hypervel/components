@@ -575,6 +575,10 @@ class ComponentTest extends TestCase
 
         $cache = (fn () => $componentA::$bladeViewCache)->call($componentA);
         $this->assertSame([$cacheBKey => $compiledViewNameB], $cache);
+        $this->assertSame(
+            [hash('xxh128', 'B') => 'B'],
+            (fn () => $componentA::$inlineViewSources)->call($componentA)
+        );
 
         $this->assertSame($compiledViewNameB, $componentB->resolveView());
         $this->assertSame($compiledViewNameA, $componentA->resolveView());

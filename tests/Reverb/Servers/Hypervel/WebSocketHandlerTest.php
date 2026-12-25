@@ -232,14 +232,17 @@ class WebSocketHandlerTest extends TestCase
 
     public function testOnMessageRejectsOversizedMessage(): void
     {
-        $connection = $this->createStoredConnection(1);
+        $transport = Double::for(WebSocketServer::class)->strict();
+        $transport->expects('isEstablished')->with(1)->returns(true);
+        $transport->expects('disconnect')
+            ->with(1, WEBSOCKET_CLOSE_MESSAGE_TOO_BIG, 'Maximum message size exceeded')
+            ->returns(true);
+        $this->createStoredConnection(1, $transport);
 
         // The message should NOT reach PusherServer
         $this->pusherServer->expects('message')->never();
 
         $swooleServer = Double::for(WebSocketServer::class)->strict();
-        $swooleServer->expects('push')
-            ->with(1, 'Maximum message size exceeded');
 
         $frame = new Frame;
         $frame->fd = 1;
@@ -354,12 +357,12 @@ class WebSocketHandlerTest extends TestCase
     /**
      * Create a Reverb Connection and store it in the handler's static map.
      */
-    private function createStoredConnection(int $fd): ReverbConnection
+    private function createStoredConnection(int $fd, ?WebSocketServer $server = null): ReverbConnection
     {
         $app = $this->app->make(ApplicationProvider::class)->all()->first();
 
         $wsConnection = new Connection(
-            Double::for(WebSocketServer::class)->strict(),
+            $server ?? Double::for(WebSocketServer::class)->strict(),
             $fd,
         );
 

@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
 use Psr\Clock\ClockInterface;
+use SensitiveParameter;
 
 use function ceil;
 use function hash;
@@ -56,7 +57,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
     /**
      * Get the two factor authentication QR code URL.
      */
-    public function qrCodeUrl(string $companyName, string $companyEmail, string $secret): string
+    public function qrCodeUrl(string $companyName, string $companyEmail, #[SensitiveParameter] string $secret): string
     {
         return 'otpauth://totp/'
             . rawurlencode($companyName)
@@ -77,7 +78,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
     /**
      * Verify the given code.
      */
-    public function verify(string $secret, string $code): bool
+    public function verify(#[SensitiveParameter] string $secret, #[SensitiveParameter] string $code): bool
     {
         $window = $this->window();
         $totp = TOTP::createFromSecret($secret, $this->clock);
@@ -99,7 +100,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
     /**
      * Find the matching TOTP timecode.
      */
-    private function matchingTimecode(TOTP $totp, string $code, int $window): ?int
+    private function matchingTimecode(TOTP $totp, #[SensitiveParameter] string $code, int $window): ?int
     {
         $currentTimecode = intdiv($this->clock->now()->getTimestamp(), self::PERIOD);
         $firstTimecode = max(0, $currentTimecode - $window);
@@ -132,7 +133,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
     /**
      * Get the replay cache key.
      */
-    private function replayCacheKey(string $secret, string $code): string
+    private function replayCacheKey(#[SensitiveParameter] string $secret, #[SensitiveParameter] string $code): string
     {
         return 'fortify.2fa_codes.' . hash('sha256', $secret . '|' . $code);
     }

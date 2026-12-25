@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Client\Concerns;
 
+use SensitiveParameter;
+
 use function array_is_list;
 use function array_values;
 use function in_array;
@@ -31,7 +33,7 @@ trait MergesRequestOptions
      * @param array<string, mixed> ...$layers
      * @return array<string, mixed>
      */
-    protected function mergeOptionLayers(array ...$layers): array
+    protected function mergeOptionLayers(#[SensitiveParameter] array ...$layers): array
     {
         $merged = [];
 
@@ -61,7 +63,7 @@ trait MergesRequestOptions
      * would mix entries from both layers. The lists of a mergeable option, such as
      * multipart parts, accumulate instead.
      */
-    protected function mergeOptionValue(mixed $current, mixed $value, bool $mergeable = false): mixed
+    protected function mergeOptionValue(#[SensitiveParameter] mixed $current, #[SensitiveParameter] mixed $value, bool $mergeable = false): mixed
     {
         if (! is_array($current) || ! is_array($value)) {
             return $value;

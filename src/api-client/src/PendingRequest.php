@@ -30,6 +30,7 @@ use JsonSerializable;
 use LogicException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
+use SensitiveParameter;
 use Throwable;
 use UnitEnum;
 
@@ -190,7 +191,7 @@ class PendingRequest implements Transient
         $this->getRequest()->prependMiddleware(function (callable $handler) use ($middleware): callable {
             $middlewareHandler = $middleware($handler);
 
-            return function (RequestInterface $request, array $options) use ($middlewareHandler): PromiseInterface {
+            return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($middlewareHandler): PromiseInterface {
                 $this->activeRequest = null;
 
                 return $middlewareHandler($request, $options);
@@ -325,7 +326,7 @@ class PendingRequest implements Transient
      * @throws ConnectionException|Throwable
      * @throws InvalidArgumentException
      */
-    public function send(string $method, string $url, array $options = []): ApiResource
+    public function send(string $method, string $url, #[SensitiveParameter] array $options = []): ApiResource
     {
         return $this->sendRequest('send', $method, $url, $options);
     }
@@ -358,7 +359,7 @@ class PendingRequest implements Transient
      *
      * @return TResource
      */
-    protected function sendRequest(string $method, mixed ...$arguments): ApiResource
+    protected function sendRequest(string $method, #[SensitiveParameter] mixed ...$arguments): ApiResource
     {
         try {
             /** @var HttpResponse $response */
@@ -414,7 +415,7 @@ class PendingRequest implements Transient
 
         $request = Http::createPendingRequest()->withTelescopeTags([TelescopeTag::ApiClient]);
         $request->prependMiddleware(function (callable $handler) use ($request): callable {
-            return function (RequestInterface $psrRequest, array $options) use ($handler, $request): PromiseInterface {
+            return function (RequestInterface $psrRequest, #[SensitiveParameter] array $options) use ($handler, $request): PromiseInterface {
                 $httpRequest = (new HttpRequest($psrRequest))
                     ->withData($options[ClientPendingRequest::DATA_OPTION] ?? [])
                     ->setRequestAttributes($request->attributes());
@@ -435,7 +436,7 @@ class PendingRequest implements Transient
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         return $this->forwardDecoratedCallTo(
             $this->getRequest(),

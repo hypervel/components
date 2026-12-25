@@ -56,6 +56,7 @@ use PhpParser\Node\UnionType;
 use PhpParser\Node\VariadicPlaceholder;
 use PhpParser\NodeFinder;
 use PhpParser\NodeVisitorAbstract;
+use SensitiveParameter;
 
 use function array_any;
 use function array_map;
@@ -336,12 +337,23 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
         foreach ($parameters as $parameter) {
             $parameter = clone $parameter;
-            $parameter->attrGroups = [];
+            $parameter->attrGroups = [$this->sensitiveParameterAttribute()];
             $parameter->flags = 0;
             $helperParameters[] = $parameter;
         }
 
         return $helperParameters;
+    }
+
+    /**
+     * Build the attribute that keeps a generated parameter's value out of exception traces.
+     *
+     * Generated frames drop the source attributes, so without this an intercepted method
+     * would show a value its author marked as sensitive.
+     */
+    private function sensitiveParameterAttribute(): AttributeGroup
+    {
+        return new AttributeGroup([new Attribute(new FullyQualified(SensitiveParameter::class))]);
     }
 
     /**
@@ -356,7 +368,8 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             new Param(
                 new Variable($this->argumentMapVariable),
                 type: new Identifier('array'),
-                byRef: array_any($method->params, static fn (Param $parameter): bool => $parameter->byRef)
+                byRef: array_any($method->params, static fn (Param $parameter): bool => $parameter->byRef),
+                attrGroups: [$this->sensitiveParameterAttribute()]
             ),
         ];
 

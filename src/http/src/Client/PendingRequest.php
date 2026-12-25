@@ -336,6 +336,7 @@ class PendingRequest implements Transient
     public function __construct(
         protected ?Factory $factory = null,
         array $middleware = [],
+        #[SensitiveParameter]
         array $options = [],
     ) {
         $this->middleware = new Collection($middleware);
@@ -353,7 +354,7 @@ class PendingRequest implements Transient
 
         // A bound callback would keep the request alive until cyclic garbage collection runs.
         $this->beforeSendingCallbacks = new Collection([
-            static function (Request $request, array $options, PendingRequest $pendingRequest): void {
+            static function (Request $request, #[SensitiveParameter] array $options, PendingRequest $pendingRequest): void {
                 $pendingRequest->request = $request;
                 $pendingRequest->cookies = $options['cookies'];
 
@@ -535,7 +536,7 @@ class PendingRequest implements Transient
      * @param array<string, mixed> $headers
      * @return $this
      */
-    public function withHeaders(array $headers): static
+    public function withHeaders(#[SensitiveParameter] array $headers): static
     {
         $this->options = array_merge_recursive($this->options, [
             'headers' => $headers,
@@ -549,7 +550,7 @@ class PendingRequest implements Transient
      *
      * @return $this
      */
-    public function withHeader(string $name, mixed $value): static
+    public function withHeader(string $name, #[SensitiveParameter] mixed $value): static
     {
         return $this->withHeaders([$name => $value]);
     }
@@ -560,7 +561,7 @@ class PendingRequest implements Transient
      * @param array<string, mixed> $headers
      * @return $this
      */
-    public function replaceHeaders(array $headers): static
+    public function replaceHeaders(#[SensitiveParameter] array $headers): static
     {
         $this->options['headers'] = array_merge($this->options['headers'] ?? [], $headers);
 
@@ -636,7 +637,7 @@ class PendingRequest implements Transient
      *
      * @return $this
      */
-    public function withCookie(SetCookie $cookie): static
+    public function withCookie(#[SensitiveParameter] SetCookie $cookie): static
     {
         if ($cookie->getDomain() === null) {
             throw new InvalidArgumentException('An outgoing cookie must have a domain.');
@@ -657,7 +658,7 @@ class PendingRequest implements Transient
      * @param array<array-key, mixed> $cookies
      * @return $this
      */
-    public function withCookies(array $cookies, string $domain): static
+    public function withCookies(#[SensitiveParameter] array $cookies, string $domain): static
     {
         foreach (CookieJar::fromArray($cookies, $domain) as $cookie) {
             $this->cookies->setCookie($cookie);
@@ -820,7 +821,7 @@ class PendingRequest implements Transient
      * @param array<string, mixed> $options
      * @return $this
      */
-    public function withOptions(array $options): static
+    public function withOptions(#[SensitiveParameter] array $options): static
     {
         $this->validateRequestOptions($options, 'fluent HTTP request options');
         $this->options = $this->mergeOptionLayers($this->options, $options);
@@ -1029,7 +1030,7 @@ class PendingRequest implements Transient
     {
         $values = func_get_args();
 
-        return $this->beforeSending(static function (Request $request, array $options) use ($values): void {
+        return $this->beforeSending(static function (Request $request, #[SensitiveParameter] array $options) use ($values): void {
             foreach (array_merge($values, [$request, $options]) as $value) {
                 VarDumper::dump($value);
             }
@@ -1045,7 +1046,7 @@ class PendingRequest implements Transient
     {
         $values = func_get_args();
 
-        return $this->beforeSending(static function (Request $request, array $options) use ($values): never {
+        return $this->beforeSending(static function (Request $request, #[SensitiveParameter] array $options) use ($values): never {
             foreach (array_merge($values, [$request, $options]) as $value) {
                 VarDumper::dump($value);
             }
@@ -1200,7 +1201,7 @@ class PendingRequest implements Transient
      * @throws ConnectionException|Throwable
      * @throws InvalidArgumentException
      */
-    public function send(string $method, string $url, array $options = []): PromiseInterface|Response
+    public function send(string $method, string $url, #[SensitiveParameter] array $options = []): PromiseInterface|Response
     {
         if (! Str::startsWith($url, ['http://', 'https://'])) {
             $url = ltrim(rtrim($this->baseUrl, '/') . '/' . ltrim($url, '/'), '/');
@@ -1323,7 +1324,7 @@ class PendingRequest implements Transient
      *
      * @throws InvalidArgumentException
      */
-    protected function parseHttpOptions(array $options): array
+    protected function parseHttpOptions(#[SensitiveParameter] array $options): array
     {
         if (isset($options[$this->bodyFormat])) {
             if ($this->bodyFormat === 'multipart') {
@@ -1422,7 +1423,7 @@ class PendingRequest implements Transient
      *
      * @param array<string, mixed> $options
      */
-    protected function rewindMultipartStreams(array $options): void
+    protected function rewindMultipartStreams(#[SensitiveParameter] array $options): void
     {
         if (! is_array($options['multipart'] ?? null)) {
             return;
@@ -1444,7 +1445,7 @@ class PendingRequest implements Transient
      *
      * @throws Exception
      */
-    protected function makePromise(string $method, string $url, array $options = [], int $attempt = 1): PromiseInterface
+    protected function makePromise(string $method, string $url, #[SensitiveParameter] array $options = [], int $attempt = 1): PromiseInterface
     {
         return $this->promise = $this->sendRequest($method, $url, $options)
             ->then(function (ResponseInterface $message) {
@@ -1508,6 +1509,7 @@ class PendingRequest implements Transient
         Response|Throwable $response,
         string $method,
         string $url,
+        #[SensitiveParameter]
         array $options,
         int $attempt
     ): mixed {
@@ -1586,7 +1588,7 @@ class PendingRequest implements Transient
      *
      * @throws Exception
      */
-    protected function sendRequest(string $method, string $url, array $options = []): PromiseInterface|ResponseInterface
+    protected function sendRequest(string $method, string $url, #[SensitiveParameter] array $options = []): PromiseInterface|ResponseInterface
     {
         // A custom client can bypass request capture and statistics on any attempt.
         $this->request = null;
@@ -1646,7 +1648,7 @@ class PendingRequest implements Transient
      * @param array<string, mixed> $options
      * @return array<array-key, mixed>
      */
-    protected function parseRequestData(string $method, string $url, array $options): array
+    protected function parseRequestData(string $method, string $url, #[SensitiveParameter] array $options): array
     {
         if ($this->bodyFormat === 'body') {
             return [];
@@ -1688,7 +1690,7 @@ class PendingRequest implements Transient
      *
      * @throws InvalidArgumentException
      */
-    protected function normalizeRequestOptions(array $options): array
+    protected function normalizeRequestOptions(#[SensitiveParameter] array $options): array
     {
         foreach ($options as $key => $value) {
             if ($key === 'headers' && is_array($value)) {
@@ -1753,7 +1755,7 @@ class PendingRequest implements Transient
      *
      * @throws InvalidArgumentException
      */
-    protected function normalizeHeaderValues(array $headers): array
+    protected function normalizeHeaderValues(#[SensitiveParameter] array $headers): array
     {
         $normalized = [];
 
@@ -1776,7 +1778,7 @@ class PendingRequest implements Transient
      *
      * @throws InvalidArgumentException
      */
-    protected function normalizeHeaderValue(mixed $value): string|array
+    protected function normalizeHeaderValue(#[SensitiveParameter] mixed $value): string|array
     {
         if (is_array($value)) {
             if ($value === []) {
@@ -1904,7 +1906,7 @@ class PendingRequest implements Transient
     /**
      * Normalize the given request option value.
      */
-    protected function normalizeRequestOptionValue(mixed $value): mixed
+    protected function normalizeRequestOptionValue(#[SensitiveParameter] mixed $value): mixed
     {
         if (is_array($value)) {
             $normalized = [];
@@ -2061,7 +2063,7 @@ class PendingRequest implements Transient
         $stack = $this->pushHandlers(HandlerStack::create($handler));
 
         if ($handler instanceof SwooleHandler) {
-            $stack->before('destination_policy', static fn (callable $next): Closure => static function (RequestInterface $request, array $options) use ($next): PromiseInterface {
+            $stack->before('destination_policy', static fn (callable $next): Closure => static function (RequestInterface $request, #[SensitiveParameter] array $options) use ($next): PromiseInterface {
                 if (isset($options[self::DESTINATION_POLICY_OPTION])) {
                     throw new UnsupportedTransportException('destination policy');
                 }
@@ -2074,7 +2076,7 @@ class PendingRequest implements Transient
         } elseif ($this->handler === null) {
             $allowUrlFopen = (bool) ini_get('allow_url_fopen');
 
-            $stack->before('destination_policy', fn (callable $handler): Closure => function (RequestInterface $request, array $options) use ($handler, $allowUrlFopen): PromiseInterface {
+            $stack->before('destination_policy', fn (callable $handler): Closure => function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler, $allowUrlFopen): PromiseInterface {
                 if (isset($options[self::DESTINATION_POLICY_OPTION])) {
                     return $handler($request, $options);
                 }
@@ -2150,7 +2152,7 @@ class PendingRequest implements Transient
     protected function buildPreparedBodyHandler(): Closure
     {
         return function ($handler) {
-            return function ($request, $options) use ($handler) {
+            return function ($request, #[SensitiveParameter] $options) use ($handler) {
                 $options[self::PREPARED_BODY_OPTION] = $request->getBody();
 
                 return $handler($request, $options);
@@ -2164,7 +2166,7 @@ class PendingRequest implements Transient
     public function buildBeforeSendingHandler(): Closure
     {
         return function ($handler) {
-            return function ($request, $options) use ($handler) {
+            return function ($request, #[SensitiveParameter] $options) use ($handler) {
                 ++$this->sendCount;
 
                 $preparedBody = $options[self::PREPARED_BODY_OPTION] ?? $request->getBody();
@@ -2189,7 +2191,7 @@ class PendingRequest implements Transient
     public function buildRecorderHandler(): Closure
     {
         return function ($handler) {
-            return function ($request, $options) use ($handler) {
+            return function ($request, #[SensitiveParameter] $options) use ($handler) {
                 $promise = $handler($request, $options);
 
                 return $promise->then(
@@ -2228,7 +2230,7 @@ class PendingRequest implements Transient
     public function buildStubHandler(): Closure
     {
         return function ($handler) {
-            return function ($request, $options) use ($handler) {
+            return function ($request, #[SensitiveParameter] $options) use ($handler) {
                 $response = null;
 
                 if ($this->stubCallbacks !== null && $this->stubCallbacks->isNotEmpty()) {
@@ -2360,7 +2362,7 @@ class PendingRequest implements Transient
     protected function buildDestinationPolicyHandler(): Closure
     {
         return function (callable $handler): Closure {
-            return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+            return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
                 if (! isset($options[self::DESTINATION_POLICY_OPTION])) {
                     return $handler($request, $options);
                 }
@@ -2388,6 +2390,7 @@ class PendingRequest implements Transient
         callable $handler,
         DestinationPolicy $policy,
         RequestInterface $request,
+        #[SensitiveParameter]
         array $options,
     ): PromiseInterface {
         $proxy = $options['proxy'] ?? '';
@@ -2482,7 +2485,7 @@ class PendingRequest implements Transient
      * @param array<string, mixed> $options
      * @return array{ResolvedDestination, array<string, float>}
      */
-    private function resolveDestinationWithinTimeout(DestinationPolicy $policy, string $url, array $options): array
+    private function resolveDestinationWithinTimeout(DestinationPolicy $policy, string $url, #[SensitiveParameter] array $options): array
     {
         // Guzzle treats a zero limit as unlimited, so only positive limits bound resolution.
         $limits = [];
@@ -2519,7 +2522,7 @@ class PendingRequest implements Transient
      *
      * @param array<string, mixed> $options
      */
-    public function runBeforeSendingCallbacks(RequestInterface $request, array $options): RequestInterface
+    public function runBeforeSendingCallbacks(RequestInterface $request, #[SensitiveParameter] array $options): RequestInterface
     {
         return tap($request, function (&$request) use ($options) {
             $preparedBody = $options[self::PREPARED_BODY_OPTION] ?? $request->getBody();
@@ -2569,7 +2572,7 @@ class PendingRequest implements Transient
      * @param array<string, mixed> ...$options
      * @return array<string, mixed>
      */
-    public function mergeOptions(array ...$options): array
+    public function mergeOptions(#[SensitiveParameter] array ...$options): array
     {
         foreach ($options as $layer) {
             $this->validateRequestOptions($layer, 'request options');
@@ -2898,7 +2901,7 @@ class PendingRequest implements Transient
      * @param null|array<string, mixed> $config
      * @return $this
      */
-    public function connection(string $connection, ?array $config = null): static
+    public function connection(string $connection, #[SensitiveParameter] ?array $config = null): static
     {
         if ($this->factory !== null && ! $this->factory->hasConnection($connection)) {
             throw new InvalidArgumentException("Connection [{$connection}] is not registered.");
@@ -2955,7 +2958,7 @@ class PendingRequest implements Transient
      *
      * @param array<string, mixed> $options
      */
-    protected function validateRequestOptions(array $options, string $source): void
+    protected function validateRequestOptions(#[SensitiveParameter] array $options, string $source): void
     {
         ReservedOptions::reject($options, false, $source);
     }

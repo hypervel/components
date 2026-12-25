@@ -10,6 +10,7 @@ use LogicException;
 use Redis;
 use RedisCluster;
 use RedisException;
+use SensitiveParameter;
 use Throwable;
 
 use function array_any;
@@ -428,7 +429,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      * @param array<string, mixed> $context
      * @return array<string, mixed>
      */
-    protected function normalizeClusterContext(array $context): array
+    protected function normalizeClusterContext(#[SensitiveParameter] array $context): array
     {
         if (isset($context['ssl']) && is_array($context['ssl'])) {
             return $context['ssl'];

@@ -21,6 +21,7 @@ use Hypervel\Coordinator\Constants;
 use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Http\FdGetter;
+use Hypervel\Foundation\Http\Middleware\InvokeDeferredCallbacks;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\HttpServer\Events\RequestCanceled;
 use Hypervel\HttpServer\Events\RequestHandled;
@@ -28,6 +29,7 @@ use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\HttpServer\Events\ResponseSent;
 use Hypervel\HttpServer\RequestBridge;
 use Hypervel\HttpServer\ResponseBridge;
+use Hypervel\Routing\Pipeline;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Defer\DeferredCallback;
@@ -54,6 +56,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function class_exists;
 use function error_log;
 use function explode;
@@ -124,6 +128,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
         $terminalException = null;
         $httpResponse = null;
         $responseSent = false;
+        $globalMiddleware = [];
 
         try {
             try {
@@ -169,14 +174,30 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 // dispatchToCallback() performs the full Router context lifecycle
                 // (findRoute, context setup, RouteMatched event, middleware pipeline)
                 // but calls our handshake handler instead of the route's controller.
-                $httpResponse = $this->getRouter()->dispatchToCallback(
-                    $httpRequest,
-                    fn (HttpRequest $req) => $this->handshakeHandler->handleHandshake($req)
-                );
+                $dispatch = function (HttpRequest $httpRequest): Response {
+                    // A global middleware may pass on a different request, as it may to the HTTP kernel.
+                    RequestContext::set($httpRequest);
+
+                    return $this->getRouter()->dispatchToCallback(
+                        $httpRequest,
+                        fn (HttpRequest $httpRequest) => $this->handshakeHandler->handleHandshake($httpRequest)
+                    );
+                };
+
+                // A handshake is an HTTP request, so the application's global middleware applies to it,
+                // in the same pipeline the HTTP kernel uses.
+                $globalMiddleware = $this->shouldSkipMiddleware() ? [] : $this->getGlobalMiddleware();
+
+                $httpResponse = $globalMiddleware === []
+                    ? $dispatch($httpRequest)
+                    : (new Pipeline($this->container))
+                        ->send($httpRequest)
+                        ->through($globalMiddleware)
+                        ->then($dispatch);
 
                 if ($httpResponse->getStatusCode() === Response::HTTP_SWITCHING_PROTOCOLS) {
                     /** @var class-string $class */
-                    $class = $httpRequest->route()->getControllerClass();
+                    $class = $this->getRouter()->current()->getControllerClass();
                     $instance = $this->container->make($class);
                     $server = $this->getServer();
                     $handshake = [$fd, $class, $instance, $server];
@@ -248,7 +269,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 if ($server->isEstablished($fd)) {
                     // No yield may occur between the native liveness check and
                     // publication, or onClose could miss the committed connection.
-                    $this->deferOnOpen($request, $instance, $server, $fd, $httpRequest, $httpResponse);
+                    $this->deferOnOpen($request, $instance, $server, $fd, $httpRequest, $httpResponse, $globalMiddleware);
                     FdCollector::set($fd, $class);
                     $committed = true;
 
@@ -258,7 +279,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
 
             if ($httpRequest !== null) {
                 try {
-                    $this->terminateRouteMiddleware($httpRequest, $httpResponse);
+                    $this->terminateMiddleware($httpRequest, $httpResponse, $globalMiddleware);
                 } catch (Throwable $throwable) {
                     if (($cancellation = FailureReporter::capture($terminalException, $throwable)) !== null) {
                         throw $cancellation;
@@ -307,82 +328,96 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
         CoroutineContext::set(WebSocketContext::FD, $fd);
 
         try {
-            $class = FdCollector::get($fd);
-            if ($class === null) {
-                $this->logger->warning(sprintf('WebSocket: fd[%d] does not exist.', $fd));
-
-                return;
-            }
-
-            $instance = $this->container->make($class);
-        } catch (CanceledException) {
-            // Swoole 6.2 disables SW_RECOVER_CANCELED_EXCEPTION, so cancellation
-            // escaping an unguarded callback coroutine terminates the worker.
-            return;
-        } catch (Throwable $throwable) {
-            $this->reportCallbackFailure($throwable);
-
-            return;
-        }
-
-        if (! $instance instanceof OnMessageInterface) {
             try {
-                $this->logger->warning($instance::class . ' is not instanceof ' . OnMessageInterface::class);
+                $class = FdCollector::get($fd);
+                if ($class === null) {
+                    $this->logger->warning(sprintf('WebSocket: fd[%d] does not exist.', $fd));
+
+                    return;
+                }
+
+                $instance = $this->container->make($class);
             } catch (CanceledException) {
+                // Swoole 6.2 disables SW_RECOVER_CANCELED_EXCEPTION, so cancellation
+                // escaping an unguarded callback coroutine terminates the worker.
                 return;
             } catch (Throwable $throwable) {
                 $this->reportCallbackFailure($throwable);
-            }
-
-            return;
-        }
-
-        $exception = null;
-
-        try {
-            if ($this->event?->hasListeners(MessageReceived::class)) {
-                $this->event->dispatch(new MessageReceived($fd, $frame, $this->serverName));
-            }
-        } catch (Throwable $throwable) {
-            if (Coroutine::causedByCancellation($throwable)) {
-                $this->messageCanceled($fd, $frame, $throwable);
 
                 return;
             }
 
-            $exception = $throwable;
-            $this->reportCallbackFailure($throwable);
-        }
+            if (! $instance instanceof OnMessageInterface) {
+                // Control frames arrive here when the application enables Swoole's open_websocket_*_frame settings.
+                if ($frame->opcode >= WEBSOCKET_OPCODE_CLOSE) {
+                    return;
+                }
 
-        try {
-            $instance->onMessage($server, $frame);
-        } catch (Throwable $throwable) {
-            if (Coroutine::causedByCancellation($throwable)) {
-                $this->messageCanceled($fd, $frame, $throwable, $exception);
+                try {
+                    // Closing once stops a client from making the worker handle frames no code accepts.
+                    $server->disconnect($fd, WEBSOCKET_CLOSE_DATA_ERROR, 'This endpoint does not accept messages.');
+                } catch (CanceledException) {
+                    return;
+                } catch (Throwable $throwable) {
+                    $this->reportCallbackFailure($throwable);
+                }
 
                 return;
             }
 
-            $exception ??= $throwable;
-            $this->reportCallbackFailure($throwable);
-        }
+            $exception = null;
 
-        try {
-            if ($this->event?->hasListeners(MessageHandled::class)) {
-                $this->event->dispatch(new MessageHandled($fd, $frame, $this->serverName, $exception));
+            try {
+                if ($this->event?->hasListeners(MessageReceived::class)) {
+                    $this->event->dispatch(new MessageReceived($fd, $frame, $this->serverName));
+                }
+            } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    $this->messageCanceled($fd, $frame, $throwable);
+
+                    return;
+                }
+
+                $exception = $throwable;
+                $this->reportCallbackFailure($throwable);
             }
-        } catch (Throwable $throwable) {
-            $this->reportCallbackFailure($throwable);
 
-            // Completion is already published; cancellation only skips the deferred callbacks.
-            if (Coroutine::causedByCancellation($throwable)) {
-                return;
+            try {
+                $instance->onMessage($server, $frame);
+            } catch (Throwable $throwable) {
+                if (Coroutine::causedByCancellation($throwable)) {
+                    $this->messageCanceled($fd, $frame, $throwable, $exception);
+
+                    return;
+                }
+
+                $exception ??= $throwable;
+                $this->reportCallbackFailure($throwable);
             }
 
-            $exception ??= $throwable;
-        }
+            try {
+                if ($this->event?->hasListeners(MessageHandled::class)) {
+                    $this->event->dispatch(new MessageHandled($fd, $frame, $this->serverName, $exception));
+                }
+            } catch (Throwable $throwable) {
+                $this->reportCallbackFailure($throwable);
 
-        $this->invokeDeferredCallbacks($exception === null);
+                // Completion is already published; cancellation only skips the deferred callbacks.
+                if (Coroutine::causedByCancellation($throwable)) {
+                    return;
+                }
+
+                $exception ??= $throwable;
+            }
+
+            $this->invokeDeferredCallbacks($exception === null);
+        } finally {
+            // The connection may have closed while this callback was suspended,
+            // so anything it wrote afterward would otherwise never be released.
+            if (! FdCollector::has($fd)) {
+                WebSocketContext::release($fd);
+            }
+        }
     }
 
     /**
@@ -524,6 +559,23 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
     }
 
     /**
+     * Get the global middleware that handshakes pass through.
+     *
+     * Override in subclasses that serve their own port without the
+     * application's global middleware (e.g. Reverb).
+     *
+     * @return list<string>
+     */
+    protected function getGlobalMiddleware(): array
+    {
+        // The server invokes deferred callbacks itself after onOpen, with the connection's real outcome.
+        return array_values(array_filter(
+            $this->container->make(KernelContract::class)->getGlobalMiddleware(),
+            static fn (mixed $middleware): bool => $middleware !== InvokeDeferredCallbacks::class,
+        ));
+    }
+
+    /**
      * Get the server name.
      */
     public function getServerName(): string
@@ -558,6 +610,8 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
 
     /**
      * Defer connection opening and cleanup until the handshake coroutine exits.
+     *
+     * @param list<string> $globalMiddleware the global middleware the handshake passed through
      */
     protected function deferOnOpen(
         Request $request,
@@ -566,28 +620,16 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
         int $fd,
         HttpRequest $httpRequest,
         Response $httpResponse,
+        array $globalMiddleware,
     ): void {
-        Coroutine::defer(function () use ($request, $instance, $server, $fd, $httpRequest, $httpResponse): void {
+        Coroutine::defer(function () use ($request, $instance, $server, $fd, $httpRequest, $httpResponse, $globalMiddleware): void {
             $failed = false;
 
             try {
-                if ($this->event?->hasListeners(ConnectionOpened::class)) {
-                    $this->event->dispatch(new ConnectionOpened($fd, $request, $this->serverName));
-                }
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    $this->openCanceled($httpRequest, $httpResponse, $throwable);
-
-                    return;
-                }
-
-                $failed = true;
-                $this->reportCallbackFailure($throwable);
-            }
-
-            if ($instance instanceof OnOpenInterface) {
                 try {
-                    $instance->onOpen($server, $request);
+                    if ($this->event?->hasListeners(ConnectionOpened::class)) {
+                        $this->event->dispatch(new ConnectionOpened($fd, $request, $this->serverName));
+                    }
                 } catch (Throwable $throwable) {
                     if (Coroutine::causedByCancellation($throwable)) {
                         $this->openCanceled($httpRequest, $httpResponse, $throwable);
@@ -598,43 +640,77 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                     $failed = true;
                     $this->reportCallbackFailure($throwable);
                 }
-            }
 
-            // Termination may yield and let onClose run, so run it after onOpen
-            // has initialized the connection. Drain handshake defers afterward.
-            try {
-                $this->terminateRouteMiddleware($httpRequest, $httpResponse);
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    $this->openCanceled($httpRequest, $httpResponse, $throwable);
+                if ($instance instanceof OnOpenInterface) {
+                    try {
+                        $instance->onOpen($server, $request);
+                    } catch (Throwable $throwable) {
+                        if (Coroutine::causedByCancellation($throwable)) {
+                            $this->openCanceled($httpRequest, $httpResponse, $throwable);
 
-                    return;
+                            return;
+                        }
+
+                        $failed = true;
+                        $this->reportCallbackFailure($throwable);
+                    }
                 }
 
-                $failed = true;
-                $this->reportCallbackFailure($throwable);
-            }
+                // Termination may yield and let onClose run, so run it after onOpen
+                // has initialized the connection. Drain handshake defers afterward.
+                try {
+                    $this->terminateMiddleware($httpRequest, $httpResponse, $globalMiddleware);
+                } catch (Throwable $throwable) {
+                    if (Coroutine::causedByCancellation($throwable)) {
+                        $this->openCanceled($httpRequest, $httpResponse, $throwable);
 
-            $this->invokeDeferredCallbacks(! $failed);
+                        return;
+                    }
+
+                    $failed = true;
+                    $this->reportCallbackFailure($throwable);
+                }
+
+                $this->invokeDeferredCallbacks(! $failed);
+            } finally {
+                // The connection may have closed while this callback was suspended,
+                // so anything it wrote afterward would otherwise never be released.
+                if (! FdCollector::has($fd)) {
+                    WebSocketContext::release($fd);
+                }
+            }
         });
     }
 
     /**
-     * Terminate the middleware used by the handshake route.
+     * Determine if middleware has been disabled for the application.
      */
-    private function terminateRouteMiddleware(HttpRequest $request, Response $response): void
+    private function shouldSkipMiddleware(): bool
     {
-        $route = $request->route();
+        return $this->container->bound('middleware.disable')
+            && $this->container->make('middleware.disable') === true;
+    }
 
-        if ($route === null
-            || ($this->container->bound('middleware.disable')
-                && $this->container->make('middleware.disable') === true)) {
+    /**
+     * Terminate the middleware the handshake passed through.
+     *
+     * @param list<string> $globalMiddleware
+     */
+    private function terminateMiddleware(HttpRequest $request, Response $response, array $globalMiddleware): void
+    {
+        if ($this->shouldSkipMiddleware()) {
             return;
         }
 
+        // A global middleware can answer or fail before a route is matched.
+        $route = $request->route();
+        $middlewares = [
+            ...($route === null ? [] : $this->getRouter()->gatherRouteMiddleware($route)),
+            ...$globalMiddleware,
+        ];
         $exception = null;
 
-        foreach ($this->getRouter()->gatherRouteMiddleware($route) as $middleware) {
+        foreach ($middlewares as $middleware) {
             if (! is_string($middleware)) {
                 continue;
             }

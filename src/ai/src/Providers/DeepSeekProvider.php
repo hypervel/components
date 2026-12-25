@@ -11,6 +11,7 @@ use Hypervel\Ai\Providers\Concerns\GeneratesText;
 use Hypervel\Ai\Providers\Concerns\HasTextGateway;
 use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class DeepSeekProvider extends Provider implements TextProvider
 {
@@ -23,7 +24,7 @@ class DeepSeekProvider extends Provider implements TextProvider
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

@@ -3079,6 +3079,56 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->select('*')->from('users')->orderBy('age', 'asec');
     }
 
+    #[TestWith(['and', 'and'])]
+    #[TestWith(['or', 'or'])]
+    #[TestWith(['and not', 'and not'])]
+    #[TestWith(['or not', 'or not'])]
+    #[TestWith(['OR NOT', 'or not'])]
+    public function testClauseBooleansCompileInLowerCase(string $boolean, string $compiled): void
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')
+            ->where('id', '=', 1)
+            ->where('name', '=', 'foo', $boolean)
+            ->having('age', '>', 1)
+            ->having('votes', '>', 2, $boolean);
+
+        $this->assertSame(
+            "select * from \"users\" where \"id\" = ? {$compiled} \"name\" = ? having \"age\" > ? {$compiled} \"votes\" > ?",
+            $builder->toSql(),
+        );
+    }
+
+    #[DataProvider('clausesWithAnInvalidBoolean')]
+    public function testInvalidClauseBooleanIsRejected(Closure $compile): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Clause boolean must be "and", "or", "and not", or "or not".');
+
+        $compile($this->getPostgresBuilder()->from('users'), 'or 1 = 1 or');
+    }
+
+    /**
+     * Provide the clauses a boolean is compiled into.
+     *
+     * @return array<string, array{Closure(Builder, string): mixed}>
+     */
+    public static function clausesWithAnInvalidBoolean(): array
+    {
+        return [
+            'where' => [static fn (Builder $query, string $boolean) => $query->where('id', '=', 1, $boolean)->toSql()],
+            'having' => [static fn (Builder $query, string $boolean) => $query->having('id', '>', 1, $boolean)->toSql()],
+            'join' => [static fn (Builder $query, string $boolean) => $query->join(
+                'orders',
+                static fn (JoinClause $join) => $join->on('users.id', '=', 'orders.user_id', $boolean),
+            )->toSql()],
+            'update from a join' => [static fn (Builder $query, string $boolean) => $query->join(
+                'orders',
+                static fn (JoinClause $join) => $join->on('users.id', '=', 'orders.user_id', $boolean),
+            )->updateFrom(['name' => 'foo'])],
+        ];
+    }
+
     public function testHavings(): void
     {
         $builder = $this->getBuilder();

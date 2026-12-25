@@ -161,7 +161,7 @@ abstract class TestCase extends BaseTestCase
             $signature .= ":{$data}";
         }
 
-        return 'app-key:' . hash_hmac('sha256', $signature, 'reverb-secret');
+        return 'reverb-key:' . hash_hmac('sha256', $signature, 'reverb-secret');
     }
 
     /**

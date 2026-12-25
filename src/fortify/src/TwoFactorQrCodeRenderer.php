@@ -9,6 +9,7 @@ use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use RuntimeException;
+use SensitiveParameter;
 
 use function is_string;
 use function trim;
@@ -22,7 +23,7 @@ class TwoFactorQrCodeRenderer
     /**
      * Render the QR code URL as SVG.
      */
-    public function svg(string $url): string
+    public function svg(#[SensitiveParameter] string $url): string
     {
         $svg = (new QRCode(new QROptions([
             'addQuietzone' => false,

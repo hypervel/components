@@ -775,7 +775,7 @@ class Grammar extends BaseGrammar
         $sql = [];
 
         foreach ($predicates as $where) {
-            $sql[] = $where['boolean'] . ' ' . $this->{'where' . $where['type']}($query, $where);
+            $sql[] = $this->normalizeBoolean($where['boolean']) . ' ' . $this->{'where' . $where['type']}($query, $where);
         }
 
         return $clause . ' ' . $this->removeLeadingBoolean(implode(' ', $sql));

@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function array_map;
@@ -152,7 +153,7 @@ class RedisConfig
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    private function parseConnectionConfiguration(array $config): array
+    private function parseConnectionConfiguration(#[SensitiveParameter] array $config): array
     {
         $parsed = (new ConfigurationUrlParser)->parseConfiguration($config);
 
@@ -192,7 +193,7 @@ class RedisConfig
     /**
      * Validate a Redis connection config entry.
      */
-    private function validateConnectionConfig(string $name, mixed $connectionConfig): void
+    private function validateConnectionConfig(string $name, #[SensitiveParameter] mixed $connectionConfig): void
     {
         if (! is_array($connectionConfig)) {
             throw new InvalidArgumentException(sprintf('The redis connection [%s] must be an array.', $name));
@@ -275,7 +276,7 @@ class RedisConfig
      * @param array<string, mixed> $connectionConfig
      * @return array<string, mixed>
      */
-    private function normalizeClusterConfiguration(string $name, array $connectionConfig): array
+    private function normalizeClusterConfiguration(string $name, #[SensitiveParameter] array $connectionConfig): array
     {
         /** @var null|'tcp'|'tls' $scheme */
         $scheme = $connectionConfig['scheme'];

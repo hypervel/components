@@ -7,6 +7,7 @@ namespace Hypervel\Grpc;
 use Countable;
 use InvalidArgumentException;
 use IteratorAggregate;
+use SensitiveParameter;
 use Traversable;
 
 use function array_is_list;
@@ -48,7 +49,7 @@ final class Metadata implements Countable, IteratorAggregate
     /**
      * @param array<string, list<string>> $values
      */
-    private function __construct(private readonly array $values)
+    private function __construct(#[SensitiveParameter] private readonly array $values)
     {
     }
 
@@ -57,7 +58,7 @@ final class Metadata implements Countable, IteratorAggregate
      *
      * @param array<string, list<string>|string> $values
      */
-    public static function make(array $values = []): self
+    public static function make(#[SensitiveParameter] array $values = []): self
     {
         $normalized = [];
 
@@ -85,7 +86,7 @@ final class Metadata implements Countable, IteratorAggregate
     /**
      * Append values to a metadata key.
      */
-    public function with(string $key, string ...$values): self
+    public function with(string $key, #[SensitiveParameter] string ...$values): self
     {
         if ($values === []) {
             throw new InvalidArgumentException('At least one gRPC metadata value is required.');
@@ -124,7 +125,7 @@ final class Metadata implements Countable, IteratorAggregate
      *
      * @param array<string, list<string>|string>|self $metadata
      */
-    public function merge(self|array $metadata): self
+    public function merge(#[SensitiveParameter] self|array $metadata): self
     {
         $metadata = is_array($metadata) ? self::make($metadata) : $metadata;
         $merged = $this->values;
@@ -230,7 +231,7 @@ final class Metadata implements Countable, IteratorAggregate
     /**
      * Validate an application metadata value.
      */
-    private static function validateValue(string $key, string $value): void
+    private static function validateValue(string $key, #[SensitiveParameter] string $value): void
     {
         if (str_ends_with($key, '-bin')) {
             return;

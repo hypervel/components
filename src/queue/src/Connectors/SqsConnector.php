@@ -18,6 +18,7 @@ use Hypervel\Queue\SqsQueue;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Aws\SerializedCredentialProvider;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function getenv;
 use function gethostname;
@@ -33,7 +34,7 @@ class SqsConnector implements ConnectorInterface
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): Queue
+    public function connect(#[SensitiveParameter] array $config): Queue
     {
         $config = $this->withCredentials(
             $this->getDefaultConfiguration($config)
@@ -61,7 +62,7 @@ class SqsConnector implements ConnectorInterface
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function getDefaultConfiguration(array $config): array
+    protected function getDefaultConfiguration(#[SensitiveParameter] array $config): array
     {
         return [
             'key' => null,
@@ -95,7 +96,7 @@ class SqsConnector implements ConnectorInterface
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function clientConfiguration(array $config): array
+    protected function clientConfiguration(#[SensitiveParameter] array $config): array
     {
         // The queue token is an AWS session credential, while the SDK's
         // top-level token option is an unrelated bearer token.
@@ -121,7 +122,7 @@ class SqsConnector implements ConnectorInterface
      * @return array<string, mixed>
      * @throws InvalidArgumentException
      */
-    protected function withCredentials(array $config): array
+    protected function withCredentials(#[SensitiveParameter] array $config): array
     {
         $credentials = $config['credentials'];
 
@@ -155,7 +156,7 @@ class SqsConnector implements ConnectorInterface
      * @param array<string, mixed> $config
      * @throws InvalidArgumentException
      */
-    protected function resolveCredentialProvider(array $config): mixed
+    protected function resolveCredentialProvider(#[SensitiveParameter] array $config): mixed
     {
         $credentials = $config['credentials'];
         $provider = is_callable($credentials)
@@ -192,7 +193,7 @@ class SqsConnector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function cachedCredentialProvider(callable $provider, array $config): callable
+    protected function cachedCredentialProvider(callable $provider, #[SensitiveParameter] array $config): callable
     {
         [$store, $fallbackStore] = [
             $config['credential_cache']['store'],
@@ -219,7 +220,7 @@ class SqsConnector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    public static function credentialsCacheKey(array $config): string
+    public static function credentialsCacheKey(#[SensitiveParameter] array $config): string
     {
         $credentials = $config['credentials'] ?? null;
 
@@ -295,7 +296,7 @@ class SqsConnector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function credentialCachingEnabled(array $config): bool
+    protected function credentialCachingEnabled(#[SensitiveParameter] array $config): bool
     {
         return $config['credential_cache']['enabled'];
     }

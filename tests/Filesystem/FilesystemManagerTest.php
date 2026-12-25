@@ -37,6 +37,7 @@ use Hypervel\ObjectPool\PoolFingerprint;
 use Hypervel\ObjectPool\PoolManager;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -110,6 +111,7 @@ enum FilesystemTestUnitDisk
 
 class FilesystemManagerTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     private string $tempDir;
@@ -2079,6 +2081,15 @@ class FilesystemManagerTest extends TestCase
         $this->expectExceptionMessageIsOrContains('Driver [missing] is not supported.');
 
         $manager->purge('missing');
+    }
+
+    public function testDiskConfigIsHiddenFromExceptionTraces(): void
+    {
+        $config = ['driver' => 'missing', 'secret' => 'secret-access-key'];
+        $manager = new FilesystemManager($this->getContainer(['disks' => ['missing' => $config]]));
+
+        $this->assertTraceArgumentsHide('secret-access-key', fn () => $manager->disk('missing'));
+        $this->assertTraceArgumentsHide('secret-access-key', fn () => $manager->build($config));
     }
 
     public function testNeverCachedScopedPurgeClosesAClientPoolCreatedThroughEveryEquivalentPath(): void

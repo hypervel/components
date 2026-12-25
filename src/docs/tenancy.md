@@ -2667,10 +2667,11 @@ use App\Models\User;
 use Hypervel\Fortify\Contracts\CreatesNewUsers;
 use Hypervel\Support\Facades\Hash;
 use Hypervel\Tenancy\Facades\Tenancy;
+use SensitiveParameter;
 
 class CreateNewUser implements CreatesNewUsers
 {
-    public function create(array $input): User
+    public function create(#[SensitiveParameter] array $input): User
     {
         // Validate $input...
 

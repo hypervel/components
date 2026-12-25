@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Connectors;
 
 use Hypervel\Queue\Queue;
+use SensitiveParameter;
 
 interface ConnectorInterface
 {
@@ -13,5 +14,5 @@ interface ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    public function connect(array $config): Queue;
+    public function connect(#[SensitiveParameter] array $config): Queue;
 }

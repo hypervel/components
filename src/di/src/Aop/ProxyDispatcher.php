@@ -7,6 +7,7 @@ namespace Hypervel\Di\Aop;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Support\SplPriorityQueue;
+use SensitiveParameter;
 use ValueError;
 
 use function array_is_list;
@@ -32,6 +33,7 @@ class ProxyDispatcher
     public static function dispatch(
         string $className,
         string $methodName,
+        #[SensitiveParameter]
         array $arguments,
         Closure $originalMethod,
         ?object $instance
@@ -59,8 +61,13 @@ class ProxyDispatcher
      * @param list<mixed> $fixed
      * @param array<array-key, mixed> $variadic
      */
-    public static function invokeStrict(Closure $method, array $fixed, array &$variadic = []): mixed
-    {
+    public static function invokeStrict(
+        Closure $method,
+        #[SensitiveParameter]
+        array $fixed,
+        #[SensitiveParameter]
+        array &$variadic = []
+    ): mixed {
         return $method(...$fixed, ...$variadic);
     }
 
@@ -71,8 +78,13 @@ class ProxyDispatcher
      * @param array<int, mixed> $variadic
      * @return list<mixed>
      */
-    public static function resolveArguments(int $count, array $fixed, array $variadic = []): array
-    {
+    public static function resolveArguments(
+        int $count,
+        #[SensitiveParameter]
+        array $fixed,
+        #[SensitiveParameter]
+        array $variadic = []
+    ): array {
         $fixedCount = min($count, count($fixed));
 
         return array_merge(
@@ -87,8 +99,14 @@ class ProxyDispatcher
      * @param array<int, mixed> $fixed
      * @param array<int, mixed> $variadic
      */
-    public static function resolveArgument(int $count, array $fixed, array $variadic, int $position): mixed
-    {
+    public static function resolveArgument(
+        int $count,
+        #[SensitiveParameter]
+        array $fixed,
+        #[SensitiveParameter]
+        array $variadic,
+        int $position
+    ): mixed {
         if ($position < 0) {
             throw new ValueError('func_get_arg(): Argument #1 ($position) must be greater than or equal to 0');
         }
@@ -123,8 +141,12 @@ class ProxyDispatcher
      * @param array<array-key, mixed> $arguments
      * @return list<mixed>
      */
-    public static function captureVariadicArguments(array &$arguments, int $limit, bool $byReference): array
-    {
+    public static function captureVariadicArguments(
+        #[SensitiveParameter]
+        array &$arguments,
+        int $limit,
+        bool $byReference
+    ): array {
         if ($limit === 0) {
             return [];
         }

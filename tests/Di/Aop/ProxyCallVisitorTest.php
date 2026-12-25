@@ -22,12 +22,18 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
 use RuntimeException;
+use SensitiveParameterValue;
 use TypeError;
 use ValueError;
 
+use function array_column;
+use function array_filter;
+use function array_find;
+use function array_walk_recursive;
 use function bin2hex;
 use function dirname;
 use function hash;
+use function ini_set;
 use function method_exists;
 use function preg_quote;
 use function random_bytes;
@@ -88,6 +94,37 @@ PHP, ClassRecordingAspect::class);
             [$first, $second, null],
             Container::getInstance()->make(ClassRecordingAspect::class)->instances
         );
+    }
+
+    public function testGeneratedFramesKeepSensitiveArgumentsOutOfExceptionTraces(): void
+    {
+        $class = $this->proxyClass(<<<'PHP'
+    public function connect(string $host, #[\SensitiveParameter] string $password, string ...$options): never
+    {
+        throw new \RuntimeException(func_get_arg(0));
+    }
+PHP);
+        $ignoreArguments = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            (new $class)->connect('localhost', 'secret-password', 'secret-option');
+        } catch (RuntimeException $exception) {
+        } finally {
+            ini_set('zend.exception_ignore_args', $ignoreArguments);
+        }
+
+        $frames = $exception->getTrace();
+        $wrapper = array_find($frames, static fn (array $frame): bool => $frame['function'] === 'connect');
+        $generated = array_column(array_filter($frames, static fn (array $frame): bool => $frame !== $wrapper), 'args');
+        $visible = [];
+        array_walk_recursive($generated, static function (mixed $value) use (&$visible): void {
+            $visible[] = $value;
+        });
+
+        $this->assertSame('localhost', $wrapper['args'][0]);
+        $this->assertInstanceOf(SensitiveParameterValue::class, $wrapper['args'][1]);
+        $this->assertNotContains('secret-password', $visible);
+        $this->assertNotContains('secret-option', $visible);
     }
 
     public function testPreservesArgumentIntrospectionAcrossCallShapes(): void

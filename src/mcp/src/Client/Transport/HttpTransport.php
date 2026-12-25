@@ -150,7 +150,7 @@ class HttpTransport implements Transport, UsesProtocol, IsolatesExchanges
      *
      * @param array<string, string> $headers
      */
-    public function withHeaders(array $headers): void
+    public function withHeaders(#[SensitiveParameter] array $headers): void
     {
         $this->customHeaders = array_merge($this->customHeaders, $headers);
     }

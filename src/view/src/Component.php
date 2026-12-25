@@ -24,6 +24,7 @@ use function array_merge;
 use function basename;
 use function call_user_func;
 use function count;
+use function dirname;
 use function hash;
 use function in_array;
 use function is_null;
@@ -105,6 +106,13 @@ abstract class Component
      * @var array<string, string>
      */
     protected static array $rawTemplateViewCache = [];
+
+    /**
+     * The contents of the generated inline view source files, keyed by file name.
+     *
+     * @var array<string, string>
+     */
+    protected static array $inlineViewSources = [];
 
     /**
      * Get the view / view contents that represent the component.
@@ -243,7 +251,8 @@ abstract class Component
         $container = Container::getInstance();
         $files = $container->make(Filesystem::class);
         $directory = $container->make('config')->string('view.compiled');
-        $viewFile = $directory . '/' . hash('xxh128', $contents) . '.blade.php';
+        $name = hash('xxh128', $contents);
+        $viewFile = $directory . '/' . $name . '.blade.php';
 
         $factory->replaceNamespace('__components', $directory);
 
@@ -252,7 +261,30 @@ abstract class Component
             $files->replace($viewFile, $contents);
         }
 
-        return '__components::' . basename($viewFile, '.blade.php');
+        static::$inlineViewSources[$name] = $contents;
+
+        return '__components::' . $name;
+    }
+
+    /**
+     * Write a generated inline view source file again and return its contents.
+     *
+     * The view name of an inline template is cached for the worker, but the "view:clear"
+     * command deletes the generated file from another process.
+     *
+     * @internal
+     */
+    public static function restoreInlineViewSource(string $path): ?string
+    {
+        $contents = static::$inlineViewSources[basename($path, '.blade.php')] ?? null;
+
+        if ($contents !== null) {
+            $files = Container::getInstance()->make(Filesystem::class);
+            $files->ensureDirectoryExists(dirname($path));
+            $files->replace($path, $contents);
+        }
+
+        return $contents;
     }
 
     /**
@@ -387,6 +419,7 @@ abstract class Component
             'forgetComponentsResolver',
             'ignoredParameterNames',
             'resolveComponentsUsing',
+            'restoreInlineViewSource',
         ], $this->except);
     }
 
@@ -480,6 +513,7 @@ abstract class Component
     {
         static::$bladeViewCache = [];
         static::$rawTemplateViewCache = [];
+        static::$inlineViewSources = [];
         static::$constructorParametersCache = [];
         static::$methodCache = [];
         static::$propertyCache = [];
@@ -493,7 +527,10 @@ abstract class Component
      */
     public static function forgetBladeView(string $contents): void
     {
-        unset(static::$bladeViewCache[static::bladeViewCacheKey($contents)]);
+        unset(
+            static::$bladeViewCache[static::bladeViewCacheKey($contents)],
+            static::$inlineViewSources[hash('xxh128', $contents)],
+        );
     }
 
     /**

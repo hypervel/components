@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\OpenTelemetry\Exporters;
 
 use Hypervel\OpenTelemetry\Exporters\OtlpExporterFactory;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -24,6 +25,7 @@ use function realpath;
 
 class OtlpExporterFactoryTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     public function testSignalOverridesTakePrecedenceAndSharedEndpointsReceiveTheStandardPath(): void
@@ -358,6 +360,18 @@ OUTPUT . PHP_EOL, $process->getOutput(), $diagnostic);
                 $exception->getMessage(),
             );
         }
+    }
+
+    public function testExporterConfigIsHiddenFromExceptionTraces(): void
+    {
+        $config = $this->config();
+        $config['headers'] = ['authorization' => 'Bearer secret-token'];
+        $config['compression'] = 'brotli';
+
+        $this->assertTraceArgumentsHide(
+            'secret-token',
+            fn () => (new OtlpExporterFactory)->spanExporter($config),
+        );
     }
 
     /**

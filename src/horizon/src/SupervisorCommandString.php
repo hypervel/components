@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use Hypervel\Support\ProcessUtils;
+
 use function sprintf;
 use function str_replace;
 
@@ -27,8 +29,10 @@ class SupervisorCommandString
         $command = str_replace('@php', PhpBinary::path(), static::$command);
 
         return sprintf(
-            "%s {$options->name} {$options->connection} %s",
+            '%s %s %s %s',
             $command,
+            ProcessUtils::escapeArgument($options->name),
+            ProcessUtils::escapeArgument($options->connection),
             static::toOptionsString($options)
         );
     }

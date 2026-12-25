@@ -10,6 +10,7 @@ use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Http;
+use SensitiveParameter;
 
 use function strtolower;
 
@@ -24,14 +25,16 @@ trait CreatesClient
      */
     protected function createClient(
         string $baseUrl,
+        #[SensitiveParameter]
         array $headers = [],
+        #[SensitiveParameter]
         array $configuredHeaders = [],
         ?int $timeout = 60,
         bool $throw = true,
     ): PendingRequest {
         $headers = collect($headers)
             ->merge($configuredHeaders)
-            ->groupBy(fn (mixed $value, string $name): string => strtolower($name), preserveKeys: true)
+            ->groupBy(fn (#[SensitiveParameter] mixed $value, string $name): string => strtolower($name), preserveKeys: true)
             ->mapWithKeys(fn (Collection $group): array => [$group->keys()->first() => $group->last()])
             ->all();
 

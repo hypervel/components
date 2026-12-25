@@ -7,6 +7,7 @@ namespace Hypervel\Redis;
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
 use RedisException;
 use RedisSentinel;
+use SensitiveParameter;
 use Throwable;
 
 use function array_diff_key;
@@ -29,7 +30,7 @@ class RedisSentinelFactory
      *
      * @param array<string, mixed> $options
      */
-    public function create(array $options = []): RedisSentinel
+    public function create(#[SensitiveParameter] array $options = []): RedisSentinel
     {
         // https://github.com/phpredis/phpredis/blob/develop/sentinel.md#examples-for-version-60-or-later
         return new RedisSentinel($options);
@@ -41,7 +42,7 @@ class RedisSentinelFactory
      * @param array<string, mixed> $config
      * @return array{0: string, 1: int}
      */
-    public function resolveMaster(array $config): array
+    public function resolveMaster(#[SensitiveParameter] array $config): array
     {
         $sentinel = $config['sentinel'];
         $nodes = $sentinel['nodes'];
@@ -139,7 +140,7 @@ class RedisSentinelFactory
      * @param array<string, mixed> $context
      * @return array<string, mixed>
      */
-    private function normalizeContext(array $context): array
+    private function normalizeContext(#[SensitiveParameter] array $context): array
     {
         if (isset($context['ssl']) && is_array($context['ssl'])) {
             return $context['ssl'];

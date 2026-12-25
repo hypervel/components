@@ -30,6 +30,7 @@ use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
+use SensitiveParameter;
 use UnitEnum;
 
 use function array_intersect;
@@ -234,7 +235,7 @@ class DatabaseManager implements ConnectionResolverInterface
      * @throws RuntimeException Always - dynamic connections not supported in Hypervel
      */
     #[Unsupported('Configure every connection in config/database.php.')]
-    public function build(array $config): never
+    public function build(#[SensitiveParameter] array $config): never
     {
         throw new RuntimeException(
             'Dynamic database connections via DB::build() are not supported in Hypervel. '
@@ -250,7 +251,7 @@ class DatabaseManager implements ConnectionResolverInterface
      * @throws RuntimeException Always - dynamic connections not supported in Hypervel
      */
     #[Unsupported('Configure every connection in config/database.php.')]
-    public function connectUsing(string $name, array $config, bool $force = false): never
+    public function connectUsing(string $name, #[SensitiveParameter] array $config, bool $force = false): never
     {
         throw new RuntimeException(
             'Dynamic database connections via DB::connectUsing() are not supported in Hypervel. '

@@ -49,6 +49,11 @@ class AsCollection implements Castable
             public function __construct(array $arguments)
             {
                 $this->arguments = array_values($arguments) + ['', ''];
+
+                // Unlike upstream, the map is parsed here: Eloquent reuses the cast, so get() must not write to it.
+                if (is_string($this->arguments[1]) && $this->arguments[1] !== '') {
+                    $this->arguments[1] = Str::parseCallback($this->arguments[1]);
+                }
             }
 
             /**
@@ -80,10 +85,6 @@ class AsCollection implements Castable
 
                 if (! isset($this->arguments[1]) || ! $this->arguments[1]) {
                     return $instance;
-                }
-
-                if (is_string($this->arguments[1])) {
-                    $this->arguments[1] = Str::parseCallback($this->arguments[1]);
                 }
 
                 if (is_callable($this->arguments[1])) {
@@ -134,7 +135,7 @@ class AsCollection implements Castable
                     return true;
                 }
 
-                $map = is_string($this->arguments[1]) ? Str::parseCallback($this->arguments[1]) : $this->arguments[1];
+                $map = $this->arguments[1];
 
                 // A callable map's results cannot be checked, so the next read applies it instead.
                 return ! is_callable($map) && $value->every(fn ($item) => $item instanceof $map[0]);
