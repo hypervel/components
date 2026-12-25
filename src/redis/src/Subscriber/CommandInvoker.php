@@ -9,6 +9,7 @@ use Hypervel\Coordinator\Timer;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -87,7 +88,7 @@ class CommandInvoker
      * @param null|array<int, mixed>|int|string $command
      * @return list<array<int, mixed>|string>
      */
-    public function invoke(int|string|array|null $command, int $number): array
+    public function invoke(#[SensitiveParameter] int|string|array|null $command, int $number): array
     {
         $this->beginCommand();
 

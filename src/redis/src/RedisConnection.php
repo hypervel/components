@@ -27,6 +27,7 @@ use Redis;
 use RedisCluster;
 use RedisClusterException;
 use RedisException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -396,7 +397,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(Container $container, ConnectionPool $pool, array $config)
+    public function __construct(Container $container, ConnectionPool $pool, #[SensitiveParameter] array $config)
     {
         parent::__construct($container, $pool);
         $this->config = $config;

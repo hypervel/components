@@ -14,6 +14,7 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Redis;
 use RedisException;
+use SensitiveParameter;
 use Throwable;
 
 use function is_array;
@@ -33,7 +34,7 @@ class PhpRedisConnection extends RedisConnection
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(Container $container, ConnectionPool $pool, array $config)
+    public function __construct(Container $container, ConnectionPool $pool, #[SensitiveParameter] array $config)
     {
         parent::__construct($container, $pool, $config);
 
@@ -217,7 +218,7 @@ class PhpRedisConnection extends RedisConnection
      * @throws ConnectionException
      * @throws RedisException
      */
-    protected function createRedis(array $config): Redis
+    protected function createRedis(#[SensitiveParameter] array $config): Redis
     {
         $parameters = [
             $this->formatHost($config),
@@ -246,7 +247,7 @@ class PhpRedisConnection extends RedisConnection
      *
      * @param array<string, mixed> $config
      */
-    protected function formatHost(array $config): string
+    protected function formatHost(#[SensitiveParameter] array $config): string
     {
         $host = $config['host'] ?? null;
 
@@ -281,7 +282,7 @@ class PhpRedisConnection extends RedisConnection
      * @param array<string, mixed> $context
      * @return array<string, mixed>
      */
-    protected function normalizeContext(array $context): array
+    protected function normalizeContext(#[SensitiveParameter] array $context): array
     {
         if (isset($context['stream'])) {
             return $context;
