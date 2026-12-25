@@ -262,7 +262,9 @@ class AuthorizationController
             throw new LeagueException('The authorization server requires account selection.', 9, 'account_selection_required', 400);
         }
 
-        if ($guard->guest()) {
+        $user = $guard->user();
+
+        if ($user === null) {
             if ($silent) {
                 throw OAuthServerException::loginRequired($authRequest);
             }
@@ -276,8 +278,6 @@ class AuthorizationController
             // The normal guest redirect saves this resume URL as the intended destination.
             $this->promptForLogin($request);
         }
-
-        $user = $guard->user();
 
         if (isset($pending['user_id']) && ($pending['user_id'] !== (string) $user->getAuthIdentifier()
             || $pending['provider'] !== $this->getApprovingProvider())) {

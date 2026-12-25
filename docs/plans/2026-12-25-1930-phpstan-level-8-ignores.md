@@ -204,3 +204,32 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `permission/src/Traits/HasAssignedModels.php` | `resolveDefaultModelClass()` | `return.type` | a guard without a user model fails on the return type |
 | `permission/src/PermissionRegistrar.php` | `permissionCatalog()` | `method.nonObject` | the database service provider sets the resolver |
 | `permission/src/PermissionRegistrar.php` | `newCatalogModelPrototype()` | `argument.type` | a default connection is configured |
+
+## Passport
+
+**Signed in**: Passport's approval routes require authentication.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `passport/database/factories/ClientFactory.php` | `definition()` ×2 | `method.nonObject` | the package's factories need Faker |
+| `passport/database/factories/ConsentFactory.php` | `definition()` | `method.nonObject` | the package's factories need Faker |
+| `passport/src/Bridge/AccessToken.php` | `convertToJWT()` | `argument.type` | a token is signed after it was saved |
+| `passport/src/Bridge/BearerRequestFactory.php` | `make()` | `argument.type` | a received header has a string value |
+| `passport/src/Bridge/PersonalAccessGrant.php` | `respondToAccessTokenRequest()` ×2 | `argument.type` | a missing personal access client throws instead of returning null |
+| `passport/src/Bridge/PersonalAccessGrant.php` | `respondToAccessTokenRequest()` ×2 | `method.nonObject`, `property.nonObject` | a grant responds inside a token issuance |
+| `passport/src/Bridge/RefreshTokenRepository.php` | `getNewRefreshToken()` | `argument.type` | a refresh token is issued after its access token |
+| `passport/src/ClientRepository.php` | `findResolved()` | `argument.type`, `callable.nonCallable` (one line each) | called only for an identifier the resolver handles |
+| `passport/src/Console/ClientCommand.php` | `createPersonalAccessClient()`, `createClientCredentialsClient()`, `createDeviceCodeClient()`, `createAuthCodeClient()` | `argument.type` | `handle()` asks for a name when the option is missing |
+| `passport/src/Http/Controllers/ApproveAuthorizationController.php` | `approve()` | `argument.type` | signed in |
+| `passport/src/Http/Controllers/ApproveDeviceAuthorizationController.php` | `__invoke()` | `argument.type` | signed in |
+| `passport/src/Http/Controllers/ApproveDeviceAuthorizationController.php`, `DenyDeviceAuthorizationController.php` | `__invoke()` | `argument.type` | the device code was saved with the approving user |
+| `passport/src/Http/Controllers/AuthorizationController.php` | `respondToAuthorization()` | `argument.type` | a pending authorization with a user was resumed by its token |
+| `passport/src/Http/Controllers/ClientRegistrationController.php` | `store()` | `argument.type` | a client registered with a scope has scopes |
+| `passport/src/Http/Controllers/DeviceAuthorizationController.php` | `__invoke()` ×2 | `method.nonObject`, `argument.type` | signed in |
+| `passport/src/Http/Controllers/TransientTokenController.php` | `refresh()` | `method.nonObject` | signed in |
+| `passport/src/Http/Controllers/TransientTokenController.php` | `refresh()` | `argument.type` | a started session has a token |
+| `passport/src/Http/Middleware/CreateFreshApiToken.php` | `handle()` | `method.nonObject` | `shouldReceiveFreshToken()` checked that the guard has a user |
+| `passport/src/Http/Middleware/CreateFreshApiToken.php` | `handle()` | `argument.type` | a started session has a token |
+| `passport/src/Http/Responses/AuthorizationResponse.php` | `success()` | add a second `argument.type` to the existing ignore | League's redirect always has a Location header |
+| `passport/src/JwkValidator.php` | `validate()` | `method.nonObject` | `permits()` admits only key types and curves the parser supports |
+| `passport/src/ServerFactory.php` | `defaultEntry()` | `return.type` | another load set the entry, or the previous one is kept |
