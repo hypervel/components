@@ -285,9 +285,11 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
         $this->fireAttemptEvent($credentials);
 
         if ($this->validate($credentials)) {
-            $this->rehashPasswordIfRequired($this->getLastAttempted(), $credentials);
+            $user = $this->getLastAttempted();
 
-            $this->setUser($this->getLastAttempted());
+            $this->rehashPasswordIfRequired($user, $credentials);
+
+            $this->setUser($user);
 
             return true;
         }
@@ -313,6 +315,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
     /**
      * Validate a user's credentials.
+     *
+     * @phpstan-assert-if-true !null $this->getLastAttempted()
      */
     public function validate(#[SensitiveParameter] array $credentials = []): bool
     {
@@ -477,6 +481,8 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      * Determine if the user matches the credentials.
      *
      * @param array<array-key, mixed> $credentials
+     *
+     * @phpstan-assert-if-true !null $user
      */
     protected function hasValidCredentials(?AuthenticatableContract $user, #[SensitiveParameter] array $credentials): bool
     {
@@ -739,7 +745,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function logoutOtherDevices(#[SensitiveParameter] string $password): void
     {
-        if (! $this->user()) {
+        if (! ($user = $this->user())) {
             return;
         }
 
@@ -747,15 +753,15 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
 
         $this->session->put(
             'password_hash_' . $this->name,
-            $this->hashPasswordForCookie($this->user()->getAuthPassword())
+            $this->hashPasswordForCookie($user->getAuthPassword())
         );
 
         if ($this->recaller()
             || $this->getCookieJar()->hasQueued($this->getRecallerName())) {
-            $this->queueRecallerCookie($this->user());
+            $this->queueRecallerCookie($user);
         }
 
-        $this->fireOtherDeviceLogoutEvent($this->user());
+        $this->fireOtherDeviceLogoutEvent($user);
     }
 
     /**

@@ -156,3 +156,51 @@ A console option given without a value is null. Where the reason says so, it fai
 | `horizon/src/Repositories/RedisJobRepository.php` | `updateRetryInformationOnParent()` | `argument.type` | called only for a retry |
 | `horizon/src/Repositories/RedisJobRepository.php` | `updateRetries()` ×2 | `method.nonObject` | a connection given to the callback is connected |
 | `horizon/src/WorkerProcess.php` | `restart()` | `argument.type` | a process is restarted only after it was started |
+
+## Auth
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `auth/src/Passwords/CacheTokenRepository.php` | `tokenExpired()`, `tokenRecentlyCreated()` | `method.nonObject` | Carbon throws for a date that does not match the format unless strict mode is off |
+| `auth/src/SessionGuard.php` | `rehashUserPasswordForDeviceLogout()` | `method.nonObject`, `argument.type` (one line each) | the caller checks that a user is authenticated |
+
+## Session
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `session/src/DatabaseSessionHandler.php`, `RedisSessionHandler.php` | `ipAddress()`, `userAgent()` | `method.nonObject` | called only when a container is set |
+
+## Sanctum
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sanctum/src/Http/Middleware/EnsureFrontendRequestsAreStateful.php` | `fromFrontend()` | `argument.type` | the host is read whenever the placeholder is among the domains |
+
+## Fortify
+
+No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temporary consumer reports its lines.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `fortify/src/Http/Controllers/VerifyEmailController.php` | `__invoke()` ×3 | `method.nonObject` ×2, `argument.type` | Fortify's verification routes require authentication |
+| `fortify/src/Http/Controllers/EmailVerificationNotificationController.php` | `store()` ×2 | `method.nonObject` | Fortify's verification routes require authentication |
+| `fortify/src/Http/Controllers/EmailVerificationPromptController.php` | `__invoke()` | `method.nonObject` | Fortify's verification routes require authentication |
+| `fortify/src/InteractsWithTwoFactorState.php` | `ensureStateIsValid()` ×2 | `method.nonObject`, `argument.type` | the two-factor settings request comes from an authenticated user |
+| `fortify/src/InteractsWithTwoFactorState.php` | `hasJustBegunConfirmingTwoFactorAuthentication()` ×2, `neverFinishedConfirmingTwoFactorAuthentication()` | `property.nonObject` | the two-factor settings request comes from an authenticated user |
+
+## OIDC
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `oidc/database/factories/ClientSessionFactory.php` | `definition()` ×2 | `method.nonObject` | the package's factories need Faker |
+| `oidc/src/AuthenticationContext.php` | `recordAuthentication()` | `argument.type` | called after the guard authenticated a user |
+
+## Permission
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `permission/src/Models/Permission.php`, `Role.php` | `__construct()` | `assign.propertyType` | a role or permission always has a primary key |
+| `permission/src/Models/Permission.php`, `Role.php` | `users()` | `argument.type` | a guard without a user model fails on the parameter type |
+| `permission/src/Traits/HasAssignedModels.php` | `resolveDefaultModelClass()` | `return.type` | a guard without a user model fails on the return type |
+| `permission/src/PermissionRegistrar.php` | `permissionCatalog()` | `method.nonObject` | the database service provider sets the resolver |
+| `permission/src/PermissionRegistrar.php` | `newCatalogModelPrototype()` | `argument.type` | a default connection is configured |

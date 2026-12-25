@@ -72,8 +72,8 @@ class AuthorizationRequestValidator
 
         if ($requestedAcr !== null) {
             $acrValues = $requestedAcr;
-        } elseif (array_key_exists('acr_values', $parameters)) {
-            $acrValues = array_values(array_filter(explode(' ', $this->parameter($parameters, 'acr_values')), static fn (string $value): bool => $value !== ''));
+        } elseif (($requestedAcrValues = $this->parameter($parameters, 'acr_values')) !== null) {
+            $acrValues = array_values(array_filter(explode(' ', $requestedAcrValues), static fn (string $value): bool => $value !== ''));
         }
 
         if (array_any($acrValues, static fn (mixed $value): bool => ! is_string($value) || $value === '')) {

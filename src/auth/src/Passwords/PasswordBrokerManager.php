@@ -83,7 +83,7 @@ class PasswordBrokerManager implements FactoryContract
         // aggregate service of sorts providing a convenient interface for resets.
         return new PasswordBroker(
             $this->createTokenRepository($config),
-            $this->app->make('auth')->createUserProvider($config['provider']),
+            $this->app->make('auth')->createUserProvider($config['provider']) ?? throw new InvalidArgumentException("Authentication user provider [{$config['provider']}] is not defined."),
             $name,
             $this->app->bound('events') ? $this->app->make('events') : null,
             timeboxDuration: $this->app->make('config')->integer('auth.timebox_duration'),
