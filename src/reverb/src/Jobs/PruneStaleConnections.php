@@ -48,7 +48,7 @@ class PruneStaleConnections
                                 'code' => 4201,
                                 'message' => 'Pong reply not received in time',
                             ]),
-                        ]));
+                        ], JSON_THROW_ON_ERROR));
                     } catch (Throwable $throwable) {
                         $connectionFailure = $throwable;
                     }

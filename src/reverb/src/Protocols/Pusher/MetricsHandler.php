@@ -22,6 +22,7 @@ use Throwable;
 use function array_column;
 use function array_merge;
 use function array_sum;
+use function array_values;
 use function count;
 use function explode;
 use function in_array;
@@ -392,24 +393,24 @@ class MetricsHandler
      */
     protected function mergePresence(array $metrics): array
     {
-        $merged = collect($metrics)->reduce(function (array $carry, array $metric): array {
-            $carry['exists'] = $carry['exists'] || $metric['exists'];
-            $carry['presence'] = $carry['presence'] || $metric['presence'];
-            $carry['users'] = array_merge($carry['users'], $metric['users']);
+        $exists = false;
+        $presence = false;
+        $users = [];
 
-            return $carry;
-        }, [
-            'exists' => false,
-            'presence' => false,
-            'users' => [],
-        ]);
+        foreach ($metrics as $metric) {
+            $exists = $exists || $metric['exists'];
+            $presence = $presence || $metric['presence'];
 
-        $merged['users'] = collect($merged['users'])
-            ->uniqueStrict(static fn (array $user): string => (string) ($user['user_id'] ?? ''))
-            ->values()
-            ->all();
+            foreach ($metric['users'] as $user) {
+                $users[(string) ($user['user_id'] ?? '')] ??= $user;
+            }
+        }
 
-        return $merged;
+        return [
+            'exists' => $exists,
+            'presence' => $presence,
+            'users' => array_values($users),
+        ];
     }
 
     /**
