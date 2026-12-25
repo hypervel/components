@@ -29,6 +29,7 @@ trait HasAssignedModels
      * Assign this role to the given models without removing existing assignments.
      *
      * @param array<int, int|Model|string>|Collection<int, int|Model|string>|int|Model|string $models
+     * @param null|class-string<Model> $modelClass
      * @return $this
      */
     public function assignToModels(array|Collection|Model|int|string $models, ?string $modelClass = null): static
@@ -78,6 +79,7 @@ trait HasAssignedModels
      * Remove this role from the given models.
      *
      * @param array<int, int|Model|string>|Collection<int, int|Model|string>|int|Model|string $models
+     * @param null|class-string<Model> $modelClass
      * @return $this
      */
     public function removeFromModels(array|Collection|Model|int|string $models, ?string $modelClass = null): static
@@ -118,6 +120,7 @@ trait HasAssignedModels
      * Remove all current model associations and set the given ones.
      *
      * @param array<int, int|Model|string>|Collection<int, int|Model|string>|int|Model|string $models
+     * @param null|class-string<Model> $modelClass
      * @return $this
      */
     public function syncModels(array|Collection|Model|int|string $models, ?string $modelClass = null): static
@@ -174,6 +177,7 @@ trait HasAssignedModels
      * Group the given models by class, deduplicating IDs within each class.
      *
      * @param array<int, int|Model|string>|Collection<int, int|Model|string>|int|Model|string $models
+     * @param null|class-string<Model> $modelClass
      * @return array<class-string<Model>, list<int|string>>
      */
     private function groupModelsByMorphClass(
@@ -226,6 +230,7 @@ trait HasAssignedModels
     /**
      * Resolve the model class to use when raw ids are passed.
      *
+     * @param null|class-string<Model> $modelClass
      * @return class-string<Model>
      */
     private function resolveDefaultModelClass(?string $modelClass): string
