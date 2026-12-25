@@ -34,6 +34,7 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Resend;
+use SensitiveParameter;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\Mailer\Bridge\Mailgun\Transport\MailgunTransportFactory;
 use Symfony\Component\Mailer\Bridge\Postmark\Transport\PostmarkApiTransport;
@@ -198,7 +199,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    public function build(array $config): Mailer
+    public function build(#[SensitiveParameter] array $config): Mailer
     {
         /** @var ViewFactory $views */
         $views = $this->app->make('view');
@@ -228,7 +229,7 @@ class MailManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    public function createSymfonyTransport(array $config): TransportInterface
+    public function createSymfonyTransport(#[SensitiveParameter] array $config): TransportInterface
     {
         return $this->createSymfonyTransportFromConstructionConfig(
             $this->transportConstructionConfig($config)
@@ -242,6 +243,7 @@ class MailManager implements FactoryContract
      * @param list<string> $mailerStack
      */
     protected function createMailerTransport(
+        #[SensitiveParameter]
         array $config,
         array $mailerStack = [],
         bool $poolByDefault = false,
@@ -268,7 +270,7 @@ class MailManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return null|array<string, mixed>
      */
-    protected function transportPoolConfig(string $transport, array $config, bool $poolByDefault): ?array
+    protected function transportPoolConfig(string $transport, #[SensitiveParameter] array $config, bool $poolByDefault): ?array
     {
         if (! array_key_exists('pool', $config)) {
             return $poolByDefault && in_array($transport, $this->poolableDrivers, true) ? [] : null;
@@ -300,7 +302,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createSymfonyTransportFromConstructionConfig(array $config): TransportInterface
+    protected function createSymfonyTransportFromConstructionConfig(#[SensitiveParameter] array $config): TransportInterface
     {
         $transport = $config['transport'];
 
@@ -330,7 +332,7 @@ class MailManager implements FactoryContract
      * @param list<string> $mailerStack
      * @return array{transport: string, ...}
      */
-    protected function transportConstructionConfig(array $config, array $mailerStack = []): array
+    protected function transportConstructionConfig(#[SensitiveParameter] array $config, array $mailerStack = []): array
     {
         $transport = $config['transport'] ?? null;
 
@@ -400,7 +402,7 @@ class MailManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array{transport: string, scheme: mixed, endpoint: mixed, secret: mixed, domain: mixed, ...}
      */
-    protected function mailgunTransportConstructionConfig(array $config): array
+    protected function mailgunTransportConstructionConfig(#[SensitiveParameter] array $config): array
     {
         $credentials = isset($config['secret'])
             ? $config
@@ -425,6 +427,7 @@ class MailManager implements FactoryContract
      */
     protected function compositeTransportConstructionConfig(
         string $transport,
+        #[SensitiveParameter]
         array $config,
         array $mailerStack,
     ): array {
@@ -468,7 +471,7 @@ class MailManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array{client?: mixed}
      */
-    protected function httpClientConstructionConfig(array $config): array
+    protected function httpClientConstructionConfig(#[SensitiveParameter] array $config): array
     {
         return ($config['client'] ?? false) ? ['client' => $config['client']] : [];
     }
@@ -478,7 +481,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createSmtpTransport(array $config): EsmtpTransport
+    protected function createSmtpTransport(#[SensitiveParameter] array $config): EsmtpTransport
     {
         $factory = new EsmtpTransportFactory;
 
@@ -506,7 +509,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function configureSmtpTransport(EsmtpTransport $transport, array $config): EsmtpTransport
+    protected function configureSmtpTransport(EsmtpTransport $transport, #[SensitiveParameter] array $config): EsmtpTransport
     {
         $stream = $transport->getStream();
 
@@ -528,7 +531,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createSendmailTransport(array $config): SendmailTransport
+    protected function createSendmailTransport(#[SensitiveParameter] array $config): SendmailTransport
     {
         return new SendmailTransport($config['path']);
     }
@@ -540,7 +543,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createSesV2Transport(array $config): SesV2Transport
+    protected function createSesV2Transport(#[SensitiveParameter] array $config): SesV2Transport
     {
         $config = $this->addSesCredentials(Arr::except($config, ['transport']));
 
@@ -563,7 +566,7 @@ class MailManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function addSesCredentials(array $config): array
+    protected function addSesCredentials(#[SensitiveParameter] array $config): array
     {
         if (! is_callable($config['credentials'] ?? null) && ! empty($config['key']) && ! empty($config['secret'])) {
             $config['credentials'] = Arr::only($config, ['key', 'secret']);
@@ -581,7 +584,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createResendTransport(array $config): ResendTransport
+    protected function createResendTransport(#[SensitiveParameter] array $config): ResendTransport
     {
         return new ResendTransport(Resend::client($config['key']));
     }
@@ -591,7 +594,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createCloudflareTransport(array $config): CloudflareTransport
+    protected function createCloudflareTransport(#[SensitiveParameter] array $config): CloudflareTransport
     {
         return new CloudflareTransport(
             $config['account_id'],
@@ -613,7 +616,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createMailgunTransport(array $config): TransportInterface
+    protected function createMailgunTransport(#[SensitiveParameter] array $config): TransportInterface
     {
         $factory = new MailgunTransportFactory(null, $this->getHttpClient($config));
 
@@ -630,7 +633,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createPostmarkTransport(array $config): PostmarkApiTransport
+    protected function createPostmarkTransport(#[SensitiveParameter] array $config): PostmarkApiTransport
     {
         $factory = new PostmarkTransportFactory(null, $this->getHttpClient($config));
 
@@ -653,7 +656,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createFailoverTransport(array $config): FailoverTransport
+    protected function createFailoverTransport(#[SensitiveParameter] array $config): FailoverTransport
     {
         return $this->createRoundrobinTransportOfClass($config, FailoverTransport::class);
     }
@@ -663,7 +666,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createRoundrobinTransport(array $config): RoundRobinTransport
+    protected function createRoundrobinTransport(#[SensitiveParameter] array $config): RoundRobinTransport
     {
         return $this->createRoundrobinTransportOfClass($config, RoundRobinTransport::class);
     }
@@ -679,7 +682,7 @@ class MailManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    protected function createRoundrobinTransportOfClass(array $config, string $class): RoundRobinTransport
+    protected function createRoundrobinTransportOfClass(#[SensitiveParameter] array $config, string $class): RoundRobinTransport
     {
         $transports = [];
 
@@ -702,7 +705,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createLogTransport(array $config): LogTransport
+    protected function createLogTransport(#[SensitiveParameter] array $config): LogTransport
     {
         $logger = $this->app->make(LoggerInterface::class);
 
@@ -726,7 +729,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function getHttpClient(array $config): ?HttpClientInterface
+    protected function getHttpClient(#[SensitiveParameter] array $config): ?HttpClientInterface
     {
         // Symfony mail transports require Symfony's HttpClientInterface, not PSR-18.
         // We can't use a simple Guzzle adapter here, so coroutine safety must come
@@ -746,7 +749,7 @@ class MailManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function setGlobalAddress(Mailer $mailer, array $config, string $type): void
+    protected function setGlobalAddress(Mailer $mailer, #[SensitiveParameter] array $config, string $type): void
     {
         $address = Arr::get($config, $type, $this->config->nullableArray('mail.' . $type, null));
 
