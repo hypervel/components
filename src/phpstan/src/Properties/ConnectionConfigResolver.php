@@ -497,7 +497,7 @@ class ConnectionConfigResolver
      *
      * @param array<string, mixed> $config
      *
-     * @return non-empty-list<array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
     private function getRecords(ConnectionFactory $factory, array $config, ConnectionName $name): array
     {

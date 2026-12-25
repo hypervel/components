@@ -158,7 +158,7 @@ class DataCreator
         CreationContext $context,
         mixed ...$payloads,
     ): BaseData {
-        /** @var BaseData $data */
+        /** @var TData $data */
         $data = $this->execute($class, $context, $payloads);
 
         return $data;
@@ -832,7 +832,7 @@ class DataCreator
     /**
      * Fill one post-factory value through the general construction path.
      *
-     * @param array<array-key, mixed> $payloads
+     * @param list<mixed> $payloads
      * @return bool false when nested input could not be read and was kept as given
      */
     protected function fillGeneralNode(
@@ -3053,7 +3053,7 @@ class DataCreator
     /**
      * Merge the keys of every normalized source for unknown-field detection.
      *
-     * @param list<array<array-key, mixed>|Normalized> $sources
+     * @param array<int, array<array-key, mixed>|Normalized> $sources
      * @param CreationContext<BaseData> $context
      * @return array<array-key, mixed>
      */

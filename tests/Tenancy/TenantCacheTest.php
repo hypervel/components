@@ -108,6 +108,22 @@ class TenantCacheTest extends TestCase
         $this->assertTrue($firstLock->release());
     }
 
+    public function testAddStoresOnlyMissingKeys(): void
+    {
+        $tenancy = $this->app->make(TenancyManager::class);
+        $cache = $this->cache()->store('tenant');
+
+        $tenancy->setTenant($this->tenant('first'));
+
+        $this->assertTrue($cache->add('settings', 'first', 60));
+        $this->assertFalse($cache->add('settings', 'again', 60));
+        $this->assertSame('first', $cache->get('settings'));
+
+        $tenancy->setTenant($this->tenant('second'));
+
+        $this->assertTrue($cache->add('settings', 'second', 60));
+    }
+
     /**
      * Assert flushing the tenant store never clears another tenant.
      */

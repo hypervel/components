@@ -29,9 +29,9 @@ use function Hypervel\Prompts\password;
 use function Hypervel\Prompts\select;
 use function Hypervel\Prompts\text;
 use function implode;
+use function intval;
 use function is_array;
 use function json_decode;
-use function octdec;
 use function parse_url;
 use function preg_match_all;
 use function random_bytes;
@@ -112,7 +112,7 @@ class BroadcastingInstallCommand extends Command
                     throw new RuntimeException("Unable to determine permissions for [{$broadcastingRoutesPath}].");
                 }
 
-                $mode = octdec($permissions);
+                $mode = intval($permissions, 8);
             }
 
             $files->replace(
@@ -168,7 +168,7 @@ class BroadcastingInstallCommand extends Command
                     $files->replace(
                         $bootstrapScriptPath,
                         trim($bootstrapScript . PHP_EOL . $files->get(__DIR__ . '/stubs/echo-bootstrap-js.stub')) . PHP_EOL,
-                        octdec($permissions)
+                        intval($permissions, 8)
                     );
                 }
             } elseif ($files->exists($appScriptPath = $this->hypervel->resourcePath('js/app.js'))) {
@@ -185,7 +185,7 @@ class BroadcastingInstallCommand extends Command
                     $files->replace(
                         $appScriptPath,
                         trim($appScript . PHP_EOL . $files->get(__DIR__ . '/stubs/echo-bootstrap-js.stub')) . PHP_EOL,
-                        octdec($permissions)
+                        intval($permissions, 8)
                     );
                 }
             }
@@ -236,7 +236,7 @@ class BroadcastingInstallCommand extends Command
             throw new RuntimeException("Unable to determine permissions for [{$appBootstrapPath}].");
         }
 
-        $files->replace($appBootstrapPath, $content, octdec($permissions));
+        $files->replace($appBootstrapPath, $content, intval($permissions, 8));
     }
 
     /**
@@ -436,7 +436,7 @@ class BroadcastingInstallCommand extends Command
             // Add the Echo configuration to the top of the file if no import statements are found...
             $newContents = $echoCode . PHP_EOL . $contents;
 
-            $files->replace($filePath, $newContents, octdec($permissions));
+            $files->replace($filePath, $newContents, intval($permissions, 8));
         } else {
             // Add Echo configuration after the last import...
             $lastImport = array_last($matches[0]);
@@ -447,7 +447,7 @@ class BroadcastingInstallCommand extends Command
                 $insertPosition = $positionOfLastImport + strlen($lastImport);
                 $newContents = substr($contents, 0, $insertPosition) . PHP_EOL . $echoCode . substr($contents, $insertPosition);
 
-                $files->replace($filePath, $newContents, octdec($permissions));
+                $files->replace($filePath, $newContents, intval($permissions, 8));
             }
         }
 

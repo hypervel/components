@@ -18,21 +18,13 @@ use function is_null;
 use function is_string;
 use function sprintf;
 
-/**
- * @template TKey of string
- * @template TValue
- */
 class CoroutineContext
 {
-    /** @var array<TKey, TValue> */
+    /** @var array<string, mixed> */
     protected static array $nonCoroutineContext = [];
 
     /**
      * Store a value in the current context.
-     *
-     * @param TKey $id
-     * @param TValue $value
-     * @return TValue
      *
      * @throws CoroutineDestroyedException
      */
@@ -57,9 +49,6 @@ class CoroutineContext
 
     /**
      * Retrieve a value from the current context.
-     *
-     * @param TKey $id
-     * @return TValue
      */
     public static function get(UnitEnum|string $id, mixed $default = null, ?int $coroutineId = null): mixed
     {
@@ -80,8 +69,6 @@ class CoroutineContext
 
     /**
      * Determine if a value exists in the current context.
-     *
-     * @param TKey $id
      */
     public static function has(UnitEnum|string $id, ?int $coroutineId = null): bool
     {
@@ -100,8 +87,6 @@ class CoroutineContext
 
     /**
      * Remove a value from the current context.
-     *
-     * @param TKey $id
      */
     public static function forget(UnitEnum|string $id, ?int $coroutineId = null): void
     {
@@ -141,7 +126,7 @@ class CoroutineContext
      * calling coroutine at capture time.
      *
      * @param array<array-key> $keys
-     * @return array<TKey, TValue>
+     * @return array<string, mixed>
      */
     public static function captureFrom(array $keys = [], ?int $fromCoroutineId = null): array
     {
@@ -160,9 +145,6 @@ class CoroutineContext
 
     /**
      * Retrieve a value and replace it with the result of a closure.
-     *
-     * @param TKey $id
-     * @param (Closure(TValue):TValue) $closure
      */
     public static function override(UnitEnum|string $id, Closure $closure, ?int $coroutineId = null): mixed
     {
@@ -173,10 +155,6 @@ class CoroutineContext
 
     /**
      * Retrieve the value and store it if not exists.
-     *
-     * @param TKey $id
-     * @param TValue $value
-     * @return TValue
      */
     public static function getOrSet(UnitEnum|string $id, mixed $value, ?int $coroutineId = null): mixed
     {
@@ -294,10 +272,6 @@ class CoroutineContext
      *
      * This writes worker-global storage even from a coroutine, so
      * request-time use can leak state between concurrent requests.
-     *
-     * @param TKey $id
-     * @param TValue $value
-     * @return TValue
      */
     #[TestsOnly]
     public static function setNonCoroutine(UnitEnum|string $id, mixed $value): mixed
@@ -310,10 +284,6 @@ class CoroutineContext
      *
      * Unlike get() which reads from coroutine context when inside a coroutine,
      * this always reads from non-coroutine storage regardless of current context.
-     *
-     * @param TKey $id
-     * @param TValue $default
-     * @return TValue
      */
     public static function getFromNonCoroutine(UnitEnum|string $id, mixed $default = null): mixed
     {
@@ -353,7 +323,7 @@ class CoroutineContext
     /**
      * Get the raw context storage for the current or specified coroutine.
      *
-     * @return null|array<TKey, TValue>|ArrayObject<TKey, TValue>
+     * @return null|array<string, mixed>|ArrayObject<string, mixed>
      */
     public static function getContainer(?int $coroutineId = null): array|ArrayObject|null
     {

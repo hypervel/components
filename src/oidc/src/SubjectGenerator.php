@@ -71,7 +71,7 @@ class SubjectGenerator
     /**
      * Resolve a sector from validated registration URLs without fetching them.
      *
-     * @param list<string> $redirectUris
+     * @param array<int, string> $redirectUris
      */
     public function sector(array $redirectUris, ?string $sectorUri): string
     {

@@ -8,9 +8,9 @@ use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Notifications\Action;
 
 use function array_map;
+use function explode;
 use function implode;
 use function is_array;
-use function preg_split;
 use function str_replace;
 
 class SimpleMessage
@@ -223,7 +223,7 @@ class SimpleMessage
             return implode(' ', array_map(trim(...), $line));
         }
 
-        return \trim(implode(' ', array_map(trim(...), preg_split('/\r\n|\r|\n/', $line ?? ''))));
+        return \trim(implode(' ', array_map(trim(...), explode("\n", str_replace(["\r\n", "\r"], "\n", $line ?? '')))));
     }
 
     /**

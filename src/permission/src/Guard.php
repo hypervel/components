@@ -50,6 +50,7 @@ class Guard
      * Return a collection of guard names suitable for the model,
      * as indicated by the presence of a $guard_name property or a guardName() method on the model.
      *
+     * @param class-string|Model $model
      * @return Collection<array-key, string>
      */
     public static function getNames(string|Model $model): Collection
@@ -128,6 +129,8 @@ class Guard
 
     /**
      * Get the default guard_name property for a model class.
+     *
+     * @param class-string $class
      */
     protected static function getDefaultGuardNameProperty(string $class): mixed
     {
@@ -181,6 +184,7 @@ class Guard
      * - keys() gives just the names of the matched guards
      * - return collection of guard names
      *
+     * @param class-string $class
      * @return Collection<int, string>
      */
     protected static function getConfigAuthGuards(string $class): Collection
@@ -239,6 +243,8 @@ class Guard
 
     /**
      * Lookup a guard name relevant for the $class model and the current user.
+     *
+     * @param class-string|Model $class
      */
     public static function getDefaultName(string|Model $class): string
     {

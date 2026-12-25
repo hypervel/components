@@ -1330,7 +1330,7 @@ class Mailable implements MailableContract, Renderable
     private function formatAssertionRecipient(array|object|string $address, ?string $name = null): string
     {
         if (! is_string($address)) {
-            $address = json_encode($address);
+            $address = json_encode($address, JSON_THROW_ON_ERROR);
         }
 
         if (filled($name)) {

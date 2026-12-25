@@ -70,7 +70,9 @@ class ModelHelper
     {
         $this->runtimeInputs->track($classReflection);
 
-        return $this->getInstance($classReflection)->relationResolver($classReflection->getName(), $name);
+        $model = $this->getInstance($classReflection);
+
+        return $model->relationResolver($model::class, $name);
     }
 
     /**

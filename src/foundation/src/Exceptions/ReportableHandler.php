@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Exceptions;
 
+use Closure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Throwable;
@@ -17,10 +18,8 @@ class ReportableHandler
 
     /**
      * The underlying callback.
-     *
-     * @var callable
      */
-    protected $callback;
+    protected Closure $callback;
 
     /**
      * Indicates if reporting should stop after invoking this handler.
@@ -32,7 +31,7 @@ class ReportableHandler
      */
     public function __construct(callable $callback)
     {
-        $this->callback = $callback;
+        $this->callback = $callback(...);
     }
 
     /**

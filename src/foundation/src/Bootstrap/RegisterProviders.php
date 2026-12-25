@@ -21,7 +21,7 @@ class RegisterProviders
     /**
      * The service providers that should be merged before registration.
      *
-     * @var array<int, class-string>
+     * @var list<string>
      */
     protected static array $merge = [];
 

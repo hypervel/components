@@ -74,9 +74,10 @@ use function version_compare;
  * @api
  *
  * @template THypervel of ApplicationContract
+ * @template TResolved
  *
  * @param THypervel $app
- * @param null|(Closure(object, THypervel): mixed) $callback
+ * @param null|(Closure(TResolved, THypervel): mixed) $callback
  */
 function after_resolving(ApplicationContract $app, string $name, ?Closure $callback = null): void
 {

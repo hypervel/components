@@ -45,7 +45,9 @@ class PrivateKey implements JsonSerializable
     public static function fromString(#[SensitiveParameter] string $key, #[SensitiveParameter] ?string $passphrase = null): static
     {
         try {
-            $loadedKey = PublicKeyLoader::loadPrivateKey($key, $passphrase ?? false);
+            $loadedKey = $passphrase === null
+                ? PublicKeyLoader::loadPrivateKey($key)
+                : PublicKeyLoader::loadPrivateKey($key, $passphrase);
         } catch (BadDecryptionException $exception) {
             throw new InvalidPassphraseException('The SSH private key passphrase is invalid.', previous: $exception);
         } catch (NoKeyLoadedException $exception) {

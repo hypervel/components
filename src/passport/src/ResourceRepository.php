@@ -68,10 +68,10 @@ class ResourceRepository
     /**
      * Limit a token to permissions approved for every selected audience.
      *
-     * @param list<ScopeEntityInterface> $scopes
+     * @param array<ScopeEntityInterface> $scopes
      * @param list<string> $audience
      * @param null|array<string, list<string>> $resources
-     * @return list<ScopeEntityInterface>
+     * @return array<ScopeEntityInterface>
      */
     public function finalizeScopes(array $scopes, array $audience, ?array $resources): array
     {

@@ -45,7 +45,7 @@ class ClientEvent
                     'code' => 4301,
                     'message' => 'The app does not have client messaging enabled.',
                 ]),
-            ]));
+            ], JSON_THROW_ON_ERROR));
 
             return;
         }
@@ -62,7 +62,7 @@ class ClientEvent
                         'code' => 4301,
                         'message' => 'Client events are only supported on private and presence channels.',
                     ]),
-                ]));
+                ], JSON_THROW_ON_ERROR));
 
                 return;
             }
@@ -78,7 +78,7 @@ class ClientEvent
                         'code' => 4009,
                         'message' => 'The client is not a member of the specified channel.',
                     ]),
-                ]));
+                ], JSON_THROW_ON_ERROR));
 
                 return;
             }

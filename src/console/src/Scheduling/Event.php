@@ -297,6 +297,10 @@ class Event
 
         $destination = fopen($this->output, $this->shouldAppendOutput ? 'ab' : 'wb');
 
+        if ($destination === false) {
+            throw new RuntimeException("Unable to write the scheduled event output to [{$this->output}].");
+        }
+
         try {
             return $process->run(function (string $type, string $output) use ($destination): void {
                 if (fwrite($destination, $output) !== strlen($output)) {

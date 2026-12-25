@@ -365,7 +365,7 @@ interface Application extends CachesConfiguration, CachesRoutes, Container
     /**
      * Get the service providers that have been loaded.
      *
-     * @return array<string, bool>
+     * @return array<class-string<ServiceProvider>, bool>
      */
     public function getLoadedProviders(): array;
 

@@ -6,6 +6,7 @@ namespace Hypervel\Passport;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Passport\Bridge\Client as ClientEntity;
+use Hypervel\Passport\Http\RequestParameters;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
@@ -19,6 +20,9 @@ use function hash;
 use function is_array;
 use function str_starts_with;
 
+/**
+ * @phpstan-import-type OAuthParameters from RequestParameters
+ */
 class PushedAuthorizationRequestRepository
 {
     protected const string URI_PREFIX = 'urn:ietf:params:oauth:request_uri:';
@@ -41,7 +45,7 @@ class PushedAuthorizationRequestRepository
     /**
      * Store validated parameters without retaining client authentication credentials.
      *
-     * @param array<array-key, list<string>|string> $parameters
+     * @param OAuthParameters $parameters
      */
     public function store(array $parameters, AuthorizationRequestInterface $authorization): string
     {

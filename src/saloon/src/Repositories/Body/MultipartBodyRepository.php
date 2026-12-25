@@ -53,7 +53,7 @@ class MultipartBodyRepository implements BodyRepository, MergeableBody
     /**
      * Set the repository value.
      *
-     * @param list<MultipartValue> $value
+     * @param array<MultipartValue> $value
      * @return $this
      */
     public function set(mixed $value): static

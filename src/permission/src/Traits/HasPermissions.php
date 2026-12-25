@@ -32,6 +32,7 @@ use Hypervel\Permission\Support\PermissionPartition;
 use Hypervel\Permission\Support\PermissionRelationContext;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use stdClass;
 use UnitEnum;
 
 use function array_column;
@@ -430,6 +431,7 @@ trait HasPermissions
             return $this->relationCollection($this, 'permissions');
         }
 
+        // @phpstan-ignore argument.type (the registrar returns models of the validated permission class)
         return $registrar->rememberModelDirectPermissions($model, function () use ($context, $model, $registrar): Collection {
             $permissionKey = Guard::getModelKeyName($this->getPermissionClass());
             $assignments = $registrar->rememberModelPermissionAssignments(
@@ -690,6 +692,7 @@ trait HasPermissions
 
         $partition = $this->permissionRegistrar()->resolvePartition();
 
+        // @phpstan-ignore return.type (an enum is never a permission model)
         return array_map(function ($permission) use ($partition) {
             if ($permission instanceof Permission) {
                 $this->ensurePermissionMatchesPartition($permission, $partition);
@@ -955,27 +958,28 @@ trait HasPermissions
         mixed $permissions,
         ?PermissionPartition $partition,
     ): array {
-        return collect(Arr::wrap($permissions))
-            ->flatten()
-            ->reduce(function ($array, $permission) use ($partition) {
-                if ($permission === null || $permission === '') {
-                    return $array;
-                }
+        $keys = [];
 
-                $permission = $this->getStoredPermission($permission, $partition);
-                if (! $permission instanceof Permission) {
-                    return $array;
-                }
+        foreach (Arr::flatten(Arr::wrap($permissions)) as $permission) {
+            if ($permission === null || $permission === '') {
+                continue;
+            }
 
-                $permissionKey = $this->requireModelKey($permission);
+            $permission = $this->getStoredPermission($permission, $partition);
+            if (! $permission instanceof Permission) {
+                continue;
+            }
 
-                if (! in_array($permissionKey, $array, true)) {
-                    $this->ensureModelSharesGuard($permission);
-                    $array[] = $permissionKey;
-                }
+            // @phpstan-ignore argument.type (a collection is never a permission)
+            $permissionKey = $this->requireModelKey($permission);
 
-                return $array;
-            }, []);
+            if (! in_array($permissionKey, $keys, true)) {
+                $this->ensureModelSharesGuard($permission);
+                $keys[] = $permissionKey;
+            }
+        }
+
+        return $keys;
     }
 
     /**
@@ -1165,7 +1169,7 @@ trait HasPermissions
      * @param BelongsToMany<*, *, *, *> $relation
      * @param array<int, string> $columns
      * @param null|array<int, int|string> $ids
-     * @return Collection<int, object>
+     * @return Collection<int, stdClass>
      */
     protected function readCurrentAssignmentPivots(
         BelongsToMany $relation,
@@ -1886,7 +1890,7 @@ trait HasPermissions
     /**
      * Get a hydrated relation collection.
      *
-     * @return Collection<int, Model>
+     * @return ($relation is 'permissions' ? Collection<int, Model&Permission> : ($relation is 'roles' ? Collection<int, Model&Role> : Collection<int, Model>))
      */
     protected function relationCollection(Model $model, string $relation): Collection
     {

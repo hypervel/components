@@ -54,7 +54,6 @@ use function ssh2_disconnect;
 use function ssh2_fingerprint;
 use function ssh2_hostkey;
 use function ssh2_send_eof;
-use function str_contains;
 use function stream_socket_accept;
 use function stream_socket_get_name;
 use function stream_socket_server;
@@ -187,7 +186,7 @@ class SwooleDriver implements Driver
         }
 
         $name = stream_socket_get_name($server, false);
-        if (! is_string($name) || ! str_contains($name, ':')) {
+        if (! is_string($name) || ($position = strrpos($name, ':')) === false) {
             fclose($server);
 
             throw new ConnectionException('Unable to determine SSH bastion bridge address.');
@@ -236,8 +235,6 @@ class SwooleDriver implements Driver
 
             throw $exception;
         }
-
-        $position = strrpos($name, ':');
 
         return [substr($name, 0, $position), (int) substr($name, $position + 1), $cleanup];
     }

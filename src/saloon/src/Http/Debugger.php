@@ -51,8 +51,8 @@ class Debugger
     /**
      * Normalize headers for debugging output.
      *
-     * @param array<string, list<string>> $headers
-     * @return array<string, string>
+     * @param array<array<string>> $headers
+     * @return array<string>
      */
     protected static function headers(array $headers): array
     {

@@ -6,6 +6,7 @@ namespace Hypervel\Broadcasting;
 
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactory;
+use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Broadcasting\ShouldRescue;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
@@ -35,6 +36,8 @@ class BroadcastEvent implements ShouldQueue
 
     /**
      * The event instance.
+     *
+     * @var ShouldBroadcast
      */
     public mixed $event;
 
@@ -67,6 +70,8 @@ class BroadcastEvent implements ShouldQueue
 
     /**
      * Create a new job handler instance.
+     *
+     * @param ShouldBroadcast $event
      */
     public function __construct(mixed $event)
     {
@@ -123,6 +128,7 @@ class BroadcastEvent implements ShouldQueue
     /**
      * Get the payload for the given event.
      *
+     * @param object $event
      * @return array<array-key, mixed>
      */
     protected function getPayloadFromEvent(mixed $event): array

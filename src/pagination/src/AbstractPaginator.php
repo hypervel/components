@@ -675,6 +675,8 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
 
     /**
      * Get the number of items for the current page.
+     *
+     * @return int<0, max>
      */
     public function count(): int
     {

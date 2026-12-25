@@ -24,6 +24,8 @@ final readonly class ParsedKey implements Key
 
     /**
      * Keep an immutable OpenSSL key and its type and size for repeated use.
+     *
+     * @param non-empty-string $contents
      */
     private function __construct(
         #[SensitiveParameter]
@@ -43,6 +45,8 @@ final readonly class ParsedKey implements Key
 
     /**
      * Parse a private key once for repeated signing.
+     *
+     * @param non-empty-string $contents
      */
     public static function fromPrivateKey(#[SensitiveParameter] string $contents, #[SensitiveParameter] string $passphrase = ''): self
     {
@@ -51,6 +55,8 @@ final readonly class ParsedKey implements Key
 
     /**
      * Parse a public key once for repeated verification.
+     *
+     * @param non-empty-string $contents
      */
     public static function fromPublicKey(string $contents): self
     {

@@ -30,6 +30,7 @@ trait Has
             $path = $this->dotPath();
 
             PHPUnit::assertCount(
+                // @phpstan-ignore argument.type (a count given alone is an integer)
                 $key,
                 $this->prop(),
                 $path
@@ -42,8 +43,8 @@ trait Has
 
         PHPUnit::assertCount(
             $length,
-            $this->prop($key),
-            sprintf('Property [%s] does not have the expected size.', $this->dotPath($key))
+            $this->prop((string) $key),
+            sprintf('Property [%s] does not have the expected size.', $this->dotPath((string) $key))
         );
 
         return $this;
@@ -94,7 +95,7 @@ trait Has
 
         PHPUnit::assertTrue(
             Arr::has($prop, $key),
-            sprintf('Property [%s] does not exist.', $this->dotPath($key))
+            sprintf('Property [%s] does not exist.', $this->dotPath((string) $key))
         );
 
         $this->interactsWith($key);
@@ -104,6 +105,7 @@ trait Has
                 return $scope
                     ->tap(function (self $scope) use ($length) {
                         if (! is_null($length)) {
+                            // @phpstan-ignore argument.type (a length given with a callback is a count)
                             $scope->count($length);
                         }
                     })

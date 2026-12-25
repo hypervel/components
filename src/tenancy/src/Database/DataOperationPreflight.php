@@ -585,7 +585,7 @@ class DataOperationPreflight
         $tries = $this->config->integer(
             'tenancy.data_operations.tries',
         );
-        /** @var list<int> $backoff */
+        /** @var non-empty-list<int> $backoff */
         $backoff = $this->config->array(
             'tenancy.data_operations.backoff',
         );
@@ -674,6 +674,7 @@ class DataOperationPreflight
      */
     protected function tenantModel(): Tenant
     {
+        /** @var class-string<Tenant> $class */
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;

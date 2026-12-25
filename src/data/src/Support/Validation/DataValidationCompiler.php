@@ -942,8 +942,10 @@ class DataValidationCompiler
     /**
      * Infer fixed presence and type rules for one property.
      *
-     * @param null|'array'|'boolean'|'integer'|'numeric'|'string'|object $typeRule a rule name, or a rule object used as given
-     * @return list<'array'|'boolean'|'integer'|'nullable'|'numeric'|'present'|'required'|'sometimes'|'string'|object>
+     * @template TRule of object
+     *
+     * @param null|'array'|'boolean'|'integer'|'numeric'|'string'|TRule $typeRule a rule name, or a rule object used as given
+     * @return list<'array'|'boolean'|'integer'|'nullable'|'numeric'|'present'|'required'|'sometimes'|'string'|TRule>
      */
     protected function inferRules(
         DataProperty $property,

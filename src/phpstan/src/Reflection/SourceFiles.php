@@ -113,6 +113,7 @@ class SourceFiles
      * Get the files of the constants the arguments of a class's or trait's attribute read, or those of
      * the attribute on one of its methods.
      *
+     * @param class-string $attributeClass
      * @return list<string>
      */
     public static function forAttributeArguments(ReflectionProvider $reflectionProvider, ClassReflection $classReflection, string $attributeClass, ?string $method = null): array

@@ -16,10 +16,8 @@ class RegisterProviders extends \Hypervel\Foundation\Bootstrap\RegisterProviders
      *
      * @internal
      *
-     * @template TProviders of array<int, class-string>
-     *
-     * @param TProviders $providers
-     * @return TProviders
+     * @param array<int, class-string> $providers
+     * @return array<int, class-string>
      */
     public static function mergeAdditionalProvidersForTestbench(array $providers): array
     {

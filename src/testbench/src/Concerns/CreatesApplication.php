@@ -697,6 +697,7 @@ trait CreatesApplication
         $app->make(BootProviders::class)->bootstrap($app);
 
         foreach ($this->getPackageBootstrappers($app) as $bootstrapper) {
+            // @phpstan-ignore method.notFound (a bootstrapper defines bootstrap)
             $app->make($bootstrapper)->bootstrap($app);
         }
 

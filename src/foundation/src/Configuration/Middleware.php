@@ -685,11 +685,17 @@ class Middleware
     #[BootOnly]
     public function trimStrings(array $except = []): static
     {
-        [$skipWhen, $except] = (new Collection($except))->partition(fn ($value) => $value instanceof Closure);
+        $attributes = [];
 
-        $skipWhen->each(fn (Closure $callback) => TrimStrings::skipWhen($callback));
+        foreach ($except as $value) {
+            if ($value instanceof Closure) {
+                TrimStrings::skipWhen($value);
+            } else {
+                $attributes[] = $value;
+            }
+        }
 
-        TrimStrings::except($except->all());
+        TrimStrings::except($attributes);
 
         return $this;
     }

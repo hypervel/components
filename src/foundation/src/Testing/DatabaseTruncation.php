@@ -12,10 +12,11 @@ use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use LogicException;
 
+use function array_column;
+use function array_filter;
 use function array_intersect;
 use function array_merge;
 use function in_array;
@@ -249,21 +250,20 @@ trait DatabaseTruncation
         $connection->unsetEventDispatcher();
 
         try {
-            $tables = (new Collection($this->getAllTablesForConnection($connection, $name)))
-                ->when(
-                    $this->tablesToTruncate($connection, $name),
-                    function (Collection $tables, array $tablesToTruncate) {
-                        return $tables->filter(fn (array $table) => $this->tableExistsIn($table, $tablesToTruncate));
-                    },
-                    function (Collection $tables) use ($connection, $name) {
-                        $exceptTables = $this->exceptTables($connection, $name);
+            $tables = $this->getAllTablesForConnection($connection, $name);
 
-                        return (new Collection($connection->getSchemaBuilder()->withoutCoveredPartitions($tables->all(), $exceptTables)))
-                            ->reject(fn (array $table) => $this->tableExistsIn($table, $exceptTables));
-                    }
-                )
-                ->pluck('schema_qualified_name')
-                ->all();
+            if ($tablesToTruncate = $this->tablesToTruncate($connection, $name)) {
+                $tables = array_filter($tables, fn (array $table) => $this->tableExistsIn($table, $tablesToTruncate));
+            } else {
+                $exceptTables = $this->exceptTables($connection, $name);
+
+                $tables = array_filter(
+                    $connection->getSchemaBuilder()->withoutCoveredPartitions($tables, $exceptTables),
+                    fn (array $table) => ! $this->tableExistsIn($table, $exceptTables),
+                );
+            }
+
+            $tables = array_column($tables, 'schema_qualified_name');
 
             $connection->withoutTablePrefix(
                 fn ($connection) => $connection->getSchemaBuilder()->truncateTables($tables)
@@ -290,7 +290,7 @@ trait DatabaseTruncation
         $schemas = $schema->getCurrentSchemaListing();
 
         // An empty PostgreSQL search path selects no schemas, but getTables([]) would select them all.
-        return static::$allTables[$name] = $schemas === [] ? [] : Arr::from($schema->getTables($schemas));
+        return static::$allTables[$name] = $schemas === [] ? [] : $schema->getTables($schemas);
     }
 
     /**
@@ -340,6 +340,7 @@ trait DatabaseTruncation
         $migrationsTable = $connection->getTablePrefix()
             . $this->app->make('config')->string('database.migrations.table');
 
+        // @phpstan-ignore return.type (the test's exceptTables property lists table names)
         return property_exists($this, 'exceptTables') && is_array($this->exceptTables)
             ? array_merge(
                 $this->exceptTables[$connectionName] ?? $this->exceptTables,

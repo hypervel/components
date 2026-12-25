@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Console\Commands;
 
-use Closure;
-
 class MakeResponse extends MakeCommand
 {
     /**
@@ -35,8 +33,6 @@ class MakeResponse extends MakeCommand
 
     /**
      * Prompt for missing input arguments using the returned questions.
-     *
-     * @return array<string, Closure|string>
      */
     protected function promptForMissingArgumentsUsing(): array
     {

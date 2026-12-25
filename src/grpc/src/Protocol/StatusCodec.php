@@ -13,8 +13,7 @@ use Throwable;
 use function array_key_exists;
 use function base64_decode;
 use function base64_encode;
-use function chr;
-use function hexdec;
+use function hex2bin;
 use function is_string;
 use function ord;
 use function preg_match;
@@ -199,7 +198,7 @@ class StatusCodec
                     $message[$index + 1] . $message[$index + 2],
                 ) === 1
             ) {
-                $decoded .= chr(hexdec($message[$index + 1] . $message[$index + 2]));
+                $decoded .= hex2bin($message[$index + 1] . $message[$index + 2]);
                 $index += 2;
 
                 continue;

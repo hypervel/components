@@ -342,7 +342,6 @@ class ProviderFactory
      * Resolve and validate a configured service.
      *
      * @template T of object
-     * @param class-string $class
      * @param class-string<T> $contract
      * @return T
      */

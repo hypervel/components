@@ -650,7 +650,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
     /**
      * Get the columns that identify a stored value.
      *
-     * @return list<string>
+     * @return non-empty-list<non-empty-string>
      */
     protected function uniqueBy(?FeaturePartition $partition): array
     {

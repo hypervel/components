@@ -58,8 +58,8 @@ use function array_flip;
 use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
-use function array_key_last;
 use function array_keys;
+use function array_last;
 use function array_map;
 use function array_slice;
 use function array_unique;
@@ -526,7 +526,7 @@ class TenantExporter
                     ConnectionResolver::releaseIdleConnections();
                     $previous = $this->writeObject($disk, $path, $operationUuid, $groupIdentity, $group, $tail + 1, $chunk, $previous);
                     ++$tail;
-                    if ($archivesFiles && ($last = $chunk[array_key_last($chunk)]) instanceof TenantArchiveRecord) {
+                    if ($archivesFiles && ($last = array_last($chunk)) instanceof TenantArchiveRecord) {
                         $cursor = $this->portableKey($node, $last->row, 'file owner');
                     }
                     unset($chunk, $last);
@@ -1649,6 +1649,7 @@ class TenantExporter
      */
     protected function tenantModel(): Tenant
     {
+        /** @var class-string<Tenant> $class */
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;

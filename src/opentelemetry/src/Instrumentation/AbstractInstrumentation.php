@@ -89,7 +89,7 @@ abstract class AbstractInstrumentation implements Instrumentation
      * to batchObserve(), so the unchanged name order is the mapping contract.
      *
      * @param list<string> $names
-     * @param list<ObserverInterface> $observers
+     * @param array<array-key, ObserverInterface> $observers
      * @return array<string, ObserverInterface>
      */
     protected function indexObservers(array $names, array $observers): array

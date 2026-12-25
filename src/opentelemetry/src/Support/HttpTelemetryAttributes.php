@@ -83,8 +83,8 @@ class HttpTelemetryAttributes
     /**
      * Return configured request-header attributes.
      *
-     * @param array<array-key, list<string>> $headers
-     * @return array<string, list<string>>
+     * @param array<array-key, array<string>> $headers
+     * @return array<non-empty-string, array<string>>
      */
     public function requestHeaderAttributes(array $headers): array
     {
@@ -94,8 +94,8 @@ class HttpTelemetryAttributes
     /**
      * Return configured response-header attributes.
      *
-     * @param array<array-key, list<string>> $headers
-     * @return array<string, list<string>>
+     * @param array<array-key, array<string>> $headers
+     * @return array<non-empty-string, array<string>>
      */
     public function responseHeaderAttributes(array $headers): array
     {
@@ -181,6 +181,8 @@ class HttpTelemetryAttributes
 
     /**
      * Return a low-cardinality HTTP span name.
+     *
+     * @return ($target is null ? string : non-empty-string)
      */
     public function spanName(string $method, ?string $target = null): string
     {
@@ -192,9 +194,9 @@ class HttpTelemetryAttributes
     /**
      * Return allowlisted header attributes.
      *
-     * @param array<array-key, list<string>> $headers
+     * @param array<array-key, array<string>> $headers
      * @param array<string, true> $allowlist
-     * @return array<string, list<string>>
+     * @return array<non-empty-string, array<string>>
      */
     protected function headerAttributes(array $headers, array $allowlist, string $prefix): array
     {

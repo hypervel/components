@@ -13,6 +13,8 @@ trait CoroutineProxy
 {
     /**
      * Forward a method call to the proxy target.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $name, array $arguments): mixed
     {
@@ -45,6 +47,7 @@ trait CoroutineProxy
      */
     protected function getTargetObject(): mixed
     {
+        // @phpstan-ignore isset.property (a consumer may leave the key undeclared)
         if (! isset($this->proxyKey)) {
             throw new RuntimeException(sprintf('Missing $proxyKey property in %s.', $this::class));
         }

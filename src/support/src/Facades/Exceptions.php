@@ -25,7 +25,7 @@ use Throwable;
  * @method static \Hypervel\Foundation\Exceptions\Handler ignore(array<int, string>|string $exceptions)
  * @method static bool isReporting(Throwable $e)
  * @method static \Hypervel\Foundation\Exceptions\Handler level(string $type, string $level)
- * @method static \Hypervel\Foundation\Exceptions\Handler map(callable|string $from, \Closure|string|null $to = null)
+ * @method static \Hypervel\Foundation\Exceptions\Handler map(\Closure|string $from, \Closure|string|null $to = null)
  * @method static void register()
  * @method static \Symfony\Component\HttpFoundation\Response render(\Hypervel\Http\Request $request, Throwable $e)
  * @method static \Hypervel\Foundation\Exceptions\Handler renderable(callable $renderUsing)

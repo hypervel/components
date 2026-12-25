@@ -230,7 +230,7 @@ class RedisInstrumentation extends AbstractInstrumentation
     /**
      * Return low-cardinality attributes shared by spans and metrics.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function attributes(string $operation, string $connection, ?string $errorType): array
     {

@@ -579,7 +579,7 @@ class SwallowedCancellationCollector implements Collector
      *
      * @param array<Node> $nodes
      * @param DependencyTracker&Scope $scope
-     * @param list<Name> $caught the types caught by the tries within the nodes that enclose them
+     * @param array<Name> $caught the types caught by the tries within the nodes that enclose them
      */
     private function leaves(array $nodes, int $depth, string $variable, Scope $scope, array $caught = []): bool
     {
@@ -642,7 +642,7 @@ class SwallowedCancellationCollector implements Collector
      * Determine whether one of the caught types takes the thrown exception. Only `new` names its class;
      * any other thrown value is caught only by Throwable.
      *
-     * @param list<Name> $caught
+     * @param array<Name> $caught
      */
     private function isCaught(Expr $thrown, array $caught, Scope $scope): bool
     {

@@ -89,6 +89,8 @@ class Tunnel
 
     /**
      * Read bytes from the tunnel.
+     *
+     * @param positive-int $length
      */
     public function read(int $length = 8192): string
     {

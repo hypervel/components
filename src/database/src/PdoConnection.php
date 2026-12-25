@@ -77,6 +77,8 @@ class PdoConnection extends Connection
 
     /**
      * The maximum number of statement bindings supported by the current physical connection generation.
+     *
+     * @var null|positive-int
      */
     protected ?int $maxBindings = null;
 
@@ -1207,6 +1209,8 @@ class PdoConnection extends Connection
 
     /**
      * Get the maximum number of bindings supported by one statement.
+     *
+     * @return positive-int
      */
     public function maxBindings(): int
     {
@@ -1215,6 +1219,8 @@ class PdoConnection extends Connection
 
     /**
      * Resolve the maximum number of bindings supported by one statement.
+     *
+     * @return positive-int
      */
     protected function resolveMaxBindings(): int
     {

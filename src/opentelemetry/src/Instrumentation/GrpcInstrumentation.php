@@ -346,7 +346,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
     /**
      * Return shared logical RPC attributes.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function sharedAttributes(GrpcOperation $operation): array
     {
@@ -359,7 +359,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
     /**
      * Return logical client-call attributes.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     protected function clientAttributes(ClientGrpcOperation $operation): array
     {
@@ -372,7 +372,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
     /**
      * Return truthful configured server endpoint attributes.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     protected function serverEndpointAttributes(ServerGrpcOperation $operation): array
     {

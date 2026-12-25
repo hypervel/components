@@ -56,7 +56,7 @@ trait InteractsWithTime
      * Travel to another time.
      *
      * @template TReturn
-     * @template TDate of DateTimeInterface|Closure|string|bool|null
+     * @template TDate of DateTimeInterface|Closure|string|false|null
      *
      * @param TDate $date
      * @param null|(callable(TDate): TReturn) $callback

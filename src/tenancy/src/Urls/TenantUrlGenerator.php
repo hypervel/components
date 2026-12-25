@@ -79,8 +79,12 @@ class TenantUrlGenerator
         mixed $parameters = [],
         bool $absolute = true,
     ): string {
-        if ($route instanceof BackedEnum && ! is_string($route = $route->value)) {
-            throw new InvalidArgumentException('Attribute [name] expects a string backed enum.');
+        if ($route instanceof BackedEnum) {
+            $route = $route->value;
+
+            if (! is_string($route)) {
+                throw new InvalidArgumentException('Attribute [name] expects a string backed enum.');
+            }
         }
 
         $tenant = $this->resolveTenant($tenant);

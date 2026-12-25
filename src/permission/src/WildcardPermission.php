@@ -19,8 +19,10 @@ class WildcardPermission implements Wildcard
 {
     public const string WILDCARD_TOKEN = '*';
 
+    /** @var non-empty-string */
     public const string PART_DELIMITER = '.';
 
+    /** @var non-empty-string */
     public const string SUBPART_DELIMITER = ',';
 
     /**

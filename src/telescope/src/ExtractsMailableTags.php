@@ -9,9 +9,7 @@ use Hypervel\Mail\Mailable;
 
 use function array_merge;
 use function call_user_func;
-use function class_implements;
 use function get_class;
-use function in_array;
 
 trait ExtractsMailableTags
 {
@@ -28,7 +26,7 @@ trait ExtractsMailableTags
             return array_merge($existingData, [
                 '__telescope' => ExtractTags::from($mailable),
                 '__telescope_mailable' => get_class($mailable),
-                '__telescope_queued' => in_array(ShouldQueue::class, class_implements($mailable), true),
+                '__telescope_queued' => $mailable instanceof ShouldQueue,
             ]);
         });
     }

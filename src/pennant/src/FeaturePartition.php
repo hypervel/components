@@ -10,6 +10,8 @@ readonly class FeaturePartition
 {
     /**
      * Create a resolved feature partition.
+     *
+     * @param non-empty-string $column
      */
     public function __construct(
         public string $column,

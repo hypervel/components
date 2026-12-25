@@ -580,7 +580,7 @@ trait MakesHttpRequests
     {
         $files = $this->extractFilesFromDataArray($data);
 
-        $content = json_encode($data, $options);
+        $content = json_encode($data, $options | JSON_THROW_ON_ERROR);
 
         $headers = array_merge([
             'CONTENT_LENGTH' => mb_strlen($content, '8bit'),

@@ -344,7 +344,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
 
             if ($recordingSpan) {
                 $state->span->updateName($this->httpAttributes->spanName(
-                    $completionAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
+                    $state->activeRequestAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
                     $completionAttributes[HttpAttributes::HTTP_ROUTE] ?? null,
                 ));
                 $state->span->setAttributes($completionAttributes);
@@ -388,7 +388,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return normalized method attributes for a server request.
      *
-     * @return array<string, string>
+     * @return array<non-empty-string, string>
      */
     protected function methodAttributes(Request $request): array
     {
@@ -411,8 +411,8 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return attributes available when request processing starts.
      *
-     * @param array<string, string> $methodAttributes
-     * @return array<string, string>
+     * @param array<non-empty-string, string> $methodAttributes
+     * @return array<non-empty-string, string>
      */
     protected function activeRequestAttributes(Request $request, array $methodAttributes): array
     {
@@ -425,8 +425,8 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return recording-only request attributes.
      *
-     * @param array<string, string> $methodAttributes
-     * @return array<string, int|list<string>|string>
+     * @param array<non-empty-string, string> $methodAttributes
+     * @return array<non-empty-string, array<string>|int|string>
      */
     protected function requestTraceAttributes(Request $request, array $methodAttributes): array
     {
@@ -469,8 +469,8 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return attributes available when request processing completes.
      *
-     * @param array<string, string> $startAttributes
-     * @return array<string, int|string>
+     * @param array<non-empty-string, string> $startAttributes
+     * @return array<non-empty-string, int|string>
      */
     protected function completionAttributes(
         Request $request,
@@ -503,7 +503,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     /**
      * Return recording-only response attributes.
      *
-     * @return array<string, int|list<string>>
+     * @return array<non-empty-string, array<string>|int>
      */
     protected function responseTraceAttributes(Response $response): array
     {

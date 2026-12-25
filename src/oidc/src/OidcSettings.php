@@ -47,7 +47,7 @@ readonly class OidcSettings
     /**
      * Return the profile claims associated with the supplied scopes.
      *
-     * @param list<int|string> $scopes
+     * @param array<int, int|string> $scopes
      * @return list<string>
      */
     public function claimsForScopes(array $scopes): array

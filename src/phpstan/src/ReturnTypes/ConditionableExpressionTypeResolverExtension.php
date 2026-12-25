@@ -166,7 +166,7 @@ class ConditionableExpressionTypeResolverExtension implements ExpressionTypeReso
     /**
      * Count the arguments as func_num_args() does: up to the last parameter given.
      *
-     * @param list<Arg> $args
+     * @param array<int, Arg> $args
      */
     private function countArguments(array $args): ?int
     {

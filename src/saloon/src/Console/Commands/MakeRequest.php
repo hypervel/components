@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Saloon\Console\Commands;
 
-use Closure;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Saloon\Enums\Method;
 use InvalidArgumentException;
@@ -59,8 +58,6 @@ class MakeRequest extends MakeCommand
 
     /**
      * Prompt for missing input arguments using the returned questions.
-     *
-     * @return array<string, Closure|string>
      */
     protected function promptForMissingArgumentsUsing(): array
     {

@@ -13,7 +13,7 @@ class GrpcTelemetryState
     /**
      * Create logical gRPC call telemetry state.
      *
-     * @param array<string, int|string> $metricAttributes
+     * @param array<non-empty-string, int|string> $metricAttributes
      */
     public function __construct(
         public int $startedAt,

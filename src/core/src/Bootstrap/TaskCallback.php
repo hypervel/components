@@ -16,6 +16,7 @@ use Swoole\Server\Task;
 use Throwable;
 
 use function array_key_exists;
+use function is_array;
 
 class TaskCallback
 {
@@ -52,7 +53,7 @@ class TaskCallback
         // empty context of its own, as a coroutine task would, until it has terminated.
         $workerContext = Coroutine::inCoroutine() ? null : CoroutineContext::getContainer();
 
-        if ($workerContext !== null) {
+        if (is_array($workerContext)) {
             CoroutineContext::flush();
         }
 
@@ -81,7 +82,7 @@ class TaskCallback
             $exception = Coroutine::preferCancellation($exception, $throwable);
         }
 
-        if ($workerContext !== null) {
+        if (is_array($workerContext)) {
             CoroutineContext::flush();
             CoroutineContext::setMany($workerContext);
         }

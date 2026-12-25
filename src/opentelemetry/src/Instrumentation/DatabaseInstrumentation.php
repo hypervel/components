@@ -210,7 +210,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
     /**
      * Return low-cardinality attributes shared by spans and metrics.
      *
-     * @return array<string, int|string>
+     * @return array<non-empty-string, int|string>
      */
     protected function attributes(
         Connection $connection,
@@ -326,7 +326,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
     /**
      * Return the semantic span name for a database operation.
      *
-     * @param array<string, int|string> $attributes
+     * @param array<non-empty-string, int|string> $attributes
      */
     protected function spanName(?string $operation, array $attributes): string
     {

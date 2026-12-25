@@ -484,14 +484,14 @@ class ModelCastHelper
         $declaredCasts = $this->getCastsFromType($castsMethod->getVariants()[0]->getReturnType());
         $returnedType = $this->parseModelCastsMethod ? $this->parseCastsMethod($modelClassReflection, $castsMethod) : null;
         $returnedCasts = $returnedType === null ? null : $this->getCastsFromType($returnedType);
-        $methodCasts = $returnedCasts ?? $declaredCasts;
-
         if ($returnedCasts !== null && $declaredCasts !== null) {
             // A cast the method body builds at runtime may still be declared in its return type.
             foreach ($returnedCasts['casts'] as $attribute => $cast) {
-                $methodCasts['casts'][$attribute] = $cast ?? $declaredCasts['casts'][$attribute] ?? null;
+                $returnedCasts['casts'][$attribute] = $cast ?? $declaredCasts['casts'][$attribute] ?? null;
             }
         }
+
+        $methodCasts = $returnedCasts ?? $declaredCasts;
 
         // Unknown method casts can replace the property's casts, but its keys still name attributes.
         return $this->modelCasts[$className] = $methodCasts !== null && $methodCasts['closed']
@@ -620,13 +620,15 @@ class ModelCastHelper
     {
         $references = (new NodeFinder)->find(
             $casts,
-            static fn (Node $node): bool => ($node instanceof ClassConstFetch || $node instanceof StaticCall)
-                && $node->class instanceof Name
-                && $node->name instanceof Identifier,
+            static fn (Node $node): bool => $node instanceof ClassConstFetch || $node instanceof StaticCall,
         );
 
         foreach ($references as $reference) {
             /** @var ClassConstFetch|StaticCall $reference */
+            if (! $reference->class instanceof Name || ! $reference->name instanceof Identifier) {
+                continue;
+            }
+
             $className = $scope->resolveName($reference->class);
             $name = $reference->name->toString();
 

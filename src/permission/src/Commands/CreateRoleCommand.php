@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Permission\Commands;
 
 use Hypervel\Console\Command;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Collection;
@@ -69,7 +70,7 @@ class CreateRoleCommand extends Command
     /**
      * Make the given permission models.
      *
-     * @return null|Collection<int, Permission>
+     * @return null|Collection<int, Model&Permission>
      */
     protected function makePermissions(PermissionRegistrar $permissionRegistrar, mixed $permissions): ?Collection
     {

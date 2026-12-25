@@ -17,11 +17,12 @@ use SensitiveParameter;
 
 use function base64_decode;
 use function dirname;
+use function explode;
 use function Hypervel\Prompts\password;
+use function intval;
 use function is_string;
 use function ltrim;
-use function octdec;
-use function preg_split;
+use function str_replace;
 use function strpos;
 use function substr;
 
@@ -106,7 +107,7 @@ class EnvironmentDecryptCommand extends Command
                     throw new RuntimeException("Unable to determine permissions for [{$outputFile}].");
                 }
 
-                $mode = octdec($permissions);
+                $mode = intval($permissions, 8);
             }
 
             $this->files->replace($outputFile, $decrypted, $mode);
@@ -140,7 +141,7 @@ class EnvironmentDecryptCommand extends Command
     {
         $result = '';
 
-        foreach (Lines::process(preg_split('/\r\n|\r|\n/', $contents)) as $entry) {
+        foreach (Lines::process(explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))) as $entry) {
             $pos = strpos($entry, '=');
 
             if ($pos === false) {
