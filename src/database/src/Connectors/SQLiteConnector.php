@@ -11,6 +11,7 @@ use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
+use SensitiveParameter;
 
 use function defined;
 use function function_exists;
@@ -21,7 +22,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
     /**
      * Establish a database connection.
      */
-    public function connect(array $config): PDO
+    public function connect(#[SensitiveParameter] array $config): PDO
     {
         if (! defined('SWOOLE_HOOK_PDO_SQLITE')) {
             throw new RuntimeException('SQLite connections require Swoole built with SQLite support. Rebuild it with --enable-swoole-sqlite.');
@@ -87,7 +88,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configurePragmas(PDO $connection, array $config): void
+    protected function configurePragmas(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (! isset($config['pragmas'])) {
             return;
@@ -103,7 +104,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureForeignKeyConstraints(PDO $connection, array $config): void
+    protected function configureForeignKeyConstraints(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (! isset($config['foreign_key_constraints'])) {
             return;
@@ -119,7 +120,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureBusyTimeout(PDO $connection, array $config): void
+    protected function configureBusyTimeout(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (! isset($config['busy_timeout'])) {
             return;
@@ -133,7 +134,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureJournalMode(PDO $connection, array $config): void
+    protected function configureJournalMode(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (! isset($config['journal_mode'])) {
             return;
@@ -147,7 +148,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureSynchronous(PDO $connection, array $config): void
+    protected function configureSynchronous(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (! isset($config['synchronous'])) {
             return;

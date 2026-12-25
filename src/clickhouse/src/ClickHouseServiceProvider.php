@@ -14,6 +14,7 @@ use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Support\ServiceProvider;
+use SensitiveParameter;
 
 use function dirname;
 
@@ -45,7 +46,7 @@ class ClickHouseServiceProvider extends ServiceProvider
         ValueDecoder $values,
         ConfigurationFactory $clientConfiguration,
     ): void {
-        $database->extend('clickhouse', static fn (array $config): Connection => new Connection(
+        $database->extend('clickhouse', static fn (#[SensitiveParameter] array $config): Connection => new Connection(
             $config,
             new EndpointSelector($config, $urls),
             $compiler,

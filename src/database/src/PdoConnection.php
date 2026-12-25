@@ -18,6 +18,7 @@ use PDOException;
 use PDOStatement;
 use ReflectionMethod;
 use RuntimeException;
+use SensitiveParameter;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -114,7 +115,7 @@ class PdoConnection extends Connection
      * @param (Closure(): PDO)|PDO $pdo
      * @param array<string, mixed> $config
      */
-    public function __construct(PDO|Closure $pdo, string $database = '', string $tablePrefix = '', array $config = [])
+    public function __construct(PDO|Closure $pdo, string $database = '', string $tablePrefix = '', #[SensitiveParameter] array $config = [])
     {
         $this->pdo = $pdo;
 
@@ -952,7 +953,7 @@ class PdoConnection extends Connection
      * @param array<string, mixed> $config
      * @return $this
      */
-    public function setReadPdoConfig(array $config): static
+    public function setReadPdoConfig(#[SensitiveParameter] array $config): static
     {
         $this->readConnectionConfig = $config;
 
