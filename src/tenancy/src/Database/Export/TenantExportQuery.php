@@ -9,9 +9,10 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Tenancy\Database\Archive\TenantArchiveRowCodec;
+use stdClass;
 
 use function array_chunk;
-use function array_key_last;
+use function array_last;
 use function count;
 use function implode;
 use function intdiv;
@@ -141,7 +142,7 @@ class TenantExportQuery
                     yield (array) $record;
                 }
                 if ($more) {
-                    $after = $this->key($page[array_key_last($page)]);
+                    $after = $this->key(array_last($page));
                 }
                 unset($page, $record);
                 continue;
@@ -170,7 +171,7 @@ class TenantExportQuery
                     // Retention can empty a range. A full page, on the other hand,
                     // may stop before the endpoint if the source changed.
                     $full = count($page) === $this->chunkSize;
-                    $after = $full ? $this->key($page[array_key_last($page)]) : $endpoint;
+                    $after = $full ? $this->key(array_last($page)) : $endpoint;
                     unset($page, $record);
                 } while ($full && $after !== $endpoint);
             }
@@ -199,7 +200,7 @@ class TenantExportQuery
      *
      * @param null|list<mixed> $after
      * @param null|list<mixed> $through
-     * @return list<object>
+     * @return array<int, stdClass>
      */
     private function fetch(TenantExportSource $source, ?array $after, ?array $through = null, bool $sizing = false): array
     {

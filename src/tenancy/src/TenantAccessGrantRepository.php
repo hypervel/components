@@ -176,6 +176,7 @@ class TenantAccessGrantRepository
      */
     protected function newGrantModel(): TenantAccessGrant
     {
+        /** @var class-string<TenantAccessGrant> $class */
         $class = $this->config->string('tenancy.access_grants.model');
 
         return new $class;
@@ -186,6 +187,7 @@ class TenantAccessGrantRepository
      */
     protected function newTenantModel(): Tenant
     {
+        /** @var class-string<Tenant> $class */
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;

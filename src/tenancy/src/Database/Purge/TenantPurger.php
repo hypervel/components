@@ -318,8 +318,8 @@ class TenantPurger
      * Advance pending external-state cleaners once, checkpointing each completed class or cursor.
      *
      * @param list<TenantExternalStateCleaner> $cleaners
-     * @param array<string, array<string, mixed>|true> $progress
-     * @param Closure(array<string, array<string, mixed>|true>): void $save
+     * @param array<class-string<TenantExternalStateCleaner>, array<string, mixed>|true> $progress
+     * @param Closure(array<class-string<TenantExternalStateCleaner>, array<string, mixed>|true>): void $save
      * @return null|PurgeDeliveryResult null when every cleaner completed,
      *                                  otherwise the unfinished delivery
      */
@@ -827,6 +827,7 @@ class TenantPurger
      */
     protected function tenantModel(): Tenant
     {
+        /** @var class-string<Tenant> $class */
         $class = $this->config->string('tenancy.tenant_model');
 
         return new $class;
