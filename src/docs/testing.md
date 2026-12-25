@@ -409,6 +409,8 @@ Integration tests that use an external service must use that service's test trai
 | `InteractsWithSshServer` | OpenSSH | `SSH_TEST_HOST`, `SSH_TEST_USERNAME`, `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. See [SSH integration tests](/docs/{{version}}/ssh#integration-tests). |
 | `InteractsWithServer` | Engine test servers | `TEST_SERVER_HOST` |
 
+These traits are in the `Hypervel\Foundation\Testing\Concerns` namespace, except `InteractsWithClickHouse` and `InteractsWithSshServer`. Those two belong to the framework's own test suite and are not installed with its packages.
+
 The Meilisearch, Typesense, and Algolia traits require their corresponding client package: `meilisearch/meilisearch-php`, `typesense/typesense-php`, or `algolia/algoliasearch-client-php`.
 
 This applies whether the test calls the service directly or reaches it through the application or package code under test.
