@@ -47,7 +47,7 @@ abstract class LinkHeaderPaginator extends LinkPaginator
     /**
      * Parse pagination relations without splitting quoted values or URI commas.
      *
-     * @param list<string> $headers
+     * @param array<string> $headers
      * @return array{next?: UriInterface, last?: UriInterface}
      */
     protected function parseLinks(array $headers, UriInterface $currentUri): array

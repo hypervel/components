@@ -142,7 +142,7 @@ trait AuthorizationCodeGrant
 
         $request = $config->modify($request);
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
         $response = $this->send($request);
 
@@ -182,7 +182,7 @@ trait AuthorizationCodeGrant
 
         $request = $config->modify($this->resolveRefreshTokenRequest($config, $refreshToken));
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
         $response = $this->send($request);
 
@@ -241,7 +241,7 @@ trait AuthorizationCodeGrant
         $config = $this->oauthConfig();
         $request = $config->modify($this->resolveUserRequest($config))->authenticate($oauthAuthenticator);
         if ($requestModifier !== null) {
-            $requestModifier($request);
+            $requestModifier($request); // @phpstan-ignore argument.type (the caller types the modifier for the request this connector resolves)
         }
 
         return $this->send($request);
