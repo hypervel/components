@@ -30,6 +30,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use ReflectionExtension;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -99,7 +100,7 @@ class SwooleHandler
      * @param array<string, mixed> $options
      * @return PromiseInterface<ResponseInterface>
      */
-    public function __invoke(RequestInterface $request, array $options): PromiseInterface
+    public function __invoke(RequestInterface $request, #[SensitiveParameter] array $options): PromiseInterface
     {
         try {
             $this->ensureOpen();
@@ -164,7 +165,7 @@ class SwooleHandler
      *
      * @param array<string, mixed> $options
      */
-    private function validateOptions(array $options): void
+    private function validateOptions(#[SensitiveParameter] array $options): void
     {
         if (isset($options['on_stats']) && ! is_callable($options['on_stats'])) {
             throw new InvalidArgumentException('on_stats must be callable');
@@ -252,7 +253,7 @@ class SwooleHandler
      * @param array<string, mixed> $options
      * @return array<string, bool|int|string>
      */
-    private function tlsSettings(bool $ssl, string $host, array $options): array
+    private function tlsSettings(bool $ssl, string $host, #[SensitiveParameter] array $options): array
     {
         $minimum = $options['crypto_method'] ?? ($ssl ? STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT : null);
         $maximum = $options['crypto_method_max'] ?? null;
@@ -340,7 +341,7 @@ class SwooleHandler
      *
      * @param array<string, bool|int|string> $tls
      */
-    private function acquire(string $host, int $port, array $tls): SwooleConnection
+    private function acquire(string $host, int $port, #[SensitiveParameter] array $tls): SwooleConnection
     {
         // Preparation or a request delay may have yielded since dispatch.
         $this->ensureOpen();
@@ -367,7 +368,7 @@ class SwooleHandler
      *
      * @param array<string, mixed> $options
      */
-    private function transfer(SwooleConnection $connection, RequestInterface $request, string $contents, bool $decode, float $timeout, float $connectTimeout, array $options): ResponseInterface
+    private function transfer(SwooleConnection $connection, RequestInterface $request, string $contents, bool $decode, float $timeout, float $connectTimeout, #[SensitiveParameter] array $options): ResponseInterface
     {
         $started = hrtime(true) / 1e9;
         $response = $failure = null;
@@ -505,7 +506,7 @@ class SwooleHandler
      *
      * @param array<string, mixed> $options
      */
-    private function createResponse(RawResponse $raw, array $options): ResponseInterface
+    private function createResponse(RawResponse $raw, #[SensitiveParameter] array $options): ResponseInterface
     {
         $body = ($options['stream_factory'] ?? new HttpFactory)->createStream($raw->body);
         $factory = $options['response_factory'] ?? null;

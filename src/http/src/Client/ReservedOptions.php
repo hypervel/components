@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Http\Client;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_key_exists;
 
@@ -22,7 +23,7 @@ final class ReservedOptions
      *
      * @param array<string, mixed> $options
      */
-    public static function reject(array $options, bool $allowHandlerOptions, string $source): void
+    public static function reject(#[SensitiveParameter] array $options, bool $allowHandlerOptions, string $source): void
     {
         $messages = [
             'pool' => 'HTTP clients are not object-pooled; named connections share their low-level transport handler automatically.',

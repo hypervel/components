@@ -22,6 +22,7 @@ use Hypervel\Support\Str;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_keys;
@@ -123,7 +124,7 @@ class AuthServerDiscovery
      *
      * @param array<string, string> $headers
      */
-    public function requireAdvertised(string $resourceUrl, string $resourceMetadataUrl, array $headers = []): void
+    public function requireAdvertised(string $resourceUrl, string $resourceMetadataUrl, #[SensitiveParameter] array $headers = []): void
     {
         $this->requireFetchable($resourceMetadataUrl, $resourceUrl);
 
@@ -152,7 +153,7 @@ class AuthServerDiscovery
     public function pin(PendingRequest $request): PendingRequest
     {
         return $request->withMiddleware(function (callable $handler): Closure {
-            return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+            return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
                 // Resolve every hop here instead of through the generic destination-policy
                 // handler, which rejects the ordinary proxies OAuth requests may use.
                 $transportOptions = ['curl', 'proxy', 'timeout', 'connect_timeout'];
@@ -172,7 +173,7 @@ class AuthServerDiscovery
      *
      * @param array<string, string> $headers
      */
-    protected function probe(string $resourceUrl, array $headers): Response
+    protected function probe(string $resourceUrl, #[SensitiveParameter] array $headers): Response
     {
         // Compare each hop's origin before pin() replaces its URI with the normalized destination.
         $request = $this->oAuthRequest()->withMiddleware(new RestrictHeadersToOrigin($resourceUrl, array_keys($headers)));

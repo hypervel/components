@@ -16,6 +16,7 @@ use Hypervel\Mcp\Client\Exceptions\OAuthException;
 use Hypervel\Mcp\Client\OAuth\OAuthDestinationPolicy;
 use Hypervel\Support\Facades\Http;
 use Psr\Http\Message\RequestInterface;
+use SensitiveParameter;
 
 use function in_array;
 use function rtrim;
@@ -39,7 +40,7 @@ trait InteractsWithOAuthEndpoints
             ->connectTimeout(2)
             ->withOptions(['allow_redirects' => false])
             ->withMiddleware(static function (callable $handler) use ($maxResponseSize): Closure {
-                return static function (RequestInterface $request, array $options) use ($handler, $maxResponseSize): PromiseInterface {
+                return static function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler, $maxResponseSize): PromiseInterface {
                     // A fresh buffer per hop prevents redirected responses from overwriting earlier bodies.
                     // Explicit caller sinks retain their own storage and limit policy.
                     $options['sink'] ??= new DroppingStream(Utils::streamFor(''), $maxResponseSize);
