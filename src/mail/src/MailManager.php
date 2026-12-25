@@ -345,11 +345,13 @@ class MailManager implements FactoryContract
         }
 
         if (isset($this->customCreators[$transport])) {
+            // @phpstan-ignore return.type (the transport name was validated above)
             return Arr::except($config, ['pool']);
         }
 
         $config = Arr::except($config, self::TRANSPORT_PRESENTATION_KEYS);
 
+        // @phpstan-ignore return.type (the transport name was validated above)
         return match ($transport) {
             'sendmail' => [
                 'transport' => $transport,

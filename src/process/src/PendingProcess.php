@@ -358,6 +358,7 @@ class PendingProcess
         }
 
         if ($this->input !== null) {
+            // @phpstan-ignore argument.type (Symfony converts scalar input to a string)
             $process->setInput($this->input);
         }
 

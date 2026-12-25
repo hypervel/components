@@ -336,7 +336,9 @@ class TokenGuard implements Guard
         $jwt = $request->cookie(Passport::cookie());
 
         return (array) JWT::decode(
+            // @phpstan-ignore argument.type (the caller checked that the cookie is a string)
             Passport::$decryptsCookies
+                // @phpstan-ignore argument.type (the caller checked that the cookie is a string)
                 ? CookieValuePrefix::remove($this->encrypter->decrypt($jwt, Passport::$unserializesCookies))
                 : $jwt,
             new Key($this->servers->cookieKey(), 'HS256')

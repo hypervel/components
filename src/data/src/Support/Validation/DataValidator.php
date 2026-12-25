@@ -79,6 +79,7 @@ class DataValidator
             return $request;
         }
 
+        // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
         $result = $this->container->call([$class, 'authorize']);
 
         if (! is_bool($result) && ! $result instanceof Response) {
@@ -249,6 +250,7 @@ class DataValidator
 
         if ($dataClass->hasLifecycleMethod('withValidator')) {
             $this->container->call(
+                // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
                 [$class, 'withValidator'],
                 ['validator' => $validator],
             );
@@ -263,6 +265,7 @@ class DataValidator
         }
 
         $callbacks = $this->container->call(
+            // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
             [$class, 'after'],
             ['validator' => $validator],
         );
@@ -330,6 +333,7 @@ class DataValidator
             return $dataClass->stopOnFirstFailure;
         }
 
+        // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
         $result = $this->container->call([$dataClass->name, 'stopOnFirstFailure']);
 
         if (! is_bool($result)) {
@@ -355,6 +359,7 @@ class DataValidator
             return $attributeValue;
         }
 
+        // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
         $result = $this->container->call([$dataClass->name, $method]);
 
         if (! is_string($result)) {

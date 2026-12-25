@@ -914,7 +914,9 @@ class GenerateCommand extends Command
         $startLine = $method->getStartLine();
         $endLine = $method->getEndLine();
 
+        // @phpstan-ignore argument.type (a middleware's handle method is declared in a source file and an unreadable one must fail here)
         $lines = file($fileName);
+        // @phpstan-ignore argument.type (a middleware's handle method is declared in a source file and an unreadable one must fail here)
         $methodContents = implode('', array_slice($lines, $startLine - 1, $endLine - $startLine + 1));
 
         if (! str_contains($methodContents, 'URL::defaults')) {

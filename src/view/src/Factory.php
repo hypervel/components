@@ -229,6 +229,7 @@ class Factory implements FactoryContract
         else {
             $result = str_starts_with($empty, 'raw|')
                 ? substr($empty, 4)
+                // @phpstan-ignore argument.type (the empty result can be a raw string or a view name selected at runtime)
                 : $this->make($empty)->render();
         }
 

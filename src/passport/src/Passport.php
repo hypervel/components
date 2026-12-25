@@ -1267,6 +1267,7 @@ class Passport
     #[BootOnly]
     public static function resolveClientsUsing(?Closure $callback): void
     {
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         static::$clientResolver = $callback;
     }
 

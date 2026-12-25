@@ -969,6 +969,7 @@ class Grammar extends BaseGrammar
         // clause into SQL based on the components that make it up from builder.
         return match ($having['type']) {
             'Raw' => $having['sql'],
+            // @phpstan-ignore argument.type (havingBetween supplied the bounds, column and negation flag)
             'between' => $this->compileHavingBetween($having),
             'Null' => $this->compileHavingNull($having),
             'NotNull' => $this->compileHavingNotNull($having),

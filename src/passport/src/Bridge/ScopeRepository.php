@@ -31,6 +31,7 @@ class ScopeRepository implements ScopeRepositoryInterface
      */
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface
     {
+        // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
         return Passport::hasScope($identifier) ? new Scope($identifier) : null;
     }
 

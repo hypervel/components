@@ -150,6 +150,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
      */
     public function getFailedJobIds(string $batchId): array
     {
+        // @phpstan-ignore return.type (a keyless pluck appends non-null text IDs)
         return $this->getConnection()->table($this->resultsTable)->useWritePdo()
             ->where('batch_id', $batchId)->whereNotNull('retry_id')->pluck('retry_id')->all();
     }

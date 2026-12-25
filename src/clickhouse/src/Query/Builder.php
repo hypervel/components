@@ -687,6 +687,7 @@ class Builder extends BaseBuilder implements Transient
     protected function addSetOperation(Closure|BaseBuilder|EloquentBuilder $query, string $type, bool $all): static
     {
         parent::union($query, $all);
+        // @phpstan-ignore assign.propertyType (this sets the type of the union just appended)
         $this->unions[array_key_last($this->unions)]['type'] = $type;
 
         return $this;
@@ -1805,6 +1806,7 @@ class Builder extends BaseBuilder implements Transient
     public function whereGlobalIn(ExpressionContract|string $column, mixed $values, string $boolean = 'and', bool $not = false): static
     {
         $this->whereIn($column, $values, $boolean, $not);
+        // @phpstan-ignore assign.propertyType (this sets the type of the predicate just appended)
         $this->wheres[array_key_last($this->wheres)]['type'] = $not ? 'GlobalNotIn' : 'GlobalIn';
 
         return $this;

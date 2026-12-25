@@ -239,11 +239,13 @@ class Server implements ServerInterface
                 $class = $this->container->make($className);
                 if (method_exists($class, 'setServerName')) {
                     // Override the server name.
+                    // @phpstan-ignore method.nonObject (the container built the configured class)
                     $class->setServerName($serverName);
                 }
                 if ($class instanceof BootstrapsForServer) {
                     $class->bootstrapForServer($serverName);
                 }
+                // @phpstan-ignore argument.type (a configured class and method pair is called on that instance)
                 $callback = Closure::fromCallable([$class, $method]);
             }
 

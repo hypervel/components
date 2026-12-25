@@ -117,6 +117,7 @@ class UniqueLock
             : '';
 
         if ($usesQueueable && $supportsOwnership) {
+            // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)
             $job->uniqueLockOwner = $owner;
         }
 
@@ -135,6 +136,7 @@ class UniqueLock
             : $this->cache;
 
         $owner = isset(class_uses_recursive($job)[Queueable::class])
+            // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)
             ? $job->uniqueLockOwner
             : $owner;
 

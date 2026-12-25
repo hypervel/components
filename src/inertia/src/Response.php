@@ -218,6 +218,7 @@ class Response implements Responsable
         } else {
             InertiaState::current()->setPage($page);
 
+            // @phpstan-ignore argument.type (the application chooses the view at runtime)
             $response = ResponseFactory::view($this->rootView, ['page' => $page] + $this->viewData);
         }
 

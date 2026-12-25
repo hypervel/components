@@ -168,6 +168,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
                 try {
                     if ($trace) {
                         $span = $this->tracer
+                            // @phpstan-ignore argument.type (an HTTP span name starts with the request method)
                             ->spanBuilder($this->httpAttributes->spanName(
                                 $methodAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
                             ))
@@ -350,6 +351,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
             $attributes += $this->httpAttributes->requestHeaderAttributes($request->getHeaders());
         }
 
+        // @phpstan-ignore return.type (the HTTP client and Guzzle's redirect middleware store both counters as integers)
         return $attributes;
     }
 

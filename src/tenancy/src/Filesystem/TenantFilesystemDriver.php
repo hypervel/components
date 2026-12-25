@@ -439,6 +439,7 @@ class TenantFilesystemDriver
             );
         }
 
+        // @phpstan-ignore argument.type (the tenant's disk resolver runs later, for each tenant)
         return new ScopedCloudFilesystemProxy($disk, $prefix);
     }
 

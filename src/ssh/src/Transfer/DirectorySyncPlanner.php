@@ -188,6 +188,7 @@ class DirectorySyncPlanner
 
         try {
             while (! feof($stream)) {
+                // @phpstan-ignore argument.type (fread rejects a length below one)
                 $chunk = fread($stream, $this->bufferSize);
 
                 if ($chunk === false) {

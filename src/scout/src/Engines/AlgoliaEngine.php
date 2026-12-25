@@ -513,6 +513,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
                 }
 
                 /** @var null|array<string, mixed>|GetTaskResponse $task */
+                // @phpstan-ignore offsetAccess.notFound (the SDK's array and its ArrayAccess response model both expose taskID)
                 $task = $this->algolia->waitForTask($index, $response['taskID']);
 
                 if (($task['status'] ?? null) !== 'published') {

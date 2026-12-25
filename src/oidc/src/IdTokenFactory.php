@@ -84,6 +84,7 @@ class IdTokenFactory
         $builder = $builder->withClaim('at_hash', rtrim(strtr(base64_encode(substr(hash('sha256', $accessToken, true), 0, 16)), '+/', '-_'), '='));
 
         foreach ($this->claims->resolve($user, $token, $client, 'id_token') as $name => $value) {
+            // @phpstan-ignore argument.type (a resolved claim has a name)
             $builder = $builder->withClaim((string) $name, $value);
         }
 

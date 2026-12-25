@@ -247,6 +247,7 @@ class RedisPubSubProvider implements PubSubProvider
      */
     public function publish(array $payload): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate standalone reply and the integer type rejects a failed one)
         return $this->redis->publish($this->channel, json_encode($payload, JSON_THROW_ON_ERROR));
     }
 

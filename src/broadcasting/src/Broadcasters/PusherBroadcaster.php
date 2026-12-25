@@ -112,6 +112,7 @@ class PusherBroadcaster extends Broadcaster
         );
 
         $broadcastIdentifier = method_exists($user, 'getAuthIdentifierForBroadcasting')
+            // @phpstan-ignore method.nonObject (the authenticated user is an object)
             ? $user->getAuthIdentifierForBroadcasting()
             : $user->getAuthIdentifier();
 

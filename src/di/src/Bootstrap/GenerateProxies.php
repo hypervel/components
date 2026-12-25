@@ -107,6 +107,7 @@ class GenerateProxies
         ClassMapManager::applyProxies($proxies);
 
         foreach ($proxies as $class => $proxyFile) {
+            // @phpstan-ignore assign.propertyType (the proxy and its source file both exist)
             static::$proxySources[realpath($proxyFile)] = realpath($classMap[$class]);
         }
     }

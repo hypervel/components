@@ -285,6 +285,7 @@ class RouteRegistrar
         if (array_is_list($action)
             && Reflector::isCallable($action, true)) {
             if (is_object($action[0])) {
+                // @phpstan-ignore argument.type (an object and a method name form a callable and a missing method must fail here)
                 $action = ['uses' => Closure::fromCallable($action)];
             } else {
                 if (strncmp($action[0], '\\', 1)) {

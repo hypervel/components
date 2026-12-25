@@ -45,6 +45,7 @@ class IncomingExceptionEntry extends IncomingEntry
      */
     public function familyHash(): string
     {
+        // @phpstan-ignore offsetAccess.notFound (an incoming entry's content is an array until the repository stores it), offsetAccess.notFound (an incoming entry's content is an array until the repository stores it)
         return hash('xxh128', $this->content['file'] . $this->content['line']);
     }
 }

@@ -64,6 +64,7 @@ final class RuleCompiler
                     $declarations[$rule] = ['plan' => $plan, 'cacheData' => $plan->cacheData()];
                 }
 
+                // @phpstan-ignore offsetAccess.notFound (the shared map holds a plan for a database rule), offsetAccess.notFound (the shared map holds a plan for a database rule)
                 ['plan' => $rule, 'cacheData' => $data] = $declarations[$rule];
                 $rules[$index] = $rule;
                 $cacheable = $cacheable && $data !== null;
@@ -91,6 +92,7 @@ final class RuleCompiler
     public static function prepareParameterizedRule(ParameterizedRule $rule, WeakMap $declarations): array
     {
         if (isset($declarations[$rule])) {
+            // @phpstan-ignore return.type (the shared map holds a prepared declaration for a parameterized rule)
             return $declarations[$rule];
         }
 

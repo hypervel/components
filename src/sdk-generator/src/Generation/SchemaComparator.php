@@ -224,6 +224,7 @@ class SchemaComparator
             }
 
             ksort($cases, SORT_STRING);
+            // @phpstan-ignore offsetAccess.notFound (every schema with a class, including enums, has a declaration)
             $this->enumDeclarations[$key] = serialize([$signature['declaration'], $node->enum->backingType, $cases]);
             $signature['enum'] = [$node->enum->mode->name, $node->enum->backingType, $node->enum->types, $cases];
         } else {

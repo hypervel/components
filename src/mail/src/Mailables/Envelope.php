@@ -136,6 +136,7 @@ class Envelope
     public function to(Address|array|string $address, ?string $name = null): static
     {
         $this->to = array_merge($this->to, $this->normalizeAddresses(
+            // @phpstan-ignore argument.type (a name is given together with a string address)
             is_string($name) ? [new Address($address, $name)] : Arr::wrap($address),
         ));
 
@@ -151,6 +152,7 @@ class Envelope
     public function cc(Address|array|string $address, ?string $name = null): static
     {
         $this->cc = array_merge($this->cc, $this->normalizeAddresses(
+            // @phpstan-ignore argument.type (a name is given together with a string address)
             is_string($name) ? [new Address($address, $name)] : Arr::wrap($address),
         ));
 
@@ -166,6 +168,7 @@ class Envelope
     public function bcc(Address|array|string $address, ?string $name = null): static
     {
         $this->bcc = array_merge($this->bcc, $this->normalizeAddresses(
+            // @phpstan-ignore argument.type (a name is given together with a string address)
             is_string($name) ? [new Address($address, $name)] : Arr::wrap($address),
         ));
 
@@ -181,6 +184,7 @@ class Envelope
     public function replyTo(Address|array|string $address, ?string $name = null): static
     {
         $this->replyTo = array_merge($this->replyTo, $this->normalizeAddresses(
+            // @phpstan-ignore argument.type (a name is given together with a string address)
             is_string($name) ? [new Address($address, $name)] : Arr::wrap($address),
         ));
 

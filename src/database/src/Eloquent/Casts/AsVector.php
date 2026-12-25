@@ -63,6 +63,7 @@ class AsVector implements Castable
 
                 // MariaDB vector columns return little-endian float32 bytes...
                 if ($grammar instanceof MariaDbGrammar) {
+                    // @phpstan-ignore argument.type (the fixed g* unpack format accepts any input length)
                     return array_values(unpack('g*', $value));
                 }
 

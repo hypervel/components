@@ -281,6 +281,7 @@ class ValidationPath implements Stringable
     {
         $segments = preg_split('/(?<!\\\)\./', $path);
 
+        // @phpstan-ignore return.type (preg_split with this fixed pattern returns a list)
         return array_map(
             static function (string $segment): string|int|null {
                 if ($segment === '*') {
@@ -294,6 +295,7 @@ class ValidationPath implements Stringable
                     ? $integer
                     : $segment;
             },
+            // @phpstan-ignore argument.type (preg_split with this fixed pattern returns a list)
             $segments,
         );
     }

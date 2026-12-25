@@ -100,6 +100,7 @@ class CallQueuedClosure implements ShouldQueue
 
         $prefix = is_null($this->name) ? '' : "{$this->name} - ";
 
+        // @phpstan-ignore argument.type (serializable closures have source files)
         return $prefix . 'Closure (' . basename($reflection->getFileName()) . ':' . $reflection->getStartLine() . ')';
     }
 

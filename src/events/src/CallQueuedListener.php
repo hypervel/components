@@ -202,6 +202,7 @@ class CallQueuedListener implements ShouldQueue
             // Container resolution may return a worker-shared listener. Clone the
             // configured instance before injecting the job owned by this execution.
             $instance = clone $instance;
+            // @phpstan-ignore method.notFound (the check above confirms the listener uses InteractsWithQueue)
             $instance->setJob($job);
         }
 

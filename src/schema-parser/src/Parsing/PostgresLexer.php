@@ -776,6 +776,7 @@ class PostgresLexer extends Lexer
                 $value .= chr(octdec(substr($body, $position - 1, $digits)) & 0xFF);
                 $position += $digits - 1;
             } elseif ($escaped === 'x' && ($digits = strspn($body, '0123456789abcdefABCDEF', $position, 2)) > 0) {
+                // @phpstan-ignore argument.type (one or two hexadecimal digits give a byte)
                 $value .= chr(hexdec(substr($body, $position, $digits)));
                 $position += $digits;
             } elseif ($escaped === 'u' || $escaped === 'U') {
@@ -898,6 +899,7 @@ class PostgresLexer extends Lexer
         }
 
         return match (true) {
+            // @phpstan-ignore argument.type (hexadecimal digits give a code point that is not negative)
             $codePoint < 0x80 => chr($codePoint),
             $codePoint < 0x800 => chr(0xC0 | $codePoint >> 6) . chr(0x80 | $codePoint & 0x3F),
             $codePoint < 0x10000 => chr(0xE0 | $codePoint >> 12) . chr(0x80 | $codePoint >> 6 & 0x3F) . chr(0x80 | $codePoint & 0x3F),

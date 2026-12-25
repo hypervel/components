@@ -70,6 +70,7 @@ class Uploader
                 }
 
                 while (! feof($localStream)) {
+                    // @phpstan-ignore argument.type (fread rejects a length below one)
                     $chunk = fread($localStream, $this->bufferSize);
 
                     if ($chunk === false) {

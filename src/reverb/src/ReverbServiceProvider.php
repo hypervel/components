@@ -539,12 +539,14 @@ class ReverbServiceProvider extends ServiceProvider
     protected function checkSwooleTableUsage(Table $table, string $messageFormat): void
     {
         $stats = $table->stats();
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the shared state tables exist once the server reports on them)
         $total = $stats['total_slice_num'];
 
         if ($total === 0) {
             return;
         }
 
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the shared state tables exist once the server reports on them)
         $used = $total - $stats['available_slice_num'];
         $usage = $used / $total;
 
@@ -552,6 +554,7 @@ class ReverbServiceProvider extends ServiceProvider
             Log::warning(sprintf(
                 $messageFormat,
                 $usage * 100,
+                // @phpstan-ignore offsetAccess.nonOffsetAccessible (the shared state tables exist once the server reports on them)
                 $stats['num'],
                 $table->getSize(),
             ));

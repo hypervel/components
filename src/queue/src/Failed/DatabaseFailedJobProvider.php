@@ -47,6 +47,7 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
      */
     public function ids(?string $queue = null): array
     {
+        // @phpstan-ignore return.type (default queries and keyless plucks return sequential rows and mapping preserves the keys)
         return $this->getTable()
             ->when(! is_null($queue), fn ($query) => $query->where('queue', $queue))
             ->orderBy('id', 'desc')
@@ -62,6 +63,7 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
      */
     public function all(): array
     {
+        // @phpstan-ignore return.type (default queries and keyless plucks return sequential rows and mapping preserves the keys)
         return $this->getTable()->orderBy('id', 'desc')->get()->all();
     }
 

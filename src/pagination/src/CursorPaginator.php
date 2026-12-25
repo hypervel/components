@@ -95,6 +95,7 @@ class CursorPaginator extends AbstractCursorPaginator implements Arrayable, Arra
      */
     public function render(?string $view = null, array $data = []): Htmlable
     {
+        // @phpstan-ignore argument.type (the application chooses the view at runtime)
         return static::viewFactory()->make($view ?: Paginator::$defaultSimpleView, array_merge($data, [
             'paginator' => $this,
         ]));

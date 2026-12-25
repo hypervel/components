@@ -476,6 +476,7 @@ abstract class Component
      */
     public function view(string $view, Arrayable|array $data = [], array $mergeData = []): ViewContract
     {
+        // @phpstan-ignore argument.type (the stub checks the caller's view name, but this method sees a plain string)
         return $this->factory()->make($view, $data, $mergeData);
     }
 

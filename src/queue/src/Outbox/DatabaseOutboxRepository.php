@@ -140,6 +140,7 @@ class DatabaseOutboxRepository
     {
         $table = $connection->getQueryGrammar()->wrapTable($this->table);
 
+        // @phpstan-ignore return.type (SQL rows are sequential)
         return $connection->selectFromWriteConnection(
             "WITH candidates AS (
                 SELECT id, available_at FROM {$table}
@@ -222,6 +223,7 @@ class DatabaseOutboxRepository
             $row->eligible_at = $candidates[$row->id];
         }
 
+        // @phpstan-ignore return.type (SQL rows are sequential)
         return $rows;
     }
 
@@ -243,10 +245,12 @@ class DatabaseOutboxRepository
 
             // Keep the lease predicate: besides fencing stale relays, it
             // avoids an ID-only covering scan despite the primary-index hint.
+            // @phpstan-ignore argument.type (each statement needs room for an ID after the fixed bindings)
             foreach (array_chunk($result->accepted, $maxBindings - 1) as $ids) {
                 $settled += $this->whereIds($this->query($connection)->where('lease_token', $token), $ids)->delete();
             }
 
+            // @phpstan-ignore argument.type (each statement needs room for an ID after the fixed bindings)
             foreach (array_chunk($result->deferred, $maxBindings - 2) as $ids) {
                 $grammar = $connection->getQueryGrammar();
                 $settled += $this->whereIds($this->query($connection)->where('lease_token', $token), $ids)->update([
@@ -287,6 +291,7 @@ class DatabaseOutboxRepository
         $case = 'CASE ' . implode(' ', $cases) . ' END';
         $affected = 0;
 
+        // @phpstan-ignore argument.type (each statement needs room for an ID after the fixed bindings)
         foreach (array_chunk($ids, $this->maxBindings($connection) - 3) as $chunk) {
             $affected += $this->whereIds($this->query($connection)->where('lease_token', $token), $chunk)->update([
                 'available_at' => new Expression($case),
@@ -305,6 +310,7 @@ class DatabaseOutboxRepository
      */
     public function pending(string $database, int $limit): array
     {
+        // @phpstan-ignore return.type (SQL rows are sequential)
         return $this->query($this->getConnection($database))->orderBy('id')->limit($limit)->get()->all();
     }
 

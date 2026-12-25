@@ -50,6 +50,7 @@ class Xml
 
         self::appendChildren($xml, $data);
 
+        // @phpstan-ignore argument.type (with a real element and no filename, asXML() returns a string on success)
         return trim($xml->asXML());
     }
 

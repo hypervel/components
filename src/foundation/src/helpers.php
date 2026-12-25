@@ -568,6 +568,7 @@ if (! function_exists('info')) {
     {
         if ($callerLocation) {
             $traces = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1);
+            // @phpstan-ignore offsetAccess.notFound (info() is called from a source file), offsetAccess.notFound (info() is called from a source file)
             $context['caller_location'] = sprintf('%s:%s', $traces[0]['file'], $traces[0]['line']);
         }
 
@@ -1135,6 +1136,7 @@ if (! function_exists('view')) {
             return $factory;
         }
 
+        // @phpstan-ignore argument.type (a view name is given whenever arguments are passed)
         return $factory->make($view, $data, $mergeData);
     }
 }

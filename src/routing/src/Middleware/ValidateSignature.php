@@ -66,6 +66,7 @@ class ValidateSignature
      */
     public function handle(Request $request, Closure $next, string ...$args): Response
     {
+        // @phpstan-ignore argument.type (the pipeline passes middleware parameters by position)
         [$relative, $ignore] = $this->parseArguments($args);
 
         if ($request->hasValidSignatureWhileIgnoring($ignore, ! $relative)) {

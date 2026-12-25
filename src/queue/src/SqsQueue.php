@@ -643,6 +643,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
                 $store = $overflow === [] ? null : $this->overflowStore();
                 $fifo = str_ends_with($queueUrl, '.fifo');
 
+                // @phpstan-ignore argument.type (the stored options only add delay and FIFO fields)
                 foreach ($this->chunkBatchEntries($entries) as $chunk) {
                     if ($store !== null) {
                         $this->storeBatchOverflowPayloads($chunk, $overflow, $store);

@@ -37,6 +37,7 @@ class Message extends Component
 
         include __DIR__ . "/views/{$view}.php";
 
+        // @phpstan-ignore return.type (output buffering was started above)
         return tap(ob_get_contents(), function () {
             ob_end_clean();
         });

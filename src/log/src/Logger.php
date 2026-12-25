@@ -219,6 +219,7 @@ class Logger implements LoggerInterface
 
         if ($record === null) {
             // Other spellings Monolog accepts share the record of the level they name.
+            // @phpstan-ignore argument.type (Monolog rejects a level it does not know)
             $monologLevel = Monolog::toMonologLevel($level);
             $record = $this->levelRecords[$monologLevel->toPsrLogLevel()] ??= new LogRecord(
                 new DateTimeImmutable,

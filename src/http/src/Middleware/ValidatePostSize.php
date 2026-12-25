@@ -41,6 +41,7 @@ class ValidatePostSize
             return (int) $postMaxSize;
         }
 
+        // @phpstan-ignore argument.type (post_max_size is a core setting)
         $metric = strtoupper(substr($postMaxSize, -1));
 
         $postMaxSize = (int) $postMaxSize;

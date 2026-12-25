@@ -65,6 +65,7 @@ class ComposerScripts
         try {
             require_once $event->getComposer()->getConfig()->get('vendor-dir') . '/autoload.php';
 
+            // @phpstan-ignore argument.type (Composer runs scripts from the project directory)
             $hypervel = new Application(getcwd());
 
             $hypervel->bootstrapWith([
@@ -95,6 +96,7 @@ class ComposerScripts
      */
     protected static function clearCompiled(): void
     {
+        // @phpstan-ignore argument.type (Composer runs scripts from the project directory)
         $hypervel = new Application(getcwd());
 
         if (is_file($configPath = $hypervel->getCachedConfigPath())

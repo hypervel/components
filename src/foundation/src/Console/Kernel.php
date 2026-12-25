@@ -457,6 +457,7 @@ class Kernel implements KernelContract
 
             $possibleCommands[$file] = $commandClassName;
 
+            // @phpstan-ignore argument.type (reflection checks the candidate name and missing classes are skipped)
             $command = rescue(fn () => new ReflectionClass($commandClassName), null, false);
 
             return $command instanceof ReflectionClass
@@ -632,6 +633,7 @@ class Kernel implements KernelContract
                 $this->load($path);
             }
 
+            // @phpstan-ignore assign.propertyType (load() appends command class names)
             $this->discoveredCommands = array_slice($this->kernelCommands, $count);
         }
 

@@ -76,6 +76,7 @@ class RedisSentinelFactory
 
                 $options = [
                     'host' => $hasScheme
+                        // @phpstan-ignore offsetAccess.notFound (the parsed node includes an explicit or prefixed scheme)
                         ? "{$resolved['scheme']}://{$resolved['host']}"
                         : $resolved['host'],
                     'port' => (int) $resolved['port'],

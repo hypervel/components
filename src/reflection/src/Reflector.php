@@ -110,6 +110,7 @@ class Reflector
             ));
         } while ($includeParents && false !== $reflectionClass = $reflectionClass->getParentClass());
 
+        // @phpstan-ignore return.type (the keys are the target and its parents)
         return $includeParents ? new Collection($attributes) : array_first($attributes);
     }
 
@@ -174,6 +175,7 @@ class Reflector
             return $parent->getName();
         }
 
+        // @phpstan-ignore return.type (a named type that is not built in names a class)
         return $name;
     }
 

@@ -483,6 +483,7 @@ class ValueRenderer
     {
         $use = $node->composition->use;
         $shape = $node->object;
+        // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
         $child = SchemaUse::fromConstraints($shape->additionalProperties, $use->direction, $use->inline);
         $body = $input ? '' : '$value = get_object_vars($value);' . "\n\n";
 

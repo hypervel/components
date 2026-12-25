@@ -34,6 +34,7 @@ class IncomingDumpEntry extends IncomingEntry
             return;
         }
 
+        // @phpstan-ignore argument.type (an incoming entry's content is an array until the repository stores it)
         $this->content = array_merge($this->content, [
             'entry_point_type' => $entryPoint->type,
             'entry_point_uuid' => $entryPoint->uuid,
@@ -48,10 +49,13 @@ class IncomingDumpEntry extends IncomingEntry
     {
         switch ($entryPoint->type) {
             case EntryType::REQUEST:
+                // @phpstan-ignore offsetAccess.notFound (an incoming entry's content is an array until the repository stores it), offsetAccess.notFound (an incoming entry's content is an array until the repository stores it)
                 return $entryPoint->content['method'] . ' ' . $entryPoint->content['uri'];
             case EntryType::JOB:
+                // @phpstan-ignore offsetAccess.notFound (an incoming entry's content is an array until the repository stores it)
                 return $entryPoint->content['name'];
             case EntryType::COMMAND:
+                // @phpstan-ignore offsetAccess.notFound (an incoming entry's content is an array until the repository stores it)
                 return $entryPoint->content['command'];
         }
 

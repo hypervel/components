@@ -195,6 +195,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
                 }
 
                 if ($name === FailOnUnknownFields::class) {
+                    // @phpstan-ignore property.notFound (the attribute name was matched above)
                     $failOnUnknownFields ??= $attribute->newInstance()->value;
                 }
             }

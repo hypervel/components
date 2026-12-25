@@ -812,6 +812,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     #[BootOnly]
     public static function resolveJobLockScopeUsing(?Closure $resolver): void
     {
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         static::$jobLockScopeResolver = $resolver;
     }
 

@@ -107,6 +107,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      */
     public function masters(): array
     {
+        // @phpstan-ignore method.notFound (reconnect supplies a cluster client)
         return $this->connection->_masters();
     }
 
@@ -143,6 +144,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
         // Restore the active node and its untouched phpredis cursor between calls...
         if (is_string($cursor) && str_starts_with($cursor, self::SCAN_CURSOR_PREFIX)) {
             [$scanned, $node, $nodeCursor, $initialCursor] = json_decode(
+                // @phpstan-ignore argument.type (the driver encodes its own cursors)
                 base64_decode(substr($cursor, strlen(self::SCAN_CURSOR_PREFIX)), true),
                 true,
                 flags: JSON_THROW_ON_ERROR

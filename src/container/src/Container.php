@@ -2401,6 +2401,7 @@ class Container implements ContainerContract
         $resolutionState->buildStack[] = $concrete;
 
         try {
+            // @phpstan-ignore argument.type (a class name and static method name form a callable)
             $instance = $this->call([$concrete, 'newInstance']);
         } finally {
             array_pop($resolutionState->buildStack);
@@ -2633,6 +2634,7 @@ class Container implements ContainerContract
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalBeforeResolvingCallbacks[] = $abstract;
         } else {
+            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback)
             $this->beforeResolvingCallbacks[$abstract][] = $callback;
 
             $this->beforeResolvingTypes = [];
@@ -2657,6 +2659,7 @@ class Container implements ContainerContract
         if (is_null($callback) && $abstract instanceof Closure) {
             $this->globalResolvingCallbacks[] = $abstract;
         } else {
+            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback)
             $this->resolvingCallbacks[$abstract][] = $callback;
         }
     }
@@ -2679,6 +2682,7 @@ class Container implements ContainerContract
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalAfterResolvingCallbacks[] = $abstract;
         } else {
+            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback)
             $this->afterResolvingCallbacks[$abstract][] = $callback;
         }
     }
@@ -2844,6 +2848,7 @@ class Container implements ContainerContract
 
             if (is_a($attributeName, ContextualAttribute::class, true) && method_exists($attributeName, 'after')) {
                 $instance = $attribute->newInstance();
+                // @phpstan-ignore method.notFound (method_exists checked the attribute class)
                 $instance->after($instance, $object, $this);
             }
 
@@ -3045,6 +3050,7 @@ class Container implements ContainerContract
      */
     public function currentEnvironmentIs(array|string $environments): bool
     {
+        // @phpstan-ignore return.type (the resolver answers whether the given environment matches)
         return $this->environmentResolver === null
             ? false
             : call_user_func($this->environmentResolver, $environments);

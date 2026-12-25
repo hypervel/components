@@ -165,6 +165,7 @@ class AsEncryptedCollection implements Castable
             $map = $map[0] . '@' . $map[1];
         }
 
+        // @phpstan-ignore argument.type (callable pairs have been encoded and null gives an empty field)
         return static::class . ':' . implode(',', [$class, $map]);
     }
 }

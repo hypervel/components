@@ -59,6 +59,7 @@ class ValidatedInput implements ValidatedData
             Arr::set($input, $key, Arr::get($this->input, $key));
         }
 
+        // @phpstan-ignore return.type (a null key copies the entire input array)
         return $input;
     }
 

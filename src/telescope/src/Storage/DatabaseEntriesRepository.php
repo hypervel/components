@@ -267,6 +267,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
                     'family_hash' => $familyHash,
                     'should_display_on_index' => $exception->uuid === $lastUuids[$familyHash],
                     'content' => $this->encodeContent(
+                        // @phpstan-ignore argument.type (an incoming entry's content is an array until the repository stores it)
                         array_merge($exception->content, ['occurrences' => $occurrences[$familyHash]])
                     ),
                 ]);

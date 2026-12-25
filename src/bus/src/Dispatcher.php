@@ -152,6 +152,7 @@ class Dispatcher implements QueueingDispatcher
     {
         $method = method_exists($handler, 'handle') ? 'handle' : '__invoke';
 
+        // @phpstan-ignore method.notFound (the handler defines the method chosen by name above)
         return $handler->{$method}($command);
     }
 
@@ -162,6 +163,7 @@ class Dispatcher implements QueueingDispatcher
     {
         $method = method_exists($command, 'handle') ? 'handle' : '__invoke';
 
+        // @phpstan-ignore argument.type (a command and its handle or __invoke method form a callable)
         return $container->call([$command, $method]);
     }
 

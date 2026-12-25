@@ -92,6 +92,7 @@ class SchemaIndex
         $pointer = $target->address->pointer;
 
         while (! isset($scopes[$pointer])) {
+            // @phpstan-ignore argument.type (every document registers its root scope)
             $pointer = substr($pointer, 0, strrpos($pointer, '/'));
         }
 

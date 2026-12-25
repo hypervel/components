@@ -65,6 +65,7 @@ class BoundMethod
     public static function call(Container $container, callable|string $callback, array $parameters = [], ?string $defaultMethod = null, ?ReflectionFunction $reflection = null): mixed
     {
         if (static::isCallableWithAtSign($callback) || $defaultMethod) {
+            // @phpstan-ignore argument.type (a default method is only given with a class name)
             return static::callClass($container, $callback, $parameters, $defaultMethod);
         }
 
@@ -93,6 +94,7 @@ class BoundMethod
     {
         // A function name is resolved before its dependencies, so a missing one fails as a direct call would.
         return NativeInvoker::call(
+            // @phpstan-ignore callable.nonCallable (a missing function must fail as a direct call would)
             is_string($callback) ? $callback(...) : $callback,
             array_values(static::getMethodDependencies($container, $callback, $parameters, $reflection)),
         );
@@ -124,7 +126,9 @@ class BoundMethod
 
         // Unlike Laravel, use the resolved class for contextual bindings, just as for array callables.
         return static::class === self::class
+            // @phpstan-ignore argument.type (the method is called on the resolved instance)
             ? $container->call($callback, $parameters)
+            // @phpstan-ignore argument.type (the method is called on the resolved instance)
             : static::call($container, $callback, $parameters);
     }
 
@@ -189,6 +193,7 @@ class BoundMethod
      */
     protected static function computeMethodRecipe(string $className, string $methodName): array
     {
+        // @phpstan-ignore argument.type (method_exists confirmed the class)
         $reflector = ClassMetadataCache::reflectMethod($className, $methodName);
 
         if (! $reflector->isPublic()) {
@@ -332,6 +337,7 @@ class BoundMethod
             return static::resolveMethodRecipeParameters($container, $recipes, $parameters);
         }
 
+        // @phpstan-ignore argument.type (only closures reach this point)
         $reflection ??= new ReflectionFunction($callback);
         $dependencies = [];
 

@@ -123,6 +123,7 @@ class Lcobucci extends Provider implements ProviderContract
 
         try {
             /** @var Plain */
+            // @phpstan-ignore argument.type (the library rejects an empty token)
             $token = $config->parser()->parse($token);
         } catch (Throwable $exception) {
             throw new TokenInvalidException(
@@ -181,9 +182,11 @@ class Lcobucci extends Provider implements ProviderContract
                         : $builder->permittedFor($value);
                     break;
                 case RegisteredClaims::SUBJECT:
+                    // @phpstan-ignore argument.type (the payload's claims are passed on as given)
                     $builder = $builder->relatedTo((string) $value);
                     break;
                 default:
+                    // @phpstan-ignore argument.type (the payload's claims are passed on as given)
                     $builder = $builder->withClaim($key, $value);
             }
         }
@@ -204,6 +207,7 @@ class Lcobucci extends Provider implements ProviderContract
             $value = $value->getTimestamp();
         }
 
+        // @phpstan-ignore return.type (a claim that is not a whole timestamp must fail here)
         return DateTimeImmutable::createFromFormat('U', (string) $value);
     }
 

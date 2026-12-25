@@ -357,7 +357,9 @@ class SwooleStore implements Store
     {
         $table = $this->state->table();
         $stats = $table->stats();
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the table exists once the store is in use), offsetAccess.nonOffsetAccessible (the table exists once the store is in use)
         $conflictRate = 1 - ((int) $stats['available_slice_num'] / (int) $stats['total_slice_num']);
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the table exists once the store is in use)
         $fillRate = (int) $stats['num'] / $table->getSize();
         $threshold = 1 - $this->memoryLimitBuffer;
 

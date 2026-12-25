@@ -1187,6 +1187,7 @@ final class Connection
                         $this->endpoint->peer,
                         $failure->getMessage() . ' The HTTP/2 client also failed to close: '
                             . ($throwable->getMessage() ?: 'unknown transport failure'),
+                        // @phpstan-ignore argument.type (transport failures carry integer codes)
                         $throwable->getCode() !== 0 ? $throwable->getCode() : null,
                         $throwable,
                     );
@@ -1358,6 +1359,7 @@ final class Connection
         return new ConnectionException(
             $this->endpoint->peer,
             $throwable->getMessage() ?: $fallback,
+            // @phpstan-ignore argument.type (transport failures carry integer codes)
             $throwable->getCode() !== 0 ? $throwable->getCode() : null,
             $throwable,
         );

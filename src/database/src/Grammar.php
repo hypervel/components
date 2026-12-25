@@ -145,6 +145,7 @@ abstract class Grammar
     {
         $segments = preg_split('/\s+as\s+/i', $value);
 
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the caller found the AS separator), offsetAccess.nonOffsetAccessible (the caller found the AS separator)
         return $this->wrap($segments[0]) . ' as ' . $this->wrapValue($segments[1]);
     }
 
@@ -157,6 +158,7 @@ abstract class Grammar
 
         $prefix ??= $this->connection->getTablePrefix();
 
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (the caller found the AS separator), offsetAccess.nonOffsetAccessible (the caller found the AS separator)
         return $this->wrapTable($segments[0], $prefix) . ' as ' . $this->wrapValue($prefix . $segments[1]);
     }
 

@@ -278,6 +278,7 @@ class DataGenerator
 
         if ($bag !== null) {
             $keys = ValueRenderer::literal(array_fill_keys([...array_keys($shape->properties), ...$shape->excluded], true), 4);
+            // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
             $child = SchemaUse::fromConstraints($shape->additionalProperties, $use->direction, $use->inline);
             $conversion = $values->hydrate($child, '$value', '$itemPointer');
             $body .= "\$additional = [];\n\nforeach (\$data as \$key => \$value) {\n    if (isset({$keys}[\$key])) {\n        continue;\n    }\n\n"
@@ -320,6 +321,7 @@ class DataGenerator
             $namespace->addUse(InvalidArgumentException::class);
             $exception = $namespace->simplifyName(InvalidArgumentException::class);
             $keys = ValueRenderer::literal(array_fill_keys([...array_keys($shape->properties), ...$shape->excluded], true), 4);
+            // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
             $child = SchemaUse::fromConstraints($shape->additionalProperties, $use->direction, $use->inline);
             $conversion = $values->serialize($child, '$value', '$itemPointer');
             $body = rtrim($body) . "\n\nforeach (\$this->{$bag} as \$key => \$value) {\n"

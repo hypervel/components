@@ -391,6 +391,7 @@ class UrlGenerator implements UrlGeneratorContract
         $url = $this->route($name, $parameters + ['signature' => $signature], $absolute);
 
         // Positional values can replace reserved query values, while placeholders can consume the signature or expiry.
+        // @phpstan-ignore argument.type (a generated URL can be parsed)
         $query = HeaderUtils::parseQuery(parse_url($url, PHP_URL_QUERY) ?? '');
 
         if (($query['signature'] ?? null) !== $signature) {

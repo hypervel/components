@@ -38,6 +38,7 @@ class Task extends Component
 
         $descriptionWidth = mb_strwidth(preg_replace('/\<[\w=#\/\;,:.&,%?]+\>|\e\[\d+m/', '$1', $description) ?? '');
 
+        // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
         $this->output->write("  {$description} ", false, $verbosity);
 
         $startTime = microtime(true);
@@ -57,7 +58,9 @@ class Task extends Component
             $width = min(terminal()->width(), 150);
             $dots = max($width - $descriptionWidth - $runTimeWidth - 10, 0);
 
+            // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
             $this->output->write(str_repeat('<fg=gray>.</>', $dots), false, $verbosity);
+            // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
             $this->output->write("<fg=gray>{$runTime}</>", false, $verbosity);
 
             $this->output->writeln(
@@ -66,6 +69,7 @@ class Task extends Component
                     TaskResult::Skipped->value => ' <fg=yellow;options=bold>SKIPPED</>',
                     default => ' <fg=green;options=bold>DONE</>'
                 },
+                // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
                 $verbosity,
             );
         }

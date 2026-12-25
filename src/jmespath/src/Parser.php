@@ -576,6 +576,7 @@ class Parser
         // The function node replaces the field node that named it.
         return [
             'type' => 'function',
+            // @phpstan-ignore offsetAccess.notFound (a field node holds its name)
             'value' => $left['value'],
             'children' => $arguments,
         ];

@@ -131,6 +131,7 @@ class Blueprint extends BaseBlueprint implements Transient
 
             $method = 'compile' . ucfirst($command['name']);
             $sql = $command['name'] === 'change'
+                // @phpstan-ignore argument.type (only the lowercase modifier keys hold booleans)
                 ? $this->grammar->compileChange($this, $command, $removals)
                 : $this->grammar->{$method}($this, $command);
 

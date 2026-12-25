@@ -71,6 +71,7 @@ class CookieJar implements JarContract
             return $default;
         }
 
+        // @phpstan-ignore return.type (request cookies are strings or arrays)
         return $request->cookie(
             $key instanceof UnitEnum ? (string) enum_value($key) : $key,
             $default

@@ -136,6 +136,7 @@ abstract class LinkHeaderPaginator extends LinkPaginator
                     continue;
                 }
 
+                // @phpstan-ignore foreach.nonIterable (preg_split with this fixed pattern returns a list)
                 foreach (preg_split('/[ \t]+/', strtolower(trim($relations))) as $relation) {
                     $key = match ($relation) {
                         $nextRelation => 'next',

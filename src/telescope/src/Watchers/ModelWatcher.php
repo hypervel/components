@@ -123,6 +123,7 @@ class ModelWatcher extends Watcher
                 $entry->content = Json::decode($entry->content);
             }
 
+            // @phpstan-ignore offsetAccess.notFound (the line above decodes a stored string)
             ++$entry->content['count'];
 
             return;

@@ -160,6 +160,7 @@ readonly class JsonEachRowEncoder extends BinaryJsonEncoder implements IteratorA
      */
     protected function canUseJsonEncode(array|stdClass $value): bool
     {
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($value as $entry) {
             if (is_array($entry) || $entry instanceof stdClass) {
                 if (! $this->canUseJsonEncode($entry)) {

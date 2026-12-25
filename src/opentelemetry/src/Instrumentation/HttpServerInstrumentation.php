@@ -247,6 +247,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         if ($this->tracer !== null) {
             $parent = $this->propagator->extract($request->headers, $this->headerGetter);
             $span = $this->tracer
+                // @phpstan-ignore argument.type (an HTTP span name starts with the request method)
                 ->spanBuilder($this->httpAttributes->spanName(
                     $methodAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
                 ))
@@ -343,8 +344,10 @@ class HttpServerInstrumentation extends AbstractInstrumentation
             }
 
             if ($recordingSpan) {
+                // @phpstan-ignore argument.type (an HTTP span name starts with the request method)
                 $state->span->updateName($this->httpAttributes->spanName(
                     $state->activeRequestAttributes[HttpAttributes::HTTP_REQUEST_METHOD],
+                    // @phpstan-ignore argument.type (the route attribute is a string)
                     $completionAttributes[HttpAttributes::HTTP_ROUTE] ?? null,
                 ));
                 $state->span->setAttributes($completionAttributes);
@@ -369,6 +372,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
             // Resolved last: an application user resolver may fail or be canceled
             // and must not drop the outcome recorded above.
             if ($recordingSpan && $this->userContext) {
+                // @phpstan-ignore argument.type (the application's resolver names the user attributes)
                 $state->span->setAttributes($this->userContexts->resolve($state));
             }
         } finally {

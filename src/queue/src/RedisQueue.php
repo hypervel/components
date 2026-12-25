@@ -106,6 +106,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function pendingSize(UnitEnum|string|null $queue = null): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->getConnection()->ensureNotQueueing()->llen($this->getQueueRedisKey($queue));
     }
 
@@ -114,6 +115,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function delayedSize(UnitEnum|string|null $queue = null): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->getConnection()->ensureNotQueueing()->zcard($this->getQueueRedisKey($queue) . ':delayed');
     }
 
@@ -122,6 +124,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function reservedSize(UnitEnum|string|null $queue = null): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->getConnection()->ensureNotQueueing()->zcard($this->getQueueRedisKey($queue) . ':reserved');
     }
 
@@ -144,6 +147,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalPendingSize(): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->llen($queue));
     }
 
@@ -152,6 +156,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalDelayedSize(): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->zcard($queue . ':delayed'));
     }
 
@@ -160,6 +165,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function totalReservedSize(): int
     {
+        // @phpstan-ignore return.type (the command requires an immediate reply and the integer return type rejects a failure)
         return $this->sumQueueSizes(static fn (RedisProxy $connection, string $queue): int => $connection->zcard($queue . ':reserved'));
     }
 

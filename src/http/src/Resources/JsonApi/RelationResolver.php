@@ -76,6 +76,7 @@ class RelationResolver
 
         // Preserve supplied resources; rebuilding them from models loses constructor state.
         if ($resolved instanceof AnonymousResourceCollection) {
+            // @phpstan-ignore assign.propertyType (a JSON:API collection collects JSON:API resources)
             $this->relationResourceClass ??= $resolved->collects;
 
             return $resolved->collection;

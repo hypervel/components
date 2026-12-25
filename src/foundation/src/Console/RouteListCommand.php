@@ -338,6 +338,7 @@ class RouteListCommand extends Command
                 return null;
             }
 
+            // @phpstan-ignore argument.type (reflection checks the controller name)
             $path = (new ReflectionClass($route->getControllerClass()))
                 ->getFileName();
         } else {

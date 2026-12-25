@@ -251,6 +251,7 @@ class TransportSnapshot
                 $scope = $object::class;
 
                 if (str_starts_with($name, "\0")) {
+                    // @phpstan-ignore offsetAccess.notFound (a mangled property name has three parts)
                     [, $declaring, $name] = explode("\0", $name);
 
                     if ($declaring !== '*') {
@@ -259,6 +260,7 @@ class TransportSnapshot
                 }
 
                 if (property_exists($scope, $name)) {
+                    // @phpstan-ignore argument.type (property_exists confirmed the class)
                     (new ReflectionProperty($scope, $name))->setRawValue($object, $this->decode($value, $objects));
                 } else {
                     $object->{$name} = $this->decode($value, $objects);
@@ -308,6 +310,7 @@ class TransportSnapshot
     private function restoreStream(array $node): Stream
     {
         if ($node['closed']) {
+            // @phpstan-ignore argument.type (opening an in-memory stream does not fail)
             $stream = new Stream(fopen('php://memory', 'w+'), ['metadata' => $node['metadata']]);
             $stream->close();
 

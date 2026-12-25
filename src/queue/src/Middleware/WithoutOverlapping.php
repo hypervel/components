@@ -208,6 +208,7 @@ class WithoutOverlapping
         }
 
         $jobName = method_exists($job, 'displayName')
+            // @phpstan-ignore method.nonObject (job-specific keys require job instances)
             ? hash('xxh128', $job->displayName())
             : $job::class;
 

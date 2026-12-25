@@ -265,6 +265,7 @@ class Integration implements IntegrationInterface
             }
 
             // Check if the frame was indeed `$handler->report()`
+            // @phpstan-ignore offsetAccess.notFound (a frame with a class has a call type)
             if ($frame['type'] !== '->' || $frame['function'] !== 'report') {
                 continue;
             }

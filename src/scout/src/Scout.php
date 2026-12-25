@@ -122,6 +122,7 @@ class Scout
     public static function resolveIndexName(string $name, Repository $config): string
     {
         if (class_exists($name)) {
+            // @phpstan-ignore method.notFound (any existing class name is treated as a searchable model)
             return (new $name)->indexableAs();
         }
 

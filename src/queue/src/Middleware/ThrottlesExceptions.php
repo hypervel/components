@@ -283,6 +283,7 @@ class ThrottlesExceptions
         }
 
         $jobName = method_exists($job, 'displayName')
+            // @phpstan-ignore method.nonObject (job-specific keys require job instances)
             ? $job->displayName()
             : $job::class;
 

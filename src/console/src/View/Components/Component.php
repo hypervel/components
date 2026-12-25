@@ -44,6 +44,7 @@ abstract class Component
     {
         renderUsing($this->output);
 
+        // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
         render($this->compile($view, $data), $verbosity);
     }
 
@@ -60,6 +61,7 @@ abstract class Component
 
         include __DIR__ . '/../../../resources/views/components/' . $view . '.php';
 
+        // @phpstan-ignore return.type (output buffering was started above)
         return tap(ob_get_contents(), function () {
             ob_end_clean();
         });

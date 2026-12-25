@@ -164,6 +164,7 @@ class DataTypeFactory
                     $targetClass,
                     $iterableAnnotations,
                 ) ?? ($forProperty && ! $reflectionType->isBuiltin()
+                    // @phpstan-ignore argument.type (a non-builtin native type names a class)
                     ? $this->annotationReader->getForCollectionClass(ClassMetadataCache::reflectClass($name))
                     : null)) {
                 $annotationClass = ClassMetadataCache::reflectClass($annotation->declaringClass);
@@ -333,6 +334,7 @@ class DataTypeFactory
             name: $name,
             builtIn: $builtIn,
             kind: $kind,
+            // @phpstan-ignore argument.type (a data object kind names a data class)
             dataClass: $dataClass,
             iterableClass: $kind->isNonDataIterable() || $kind->isDataCollectable() ? $name : null,
             iterableItemType: $itemType,

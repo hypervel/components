@@ -329,6 +329,7 @@ function package_path(array|string $path = ''): string
             default => Composer::rootPackage()['install_path'],
         });
 
+        // @phpstan-ignore return.type (the test process runs from an existing directory)
         return $resolvedPath !== false ? $resolvedPath : getcwd();
     });
 

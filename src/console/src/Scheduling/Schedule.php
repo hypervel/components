@@ -272,6 +272,7 @@ class Schedule
         }
 
         $this->getDispatcher()->dispatch(
+            // @phpstan-ignore method.notFound (queued jobs use the Queueable trait)
             $job->onConnection($connection)->onQueue($queue)
         );
     }
@@ -287,6 +288,7 @@ class Schedule
             throw new RuntimeException('Cache driver not available. Scheduling unique jobs not supported.');
         }
 
+        // @phpstan-ignore method.notFound (queued jobs use the Queueable trait)
         $job = $job->onConnection($connection)->onQueue($queue);
 
         $lock = new UniqueLock(Container::getInstance()->make(Cache::class));

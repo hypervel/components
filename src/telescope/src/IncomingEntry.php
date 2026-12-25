@@ -127,6 +127,7 @@ class IncomingEntry
     {
         $this->user = $user;
 
+        // @phpstan-ignore argument.type (an incoming entry's content is an array until the repository stores it)
         $this->content = array_merge($this->content, [
             'user' => [
                 'id' => $user->getAuthIdentifier(),

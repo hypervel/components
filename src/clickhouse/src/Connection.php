@@ -437,6 +437,7 @@ class Connection extends BaseConnection implements LeasableConnection
                     throw new InvalidArgumentException('Row-format execution hooks may replace binding values but cannot change their number.');
                 }
 
+                // @phpstan-ignore argument.type (changed bindings of equal length need at least one column)
                 $chunks = array_chunk($bindings, count($columns));
                 $index = 0;
 
@@ -1033,7 +1034,9 @@ class Connection extends BaseConnection implements LeasableConnection
             $queryId,
             [
                 'driver' => $this->getDriverName(),
+                // @phpstan-ignore offsetAccess.nonOffsetAccessible (Endpoint::url includes the validated host and port)
                 'host' => $endpoint['host'],
+                // @phpstan-ignore offsetAccess.nonOffsetAccessible (Endpoint::url includes the validated host and port)
                 'port' => $endpoint['port'],
                 'database' => $transport?->getEndpoint()->database ?? $this->database,
             ],

@@ -1109,6 +1109,7 @@ class Route
      */
     public function getDomain(): ?string
     {
+        // @phpstan-ignore return.type (the domain action is a string)
         return isset($this->action['domain'])
             ? str_replace(['http://', 'https://'], '', $this->action['domain'])
             : null;
@@ -1571,6 +1572,7 @@ class Route
     private function controllerMiddlewareAttributes(string $class, string $method, string $attribute): array
     {
         try {
+            // @phpstan-ignore argument.type (reflection checks the controller name)
             $current = new ReflectionClass($class);
         } catch (ReflectionException) {
             return [];
@@ -1623,6 +1625,7 @@ class Route
      */
     public function excludedMiddleware(): array
     {
+        // @phpstan-ignore return.type (excluded middleware are names)
         return array_merge(
             (array) ($this->action['excluded_middleware'] ?? []),
             $this->excludedControllerMiddleware(),

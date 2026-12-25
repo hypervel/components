@@ -248,6 +248,7 @@ class Vite implements Htmlable
     #[BootOnly(whenShared: true)]
     public function createAssetPathsUsing(?callable $resolver): static
     {
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         $this->assetPathResolver = $resolver;
 
         return $this;

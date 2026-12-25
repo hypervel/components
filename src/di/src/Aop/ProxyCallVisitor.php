@@ -524,6 +524,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function parameterName(Param $parameter): string
     {
+        // @phpstan-ignore property.notFound (a parsed parameter is a named variable), return.type (a parsed parameter is a named variable)
         return $parameter->var->name;
     }
 
@@ -564,6 +565,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function rewriteArgumentFunction(FuncCall $call): ?Node\Expr
     {
+        // @phpstan-ignore argument.type (the visitor passes calls with a plain name)
         $resolution = $this->resolveArgumentFunction($call->name);
 
         if ($resolution === null || $call->isFirstClassCallable()) {
@@ -783,6 +785,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
      */
     private function rejectIndirectArgumentCall(FuncCall $call): void
     {
+        // @phpstan-ignore argument.type (the visitor passes calls with a plain name)
         if ($call->isFirstClassCallable() || ! $this->resolvesToGlobalFunction($call->name, self::INDIRECT_CALL_FUNCTIONS)) {
             return;
         }

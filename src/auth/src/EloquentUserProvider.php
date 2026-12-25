@@ -441,6 +441,7 @@ class EloquentUserProvider implements UserProvider
     #[BootOnly]
     public static function resolveUserCacheKeyScopeUsing(?Closure $callback): void
     {
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         static::$cacheKeyScopeResolver = $callback;
     }
 

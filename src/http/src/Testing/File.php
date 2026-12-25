@@ -123,6 +123,7 @@ class File extends UploadedFile
      */
     protected function tempFilePath(): string
     {
+        // @phpstan-ignore offsetAccess.notFound (a temporary file has a path)
         return stream_get_meta_data($this->tempFile)['uri'];
     }
 }

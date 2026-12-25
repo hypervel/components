@@ -403,6 +403,7 @@ class Command extends SymfonyCommand
                 $this->eventDispatcher->dispatch(new BeforeHandle($this, $input));
             }
 
+            // @phpstan-ignore argument.type (the command defines the method it names)
             $statusCode = $this->hypervel->call([$this, $method]);
             if (is_int($statusCode)) {
                 $this->exitCode = $statusCode;

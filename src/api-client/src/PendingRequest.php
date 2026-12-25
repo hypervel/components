@@ -218,6 +218,7 @@ class PendingRequest implements Transient
             );
         }
 
+        // @phpstan-ignore assign.propertyType (the receiver's new resource type takes effect after the call)
         $this->resource = $resource;
 
         return $this;

@@ -74,6 +74,7 @@ class SkeletonConfigSync
 
         $sources = [];
 
+        // @phpstan-ignore foreach.nonIterable (the pattern names this repository's own directory)
         foreach (glob(glob_quote($root) . '/src/foundation/config/*.php') as $path) {
             $sources[basename($path)] = file_get_contents($path);
         }
@@ -99,6 +100,7 @@ class SkeletonConfigSync
                 throw new InvalidArgumentException("Stub rule refers to missing config: {$name}");
             }
 
+            // @phpstan-ignore argument.type (an unreadable config file must fail here)
             $published[$name] = $this->transform($sources[$name], $operations, "stubs/{$name}");
             $expected["src/foundation/config-stubs/{$name}"] = $published[$name];
         }
@@ -119,6 +121,7 @@ class SkeletonConfigSync
             $this->validateKeys($options, ['files', 'preserve'], $skeleton);
             $files = $options['files'] ?? [];
             $preserved = $options['preserve'] ?? [];
+            // @phpstan-ignore argument.type (the pattern names this repository's own directory)
             $existing = array_map('basename', glob(glob_quote($root . '/skeletons/' . $skeleton) . '/config/*.php'));
 
             foreach ($preserved as $name) {
@@ -154,6 +157,7 @@ class SkeletonConfigSync
                 }
 
                 $expected["skeletons/{$skeleton}/config/{$name}"] = $this->transform(
+                    // @phpstan-ignore argument.type (an unreadable config file must fail here)
                     $published[$name] ?? $contents,
                     $files[$name] ?? [],
                     "{$skeleton}/{$name}"
@@ -173,6 +177,7 @@ class SkeletonConfigSync
 
         // This directory contains only generated overrides. Removed rules must not
         // leave obsolete stubs that config:publish would continue to prefer.
+        // @phpstan-ignore foreach.nonIterable (the pattern names this repository's own directory)
         foreach (glob(glob_quote($root) . '/src/foundation/config-stubs/*.php') as $path) {
             $relative = 'src/foundation/config-stubs/' . basename($path);
 

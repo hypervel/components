@@ -985,9 +985,11 @@ class Dispatcher implements DispatcherContract
 
         return function ($event, $payload) use ($listener, $wildcard) {
             if ($wildcard) {
+                // @phpstan-ignore callable.nonCallable (object-method pairs can use dynamic names resolved by __call)
                 return $listener($event, $payload);
             }
 
+            // @phpstan-ignore callable.nonCallable (object-method pairs can use dynamic names resolved by __call)
             return $listener(...array_values($payload));
         };
     }
@@ -1010,10 +1012,12 @@ class Dispatcher implements DispatcherContract
         if (is_string($observer) || (is_array($observer) && isset($observer[0]) && is_string($observer[0]))) {
             return function ($event, $payload) use ($observer) {
                 [$class, $method] = is_array($observer) ? $observer : $this->parseClassCallable($observer);
+                // @phpstan-ignore argument.type (only strings and pairs starting with a class string enter this closure)
                 $this->container->make($class)->{$method}($event, $payload);
             };
         }
 
+        // @phpstan-ignore callable.nonCallable (object-method pairs can use dynamic names resolved by __call)
         return fn ($event, $payload) => $observer($event, $payload);
     }
 
@@ -1061,6 +1065,7 @@ class Dispatcher implements DispatcherContract
             throw new Error("Call to undefined method {$class}::{$method}()");
         }
 
+        // @phpstan-ignore return.type (method_exists confirmed the listener method)
         return $this->handlerShouldBeDispatchedAfterDatabaseTransactions($listener)
                 && ! in_array($method, ['creating', 'updating', 'saving', 'deleting', 'restoring', 'forceDeleting'])
             ? $this->createCallbackForListenerRunningAfterCommits($listener, $method)
@@ -1074,6 +1079,7 @@ class Dispatcher implements DispatcherContract
      */
     protected function parseClassCallable(string $listener): array
     {
+        // @phpstan-ignore return.type (a class listener string names a class)
         return Str::parseCallback($listener, 'handle');
     }
 

@@ -383,8 +383,10 @@ class Batch implements Arrayable, JsonSerializable
             $job = clone $job;
         }
 
+        // @phpstan-ignore property.notFound (batched jobs use the Batchable trait)
         $job->batchPositionId = null;
 
+        // @phpstan-ignore method.notFound (batched jobs use the Batchable trait)
         return $job->withBatchId($this->id);
     }
 
@@ -416,6 +418,7 @@ class Batch implements Arrayable, JsonSerializable
             foreach ($chain as $index => $job) {
                 if ($index !== 0) {
                     $chain[$index] = clone $job;
+                    // @phpstan-ignore property.notFound (batched jobs use the Batchable trait)
                     $chain[$index]->batchPositionId = (string) Str::uuid();
                 }
             }
@@ -461,6 +464,7 @@ class Batch implements Arrayable, JsonSerializable
      */
     public function progress(): int
     {
+        // @phpstan-ignore return.type (processed jobs are between zero and the total)
         return $this->totalJobs > 0 ? (int) round(($this->processedJobs() / $this->totalJobs) * 100) : 0;
     }
 
@@ -492,6 +496,7 @@ class Batch implements Arrayable, JsonSerializable
         }
 
         // Only InteractsWithQueue makes $job the queued job; another job property belongs to the application.
+        // @phpstan-ignore property.notFound (the trait check confirms the command uses InteractsWithQueue)
         return isset(class_uses_recursive($command)[InteractsWithQueue::class]) && $command->job instanceof Job
             ? static::jobIdFor($command->job)
             : null;
@@ -535,6 +540,7 @@ class Batch implements Arrayable, JsonSerializable
         }
 
         $expected = clone $expected;
+        // @phpstan-ignore property.notFound (batched jobs use the Batchable trait)
         $expected->batchPositionId = $properties['batchPositionId'];
 
         return serialize($expected) === $serialized;

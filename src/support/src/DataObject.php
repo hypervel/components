@@ -413,6 +413,7 @@ abstract class DataObject implements Arrayable, Jsonable, JsonSerializable, Requ
             self::$mapsInputKeys[$class] = true;
         }
 
+        // @phpstan-ignore return.type (PHPStan loses the pairing between each kind and its target in the shared array literal)
         return $recipe;
     }
 

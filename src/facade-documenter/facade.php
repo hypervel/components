@@ -125,6 +125,7 @@ collect($arguments)
 
         $resolvedMethods = $proxies
             ->each(fn ($fqcn) => debug("  - {$fqcn}"))
+            // @phpstan-ignore argument.type (reflection checks each name read from a docblock)
             ->map(fn ($fqcn) => new ReflectionClass($fqcn))
             ->flatMap(fn ($class) => [$class, ...resolveDocMixins($class)])
             ->flatMap(resolveMethods(...))
@@ -1585,6 +1586,7 @@ function resolveDocMixins($class, $encountered = new Collection)
         ->map(fn (MixinTagValueNode $mixin): string => (string) ($mixin->type instanceof GenericTypeNode ? $mixin->type->type : $mixin->type))
         ->map(fn ($mixin) => determineFqcn($mixin, $class))
         ->each(fn ($mixin) => debug("  - {$mixin}"))
+        // @phpstan-ignore argument.type (reflection checks each name read from a docblock)
         ->map(fn ($mixin) => new ReflectionClass($mixin))
         ->flatMap(fn ($mixin) => [$mixin, ...resolveDocMixins($mixin, $encountered)]);
 }
@@ -1845,7 +1847,9 @@ function resolveClassImports($class)
         return collect($classImports[$className]);
     }
 
+    // @phpstan-ignore argument.type (docblock types are only resolved for classes with a source file)
     $source = file_get_contents($class->getFileName());
+    // @phpstan-ignore argument.type (an unreadable source file must fail here)
     $prefix = implode("\n", array_slice(explode("\n", $source), 0, $class->getStartLine() - 1));
     /** @var list<PhpToken> $tokens */
     $tokens = PhpToken::tokenize($prefix);

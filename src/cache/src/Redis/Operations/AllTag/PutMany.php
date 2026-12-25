@@ -85,6 +85,7 @@ class PutMany
 
                 foreach ($tagIds as $tagId) {
                     $zaddArguments ??= $this->zaddArguments(array_keys($preparedEntries), $seconds);
+                    // @phpstan-ignore argument.type (each pair starts with an integer score)
                     $pipeline->zadd($prefix . $tagId, ...$zaddArguments);
                 }
             });

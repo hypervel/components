@@ -497,6 +497,7 @@ class LogManager implements LoggerInterface
 
         // Use coroutine-safe handlers unless the application supplies its own implementation.
         $handlerClass = $config['handler'];
+        // @phpstan-ignore argument.type (the handler option is a class name)
         if (! $this->app->bound($handlerClass)) {
             $handlerClass = match ($handlerClass) {
                 MonologStreamHandler::class => StreamHandler::class,
@@ -508,6 +509,7 @@ class LogManager implements LoggerInterface
         }
 
         $handler = $this->prepareHandler(
+            // @phpstan-ignore argument.type (the handler option is a class name)
             $this->app->make($handlerClass, $with),
             $config
         );
@@ -520,6 +522,7 @@ class LogManager implements LoggerInterface
                 );
 
                 return get_class($resolved) === MonologUidProcessor::class
+                    // @phpstan-ignore argument.type (Monolog's identifier has 1 to 32 characters)
                     ? new UidProcessor(strlen($resolved->getUid()))
                     : $resolved;
             })
@@ -785,6 +788,7 @@ class LogManager implements LoggerInterface
      */
     public function emergency(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->emergency($message, $context);
     }
 
@@ -798,6 +802,7 @@ class LogManager implements LoggerInterface
      */
     public function alert(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->alert($message, $context);
     }
 
@@ -810,6 +815,7 @@ class LogManager implements LoggerInterface
      */
     public function critical(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->critical($message, $context);
     }
 
@@ -821,6 +827,7 @@ class LogManager implements LoggerInterface
      */
     public function error(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->error($message, $context);
     }
 
@@ -834,6 +841,7 @@ class LogManager implements LoggerInterface
      */
     public function warning(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->warning($message, $context);
     }
 
@@ -844,6 +852,7 @@ class LogManager implements LoggerInterface
      */
     public function notice(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->notice($message, $context);
     }
 
@@ -856,6 +865,7 @@ class LogManager implements LoggerInterface
      */
     public function info(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->info($message, $context);
     }
 
@@ -866,6 +876,7 @@ class LogManager implements LoggerInterface
      */
     public function debug(Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->debug($message, $context);
     }
 
@@ -877,6 +888,7 @@ class LogManager implements LoggerInterface
      */
     public function log($level, Arrayable|Jsonable|Stringable|array|string $message, array $context = []): void
     {
+        // @phpstan-ignore argument.type (channels are wrapped in the framework logger, which formats array and object messages)
         $this->driver()->log($level, $message, $context);
     }
 

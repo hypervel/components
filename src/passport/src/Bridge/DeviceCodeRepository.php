@@ -217,7 +217,9 @@ class DeviceCodeRepository implements DeviceCodeRepositoryInterface
     {
         $entity = new DeviceCode(
             $model->getKey(),
+            // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
             $model->user_id === null ? null : (string) $model->user_id,
+            // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
             $model->client_id,
             $model->scopes,
             ! is_null($model->user_approved_at),

@@ -1722,7 +1722,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected function incrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
     {
-        // fireModelEvent() returns true while events are disabled, so the update never halts with false.
+        // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
             fn () => $this->incrementOrDecrement($column, $amount, $extra, 'increment')
         );
@@ -1735,7 +1735,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected function decrementQuietly(string $column, float|int $amount = 1, array $extra = []): int
     {
-        // fireModelEvent() returns true while events are disabled, so the update never halts with false.
+        // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
             fn () => $this->incrementOrDecrement($column, $amount, $extra, 'decrement')
         );
@@ -1771,7 +1771,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected function incrementEachQuietly(array $columns, array $extra = []): int
     {
-        // fireModelEvent() returns true while events are disabled, so the update never halts with false.
+        // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
             fn () => $this->incrementOrDecrementEach($columns, $extra, 'incrementEach')
         );
@@ -1785,7 +1785,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected function decrementEachQuietly(array $columns, array $extra = []): int
     {
-        // fireModelEvent() returns true while events are disabled, so the update never halts with false.
+        // @phpstan-ignore return.type (disabled model events cannot cancel the update)
         return static::withoutEvents(
             fn () => $this->incrementOrDecrementEach($columns, $extra, 'decrementEach')
         );

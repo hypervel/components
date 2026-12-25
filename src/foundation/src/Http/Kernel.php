@@ -415,6 +415,7 @@ class Kernel implements KernelContract
                 }
 
                 if ($terminable) {
+                    // @phpstan-ignore method.nonObject (the container built the middleware)
                     $instance->terminate($request, $response);
                 }
             } catch (Throwable $throwable) {
