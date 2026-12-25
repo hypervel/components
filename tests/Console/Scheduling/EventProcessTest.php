@@ -14,6 +14,11 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
+
+use function restore_error_handler;
+use function set_error_handler;
+use function var_export;
 
 class EventProcessTest extends TestCase
 {
@@ -80,6 +85,27 @@ class EventProcessTest extends TestCase
 
         $this->assertSame($expected, file_get_contents($path));
         $this->assertSame($append ? null : $expected, $event->getOutput($this->container));
+    }
+
+    public function testSystemCommandDoesNotRunWhenTheDestinationCannotBeOpened(): void
+    {
+        $marker = $this->tempDir . '/ran';
+        $event = $this->event('touch(' . var_export($marker, true) . ');')->sendOutputTo($this->tempDir);
+        $exception = null;
+
+        // An application's error handler can leave the failed open as a warning.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+
+        try {
+            $event->run($this->container);
+        } catch (RuntimeException $caught) {
+            $exception = $caught;
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame("Unable to write the scheduled event output to [{$this->tempDir}].", $exception?->getMessage());
+        $this->assertFileDoesNotExist($marker);
     }
 
     public function testSystemCommandWithoutADestinationKeepsNoOutput(): void
