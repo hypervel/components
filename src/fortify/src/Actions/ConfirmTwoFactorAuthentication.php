@@ -12,6 +12,7 @@ use Hypervel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Validation\ValidationException;
+use SensitiveParameter;
 
 use function is_string;
 
@@ -32,7 +33,7 @@ class ConfirmTwoFactorAuthentication
      *
      * @throws ValidationException
      */
-    public function __invoke(Authenticatable&Model $user, string $code): void
+    public function __invoke(Authenticatable&Model $user, #[SensitiveParameter] string $code): void
     {
         $secret = $user->getAttribute('two_factor_secret');
 
