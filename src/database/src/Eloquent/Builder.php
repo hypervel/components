@@ -650,7 +650,7 @@ class Builder implements BuilderContract
     public function fillAndInsertGetId(array $values): int|string
     {
         $values = $this->fillForInsert([$values])[0];
-        $keyName = $this->model->getKeyName();
+        $keyName = $this->model->hasPrimaryKey() ? $this->model->getKeyName() : null;
         // SQLite and MySQL report a rowid or zero for keys assigned by the model.
         $key = $keyName === null || $this->model->getIncrementing() ? null : ($values[$keyName] ?? null);
 

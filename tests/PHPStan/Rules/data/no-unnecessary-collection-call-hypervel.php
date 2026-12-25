@@ -120,7 +120,7 @@ class CollectionTraitMember extends Member
 
 class KeyNamedMember extends Member
 {
-    public function getKeyName(): ?string
+    public function getKeyName(): string
     {
         return $this->getRawOriginal('key_column') ?? 'id';
     }

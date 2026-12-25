@@ -37,7 +37,8 @@ trait MassPrunable
 
                 // MySQL cannot limit a joined delete. Select its keys in the original order instead.
                 if ($base->joins) {
-                    $key = $base->writeKey ?? $batch->getModel()->getKeyName()
+                    $model = $batch->getModel();
+                    $key = $base->writeKey ?? ($model->hasPrimaryKey() ? $model->getKeyName() : null)
                         ?? throw new LogicException('Call identifiedBy() in prunable() to identify rows for joined pruning on [' . static::class . '].');
                     $qualifiedKey = $batch->qualifyColumn($key);
                     $ids = (clone $base)->select($qualifiedKey)->useWritePdo()->pluck($qualifiedKey);

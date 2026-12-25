@@ -645,7 +645,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             $this->orderByRelevance($builder, $query);
 
             $query->orderBy(
-                $query->qualifyColumn($builder->model->getKeyName() ?? $builder->model->getScoutKeyName()),
+                $query->qualifyColumn($builder->model->hasPrimaryKey() ? $builder->model->getKeyName() : $builder->model->getScoutKeyName()),
                 'desc'
             );
         });
@@ -946,10 +946,9 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         $model = $builder->model;
 
         $columns = [];
-        $primaryKey = $model->getKeyName();
 
-        if ($primaryKey !== null && in_array($model->getKeyType(), ['int', 'integer'], true)) {
-            $columns[] = $model->qualifyColumn($primaryKey);
+        if ($model->hasPrimaryKey() && in_array($model->getKeyType(), ['int', 'integer'], true)) {
+            $columns[] = $model->qualifyColumn($model->getKeyName());
         }
 
         // Related models queried through SearchUsing do not have to use the Searchable trait.

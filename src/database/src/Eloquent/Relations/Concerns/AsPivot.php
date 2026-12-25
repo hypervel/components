@@ -129,7 +129,7 @@ trait AsPivot
      */
     protected function setKeysForSelectQuery(Builder $query): Builder
     {
-        if (isset($this->attributes[$this->getKeyName()])) {
+        if ($this->primaryKey !== null && isset($this->attributes[$this->getKeyName()])) {
             return parent::setKeysForSelectQuery($query);
         }
 
@@ -160,7 +160,7 @@ trait AsPivot
      */
     public function delete(): int
     {
-        if (isset($this->attributes[$this->getKeyName()])) {
+        if ($this->primaryKey !== null && isset($this->attributes[$this->getKeyName()])) {
             return (int) parent::delete();
         }
 
@@ -421,7 +421,7 @@ trait AsPivot
      */
     public function getQueueableId(): mixed
     {
-        if (isset($this->attributes[$this->getKeyName()])) {
+        if ($this->primaryKey !== null && isset($this->attributes[$this->getKeyName()])) {
             $key = parent::getQueueableId();
 
             // A compound ID starts with a column name, never a colon.

@@ -144,7 +144,7 @@ class ModelPropertyHelper
         }
 
         // HasAttributes::hasAttribute() accepts a cast key without a column, such as a class cast built from other columns.
-        if ($propertyName === $modelInstance->getKeyName() || $this->modelCastHelper->hasCastEntry($classReflection, $propertyName)) {
+        if (($modelInstance->hasPrimaryKey() && $propertyName === $modelInstance->getKeyName()) || $this->modelCastHelper->hasCastEntry($classReflection, $propertyName)) {
             return TrinaryLogic::createYes();
         }
 
@@ -278,7 +278,7 @@ class ModelPropertyHelper
         $hasCast = $this->modelCastHelper->hasCastForProperty($classReflection, $propertyName);
         $cast = $this->modelCastHelper->getCastForProperty($classReflection, $propertyName);
 
-        if ($propertyName === $modelInstance->getKeyName() && ! isset($table->columns[$propertyName])) {
+        if ($modelInstance->hasPrimaryKey() && $propertyName === $modelInstance->getKeyName() && ! isset($table->columns[$propertyName])) {
             $keyType = $this->stringResolver->resolve($modelInstance->getKeyType());
             [$readableType, $writableType, $readNullable, $writeNullable] = [$keyType, $keyType, false, false];
         } else {
