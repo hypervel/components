@@ -472,7 +472,7 @@ class ResponseFactory
      *
      * @param array<string, string> $headers
      */
-    public function back(int $status = 302, array $headers = [], bool|string $fallback = false): RedirectResponse
+    public function back(int $status = 302, array $headers = [], false|string $fallback = false): RedirectResponse
     {
         return Redirect::back($status, $headers, $fallback);
     }

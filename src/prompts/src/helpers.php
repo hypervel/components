@@ -72,6 +72,7 @@ if (! function_exists('\Hypervel\Prompts\select')) {
      *
      * @param array<int|string, string>|Collection<int|string, string> $options
      * @param string|true $required
+     * @return ($transform is null ? ($default is null|string ? ($options is array<string, string>|list<string> ? string : int|string) : int|string) : int|string)
      */
     function select(string $label, array|Collection $options, int|string|null $default = null, int $scroll = 5, mixed $validate = null, string $hint = '', bool|string $required = true, ?Closure $transform = null, string|Closure $info = ''): int|string
     {

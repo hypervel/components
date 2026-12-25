@@ -188,7 +188,7 @@ class UrlGenerator implements UrlGeneratorContract
     /**
      * Get the URL for the previous request.
      */
-    public function previous(bool|string $fallback = false): string
+    public function previous(false|string $fallback = false): string
     {
         $referrer = $this->getRequest()->headers->get('referer');
 
@@ -207,7 +207,7 @@ class UrlGenerator implements UrlGeneratorContract
     /**
      * Get the previous path info for the request.
      */
-    public function previousPath(bool|string $fallback = false): string
+    public function previousPath(false|string $fallback = false): string
     {
         $previousPath = parse_url($this->previous($fallback), PHP_URL_PATH);
 
@@ -548,8 +548,12 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function route(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): string
     {
-        if ($name instanceof BackedEnum && ! is_string($name = $name->value)) {
-            throw new InvalidArgumentException('Attribute [name] expects a string backed enum.');
+        if ($name instanceof BackedEnum) {
+            $name = $name->value;
+
+            if (! is_string($name)) {
+                throw new InvalidArgumentException('Attribute [name] expects a string backed enum.');
+            }
         }
 
         if (! is_null($route = $this->routes->getByName($name))) {

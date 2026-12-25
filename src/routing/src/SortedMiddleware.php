@@ -14,7 +14,6 @@ use function class_implements;
 use function class_parents;
 use function is_null;
 use function is_string;
-use function str_contains;
 use function strstr;
 
 /**
@@ -122,7 +121,7 @@ class SortedMiddleware extends Collection
      */
     protected function middlewareNames(string $middleware): Generator
     {
-        $stripped = str_contains($middleware, ':') ? strstr($middleware, ':', true) : $middleware;
+        $stripped = ($name = strstr($middleware, ':', true)) !== false ? $name : $middleware;
 
         if (isset(static::$middlewareNamesCache[$stripped])) {
             yield from static::$middlewareNamesCache[$stripped];

@@ -8,7 +8,7 @@ use Hypervel\Support\Facades\Facade;
 
 /**
  * @method static \Hypervel\Inertia\AlwaysProp always(mixed $value)
- * @method static \Hypervel\Http\RedirectResponse back(int $status = 302, array<string, string> $headers = [], string|bool $fallback = false)
+ * @method static \Hypervel\Http\RedirectResponse back(int $status = 302, array<string, string> $headers = [], string|false $fallback = false)
  * @method static array{__inertia: array{props: array<array-key, mixed>}} broadcastProps(array<array-key, mixed> $props)
  * @method static void clearHistory()
  * @method static void configureSsrRequestUsing(\Closure|null $callback = null)
