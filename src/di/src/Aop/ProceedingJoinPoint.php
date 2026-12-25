@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Di\Exceptions\Exception;
 use Hypervel\Support\ClassMetadataCache;
 use ReflectionMethod;
+use SensitiveParameter;
 use Throwable;
 
 use function is_string;
@@ -34,6 +35,7 @@ class ProceedingJoinPoint
         public Closure $originalMethod,
         public string $className,
         public string $methodName,
+        #[SensitiveParameter]
         array $arguments,
         protected readonly ?object $instance
     ) {

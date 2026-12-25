@@ -61,6 +61,7 @@ use Psr\Log\LoggerInterface;
 use Pusher\Pusher;
 use ReflectionException;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 use UnitEnum;
 
@@ -463,7 +464,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      * @throws InvalidArgumentException
      * @throws RuntimeException
      */
-    protected function doResolve(?string $name, array $config): Broadcaster
+    protected function doResolve(?string $name, #[SensitiveParameter] array $config): Broadcaster
     {
         if (isset($this->customCreators[$config['driver']])) {
             return $this->callCustomCreator(Arr::except($config, ['pool']));
@@ -495,7 +496,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function callCustomCreator(array $config): Broadcaster
+    protected function callCustomCreator(#[SensitiveParameter] array $config): Broadcaster
     {
         return $this->customCreators[$config['driver']]($this->app, $config);
     }
@@ -505,7 +506,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createReverbDriver(array $config): Broadcaster
+    protected function createReverbDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         return $this->createPusherDriver($config);
     }
@@ -515,7 +516,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createPusherDriver(array $config): Broadcaster
+    protected function createPusherDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         return new PusherBroadcaster(
             $this->app,
@@ -529,7 +530,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    public function pusher(array $config): Pusher
+    public function pusher(#[SensitiveParameter] array $config): Pusher
     {
         $clientOptions = array_merge(
             [
@@ -574,7 +575,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createAblyDriver(array $config): Broadcaster
+    protected function createAblyDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         $ably = $this->ably($config);
 
@@ -589,7 +590,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    public function ably(array $config): AblyRest|PubSubHttpClient
+    public function ably(#[SensitiveParameter] array $config): AblyRest|PubSubHttpClient
     {
         return match (true) {
             class_exists(AblyServer::class) => AblyServer::createHttpClient($config),
@@ -602,7 +603,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createRedisDriver(array $config): Broadcaster
+    protected function createRedisDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         /** @var RedisFactory $redis */
         $redis = $this->app->make('redis');
@@ -622,7 +623,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createLogDriver(array $config): Broadcaster
+    protected function createLogDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         return new LogBroadcaster($this->app->make(LoggerInterface::class));
     }
@@ -632,7 +633,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createNullDriver(array $config): Broadcaster
+    protected function createNullDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         return new NullBroadcaster;
     }

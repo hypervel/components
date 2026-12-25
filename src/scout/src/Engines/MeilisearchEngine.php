@@ -30,6 +30,7 @@ use Meilisearch\Client as MeilisearchClient;
 use Meilisearch\Contracts\IndexesQuery;
 use Meilisearch\Exceptions\ApiException;
 use Meilisearch\Search\SearchResult;
+use SensitiveParameter;
 
 use function addcslashes;
 use function array_chunk;
@@ -82,6 +83,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
     public function __construct(
         protected MeilisearchClient $meilisearch,
         protected bool $softDelete = false,
+        #[SensitiveParameter]
         protected array $config = []
     ) {
     }
@@ -805,6 +807,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
     public function generateTenantToken(
         array $searchRules,
         string $apiKeyUid,
+        #[SensitiveParameter]
         string $apiKey,
         ?DateTimeInterface $expiresAt = null
     ): string {

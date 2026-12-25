@@ -9,13 +9,14 @@ use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 use Pheanstalk\Pheanstalk;
 use Pheanstalk\Values\Timeout;
+use SensitiveParameter;
 
 class BeanstalkdConnector implements ConnectorInterface
 {
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): Queue
+    public function connect(#[SensitiveParameter] array $config): Queue
     {
         return new BeanstalkdQueue(
             $this->pheanstalk($config),
@@ -31,7 +32,7 @@ class BeanstalkdConnector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function pheanstalk(array $config): Pheanstalk
+    protected function pheanstalk(#[SensitiveParameter] array $config): Pheanstalk
     {
         $timeout = $config['timeout'] ?? null;
 

@@ -53,6 +53,7 @@ class ServerTest extends TestCase
         $container->expects('make')->with(ExceptionHandler::class)->returns($handler);
         $response = Double::for(SwooleResponse::class)->strict();
         $response->expects('isWritable')->returns(true);
+        $response->expects('status')->with(500)->returns(true);
         $response->expects('end')->returns(true);
         $callback = $this->server($container->instance())->guardedResponseCallback(
             static function (SwooleRequest $request, SwooleResponse $response) use ($exception): never {
@@ -69,6 +70,7 @@ class ServerTest extends TestCase
         $container->expects('make')->never();
         $response = Double::for(SwooleResponse::class)->strict();
         $response->expects('isWritable')->returns(true);
+        $response->expects('status')->with(500)->returns(true);
         $response->expects('end')->returns(true);
         $callback = $this->server($container->instance())->guardedResponseCallback(
             static function (SwooleRequest $request, SwooleResponse $response): never {
@@ -88,6 +90,7 @@ class ServerTest extends TestCase
         $container->expects('make')->with(ExceptionHandler::class)->returns($handler);
         $response = Double::for(SwooleResponse::class)->strict();
         $response->expects('isWritable')->returns(false);
+        $response->expects('status')->never();
         $response->expects('end')->never();
         $callback = $this->server($container->instance())->guardedResponseCallback(
             static function (SwooleRequest $request, SwooleResponse $response) use ($exception): never {
@@ -112,6 +115,7 @@ class ServerTest extends TestCase
         $container->expects('make')->with(ExceptionHandler::class)->returns($handler);
         $response = Double::for(SwooleResponse::class)->strict();
         $response->expects('isWritable')->returns(true);
+        $response->expects('status')->with(500)->returns(true);
         $response->expects('end')->throws(new RuntimeException('completion failed'));
         $callback = $this->server($container->instance())->guardedResponseCallback(
             static function (SwooleRequest $request, SwooleResponse $response) use ($exception): never {

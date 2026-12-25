@@ -12,6 +12,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Routing\UrlGenerator as UrlGeneratorContract;
 use Hypervel\Contracts\Routing\UrlRoutable;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Support\Arr;
@@ -757,17 +758,14 @@ class UrlGenerator implements UrlGeneratorContract
     /**
      * Set the default named parameters used by the URL generator.
      *
-     * Request-scoped when a request is present: the defaults are stored in
-     * coroutine Context and isolated to the current request. Outside a request
-     * (boot, queue jobs, scheduled tasks, console), they are stored on the
-     * worker-global route URL generator, shared across concurrent coroutines
-     * and persisting for the worker lifetime until changed or flushed.
-     *
-     * Use useDefaults() for operation-local defaults outside an HTTP request.
+     * Inside a coroutine, the defaults apply to that coroutine only: the
+     * current request, job, scheduled task or command. Outside one, as when
+     * a service provider boots, they are stored on the worker-shared route URL
+     * generator and apply to everything the worker handles afterwards.
      */
     public function defaults(array $defaults): void
     {
-        if (RequestContext::getOrNull() !== null) {
+        if (Coroutine::inCoroutine()) {
             CoroutineContext::set(
                 self::DEFAULT_PARAMETERS_CONTEXT_KEY,
                 array_merge(CoroutineContext::get(self::DEFAULT_PARAMETERS_CONTEXT_KEY, []), $defaults)

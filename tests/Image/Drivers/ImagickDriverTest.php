@@ -29,6 +29,7 @@ use Hypervel\Tests\TestCase;
 use Imagick;
 use ImagickException;
 use ImagickPixel;
+use Intervention\Image\Exceptions\ImageDecoderException;
 use Intervention\Image\Interfaces\ImageInterface;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
@@ -36,6 +37,7 @@ use function array_slice;
 use function getimagesizefromstring;
 use function sprintf;
 use function str_contains;
+use function str_repeat;
 use function str_starts_with;
 use function strlen;
 use function strtoupper;
@@ -232,7 +234,7 @@ class ImagickDriverTest extends TestCase
         );
 
         $container = new Container;
-        $container->instance('config', new Repository(['images' => ['default' => 'imagick']]));
+        $container->instance('config', new Repository(['images' => ['default' => 'imagick', 'max_pixels' => null]]));
         $container->instance('image', new ImageManager($container));
         Container::setInstance($container);
 
@@ -611,6 +613,40 @@ class ImagickDriverTest extends TestCase
         $driver = new ImagickDriver;
 
         $driver->ensureRequirementsAreMet();
+    }
+
+    public function testRefusesAnImageOverThePixelLimit(): void
+    {
+        $driver = new ImagickDriver(10_000);
+
+        $this->assertSame([100, 100], $driver->dimensions($this->fakeImageContents(100, 100)));
+
+        $this->expectException(ImageException::class);
+        $this->expectExceptionMessageIs('The image is larger than the limit of [10000] pixels.');
+
+        $driver->dimensions($this->fakeImageContents(101, 100));
+    }
+
+    public function testThePixelLimitCountsTheCanvasOfEveryFrameOfAnAnimation(): void
+    {
+        // Two one-pixel frames on a canvas of 100 by 100, which each fill once decoded.
+        $contents = "GIF89a\x64\x00\x64\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00"
+            . str_repeat("!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00", 2)
+            . ';';
+
+        $this->assertSame([100, 100], (new ImagickDriver(20_000))->dimensions($contents));
+
+        $this->expectException(ImageException::class);
+        $this->expectExceptionMessageIs('The image is larger than the limit of [19999] pixels.');
+
+        (new ImagickDriver(19_999))->dimensions($contents);
+    }
+
+    public function testContentsImagickCannotReadFailInTheDecoderWhenALimitIsSet(): void
+    {
+        $this->expectException(ImageDecoderException::class);
+
+        (new ImagickDriver(10_000))->dimensions("\x89PNG\r\n\x1a\n");
     }
 
     protected function fakeImageContents(int $width = 100, int $height = 100): string

@@ -13,6 +13,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
 use RuntimeException;
+use SensitiveParameter;
 
 use function base64_decode;
 use function dirname;
@@ -159,7 +160,7 @@ class EnvironmentDecryptCommand extends Command
     /**
      * Parse the encryption key.
      */
-    protected function parseKey(string $key): string
+    protected function parseKey(#[SensitiveParameter] string $key): string
     {
         if (Str::startsWith($key, $prefix = 'base64:')) {
             $key = base64_decode(Str::after($key, $prefix));

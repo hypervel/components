@@ -9,14 +9,20 @@ use DateTimeInterface;
 use Google\Cloud\Storage\Bucket;
 use Google\Cloud\Storage\StorageClient;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\CancellationError;
 use Hypervel\Http\StreamWrapper;
 use Hypervel\Support\Arr;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\GoogleCloudStorage\GoogleCloudStorageAdapter as FlysystemGoogleCloudAdapter;
+use League\Flysystem\UnableToProvideChecksum;
 use League\Flysystem\UnableToReadFile;
+use LogicException;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
+use function base64_decode;
+use function bin2hex;
 use function ltrim;
 use function parse_url;
 use function trim;
@@ -31,6 +37,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     public function __construct(
         FilesystemOperator $driver,
         FlysystemGoogleCloudAdapter $adapter,
+        #[SensitiveParameter]
         protected array $config,
         protected StorageClient $client
     ) {
@@ -101,6 +108,49 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
             'url' => $this->getBucket()->object($this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path)))->signedUrl($expiration, $signingOptions),
             'headers' => $headers,
         ];
+    }
+
+    /**
+     * Get the checksum for a file.
+     *
+     * @TODO: Remove once league/flysystem-google-cloud-storage passes the failure to UnableToProvideChecksum
+     * as its previous exception (thephpleague/flysystem#1950). It is the one method there that drops it,
+     * which loses a cancellation.
+     *
+     * @throws UnableToProvideChecksum
+     */
+    public function checksum(string $path, array $options = []): false|string
+    {
+        $field = match ($options['checksum_algo'] ?? 'md5') {
+            'md5' => 'md5Hash',
+            'crc32c' => 'crc32c',
+            'etag' => 'etag',
+            default => null,
+        };
+
+        // Flysystem calculates every other algorithm from the file's contents.
+        if ($field === null) {
+            return parent::checksum($path, $options);
+        }
+
+        $prefixedPath = $this->prefixer->prefixPath($this->pathNormalizer->normalizePath($path));
+
+        try {
+            $checksum = $this->getBucket()->object($prefixedPath)->info()[$field]
+                ?? throw new LogicException("Header not present: {$field}");
+        } catch (Throwable $exception) {
+            $exception = new UnableToProvideChecksum($exception->getMessage(), $path, $exception);
+
+            if ($this->shouldThrow($exception)) {
+                throw $exception;
+            }
+
+            $this->report($exception);
+
+            return false;
+        }
+
+        return bin2hex(base64_decode($checksum));
     }
 
     /**
@@ -195,7 +245,8 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
             return StreamWrapper::detach($this->getBucket()->object($prefixedPath)->downloadAsStream($options));
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
+                // The error only carries a cancellation through the SDK; callers get the failure inside it.
+                throw $exception instanceof CancellationError ? $exception->getPrevious() : $exception;
             }
 
             throw UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);

@@ -309,6 +309,8 @@ class Server implements ServerInterface
 
                 try {
                     if ($response->isWritable()) {
+                        // Swoole answers 200 by default, which would report this failure as a success.
+                        $response->status(500);
                         $response->end();
                     }
                 } catch (Throwable) {

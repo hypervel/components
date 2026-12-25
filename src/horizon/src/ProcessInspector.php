@@ -11,6 +11,8 @@ use function array_column;
 use function array_diff;
 use function array_merge;
 use function array_push;
+use function is_int;
+use function is_string;
 
 class ProcessInspector
 {
@@ -58,9 +60,26 @@ class ProcessInspector
         $processes = $supervisors;
 
         foreach ($supervisors as $processId) {
-            array_push($processes, ...$this->exec->run('pgrep -P ' . $processId));
+            // The ID comes from Redis and ends up in a shell command.
+            if (static::isProcessId($processId)) {
+                array_push($processes, ...$this->exec->run('pgrep -P ' . (int) $processId));
+            }
         }
 
         return array_merge($processes, array_column(app(MasterSupervisorRepository::class)->all(), 'pid'));
+    }
+
+    /**
+     * Determine if the given stored value is the ID of a single process.
+     *
+     * Zero and negative IDs address process groups, so they are refused along with anything that is not a plain number.
+     * IDs above the 32-bit range are refused too, because posix_kill() throws for them.
+     */
+    public static function isProcessId(mixed $value): bool
+    {
+        return (is_int($value) || is_string($value))
+            && ($processId = (int) $value) > 0
+            && $processId <= 2_147_483_647
+            && (string) $processId === (string) $value;
     }
 }

@@ -15,6 +15,7 @@ use Hypervel\Ai\Gateway\LaravelCloud\LaravelCloudGateway;
 use Hypervel\Ai\Gateway\LaravelCloud\LaravelCloudOpenResponsesGateway;
 use Hypervel\Contracts\Events\Dispatcher;
 use Override;
+use SensitiveParameter;
 
 class LaravelCloudProvider extends Provider implements ClassificationProvider, EmbeddingProvider, TextProvider
 {
@@ -31,7 +32,7 @@ class LaravelCloudProvider extends Provider implements ClassificationProvider, E
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

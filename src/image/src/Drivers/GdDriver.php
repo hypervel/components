@@ -15,8 +15,11 @@ use function array_all;
 use function hexdec;
 use function imagecreatetruecolor;
 use function imagegif;
+use function ord;
 use function pcntl_sigprocmask;
 use function preg_match_all;
+use function str_starts_with;
+use function strlen;
 
 class GdDriver extends InterventionDriver
 {
@@ -31,6 +34,67 @@ class GdDriver extends InterventionDriver
     protected function createManager(): ImageManagerInterface
     {
         return ImageManager::usingDriver(InterventionGdDriver::class);
+    }
+
+    /**
+     * Read the width, height and number of frames the driver would decode, without decoding them.
+     */
+    protected function measure(string $contents): ?array
+    {
+        $size = parent::measure($contents);
+
+        // GD decodes every frame of a GIF and one frame of any other format.
+        if ($size !== null && str_starts_with($contents, 'GIF8')) {
+            $size[2] = $this->countGifFrames($contents);
+        }
+
+        return $size;
+    }
+
+    /**
+     * Count the frames of a GIF by walking its blocks, without decompressing any of them.
+     */
+    protected function countGifFrames(string $contents): int
+    {
+        $length = strlen($contents);
+        $frames = 0;
+
+        // The header and screen descriptor are 13 bytes, followed by an optional global color table.
+        $offset = 13 + $this->gifColorTableLength($contents[10] ?? "\0");
+
+        while ($offset < $length) {
+            $block = $contents[$offset++];
+
+            if ($block === ',') {
+                // An image descriptor: 9 bytes, an optional local color table and the code size byte.
+                ++$frames;
+                $offset += 10 + $this->gifColorTableLength($contents[$offset + 8] ?? "\0");
+            } elseif ($block === '!') {
+                // An extension: its label byte.
+                ++$offset;
+            } else {
+                break;
+            }
+
+            // Both are followed by data blocks that each start with their length and end with a zero.
+            while ($offset < $length && ($size = ord($contents[$offset])) !== 0) {
+                $offset += $size + 1;
+            }
+
+            ++$offset;
+        }
+
+        return $frames;
+    }
+
+    /**
+     * Get the length of the color table a GIF's packed byte announces.
+     */
+    protected function gifColorTableLength(string $packed): int
+    {
+        $packed = ord($packed);
+
+        return ($packed & 0x80) !== 0 ? 3 << (($packed & 0x07) + 1) : 0;
     }
 
     /**

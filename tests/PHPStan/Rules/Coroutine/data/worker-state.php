@@ -914,3 +914,61 @@ class RepositoryPropertyController
         $this->settings['app.locale'] = 'fr';
     }
 }
+
+// The container refuses to build a worker-shared class with a scoped constructor dependency.
+class ScopedDependencyConsumer
+{
+    public function __construct(
+        public ScopedBoundService $scoped,
+        public BoundFreshService $fresh,
+        #[CurrentUser] User $user,
+    ) {
+    }
+}
+
+class InheritingScopedDependencyConsumer extends ScopedDependencyConsumer
+{
+}
+
+// Eloquent reuses one cast object for every model and request.
+class RememberingCast implements \Hypervel\Contracts\Database\Eloquent\CastsAttributes
+{
+    private ?string $lastKey = null;
+
+    /** @var array<string, mixed> */
+    private array $decoded = [];
+
+    public function __construct(string $format = 'json')
+    {
+        $this->lastKey = $format;
+    }
+
+    public function get(Model $model, string $key, mixed $value, array $attributes): mixed
+    {
+        $this->lastKey = $key;
+
+        return $this->decode($value);
+    }
+
+    public function set(Model $model, string $key, mixed $value, array $attributes): mixed
+    {
+        return $value;
+    }
+
+    private function decode(string $value): mixed
+    {
+        return $this->decoded[$value] ??= json_decode($value, true);
+    }
+}
+
+class RememberingInboundCast implements \Hypervel\Contracts\Database\Eloquent\CastsInboundAttributes
+{
+    private mixed $previous = null;
+
+    public function set(Model $model, string $key, mixed $value, array $attributes): mixed
+    {
+        $this->previous = $value;
+
+        return $value;
+    }
+}

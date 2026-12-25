@@ -17,6 +17,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\Request as HttpRequest;
+use Hypervel\Http\Client\Response as HttpResponse;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Saloon\Cache\CacheKey;
 use Hypervel\Saloon\Cache\Contracts\Cacheable;
@@ -50,7 +51,10 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
+use RuntimeException;
 use stdClass;
 
 use function count;
@@ -458,6 +462,68 @@ class CacheTest extends TestCase
         $this->assertTrue(TestConnector::make()->send(new PendingStatusCachedRequest)->isCached());
     }
 
+    public function testAResponseRejectedByResponseMiddlewareIsNotCached(): void
+    {
+        $mockClient = new MockClient([
+            MockResponse::make(['name' => 'Rejected']),
+            MockResponse::make(['name' => 'Sam']),
+        ]);
+        $connector = new TestConnector;
+        $rejection = new RuntimeException('The response was rejected.');
+        $request = new CachedUserRequest;
+        $request->middleware()->onResponse(static fn () => throw $rejection);
+        $caught = null;
+
+        try {
+            $connector->send($request, $mockClient);
+        } catch (RuntimeException $exception) {
+            $caught = $exception;
+        }
+
+        $response = $connector->send(new CachedUserRequest, $mockClient);
+
+        $this->assertSame($rejection, $caught);
+        $this->assertFalse($response->isCached());
+        $this->assertSame(['name' => 'Sam'], $response->json());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAResponseReplacedWithAFailedOneByResponseMiddlewareIsNotCached(bool $failuresThrow): void
+    {
+        $mockClient = new MockClient([
+            MockResponse::make(['name' => 'Rejected']),
+            MockResponse::make(['name' => 'Sam']),
+        ]);
+        $connector = $failuresThrow ? new TestConnector : new class extends TestConnector {
+            public function shouldThrowRequestException(Response $response): bool
+            {
+                return false;
+            }
+        };
+        $makeRequest = $failuresThrow
+            ? static fn (): CachedUserRequest => new CachedUserRequest
+            : static fn (): CachedUserRequest => new class extends CachedUserRequest {
+                public function shouldThrowRequestException(Response $response): bool
+                {
+                    return false;
+                }
+            };
+        $request = $makeRequest();
+        $request->middleware()->onResponse(static fn (Response $response): Response => $response::fromResponse(
+            new HttpResponse($response->toPsrResponse()->withStatus(500)),
+            $response->pendingRequest(),
+            $response->toPsrRequest(),
+        ));
+
+        $this->assertTrue($connector->send($request, $mockClient)->failed());
+
+        $response = $connector->send($makeRequest(), $mockClient);
+
+        $this->assertFalse($response->isCached());
+        $this->assertSame(['name' => 'Sam'], $response->json());
+    }
+
     public function testAFakeResponseFromRequestMiddlewareBypassesTheCache(): void
     {
         $connector = new TestConnector;
@@ -585,6 +651,32 @@ class CacheTest extends TestCase
             ['https://api.example.com/users?variant=b', ['b'], '{"variant":"b"}'],
         ], $requests);
         $http->assertSentCount(2);
+    }
+
+    public function testPsrHookChangesAreIncludedInTheCacheIdentityAndTheHooksRunOncePerSend(): void
+    {
+        $http = $this->http();
+        $sent = [];
+        $http->fake(function (HttpRequest $request) use (&$sent): PromiseInterface {
+            $sent[] = $request->header('Authorization');
+
+            return Factory::response(['token' => $request->header('Authorization')[0]]);
+        });
+        $manager = $this->manager($http);
+        $connector = new CachePsrHookConnectorStub;
+
+        $first = $manager->send($connector, new CacheRequestStub);
+        $connector->token = 'b';
+        $second = $manager->send($connector, new CacheRequestStub);
+        $connector->token = 'a';
+        $cached = $manager->send($connector, new CacheRequestStub);
+
+        $this->assertSame('Bearer a', $first->json('token'));
+        $this->assertSame('Bearer b', $second->json('token'));
+        $this->assertSame('Bearer a', $cached->json('token'));
+        $this->assertTrue($cached->isCached());
+        $this->assertSame([['Bearer a'], ['Bearer b']], $sent);
+        $this->assertSame(3, $connector->hookCalls);
     }
 
     public function testCacheIdentityUsesTheEffectiveRedirectProtocolsAndIgnoresTelescopeTags(): void
@@ -870,6 +962,23 @@ class CacheConnectorStub extends Connector
     public function resolveBaseUrl(): string
     {
         return 'https://api.example.com';
+    }
+}
+
+class CachePsrHookConnectorStub extends CacheConnectorStub
+{
+    public string $token = 'a';
+
+    public int $hookCalls = 0;
+
+    /**
+     * Add the current token to the outgoing request.
+     */
+    public function handlePsrRequest(RequestInterface $request, PendingRequest $pendingRequest): RequestInterface
+    {
+        ++$this->hookCalls;
+
+        return $request->withHeader('Authorization', 'Bearer ' . $this->token);
     }
 }
 

@@ -837,6 +837,55 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->assertEquals($argumentExpected, $argumentActual);
     }
 
+    public function testInvalidLeavesNamedInputsOutOfFlashedInputAtAnyDepth(): void
+    {
+        $flashed = null;
+
+        $session = Double::for(Store::class)->strict();
+        $session->allows('get')->with('errors', Argument::type(ViewErrorBag::class))->returns(new MessageBag);
+        $session->expects('flash')->with('errors', Argument::type(ViewErrorBag::class));
+        $session->expects('flashInput')->with(Argument::capture($flashed));
+        CoroutineContext::set(Store::CONTEXT_KEY, $session);
+        $this->container->instance(SessionContract::class, $session);
+
+        $this->container->singleton('redirect', function () use ($session): Redirector {
+            $redirector = Double::for(Redirector::class)->strict();
+
+            $redirect = new RedirectResponse('http://localhost/');
+            $redirect->setSession($session);
+            $redirector->expects('to')->returns($redirect);
+
+            return $redirector;
+        });
+
+        $this->handler->dontFlash(['token', 'billing.card']);
+
+        $request = Request::create('/', 'POST', [
+            'name' => 'Taylor',
+            'password' => 'root',
+            'account' => ['email' => 'taylor@example.com', 'password' => 'nested'],
+            'users' => [['name' => 'First', 'password' => 'listed', 'token' => 'secret']],
+            'billing' => ['card' => '4242', 'name' => 'Taylor'],
+            'shipping' => ['card' => 'kept'],
+        ]);
+
+        $validator = Double::for(Validator::class)->strict();
+        $validator->expects('errors')->times(2)->returns(new MessageBag(['error' => 'My custom validation exception']));
+
+        $validationException = new ValidationException($validator);
+        $validationException->redirectTo = '/';
+
+        $this->handler->render($request, $validationException);
+
+        $this->assertSame([
+            'name' => 'Taylor',
+            'account' => ['email' => 'taylor@example.com'],
+            'users' => [['name' => 'First']],
+            'billing' => ['name' => 'Taylor'],
+            'shipping' => ['card' => 'kept'],
+        ], $flashed);
+    }
+
     public function testInvalidUsesErrorBagWhenStringAndFallsBackWhenNotString(): void
     {
         $errorBagActual = null;

@@ -8,6 +8,7 @@ use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\RedisQueue;
 use Hypervel\Support\Arr;
+use SensitiveParameter;
 
 class RedisConnector implements ConnectorInterface
 {
@@ -23,7 +24,7 @@ class RedisConnector implements ConnectorInterface
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): Queue
+    public function connect(#[SensitiveParameter] array $config): Queue
     {
         return new RedisQueue(
             $this->redis,

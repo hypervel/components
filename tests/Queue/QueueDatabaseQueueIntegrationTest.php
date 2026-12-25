@@ -34,6 +34,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
@@ -311,6 +312,36 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC('1002.000000'));
 
         $this->assertNotNull($queue->pop('fractional'));
+    }
+
+    public function testJobWhoseReservationWasTakenOverCannotDeleteTheNewerReservation(): void
+    {
+        [$stale, $current] = $this->reserveAgainAfterExpiry();
+
+        $stale->delete();
+
+        $this->assertSame(2, (int) $this->rows()->sole()->attempts);
+
+        $current->delete();
+
+        $this->assertCount(0, $this->rows());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testJobWhoseReservationWasTakenOverCannotReleaseItself(bool $newerReservationFinished): void
+    {
+        [$stale, $current] = $this->reserveAgainAfterExpiry();
+        $reserved = $this->rows();
+
+        if ($newerReservationFinished) {
+            $current->delete();
+            $reserved = new Collection;
+        }
+
+        $stale->release();
+
+        $this->assertEquals($reserved, $this->rows());
     }
 
     public function testCustomPayloadIsExposedOnInspectedJob(): void
@@ -668,6 +699,23 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
             $this->seedJob($queue, "{$queue}-delayed", availableAt: $now->getTimestamp() + 1);
             $this->seedJob($queue, "{$queue}-reserved", availableAt: $now->getTimestamp() - 10, reservedAt: $now->getTimestamp(), attempts: $attempts);
         }
+    }
+
+    /**
+     * Reserve a job, then reserve it again once the first reservation has expired.
+     *
+     * @return array{Job, Job}
+     */
+    protected function reserveAgainAfterExpiry(): array
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now()->startOfSecond());
+        $this->seedJob('default', 'slow', availableAt: $now->getTimestamp());
+
+        $stale = $this->queue->pop();
+
+        CarbonImmutable::setTestNow($now->addSeconds(DatabaseQueue::DEFAULT_RETRY_AFTER + 1));
+
+        return [$stale, $this->queue->pop()];
     }
 
     /**

@@ -10,6 +10,7 @@ use Hypervel\Engine\Exceptions\HttpClientException;
 use Hypervel\Engine\Exceptions\RunningInNonCoroutineException;
 use InvalidArgumentException;
 use LogicException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Http\Client as NativeClient;
 use Swoole\Exception as SwooleException;
@@ -122,7 +123,7 @@ class Client implements ClientInterface
     /**
      * Send an HTTP request.
      */
-    public function request(string $method = 'GET', string $path = '/', array $headers = [], string $contents = '', string $version = '1.1'): RawResponse
+    public function request(string $method = 'GET', string $path = '/', #[SensitiveParameter] array $headers = [], string $contents = '', string $version = '1.1'): RawResponse
     {
         $this->ensureIdle();
         if (Coroutine::id() < 0) {
@@ -301,7 +302,7 @@ class Client implements ClientInterface
      * @param array<string, string|string[]> $headers
      * @return array<string, string>
      */
-    private function encodeHeaders(array $headers): array
+    private function encodeHeaders(#[SensitiveParameter] array $headers): array
     {
         $result = [];
         foreach ($headers as $name => $value) {

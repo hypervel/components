@@ -542,13 +542,14 @@ use App\Grpc\Messages\HelloRequest;
 use Hypervel\Grpc\Client\BaseClient;
 use Hypervel\Grpc\Client\ServerStreamingCall;
 use Hypervel\Grpc\Client\UnaryCall;
+use SensitiveParameter;
 
 class GreeterClient extends BaseClient
 {
     public function sayHello(
         HelloRequest $request,
-        array $metadata = [],
-        array $options = [],
+        #[SensitiveParameter] array $metadata = [],
+        #[SensitiveParameter] array $options = [],
     ): UnaryCall {
         return $this->_simpleRequest(
             '/helloworld.Greeter/SayHello',
@@ -561,8 +562,8 @@ class GreeterClient extends BaseClient
 
     public function listGreetings(
         HelloRequest $request,
-        array $metadata = [],
-        array $options = [],
+        #[SensitiveParameter] array $metadata = [],
+        #[SensitiveParameter] array $options = [],
     ): ServerStreamingCall {
         return $this->_serverStreamRequest(
             '/helloworld.Greeter/ListGreetings',
@@ -577,18 +578,21 @@ class GreeterClient extends BaseClient
 
 The `[Reply::class, 'decode']` pair follows the official generated-client convention. Hypervel will create the response message and deserialize the received bytes into it.
 
+Metadata and call options often carry credentials, such as an `authorization` value. The `SensitiveParameter` attribute keeps them out of exception stack traces.
+
 To add metadata to every call made by a client, override the `prepareMetadata` method:
 
 ```php
 use Hypervel\Grpc\Metadata;
 use Hypervel\Support\Facades\Context;
+use SensitiveParameter;
 
 /**
  * Prepare metadata for a new RPC.
  *
  * @param array<string, list<string>|string>|Metadata $metadata
  */
-protected function prepareMetadata(array|Metadata $metadata): Metadata
+protected function prepareMetadata(#[SensitiveParameter] array|Metadata $metadata): Metadata
 {
     return parent::prepareMetadata($metadata)->with(
         'x-account-id',

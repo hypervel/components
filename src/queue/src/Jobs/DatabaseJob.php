@@ -38,7 +38,7 @@ class DatabaseJob extends Job
     {
         parent::delete();
 
-        $this->database->deleteReserved($this->queue, (string) $this->job->id);
+        $this->database->deleteReserved($this->queue, $this);
     }
 
     /**

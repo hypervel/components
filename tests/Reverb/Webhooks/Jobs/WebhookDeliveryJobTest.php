@@ -6,11 +6,14 @@ namespace Hypervel\Tests\Reverb\Webhooks\Jobs;
 
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\RequestException;
+use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Webhooks\Events\WebhookFailed;
 use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
+use Hypervel\Reverb\Webhooks\QueuedWebhookSender;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Reverb\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +24,8 @@ use function json_decode;
 
 class WebhookDeliveryJobTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
+
     public function testSendsHttpRequestWithCorrectPayload(): void
     {
         Http::fake(function ($request, array $options) {
@@ -244,5 +249,22 @@ class WebhookDeliveryJobTest extends TestCase
         $this->expectExceptionMessageIs('The retry count must not be negative.');
 
         new WebhookDeliveryJob(new WebhookPayload('test-id', 1, []), 'https://example.com', 'key', 'secret', retries: -1);
+    }
+
+    public function testQueuedSenderHidesSecretsFromExceptionTraces(): void
+    {
+        $application = new Application('app-id', 'app-key', 'app-secret-value', 60, 30, ['*'], 10_000);
+
+        $this->assertTraceArgumentsHide('secret-value', fn () => (new QueuedWebhookSender)->send(
+            $application,
+            [
+                'url' => 'https://example.com',
+                'retries' => -1,
+                'retry_delay' => 1,
+                'timeout' => 5,
+                'headers' => ['Authorization' => 'Bearer secret-value'],
+            ],
+            new WebhookPayload('test-id', 1, []),
+        ));
     }
 }

@@ -26,6 +26,7 @@ use Hypervel\Grpc\Protocol\ServiceMethod;
 use Hypervel\Grpc\StatusCode;
 use InvalidArgumentException;
 use LogicException;
+use SensitiveParameter;
 use Throwable;
 
 use function array_filter;
@@ -148,7 +149,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    public function __construct(private readonly string $target, array $options = [])
+    public function __construct(private readonly string $target, #[SensitiveParameter] array $options = [])
     {
         $this->ensureKnownOptions($options, self::OPTION_KEYS, 'client');
 
@@ -285,7 +286,9 @@ abstract class BaseClient
         string $method,
         Message $argument,
         array|callable $deserialize,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): UnaryCall {
         MessageSerializer::validate($deserialize);
@@ -338,7 +341,9 @@ abstract class BaseClient
     protected function _clientStreamRequest(
         string $method,
         array|callable $deserialize,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): ClientStreamingCall {
         MessageSerializer::validate($deserialize);
@@ -381,7 +386,9 @@ abstract class BaseClient
         string $method,
         Message $argument,
         array|callable $deserialize,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): ServerStreamingCall {
         MessageSerializer::validate($deserialize);
@@ -434,7 +441,9 @@ abstract class BaseClient
     protected function _bidiRequest(
         string $method,
         array|callable $deserialize,
+        #[SensitiveParameter]
         array|Metadata $metadata = [],
+        #[SensitiveParameter]
         array $options = [],
     ): BidiStreamingCall {
         MessageSerializer::validate($deserialize);
@@ -471,7 +480,7 @@ abstract class BaseClient
      *
      * @param array<string, list<string>|string>|Metadata $metadata
      */
-    protected function prepareMetadata(array|Metadata $metadata): Metadata
+    protected function prepareMetadata(#[SensitiveParameter] array|Metadata $metadata): Metadata
     {
         return $this->defaultMetadata->merge($metadata);
     }
@@ -492,6 +501,7 @@ abstract class BaseClient
     private function startInitialAttempt(
         string $path,
         string $body,
+        #[SensitiveParameter]
         Metadata $metadata,
         Compression $compression,
         Deadline $deadline,
@@ -537,6 +547,7 @@ abstract class BaseClient
     private function attemptFactory(
         string $path,
         string $body,
+        #[SensitiveParameter]
         Metadata $metadata,
         Compression $compression,
         Deadline $deadline,
@@ -598,7 +609,7 @@ abstract class BaseClient
      *
      * @return array{Metadata, ?GrpcOperationHandle}
      */
-    private function startOperation(ServiceMethod $serviceMethod, Metadata $metadata): array
+    private function startOperation(ServiceMethod $serviceMethod, #[SensitiveParameter] Metadata $metadata): array
     {
         if (! $this->operationRunner->hasObservers()) {
             return [$metadata, null];
@@ -621,6 +632,7 @@ abstract class BaseClient
     private function requestFactory(
         string $path,
         string $body,
+        #[SensitiveParameter]
         Metadata $metadata,
         Compression $compression,
         Deadline $deadline,
@@ -761,7 +773,7 @@ abstract class BaseClient
      * @param array<string, mixed> $options
      * @return array{?float, Compression, ?RetryPolicy}
      */
-    private function normalizeCallOptions(array $options, bool $retryable): array
+    private function normalizeCallOptions(#[SensitiveParameter] array $options, bool $retryable): array
     {
         $this->ensureKnownOptions($options, self::CALL_OPTION_KEYS, 'call');
 
@@ -803,7 +815,7 @@ abstract class BaseClient
      *     list<string>
      * }
      */
-    private function normalizeTlsOptions(array $options): array
+    private function normalizeTlsOptions(#[SensitiveParameter] array $options): array
     {
         $rawTls = array_key_exists('tls', $options) ? $options['tls'] : [];
 
@@ -894,7 +906,7 @@ abstract class BaseClient
      * @param array<string, mixed> $options
      * @return array<string, mixed>
      */
-    private function swooleSettings(array $options): array
+    private function swooleSettings(#[SensitiveParameter] array $options): array
     {
         $settings = array_key_exists('swoole', $options) ? $options['swoole'] : [];
 
@@ -957,7 +969,7 @@ abstract class BaseClient
      * @param array<array-key, mixed> $options
      * @param list<string> $allowedKeys
      */
-    private function ensureKnownOptions(array $options, array $allowedKeys, string $scope): void
+    private function ensureKnownOptions(#[SensitiveParameter] array $options, array $allowedKeys, string $scope): void
     {
         foreach (array_keys($options) as $key) {
             if (! is_string($key) || ! in_array($key, $allowedKeys, true)) {
@@ -973,7 +985,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function positiveIntegerOption(array $options, string $key, int $default): int
+    private function positiveIntegerOption(#[SensitiveParameter] array $options, string $key, int $default): int
     {
         $value = array_key_exists($key, $options) ? $options[$key] : $default;
 
@@ -989,7 +1001,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function messageSizeOption(array $options, string $key, int $default): int
+    private function messageSizeOption(#[SensitiveParameter] array $options, string $key, int $default): int
     {
         $value = $this->positiveIntegerOption($options, $key, $default);
 
@@ -1007,7 +1019,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function positiveSecondsOption(array $options, string $key, float $default): float
+    private function positiveSecondsOption(#[SensitiveParameter] array $options, string $key, float $default): float
     {
         $value = array_key_exists($key, $options) ? $options[$key] : $default;
 
@@ -1019,7 +1031,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function nullableSecondsOption(array $options, string $key, ?float $default): ?float
+    private function nullableSecondsOption(#[SensitiveParameter] array $options, string $key, ?float $default): ?float
     {
         $value = array_key_exists($key, $options) ? $options[$key] : $default;
 
@@ -1053,7 +1065,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function compressionOption(array $options, string $key): Compression
+    private function compressionOption(#[SensitiveParameter] array $options, string $key): Compression
     {
         $value = array_key_exists($key, $options) ? $options[$key] : null;
 
@@ -1087,7 +1099,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function retryOption(array $options, string $key): ?RetryPolicy
+    private function retryOption(#[SensitiveParameter] array $options, string $key): ?RetryPolicy
     {
         $value = array_key_exists($key, $options) ? $options[$key] : null;
 
@@ -1111,7 +1123,7 @@ abstract class BaseClient
      *
      * @param array<string, mixed> $options
      */
-    private function metadataOption(array $options, string $key): Metadata
+    private function metadataOption(#[SensitiveParameter] array $options, string $key): Metadata
     {
         $value = array_key_exists($key, $options) ? $options[$key] : [];
 
@@ -1130,7 +1142,7 @@ abstract class BaseClient
     /**
      * Normalize a nullable string option.
      */
-    private function nullableStringValue(mixed $value, string $key): ?string
+    private function nullableStringValue(#[SensitiveParameter] mixed $value, string $key): ?string
     {
         if ($value !== null && ! is_string($value)) {
             throw new InvalidArgumentException("The gRPC {$key} option must be a string or null.");

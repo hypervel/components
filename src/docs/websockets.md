@@ -5,6 +5,7 @@
 - [Defining WebSocket Handlers](#defining-websocket-handlers)
     - [Connection Context](#connection-context)
 - [Sending Messages](#sending-messages)
+- [Validating Origins](#validating-origins)
 - [Subprotocols](#subprotocols)
 - [Events](#events)
 - [Credits](#credits)
@@ -22,9 +23,9 @@ For Laravel event broadcasting, Pusher-compatible clients, channels, presence, o
 To add a WebSocket listener, define another server in your application's [`config/server.php`](/docs/{{version}}/server#multiple-servers) file:
 
 ```php
+use Hypervel\Foundation\Http\WebSocketKernel;
 use Hypervel\Server\Event;
 use Hypervel\Server\ServerInterface;
-use Hypervel\WebSocketServer\Server as WebSocketServer;
 
 'servers' => [
     // Your application's HTTP server...
@@ -36,24 +37,26 @@ use Hypervel\WebSocketServer\Server as WebSocketServer;
         'port' => (int) env('WEBSOCKET_SERVER_PORT', 8080),
         'sock_type' => SWOOLE_SOCK_TCP,
         'callbacks' => [
-            Event::ON_HANDSHAKE => [WebSocketServer::class, 'onHandshake'],
-            Event::ON_MESSAGE => [WebSocketServer::class, 'onMessage'],
-            Event::ON_CLOSE => [WebSocketServer::class, 'onClose'],
+            Event::ON_HANDSHAKE => [WebSocketKernel::class, 'onHandshake'],
+            Event::ON_MESSAGE => [WebSocketKernel::class, 'onMessage'],
+            Event::ON_CLOSE => [WebSocketKernel::class, 'onClose'],
         ],
     ],
 ],
 ```
 
-WebSocket handshakes are matched against your application's routes and run through their middleware. Register a class-based route for each WebSocket endpoint:
+WebSocket handshakes are HTTP requests. They pass through your application's [global middleware](/docs/{{version}}/middleware#global-middleware), are matched against your application's routes, and run through the matched route's middleware. Register a class-based route for each WebSocket endpoint:
 
 ```php
 use App\WebSockets\ChatSocket;
 use Hypervel\Support\Facades\Route;
+use Hypervel\WebSocketServer\Middleware\ValidateOrigin;
 
-Route::get('/ws/chat', ChatSocket::class);
+Route::get('/ws/chat', ChatSocket::class)
+    ->middleware(ValidateOrigin::class);
 ```
 
-The route's controller class becomes the handler for the connection. Closure routes cannot be used as WebSocket handlers.
+The route's controller class becomes the handler for the connection. Closure routes cannot be used as WebSocket handlers. The `ValidateOrigin` middleware is discussed in the [validating origins](#validating-origins) documentation.
 
 <a name="defining-websocket-handlers"></a>
 ## Defining WebSocket Handlers
@@ -119,9 +122,9 @@ class ChatSocket implements OnOpenInterface, OnMessageInterface, OnCloseInterfac
 }
 ```
 
-The handler's `__invoke` method handles ordinary HTTP requests because the route is also visible to your application's HTTP server. WebSocket handshakes run the route's middleware but use the handler's lifecycle methods instead of invoking the controller.
+The handler's `__invoke` method handles ordinary HTTP requests because the route is also visible to your application's HTTP server. WebSocket handshakes run the global and route middleware but use the handler's lifecycle methods instead of invoking the controller.
 
-Terminable route middleware runs after `onOpen`, or after a rejected handshake response has been sent. [Deferred functions](/docs/{{version}}/helpers#deferred-functions) registered during the handshake or `onOpen` run after this cleanup. Functions deferred by `onMessage` or `onClose` run after the callback and its lifecycle events finish. They follow the usual success and `always()` rules; coroutine cancellation skips deferred work.
+Terminable middleware runs after `onOpen`, or after a rejected handshake response has been sent. [Deferred functions](/docs/{{version}}/helpers#deferred-functions) registered during the handshake or `onOpen` run after this cleanup. Functions deferred by `onMessage` or `onClose` run after the callback and its lifecycle events finish. They follow the usual success and `always()` rules; coroutine cancellation skips deferred work.
 
 Handlers are resolved through the service container and normally live for the lifetime of a worker. Do not store connection-specific data on handler properties.
 
@@ -150,6 +153,8 @@ Context::override('attempts', fn (?int $attempts): int => ($attempts ?? 0) + 1);
 
 Context keys support dot notation. Hypervel releases all context for a connection after its close callback, including when the handler or an event listener throws.
 
+The context is only available in a coroutine that belongs to the connection. A child coroutine does not inherit its parent's [coroutine context](/docs/{{version}}/coroutine-context) unless you copy it, so calling these methods there without copying throws a `RuntimeException`.
+
 <a name="sending-messages"></a>
 ## Sending Messages
 
@@ -177,6 +182,29 @@ class ConnectionNotifier
 ```
 
 The `push`, `pushFrame`, and `disconnect` methods return whether the local native operation succeeded. In Swoole BASE mode, a non-local send returns whether every cross-worker pipe message was accepted; it does not confirm that another worker delivered the message to the client.
+
+<a name="validating-origins"></a>
+## Validating Origins
+
+Browsers do not apply the same-origin policy to WebSocket connections. A page on another site may open a connection to your application, and the browser may attach your application's cookies to the handshake. If an endpoint authenticates its visitors using cookies or sessions, you should assign the `ValidateOrigin` middleware to its route:
+
+```php
+use App\WebSockets\ChatSocket;
+use Hypervel\Support\Facades\Route;
+use Hypervel\WebSocketServer\Middleware\ValidateOrigin;
+
+Route::get('/ws/chat', ChatSocket::class)
+    ->middleware(['auth', ValidateOrigin::class]);
+```
+
+The middleware rejects a handshake with a `403` response unless its `Origin` header matches the scheme, host, and port of the request itself. Handshakes without an `Origin` header, such as those from clients that are not browsers, are allowed. If your application is served behind a load balancer or reverse proxy, you should [configure your trusted proxies](/docs/{{version}}/requests#configuring-trusted-proxies) so Hypervel can determine the scheme and host the visitor connected to.
+
+If pages served from other origins should be able to connect, you may allow those origins using the middleware's `allow` method. You may pass `*` to allow every origin:
+
+```php
+Route::get('/ws/chat', ChatSocket::class)
+    ->middleware(ValidateOrigin::allow('https://admin.example.com'));
+```
 
 <a name="subprotocols"></a>
 ## Subprotocols

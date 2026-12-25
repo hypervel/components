@@ -10,6 +10,7 @@ use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriComparator;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\UriInterface;
+use SensitiveParameter;
 
 /**
  * Keep custom credentials removed after a redirect leaves their configured origin.
@@ -39,7 +40,7 @@ class RestrictHeadersToOrigin
         // Callers create a fresh pending request per operation, so this state belongs to one redirect chain.
         $leftOrigin = false;
 
-        return function (RequestInterface $request, array $options) use ($handler, &$leftOrigin): PromiseInterface {
+        return function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler, &$leftOrigin): PromiseInterface {
             $leftOrigin = $leftOrigin || UriComparator::isCrossOrigin($this->origin, $request->getUri());
 
             if ($leftOrigin) {

@@ -11,6 +11,7 @@ use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Scout\Exceptions\ScoutException;
+use SensitiveParameter;
 use Throwable;
 
 use function in_array;
@@ -33,6 +34,7 @@ class TurbopufferClient
      */
     public function __construct(
         protected Factory $http,
+        #[SensitiveParameter]
         protected array $config
     ) {
     }

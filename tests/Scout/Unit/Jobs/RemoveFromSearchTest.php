@@ -193,6 +193,8 @@ class RemoveFromSearchTest extends TestCase
         $models = Collection::make([$this->model(2), $this->model(1)]);
 
         $expected = hash('sha256', json_encode([
+            $models->first()->indexableAs(),
+            $models->first()->getConnectionName(),
             SearchableModel::class,
             [1, 2],
         ], JSON_THROW_ON_ERROR));

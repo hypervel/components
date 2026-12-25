@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify\Contracts;
 
+use SensitiveParameter;
+
 interface TwoFactorAuthenticationUser
 {
     /**
@@ -26,12 +28,12 @@ interface TwoFactorAuthenticationUser
     /**
      * Consume the given recovery code if it is still valid.
      */
-    public function consumeRecoveryCode(string $code): bool;
+    public function consumeRecoveryCode(#[SensitiveParameter] string $code): bool;
 
     /**
      * Replace the given recovery code with a new one.
      */
-    public function replaceRecoveryCode(string $code): void;
+    public function replaceRecoveryCode(#[SensitiveParameter] string $code): void;
 
     /**
      * Get the SVG element for the user's two factor authentication QR code.

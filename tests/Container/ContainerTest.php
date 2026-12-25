@@ -1877,30 +1877,201 @@ class ContainerTest extends TestCase
             $transientContainer->make(ContainerExecutionScopedConsumer::class),
         );
 
-        $singletonContainer = new Container;
-        $singletonContainer->singleton(ContainerExecutionScopedConsumer::class);
-
-        $this->assertTrue($singletonContainer->isShared(ContainerExecutionScopedConsumer::class));
-        $this->assertFalse($singletonContainer->isScoped(ContainerExecutionScopedConsumer::class));
-        $this->assertSame(
-            $singletonContainer->make(ContainerExecutionScopedConsumer::class),
-            $singletonContainer->make(ContainerExecutionScopedConsumer::class),
-        );
-
         $instanceContainer = new Container;
         $instance = new ContainerExecutionScopedConsumer(new stdClass);
         $instanceContainer->instance(ContainerExecutionScopedConsumer::class, $instance);
 
         $this->assertSame($instance, $instanceContainer->make(ContainerExecutionScopedConsumer::class));
         $this->assertTrue($instanceContainer->resolvedScoped(ContainerExecutionScopedConsumer::class));
+    }
 
-        $attributedContainer = new Container;
+    #[DataProvider('workerSharedConsumersOfScopedDependencies')]
+    public function testWorkerSharedLifetimesRejectScopedConstructorDependencies(
+        Closure $register,
+        string $abstract,
+        string $concrete,
+        string $parameter,
+    ): void {
+        $container = new Container;
+        $register($container);
 
-        $this->assertTrue($attributedContainer->isShared(ContainerSingletonExecutionScopedConsumer::class));
-        $this->assertFalse($attributedContainer->isScoped(ContainerSingletonExecutionScopedConsumer::class));
+        try {
+            $container->make($abstract);
+
+            $this->fail('A worker-shared class resolved with a scoped constructor dependency.');
+        } catch (BindingResolutionException $exception) {
+            $this->assertSame(
+                "[{$concrete}] is shared for the lifetime of the worker, but its constructor parameter [\${$parameter}] is scoped to one request or job. "
+                . "Mark [{$concrete}] with #[Scoped], register it with scoped(), or resolve the dependency when it is used.",
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertFalse($container->resolvedShared($abstract));
+    }
+
+    /**
+     * Provide worker-shared registrations whose class takes a scoped constructor dependency.
+     */
+    public static function workerSharedConsumersOfScopedDependencies(): array
+    {
+        return [
+            'auto-singleton of a scoped class' => [
+                static fn (Container $container) => null,
+                ContainerScopedDependencyConsumer::class,
+                ContainerScopedDependencyConsumer::class,
+                'dependency',
+            ],
+            'auto-singleton of a scoped binding' => [
+                static fn (Container $container) => $container->scoped(
+                    ContainerImplicitLifetimeContract::class,
+                    ContainerOrdinaryImplicitLifetimeConsumer::class,
+                ),
+                ContainerScopedContractConsumer::class,
+                ContainerScopedContractConsumer::class,
+                'dependency',
+            ],
+            'auto-singleton of a contract bound to a scoped class' => [
+                static fn (Container $container) => $container->bind(
+                    ContainerImplicitLifetimeContract::class,
+                    ContainerScopedImplicitLifetimeConsumer::class,
+                ),
+                ContainerScopedContractConsumer::class,
+                ContainerScopedContractConsumer::class,
+                'dependency',
+            ],
+            'auto-singleton of a class with a derived scope' => [
+                static fn (Container $container) => null,
+                ContainerDerivedScopeDependencyConsumer::class,
+                ContainerDerivedScopeDependencyConsumer::class,
+                'dependency',
+            ],
+            'auto-singleton given a scoped class contextually' => [
+                static fn (Container $container) => $container
+                    ->when(ContainerScopedContractConsumer::class)
+                    ->needs(ContainerImplicitLifetimeContract::class)
+                    ->give(ContainerScopedImplicitLifetimeConsumer::class),
+                ContainerScopedContractConsumer::class,
+                ContainerScopedContractConsumer::class,
+                'dependency',
+            ],
+            'singleton binding' => [
+                static fn (Container $container) => $container->singleton(ContainerScopedDependencyConsumer::class),
+                ContainerScopedDependencyConsumer::class,
+                ContainerScopedDependencyConsumer::class,
+                'dependency',
+            ],
+            'singleton binding of a contract' => [
+                static fn (Container $container) => $container->singleton(
+                    ContainerImplicitLifetimeContract::class,
+                    ContainerScopedDependencyConsumer::class,
+                ),
+                ContainerImplicitLifetimeContract::class,
+                ContainerScopedDependencyConsumer::class,
+                'dependency',
+            ],
+            'singleton binding with a scoped attribute' => [
+                static fn (Container $container) => $container->singleton(ContainerExecutionScopedConsumer::class),
+                ContainerExecutionScopedConsumer::class,
+                ContainerExecutionScopedConsumer::class,
+                'value',
+            ],
+            'singleton binding of a transient class with a scoped attribute' => [
+                static fn (Container $container) => $container->singleton(ContainerTransientExecutionScopedConsumer::class),
+                ContainerTransientExecutionScopedConsumer::class,
+                ContainerTransientExecutionScopedConsumer::class,
+                'value',
+            ],
+            'singleton attribute with a scoped attribute' => [
+                static fn (Container $container) => null,
+                ContainerSingletonExecutionScopedConsumer::class,
+                ContainerSingletonExecutionScopedConsumer::class,
+                'value',
+            ],
+            'auto-singleton of an interface its attributes bind as scoped' => [
+                static fn (Container $container) => $container->resolveEnvironmentUsing(static fn (): bool => true),
+                ContainerScopedBoundContractConsumer::class,
+                ContainerScopedBoundContractConsumer::class,
+                'dependency',
+            ],
+        ];
+    }
+
+    public function testWorkerSharedLifetimesAreRejectedBeforeTheClassIsBuilt(): void
+    {
+        $container = new Container;
+        $container->whenHasAttribute(
+            ContainerExecutionScopeAttribute::class,
+            static fn () => throw new LogicException('The scoped dependency was resolved.'),
+        );
+
+        $this->expectException(BindingResolutionException::class);
+
+        $container->make(ContainerSingletonExecutionScopedConsumer::class);
+    }
+
+    public function testSingletonBindingRejectsAScopedConcrete(): void
+    {
+        $container = new Container;
+        $container->singleton(ContainerImplicitLifetimeContract::class, ContainerScopedScopedDependencyConsumer::class);
+
+        // The concrete's own scoped dependency is fine, so the binding is what gets reported.
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage(
+            '[' . ContainerImplicitLifetimeContract::class . '] is registered as a singleton, but its concrete ['
+            . ContainerScopedScopedDependencyConsumer::class . '] is scoped to one request or job.'
+        );
+
+        $container->make(ContainerImplicitLifetimeContract::class);
+    }
+
+    public function testScopedAndFreshLifetimesAcceptScopedConstructorDependencies(): void
+    {
+        $container = new Container;
+
+        $scoped = $container->make(ContainerScopedScopedDependencyConsumer::class);
+        $this->assertSame($container->make(ContainerScopedAttribute::class), $scoped->dependency);
+
+        $container->scoped(ContainerImplicitLifetimeContract::class, ContainerScopedDependencyConsumer::class);
         $this->assertSame(
-            $attributedContainer->make(ContainerSingletonExecutionScopedConsumer::class),
-            $attributedContainer->make(ContainerSingletonExecutionScopedConsumer::class),
+            $container->make(ContainerImplicitLifetimeContract::class),
+            $container->make(ContainerImplicitLifetimeContract::class),
+        );
+
+        $container->bind(ContainerScopedDependencyConsumer::class);
+        $this->assertNotSame(
+            $container->make(ContainerScopedDependencyConsumer::class),
+            $container->make(ContainerScopedDependencyConsumer::class),
+        );
+    }
+
+    public function testWorkerSharedLifetimesAcceptDependenciesThatAreNotResolvedAsScoped(): void
+    {
+        $container = new Container;
+        $dependency = new ContainerScopedAttribute;
+
+        // A build with parameters is never kept.
+        $this->assertSame(
+            $dependency,
+            $container->make(ContainerDerivedScopeDependencyConsumer::class, [
+                'dependency' => new ContainerExecutionScopedConsumer($dependency),
+            ])->dependency->value,
+        );
+
+        // An unbound optional dependency keeps its default.
+        $optional = $container->make(ContainerOptionalScopedDependencyConsumer::class);
+        $this->assertNull($optional->dependency);
+        $this->assertSame($optional, $container->make(ContainerOptionalScopedDependencyConsumer::class));
+
+        // A contextual closure supplies its own value.
+        $container->when(ContainerScopedContractConsumer::class)
+            ->needs(ContainerImplicitLifetimeContract::class)
+            ->give(static fn (): ContainerImplicitLifetimeContract => new ContainerOrdinaryImplicitLifetimeConsumer);
+        $container->scoped(ContainerImplicitLifetimeContract::class, ContainerOrdinaryImplicitLifetimeConsumer::class);
+
+        $this->assertSame(
+            $container->make(ContainerScopedContractConsumer::class),
+            $container->make(ContainerScopedContractConsumer::class),
         );
     }
 
@@ -2007,13 +2178,13 @@ class ContainerTest extends TestCase
         $singletonContainer = new Container;
         $singletonContainer->bind(
             ContainerImplicitLifetimeContract::class,
-            ContainerSingletonExecutionScopedConsumer::class,
+            ContainerSingletonAttribute::class,
         );
 
         $singleton = $singletonContainer->make(ContainerImplicitLifetimeContract::class);
 
         $this->assertSame($singleton, $singletonContainer->make(ContainerImplicitLifetimeContract::class));
-        $this->assertSame($singleton, $singletonContainer->make(ContainerSingletonExecutionScopedConsumer::class));
+        $this->assertSame($singleton, $singletonContainer->make(ContainerSingletonAttribute::class));
 
         $scopedContainer = new Container;
         $scopedContainer->bind(
@@ -2780,6 +2951,71 @@ class ContainerSingletonExecutionScopedConsumer extends ContainerExecutionScoped
 {
 }
 
+class ContainerScopedDependencyConsumer
+{
+    /**
+     * Create a consumer of a class marked as scoped.
+     */
+    public function __construct(public readonly ContainerScopedAttribute $dependency)
+    {
+    }
+}
+
+#[Scoped]
+class ContainerScopedScopedDependencyConsumer extends ContainerScopedDependencyConsumer
+{
+}
+
+class ContainerOptionalScopedDependencyConsumer
+{
+    /**
+     * Create a consumer with an optional dependency on a class marked as scoped.
+     */
+    public function __construct(public readonly ?ContainerScopedAttribute $dependency = null)
+    {
+    }
+}
+
+class ContainerScopedContractConsumer
+{
+    /**
+     * Create a consumer of a contract.
+     */
+    public function __construct(public readonly ContainerImplicitLifetimeContract $dependency)
+    {
+    }
+}
+
+#[Bind(ContainerScopedBoundImplementation::class)]
+#[Scoped]
+interface ContainerScopedBoundContract
+{
+}
+
+class ContainerScopedBoundImplementation implements ContainerScopedBoundContract
+{
+}
+
+class ContainerScopedBoundContractConsumer
+{
+    /**
+     * Create a consumer of an interface its attributes bind as scoped.
+     */
+    public function __construct(public readonly ContainerScopedBoundContract $dependency)
+    {
+    }
+}
+
+class ContainerDerivedScopeDependencyConsumer
+{
+    /**
+     * Create a consumer of a class that derives its scope from its constructor.
+     */
+    public function __construct(public readonly ContainerExecutionScopedConsumer $dependency)
+    {
+    }
+}
+
 #[Scoped]
 class ContainerScopedExecutionScopedConsumer extends ContainerExecutionScopedConsumer
 {
@@ -2811,6 +3047,11 @@ class ContainerBoundExecutionScopedConsumer extends ContainerExecutionScopedCons
 }
 
 class ContainerOrdinaryImplicitLifetimeConsumer implements ContainerImplicitLifetimeContract
+{
+}
+
+#[Scoped]
+class ContainerScopedImplicitLifetimeConsumer implements ContainerImplicitLifetimeContract
 {
 }
 

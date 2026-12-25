@@ -215,6 +215,9 @@ class WorkerLifetimes
     /** @var array<string, bool> lowercase "class::parameter" => whether every shared instance gets its default or a fresh value */
     private array $freshParameters = [];
 
+    /** @var array<string, array<string, true>> lowercase class => the constructor parameters its shared instance receives a scoped value in */
+    private array $scopedDependencies = [];
+
     /** @var array<string, true> lowercase names of the queued classes the dispatcher resolves from the container as listeners */
     private array $queuedListeners = [];
 
@@ -430,6 +433,17 @@ class WorkerLifetimes
     public function isFreshParameter(string $class, string $parameter): bool
     {
         return $this->freshParameters[strtolower($class . '::' . $parameter)] ?? false;
+    }
+
+    /**
+     * Get the constructor parameters the container resolves to a scoped value when it builds the
+     * class's worker-shared instance, which Container::ensureNoExecutionScopedDependencies() rejects.
+     *
+     * @return list<string>
+     */
+    public function getScopedDependencies(string $class): array
+    {
+        return array_keys($this->scopedDependencies[strtolower($class)] ?? []);
     }
 
     /**
@@ -1206,6 +1220,10 @@ class WorkerLifetimes
 
             $this->recordInjection($declaringClass, '__construct', $parameter->getName(), $injected);
 
+            if ($shared && $knownArguments && ($outcome === self::SCOPED || $this->isExecutionScopedParameter($parameter) === true)) {
+                $this->scopedDependencies[strtolower($class)][$parameter->getName()] = true;
+            }
+
             if ($shared) {
                 $parameterKey = strtolower($declaringClass . '::' . $parameter->getName());
                 $this->freshParameters[$parameterKey] = ($this->freshParameters[$parameterKey] ?? true)
@@ -1364,22 +1382,7 @@ class WorkerLifetimes
         $scoped = false;
 
         foreach ($class->getNativeReflection()->getConstructor()?->getParameters() ?? [] as $parameter) {
-            $attribute = $this->getContextualAttribute($parameter);
-            $attributeClass = $attribute === null ? null : $this->getClass($attribute->getName());
-
-            if ($attributeClass === null || ! $attributeClass->is(ExecutionScopedAttribute::class)) {
-                continue;
-            }
-
-            $decidedBy = $attributeClass->getNativeMethod('isExecutionScoped')->getDeclaringClass()->getName();
-            $arguments = $decidedBy === Cache::class ? $attribute->getArguments() : [];
-            $memo = $arguments['memo'] ?? $arguments[1] ?? false;
-
-            $decision = match ($decidedBy) {
-                Authenticated::class, Context::class, Database::class, RequestAttribute::class, RouteParameter::class => true,
-                Cache::class => is_bool($memo) ? $memo : null,
-                default => null,
-            };
+            $decision = $this->isExecutionScopedParameter($parameter);
 
             if ($decision === true) {
                 return true;
@@ -1389,6 +1392,30 @@ class WorkerLifetimes
         }
 
         return $scoped;
+    }
+
+    /**
+     * Determine whether a constructor parameter's attribute resolves a value scoped to the execution,
+     * or null when the attribute decides it at runtime in a way the analysis cannot read.
+     */
+    private function isExecutionScopedParameter(ReflectionParameter $parameter): ?bool
+    {
+        $attribute = $this->getContextualAttribute($parameter);
+        $attributeClass = $attribute === null ? null : $this->getClass($attribute->getName());
+
+        if ($attributeClass === null || ! $attributeClass->is(ExecutionScopedAttribute::class)) {
+            return false;
+        }
+
+        $decidedBy = $attributeClass->getNativeMethod('isExecutionScoped')->getDeclaringClass()->getName();
+        $arguments = $decidedBy === Cache::class ? $attribute->getArguments() : [];
+        $memo = $arguments['memo'] ?? $arguments[1] ?? false;
+
+        return match ($decidedBy) {
+            Authenticated::class, Context::class, Database::class, RequestAttribute::class, RouteParameter::class => true,
+            Cache::class => is_bool($memo) ? $memo : null,
+            default => null,
+        };
     }
 
     /**

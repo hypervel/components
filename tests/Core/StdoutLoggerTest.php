@@ -215,6 +215,40 @@ class StdoutLoggerTest extends TestCase
         );
     }
 
+    public function testLineFormatShowsTerminalControlCharactersAsText(): void
+    {
+        $output = new BufferedOutput;
+        $logger = new StdoutLogger(new Repository([
+            'app' => ['stdout_log' => ['level' => [LogLevel::INFO], 'format' => 'line']],
+        ]), $output);
+
+        $logger->info("clear \e[2J title \e]0;owned\x07 nul \x00 return \r csi \xC2\x9B2J {value}", [
+            'component' => "tag\e[1A",
+            'value' => "context\e[1A",
+        ]);
+
+        $line = $output->fetch();
+
+        $this->assertDoesNotMatchRegularExpression('/[\x00-\x08\x0B-\x1F\x7F]|\xC2[\x80-\x9F]/', $line);
+        $this->assertStringContainsString('[tag\x1B[1A]', $line);
+        $this->assertStringContainsString(
+            'clear \x1B[2J title \x1B]0;owned\x07 nul \x00 return \x0D csi \xC2\x9B2J context\x1B[1A',
+            $line,
+        );
+    }
+
+    public function testLineFormatKeepsTabsNewlinesAndUnicode(): void
+    {
+        $output = new BufferedOutput;
+        $logger = new StdoutLogger(new Repository([
+            'app' => ['stdout_log' => ['level' => [LogLevel::INFO], 'format' => 'line']],
+        ]), $output);
+
+        $logger->info("first\tcolumn\nsecond line “quoted” Â é 日本");
+
+        $this->assertStringContainsString("first\tcolumn\nsecond line “quoted” Â é 日本", $output->fetch());
+    }
+
     public function testThrowingStringableDoesNotMaskLineLog(): void
     {
         $output = new BufferedOutput;

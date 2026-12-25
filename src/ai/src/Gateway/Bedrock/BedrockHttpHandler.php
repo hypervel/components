@@ -20,6 +20,7 @@ use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\RequestException as HttpRequestException;
 use Psr\Http\Message\RequestInterface;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -48,7 +49,7 @@ class BedrockHttpHandler
      *
      * @throws CanceledException
      */
-    public function __invoke(RequestInterface $request, array $options = []): PromiseInterface
+    public function __invoke(RequestInterface $request, #[SensitiveParameter] array $options = []): PromiseInterface
     {
         try {
             $pending = $this->http->createPendingRequest()

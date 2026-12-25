@@ -33,6 +33,7 @@ use Hypervel\Queue\Events\JobQueueing;
 use Hypervel\Queue\Events\JobQueueingCanceled;
 use Hypervel\Queue\Events\JobQueueingFailed;
 use Hypervel\Queue\InvalidPayloadException;
+use Hypervel\Queue\Jobs\DatabaseJob;
 use Hypervel\Queue\Jobs\DatabaseJobRecord;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\CarbonImmutable;
@@ -153,7 +154,9 @@ class QueueDatabaseQueueUnitTest extends TestCase
         $failure = new QueryException('database', 'update jobs', [], new PDOException('Reservation failed.'));
         [$queue, $events] = $this->createFailingReservationQueue($failure);
         $queue->expects('causedByReservationQuery')->returns(true);
-        $queue->expects('deleteReserved')->with('default', '1')->throws($cleanupFailure);
+        $queue->expects('deleteReserved')
+            ->with('default', Argument::satisfies(static fn (DatabaseJob $job): bool => $job->getJobId() === '1'))
+            ->throws($cleanupFailure);
 
         if ($canceled) {
             $events->expects('dispatch')->never();

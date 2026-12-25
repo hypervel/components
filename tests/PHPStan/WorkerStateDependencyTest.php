@@ -39,7 +39,11 @@ class WorkerStateDependencyTest extends ResultCacheTestCase
 
         file_put_contents($cachePath, str_replace("\nclass RequestCache", "\n#[\\Hypervel\\Container\\Attributes\\Scoped]\nclass RequestCache", file_get_contents($cachePath)));
 
-        $this->assertSame([], $this->diagnostics($this->analyse($applicationPath, reuseCollectedDataRuleErrors: $reuseCollectedDataRuleErrors), 0));
+        // The cache may now keep the request, but the shared service may no longer inject it.
+        $this->assertSame(
+            ['ReportService.php:9 hypervel.workerSharedState'],
+            $this->diagnostics($this->analyse($applicationPath, reuseCollectedDataRuleErrors: $reuseCollectedDataRuleErrors), 1),
+        );
     }
 
     /**
@@ -66,7 +70,11 @@ class WorkerStateDependencyTest extends ResultCacheTestCase
 
         $this->edit($applicationPath . '/bootstrap/app.php', '->create()', '->withScopedSingletons([WorkerStateDependency\RequestCache::class])->create()');
 
-        $this->assertSame([], $this->diagnostics($this->analyse($applicationPath, reuseCollectedDataRuleErrors: $reuseCollectedDataRuleErrors), 0));
+        // The cache may now keep the request, but the shared service may no longer inject it.
+        $this->assertSame(
+            ['ReportService.php:9 hypervel.workerSharedState'],
+            $this->diagnostics($this->analyse($applicationPath, reuseCollectedDataRuleErrors: $reuseCollectedDataRuleErrors), 1),
+        );
     }
 
     /**

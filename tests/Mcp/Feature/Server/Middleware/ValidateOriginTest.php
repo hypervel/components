@@ -79,6 +79,7 @@ class ValidateOriginTest extends TestCase
             'loopback' => ['http://localhost:6274'],
             'empty' => [''],
             'path' => ['https://app.test/path'],
+            'backslash path' => ['https://app.test\path'],
             'trailing slash' => ['https://app.test/'],
             'credentials' => ['https://user@app.test'],
             'query' => ['https://app.test?query'],

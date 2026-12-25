@@ -27,6 +27,7 @@ use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_chunk;
 use function array_diff;
@@ -68,6 +69,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function __construct(
         protected TurbopufferClient $turbopuffer,
+        #[SensitiveParameter]
         protected array $config = [],
         protected bool $softDelete = false
     ) {

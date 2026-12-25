@@ -16,6 +16,7 @@ use Hypervel\Database\Connection as BaseConnection;
 use Hypervel\Database\Schema\SchemaState as BaseSchemaState;
 use InvalidArgumentException;
 use RuntimeException;
+use SensitiveParameter;
 use stdClass;
 
 use function array_column;
@@ -372,7 +373,7 @@ class SchemaState extends BaseSchemaState implements Transient
     /**
      * Schema state uses the existing HTTP connection, not an external process.
      */
-    protected function baseVariables(array $config): array
+    protected function baseVariables(#[SensitiveParameter] array $config): array
     {
         return [];
     }

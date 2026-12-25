@@ -51,6 +51,18 @@ class TaskTest extends TestCase
         Prompt::assertStrippedOutputContains('✔ My Task');
     }
 
+    public function testCompletionLineDoesNotCarryTerminalControlsFromTheLabel(): void
+    {
+        Prompt::fake();
+
+        $task = new Task(label: "Deploy \e]52;c;c2VjcmV0\x07<info>done</info>", keepSummary: true);
+        (new ReflectionMethod($task, 'renderStatically'))
+            ->invoke($task, fn (Logger $logger): null => null);
+
+        $this->assertStringNotContainsString("\e]52", Prompt::content());
+        Prompt::assertStrippedOutputContains('✔ Deploy done');
+    }
+
     public function testStaticTaskLoggerUpdatesTaskStateAndRendersStableSummary(): void
     {
         Prompt::fake();
@@ -570,7 +582,7 @@ class TaskTest extends TestCase
         $this->assertSame('New Label', $task->label);
         $this->assertCount(1, $task->stableMessages);
         $this->assertSame(['type' => 'success', 'message' => 'Step complete'], $task->stableMessages[0]);
-        $this->assertSame(['after', "settlement\0line"], $task->logs);
+        $this->assertSame(['after', 'settlementline'], $task->logs);
     }
 
     public function testHandlesPartialMessagesThroughSocketProtocol(): void
