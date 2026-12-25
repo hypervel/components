@@ -51,3 +51,9 @@ function fillIntersections(Authenticatable&Model $abstract, Countable&User $conc
     $abstract->forceFill(['foo' => 'bar']);
     $concrete->forceFill(['foo' => 'bar']);
 }
+
+/** @param array<int<0, max>, mixed> $attributes */
+function rangeKeys(User $user, array $attributes): void
+{
+    $user->fill($attributes);
+}
