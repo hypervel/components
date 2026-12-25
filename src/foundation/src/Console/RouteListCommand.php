@@ -26,6 +26,7 @@ use Symfony\Component\Console\Terminal;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_push;
 use function array_reverse;
 use function call_user_func;
 use function class_exists;
@@ -419,7 +420,7 @@ class RouteListCommand extends Command
 
         foreach ($columns as $column) {
             if (str_contains($column, ',')) {
-                $results = array_merge($results, explode(',', $column));
+                array_push($results, ...explode(',', $column));
             } else {
                 $results[] = $column;
             }

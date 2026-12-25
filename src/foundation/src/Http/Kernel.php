@@ -26,7 +26,6 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-use function array_pad;
 use function array_search;
 use function array_splice;
 use function array_unshift;
@@ -143,7 +142,7 @@ class Kernel implements KernelContract
      *
      * Forces non-global middleware to always be in the given order.
      *
-     * @var string[]
+     * @var list<string>
      */
     protected array $middlewarePriority = [
         \Hypervel\Foundation\Http\Middleware\HandlePrecognitiveRequests::class,
@@ -494,13 +493,9 @@ class Kernel implements KernelContract
      */
     protected function parseMiddleware(string $middleware): array
     {
-        [$name, $parameters] = array_pad(explode(':', $middleware, 2), 2, []);
+        $segments = explode(':', $middleware, 2);
 
-        if (is_string($parameters)) {
-            $parameters = explode(',', $parameters);
-        }
-
-        return [$name, $parameters];
+        return [$segments[0], isset($segments[1]) ? explode(',', $segments[1]) : []];
     }
 
     /**
@@ -685,9 +680,7 @@ class Kernel implements KernelContract
             $index = null;
 
             foreach ((array) $existing as $existingMiddleware) {
-                if (in_array($existingMiddleware, $this->middlewarePriority)) {
-                    $middlewareIndex = array_search($existingMiddleware, $this->middlewarePriority);
-
+                if (($middlewareIndex = array_search($existingMiddleware, $this->middlewarePriority)) !== false) {
                     // $index is an insertion position, so a target at that position still moves it forward.
                     if ($after && ($index === null || $middlewareIndex >= $index)) {
                         $index = $middlewareIndex + 1;
@@ -859,7 +852,7 @@ class Kernel implements KernelContract
      * worker lifetime and affects middleware ordering for every subsequent
      * request.
      *
-     * @param string[] $priority
+     * @param list<string> $priority
      * @return $this
      */
     #[BootOnly]

@@ -9,8 +9,8 @@ use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use RuntimeException;
 
 use function array_merge_recursive;
+use function intval;
 use function is_string;
-use function octdec;
 use function var_export;
 
 class EventCacheCommand extends Command
@@ -42,7 +42,7 @@ class EventCacheCommand extends Command
                 throw new RuntimeException("Unable to determine permissions for [{$cachePath}].");
             }
 
-            $mode = octdec($permissions);
+            $mode = intval($permissions, 8);
         }
 
         $files->replace($cachePath, $contents, $mode);

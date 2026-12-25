@@ -141,16 +141,19 @@ trait InteractsWithModels
 
         if ($module !== null) {
             if (class_exists($module->namespace() . 'Models\\' . $name)) {
+                // @phpstan-ignore return.type (the input key names one of the application's models)
                 return $module->namespace() . 'Models\\' . $name;
             }
 
             if (class_exists($module->namespace() . $name)) {
+                // @phpstan-ignore return.type (the input key names one of the application's models)
                 return $module->namespace() . $name;
             }
         }
 
         $namespace = $this->container->make(Application::class)->getNamespace();
 
+        // @phpstan-ignore return.type (the input key names one of the application's models)
         return class_exists($namespace . 'Models\\' . $name)
             ? $namespace . 'Models\\' . $name
             : $namespace . $name;

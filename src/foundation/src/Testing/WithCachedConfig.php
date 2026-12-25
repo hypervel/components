@@ -38,6 +38,7 @@ trait WithCachedConfig
     {
         $app->instance('config_loaded_from_cache', true);
 
+        // @phpstan-ignore argument.type (the configuration is cached before it is marked as cached)
         LoadConfiguration::alwaysUse(static fn () => CachedState::$cachedConfig);
     }
 }

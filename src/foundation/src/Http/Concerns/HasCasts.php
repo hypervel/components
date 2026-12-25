@@ -364,6 +364,8 @@ trait HasCasts
 
     /**
      * Cast one input through a primitive or enum declaration.
+     *
+     * @param null|key-of<self::PRIMITIVE_CAST_TYPES> $primitiveCastType
      */
     protected function castNativeInput(
         string $castType,
@@ -431,17 +433,17 @@ trait HasCasts
      */
     protected function resolveRequestCaster(string $castType, array $arguments, string $input): CastsRequestInput
     {
-        if (! is_subclass_of($castType, CastsRequestInput::class)
-            && ! is_subclass_of($castType, RequestCastable::class)
-        ) {
-            throw new InvalidCastException($this, $input, $castType);
+        if (is_subclass_of($castType, RequestCastable::class)) {
+            $caster = $castType::castRequestUsing($arguments);
+
+            return is_string($caster) ? new $caster(...$arguments) : $caster;
         }
 
-        $caster = is_subclass_of($castType, RequestCastable::class)
-            ? $castType::castRequestUsing($arguments)
-            : $castType;
+        if (is_subclass_of($castType, CastsRequestInput::class)) {
+            return new $castType(...$arguments);
+        }
 
-        return is_string($caster) ? new $caster(...$arguments) : $caster;
+        throw new InvalidCastException($this, $input, $castType);
     }
 
     /**
@@ -474,6 +476,7 @@ trait HasCasts
         }
 
         try {
+            // @phpstan-ignore argument.type (the scale was validated when the casts were compiled)
             return (string) BigDecimal::of($value)->toScale($decimals, RoundingMode::HalfUp);
         } catch (BrickMathException $exception) {
             throw new MathException('Unable to cast value to a decimal.', previous: $exception);

@@ -10,8 +10,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Events\PublishingStubs;
 use RuntimeException;
 
+use function intval;
 use function ltrim;
-use function octdec;
 
 class StubPublishCommand extends Command
 {
@@ -111,7 +111,7 @@ class StubPublishCommand extends Command
                         throw new RuntimeException("Unable to determine permissions for [{$to}].");
                     }
 
-                    $mode = octdec($permissions);
+                    $mode = intval($permissions, 8);
                 }
 
                 $files->replace($to, $files->get($from), $mode);

@@ -211,7 +211,7 @@ interface Kernel
      * The middleware priority list persists in the kernel for the worker lifetime
      * and affects middleware ordering for every subsequent request.
      *
-     * @param string[] $priority
+     * @param list<string> $priority
      * @return $this
      */
     #[BootOnly]

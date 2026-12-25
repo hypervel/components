@@ -206,10 +206,10 @@ class EventServiceProvider extends ServiceProvider
     {
         return (new LazyCollection($this->discoverEventsWithin()))
             ->flatMap(function ($directory) {
-                return is_dir($directory) ? [$directory] : glob(
+                return is_dir($directory) ? [$directory] : (glob(
                     glob_quote_prefix($directory, $this->app->path(), $this->app->basePath()),
                     GLOB_ONLYDIR
-                );
+                ) ?: []);
             })
             ->pipe(fn ($directories) => DiscoverEvents::within(
                 $directories->all(),

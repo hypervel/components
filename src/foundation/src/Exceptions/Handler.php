@@ -258,10 +258,6 @@ class Handler implements ExceptionHandlerContract
     #[BootOnly(whenShared: true)]
     public function reportable(callable $reportUsing): ReportableHandler
     {
-        if (! $reportUsing instanceof Closure) {
-            $reportUsing = Closure::fromCallable($reportUsing);
-        }
-
         return tap(new ReportableHandler($reportUsing), function ($callback) {
             $this->reportCallbacks[] = $callback;
         });
@@ -298,13 +294,13 @@ class Handler implements ExceptionHandlerContract
      * @throws InvalidArgumentException
      */
     #[BootOnly(whenShared: true)]
-    public function map(callable|string $from, Closure|string|null $to = null): static
+    public function map(Closure|string $from, Closure|string|null $to = null): static
     {
         if (is_string($to)) {
             $to = fn ($exception) => new $to('', 0, $exception);
         }
 
-        if (is_callable($from) && is_null($to)) {
+        if ($from instanceof Closure && is_null($to)) {
             $from = $this->firstClosureParameterType($to = $from);
         }
 

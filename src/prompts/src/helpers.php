@@ -146,6 +146,7 @@ if (! function_exists('\Hypervel\Prompts\search')) {
      *
      * @param Closure(string): array<int|string, string> $options
      * @param string|true $required
+     * @return ($transform is null ? ($options is Closure(string): (array<string, string>|list<string>) ? string : int|string) : int|string)
      */
     function search(string $label, Closure $options, string $placeholder = '', int $scroll = 5, mixed $validate = null, string $hint = '', bool|string $required = true, ?Closure $transform = null, string|Closure $info = ''): int|string
     {
@@ -158,7 +159,7 @@ if (! function_exists('\Hypervel\Prompts\multisearch')) {
      * Allow the user to search for multiple option.
      *
      * @param Closure(string): array<int|string, string> $options
-     * @return array<int|string>
+     * @return ($transform is null ? ($options is Closure(string): (array<string, string>|list<string>) ? array<int, string> : array<int|string>) : array<int|string>)
      */
     function multisearch(string $label, Closure $options, string $placeholder = '', int $scroll = 5, bool|string $required = false, mixed $validate = null, string $hint = 'Use the space bar to select options.', ?Closure $transform = null, string|Closure $info = ''): array
     {

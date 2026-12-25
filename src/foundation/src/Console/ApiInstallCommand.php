@@ -10,7 +10,7 @@ use Hypervel\Support\Collection;
 use RuntimeException;
 
 use function dirname;
-use function octdec;
+use function intval;
 use function preg_match;
 use function str_contains;
 use function str_replace;
@@ -62,7 +62,7 @@ class ApiInstallCommand extends Command
                     throw new RuntimeException("Unable to determine permissions for [{$apiRoutesPath}].");
                 }
 
-                $mode = octdec($permissions);
+                $mode = intval($permissions, 8);
             }
 
             $routes = $files->get(__DIR__ . '/stubs/api-routes.stub');
@@ -130,7 +130,7 @@ class ApiInstallCommand extends Command
             throw new RuntimeException("Unable to determine permissions for [{$appBootstrapPath}].");
         }
 
-        $files->replace($appBootstrapPath, $content, octdec($permissions));
+        $files->replace($appBootstrapPath, $content, intval($permissions, 8));
     }
 
     /**

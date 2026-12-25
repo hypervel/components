@@ -8,8 +8,8 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 
+use function intval;
 use function ltrim;
-use function octdec;
 
 class LangPublishCommand extends Command
 {
@@ -56,7 +56,7 @@ class LangPublishCommand extends Command
                         throw new RuntimeException("Unable to determine permissions for [{$to}].");
                     }
 
-                    $mode = octdec($permissions);
+                    $mode = intval($permissions, 8);
                 }
 
                 $files->replace($to, $files->get($from), $mode);

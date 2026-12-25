@@ -73,7 +73,7 @@ trait RequiresHashFieldExpiration
      */
     protected function detectedServerInfo(): array
     {
-        return $this->redisClient()->info('server');
+        return RedisRequirements::serverInfo($this->redisClient());
     }
 
     /**

@@ -15,10 +15,10 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function intval;
 use function is_array;
 use function is_file;
 use function is_string;
-use function octdec;
 use function serialize;
 use function str_replace;
 use function sys_get_temp_dir;
@@ -90,7 +90,7 @@ class RouteCacheCommand extends Command
                 throw new RuntimeException("Unable to determine permissions for [{$cachePath}].");
             }
 
-            $mode = octdec($permissions);
+            $mode = intval($permissions, 8);
         }
 
         $this->files->replace($cachePath, $contents, $mode);

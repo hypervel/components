@@ -232,10 +232,14 @@ class Exception
     {
         $parameters = $this->request()->route()?->parameters();
 
-        return $parameters ? json_encode(array_map(
+        if (! $parameters) {
+            return null;
+        }
+
+        return json_encode(array_map(
             fn ($value) => $value instanceof Model ? $value->withoutRelations() : $value,
             $parameters
-        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) : null;
+        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) ?: null;
     }
 
     /**
