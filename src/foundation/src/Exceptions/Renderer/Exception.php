@@ -160,6 +160,7 @@ class Exception
         foreach ($this->frames() as $frame) {
             $isVendor = $frame->isFromVendor();
 
+            // @phpstan-ignore offsetAccess.notFound (appending frames preserves each group's is_vendor flag)
             if (empty($groups) || $groups[array_key_last($groups)]['is_vendor'] !== $isVendor) {
                 $groups[] = [
                     'is_vendor' => $isVendor,
@@ -170,6 +171,7 @@ class Exception
             $groups[array_key_last($groups)]['frames'][] = $frame;
         }
 
+        // @phpstan-ignore return.type (appending frames preserves each group's is_vendor flag)
         return $groups;
     }
 

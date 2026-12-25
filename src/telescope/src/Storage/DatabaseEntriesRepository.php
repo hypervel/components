@@ -189,16 +189,14 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
             $rows = [];
 
             foreach ($chunk as $entry) {
-                /** @var array<array-key, mixed> $content */
-                $content = $entry->content;
-                $entry->content = $this->encodeContent($content);
-                $rows[] = $entry->toArray();
+                $row = $entry->toArray();
+                $row['content'] = $this->encodeContent($entry->content);
+                $rows[] = $row;
 
                 if ($entry->tags !== []) {
                     $tags[$entry->uuid] = $entry->tags;
                 }
             }
-            unset($content);
             $table->insert($rows);
             unset($rows);
         }

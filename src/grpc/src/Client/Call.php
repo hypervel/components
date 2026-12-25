@@ -942,9 +942,11 @@ abstract class Call
             && count($deserialize) === 2
             && ($deserialize[1] ?? null) === 'decode'
         ) {
+            // @phpstan-ignore return.type (anything that is not a message class paired with decode is callable)
             return $deserialize;
         }
 
+        // @phpstan-ignore argument.type (anything that is not a message class paired with decode is callable)
         return Closure::fromCallable($deserialize);
     }
 

@@ -216,10 +216,12 @@ class ModelInspector
                     }
                 }
 
+                // @phpstan-ignore argument.type (reflected userland methods have filenames)
                 $file = new SplFileObject($method->getFileName());
                 $file->seek($method->getStartLine() - 1);
                 $code = '';
                 while ($file->key() < $method->getEndLine()) {
+                    // @phpstan-ignore argument.type (the default file flags yield text within the method's lines)
                     $code .= trim($file->current());
                     $file->next();
                 }

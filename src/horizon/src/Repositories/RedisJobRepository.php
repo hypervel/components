@@ -102,6 +102,7 @@ class RedisJobRepository implements JobRepository
      */
     public function nextJobId(): string
     {
+        // @phpstan-ignore cast.string (INCR requires an immediate reply)
         return (string) $this->connection()->ensureNotQueueing()->incr('job_id');
     }
 
@@ -110,6 +111,7 @@ class RedisJobRepository implements JobRepository
      */
     public function totalRecent(): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zCard('recent_jobs');
     }
 
@@ -118,6 +120,7 @@ class RedisJobRepository implements JobRepository
      */
     public function totalFailed(): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zCard('failed_jobs');
     }
 
@@ -218,6 +221,7 @@ class RedisJobRepository implements JobRepository
     {
         $afterIndex = $afterIndex === null ? -1 : $afterIndex;
 
+        // @phpstan-ignore argument.type (ZRANGE without scores returns a list of IDs)
         return $this->getJobs($this->connection()->ensureNotQueueing()->zRange(
             $type,
             $afterIndex + 1,
@@ -232,6 +236,7 @@ class RedisJobRepository implements JobRepository
     {
         $minutes = $this->minutesForType($type);
 
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zcount(
             $type,
             '-inf',
@@ -677,6 +682,7 @@ class RedisJobRepository implements JobRepository
      */
     public function deleteFailed(string $id): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zrem('failed_jobs', $id) !== 1
             ? 0
             : $this->connection()->del($id);

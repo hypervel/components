@@ -82,6 +82,7 @@ class LockableFile
      */
     public function read(?int $length = null): string
     {
+        // @phpstan-ignore argument.type (fread rejects a length below one)
         $contents = @fread($this->handle, $length ?? ($this->size() ?: 1));
 
         if ($contents === false) {

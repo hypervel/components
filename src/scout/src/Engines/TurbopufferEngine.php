@@ -142,6 +142,7 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
         }
 
         if ($embeddingSettings !== null && $this->usesNativeEmbeddings($embeddingSettings)) {
+            // @phpstan-ignore offsetAccess.notFound (embeddingSettings() requires a schema entry for the native embedding attribute)
             $embed = &$indexSettings['schema'][$embeddingSettings['attribute']]['embed'];
 
             if (is_array($embed) && isset($embed['dimensions'])) {

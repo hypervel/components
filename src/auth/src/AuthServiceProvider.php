@@ -185,6 +185,7 @@ class AuthServiceProvider extends ServiceProvider
     {
         $ability = (string) enum_value($ability);
         $segments = preg_split('/\s+as\s+/i', $ability, 2);
+        // @phpstan-ignore offsetAccess.nonOffsetAccessible (preg_split with this fixed pattern returns a list)
         $ability = trim($segments[0]);
         $explicitAlias = isset($segments[1]) ? trim($segments[1]) : null;
 

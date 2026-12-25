@@ -418,6 +418,7 @@ abstract class Relation implements BuilderContract
             ? $connection->maxBindings() - count($values) - count($base->getBindings())
             : $keys->count();
 
+        // @phpstan-ignore argument.type (each chunk needs room for a key and PHP rejects an exhausted binding limit)
         foreach (array_chunk($keys->all(), $size) as $chunk) {
             (clone $query)->whereIn($column, $chunk)->update($values);
         }

@@ -373,6 +373,7 @@ class ScopedFilesystemProxy implements Filesystem
             [$path, $file, $options] = ['', $path, $file ?? []];
         }
 
+        // @phpstan-ignore argument.type (a path given together with a file is a string)
         $result = $this->call(__FUNCTION__, [$this->applyPrefix($prefix, $path), $file, $options]);
 
         return $result === false ? false : $this->stripPrefix($prefix, $result);

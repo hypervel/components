@@ -126,6 +126,7 @@ class RequestParameters
             }
 
             if ($name === 'resource') {
+                // @phpstan-ignore offsetAssign.dimType (only resource collects a list)
                 $parameters[$name][] = $value;
             } elseif (array_key_exists($name, $parameters) || str_contains($name, '[') || str_contains($name, ']')) {
                 throw OAuthServerException::invalidRequest($name);
@@ -134,6 +135,7 @@ class RequestParameters
             }
         }
 
+        // @phpstan-ignore return.type (only resource collects a list)
         return static::normalize($parameters);
     }
 
@@ -149,6 +151,7 @@ class RequestParameters
         foreach ($parameters as $name => $value) {
             if (! mb_check_encoding((string) $name, 'UTF-8')
                 || (is_string($value) && ! mb_check_encoding($value, 'UTF-8'))
+                // @phpstan-ignore argument.type (PHP checks each element of a resource list and filtering keeps its type)
                 || ($name === 'resource' && is_array($value) && ! mb_check_encoding($value, 'UTF-8'))) {
                 throw OAuthServerException::invalidRequest('request', 'OAuth parameters must use UTF-8.');
             }
@@ -163,6 +166,7 @@ class RequestParameters
             }
         }
 
+        // @phpstan-ignore return.type (PHP checks each element of a resource list and filtering keeps its type)
         return $parameters;
     }
 

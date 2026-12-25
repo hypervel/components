@@ -468,6 +468,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
             is_resource($contents)
                 ? $this->driver->writeStream($path, $contents, $options)
+                // @phpstan-ignore argument.type (a closed stream is no longer a resource and the writer rejects it)
                 : $this->driver->write($path, $contents, $options);
         } catch (UnableToWriteFile|UnableToSetVisibility $e) {
             if ($this->shouldThrow($e)) {
@@ -1029,7 +1030,9 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
         $parsed = parse_url($url);
 
         return $uri
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (the configured base URL is absolute)
             ->withScheme($parsed['scheme'])
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (the configured base URL is absolute)
             ->withHost($parsed['host'])
             ->withPort($parsed['port'] ?? null);
     }
@@ -1164,6 +1167,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function withDriver(Closure $callback): mixed
     {
+        // @phpstan-ignore argument.type (the caller's callback names the driver the disk was built with)
         return $callback($this->driver);
     }
 
@@ -1178,6 +1182,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function withAdapter(Closure $callback): mixed
     {
+        // @phpstan-ignore argument.type (the caller's callback names the adapter the disk was built with)
         return $callback($this->adapter);
     }
 

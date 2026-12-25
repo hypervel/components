@@ -731,6 +731,7 @@ abstract class BaseClient
             return $connection;
         }
 
+        // @phpstan-ignore assign.propertyType (replacing an existing slot keeps the list)
         $replacement = $this->connections[$index] = $this->newConnection();
 
         if (! $connection->isClosed()) {

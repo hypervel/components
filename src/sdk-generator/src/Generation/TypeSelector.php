@@ -264,6 +264,7 @@ class TypeSelector
             }
         }
 
+        // @phpstan-ignore return.type (the rule is returned unchanged, but comparing its fields makes PHPStan forget the template)
         return $selected;
     }
 

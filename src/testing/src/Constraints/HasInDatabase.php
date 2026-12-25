@@ -116,6 +116,7 @@ class HasInDatabase extends Constraint
             $output[$key] = $data instanceof Expression ? $data->getValue($this->database->getQueryGrammar()) : $data;
         }
 
+        // @phpstan-ignore return.type (encoding with partial output returns a string)
         return json_encode(
             $output ?? [],
             (int) $options | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR,

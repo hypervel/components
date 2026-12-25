@@ -453,6 +453,7 @@ abstract class TimeBasedPrompt extends Prompt
 
             // Each segment is one placeholder of the display format, in order.
             preg_match_all('/[a-zA-Z]/', $format, $placeholders, PREG_OFFSET_CAPTURE);
+            // @phpstan-ignore offsetAccess.notFound (the focused segment is one of the segments)
             $offset = $placeholders[0][array_search($this->focused, $segments, true)][1];
 
             if (($date = $this->parseDisplayed($this->date->format(substr($format, 0, $offset)) . $key)) !== null) {

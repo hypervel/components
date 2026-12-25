@@ -262,6 +262,7 @@ class DataCreator
         $shouldValidate = $this->validator->shouldValidate($context, [$items]);
 
         if ($items instanceof LazyCollection && ! $shouldValidate) {
+            // @phpstan-ignore return.type (the lazy source keeps TKey even when intersected with paginator interfaces)
             return $this->collectLazy($class, $context, $items, $into);
         }
 
@@ -421,6 +422,7 @@ class DataCreator
         $payloads = $this->resolveFactoryPayloads($dataClass, $context, $payloads);
 
         if ($payloads instanceof BaseData) {
+            // @phpstan-ignore return.type (named factories and direct creation enforce the class)
             return $payloads;
         }
 
@@ -434,6 +436,7 @@ class DataCreator
         );
 
         if ($direct !== null) {
+            // @phpstan-ignore return.type (named factories and direct creation enforce the class)
             return $direct;
         }
 
@@ -1059,10 +1062,14 @@ class DataCreator
             // Targetless families compile to Copy and return before reaching conversion.
             $target = $property->constructionTarget;
             $properties[$property->name] = match ($operation) {
+                // @phpstan-ignore argument.type (the operation fixes the target's kind)
                 DataPropertyOperation::Builtin => ValueCaster::castBuiltin($target, $value),
+                // @phpstan-ignore argument.type (the operation fixes the target's kind)
                 DataPropertyOperation::Enum => ValueCaster::castEnum($target, $value, $property),
+                // @phpstan-ignore argument.type (the operation fixes the target's kind)
                 DataPropertyOperation::Date => ValueCaster::castDate($target, $value, $context),
                 DataPropertyOperation::Data => $this->createUnvalidatedNode(
+                    // @phpstan-ignore argument.type (the operation fixes the target's kind)
                     $target,
                     $context,
                     [$value],
@@ -2429,6 +2436,7 @@ class DataCreator
                 continue;
             }
 
+            // @phpstan-ignore argument.type (a castable type names a Castable class)
             $cast = $extensions->castableCast($type->name);
             $castInputs ??= $this->castInputs($state, $properties);
             $casted = $cast->cast($property, $value, $castInputs, $state->context);
@@ -2664,6 +2672,7 @@ class DataCreator
                 continue;
             }
 
+            // @phpstan-ignore argument.type (a castable type names a Castable class)
             $casted = $extensions->castableCast($namedType->name)->cast($property, $value, $castInputs, $state->context);
 
             if (! $casted instanceof Uncastable) {

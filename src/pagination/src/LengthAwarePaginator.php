@@ -100,6 +100,7 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function render(?string $view = null, array $data = []): Htmlable
     {
+        // @phpstan-ignore argument.type (the application chooses the view at runtime)
         return static::viewFactory()->make($view ?: static::$defaultView, array_merge($data, [
             'paginator' => $this,
             'elements' => $this->elements(),

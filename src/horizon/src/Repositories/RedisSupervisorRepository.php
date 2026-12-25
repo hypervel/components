@@ -35,6 +35,7 @@ class RedisSupervisorRepository implements SupervisorRepository
      */
     public function names(): array
     {
+        // @phpstan-ignore return.type (the immediate reply is a list of names)
         return $this->connection()->ensureNotQueueing()->zRevRangeByScore(
             'supervisors',
             '+inf',

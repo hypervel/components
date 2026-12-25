@@ -99,6 +99,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
      */
     public function fill(array|object $attributes): static
     {
+        // @phpstan-ignore foreach.nonIterable (PHP iterates public object properties)
         foreach ($attributes as $key => $value) {
             $this->attributes[$key] = $value;
         }
@@ -152,6 +153,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
             Arr::set($results, $key, Arr::get($data, $key));
         }
 
+        // @phpstan-ignore return.type (a null key copies the entire input array)
         return $results;
     }
 
@@ -301,6 +303,7 @@ class Fluent implements Arrayable, ArrayAccess, IteratorAggregate, Jsonable, Jso
             return $this->macroCall($method, $parameters);
         }
 
+        // @phpstan-ignore assign.propertyType (a setter without an argument stores true regardless of the value type)
         $this->attributes[$method] = count($parameters) > 0 ? array_first($parameters) : true;
 
         return $this;

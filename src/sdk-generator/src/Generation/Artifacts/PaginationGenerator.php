@@ -416,6 +416,7 @@ class PaginationGenerator
             if ($role === 'nextCursor' && isset($branch->fields['hasMore'])) {
                 $usesPage = true;
                 $read = "\$value = \$page['value'];\n\$pointer = '';\n\n"
+                    // @phpstan-ignore argument.type (only page counters can come from headers)
                     . $values->extractPath($branch->fields['hasMore'], $failure)
                     . 'if (! ' . $this->wire($scope, 'boolean') . "(\$value, \$pointer)) {\n    {$terminal}\n}\n\n";
             }
@@ -520,6 +521,7 @@ class PaginationGenerator
 
         foreach ($this->pagination->responses as $index => $branch) {
             $read = "\$value = \$page['value'];\n\$pointer = '';\n\n"
+                // @phpstan-ignore argument.type (only page counters can come from headers)
                 . $values->extractPath($branch->fields[$role], $presenceOnly ? 'return false;' : 'return [];')
                 . ($presenceOnly ? '' : "\$links = [];\n\n")
                 . <<<PHP
@@ -573,6 +575,7 @@ class PaginationGenerator
             $condition .= ' && ! in_array($status, ' . ValueRenderer::literal($branch->response->bodylessStatuses) . ', true)';
         }
 
+        // @phpstan-ignore argument.type (a paginated response decodes one JSON media type)
         $body = $responses->mediaCheck($branch->response->media) . "\n\n" . $body;
 
         return "if ({$condition}) {\n    " . str_replace("\n", "\n    ", $body) . "\n}\n\n";

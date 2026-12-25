@@ -71,6 +71,7 @@ class RedisSharedState implements SharedState
             channelVacated: false,
             memberAdded: $memberAdded,
             memberRemoved: false,
+            // @phpstan-ignore argument.type (the command requires an immediate standalone reply and the integer type rejects a failed one)
             subscriptionCount: $channelCount,
         );
     }

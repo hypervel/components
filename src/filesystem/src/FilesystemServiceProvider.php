@@ -153,6 +153,7 @@ class FilesystemServiceProvider extends ServiceProvider
      */
     protected function serveFilesUri(#[SensitiveParameter] array $config): string
     {
+        // @phpstan-ignore argument.type (a disk URL that cannot be parsed fails here)
         return '/' . trim(parse_url($config['url'] ?? '/storage', PHP_URL_PATH) ?? '', '/');
     }
 

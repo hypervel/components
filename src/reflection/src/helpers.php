@@ -46,6 +46,7 @@ if (! function_exists('lazy')) {
             $result = $callback($instance);
 
             if (is_array($result)) {
+                // @phpstan-ignore method.notFound (the class decides whether it has a constructor)
                 $instance->__construct(...$result);
             }
         }, $options);

@@ -229,6 +229,7 @@ class ConnectorConfiguration
             }
         }
 
+        // @phpstan-ignore return.type (the copy holds the keys and values of its input)
         return $copy;
     }
 }

@@ -224,6 +224,7 @@ class CallQueuedHandler
             // Mapped handlers may be worker-shared container instances. Clone the
             // configured handler before injecting the job owned by this execution.
             $handler = clone $handler;
+            // @phpstan-ignore method.notFound (the check above confirms the instance uses InteractsWithQueue)
             $handler->setJob($job);
         }
 
@@ -243,6 +244,7 @@ class CallQueuedHandler
         $uses = class_uses_recursive($instance);
 
         if (isset($uses[InteractsWithQueue::class])) {
+            // @phpstan-ignore method.notFound (the check above confirms the instance uses InteractsWithQueue)
             $instance->setJob($job);
         } elseif (isset($uses[Batchable::class]) && ($instance->batchId ?? '') !== '' && ! isset($instance->batchPositionId)) {
             Batch::rememberJobIdForCommand($instance, $job);

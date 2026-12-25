@@ -113,6 +113,7 @@ class BorrowRateTracker implements UsageTracker
         }
 
         for ($second = max($this->startedAt, $latest); $second < $now; ++$second) {
+            // @phpstan-ignore assign.propertyType (sampling starts before samples are pruned)
             $this->borrows[$second] ??= 0;
         }
 

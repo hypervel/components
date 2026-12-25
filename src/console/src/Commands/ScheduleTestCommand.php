@@ -119,8 +119,10 @@ class ScheduleTestCommand extends Command
 
             preg_match('/\[(\d+)\]/', $selectedCommand, $choice);
 
+            // @phpstan-ignore offsetAccess.notFound (the selected value is one of the offered names)
             return (int) $choice[1];
         }
+        // @phpstan-ignore return.type (the selected value is one of the offered names)
         return array_search(
             select('Which command would you like to run?', $commandNames),
             $commandNames

@@ -1292,6 +1292,7 @@ class Handler implements ExceptionHandlerContract
         if ($view = $this->getHttpExceptionView($e)) {
             try {
                 return response()->view(
+                    // @phpstan-ignore argument.type (getHttpExceptionView checked that the view exists)
                     $view,
                     [
                         'errors' => new ViewErrorBag,

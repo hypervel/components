@@ -133,6 +133,7 @@ class GetTagItems
                         }
 
                         $belongs = $connection->sismember($this->context->reverseIndexKey($key), $tag);
+                        // @phpstan-ignore argument.type (the store requires an immediate, untransformed reply)
                         if ($this->context->clusterBoolean($connection, $belongs)) {
                             $values[$positions[$offset]] = $value;
                         }

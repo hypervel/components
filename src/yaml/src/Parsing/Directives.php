@@ -124,6 +124,7 @@ class Directives
         }
 
         $parts = preg_split('/[ \t]+/', trim($line, " \t"));
+        // @phpstan-ignore argument.type (preg_split with this fixed pattern returns a list)
         $name = array_shift($parts);
 
         if ($name === '%YAML') {

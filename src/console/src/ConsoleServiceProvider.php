@@ -59,6 +59,7 @@ class ConsoleServiceProvider extends ServiceProvider
         putenv('__HYPERVEL_CONTEXT');
 
         if (is_string($encoded)
+            // @phpstan-ignore argument.type (the parent process encodes the context)
             && is_array($context = unserialize(base64_decode($encoded, true), ['allowed_classes' => false]))) {
             $events->listen(BeforeHandle::class, static function () use (&$context): void {
                 if ($context !== null) {

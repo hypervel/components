@@ -571,6 +571,7 @@ class Validator implements ValidatorContract
     {
         if (is_array($callback) && ! is_callable($callback)) {
             foreach ($callback as $rule) {
+                // @phpstan-ignore argument.type (a listed object without an after method is invokable)
                 $this->after(is_object($rule) && method_exists($rule, 'after') ? $rule->after(...) : $rule);
             }
 
@@ -1370,6 +1371,7 @@ class Validator implements ValidatorContract
                 return;
             }
 
+            // @phpstan-ignore encapsedStringPart.nonString (a rule object that is not a rule contract was wrapped or compiled before validation)
             $method = "validate{$rule}";
 
             $this->numericRules = $this->defaultNumericRules;
@@ -1389,10 +1391,12 @@ class Validator implements ValidatorContract
             if (! $passes) {
                 // Database rules execute from their header and typed conditions, but failed()
                 // and message replacers receive the complete parameter list as in Laravel.
+                // @phpstan-ignore argument.type (a rule object that is not a rule contract was wrapped or compiled before validation)
                 $this->addFailure($attribute, $rule, match (true) {
                     $declaration instanceof DatabaseRulePlan => $declaration->failureParameters($parameters),
                     // A check that failed before querying has not read the builder's conditions yet.
                     $declaration instanceof Exists, $declaration instanceof Unique => (new DatabaseRulePlan(
+                        // @phpstan-ignore argument.type (a rule object that is not a rule contract was wrapped or compiled before validation)
                         $rule,
                         $parameters,
                         $this->currentRuleConditions ?? $declaration->queryConditions(),
@@ -1431,6 +1435,7 @@ class Validator implements ValidatorContract
         if (preg_match('/^' . $pattern . '/', $attribute, $keys)) {
             array_shift($keys);
 
+            // @phpstan-ignore return.type (a pattern without named groups captures a list)
             return $keys;
         }
 

@@ -460,6 +460,7 @@ class BladeCompiler extends Compiler
             }
         };
 
+        // @phpstan-ignore argument.type (the component's view was just created from its string)
         $view = $factory->make($component->resolveView(), $data);
 
         return tap($view->render(), function () use ($component, $string, $view, $deleteCachedView) {

@@ -77,6 +77,7 @@ class RouteAction
         }
 
         if (is_object($callable[0])) {
+            // @phpstan-ignore argument.type (an object and a method name form a callable and a missing method must fail here)
             $action['uses'] = Closure::fromCallable($callable);
 
             return $action;

@@ -65,6 +65,7 @@ class EnvironmentDecryptCommand extends Command
 
         $cipher = $this->option('cipher') ?: 'AES-256-CBC';
 
+        // @phpstan-ignore argument.type (the key variable holds a key)
         $key = $this->parseKey($key);
 
         // The environment file may be in a subdirectory of the environment path, and the

@@ -100,8 +100,10 @@ class CurlStreamingBody implements StreamInterface
         $response = null;
 
         try {
+            // @phpstan-ignore argument.type (Guzzle still documents PHP 7's resource handle)
             $this->buffer->setHandle($this->easy->handle);
 
+            // @phpstan-ignore argument.type (Guzzle still documents PHP 7's resource handle)
             if (curl_multi_add_handle($this->connection->handle, $this->easy->handle) !== CURLM_OK) {
                 throw new RuntimeException('Unable to start the streaming request.');
             }
@@ -455,6 +457,7 @@ class CurlStreamingBody implements StreamInterface
         if ($this->attached) {
             $this->attached = false;
 
+            // @phpstan-ignore argument.type (Guzzle still documents PHP 7's resource handle)
             if (curl_multi_remove_handle($connection->handle, $this->easy->handle) !== CURLM_OK) {
                 throw new RuntimeException('Unable to detach the streaming request.');
             }

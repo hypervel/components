@@ -153,6 +153,7 @@ abstract class BaseRelation extends Relation
             });
         }
 
+        // @phpstan-ignore return.type (the node's own query has the builder class of the query it replaces)
         return $query;
     }
 
@@ -180,9 +181,11 @@ abstract class BaseRelation extends Relation
     public function getResults(): Collection
     {
         if (! $this->parent->exists) {
+            // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
             return $this->related->newCollection();
         }
 
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->query->get();
     }
 

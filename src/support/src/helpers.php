@@ -547,6 +547,7 @@ if (! function_exists('trait_uses_recursive')) {
             $traits += trait_uses_recursive($trait);
         }
 
+        // @phpstan-ignore return.type (each key of class_uses() is the same trait name as its value)
         return $traits;
     }
 }

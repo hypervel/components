@@ -74,6 +74,7 @@ class DeviceAuthorizationController
         ));
 
         $user = $this->getApprovingGuard()->user();
+        // @phpstan-ignore argument.type (the authenticated user's identifier is not empty)
         $deviceCode->setUserIdentifier((string) $user->getAuthIdentifier());
 
         $scopes = $this->parseScopes($deviceCode);

@@ -641,6 +641,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function getCollection(): Collection
     {
+        // @phpstan-ignore return.type (the items are the collection type the paginator was given)
         return $this->items;
     }
 
@@ -658,6 +659,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function setCollection(Collection $collection): static
     {
+        // @phpstan-ignore assign.propertyType (the items are the collection type the paginator was given)
         $this->items = $collection;
 
         return $this;

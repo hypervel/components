@@ -53,6 +53,7 @@ class Enum extends ObjectValidationAttribute
 
         $rule = match (true) {
             $enum instanceof EnumRule => $enum,
+            // @phpstan-ignore argument.type (the attribute names an enum class)
             is_string($enum) => new EnumRule($enum),
             default => throw CannotBuildValidationRule::create(sprintf(
                 'Enum validation rule requires an enum class or Enum rule; [%s] was resolved.',
@@ -76,6 +77,7 @@ class Enum extends ObjectValidationAttribute
      */
     public static function create(string ...$parameters): static
     {
+        // @phpstan-ignore argument.type (the attribute names an enum class)
         return new static(new EnumRule($parameters[0]));
     }
 }

@@ -40,6 +40,7 @@ class Content
      */
     public function view(string $view): static
     {
+        // @phpstan-ignore assign.propertyType (the application names the view)
         $this->view = $view;
 
         return $this;
@@ -52,6 +53,7 @@ class Content
      */
     public function html(string $view): static
     {
+        // @phpstan-ignore argument.type (the application names the view)
         return $this->view($view);
     }
 
@@ -62,6 +64,7 @@ class Content
      */
     public function text(string $view): static
     {
+        // @phpstan-ignore assign.propertyType (the application names the view)
         $this->text = $view;
 
         return $this;
@@ -74,6 +77,7 @@ class Content
      */
     public function markdown(string $view): static
     {
+        // @phpstan-ignore assign.propertyType (the application names the view)
         $this->markdown = $view;
 
         return $this;

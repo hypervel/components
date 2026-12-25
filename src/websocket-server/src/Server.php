@@ -733,6 +733,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 $instance = $this->container->make($name);
 
                 if (method_exists($instance, 'terminate')) {
+                    // @phpstan-ignore method.nonObject (the container built the middleware)
                     $instance->terminate($request, $response);
                 }
             } catch (Throwable $throwable) {

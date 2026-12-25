@@ -208,6 +208,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
             throw new RuntimeException("The failed jobs file [{$this->path}] does not contain a JSON array.");
         }
 
+        // @phpstan-ignore return.type (the provider writes a JSON array of job records decoded as stdClass)
         return $jobs;
     }
 

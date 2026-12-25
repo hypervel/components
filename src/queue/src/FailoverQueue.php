@@ -346,6 +346,7 @@ class FailoverQueue extends Queue implements IndexAwareQueue
         // Each child builds its own transport UUID, even if the previous child already accepted the job.
         if (is_object($job) && isset($job->batchId) && ! isset($job->batchPositionId)
             && isset(class_uses_recursive($job)[Batchable::class])) {
+            // @phpstan-ignore property.notFound (the check above confirms the job uses Batchable)
             $job->batchPositionId = (string) Str::uuid();
         }
 

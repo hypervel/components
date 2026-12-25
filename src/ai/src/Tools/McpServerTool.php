@@ -104,6 +104,7 @@ class McpServerTool implements Approvable, Tool
         CoroutineContext::set(self::MCP_REQUEST, new (self::MCP_REQUEST)($request->toArray()));
 
         try {
+            // @phpstan-ignore argument.type (concrete tools declare handle with their own injected parameters)
             return $this->convertResponse($container->call([$this->tool, 'handle']));
         } finally {
             $previous !== null

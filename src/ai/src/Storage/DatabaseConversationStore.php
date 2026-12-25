@@ -762,6 +762,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
      */
     protected function decodedSteps(object $record): Collection
     {
+        // @phpstan-ignore return.type (JSON decoding loses the nested tool call types)
         return collect($this->decoded($record->steps))->map(fn (array $step): array => [
             'content' => (string) ($step['content'] ?? ''),
             'tool_calls' => array_values($step['tool_calls'] ?? []),
@@ -797,6 +798,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             ->orderByDesc('id')
             ->first(['role', 'steps', 'status', 'approval_claim']);
 
+        // @phpstan-ignore return.type (pendingApprovalsIn already resets the keys)
         return $newest === null || $newest->approval_claim !== null || $newest->role !== 'assistant' || MessageStatus::from($newest->status) !== MessageStatus::Paused
             ? []
             : $this->pendingApprovalsIn($newest)->all();

@@ -288,6 +288,7 @@ class AuthorizationController
 
         $pending['user_id'] = (string) $user->getAuthIdentifier();
         $pending['provider'] = $this->getApprovingProvider();
+        // @phpstan-ignore argument.type (the authenticated user's identifier is not empty)
         $authRequest->setUser(new User($pending['user_id']));
 
         if (in_array('select_account', $prompts, true) && ! ($pending['account_selected'] ?? false)) {
@@ -375,6 +376,7 @@ class AuthorizationController
         return $viewResponse->withParameters([
             'client' => $client, 'user' => $user, 'scopes' => $scopes,
             'redirectUri' => $pending['redirect_uri'],
+            // @phpstan-ignore argument.type (the pending authorization state arrives as array<string, mixed>)
             'resources' => Passport::resourcesFor(array_keys($pending['permissions']['resources'] ?? [])),
             'permissions' => $pending['permissions'], 'request' => $request, 'authToken' => $authorization,
         ]);

@@ -510,6 +510,7 @@ class Parser
         $scalar->end = [];
         $map = $this->createBlockMap($scalar->offset, $scalar->indent, [new CollectionItem($start, $scalar, $separator)]);
         $this->onKeyLine = true;
+        // @phpstan-ignore assign.propertyType (the stack holds the token being replaced)
         $this->stack[array_key_last($this->stack)] = $map;
     }
 
@@ -873,6 +874,7 @@ class Parser
                 $separator[] = $this->sourceToken();
                 $map = $this->createBlockMap($collection->offset, $collection->indent, [new CollectionItem($start, $collection, $separator)]);
                 $this->onKeyLine = true;
+                // @phpstan-ignore assign.propertyType (the stack holds the token being replaced)
                 $this->stack[array_key_last($this->stack)] = $map;
             } else {
                 $this->lineEnd($collection);

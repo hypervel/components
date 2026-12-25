@@ -680,6 +680,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                 $providerOptions['output_dimension'] = $dimensions;
             }
 
+            // @phpstan-ignore argument.type (the provider rejects non-text inputs before dispatch)
             return $this->generateCohereEmbeddings($provider, $model, $client, $inputs, $providerOptions);
         }
 

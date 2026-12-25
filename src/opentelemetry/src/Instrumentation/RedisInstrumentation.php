@@ -181,6 +181,7 @@ class RedisInstrumentation extends AbstractInstrumentation
 
         if ($this->tracer !== null) {
             $span = $this->tracer
+                // @phpstan-ignore argument.type (a Redis command name is never empty)
                 ->spanBuilder($operation)
                 ->setSpanKind(SpanKind::KIND_CLIENT)
                 ->setParent($parent)

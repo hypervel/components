@@ -851,6 +851,7 @@ class FilesystemManager implements FactoryContract
         $adapter = new GcsAdapter(
             $client->bucket(Arr::get($gcsConfig, 'bucket')),
             Arr::get($gcsConfig, 'root'),
+            // @phpstan-ignore argument.type (the adapter rejects any other configured class)
             Arr::get($gcsConfig, 'visibilityHandler') ? new $visibilityHandlerClass : null,
             $defaultVisibility,
             null,

@@ -103,6 +103,7 @@ class MessageSerializer
         }
 
         try {
+            // @phpstan-ignore callable.nonCallable (anything that is not a message class paired with decode is callable)
             $message = $deserialize($payload);
         } catch (Throwable $throwable) {
             if (Coroutine::causedByCancellation($throwable)) {

@@ -861,6 +861,7 @@ class TenantImporter
         TenantImportCursor $cursor,
         Tenant $tenant,
     ): ImportDeliveryResult {
+        // @phpstan-ignore offsetAccess.notFound (the import has written its roots to the finalization record by this point)
         $this->filesystems->ensureImportRootsMatch($tenant->import_finalization['roots']);
         $budget = new TenantArchiveDeliveryBudget($this->config);
         $index = $cursor->index;
@@ -979,6 +980,7 @@ class TenantImporter
                 return new ImportDeliveryResult(true, $cursor);
             }
 
+            // @phpstan-ignore offsetAccess.notFound (the import has written its skipped rows to the finalization record by this point)
             $skippedRows = $tenant->import_finalization['skipped_rows'];
             $this->tenancy->withImportFinalization($tenant, $manifestHash, static function () use ($finalizers, $manifest, $skippedRows): void {
                 foreach ($finalizers as $finalizer) {
@@ -1403,6 +1405,7 @@ class TenantImporter
             }
 
             $key = array_intersect_key($row['archive'], $columns);
+            // @phpstan-ignore offsetAccess.notFound (only rows from objects that hold files reach this method)
             foreach ($row['files'] as $file) {
                 $source = $path->file($exportUuid, $group, $key, $file->name);
                 $operations[] = fn () => $this->files->read(
@@ -1414,6 +1417,7 @@ class TenantImporter
             }
         }
 
+        // @phpstan-ignore offsetAccess.notFound (the import has written its roots to the finalization record by this point)
         $this->filesystems->ensureImportRootsMatch($tenant->import_finalization['roots']);
         $this->tenancy->forTenant($tenant, function () use ($operations, $node, $missing, $limits): void {
             $targets = $this->files->transfer($operations);

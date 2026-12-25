@@ -68,6 +68,7 @@ class BedrockImageGateway implements ImageGateway
                     'accept' => 'application/json',
                     'body' => json_encode(array_replace_recursive(
                         $providerOptions,
+                        // @phpstan-ignore argument.type (the Bedrock provider supplies the quality and size)
                         $this->prepareImageRequestBody($model, $prompt, $size, $options),
                     ), JSON_THROW_ON_ERROR),
                 ]),

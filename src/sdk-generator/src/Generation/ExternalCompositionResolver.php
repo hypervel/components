@@ -152,6 +152,7 @@ class ExternalCompositionResolver
                     $location = $properties[array_key_first($properties)]->node->location;
                 } elseif ($field === 'required') {
                     $location = $schema->rawSource->get('required')?->get(array_key_first($required))?->node->location
+                        // @phpstan-ignore offsetAccess.notFound (the required field is chosen only when names are required)
                         ?? $inferred[$required[array_key_first($required)]] ?? $location;
                 }
 

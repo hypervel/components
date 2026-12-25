@@ -84,6 +84,7 @@ readonly class SourceNode
             throw $this->unexpectedKind(SourceKind::Object);
         }
 
+        // @phpstan-ignore return.type (the kind check guarantees the container)
         return $this->value;
     }
 
@@ -98,6 +99,7 @@ readonly class SourceNode
             throw $this->unexpectedKind(SourceKind::Array);
         }
 
+        // @phpstan-ignore return.type (the kind check guarantees the container and an array node holds a list)
         return $this->value;
     }
 
@@ -164,10 +166,12 @@ readonly class SourceNode
 
         if (! is_array($this->value)) {
             return $this->kind === SourceKind::Integer
+                // @phpstan-ignore cast.string (nodes of one kind hold the same type of value)
                 ? (string) $this->value === (string) $other->value
                 : $this->value === $other->value;
         }
 
+        // @phpstan-ignore argument.type (nodes of one kind hold the same type of value)
         if (count($this->value) !== count($other->value)) {
             return false;
         }

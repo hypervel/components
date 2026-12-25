@@ -32,6 +32,7 @@ class RedisProcessRepository implements ProcessRepository
      */
     public function allOrphans(string $master): array
     {
+        // @phpstan-ignore return.type (the immediate reply maps process IDs to timestamps)
         return $this->connection()->ensureNotQueueing()->hGetAll(
             "{$master}:orphans"
         );
@@ -44,6 +45,7 @@ class RedisProcessRepository implements ProcessRepository
     {
         $time = CarbonImmutable::now()->getTimestamp();
 
+        // @phpstan-ignore argument.type (HKEYS requires an immediate reply and array_diff rejects a failure)
         $shouldRemove = array_diff($this->connection()->ensureNotQueueing()->hKeys(
             $key = "{$master}:orphans"
         ), $processIds);

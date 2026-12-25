@@ -30,6 +30,7 @@ class DotenvManager
             $names[] = (string) $name;
         }
 
+        // @phpstan-ignore return.type (Dotenv's parser rejects empty names)
         return $names;
     }
 

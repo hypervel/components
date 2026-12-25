@@ -127,6 +127,7 @@ class Markdown
         $contents = $bladeCompiler->usingEchoFormat(
             'new \Hypervel\Support\EncodedHtmlString(%s)',
             function () use ($viewFactory, $view, $data) {
+                // @phpstan-ignore argument.type (the application names the view)
                 $render = fn () => $viewFactory->make($view, $data)->render();
 
                 if (static::$withSecuredEncoding === false) {
@@ -153,6 +154,7 @@ class Markdown
 
         return new HtmlString(($inliner ?: new CssToInlineStyles)->convert(
             $contents,
+            // @phpstan-ignore argument.type (the application names the view)
             $viewFactory->make($theme, $data)->render()
         ));
     }
@@ -165,6 +167,7 @@ class Markdown
     public function renderText(string $view, array $data = []): HtmlString
     {
         $contents = $this->viewFactoryWithMailNamespace($this->textComponentPaths())
+            // @phpstan-ignore argument.type (the application names the view)
             ->make($view, $data)
             ->render();
 

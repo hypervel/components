@@ -527,6 +527,7 @@ class RequestCompiler
     protected function encode(Type $type, mixed $value, bool $quoted = false): string
     {
         if (in_array($type->name, ['LowCardinality', 'SimpleAggregateFunction'], true)) {
+            // @phpstan-ignore argument.type (the child type is at index 1 for SimpleAggregateFunction and index 0 otherwise)
             return $this->encode($type->arguments[$type->name === 'SimpleAggregateFunction' ? 1 : 0], $value, $quoted);
         }
 

@@ -157,6 +157,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $this->partitionResolver = $partitionResolver;
         $this->cache = $cache;
         $this->featureStateResolvers = $featureStateResolvers;
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         $this->writeGuard = $writeGuard;
         $this->tenancy = $tenancy;
         $this->usesTenantLayout = $tenancy !== null && $partitionResolver !== null;
@@ -342,6 +343,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
             }
 
             foreach (array_chunk($features, intdiv($bindingLimit, 2)) as $featureChunk) {
+                // @phpstan-ignore argument.type (a feature chunk fills at most half the binding limit)
                 foreach (array_chunk($scopes, $bindingLimit - count($featureChunk)) as $scopeChunk) {
                     $predicates[] = [$featureChunk, $scopeChunk];
                 }

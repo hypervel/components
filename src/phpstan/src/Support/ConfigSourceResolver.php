@@ -1164,6 +1164,7 @@ class ConfigSourceResolver
                 // Reflection reads protected and private constants, which providers often use.
                 return $expr->name->toLowerString() === 'class'
                     ? $class
+                    // @phpstan-ignore argument.type (reflection checks a class name read from provider code)
                     : (new ReflectionClassConstant($class, $expr->name->toString()))->getValue();
             }
 
@@ -1171,6 +1172,7 @@ class ConfigSourceResolver
                 && $expr->class instanceof Name
                 && in_array($expr->class->toLowerString(), ['self', 'static'], true)
                 && $expr->name instanceof VarLikeIdentifier) {
+                // @phpstan-ignore argument.type (reflection checks a class name read from provider code)
                 $value = (new ReflectionProperty($this->resolveClassName($expr->class, $selfClass, $provider), $expr->name->toString()))->getValue();
 
                 if (is_string($value)) {

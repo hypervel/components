@@ -217,6 +217,7 @@ readonly class BinaryJsonEncoder
             $object = $value instanceof stdClass || ! array_is_list($value);
             $entries = [];
 
+            // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
             foreach ($value as $key => $entry) {
                 $encoded = $this->encodeValue($entry, $mapsAsPairs, $depth + 1);
                 $entries[] = $object ? $this->encodeString((string) $key) . ':' . $encoded : $encoded;

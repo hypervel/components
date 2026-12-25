@@ -809,6 +809,7 @@ class PendingRequest implements Transient
     ): static {
         $this->tries = $times;
         $this->retryDelay = $sleepMilliseconds;
+        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         $this->retryWhenCallback = $when;
         $this->retryThrow = $throw;
 
@@ -1226,6 +1227,7 @@ class PendingRequest implements Transient
         return retry($this->tries, function ($attempt) use ($method, $url, $options, &$shouldRetry) {
             try {
                 return tap(
+                    // @phpstan-ignore argument.type (a synchronous request returns a response)
                     $this->newResponse($this->sendRequest($method, $url, $options)),
                     function (&$response) use ($attempt, &$shouldRetry) {
                         $this->populateResponse($response);
@@ -1448,6 +1450,7 @@ class PendingRequest implements Transient
     protected function makePromise(string $method, string $url, #[SensitiveParameter] array $options = [], int $attempt = 1): PromiseInterface
     {
         return $this->promise = $this->sendRequest($method, $url, $options)
+            // @phpstan-ignore method.notFound (an asynchronous request returns a promise)
             ->then(function (ResponseInterface $message) {
                 $response = $this->newResponse($message);
 
@@ -2693,6 +2696,7 @@ class PendingRequest implements Transient
      */
     public function async(bool $async = true): static
     {
+        // @phpstan-ignore assign.propertyType (the receiver's new state takes effect after the call)
         $this->async = $async;
 
         // @phpstan-ignore return.type (The fluent setter returns the same receiver with its new generic state.)

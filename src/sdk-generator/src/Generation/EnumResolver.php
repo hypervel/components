@@ -191,6 +191,7 @@ class EnumResolver
             $members = [];
 
             foreach ($enum->values as $value) {
+                // @phpstan-ignore argument.type (resolve() rejects container values and, outside scalar mode, big integers)
                 $key = LiteralValue::key($value->value);
                 $members[$key] ??= $value;
             }

@@ -792,6 +792,7 @@ class Builder extends BaseBuilder implements Transient
      */
     private function selectMetadataWithOptions(string $query, QueryOptions $options, array $bindings = []): array
     {
+        // @phpstan-ignore return.type (the connection appends buffered rows in order)
         return $this->connection->selectResult($query, $bindings, false, $options)->rows()->all();
     }
 

@@ -146,6 +146,7 @@ class MailMessage extends SimpleMessage implements Renderable
         // Unlike upstream, keep both forms of the HTML view and the data it still needs.
         $html = is_array($this->view) ? ($this->view['html'] ?? $this->view[0] ?? null) : $this->view;
 
+        // @phpstan-ignore argument.type (the stubs check the HTML and text names at their call sites)
         return $this->view([
             'html' => $html,
             'text' => $textView,
@@ -283,8 +284,10 @@ class MailMessage extends SimpleMessage implements Renderable
     {
         foreach ($files as $file => $options) {
             if (is_int($file)) {
+                // @phpstan-ignore argument.type (a numeric key holds the file)
                 $this->attach($options);
             } else {
+                // @phpstan-ignore argument.type (a file key holds its options)
                 $this->attach($file, $options);
             }
         }

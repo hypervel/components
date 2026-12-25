@@ -201,6 +201,7 @@ class Workbench
         });
 
         if ($discoversConfig['factories'] === true) {
+            // @phpstan-ignore argument.type (the workbench namespaces hold each model's factory)
             Factory::guessFactoryNamesUsing(static function (string $modelName): string {
                 $workbenchNamespace = static::detectNamespace('app') ?? 'Workbench\App\\';
                 $factoryNamespace = static::detectNamespace('database/factories') ?? 'Workbench\Database\Factories\\';
@@ -214,6 +215,7 @@ class Workbench
                 return $factoryName;
             });
 
+            // @phpstan-ignore argument.type (the workbench namespaces hold each model's factory)
             Factory::guessModelNamesUsing(static function (Factory $factory): string {
                 $workbenchNamespace = static::detectNamespace('app') ?? 'Workbench\App\\';
                 $factoryNamespace = static::detectNamespace('database/factories') ?? 'Workbench\Database\Factories\\';

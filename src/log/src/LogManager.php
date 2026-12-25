@@ -98,6 +98,7 @@ class LogManager implements LoggerInterface
      * Build an on-demand log channel.
      *
      * @param array<string, mixed> $config
+     * @return Logger
      */
     public function build(array $config): LoggerInterface
     {
@@ -108,6 +109,7 @@ class LogManager implements LoggerInterface
      * Create a new, on-demand aggregate logger instance.
      *
      * @param array<int, null|LoggerInterface|string|UnitEnum> $channels
+     * @return Logger
      */
     public function stack(array $channels, ?string $channel = null): LoggerInterface
     {
@@ -130,6 +132,8 @@ class LogManager implements LoggerInterface
 
     /**
      * Get a log channel instance.
+     *
+     * @return Logger
      */
     public function channel(UnitEnum|string|null $channel = null): LoggerInterface
     {
@@ -138,6 +142,10 @@ class LogManager implements LoggerInterface
 
     /**
      * Get a log driver instance.
+     *
+     * The channel methods keep the wide native return type so a mocked manager can return itself.
+     *
+     * @return Logger
      */
     public function driver(UnitEnum|string|null $driver = null): LoggerInterface
     {
@@ -153,7 +161,7 @@ class LogManager implements LoggerInterface
      *
      * @param null|array<string, mixed> $config
      */
-    protected function get(?string $name, ?array $config = null): LoggerInterface
+    protected function get(?string $name, ?array $config = null): Logger
     {
         if (isset($this->channels[$name])) {
             return $this->channels[$name];
@@ -167,7 +175,7 @@ class LogManager implements LoggerInterface
      *
      * @param null|array<string, mixed> $config
      */
-    protected function createLogger(?string $name, ?array $config = null, bool $cache = false): LoggerInterface
+    protected function createLogger(?string $name, ?array $config = null, bool $cache = false): Logger
     {
         try {
             $config ??= $this->configurationFor($name);
@@ -197,11 +205,17 @@ class LogManager implements LoggerInterface
                 throw $e;
             }
 
-            return tap($this->createEmergencyLogger(), function ($logger) use ($e) {
-                $logger->emergency('Unable to create configured logger. Using emergency logger.', [
-                    'exception' => $e,
-                ]);
-            });
+            $logger = $this->createEmergencyLogger();
+
+            if (! $logger instanceof Logger) {
+                $logger = new Logger($logger, $this->app->make('events'));
+            }
+
+            $logger->emergency('Unable to create configured logger. Using emergency logger.', [
+                'exception' => $e,
+            ]);
+
+            return $logger;
         }
     }
 
@@ -497,6 +511,7 @@ class LogManager implements LoggerInterface
 
         // Use coroutine-safe handlers unless the application supplies its own implementation.
         $handlerClass = $config['handler'];
+        // @phpstan-ignore argument.type (the handler option is a class name)
         if (! $this->app->bound($handlerClass)) {
             $handlerClass = match ($handlerClass) {
                 MonologStreamHandler::class => StreamHandler::class,
@@ -508,6 +523,7 @@ class LogManager implements LoggerInterface
         }
 
         $handler = $this->prepareHandler(
+            // @phpstan-ignore argument.type (the handler option is a class name)
             $this->app->make($handlerClass, $with),
             $config
         );
@@ -520,6 +536,7 @@ class LogManager implements LoggerInterface
                 );
 
                 return get_class($resolved) === MonologUidProcessor::class
+                    // @phpstan-ignore argument.type (Monolog's identifier has 1 to 32 characters)
                     ? new UidProcessor(strlen($resolved->getUid()))
                     : $resolved;
             })

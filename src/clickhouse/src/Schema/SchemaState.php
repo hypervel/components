@@ -113,6 +113,7 @@ class SchemaState extends BaseSchemaState implements Transient
             }
 
             if ($rows !== []) {
+                // @phpstan-ignore argument.type (mapping preserves the keys of the buffered rows)
                 $statements[] = $grammar->compileSchemaMigrationInsert(self::IDENTIFIER, $migrationTable, $rows);
             }
         }

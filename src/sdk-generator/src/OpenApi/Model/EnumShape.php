@@ -30,6 +30,7 @@ readonly class EnumShape
      */
     public function caseValue(SourceNode $member): int|string
     {
+        // @phpstan-ignore cast.int (resolve() rejects container values and, outside scalar mode, big integers)
         return $this->backingType === 'int' ? (int) $member->value : $member->string();
     }
 }

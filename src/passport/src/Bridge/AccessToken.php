@@ -164,6 +164,7 @@ class AccessToken implements AccessTokenEntityInterface, Transient
         $publicClientId = TokenIssuance::current()?->publicClientId;
 
         $builder = $this->jwtConfiguration->builder()
+            // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
             ->permittedFor(...($this->token?->audience ?: [$clientId]))
             ->withClaim('client_id', $publicClientId ?? $clientId)
             ->identifiedBy($this->getIdentifier())
@@ -192,6 +193,7 @@ class AccessToken implements AccessTokenEntityInterface, Transient
                     throw new InvalidArgumentException("The access token claim [{$name}] is reserved.");
                 }
 
+                // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
                 $builder = $builder->withClaim($name, $value);
             }
         }

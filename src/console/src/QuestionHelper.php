@@ -44,10 +44,12 @@ class QuestionHelper extends SymfonyQuestionHelper
                 break;
             case $question instanceof ChoiceQuestion:
                 $choices = $question->getChoices();
+                // @phpstan-ignore argument.type (the console components pass string choices and string or key defaults), offsetAccess.invalidOffset (the console components pass string choices and string or key defaults)
                 $text = sprintf('<info>%s</info> [<comment>%s</comment>]', $text, OutputFormatter::escape($choices[$default] ?? $default));
 
                 break;
             default:
+                // @phpstan-ignore argument.type (the console components pass a string default)
                 $text = sprintf('<info>%s</info> [<comment>%s</comment>]', $text, OutputFormatter::escape($default));
 
                 break;
@@ -57,6 +59,7 @@ class QuestionHelper extends SymfonyQuestionHelper
 
         if ($question instanceof ChoiceQuestion) {
             foreach ($question->getChoices() as $key => $value) {
+                // @phpstan-ignore argument.type (the console components pass string choices)
                 (new TwoColumnDetail($output))->render($value, $key);
             }
         }

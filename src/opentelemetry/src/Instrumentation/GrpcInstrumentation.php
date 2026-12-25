@@ -173,6 +173,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
 
         if ($this->tracer !== null) {
             $span = $this->tracer
+                // @phpstan-ignore argument.type (an RPC span name is never empty)
                 ->spanBuilder($attributes[RpcAttributes::RPC_METHOD])
                 ->setSpanKind(SpanKind::KIND_CLIENT)
                 ->setParent($parent)
@@ -237,6 +238,7 @@ class GrpcInstrumentation extends AbstractInstrumentation implements GrpcOperati
         if ($this->tracer !== null) {
             $spanName = $sharedAttributes[RpcAttributes::RPC_METHOD];
             $span = $this->tracer
+                // @phpstan-ignore argument.type (an RPC span name is never empty)
                 ->spanBuilder($spanName === self::RPC_METHOD_OTHER ? RpcAttributes::RPC_SYSTEM_NAME_VALUE_GRPC : $spanName)
                 ->setSpanKind(SpanKind::KIND_SERVER)
                 ->setParent($parent)

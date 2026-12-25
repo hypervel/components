@@ -65,6 +65,7 @@ class ScalarTokens
 
         if ($block) {
             $headerEnd = strpos($source, "\n");
+            // @phpstan-ignore argument.type (a block scalar's source has a header line)
             $header = new SourceToken(TokenType::BlockScalarHeader, $offset, $parentIndent, substr($source, 0, $headerEnd));
 
             if ($trivia === [] || $trivia[array_key_last($trivia)]->type !== TokenType::Newline) {

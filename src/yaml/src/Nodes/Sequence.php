@@ -87,6 +87,7 @@ class Sequence extends Collection implements IteratorAggregate
             $value = $context->replace($this->items[$index] ?? null, $value);
         }
 
+        // @phpstan-ignore assign.propertyType (the index is within or at the end of the list)
         $this->items[$index] = $value;
 
         return $this;

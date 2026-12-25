@@ -38,6 +38,7 @@ class DataAttributesCollection
      */
     public function first(string $type): ?ReflectionAttribute
     {
+        // @phpstan-ignore return.type (attributes are grouped under their own class)
         return $this->attributes[$type][0] ?? null;
     }
 
@@ -49,6 +50,7 @@ class DataAttributesCollection
      */
     public function all(string $type): array
     {
+        // @phpstan-ignore return.type (attributes are grouped under their own class)
         return $this->attributes[$type] ?? [];
     }
 }

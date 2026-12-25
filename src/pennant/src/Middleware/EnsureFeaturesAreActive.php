@@ -30,8 +30,10 @@ class EnsureFeaturesAreActive
     {
         $features = array_map(enum_value(...), $features);
 
+        // @phpstan-ignore argument.type (the pipeline passes middleware parameters by position)
         Feature::loadMissing($features);
 
+        // @phpstan-ignore argument.type (the pipeline passes middleware parameters by position)
         if (Feature::someAreInactive($features)) {
             $error = config()->boolean('app.debug')
                 ? 'Required features [' . implode(', ', $features) . '] not enabled.'

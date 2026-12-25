@@ -57,8 +57,11 @@ readonly class ValueDecoder
             'Float32', 'Float64', 'BFloat16' => $this->decodeFloat($value),
             'Bool' => (bool) $value,
             'Nothing' => null,
+            // @phpstan-ignore argument.type (the child type is the first argument)
             'Nullable', 'LowCardinality' => $this->decode($value, $type->arguments[0]),
+            // @phpstan-ignore argument.type (the child type follows the function name)
             'SimpleAggregateFunction' => $this->decode($value, $type->arguments[1]),
+            // @phpstan-ignore argument.type (the child type is the first argument)
             'Array', 'QBit' => $this->decodeArray($value, $type->arguments[0]),
             'Tuple' => $this->decodeTuple($value, $type),
             'Nested' => $this->decodeNested($value, $type),

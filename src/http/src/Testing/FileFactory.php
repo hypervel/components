@@ -48,6 +48,7 @@ class FileFactory
         fwrite($tmpfile, $content);
 
         return tap(new File($name, $tmpfile), function ($file) use ($tmpfile) {
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (an open temporary file can be inspected)
             $file->sizeToReport = fstat($tmpfile)['size'];
         });
     }

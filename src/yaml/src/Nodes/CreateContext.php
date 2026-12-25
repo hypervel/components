@@ -237,6 +237,7 @@ class CreateContext
 
         $position = 0;
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($value as $key => $item) {
             // A source reference cannot identify an array returned by a replacer.
             $reference = $this->options->replacer === null && is_array($value) && is_array($item)

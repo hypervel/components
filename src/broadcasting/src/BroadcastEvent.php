@@ -174,6 +174,7 @@ class BroadcastEvent implements ShouldQueue
      */
     protected function getConnectionChannels(array $channels, ?string $connection): array
     {
+        // @phpstan-ignore return.type (channels keyed by connection have an entry for each connection)
         return is_array($channels[$connection ?? ''] ?? null)
             ? $channels[$connection ?? '']
             : $channels;

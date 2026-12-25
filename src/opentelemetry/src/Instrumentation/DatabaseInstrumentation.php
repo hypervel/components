@@ -171,6 +171,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
 
         if ($this->tracer !== null) {
             $span = $this->tracer
+                // @phpstan-ignore argument.type (a database span name is never empty)
                 ->spanBuilder($this->spanName($operation, $attributes))
                 ->setSpanKind(SpanKind::KIND_CLIENT)
                 ->setParent($parent)
@@ -338,6 +339,7 @@ class DatabaseInstrumentation extends AbstractInstrumentation
             return "{$operation} {$target}";
         }
 
+        // @phpstan-ignore return.type (the system name attribute is a string)
         return $operation
             ?? $target
             ?? $attributes[DbAttributes::DB_SYSTEM_NAME];

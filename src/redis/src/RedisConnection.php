@@ -653,6 +653,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         // @TODO Remove when the minimum PhpRedis version reaches 6.4.0. Before
         // 6.4.0RC1, compressed JSON could be returned undecoded.
         // https://github.com/phpredis/phpredis/commit/cf95cd0a79be69943292d34e7ec1d700cd06761d
+        // @phpstan-ignore argument.type (a native client requires the extension)
         if ($compressionConfigured && version_compare(phpversion('redis'), '6.4.0RC1', '<')
             && $redis->getOption(Redis::OPT_SERIALIZER) === Redis::SERIALIZER_JSON
             && $redis->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
@@ -1217,6 +1218,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
         return array_map(
             static fn (mixed $value): mixed => $value !== false ? $value : null,
+            // @phpstan-ignore argument.type (queued calls bypass result conversion)
             $values,
         );
     }
@@ -1247,6 +1249,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected function callSetnx(string $key, mixed $value): int
     {
+        // @phpstan-ignore cast.int (queued calls bypass result conversion)
         return (int) $this->connection->setNx($key, $value);
     }
 
@@ -1318,6 +1321,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected function callHsetnx(string $hash, string $key, mixed $value): int
     {
+        // @phpstan-ignore cast.int (queued calls bypass result conversion)
         return (int) $this->connection->hSetNx($hash, $key, $value);
     }
 
@@ -1350,6 +1354,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     {
         $result = $this->connection->blPop(...$arguments);
 
+        // @phpstan-ignore return.type (queued calls bypass result conversion)
         return empty($result) ? null : $result;
     }
 
@@ -1362,6 +1367,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     {
         $result = $this->connection->brPop(...$arguments);
 
+        // @phpstan-ignore return.type (queued calls bypass result conversion)
         return empty($result) ? null : $result;
     }
 

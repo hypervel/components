@@ -57,6 +57,7 @@ class Factory
             ));
         }
 
+        // @phpstan-ignore method.notFound (console components define render)
         return (new $component($this->output))->render(...$parameters);
     }
 }

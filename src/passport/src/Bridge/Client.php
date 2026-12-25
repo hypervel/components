@@ -47,6 +47,7 @@ class Client implements ClientEntityInterface, Transient
     public function withStoredIdentifier(string $identifier): static
     {
         $client = clone $this;
+        // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
         $client->setIdentifier($identifier);
         $client->registrationId = null;
 

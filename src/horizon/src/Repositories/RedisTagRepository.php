@@ -33,6 +33,7 @@ class RedisTagRepository implements TagRepository
      */
     public function monitoring(): array
     {
+        // @phpstan-ignore return.type (the immediate reply is a list without scores)
         return $this->connection()->ensureNotQueueing()->sMembers('monitoring');
     }
 
@@ -95,6 +96,7 @@ class RedisTagRepository implements TagRepository
      */
     public function count(string $tag): int
     {
+        // @phpstan-ignore return.type (the count requires an immediate integer reply)
         return $this->connection()->ensureNotQueueing()->zCard($tag);
     }
 
@@ -103,6 +105,7 @@ class RedisTagRepository implements TagRepository
      */
     public function jobs(string $tag): array
     {
+        // @phpstan-ignore return.type (the immediate reply is a list without scores)
         return $this->connection()->ensureNotQueueing()->zRange($tag, 0, -1);
     }
 

@@ -271,6 +271,7 @@ class GrpcRouter extends Router
             return $parentClass->getName();
         }
 
+        // @phpstan-ignore return.type (a named type that is not built in names a class)
         return $name;
     }
 

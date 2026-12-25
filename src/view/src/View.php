@@ -295,6 +295,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function nest(string $key, string $view, array $data = []): static
     {
+        // @phpstan-ignore argument.type (the application names the nested view)
         return $this->with($key, $this->factory->make($view, $data));
     }
 

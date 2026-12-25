@@ -220,6 +220,7 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
             if ($resolver instanceof LazilyResolvedFeature) {
                 $resolver = with($this->container->make($resolver->feature), fn ($instance) => method_exists($instance, 'resolve')
                     ? $instance->resolve(...)
+                    // @phpstan-ignore callable.nonCallable (a feature class without resolve is invokable)
                     : $instance(...));
             }
 
@@ -284,6 +285,7 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
                 : $class->getMethod('__invoke');
         }
 
+        // @phpstan-ignore argument.type (a resolver that is not a feature class is callable)
         return new ReflectionFunction(Closure::fromCallable($resolver));
     }
 

@@ -59,6 +59,7 @@ class SerializedCredentialProvider
             is_object($provider) => 'object:' . spl_object_id($provider),
             is_array($provider) && is_object($provider[0]) => 'object:' . spl_object_id($provider[0]),
             is_array($provider) => 'static:' . strtolower(ltrim($provider[0], '\\')),
+            // @phpstan-ignore argument.type (only function names remain after handling objects, arrays and static method strings)
             default => 'function:' . strtolower(ltrim($provider, '\\')),
         };
     }

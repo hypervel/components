@@ -100,6 +100,7 @@ class VisitContext
                 }
 
                 if ($next === VisitAction::Remove) {
+                    // @phpstan-ignore property.notFound (a mapping's entries are pairs)
                     $node->forget($entries[$index]->key, $this->maxDepth);
                     unset($entries[$index]);
                 } elseif (is_int($next)) {
@@ -169,6 +170,7 @@ class VisitContext
     private function replace(string|int|null $key, Node|Pair &$node, Node|Pair $replacement): void
     {
         $position = array_key_last($this->path);
+        // @phpstan-ignore offsetAccess.notFound (a visited node has a parent)
         $parent = $this->path[$position];
 
         if ($parent instanceof Mapping) {
@@ -176,7 +178,9 @@ class VisitContext
                 throw new InvalidArgumentException('A mapping entry must be replaced with a Pair.');
             }
 
+            // @phpstan-ignore property.notFound (a mapping's entries are pairs)
             if ($node->key !== $replacement->key) {
+                // @phpstan-ignore property.notFound (a mapping's entries are pairs)
                 $parent->replaceKey($node->key, $replacement->key, $this->maxDepth);
             }
 
@@ -189,12 +193,14 @@ class VisitContext
             if ($parent instanceof Document) {
                 $parent->value = $replacement;
             } elseif ($parent instanceof Sequence) {
+                // @phpstan-ignore argument.type (a sequence child is identified by its index)
                 $parent->set($key, $replacement);
             } elseif ($parent instanceof Pair) {
                 if ($key === 'key') {
                     /** @var Mapping $mapping */
                     $mapping = $this->path[$position - 1];
                     $mapping->replaceKey($parent->key, $replacement, $this->maxDepth);
+                    // @phpstan-ignore assign.propertyType (a visited node has a parent and replaceKey just stored the pair)
                     $this->path[$position] = $mapping->getPair($replacement, $this->maxDepth);
                 } else {
                     $parent->value = $replacement;

@@ -198,6 +198,7 @@ abstract class Lexer
             return null;
         }
 
+        // @phpstan-ignore return.type (a match count above zero means the matched list is not empty)
         return $first ? [$matches[0]] : $matches[0];
     }
 

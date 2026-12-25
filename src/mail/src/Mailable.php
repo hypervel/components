@@ -772,6 +772,7 @@ class Mailable implements MailableContract, Renderable
 
             $this->{$property}[] = [
                 'name' => $recipient->name ?? null,
+                // @phpstan-ignore property.notFound (a recipient object exposes its email)
                 'address' => $recipient->email,
             ];
         }
@@ -848,6 +849,7 @@ class Mailable implements MailableContract, Renderable
 
         $expected = [
             'name' => $expected->name ?? null,
+            // @phpstan-ignore property.notFound (a recipient object exposes its email)
             'address' => $expected->email,
         ];
 
@@ -1008,8 +1010,10 @@ class Mailable implements MailableContract, Renderable
     {
         foreach ($files as $file => $options) {
             if (is_int($file)) {
+                // @phpstan-ignore argument.type (a numeric key holds the file)
                 $this->attach($options);
             } else {
+                // @phpstan-ignore argument.type (a file key holds its options)
                 $this->attach($file, $options);
             }
         }

@@ -721,6 +721,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function rememberNullable(UnitEnum|string $key, DateInterval|DateTimeInterface|int|null $ttl, Closure $callback): mixed
     {
+        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
         return $this->remember($key, $ttl, fn () => $callback() ?? NullSentinel::VALUE);
     }
 
@@ -792,6 +793,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function rememberForeverNullable(UnitEnum|string $key, Closure $callback): mixed
     {
+        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
         return $this->rememberForever($key, fn () => $callback() ?? NullSentinel::VALUE);
     }
 
@@ -873,6 +875,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function flexibleNullable(UnitEnum|string $key, array $ttl, mixed $callback, ?array $lock = null, bool $alwaysDefer = false): mixed
     {
+        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
         return $this->flexible($key, $ttl, fn () => value($callback) ?? NullSentinel::VALUE, $lock, $alwaysDefer);
     }
 

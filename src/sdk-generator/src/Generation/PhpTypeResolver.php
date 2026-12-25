@@ -178,6 +178,7 @@ class PhpTypeResolver
             array_push($pending, ...$node->alternatives);
 
             if ($node->object !== null) {
+                // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
                 $types[] = $this->resolve(SchemaUse::fromConstraints($node->object->additionalProperties, $current->direction, $current->inline));
             }
 
@@ -259,6 +260,7 @@ class PhpTypeResolver
         if ($node->object !== null) {
             $class = $this->classes->get($use);
             $types[] = $class === null
+                // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
                 ? PhpType::mapOf($this->resolve(SchemaUse::fromConstraints($node->object->additionalProperties, $use->direction, $use->inline)))
                 : new PhpType($class->className);
         }

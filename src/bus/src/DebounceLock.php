@@ -56,6 +56,7 @@ class DebounceLock
         $result = $this->acquireResolvedLock($cache, $key, $ttl, $maxWait);
 
         if (isset(class_uses_recursive($job)[Queueable::class])) {
+            // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)
             $job->debounceOwner = $result['owner'];
         }
 

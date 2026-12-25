@@ -62,6 +62,7 @@ final class MultipartValue
     public function contents(): array|bool|float|int|StreamInterface|string|null
     {
         if (! is_resource($this->value)) {
+            // @phpstan-ignore return.type (a resource closed after construction must fail here)
             return $this->value;
         }
 

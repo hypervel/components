@@ -861,6 +861,7 @@ class DataValidationCompiler
             } else {
                 $generatedRules = $this->inferRules(
                     $property,
+                    // @phpstan-ignore argument.type (the enum attribute builds an enum rule)
                     match (true) {
                         ! $typeRule instanceof Enum => $typeRule,
                         // A declared enum rule, with its own case restrictions, replaces the inferred one.
@@ -1326,6 +1327,7 @@ class DataValidationCompiler
         array $parameters = [],
     ): array {
         $result = $this->container->call(
+            // @phpstan-ignore argument.type (the data class declares the lifecycle method it names)
             [$dataClass->name, $method],
             $parameters,
         );

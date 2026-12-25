@@ -117,6 +117,7 @@ abstract class MorphOneOrMany extends HasOneOrMany
         }
 
         foreach ($values as $key => $value) {
+            // @phpstan-ignore offsetAccess.nonOffsetAccessible (a single row was wrapped above)
             $values[$key][$this->getMorphType()] = $this->getMorphClass();
         }
 

@@ -100,10 +100,12 @@ class ArtifactGenerator
         $connector = (new ConnectorGenerator($context))->generate(array_map(static fn (string $class): GeneratedType => $resourceArtifacts[$class], $roots));
         $authentication = (new AuthenticationGenerator($context))->generate();
         $source = $model->sources[$definition->primarySource]->entry->node;
+        // @phpstan-ignore argument.type (the helper names are recorded from literal calls in the renderers), argument.type (the helper names are recorded from literal calls in the renderers)
         $parameters = (new ParameterGenerator($definition->bracketedArrays))->generate($definition->package->namespace, $source, ...$forms->parameterHelpers(), ...$requests->parameterHelpers());
         $registry = new ArtifactRegistry;
 
         foreach ([
+            // @phpstan-ignore argument.type (the helper names are recorded from literal calls in the renderers), argument.type (the helper names are recorded from literal calls in the renderers), argument.type (the helper names are recorded from literal calls in the renderers)
             ...(new WireGenerator)->generate($definition->package->namespace, $source, ...$generator->helpers(), ...$forms->helpers(), ...$requests->helpers()),
             ...($parameters === null ? [] : [$parameters]),
             ...$data,

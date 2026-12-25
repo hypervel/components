@@ -275,6 +275,7 @@ abstract class Factory
      */
     public function createOne(callable|array $attributes = []): Model
     {
+        // @phpstan-ignore return.type (a null count produces one model)
         return $this->count(null)->create($attributes);
     }
 
@@ -286,6 +287,7 @@ abstract class Factory
      */
     public function createOneQuietly(callable|array $attributes = []): Model
     {
+        // @phpstan-ignore return.type (a null count produces one model)
         return $this->count(null)->createQuietly($attributes);
     }
 
@@ -432,6 +434,7 @@ abstract class Factory
      */
     public function makeOne(callable|array $attributes = []): Model
     {
+        // @phpstan-ignore return.type (a null count produces one model)
         return $this->count(null)->make($attributes);
     }
 
@@ -627,6 +630,7 @@ abstract class Factory
                     $attribute = null;
                 } elseif ($attribute instanceof self) {
                     $attribute = $this->getRandomRecycledModel($attribute->modelName())?->getKey()
+                        // @phpstan-ignore method.notFound (a foreign key requires one parent from an uncounted factory)
                         ?? $attribute->recycle($this->recycle)->create()->getKey();
                 } elseif ($attribute instanceof Model) {
                     $attribute = $attribute->getKey();
@@ -836,6 +840,7 @@ abstract class Factory
      */
     public function getRandomRecycledModel(string $modelClassName): ?Model
     {
+        // @phpstan-ignore return.type (recycled models are grouped by exact class)
         return $this->recycle->get($modelClassName)?->random();
     }
 
@@ -1050,6 +1055,7 @@ abstract class Factory
                 : $rootNamespace . $factoryBasename;
         };
 
+        // @phpstan-ignore return.type (the resolver maps the current factory to its declared model)
         return $resolver($this);
     }
 

@@ -325,6 +325,7 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
         $length = is_int($pattern) ? $pattern : filter_var($pattern, FILTER_VALIDATE_INT);
 
         if ($length !== false) {
+            // @phpstan-ignore argument.type (numeric strings use the length path and PHP rejects nonpositive lengths)
             return new Collection(mb_str_split($this->value, $length));
         }
 

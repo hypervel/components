@@ -340,6 +340,7 @@ class ServerNormalizer
         $uri = null;
 
         if ($host !== null && $scheme !== '') {
+            // @phpstan-ignore argument.type (the origin was parsed as an absolute HTTP URI when the connector was frozen)
             $uri = (new Uri)->withHost($host)->withPort($port)->withScheme($scheme)->withPath($path);
         }
 

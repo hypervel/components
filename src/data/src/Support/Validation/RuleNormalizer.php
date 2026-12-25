@@ -141,6 +141,7 @@ class RuleNormalizer
             } elseif (is_array($rule)) {
                 $normalized[] = new Rule([$rule]);
             } else {
+                // @phpstan-ignore argument.type (a listed rule object is a rule declaration)
                 array_push($normalized, ...$this->execute($rule));
             }
         }

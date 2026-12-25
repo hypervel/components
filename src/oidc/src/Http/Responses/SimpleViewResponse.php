@@ -44,6 +44,7 @@ class SimpleViewResponse implements LogoutViewResponse, Transient
     public function toResponse(Request $request): Response
     {
         return is_string($this->view)
+            // @phpstan-ignore argument.type (the application chooses the view at runtime)
             ? $this->responses->view($this->view, $this->parameters)
             : Router::toResponse($request, ($this->view)($this->parameters));
     }

@@ -56,6 +56,7 @@ class DeviceCode implements DeviceCodeEntityInterface, Transient
         }
 
         foreach ($scopes as $scope) {
+            // @phpstan-ignore argument.type (League's contracts and stored records give plain strings where a non-empty one is required)
             $this->addScope(new Scope($scope));
         }
 

@@ -121,6 +121,7 @@ final class LeasedStream
      */
     public function stream_read(int $count): false|string
     {
+        // @phpstan-ignore argument.type (PHP requests a positive byte count)
         return is_resource($this->inner) ? fread($this->inner, $count) : false;
     }
 

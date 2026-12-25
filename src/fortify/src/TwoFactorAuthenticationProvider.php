@@ -51,6 +51,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
 
         $byteLength = (int) ceil($secretLength * 5 / 8);
 
+        // @phpstan-ignore argument.type (a positive secret length needs at least one byte)
         return substr(TOTP::generate($this->clock, $byteLength)->getSecret(), 0, $secretLength);
     }
 
@@ -81,6 +82,7 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
     public function verify(#[SensitiveParameter] string $secret, #[SensitiveParameter] string $code): bool
     {
         $window = $this->window();
+        // @phpstan-ignore argument.type (the library rejects an empty secret)
         $totp = TOTP::createFromSecret($secret, $this->clock);
 
         $matchedTimecode = $this->matchingTimecode($totp, $code, $window);

@@ -73,6 +73,7 @@ class TenantPassportServerSettings implements ServerSettingsResolver
             personalAccessTokensExpireIn: $this->passportDuration($settings, 'personal_access_tokens_expire_in'),
             clientCredentialsTokensExpireIn: $this->passportDuration($settings, 'client_credentials_tokens_expire_in'),
             scopes: $scopes,
+            // @phpstan-ignore argument.type (the server settings reject an issuer that is not an absolute HTTPS URL)
             issuer: $issuer,
             metadataCacheLifetime: 0,
             resources: $resources,

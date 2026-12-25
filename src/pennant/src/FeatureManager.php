@@ -235,6 +235,7 @@ class FeatureManager
             $partitionResolver,
             $this->storedValueCache($config, $name),
             [],
+            // @phpstan-ignore argument.type (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
             $composedGuard,
             tenancy: $this->tenancy,
         );

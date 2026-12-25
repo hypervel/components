@@ -228,6 +228,7 @@ class ChunkStream implements IteratorAggregate, Transient
                 throw new StreamClosedException('The ClickHouse response stream is closed.');
             }
 
+            // @phpstan-ignore argument.type (only the first iteration starts the producer and closing prevents iteration)
             $this->start($this->producer);
 
             while (! $this->closed) {
@@ -373,12 +374,15 @@ class ChunkStream implements IteratorAggregate, Transient
      */
     protected static function demandedUpload(Channel $channel): UploadReader
     {
+        // @phpstan-ignore offsetAccess.nonArray (the first reply holds the boolean compression flag)
         [$compressed] = self::demand($channel);
 
+        // @phpstan-ignore argument.type (every reply after the first is a string)
         return new UploadReader((static function () use ($channel): Generator {
             while (($chunk = self::demand($channel)) !== '') {
                 yield $chunk;
             }
+            // @phpstan-ignore argument.type (the first reply holds the boolean compression flag)
         })(), $compressed);
     }
 

@@ -299,6 +299,7 @@ class Processor extends BaseProcessor
             }
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $child) {
             yield from $this->schemaReferences($child, $database, $localClusters, $tablesOnly);
         }
@@ -432,6 +433,7 @@ class Processor extends BaseProcessor
             return true;
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $child) {
             if ($this->schemaHasNamedColumn($child, $database)) {
                 return true;
@@ -480,6 +482,7 @@ class Processor extends BaseProcessor
             }
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $child) {
             if ($this->schemaHasAmbiguousSources($child, $database, $tables)) {
                 return true;
@@ -508,6 +511,7 @@ class Processor extends BaseProcessor
             $node = clone $node;
         }
 
+        // @phpstan-ignore foreach.nonIterable (PHP iterates the public properties of stdClass)
         foreach ($node as $key => $child) {
             if (($node->type ?? null) === 'Dictionary' && $key === 'source') {
                 continue;

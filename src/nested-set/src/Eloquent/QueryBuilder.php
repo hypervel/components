@@ -170,6 +170,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function ancestorsOf(Model|int|string $id, array $columns = ['*']): BaseCollection
     {
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->whereAncestorOf($id)->get($columns);
     }
 
@@ -181,6 +182,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function ancestorsAndSelf(Model|int|string $id, array $columns = ['*']): BaseCollection
     {
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->whereAncestorOf($id, true)->get($columns);
     }
 
@@ -279,8 +281,10 @@ class QueryBuilder extends EloquentBuilder
     public function descendantsOf(Model|int|string $id, array $columns = ['*'], bool $andSelf = false): BaseCollection
     {
         try {
+            // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
             return $this->whereDescendantOf($id, 'and', false, $andSelf)->get($columns);
         } catch (ModelNotFoundException $e) {
+            // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
             return $this->model->newCollection();
         }
     }
@@ -379,6 +383,7 @@ class QueryBuilder extends EloquentBuilder
      */
     public function leaves(array $columns = ['*']): BaseCollection
     {
+        // @phpstan-ignore return.type (nodes create nested set collections, but a template bound cannot name the HasNode trait)
         return $this->whereIsLeaf()->get($columns);
     }
 
@@ -1326,6 +1331,7 @@ class QueryBuilder extends EloquentBuilder
         $changed = 0;
 
         foreach ($placements as $placement) {
+            // @phpstan-ignore argument.type (a node's right bound is an integer, but a template bound cannot name the HasNode trait)
             if ($this->applyRepairPlacement($model, $placement, $gapCut, $grown)) {
                 ++$changed;
             }

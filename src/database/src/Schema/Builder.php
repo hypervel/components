@@ -917,6 +917,7 @@ class Builder
      */
     protected function selectMetadata(string $query): array
     {
+        // @phpstan-ignore return.type (metadata reads fetch a list of raw rows)
         return $this->connection->selectFromWriteConnection($query);
     }
 

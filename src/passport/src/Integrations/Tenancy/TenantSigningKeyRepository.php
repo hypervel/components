@@ -123,6 +123,7 @@ class TenantSigningKeyRepository extends SigningKeyRepository
     {
         $model = $this->config->string('tenancy.tenant_model');
 
+        // @phpstan-ignore method.notFound (the tenant model setting names a model)
         $query = (new $model)->newQuery()->useWritePdo()
             ->whereIn('status', array_filter(TenantStatus::cases(), static fn (TenantStatus $status): bool => $status->processesBackgroundWork()));
         Tenant::applyNotWriteFrozenFilter($query->getQuery());

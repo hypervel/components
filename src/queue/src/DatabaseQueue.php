@@ -422,6 +422,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
                 // A query listener can throw after an independent insert has committed.
                 $attempt->attempting(array_keys($jobs));
             }
+            // @phpstan-ignore argument.type (only nonempty groups reach the writer)
             $this->insertDatabaseRows($connection, $this->table, $rows);
 
             $attempt?->accepted(array_keys($jobs));
