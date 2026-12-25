@@ -36,6 +36,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
 use function array_column;
 use function Hypervel\Coroutine\parallel;
@@ -431,6 +432,14 @@ class ScheduleTest extends TestCase
         $this->assertSame('queue:listen', $events[0]->command);
         $this->assertSame('queue:listen --tries=3', $events[1]->command);
         $this->assertSame('queue:listen --tries=3', $events[2]->command);
+    }
+
+    public function testCommandSchedulesPlainSymfonyCommandInstance(): void
+    {
+        $schedule = new Schedule;
+        $event = $schedule->command(new SymfonyCommand('plain:command'));
+
+        $this->assertSame('plain:command', $event->command);
     }
 
     public function testCreateNewArtisanCommandUsingCommandClass(): void

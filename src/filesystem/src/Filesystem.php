@@ -353,6 +353,8 @@ class Filesystem
 
     /**
      * Get or set UNIX mode of a file or directory.
+     *
+     * @return ($mode is null ? false|string : bool)
      */
     public function chmod(string $path, ?int $mode = null): string|bool
     {

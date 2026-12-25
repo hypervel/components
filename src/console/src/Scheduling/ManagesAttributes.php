@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Console\Scheduling;
 
 use DateTimeZone;
-use Hypervel\Support\Reflector;
 use UnitEnum;
 
 use function array_map;
@@ -13,6 +12,7 @@ use function array_merge_recursive;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function is_array;
+use function is_bool;
 
 trait ManagesAttributes
 {
@@ -192,9 +192,7 @@ trait ManagesAttributes
      */
     public function when(bool|callable $callback): static
     {
-        $this->filters[] = Reflector::isCallable($callback) ? $callback : function () use ($callback) {
-            return $callback;
-        };
+        $this->filters[] = is_bool($callback) ? fn (): bool => $callback : $callback;
 
         return $this;
     }
@@ -206,9 +204,7 @@ trait ManagesAttributes
      */
     public function skip(bool|callable $callback): static
     {
-        $this->rejects[] = Reflector::isCallable($callback) ? $callback : function () use ($callback) {
-            return $callback;
-        };
+        $this->rejects[] = is_bool($callback) ? fn (): bool => $callback : $callback;
 
         return $this;
     }

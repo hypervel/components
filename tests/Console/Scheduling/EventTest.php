@@ -728,6 +728,17 @@ class EventTest extends TestCase
         $this->assertSame('10:15:00', $event->nextRunDate()->toTimeString());
     }
 
+    public function testNextRunDateWithTimezoneObject(): void
+    {
+        $event = new Event(new FakeEventMutex, 'php -i');
+        $event->dailyAt('10:15')->timezone(new DateTimeZone('Asia/Tokyo'));
+
+        $nextRunDate = $event->nextRunDate();
+
+        $this->assertSame('10:15:00', $nextRunDate->toTimeString());
+        $this->assertSame('Asia/Tokyo', $nextRunDate->getTimezone()->getName());
+    }
+
     public function testCustomMutexName(): void
     {
         $event = new Event(new FakeEventMutex, 'php -i');

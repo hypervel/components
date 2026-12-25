@@ -921,8 +921,10 @@ class Event
      */
     public function nextRunDate(DateTimeInterface|string $currentTime = 'now', int $nth = 0, bool $allowCurrentDate = false): CarbonInterface
     {
+        $timezone = $this->timezone instanceof DateTimeZone ? $this->timezone->getName() : $this->timezone;
+
         return Date::instance((new CronExpression($this->getExpression()))
-            ->getNextRunDate($currentTime, $nth, $allowCurrentDate, $this->timezone));
+            ->getNextRunDate($currentTime, $nth, $allowCurrentDate, $timezone));
     }
 
     /**

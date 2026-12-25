@@ -40,9 +40,9 @@ use function array_filter;
 use function array_last;
 use function array_pop;
 use function array_values;
-use function class_exists;
 use function Hypervel\Support\enum_value;
 use function in_array;
+use function is_a;
 use function is_array;
 use function is_null;
 use function is_numeric;
@@ -188,13 +188,11 @@ class Schedule
      */
     public function command(SymfonyCommand|string $command, array $parameters = []): Event
     {
-        if ($command instanceof SymfonyCommand) {
-            $command = $command::class;
+        if (! $command instanceof SymfonyCommand && is_a($command, SymfonyCommand::class, true)) {
+            $command = Container::getInstance()->make($command);
         }
 
-        if (class_exists($command)) {
-            $command = Container::getInstance()->make($command);
-
+        if ($command instanceof SymfonyCommand) {
             $event = $this->exec(
                 $command->getName(),
                 $parameters,
