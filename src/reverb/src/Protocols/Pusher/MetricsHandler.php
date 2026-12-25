@@ -20,7 +20,7 @@ use Swoole\Server;
 use Throwable;
 
 use function array_column;
-use function array_merge;
+use function array_map;
 use function array_sum;
 use function array_values;
 use function count;
@@ -339,28 +339,34 @@ class MetricsHandler
      */
     protected function mergeChannel(array $metrics): array
     {
-        $merged = collect($metrics)
-            ->reduce(function ($carry, $item) {
-                collect($item)->each(fn ($value, $key) => $carry->put($key, match ($key) {
-                    'occupied' => $carry->get($key, false) || $value,
-                    'reverb_user_ids' => array_merge($carry->get($key, []), $value),
-                    'user_count' => $carry->get($key, 0) + $value,
-                    'subscription_count' => $carry->get($key, 0) + $value,
+        $merged = [];
+        $userIds = null;
+
+        foreach ($metrics as $metric) {
+            foreach ($metric as $key => $value) {
+                if ($key === 'reverb_user_ids') {
+                    $userIds ??= [];
+
+                    foreach ($value as $userId) {
+                        $userIds[(string) $userId] = true;
+                    }
+
+                    continue;
+                }
+
+                $merged[$key] = match ($key) {
+                    'occupied' => ($merged[$key] ?? false) || $value,
+                    'user_count', 'subscription_count' => ($merged[$key] ?? 0) + $value,
                     default => $value,
-                }));
-
-                return $carry;
-            }, collect());
-
-        if ($merged->has('reverb_user_ids')) {
-            $userIds = collect($merged->pull('reverb_user_ids'))
-                ->uniqueStrict(static fn (mixed $userId): string => (string) $userId)
-                ->values();
-
-            $merged->put('user_count', $userIds->count());
+                };
+            }
         }
 
-        return $merged->all();
+        if ($userIds !== null) {
+            $merged['user_count'] = count($userIds);
+        }
+
+        return $merged;
     }
 
     /**
@@ -371,18 +377,15 @@ class MetricsHandler
      */
     protected function mergeChannels(array $metrics): array
     {
-        return collect($metrics)
-            ->reduce(function ($carry, $item) {
-                collect($item)->each(function ($data, $channel) use ($carry) {
-                    $metrics = $carry->get($channel, []);
-                    $metrics[] = $data;
-                    $carry->put($channel, $metrics);
-                });
+        $grouped = [];
 
-                return $carry;
-            }, collect())
-            ->map(fn ($metrics) => $this->mergeChannel($metrics))
-            ->all();
+        foreach ($metrics as $channels) {
+            foreach ($channels as $channel => $data) {
+                $grouped[$channel][] = $data;
+            }
+        }
+
+        return array_map($this->mergeChannel(...), $grouped);
     }
 
     /**
