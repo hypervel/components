@@ -82,6 +82,7 @@ class MessageSerializer
             && count($deserialize) === 2
             && ($deserialize[1] ?? null) === 'decode'
         ) {
+            /** @var class-string<Message> $messageClass */
             $messageClass = $deserialize[0];
 
             try {
