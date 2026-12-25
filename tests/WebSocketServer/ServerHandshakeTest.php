@@ -7,6 +7,7 @@ namespace Hypervel\Tests\WebSocketServer;
 use Closure;
 use Hypervel\Container\Attributes\CurrentUser;
 use Hypervel\Container\Container as BaseContainer;
+use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
@@ -621,6 +622,23 @@ class ServerHandshakeTest extends TestCase
         $this->assertSame(['handled', 'terminated'], HandshakeGlobalMiddleware::$calls);
     }
 
+    public function testGlobalMiddlewareCanPassOnAReplacementRequest(): void
+    {
+        $container = $this->applicationContainer([HandshakeReplacingMiddleware::class]);
+        $nativeServer = Double::for(SwooleWebSocketServer::class)->strict();
+        $nativeServer->expects('isEstablished')->with(42)->returns(true);
+        $server = new HandshakeLifecycleServer(
+            $container,
+            $this->router(Response::HTTP_SWITCHING_PROTOCOLS),
+            $nativeServer,
+        );
+
+        $server->onHandshake($this->request(), $this->response(Response::HTTP_SWITCHING_PROTOCOLS));
+
+        $this->assertSame(WebSocketStub::class, FdCollector::get(42));
+        $this->assertTrue(RequestContext::get()->attributes->get('replacement'));
+    }
+
     public function testGlobalMiddlewareCanAnswerBeforeRoutingAndIsStillTerminated(): void
     {
         $container = $this->applicationContainer([HandshakeGlobalMiddleware::class]);
@@ -755,6 +773,7 @@ class ServerHandshakeTest extends TestCase
         $route->allows('getControllerClass')->returns(WebSocketStub::class);
 
         $router = Double::for(Router::class)->strict();
+        $router->allows('current')->returns($route);
         $router->allows('gatherRouteMiddleware')->with(Argument::same($route))->returns($middleware);
         $router->expects('dispatchToCallback')
             ->with(Argument::type(HttpRequest::class), Argument::type(Closure::class))
@@ -865,6 +884,20 @@ class HandshakeGlobalMiddleware
     public function terminate(HttpRequest $request, Response $response): void
     {
         static::$calls[] = 'terminated';
+    }
+}
+
+class HandshakeReplacingMiddleware
+{
+    /**
+     * Pass a marked copy of the request on.
+     */
+    public function handle(HttpRequest $request, Closure $next): Response
+    {
+        $replacement = $request->duplicate();
+        $replacement->attributes->set('replacement', true);
+
+        return $next($replacement);
     }
 }
 

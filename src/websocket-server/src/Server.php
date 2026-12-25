@@ -174,10 +174,15 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 // dispatchToCallback() performs the full Router context lifecycle
                 // (findRoute, context setup, RouteMatched event, middleware pipeline)
                 // but calls our handshake handler instead of the route's controller.
-                $dispatch = fn (HttpRequest $httpRequest): Response => $this->getRouter()->dispatchToCallback(
-                    $httpRequest,
-                    fn (HttpRequest $httpRequest) => $this->handshakeHandler->handleHandshake($httpRequest)
-                );
+                $dispatch = function (HttpRequest $httpRequest): Response {
+                    // A global middleware may pass on a different request, as it may to the HTTP kernel.
+                    RequestContext::set($httpRequest);
+
+                    return $this->getRouter()->dispatchToCallback(
+                        $httpRequest,
+                        fn (HttpRequest $httpRequest) => $this->handshakeHandler->handleHandshake($httpRequest)
+                    );
+                };
 
                 // A handshake is an HTTP request, so the application's global middleware applies to it,
                 // in the same pipeline the HTTP kernel uses.
@@ -192,7 +197,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
 
                 if ($httpResponse->getStatusCode() === Response::HTTP_SWITCHING_PROTOCOLS) {
                     /** @var class-string $class */
-                    $class = $httpRequest->route()->getControllerClass();
+                    $class = $this->getRouter()->current()->getControllerClass();
                     $instance = $this->container->make($class);
                     $server = $this->getServer();
                     $handshake = [$fd, $class, $instance, $server];
