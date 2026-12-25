@@ -125,7 +125,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function render(?callable $callback = null): string
     {
-        /** @var string */
         return $this->doRender($callback);
     }
 
@@ -134,8 +133,8 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      *
      * @template TValue
      *
-     * @param null|callable(View, string): TValue $callback
-     * @return string|TValue
+     * @param null|(callable(View, string): TValue) $callback
+     * @return ($callback is null ? string : (TValue is null|void ? string : TValue))
      * @throws Throwable
      */
     protected function doRender(?callable $callback = null): mixed

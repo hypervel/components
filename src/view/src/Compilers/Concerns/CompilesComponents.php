@@ -9,15 +9,14 @@ use Hypervel\Contracts\Support\CanBeEscapedWhenCastToString;
 use Hypervel\Support\Str;
 use Hypervel\View\AnonymousComponent;
 use Hypervel\View\ComponentAttributeBag;
+use Stringable;
 
 use function array_map;
 use function array_pop;
 use function explode;
 use function hash;
 use function implode;
-use function is_object;
 use function is_string;
-use function method_exists;
 use function str_contains;
 
 trait CompilesComponents
@@ -211,7 +210,7 @@ unset(\$__defined_vars, \$__key, \$__value); ?>";
         }
 
         return is_string($value)
-            || (is_object($value) && ! $value instanceof ComponentAttributeBag && method_exists($value, '__toString'))
+            || ($value instanceof Stringable && ! $value instanceof ComponentAttributeBag)
                 ? e($value)
                 : $value;
     }

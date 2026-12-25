@@ -9,6 +9,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\View\AnonymousComponent;
@@ -512,9 +513,12 @@ class ComponentTagCompiler
             ? (new Collection($constructor->getParameters()))->map(fn ($parameter) => $parameter->getName())->all()
             : [];
 
-        return (new Collection($attributes))
-            ->partition(fn ($value, $key) => in_array(Str::camel($key), $parameterNames))
-            ->all();
+        [$data, $extra] = Arr::partition(
+            $attributes,
+            fn ($value, $key) => in_array(Str::camel($key), $parameterNames),
+        );
+
+        return [new Collection($data), new Collection($extra)];
     }
 
     /**

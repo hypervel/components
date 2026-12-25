@@ -32,6 +32,7 @@ trait ManagesTranslations
     {
         $replacements = array_pop(RenderState::current()->translationReplacements);
 
+        // @phpstan-ignore argument.type (the buffer opened when the translation started is still active)
         return $this->container->make('translator')->get(trim(ob_get_clean()), $replacements ?? []);
     }
 }

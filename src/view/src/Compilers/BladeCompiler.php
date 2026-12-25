@@ -816,8 +816,8 @@ class BladeCompiler extends Compiler
             return [$expression];
         }
 
-        $segments = [''];
-        $segment = 0;
+        $segments = [];
+        $segment = '';
         $depth = 0;
 
         foreach ($tokens as $token) {
@@ -830,7 +830,7 @@ class BladeCompiler extends Compiler
                     ++$depth;
                 }
 
-                $segments[$segment] .= $token[1];
+                $segment .= $token[1];
 
                 continue;
             }
@@ -839,14 +839,17 @@ class BladeCompiler extends Compiler
                 ++$depth;
             } elseif (in_array($token, [')', ']', '}'], true)) {
                 --$depth;
-            } elseif ($token === ',' && $depth === 0 && $segment < $limit - 1) {
-                $segments[++$segment] = '';
+            } elseif ($token === ',' && $depth === 0 && count($segments) < $limit - 1) {
+                $segments[] = $segment;
+                $segment = '';
 
                 continue;
             }
 
-            $segments[$segment] .= $token;
+            $segment .= $token;
         }
+
+        $segments[] = $segment;
 
         return $segments;
     }
