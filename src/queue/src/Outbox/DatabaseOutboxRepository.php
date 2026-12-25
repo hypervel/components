@@ -341,7 +341,7 @@ class DatabaseOutboxRepository
              SUM(CASE WHEN lease_token IS NULL AND available_at > ? AND attempts > 0 THEN 1 ELSE 0 END) AS retrying,
              MIN(CASE WHEN available_at <= ? THEN available_at END) AS oldest_eligible',
             [$now, $now, $now, $now, $now],
-        )->first();
+        )->sole();
 
         return [
             'total' => (int) $counts->total,

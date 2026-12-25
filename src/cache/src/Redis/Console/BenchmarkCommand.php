@@ -597,11 +597,11 @@ class BenchmarkCommand extends Command
     protected function getOptions(): array
     {
         return [
-            ['scale', null, InputOption::VALUE_OPTIONAL, 'Scale of the benchmark (small, medium, large, extreme)', 'medium'],
-            ['tag-mode', null, InputOption::VALUE_OPTIONAL, 'Tag mode to test (all, any). Defaults to current config.'],
+            ['scale', null, InputOption::VALUE_REQUIRED, 'Scale of the benchmark (small, medium, large, extreme)', 'medium'],
+            ['tag-mode', null, InputOption::VALUE_REQUIRED, 'Tag mode to test (all, any). Defaults to current config.'],
             ['compare-tag-modes', null, InputOption::VALUE_NONE, 'Run benchmark in both tag modes and compare results'],
-            ['store', null, InputOption::VALUE_OPTIONAL, 'The cache store to use (defaults to detecting redis driver)'],
-            ['runs', null, InputOption::VALUE_OPTIONAL, 'Number of runs to average (default: 3)', '3'],
+            ['store', null, InputOption::VALUE_REQUIRED, 'The cache store to use (defaults to detecting redis driver)'],
+            ['runs', null, InputOption::VALUE_REQUIRED, 'Number of runs to average (default: 3)', '3'],
             ['force', null, InputOption::VALUE_NONE, 'Skip confirmation prompt'],
         ];
     }

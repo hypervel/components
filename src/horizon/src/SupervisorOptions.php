@@ -12,7 +12,7 @@ class SupervisorOptions
     /**
      * The queue that should be utilized.
      */
-    public ?string $queue = null;
+    public string $queue;
 
     /**
      * Indicates if the supervisor should auto-scale.
@@ -81,7 +81,7 @@ class SupervisorOptions
         public int $concurrency = 1,
     ) {
         $this->queue = $queue === null || $queue === ''
-            ? config()->nullableString('queue.connections.' . $connection . '.queue', null)
+            ? config()->string('queue.connections.' . $connection . '.queue', 'default')
             : $queue;
     }
 
@@ -192,7 +192,7 @@ class SupervisorOptions
      */
     public static function fromArray(array $array): static
     {
-        return tap(new static($array['name'], $array['connection']), function ($options) use ($array) {
+        return tap(new static($array['name'], $array['connection'], $array['queue'] ?? null), function ($options) use ($array) {
             foreach ($array as $key => $value) {
                 $options->{$key} = $value;
             }

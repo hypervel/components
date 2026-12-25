@@ -112,3 +112,47 @@ No class in `src/` uses `HasNode`, so only a run with a temporary consumer repor
 | File | Site | Identifier | Reason |
 |---|---|---|---|
 | `nested-set/src/HasNode.php` | `moveNode()` | `argument.type` | the node's bounds and depth were just reloaded from columns that are not nullable |
+
+## Redis
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `redis/src/RedisProxy.php` | `withConnection()`, `withPinnedConnection()` | `return.type` | a failed callback is rethrown before the return |
+
+## Bus
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `bus/src/Dispatcher.php` | `dispatchToQueue()` | `argument.type` | the bus service provider sets the queue resolver |
+
+## Queue
+
+A console option given without a value is null. Where the reason says so, it fails on the parameter type of the call that receives it.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `queue/src/Capsule/Manager.php` | `connection()`, `push()`, `bulk()`, `later()` | `method.nonObject` | `setAsGlobal()` sets the instance |
+| `queue/src/Concerns/EnqueuesPreparedBatches.php` | `enqueueBulk()` | `argument.type` | jobs are deferred only when a transaction manager exists |
+| `queue/src/Console/ListenCommand.php` | `gatherOptions()` | `argument.type` | a name option without a value fails on the parameter type |
+| `queue/src/Console/WorkCommand.php` | `runWorker()` | `argument.type` | a name option without a value fails on the parameter type |
+| `queue/src/Console/RetryCommand.php` | `getJobIds()` | `argument.type` | a range option without a value fails on `preg_match()`'s parameter type |
+| `queue/src/DatabaseQueue.php` | `pop()` | `argument.type` | the selected record is cloned from the job record checked above |
+| `queue/src/Outbox/DatabaseOutboxRepository.php` | `settle()` | `method.nonObject` | a validated result leaves messages unsettled only when it has a failure |
+
+## Cache
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `cache/src/Redis/Operations/AnyTag/GetTagItems.php` | `readMembers()` | `method.nonObject` | a connection given to the callback is connected |
+
+## Horizon
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `horizon/src/Console/PurgeCommand.php` | `handle()` | `argument.type` | a signal option without a value fails on `constant()`'s parameter type |
+| `horizon/src/Console/SupervisorCommand.php` | `supervisorOptions()` | `argument.type` | a workers-name option without a value fails on the parameter type |
+| `horizon/src/JobPayload.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a payload is not appended to |
+| `horizon/src/QueueCommandString.php` | `toSupervisorOptionsString()` | `argument.type` | only the supervisor process has no strategy, and it builds worker commands |
+| `horizon/src/Repositories/RedisJobRepository.php` | `updateRetryInformationOnParent()` | `argument.type` | called only for a retry |
+| `horizon/src/Repositories/RedisJobRepository.php` | `updateRetries()` ×2 | `method.nonObject` | a connection given to the callback is connected |
+| `horizon/src/WorkerProcess.php` | `restart()` | `argument.type` | a process is restarted only after it was started |
