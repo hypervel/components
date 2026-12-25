@@ -18,6 +18,7 @@ use League\Flysystem\UnableToProvideChecksum;
 use League\Flysystem\UnableToReadFile;
 use LogicException;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
 use function base64_decode;
@@ -36,6 +37,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
     public function __construct(
         FilesystemOperator $driver,
         FlysystemGoogleCloudAdapter $adapter,
+        #[SensitiveParameter]
         protected array $config,
         protected StorageClient $client
     ) {

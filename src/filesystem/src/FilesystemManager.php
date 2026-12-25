@@ -50,6 +50,7 @@ use League\Flysystem\Visibility;
 use Psr\Http\Message\RequestInterface;
 use ReflectionException;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 use UnitEnum;
 
@@ -182,7 +183,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Build an on-demand disk.
      */
-    public function build(array|string $config, ?string $name = null): Filesystem
+    public function build(#[SensitiveParameter] array|string $config, ?string $name = null): Filesystem
     {
         if ($name === null && isset($this->disks[self::ON_DEMAND_DISK_NAME])) {
             return $this->disks[self::ON_DEMAND_DISK_NAME];
@@ -215,7 +216,7 @@ class FilesystemManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    protected function resolve(string $name, ?array $config = null): Filesystem
+    protected function resolve(string $name, #[SensitiveParameter] ?array $config = null): Filesystem
     {
         return $this->resolveWithLogicalName($name, $config, $name);
     }
@@ -228,7 +229,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param null|array<string, mixed> $config
      */
-    private function resolveWithLogicalName(string $name, ?array $config, ?string $logicalName): Filesystem
+    private function resolveWithLogicalName(string $name, #[SensitiveParameter] ?array $config, ?string $logicalName): Filesystem
     {
         $config ??= $this->getConfig($name);
 
@@ -260,6 +261,7 @@ class FilesystemManager implements FactoryContract
     private function resolveConstructionDescriptor(
         string $name,
         ?string $logicalName,
+        #[SensitiveParameter]
         array $descriptor,
     ): Filesystem {
         $config = $descriptor['config'];
@@ -321,7 +323,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function callCustomCreator(array $config, ?string $name = null): Filesystem
+    protected function callCustomCreator(#[SensitiveParameter] array $config, ?string $name = null): Filesystem
     {
         $filesystem = $this->customCreators[$config['driver']]($this->app, $config, $name);
 
@@ -341,6 +343,7 @@ class FilesystemManager implements FactoryContract
      */
     protected function createDriverPooledDisk(
         string $driver,
+        #[SensitiveParameter]
         array $config,
         ?string $name,
         ?string $servingRouteDisk,
@@ -361,7 +364,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createClientPooledDisk(string $driver, array $config): ClientPooledFilesystem
+    protected function createClientPooledDisk(string $driver, #[SensitiveParameter] array $config): ClientPooledFilesystem
     {
         $constructionConfig = Arr::except($config, ['pool']);
 
@@ -401,6 +404,7 @@ class FilesystemManager implements FactoryContract
      */
     protected function diskPoolDefinition(
         string $driver,
+        #[SensitiveParameter]
         array $config,
         ?string $name,
         ?string $servingRouteDisk,
@@ -424,7 +428,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return LocalFilesystemAdapter
      */
-    public function createLocalDriver(array $config, string $name = 'local'): Filesystem
+    public function createLocalDriver(#[SensitiveParameter] array $config, string $name = 'local'): Filesystem
     {
         $visibility = PortableVisibilityConverter::fromArray(
             $config['permissions'] ?? [],
@@ -461,7 +465,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return FilesystemAdapter
      */
-    public function createFtpDriver(array $config): Filesystem
+    public function createFtpDriver(#[SensitiveParameter] array $config): Filesystem
     {
         $config['root'] ??= '';
 
@@ -482,7 +486,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return FilesystemAdapter
      */
-    public function createSftpDriver(array $config): Filesystem
+    public function createSftpDriver(#[SensitiveParameter] array $config): Filesystem
     {
         $provider = SftpConnectionProvider::fromArray($config);
 
@@ -508,7 +512,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return AwsS3V3Adapter
      */
-    public function createS3Driver(array $config): Cloud
+    public function createS3Driver(#[SensitiveParameter] array $config): Cloud
     {
         return $this->buildS3Disk(
             $this->createS3Client($this->s3ClientConfig($config)),
@@ -523,7 +527,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function retainsVisibility(array $config): bool
+    protected function retainsVisibility(#[SensitiveParameter] array $config): bool
     {
         return (bool) ($config['retain_visibility'] ?? ! str_contains($config['endpoint'] ?? '', 'r2.cloudflarestorage.com'));
     }
@@ -534,7 +538,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return ReadThroughFilesystem
      */
-    public function createReadThroughDriver(array $config, string $name = 'read-through'): Filesystem
+    public function createReadThroughDriver(#[SensitiveParameter] array $config, string $name = 'read-through'): Filesystem
     {
         if (! isset($config['primary']) || $config['primary'] === '' || $config['primary'] === []) {
             throw new InvalidArgumentException('Read-through disk is missing "primary" configuration option.');
@@ -622,7 +626,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function s3ClientConfig(array $config): array
+    protected function s3ClientConfig(#[SensitiveParameter] array $config): array
     {
         $s3Config = $this->formatS3Config($config);
         $arguments = static::s3ArgumentNames();
@@ -652,7 +656,7 @@ class FilesystemManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    protected function createS3Client(array $clientConfig): S3Client
+    protected function createS3Client(#[SensitiveParameter] array $clientConfig): S3Client
     {
         $credentials = $clientConfig['credentials'] ?? null;
         $provider = $this->s3CredentialProvider($credentials);
@@ -689,7 +693,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function buildS3Disk(S3Client $client, array $config): AwsS3V3Adapter
+    protected function buildS3Disk(S3Client $client, #[SensitiveParameter] array $config): AwsS3V3Adapter
     {
         $s3Config = $this->formatS3Config($config);
 
@@ -717,7 +721,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function formatS3Config(array $config): array
+    protected function formatS3Config(#[SensitiveParameter] array $config): array
     {
         $config += [
             'stream_reads' => true,
@@ -743,7 +747,7 @@ class FilesystemManager implements FactoryContract
     /**
      * Get the provider described by an S3 credentials value.
      */
-    protected function s3CredentialProvider(mixed $credentials): mixed
+    protected function s3CredentialProvider(#[SensitiveParameter] mixed $credentials): mixed
     {
         return is_callable($credentials)
             ? $credentials
@@ -756,7 +760,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return GoogleCloudStorageAdapter
      */
-    public function createGcsDriver(array $config): Cloud
+    public function createGcsDriver(#[SensitiveParameter] array $config): Cloud
     {
         return $this->buildGcsDisk(
             $this->createGcsClient($this->gcsClientConfig($config)),
@@ -770,7 +774,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function gcsClientConfig(array $config): array
+    protected function gcsClientConfig(#[SensitiveParameter] array $config): array
     {
         $gcsConfig = $this->formatGcsConfig($config);
 
@@ -785,7 +789,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $clientConfig
      */
-    protected function createGcsClient(array $clientConfig): GcsClient
+    protected function createGcsClient(#[SensitiveParameter] array $clientConfig): GcsClient
     {
         $handler = $clientConfig['httpHandler'] ?? HttpHandlerFactory::build();
 
@@ -816,7 +820,7 @@ class FilesystemManager implements FactoryContract
      */
     protected function wrapGcsHttpHandler(callable $handler): Closure
     {
-        return static function (RequestInterface $request, array $options = []) use ($handler): mixed {
+        return static function (RequestInterface $request, #[SensitiveParameter] array $options = []) use ($handler): mixed {
             try {
                 return $handler($request, $options);
             } catch (Throwable $exception) {
@@ -830,7 +834,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function buildGcsDisk(GcsClient $client, array $config): GoogleCloudStorageAdapter
+    protected function buildGcsDisk(GcsClient $client, #[SensitiveParameter] array $config): GoogleCloudStorageAdapter
     {
         $gcsConfig = $this->formatGcsConfig($config);
 
@@ -867,7 +871,7 @@ class FilesystemManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function formatGcsConfig(array $config): array
+    protected function formatGcsConfig(#[SensitiveParameter] array $config): array
     {
         $config += ['stream_reads' => true];
 
@@ -890,7 +894,7 @@ class FilesystemManager implements FactoryContract
      * @param array<int, string> $supportedKeys
      * @return array<string, mixed>
      */
-    protected function clientConfigBlock(array $config, array $supportedKeys): array
+    protected function clientConfigBlock(#[SensitiveParameter] array $config, array $supportedKeys): array
     {
         $block = array_key_exists('client', $config) ? $config['client'] : [];
 
@@ -917,7 +921,7 @@ class FilesystemManager implements FactoryContract
      *
      * @throws InvalidArgumentException
      */
-    public function createScopedDriver(array $config, ?string $name = null): Filesystem
+    public function createScopedDriver(#[SensitiveParameter] array $config, ?string $name = null): Filesystem
     {
         // The logical disk name and the serving-route owner can name different disks.
         // build() would re-derive ownership from the collapsed configuration, so the
@@ -941,6 +945,7 @@ class FilesystemManager implements FactoryContract
      * }
      */
     private function prepareConstructionDescriptor(
+        #[SensitiveParameter]
         array $config,
         ?string $logicalName,
     ): array {
@@ -1087,7 +1092,7 @@ class FilesystemManager implements FactoryContract
      *
      * @param array<string, mixed> $config
      */
-    protected function createFlysystem(FlysystemAdapter $adapter, array $config): FilesystemOperator
+    protected function createFlysystem(FlysystemAdapter $adapter, #[SensitiveParameter] array $config): FilesystemOperator
     {
         if ($config['read-only'] ?? false) {
             $adapter = new ReadOnlyFilesystemAdapter($adapter);
