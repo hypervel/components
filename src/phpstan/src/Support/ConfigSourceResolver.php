@@ -156,7 +156,7 @@ class ConfigSourceResolver
     /**
      * Provider files parsed during discovery, keyed by path.
      *
-     * @var array<string, list<Stmt>>
+     * @var array<string, array<Stmt>>
      */
     private array $parsedFiles = [];
 

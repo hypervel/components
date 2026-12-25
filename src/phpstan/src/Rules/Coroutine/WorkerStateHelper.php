@@ -66,7 +66,7 @@ use function strtolower;
  *
  * @phpstan-type FunctionFacts array{class: null|string, method: null|string, closure: bool, context: null|string, position: int, traitLocation?: array{file: string, description: string}}
  * @phpstan-type ConfigWrite array{type: 'config', line: int, abstracts: null|list<string>, parameter: null|string, property: null|array{string, string}, function: FunctionFacts}
- * @phpstan-type RouteAction array{type: 'action', start: int, end: int, nested: list<array{int, int}>, configParameters: array<string, string>}
+ * @phpstan-type RouteAction array{type: 'action', start: int, end: int, nested: array<array{int, int}>, configParameters: array<string, string>}
  * @phpstan-type HelperCall array{type: 'call', class: string, method: string, callee: string}
  */
 #[AutowiredService]

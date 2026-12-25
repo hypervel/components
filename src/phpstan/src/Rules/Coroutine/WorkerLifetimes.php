@@ -194,7 +194,7 @@ class WorkerLifetimes
     /** @var array<string, array<string, true>> lowercase "class::method" => the classes of the receivers it handles an operation for */
     private array $contextReceivers = [];
 
-    /** @var list<array{string, string, string, null|string, bool, null|string}> the receiver, declaring class, method, operation, whether the receiver is shared and the kind of copy it is, if any, of each context still to propagate */
+    /** @var list<array{string, string, string, null|string, bool, null|self::COPY_*}> the receiver, declaring class, method, operation, whether the receiver is shared and the kind of copy it is, if any, of each context still to propagate */
     private array $pendingContexts = [];
 
     /** @var array<string, array<string, true>> lowercase "class::method" => the queued listeners it handles an operation for on a copy */

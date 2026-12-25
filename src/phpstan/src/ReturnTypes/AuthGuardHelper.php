@@ -133,7 +133,7 @@ class AuthGuardHelper
      * @param ClassReflection|(DependencyTracker&Scope) $dependent
      * @param ?list<string> $guardNames
      * @param list<string> $receiverClasses the classes receiving the call that selects the guards, empty for the bound manager
-     * @return list<class-string>
+     * @return list<string>
      */
     public function getUserModels(Scope|ClassReflection $dependent, ?array $guardNames = null, array $receiverClasses = []): array
     {

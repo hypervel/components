@@ -276,11 +276,15 @@ class NoLegacyQueuePropertiesRule implements Rule
      */
     private function place(array $levels, ?ClassReflection $trait, string $attributeClass, array $arguments): array
     {
+        $level = $levels[0];
+
         if ($trait === null) {
-            $levels[0]['own'][$attributeClass] = $arguments;
+            $level['own'][$attributeClass] = $arguments;
         } else {
-            $levels[0]['traits'][$trait->getName()][$attributeClass] = $arguments;
+            $level['traits'][$trait->getName()][$attributeClass] = $arguments;
         }
+
+        $levels[0] = $level;
 
         return $levels;
     }

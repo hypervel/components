@@ -30,7 +30,7 @@ trait LoadsAuthModel
      * omits the users they return.
      *
      * @param ?list<string> $guardNames
-     * @return list<class-string>
+     * @return list<string>
      */
     private function getAuthModels(AuthManager $manager, ConfigRepository $config, ?array $guardNames = null): array
     {
@@ -68,7 +68,6 @@ trait LoadsAuthModel
      * @param array<array-key, mixed> $providers
      * @param array<string, mixed> $guardCreators
      * @param array<string, mixed> $providerCreators
-     * @return ?class-string
      */
     private function getGuardAuthModel(mixed $guard, array $providers, array $guardCreators, array $providerCreators): ?string
     {
