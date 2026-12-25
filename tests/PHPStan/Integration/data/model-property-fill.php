@@ -43,3 +43,9 @@ function numericKeys(User $user): void
     ModelWithCast::create(['9999' => 1]);
     $user->fill($user->getAttributes());
 }
+
+/** @param array<int<0, max>, mixed> $attributes */
+function rangeKeys(User $user, array $attributes): void
+{
+    $user->fill($attributes);
+}
