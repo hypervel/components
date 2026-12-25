@@ -23,6 +23,7 @@ use Hypervel\OpenTelemetry\Instrumentation\ViewInstrumentation;
 use Hypervel\OpenTelemetry\Instrumentation\WebSocketInstrumentation;
 use Hypervel\Scout\EngineOperationRunner;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_is_list;
 use function array_key_exists;
@@ -61,7 +62,7 @@ class ConfigurationNormalizer
      * @param array<string, mixed> $configuration
      * @return array<string, mixed>
      */
-    public function normalize(array $configuration): array
+    public function normalize(#[SensitiveParameter] array $configuration): array
     {
         $configuration['enabled'] = $this->boolean($configuration, 'enabled', 'opentelemetry');
         $configuration['internal_metrics'] = $this->boolean($configuration, 'internal_metrics', 'opentelemetry');
@@ -760,7 +761,7 @@ class ConfigurationNormalizer
      *
      * @return array<string, array<string, mixed>>
      */
-    protected function exporters(mixed $configuration): array
+    protected function exporters(#[SensitiveParameter] mixed $configuration): array
     {
         $configuration = $this->associativeArray($configuration, 'opentelemetry.exporters');
         $normalized = [];
@@ -846,7 +847,7 @@ class ConfigurationNormalizer
      * @param array<string, mixed> $defaults
      * @return array<string, mixed>
      */
-    protected function record(mixed $configuration, array $defaults, string $path): array
+    protected function record(#[SensitiveParameter] mixed $configuration, array $defaults, string $path): array
     {
         if (! is_array($configuration)) {
             throw $this->invalidType($path, 'an array', $configuration);
@@ -860,7 +861,7 @@ class ConfigurationNormalizer
      *
      * @param array<string, mixed> $configuration
      */
-    protected function boolean(array $configuration, string $key, string $path): bool
+    protected function boolean(#[SensitiveParameter] array $configuration, string $key, string $path): bool
     {
         $value = $configuration[$key] ?? null;
 
@@ -876,7 +877,7 @@ class ConfigurationNormalizer
      *
      * @param array<string, mixed> $configuration
      */
-    protected function string(array $configuration, string $key, string $path): string
+    protected function string(#[SensitiveParameter] array $configuration, string $key, string $path): string
     {
         $value = $configuration[$key] ?? null;
 
@@ -892,7 +893,7 @@ class ConfigurationNormalizer
      *
      * @param array<string, mixed> $configuration
      */
-    protected function nullableString(array $configuration, string $key, string $path): ?string
+    protected function nullableString(#[SensitiveParameter] array $configuration, string $key, string $path): ?string
     {
         $value = $configuration[$key] ?? null;
 
@@ -908,7 +909,7 @@ class ConfigurationNormalizer
      *
      * @param array<string, mixed> $configuration
      */
-    protected function nullableClass(array $configuration, string $key, string $path): ?string
+    protected function nullableClass(#[SensitiveParameter] array $configuration, string $key, string $path): ?string
     {
         return $this->nullableString($configuration, $key, $path);
     }
@@ -918,7 +919,7 @@ class ConfigurationNormalizer
      *
      * @param array<string, mixed> $configuration
      */
-    protected function integer(array $configuration, string $key, string $path): int
+    protected function integer(#[SensitiveParameter] array $configuration, string $key, string $path): int
     {
         $value = $configuration[$key] ?? null;
 
@@ -964,7 +965,7 @@ class ConfigurationNormalizer
      *
      * @return array<string, mixed>
      */
-    protected function associativeArray(mixed $configuration, string $path): array
+    protected function associativeArray(#[SensitiveParameter] mixed $configuration, string $path): array
     {
         if (! is_array($configuration) || ($configuration !== [] && array_is_list($configuration))) {
             throw $this->invalidType($path, 'an associative array', $configuration);
@@ -976,7 +977,7 @@ class ConfigurationNormalizer
     /**
      * Create a consistent invalid-configuration exception.
      */
-    protected function invalidType(string $path, string $expected, mixed $value): InvalidArgumentException
+    protected function invalidType(string $path, string $expected, #[SensitiveParameter] mixed $value): InvalidArgumentException
     {
         return new InvalidArgumentException(sprintf(
             'Configuration value [%s] must be %s, %s given.',

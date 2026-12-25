@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Support;
 
+use Hypervel\Contracts\Container\Transient;
 use Hypervel\Coroutine\Coroutine;
 use Throwable;
 
 use function microtime;
 
-class Timebox
+class Timebox implements Transient
 {
     /**
      * Indicates if the timebox is allowed to return early.

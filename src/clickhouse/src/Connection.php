@@ -57,6 +57,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
+use SensitiveParameter;
 use stdClass;
 use Throwable;
 use UnitEnum;
@@ -121,6 +122,7 @@ class Connection extends BaseConnection implements LeasableConnection
      * Create a protocol connection with validated, unopened endpoint candidates.
      */
     public function __construct(
+        #[SensitiveParameter]
         array $config,
         protected ?EndpointSelector $selector,
         protected readonly RequestCompiler $compiler,

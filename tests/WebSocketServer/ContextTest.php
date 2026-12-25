@@ -4,14 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\WebSocketServer;
 
+use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Tests\TestCase;
 use Hypervel\WebSocketServer\Context;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
 
 class ContextTest extends TestCase
 {
+    /**
+     * Give the test coroutine a connection.
+     */
+    protected function setUpInCoroutine(): void
+    {
+        CoroutineContext::set(Context::FD, 1);
+    }
+
     public function testHas(): void
     {
         Context::set('a', 42);
@@ -147,5 +158,48 @@ class ContextTest extends TestCase
             return 1;
         }));
         $this->assertSame(1, Context::getOrSet('test.store.id', 2));
+    }
+
+    #[DataProvider('operationsUsingTheCurrentConnection')]
+    public function testThrowsWithoutAConnectionInScope(Closure $operation): void
+    {
+        CoroutineContext::set(Context::FD, 2);
+        Context::set('a', 42);
+        CoroutineContext::forget(Context::FD);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('only available in a coroutine that belongs to a connection');
+
+        $operation();
+    }
+
+    /**
+     * Provide the operations that read the current connection.
+     */
+    public static function operationsUsingTheCurrentConnection(): array
+    {
+        return [
+            'set' => [static fn () => Context::set('a', 1)],
+            'get' => [static fn () => Context::get('a')],
+            'has' => [static fn () => Context::has('a')],
+            'forget' => [static fn () => Context::forget('a')],
+            'release' => [static fn () => Context::release()],
+            'copyFrom' => [static fn () => Context::copyFrom(2)],
+            'copyFrom with a missing source' => [static fn () => Context::copyFrom(999)],
+        ];
+    }
+
+    public function testExplicitConnectionIdsWorkWithoutAConnectionInScope(): void
+    {
+        CoroutineContext::set(Context::FD, 2);
+        Context::set('a', 42);
+        CoroutineContext::forget(Context::FD);
+
+        $this->assertSame(42, Context::get('a', fd: 2));
+        $this->assertTrue(Context::has('a', 2));
+
+        Context::release(2);
+
+        $this->assertArrayNotHasKey(2, Context::getStorage());
     }
 }

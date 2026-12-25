@@ -25,6 +25,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -82,6 +83,7 @@ class CurlStreamingBody implements StreamInterface
         protected ?CurlStreamingConnection $connection,
         protected ?EasyHandle $easy,
         protected CurlStreamingSink $buffer,
+        #[SensitiveParameter]
         protected array $options,
         protected float $startedAt,
         protected ?float $headerDeadline,
@@ -281,7 +283,7 @@ class CurlStreamingBody implements StreamInterface
         $this->factory = null;
         $this->easy = null;
 
-        $retry = function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+        $retry = function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
             if ($this->exposed) {
                 return Create::rejectionFor(new RuntimeException('Cannot retry a streaming request after exposing its response.'));
             }

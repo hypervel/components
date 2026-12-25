@@ -12,6 +12,7 @@ use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
 use RuntimeException;
+use SensitiveParameter;
 
 use function base64_decode;
 use function base64_encode;
@@ -149,7 +150,11 @@ class EnvironmentEncryptCommand extends Command
 
         $this->components->info('Environment successfully encrypted.');
 
-        $this->components->twoColumnDetail('Key', $keyPassed ? $key : 'base64:' . base64_encode($key));
+        // Unlike upstream, a key the caller supplied is not printed back into the output and its logs.
+        if (! $keyPassed) {
+            $this->components->twoColumnDetail('Key', 'base64:' . base64_encode($key));
+        }
+
         $this->components->twoColumnDetail('Cipher', $cipher);
         $this->components->twoColumnDetail('Encrypted file', $encryptedFile);
 
@@ -242,7 +247,7 @@ class EnvironmentEncryptCommand extends Command
     /**
      * Parse the encryption key.
      */
-    protected function parseKey(string $key): string
+    protected function parseKey(#[SensitiveParameter] string $key): string
     {
         if (Str::startsWith($key, $prefix = 'base64:')) {
             $key = base64_decode(Str::after($key, $prefix));

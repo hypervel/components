@@ -636,12 +636,19 @@ class PendingRequest
     }
 
     /**
-     * Create the logical PSR request for a short-circuit response.
+     * Create the PSR request before it reaches the HTTP client.
+     *
+     * The default cache key, a cached response and a fake response all need the request the PSR hooks
+     * produce. The hooks run once: later calls return the same request.
      *
      * @internal
      */
     public function createPsrRequest(): RequestInterface
     {
+        if ($this->psrRequest !== null) {
+            return $this->psrRequest;
+        }
+
         $this->finalizeUri();
 
         if (! $this->bodyPrepared) {
@@ -673,6 +680,16 @@ class PendingRequest
         $this->attemptBodyOffset = $this->streamOffset($request->getBody());
 
         return $this;
+    }
+
+    /**
+     * Get the captured PSR request, if the PSR hooks have run.
+     *
+     * @internal
+     */
+    public function capturedPsrRequest(): ?RequestInterface
+    {
+        return $this->psrRequest;
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Hypervel\Reverb;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Exceptions\InvalidApplication;
 use Hypervel\Support\Collection;
+use SensitiveParameter;
 
 class ConfigApplicationProvider implements ApplicationProvider
 {
@@ -24,7 +25,14 @@ class ConfigApplicationProvider implements ApplicationProvider
      */
     public function all(): Collection
     {
-        return $this->applications->map(fn (array $app) => $this->buildApplication($app));
+        $applications = [];
+
+        // A collection method would hold every application's secret in its frame when one fails to build.
+        foreach ($this->applications as $key => $app) {
+            $applications[$key] = $this->buildApplication($app);
+        }
+
+        return new Collection($applications);
     }
 
     /**
@@ -68,7 +76,7 @@ class ConfigApplicationProvider implements ApplicationProvider
      *
      * @param array<string, mixed> $app
      */
-    protected function buildApplication(array $app): Application
+    protected function buildApplication(#[SensitiveParameter] array $app): Application
     {
         $maxConnections = $app['max_connections'] ?? null;
 

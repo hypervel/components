@@ -28,6 +28,7 @@ use Redis;
 use RedisCluster;
 use RedisClusterException;
 use RedisException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -933,10 +934,12 @@ class RedisProxy implements ConnectionContract
      * @param array<string, mixed> $context
      */
     private function createSubscriber(
+        #[SensitiveParameter]
         array $config,
         string $host,
         int $port,
         ?string $scheme,
+        #[SensitiveParameter]
         array $context,
     ): Subscriber {
         /** @var null|array<int, string>|string $password */

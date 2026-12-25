@@ -27,6 +27,7 @@ use Hypervel\Scout\Searchable;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModelWithNativeEmbedding;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModelWithPrecomputedEmbedding;
 use InvalidArgumentException;
@@ -52,6 +53,7 @@ use function strtr;
 #[WithConfig('ai.caching.embeddings.store', 'array')]
 class MeilisearchEngineTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     /**
@@ -1469,6 +1471,19 @@ class MeilisearchEngineTest extends TestCase
         ];
     }
 
+    public function testGenerateTenantTokenHidesTheApiKeyFromExceptionTraces(): void
+    {
+        $engine = new MeilisearchEngine(Double::for(Client::class)->strict());
+
+        $this->assertTraceArgumentsHide(
+            'secret-parent-key',
+            fn () => $engine->generateTenantToken([], '', 'secret-parent-key'),
+        );
+    }
+
+    /**
+     * Create a Meilisearch API exception.
+     */
     protected function apiException(int $status, string $code): ApiException
     {
         return new ApiException(new Response($status), [

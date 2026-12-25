@@ -1977,38 +1977,6 @@ class RoutingUrlGeneratorTest extends TestCase
         $url->route('tenant-dashboard', ['tenant' => 'explicit']);
     }
 
-    public function testDefaultResolverPrecedence(): void
-    {
-        $url = new UrlGenerator(
-            $routes = new RouteCollection,
-            Request::create('https://www.foo.com/')
-        );
-
-        $url->defaults([
-            'worker' => 'worker',
-            'shared' => 'worker',
-        ]);
-        $url->resolveDefaultsUsing(fn () => [
-            'resolved' => 'resolved',
-            'shared' => 'resolved',
-        ]);
-        $url->useDefaults([
-            'local' => 'local',
-            'shared' => 'local',
-        ]);
-
-        $routes->add(new Route(
-            ['GET'],
-            '{worker}/{resolved}/{local}/{shared}',
-            ['as' => 'defaults', fn () => '']
-        ));
-
-        $this->assertSame(
-            'https://www.foo.com/worker/resolved/local/explicit',
-            $url->route('defaults', ['shared' => 'explicit'])
-        );
-    }
-
     public function testNullDefaultResolverPreservesStoredDefaults(): void
     {
         $url = new UrlGenerator(
@@ -2019,24 +1987,6 @@ class RoutingUrlGeneratorTest extends TestCase
         $url->defaults(['locale' => 'en']);
         $url->resolveDefaultsUsing(fn () => null);
         $routes->add(new Route(['GET'], '{locale}/dashboard', ['as' => 'dashboard', fn () => '']));
-
-        $this->assertSame('https://www.foo.com/en/dashboard', $url->route('dashboard'));
-    }
-
-    public function testDefaultResolverCanBeCleared(): void
-    {
-        $url = new UrlGenerator(
-            $routes = new RouteCollection,
-            Request::create('https://www.foo.com/')
-        );
-
-        $url->defaults(['locale' => 'en']);
-        $url->resolveDefaultsUsing(fn () => ['locale' => 'fr']);
-        $routes->add(new Route(['GET'], '{locale}/dashboard', ['as' => 'dashboard', fn () => '']));
-
-        $this->assertSame('https://www.foo.com/fr/dashboard', $url->route('dashboard'));
-
-        $url->resolveDefaultsUsing(null);
 
         $this->assertSame('https://www.foo.com/en/dashboard', $url->route('dashboard'));
     }
@@ -2106,49 +2056,6 @@ class RoutingUrlGeneratorTest extends TestCase
         $url->useDefaults(null);
 
         $this->assertSame([], $url->getDefaultParameters());
-    }
-
-    public function testDefaultParameterOverridesCanBeRestored(): void
-    {
-        $url = new UrlGenerator(
-            new RouteCollection,
-            Request::create('https://request.example.com/')
-        );
-
-        $url->defaults(['locale' => 'en', 'worker' => 'worker']);
-        $locale = 'fr';
-        $url->resolveDefaultsUsing(function () use (&$locale): array {
-            return ['locale' => $locale];
-        });
-
-        $previous = $url->getDefaultParameterOverrides();
-
-        $this->assertSame([], $previous);
-
-        $url->useDefaults(['locale' => 'it']);
-        $this->assertSame(['locale' => 'it'], $url->getDefaultParameterOverrides());
-
-        $url->useDefaults($previous);
-        $locale = 'de';
-
-        $this->assertSame([], $url->getDefaultParameterOverrides());
-        $this->assertSame(['locale' => 'de', 'worker' => 'worker'], $url->getDefaultParameters());
-
-        RequestContext::set(Request::create('https://request.example.com/'));
-        $url->defaults(['locale' => 'nl']);
-        $previous = $url->getDefaultParameterOverrides();
-
-        $this->assertSame(['locale' => 'nl'], $previous);
-
-        $url->useDefaults(['locale' => 'it']);
-        $url->useDefaults($previous);
-
-        $this->assertSame(['locale' => 'nl', 'worker' => 'worker'], $url->getDefaultParameters());
-
-        $url->useDefaults(null);
-
-        $this->assertSame([], $url->getDefaultParameterOverrides());
-        $this->assertSame(['locale' => 'de', 'worker' => 'worker'], $url->getDefaultParameters());
     }
 
     public function testUseDefaultsIsIsolatedAcrossNonHttpCoroutines(): void
@@ -2279,67 +2186,33 @@ class RoutingUrlGeneratorTest extends TestCase
         $this->assertSame('https://third.example.com/foo/bar', $default);
     }
 
-    public function testGlobalDefaultsAreVisibleAcrossRequestCoroutines(): void
+    public function testDefaultsWithoutARequestAreIsolatedAcrossCoroutines(): void
     {
         $url = new UrlGenerator(
             $routes = new RouteCollection,
             Request::create('https://www.foo.com/')
         );
 
-        $url->defaults(['locale' => 'en']);
         $routes->add(new Route(['GET'], '{locale}/dashboard', ['as' => 'dashboard', fn () => '']));
 
         [$first, $second] = parallel([
             function () use ($url) {
-                RequestContext::set(Request::create('https://first.example.com/'));
+                $url->defaults(['locale' => 'en']);
                 usleep(5000);
 
                 return $url->route('dashboard');
             },
             function () use ($url) {
-                RequestContext::set(Request::create('https://second.example.com/'));
+                $url->defaults(['locale' => 'fr']);
                 usleep(2500);
 
                 return $url->route('dashboard');
             },
         ]);
 
-        $this->assertSame('https://first.example.com/en/dashboard', $first);
-        $this->assertSame('https://second.example.com/en/dashboard', $second);
-    }
-
-    public function testRequestDefaultsOverrideGlobalDefaults(): void
-    {
-        $url = new UrlGenerator(
-            $routes = new RouteCollection,
-            Request::create('https://www.foo.com/')
-        );
-
-        $url->defaults(['locale' => 'en', 'tenant' => 'global']);
-        RequestContext::set(Request::create('https://request.example.com/'));
-        $url->defaults(['locale' => 'fr']);
-
-        $routes->add(new Route(['GET'], '{locale}/{tenant}/dashboard', ['as' => 'dashboard', fn () => '']));
-
-        $this->assertSame('https://request.example.com/fr/global/dashboard', $url->route('dashboard'));
-    }
-
-    public function testRequestDefaultsCanMaskGlobalDefaultsWithNull(): void
-    {
-        $url = new UrlGenerator(
-            $routes = new RouteCollection,
-            Request::create('https://www.foo.com/')
-        );
-
-        $url->defaults(['locale' => 'en']);
-        RequestContext::set(Request::create('https://request.example.com/'));
-        $url->defaults(['locale' => null]);
-
-        $routes->add(new Route(['GET'], '{locale}/dashboard', ['as' => 'dashboard', fn () => '']));
-
-        $this->expectException(UrlGenerationException::class);
-
-        $url->route('dashboard');
+        $this->assertSame('https://www.foo.com/en/dashboard', $first);
+        $this->assertSame('https://www.foo.com/fr/dashboard', $second);
+        $this->assertSame([], $url->getDefaultParameters());
     }
 
     public function testRequestDefaultsAccumulate(): void

@@ -14,6 +14,7 @@ use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\PoolDefinition;
 use Hypervel\ObjectPool\PoolProxy;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
 use function method_exists;
@@ -31,6 +32,7 @@ class FilesystemPoolProxy extends PoolProxy implements Cloud, FlysystemFilesyste
         PoolDefinition $definition,
         Closure $createCallback,
         Factory $pools,
+        #[SensitiveParameter]
         protected array $config,
         ?Closure $releaseCallback = null,
     ) {

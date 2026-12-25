@@ -17,6 +17,7 @@ use Hypervel\Support\RebindsCallbacksToSelf;
 use InvalidArgumentException;
 use ReflectionException;
 use RuntimeException;
+use SensitiveParameter;
 use UnitEnum;
 
 use function array_unique;
@@ -468,7 +469,7 @@ class AuthManager implements FactoryContract
      *
      * @param array<array-key, mixed> $parameters
      */
-    public function __call(string $method, array $parameters): mixed
+    public function __call(string $method, #[SensitiveParameter] array $parameters): mixed
     {
         return $this->guard()->{$method}(...$parameters);
     }

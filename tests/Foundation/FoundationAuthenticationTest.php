@@ -14,7 +14,9 @@ use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithAuthentication;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -24,6 +26,7 @@ use function is_null;
 class FoundationAuthenticationTest extends TestCase
 {
     use InteractsWithAuthentication;
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     protected Application $app;
@@ -228,5 +231,20 @@ class FoundationAuthenticationTest extends TestCase
         $this->setupProvider($credentials);
 
         $this->assertInvalidCredentials($credentials);
+    }
+
+    public function testCredentialsAreHiddenFromExceptionTraces(): void
+    {
+        $auth = Double::for(AuthManager::class)->strict();
+        $auth->expects('guard')->resolves(fn () => throw new InvalidArgumentException('Auth guard [missing] is not defined.'));
+
+        $app = Double::for(Application::class, override: true)->strict();
+        $app->expects('make')->with('auth')->returns($auth);
+        $this->app = $app->instance();
+
+        $this->assertTraceArgumentsHide(
+            'secret_password',
+            fn () => $this->assertCredentials($this->credentials, 'missing'),
+        );
     }
 }

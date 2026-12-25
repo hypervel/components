@@ -14,6 +14,8 @@ use Hypervel\Testbench\TestCase;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter as FlysystemLocalAdapter;
 
+use function serialize;
+
 #[WithConfig('filesystems.disks.local.serve', true)]
 class ServeFileTest extends TestCase
 {
@@ -34,6 +36,7 @@ class ServeFileTest extends TestCase
             Storage::put('serve-file-test%2F.txt', 'Hello Percent Escape');
             Storage::put('nested/folder/serve-file-test.txt', 'Hello Nested');
             Storage::disk('served-test')->put('serve-file-test.txt', 'Hello Custom Driver');
+            Storage::disk('served-public')->put('serve-file-test.txt', 'Hello Public');
             Storage::disk('scoped-grandchild')->put('serve-file-test.txt', 'Hello Scoped Child');
             Storage::disk('scoped-owner')->put('serve-file-test.txt', 'Hello Scoped Owner');
         });
@@ -46,6 +49,7 @@ class ServeFileTest extends TestCase
                 'nested/folder/serve-file-test.txt',
             ]);
             Storage::disk('served-test')->delete('serve-file-test.txt');
+            Storage::disk('served-public')->delete('serve-file-test.txt');
             Storage::disk('scoped-grandchild')->delete('serve-file-test.txt');
             Storage::disk('scoped-owner')->delete('serve-file-test.txt');
         });
@@ -75,6 +79,14 @@ class ServeFileTest extends TestCase
                 'root' => $app->storagePath('app/served-test'),
                 'url' => '/served-test',
                 'serve' => true,
+            ],
+            'filesystems.disks.served-public' => [
+                'driver' => 'local',
+                'root' => $app->storagePath('app/served-public'),
+                'url' => '/served-public',
+                'serve' => true,
+                'visibility' => 'public',
+                'secret' => 'served-disk-secret',
             ],
             'filesystems.disks.served-parent' => [
                 'driver' => 'local',
@@ -129,6 +141,33 @@ class ServeFileTest extends TestCase
 
         $response->assertOk();
         $this->assertSame('Hello Custom Driver', $response->streamedContent());
+    }
+
+    public function testPublicDiskServesAFileWithoutASignature(): void
+    {
+        $response = $this->get('/served-public/serve-file-test.txt');
+
+        $response->assertOk();
+        $this->assertSame('Hello Public', $response->streamedContent());
+    }
+
+    public function testCachedRoutesDoNotStoreTheDiskConfiguration(): void
+    {
+        $routes = Route::getRoutes();
+
+        foreach (['storage.served-public', 'storage.served-public.upload'] as $name) {
+            $route = $routes->getByName($name);
+            $route->prepareForSerialization();
+
+            $this->assertStringNotContainsString('served-disk-secret', serialize($route->getAction()));
+        }
+    }
+
+    public function testItWill404OnAControlCharacterInThePath(): void
+    {
+        $response = $this->get('/served-public/serve-%00file-test.txt');
+
+        $response->assertNotFound();
     }
 
     public function testItCanServeAnExistingFile(): void

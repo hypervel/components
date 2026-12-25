@@ -338,12 +338,15 @@ The action must implement `Hypervel\Fortify\Contracts\CreatesNewUsers`:
 
 ```php
 use Hypervel\Contracts\Auth\Authenticatable;
+use SensitiveParameter;
 
-public function create(array $input): Authenticatable
+public function create(#[SensitiveParameter] array $input): Authenticatable
 {
     // Validate input and create the correct user model.
 }
 ```
+
+The `SensitiveParameter` attribute keeps the submitted password out of exception stack traces.
 
 After registration, Fortify logs the created user into the current default guard.
 

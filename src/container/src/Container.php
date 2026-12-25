@@ -38,6 +38,7 @@ use Throwable;
 use TypeError;
 
 use function array_all;
+use function array_find;
 use function array_key_exists;
 use function array_last;
 use function array_map;
@@ -103,6 +104,13 @@ class Container implements ContainerContract
      * @var array<string, array{concrete: Closure, shared: bool}>
      */
     protected array $bindings = [];
+
+    /**
+     * The class each abstract is bound to, for the bindings registered with a class name.
+     *
+     * @var array<string, string>
+     */
+    protected array $boundConcretes = [];
 
     /**
      * The container's method bindings.
@@ -688,7 +696,10 @@ class Container implements ContainerContract
         // If the factory is not a Closure, it means it is just a class name which is
         // bound into this container to the abstract type and we will just wrap it
         // up inside its own Closure to give us more convenience when extending.
-        if (! $concrete instanceof Closure) {
+        if ($concrete instanceof Closure) {
+            unset($this->boundConcretes[$abstract]);
+        } else {
+            $this->boundConcretes[$abstract] = $concrete;
             $concrete = $this->getClosure($abstract, $concrete);
         }
 
@@ -708,6 +719,14 @@ class Container implements ContainerContract
     protected function getClosure(string $abstract, string $concrete): Closure
     {
         return static function ($container, $parameters = []) use ($abstract, $concrete) {
+            // A build with parameters is never kept, so only the instance a singleton keeps is checked.
+            if ($parameters === []
+                && ($container->bindings[$abstract]['shared'] ?? false)
+                && ! isset($container->scopedInstances[$abstract])
+            ) {
+                $container->ensureSingletonConcreteIsWorkerShared($abstract, $concrete);
+            }
+
             if ($abstract === $concrete) {
                 return $container->buildForResolution(
                     $concrete,
@@ -721,6 +740,105 @@ class Container implements ContainerContract
                 raiseEvents: false
             );
         };
+    }
+
+    /**
+     * Ensure the class behind a singleton binding can be kept for the lifetime of the worker.
+     *
+     * @throws BindingResolutionException
+     */
+    protected function ensureSingletonConcreteIsWorkerShared(string $abstract, string $concrete): void
+    {
+        if ($abstract !== $concrete && $this->isScoped($concrete)) {
+            throw new BindingResolutionException(
+                "[{$abstract}] is registered as a singleton, but its concrete [{$concrete}] is scoped to one request or job. "
+                . "Register [{$abstract}] with scoped() instead."
+            );
+        }
+
+        // Anything registered for the concrete builds it under that registration's own rules.
+        if ($abstract === $concrete || ! $this->bound($concrete)) {
+            $this->ensureNoExecutionScopedDependencies($concrete);
+        }
+    }
+
+    /**
+     * Ensure a class kept for the lifetime of the worker takes no constructor dependency scoped to one execution.
+     *
+     * A worker-shared object that holds a scoped object keeps the first request's
+     * copy and hands it to every later request.
+     *
+     * @throws BindingResolutionException
+     */
+    protected function ensureNoExecutionScopedDependencies(string $concrete): void
+    {
+        // A name that is not a class fails in the build with the usual error.
+        if (! class_exists($concrete)) {
+            return;
+        }
+
+        $recipe = $this->getBuildRecipe($concrete);
+
+        if ($recipe->selfBuilding || $recipe->parameters === []) {
+            return;
+        }
+
+        $scopedParameter = $recipe->executionScopedParameter;
+
+        if ($scopedParameter === null) {
+            // Contextual bindings are looked up for the class at the top of the build stack.
+            $resolutionState = $this->getOrCreateResolutionState();
+            $resolutionState->buildStack[] = $concrete;
+
+            try {
+                $scopedParameter = array_find(
+                    $recipe->parameters,
+                    fn (ParameterRecipe $parameter): bool => $this->resolvesScopedClass($parameter),
+                )?->name;
+            } finally {
+                array_pop($resolutionState->buildStack);
+            }
+        }
+
+        if ($scopedParameter !== null) {
+            throw new BindingResolutionException(
+                "[{$concrete}] is shared for the lifetime of the worker, but its constructor parameter [\${$scopedParameter}] is scoped to one request or job. "
+                . "Mark [{$concrete}] with #[Scoped], register it with scoped(), or resolve the dependency when it is used."
+            );
+        }
+    }
+
+    /**
+     * Determine whether a class-typed constructor parameter resolves to a scoped instance.
+     */
+    protected function resolvesScopedClass(ParameterRecipe $parameter): bool
+    {
+        // A contextual attribute supplies the value itself, and the build recipe has already classified it.
+        if ($parameter->className === null || $parameter->contextualAttribute !== null) {
+            return false;
+        }
+
+        $abstract = $this->getAlias($parameter->className);
+        $given = $this->getContextualConcrete($abstract);
+
+        // A contextual class is resolved by name. A closure or an array supplies its own values.
+        if ($given !== null) {
+            return is_string($given) && $this->isScoped($given);
+        }
+
+        if ($parameter->hasDefault && ! $this->bound($parameter->className)) {
+            return false;
+        }
+
+        // A bind() to a class name keeps that class's own lifetime. An interface bound by its
+        // attributes is registered as scoped only once it is first resolved.
+        return $this->isScoped($abstract)
+            || (isset($this->boundConcretes[$abstract])
+                && ! $this->bindings[$abstract]['shared']
+                && $this->isScoped($this->boundConcretes[$abstract]))
+            || (! isset($this->bindings[$abstract])
+                && interface_exists($abstract)
+                && $this->getScopedType($abstract) === 'scoped');
     }
 
     /**
@@ -1465,10 +1583,16 @@ class Container implements ContainerContract
                     }
                 }
 
-                if (! $needsContextualBuild
+                $publishesWorkerShared = ! $needsContextualBuild
                     && ! $transientResolution
-                    && $this->shouldCoordinateSharedResolution($abstract, $concrete, $raiseEvents)
-                ) {
+                    && $this->publishesWorkerSharedInstance($abstract, $concrete, $raiseEvents);
+
+                // A binding's class is checked by its own closure, which knows the class it builds.
+                if ($publishesWorkerShared && is_string($concrete)) {
+                    $this->ensureNoExecutionScopedDependencies($concrete);
+                }
+
+                if ($publishesWorkerShared && SwooleCoroutine::getCid() > 0) {
                     // A binding condition can yield before this coroutine claims the first build.
                     if (isset($this->sharedResolutions[$abstract])) {
                         $waitingFor = $this->sharedResolutions[$abstract];
@@ -1643,14 +1767,14 @@ class Container implements ContainerContract
     /**
      * Determine whether this miss can publish a worker-shared instance.
      */
-    protected function shouldCoordinateSharedResolution(
+    protected function publishesWorkerSharedInstance(
         string $abstract,
         mixed $concrete,
         bool $raiseEvents,
     ): bool {
         // Scoped types are shared only within one execution. Check them before
-        // the broader shared test so they never create worker-shared coordination.
-        if (SwooleCoroutine::getCid() <= 0 || $this->isScoped($abstract)) {
+        // the broader shared test so they never count as worker-shared.
+        if ($this->isScoped($abstract)) {
             return false;
         }
 
@@ -1727,7 +1851,7 @@ class Container implements ContainerContract
                 'resolve', 'getAlias', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray',
                 'getContextualConcrete', 'findInContextualBindings', 'currentBuildStack', 'getResolutionState',
                 'getScopedType', 'isExplicitlyShared', 'isScoped', 'isShared', 'getConcrete',
-                'shouldCoordinateSharedResolution', 'isBuildable', 'build', 'getExtenders',
+                'publishesWorkerSharedInstance', 'isBuildable', 'build', 'getExtenders',
                 'fireCallbackArray', 'fireCallbacksForType', 'fireAfterResolvingCallbacks',
             ],
             fn (string $method): bool => (new ReflectionMethod($this, $method))->class === self::class,
@@ -2032,9 +2156,8 @@ class Container implements ContainerContract
         }
 
         $parameters = [];
-        $executionScoped = false;
+        $executionScopedParameter = null;
         $onlyClassDependencies = true;
-        $canDeriveExecutionScope = ! $selfBuilding && ! is_a($concrete, Transient::class, true);
 
         foreach ($constructor->getParameters() as $index => $parameter) {
             $recipe = ParameterRecipe::fromParameter($parameter, $concrete);
@@ -2046,14 +2169,16 @@ class Container implements ContainerContract
 
             $contextualAttribute = $recipe->contextualAttribute;
 
-            if ($canDeriveExecutionScope
-                && ! $executionScoped
+            if (! $selfBuilding
+                && $executionScopedParameter === null
                 && $contextualAttribute !== null
                 && is_a($contextualAttribute->getName(), ExecutionScopedAttribute::class, true)
             ) {
                 $attribute = $contextualAttribute->newInstance();
-                $executionScoped = $attribute instanceof ExecutionScopedAttribute
-                    && $attribute->isExecutionScoped();
+
+                if ($attribute instanceof ExecutionScopedAttribute && $attribute->isExecutionScoped()) {
+                    $executionScopedParameter = $recipe->name;
+                }
             }
         }
 
@@ -2062,9 +2187,10 @@ class Container implements ContainerContract
             hasConstructor: true,
             classAttributes: $classAttributes,
             parameters: $parameters,
-            executionScoped: $executionScoped,
+            executionScoped: $executionScopedParameter !== null && ! is_a($concrete, Transient::class, true),
             selfBuilding: $selfBuilding,
             onlyClassDependencies: $onlyClassDependencies,
+            executionScopedParameter: $executionScopedParameter,
         );
     }
 
@@ -2938,6 +3064,7 @@ class Container implements ContainerContract
         $this->aliases = [];
         $this->resolved = [];
         $this->bindings = [];
+        $this->boundConcretes = [];
         $this->instances = [];
         $this->autoSingletons = [];
         $this->forgetRememberedResolutions();

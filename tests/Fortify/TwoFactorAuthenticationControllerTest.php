@@ -231,6 +231,29 @@ class TwoFactorAuthenticationControllerTest extends TestCase
         $this->assertEquals('foo', $response->original['secretKey']);
     }
 
+    public function testResponsesHoldingSecretsAreNotStoredByTheBrowser(): void
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+            'two_factor_secret' => encrypt('foo'),
+            'two_factor_recovery_codes' => encrypt(json_encode(['code'])),
+        ]);
+
+        foreach (['secret-key', 'qr-code', 'recovery-codes'] as $endpoint) {
+            $this->actingAs($user)->getJson("/user/two-factor-{$endpoint}")
+                ->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private');
+        }
+
+        $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null])->save();
+
+        $this->actingAs($user)->getJson('/user/two-factor-recovery-codes')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-cache, private');
+    }
+
     #[DefineEnvironment('withConfirmedTwoFactorAuthentication')]
     public function testTwoFactorAuthenticationCanBeConfirmed(): void
     {

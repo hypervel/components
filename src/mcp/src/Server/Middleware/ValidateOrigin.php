@@ -6,21 +6,16 @@ namespace Hypervel\Mcp\Server\Middleware;
 
 use Closure;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Http\Origin;
 use Hypervel\Http\Request;
 use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Str;
-use Hypervel\Support\Uri;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_any;
 use function count;
-use function in_array;
 use function is_string;
-use function strpbrk;
-use function substr_count;
 
 class ValidateOrigin
 {
@@ -65,10 +60,9 @@ class ValidateOrigin
      */
     protected function allowed(string $origin): bool
     {
-        $normalized = $this->normalize($origin);
+        $normalized = Origin::fromHeader($origin);
 
-        // Browsers send only a scheme, host and port, so a header with a path, query or fragment is malformed.
-        if ($normalized === null || ! $this->isBareOrigin($origin)) {
+        if ($normalized === null) {
             return false;
         }
 
@@ -76,54 +70,22 @@ class ValidateOrigin
             ? (static::$servingOriginResolver)()
             : null;
 
-        if ($servingOrigin !== null && $normalized === $this->normalize($servingOrigin)) {
+        if ($servingOrigin !== null && $normalized === Origin::normalize($servingOrigin)) {
             return true;
         }
 
         // Trust configured origins, never the incoming request's Host header.
-        if ($normalized === $this->normalize($this->config->string('app.url'))) {
+        if ($normalized === Origin::normalize($this->config->string('app.url'))) {
             return true;
         }
 
         // Unlike upstream, loopback origins are not trusted implicitly: a local web app on the
-        // browser user's machine is not necessarily one the server operator trusts. A configured
-        // entry with a path never matches either, rather than trusting every app on its host.
+        // browser user's machine is not necessarily one the server operator trusts.
         return array_any(
             // @phpstan-ignore hypervel.untypedConfigRead (An origin may be configured as one string or a list.)
             Arr::wrap($this->config->get('mcp.allowed_origins')),
-            fn (mixed $allowed): bool => $allowed === '*' || (
-                is_string($allowed)
-                && $this->isBareOrigin(Str::chopEnd($allowed, '/'))
-                && $this->normalize($allowed) === $normalized
-            ),
+            static fn (mixed $allowed): bool => is_string($allowed) && Origin::matches($normalized, $allowed),
         );
-    }
-
-    /**
-     * Determine whether the value has no path, query or fragment after its scheme and authority.
-     */
-    protected function isBareOrigin(string $value): bool
-    {
-        return substr_count($value, '/') === 2 && strpbrk($value, '?#') === false;
-    }
-
-    /**
-     * Reduce an HTTP URL to its normalized origin without making a network request.
-     */
-    protected function normalize(string $origin): ?string
-    {
-        try {
-            $uri = Uri::of($origin);
-        } catch (InvalidArgumentException) {
-            return null;
-        }
-
-        if (! in_array($uri->scheme(), ['http', 'https'], true)
-            || $uri->host() === null || $uri->user() !== null) {
-            return null;
-        }
-
-        return $uri->scheme() . '://' . $uri->authority();
     }
 
     /**

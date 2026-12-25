@@ -507,11 +507,11 @@ You may also replace the defaults for the current request, job, or command using
 URL::useDefaults(['locale' => 'fr']);
 ```
 
-Calling `useDefaults` again replaces the previous values, including values registered with `URL::defaults` during the current request. Pass `null` to clear them.
+Calling `useDefaults` again replaces the previous values, including values registered with `URL::defaults` during the current request, job, or command. Pass `null` to clear them.
 
 Before making a temporary change, you may save the current values using the `getDefaultParameterOverrides` method and pass them back to `useDefaults` when your work finishes. This method only returns the defaults set for the current request, job, or command.
 
-During a request, `URL::defaults` merges values for that request. Outside a request, it changes the defaults for the entire worker, so jobs and commands should use `useDefaults` for temporary values. Worker defaults are applied first, followed by resolved defaults, and then values set with `useDefaults` or with `URL::defaults` during a request. Parameters passed directly to the `route` helper always take priority.
+Like a request, a job or command that calls `URL::defaults` only sets values for itself. To set defaults for the entire worker, call `URL::defaults` from the `boot` method of a service provider, or register a resolver. Worker defaults are applied first, followed by resolved defaults, and then the values set with `useDefaults` or `URL::defaults` during the current request, job, or command. Parameters passed directly to the `route` helper always take priority.
 
 <a name="url-defaults-middleware-priority"></a>
 #### URL Defaults and Middleware Priority

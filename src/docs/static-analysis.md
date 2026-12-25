@@ -1294,6 +1294,8 @@ Pass request values to the methods that use them, or keep them in [CoroutineCont
 
 - A property of a shared service that keeps the current request, a response, a user, an uploaded file or a model, whether a method assigns it or the constructor receives it. (`hypervel.workerSharedState`)
 - A shared middleware, controller or job that writes to its own properties while handling a request or running a job. (`hypervel.workerSharedState`)
+- A shared service whose constructor injects a [scoped](/docs/{{version}}/container#binding-scoped) service, or a value from an attribute such as `CurrentUser`. The container refuses to build such a class. (`hypervel.workerSharedState`)
+- A [custom cast](/docs/{{version}}/eloquent-mutators#custom-casts) that writes to its own properties outside its constructor, since Eloquent reuses one cast object for every model and request. (`hypervel.workerSharedState`)
 - A static property or global variable written while handling a request or running a job, or one that keeps any of the values above. Global variables are `$GLOBALS` entries, and names a function binds with a `global` statement that isn't inside a condition or loop. The unbounded-cache check does not inspect global arrays. (`hypervel.staticStateMutation`)
 - An array on a static property or shared service whose keys come from the request or user, such as `$this->visits[$request->ip()]`, since it can grow for as long as the worker runs. Use a cache store with an expiry instead. Keys limited to a small set of values, such as booleans or constants, are not reported, and neither is an array the same method has just reset. When the array is bounded in a way the analysis cannot see, ignore the diagnostic with a reason. (`hypervel.unboundedWorkerCache`)
 

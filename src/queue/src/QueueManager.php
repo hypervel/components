@@ -37,6 +37,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use InvalidArgumentException;
+use SensitiveParameter;
 use UnitEnum;
 
 use function array_search;
@@ -500,7 +501,7 @@ class QueueManager implements FactoryContract, MonitorContract
      * @param array<string, mixed> $config
      * @param list<string> $path
      */
-    protected function ensureConnectionsAreAcyclic(array $config, string $driver, array $path = []): void
+    protected function ensureConnectionsAreAcyclic(#[SensitiveParameter] array $config, string $driver, array $path = []): void
     {
         if (($config['driver'] ?? null) !== $driver || ! is_array($config['connections'] ?? null)) {
             return;

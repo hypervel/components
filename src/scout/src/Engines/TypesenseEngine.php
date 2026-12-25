@@ -29,6 +29,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
+use SensitiveParameter;
 use stdClass;
 use Typesense\Client as Typesense;
 use Typesense\Collection as TypesenseCollection;
@@ -98,6 +99,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     public function __construct(
         protected Typesense $typesense,
         protected int $maxTotalResults,
+        #[SensitiveParameter]
         protected array $config = []
     ) {
     }

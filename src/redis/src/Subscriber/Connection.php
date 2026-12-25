@@ -6,6 +6,7 @@ namespace Hypervel\Redis\Subscriber;
 
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function fgets;
@@ -52,6 +53,7 @@ class Connection
         int $port = 6379,
         float $timeout = 5.0,
         ?string $scheme = null,
+        #[SensitiveParameter]
         array $context = [],
     ) {
         $endpoint = $this->endpoint($host, $port, $scheme, $context);
@@ -85,7 +87,7 @@ class Connection
     /**
      * Send a complete command to Redis.
      */
-    public function send(string $data): bool
+    public function send(#[SensitiveParameter] string $data): bool
     {
         $written = 0;
         $length = strlen($data);
@@ -155,6 +157,7 @@ class Connection
         string $host,
         int $port,
         ?string $scheme,
+        #[SensitiveParameter]
         array $context,
     ): string {
         if ($host === '') {

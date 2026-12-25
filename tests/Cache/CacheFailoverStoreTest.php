@@ -8,6 +8,7 @@ use BadMethodCallException;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Events\CacheFailedOver;
+use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullSentinel;
@@ -755,6 +756,38 @@ class CacheFailoverStoreTest extends TestCase
         $this->assertSame('gen-2', $fallback->get('token')['value']);
     }
 
+    public function testTaggedFlushInvalidatesEntriesALowerPriorityStoreHolds(): void
+    {
+        $primary = new FailoverTestSwitchableStore;
+        $store = $this->makeFailoverStore(['primary' => $primary, 'fallback' => new ArrayStore]);
+
+        $primary->reachable = false;
+        $store->tags(['people'])->put('name', 'written during an outage', 60);
+
+        $primary->reachable = true;
+        $this->assertTrue($store->tags(['people'])->flush());
+
+        $primary->reachable = false;
+        $this->assertNull($store->tags(['people'])->get('name'));
+    }
+
+    public function testTaggedFlushReportsAStoreItCouldNotReach(): void
+    {
+        $fallback = new FailoverTestSwitchableStore;
+        $tagged = $this->makeFailoverStore(['primary' => new ArrayStore, 'fallback' => $fallback])->tags(['people']);
+        $events = new EventDispatcher;
+        $failures = 0;
+        $events->listen(CacheFlushFailed::class, static function () use (&$failures): void {
+            ++$failures;
+        });
+        $tagged->setEventDispatcher($events);
+
+        $fallback->reachable = false;
+
+        $this->assertFalse($tagged->flush());
+        $this->assertSame(1, $failures);
+    }
+
     /**
      * Create a failover store with the given named backing stores.
      *
@@ -792,5 +825,50 @@ class CacheFailoverStoreTest extends TestCase
         $store->allows('supportsLocks')->returns(true);
 
         return $store;
+    }
+}
+
+class FailoverTestSwitchableStore extends ArrayStore
+{
+    public bool $reachable = true;
+
+    /**
+     * Retrieve a cache item, unless the store is unreachable.
+     */
+    protected function getCacheItem(string $key): ?array
+    {
+        $this->ensureReachable();
+
+        return parent::getCacheItem($key);
+    }
+
+    /**
+     * Store a cache item, unless the store is unreachable.
+     */
+    protected function putCacheItem(string $key, array $item): void
+    {
+        $this->ensureReachable();
+
+        parent::putCacheItem($key, $item);
+    }
+
+    /**
+     * Remove a cache item, unless the store is unreachable.
+     */
+    protected function forgetCacheItem(string $key): bool
+    {
+        $this->ensureReachable();
+
+        return parent::forgetCacheItem($key);
+    }
+
+    /**
+     * Fail the way an unreachable backend does.
+     */
+    protected function ensureReachable(): void
+    {
+        if (! $this->reachable) {
+            throw new RuntimeException('The store is unreachable.');
+        }
     }
 }

@@ -73,13 +73,6 @@ class Factory implements FactoryContract
     protected array $pathEngineCache = [];
 
     /**
-     * The cache of normalized names for views.
-     *
-     * @var array<string, string>
-     */
-    protected array $normalizedNameCache = [];
-
-    /**
      * The registered pre-render observers.
      *
      * These are boot-time registrations (e.g. Telescope ViewWatcher, Sentry view
@@ -246,10 +239,13 @@ class Factory implements FactoryContract
 
     /**
      * Normalize a view name.
+     *
+     * Unlike upstream, the result is not cached: the factory lives for the worker,
+     * and a cache keyed by caller-supplied names would keep every name ever asked for.
      */
     protected function normalizeName(string $name): string
     {
-        return $this->normalizedNameCache[$name] ??= ViewName::normalize($name);
+        return ViewName::normalize($name);
     }
 
     /**

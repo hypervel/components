@@ -14,6 +14,7 @@ use Hypervel\Ai\Providers\Concerns\HasEmbeddingGateway;
 use Hypervel\Ai\Providers\Concerns\HasRerankingGateway;
 use Hypervel\Ai\Providers\Concerns\Reranks;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 class JinaProvider extends Provider implements EmbeddingProvider, RerankingProvider
 {
@@ -28,6 +29,7 @@ class JinaProvider extends Provider implements EmbeddingProvider, RerankingProvi
      * @param array<string, mixed> $config
      */
     public function __construct(
+        #[SensitiveParameter]
         protected array $config,
         protected Dispatcher $events,
     ) {

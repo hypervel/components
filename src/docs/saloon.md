@@ -1173,8 +1173,10 @@ public function handlePsrRequest(
 
 The connector hook runs before the request hook. Each hook runs once on the final PSR-7 request for network, fake, and cache-hit responses.
 
+The default [cache key](#caching) of a cacheable request is built from the request your hooks return, so a token or tenant header added in a hook gets its own cache entry. A hook that adds a value that changes on every request, such as a timestamp or signature, never produces a cache hit. Define a [custom cache key](#custom-cache-keys) for those requests.
+
 > [!WARNING]
-> Saloon builds its default cache key before Hypervel HTTP applies global options, middleware, or custom PSR-7 hooks. If any of these changes the URI, headers, body, authentication, or another value that affects the response, define a matching [custom cache key](#custom-cache-keys).
+> Saloon builds its default cache key before Hypervel HTTP applies global options and middleware. If any of these changes the URI, headers, body, authentication, or another value that affects the response, define a matching [custom cache key](#custom-cache-keys).
 
 <a name="plugins"></a>
 ### Plugins
@@ -1583,7 +1585,7 @@ $response = $github->send(
 );
 ```
 
-If either state value is supplied, both values must be non-empty and equal, or Saloon throws an `InvalidStateException`. If the provider rejects the code, `getAccessToken` throws the token response's [request exception](#error-handling). Keeping the state beside each authorization attempt allows one connector to support concurrent tabs and users without shared mutable state.
+Both state values must be non-empty and equal, or Saloon throws an `InvalidStateException`. The check stops another site from finishing a sign-in or account link that your user did not start. If your application has already compared the state itself, you may pass `validateState: false` to skip it. If the provider rejects the code, `getAccessToken` throws the token response's [request exception](#error-handling). Keeping the state beside each authorization attempt allows one connector to support concurrent tabs and users without shared mutable state.
 
 You may pass a PKCE code challenge to `authorizationUrl` and the corresponding verifier to `getAccessToken`:
 
@@ -1884,6 +1886,8 @@ The `getAccessToken`, `refreshAccessToken`, and `getUser` methods also accept a 
 ```php
 $authenticator = $connector->getAccessToken(
     code: $code,
+    state: $returnedState,
+    expectedState: $expectedState,
     requestModifier: function (Request $request): void {
         $request->withQueryParameters(['access_type' => 'offline']);
     },
@@ -2036,7 +2040,7 @@ protected function cacheableMethods(): array
 
 A response is written unless it failed, including failures defined by a request or connector's [failure check](#error-handling). Mock responses and fixtures are cached like network responses, so a cached response is returned before the mock client is consulted. See [Fixtures](#fixtures) for keeping tests out of the cache.
 
-The default cache key includes the connector and request classes, method, final URI, headers, cookies, authentication and certificate state, prepared body, and response-affecting transport options. This means a QUERY request's body is part of its identity. Responses cached from streaming bodies are buffered because the cache must retain their bytes.
+The default cache key includes the connector and request classes, method, final URI, headers, cookies, authentication and certificate state, prepared body, and response-affecting transport options. The method, URI, headers and body are read after your [PSR-7 request hooks](#psr-request-hooks) have run. This means a QUERY request's body is part of its identity. Responses cached from streaming bodies are buffered because the cache must retain their bytes.
 
 Caching cannot be combined with Guzzle's `sink` option. A cache hit could not reproduce the sink's file or resource side effect. Export the returned response explicitly when you need both behaviors.
 

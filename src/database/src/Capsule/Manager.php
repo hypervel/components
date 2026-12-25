@@ -20,6 +20,7 @@ use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\Database\SimpleConnectionResolver;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Traits\CapsuleManagerTrait;
+use SensitiveParameter;
 use UnitEnum;
 
 /**
@@ -120,7 +121,7 @@ class Manager
      *
      * @param array<string, mixed> $config
      */
-    public function addConnection(array $config, string $name = 'default'): void
+    public function addConnection(#[SensitiveParameter] array $config, string $name = 'default'): void
     {
         $configuration = $this->container->make('config');
         $connections = $configuration->array('database.connections', []);
