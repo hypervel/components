@@ -45,7 +45,6 @@ use function in_array;
 use function is_a;
 use function is_null;
 use function is_string;
-use function preg_replace;
 use function serialize;
 use function spl_object_id;
 use function str_replace;
@@ -232,6 +231,8 @@ class Event
 
     /**
      * Determine if the event has been configured to repeat multiple times per minute.
+     *
+     * @phpstan-assert-if-true int $this->repeatSeconds
      */
     public function isRepeatable(): bool
     {
@@ -1074,7 +1075,7 @@ class Event
             Application::artisanBinary(),
         ], [
             'php',
-            preg_replace("#['\"]#", '', Application::artisanBinary()),
+            str_replace(["'", '"'], '', Application::artisanBinary()),
         ], $command);
     }
 

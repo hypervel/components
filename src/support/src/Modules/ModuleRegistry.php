@@ -12,7 +12,6 @@ use RuntimeException;
 use function array_all;
 use function array_diff_key;
 use function array_filter;
-use function array_find;
 use function array_find_key;
 use function array_flip;
 use function array_intersect_key;
@@ -328,7 +327,7 @@ class ModuleRegistry
     /**
      * Get the names along a requirement cycle among the given modules, ending where it starts.
      *
-     * @param array<string, Module> $modules modules that each require at least one of the others
+     * @param non-empty-array<string, Module> $modules modules that each require at least one of the others
      * @return list<string>
      */
     protected function cycle(array $modules): array
@@ -339,7 +338,13 @@ class ModuleRegistry
         while (($start = array_search($name, $path, true)) === false) {
             $path[] = $name;
 
-            $name = array_find($modules[$name]->requires, fn (string $requirement): bool => isset($modules[$requirement]));
+            foreach ($modules[$name]->requires as $requirement) {
+                if (isset($modules[$requirement])) {
+                    $name = $requirement;
+
+                    break;
+                }
+            }
         }
 
         return [...array_slice($path, $start), $name];

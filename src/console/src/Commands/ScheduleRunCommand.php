@@ -91,7 +91,7 @@ class ScheduleRunCommand extends Command
     /**
      * The timestamp this scheduler command started running.
      */
-    protected ?CarbonInterface $startedAt = null;
+    protected CarbonInterface $startedAt;
 
     /**
      * Check if any events ran.
@@ -126,7 +126,7 @@ class ScheduleRunCommand extends Command
     /**
      * The concurrent instance.
      */
-    protected ?Concurrent $concurrent = null;
+    protected Concurrent $concurrent;
 
     /**
      * The minute since the Unix epoch currently represented by the evaluated event cache.

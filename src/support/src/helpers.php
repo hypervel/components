@@ -349,7 +349,7 @@ if (! function_exists('preg_replace_array')) {
 
         return preg_replace_callback($pattern, static function () use ($replacements, &$index): string {
             return (string) ($replacements[$index++] ?? '');
-        }, $subject);
+        }, $subject) ?? throw new RuntimeException(preg_last_error_msg());
     }
 }
 

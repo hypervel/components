@@ -428,7 +428,7 @@ class PackageManifest
      * Composer guesses one for a package that declares none.
      *
      * @param array<array-key, mixed> $package
-     * @return array{name: string, install_path: null|string, namespaces: array<string, list<string>>, requires: list<string>, dev_requires: list<string>, local: bool, checksum: string}
+     * @return array{name: string, install_path: null|string, namespaces: non-empty-array<string, list<string>>, requires: list<string>, dev_requires: list<string>, local: bool, checksum: string}
      */
     public static function moduleMetadata(array $package): array
     {

@@ -6,6 +6,7 @@ namespace Hypervel\Support;
 
 use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
+use RuntimeException;
 use SensitiveParameter;
 
 use function array_filter;
@@ -18,6 +19,7 @@ use function json_decode;
 use function json_last_error;
 use function parse_str;
 use function parse_url;
+use function preg_last_error_msg;
 use function preg_replace;
 use function rawurldecode;
 use function substr;
@@ -159,7 +161,7 @@ class ConfigurationUrlParser
      */
     protected function parseUrl(#[SensitiveParameter] string $url): array
     {
-        $url = preg_replace('#^(sqlite3?):///#', '$1://null/', $url);
+        $url = preg_replace('#^(sqlite3?):///#', '$1://null/', $url) ?? throw new RuntimeException(preg_last_error_msg());
 
         $parsedUrl = parse_url($url);
 

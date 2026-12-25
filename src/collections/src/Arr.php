@@ -37,7 +37,6 @@ use function array_merge;
 use function array_pop;
 use function array_push;
 use function array_reverse;
-use function array_shift;
 use function array_slice;
 use function array_unshift;
 use function array_values;
@@ -351,12 +350,8 @@ class Arr
     public static function first(iterable $array, ?callable $callback = null, mixed $default = null): mixed
     {
         if (is_null($callback)) {
-            if (empty($array)) {
-                return value($default);
-            }
-
             if (is_array($array)) {
-                return array_first($array);
+                return $array === [] ? value($default) : array_first($array);
             }
 
             foreach ($array as $item) {
@@ -1254,7 +1249,7 @@ class Arr
             $array = &$array[$key];
         }
 
-        $array[array_shift($keys)] = $value;
+        $array[$key] = $value;
 
         return $array;
     }
@@ -1326,7 +1321,7 @@ class Arr
             throw new MultipleItemsFoundException($count);
         }
 
-        return static::first($array);
+        return array_first($array);
     }
 
     /**
@@ -1550,7 +1545,7 @@ class Arr
      */
     public static function whereNotNull(array $array): array
     {
-        return static::where($array, fn ($value) => ! is_null($value));
+        return array_filter($array, fn ($value) => ! is_null($value));
     }
 
     /**
