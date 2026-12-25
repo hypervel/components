@@ -20,7 +20,6 @@ use Hypervel\Socialite\Two\TwitchProvider;
 use Hypervel\Socialite\Two\XProvider;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Manager;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use SensitiveParameter;
 use UnitEnum;
@@ -28,11 +27,11 @@ use UnitEnum;
 use function array_diff;
 use function array_keys;
 use function filter_var;
-use function in_array;
+use function is_string;
 use function ltrim;
-use function parse_url;
+use function preg_match;
 use function rtrim;
-use function strtolower;
+use function str_starts_with;
 
 class SocialiteManager extends Manager implements Contracts\Factory
 {
@@ -245,14 +244,13 @@ class SocialiteManager extends Manager implements Contracts\Factory
     {
         $redirect = value($config['redirect']);
 
-        if (! Str::startsWith($redirect ?? '', '/')) {
+        if (! is_string($redirect) || ! str_starts_with($redirect, '/')) {
             return $redirect;
         }
 
         $root = $this->config->nullableString('app.url');
 
-        if ($root === null || ! filter_var($root, FILTER_VALIDATE_URL)
-            || ! in_array(strtolower(parse_url($root, PHP_URL_SCHEME) ?? ''), ['http', 'https'], true)) {
+        if ($root === null || ! filter_var($root, FILTER_VALIDATE_URL) || preg_match('/^https?:\/\//i', $root) !== 1) {
             throw new InvalidArgumentException('An absolute HTTP(S) app.url is required for relative Socialite redirect URLs.');
         }
 
