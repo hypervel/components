@@ -122,7 +122,7 @@ class ClaimResolver
     /**
      * Combine scope-derived and explicitly requested claims under current client policy.
      *
-     * @param list<string> $scopes
+     * @param array<int, string> $scopes
      * @param array<string, array<string, array<string, mixed>>> $explicit
      * @return array<string, array<string, array<string, mixed>>>
      */

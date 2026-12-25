@@ -54,7 +54,11 @@ class AuthenticationContext
             return null;
         }
 
-        return array_intersect_key($evidence, array_flip(['auth_time', 'acr', 'amr']));
+        return [
+            'auth_time' => $evidence['auth_time'],
+            'acr' => $evidence['acr'],
+            'amr' => $evidence['amr'],
+        ];
     }
 
     /**

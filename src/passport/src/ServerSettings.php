@@ -15,6 +15,7 @@ readonly class ServerSettings
      *
      * @param list<ServerKey> $keys
      * @param array<string, string> $scopes
+     * @param null|non-empty-string $issuer
      * @param int $metadataCacheLifetime Discovery and JWKS HTTP freshness in seconds
      * @param array<string, string> $resources
      */
