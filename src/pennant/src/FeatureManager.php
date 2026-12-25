@@ -80,6 +80,8 @@ class FeatureManager
 
     /**
      * The column that partitions stored feature values.
+     *
+     * @var null|non-empty-string
      */
     protected ?string $partitionColumn = null;
 

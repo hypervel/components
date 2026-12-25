@@ -882,6 +882,8 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
 
     /**
      * Determine if the feature should be dynamically defined.
+     *
+     * @phpstan-assert-if-true class-string $feature
      */
     protected function shouldDynamicallyDefine(string $feature): bool
     {
