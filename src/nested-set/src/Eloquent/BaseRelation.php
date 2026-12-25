@@ -42,6 +42,8 @@ abstract class BaseRelation extends Relation
 {
     /**
      * The maximum number of "or" constraints chained in one eager constraint group.
+     *
+     * @var positive-int
      */
     protected const int EAGER_CONSTRAINT_GROUP_SIZE = 64;
 

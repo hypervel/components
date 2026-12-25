@@ -3674,6 +3674,17 @@ abstract class NodeTestBase extends TestCase
         $this->assertEquals($this->key(2), $nodes->first()->getKey());
     }
 
+    public function testQueriedNodesAutomaticallyEagerLoadRelationships(): void
+    {
+        Model::automaticallyEagerLoadRelationships();
+
+        $nodes = $this->category::whereIn('id', $this->keys(2, 3))->get();
+
+        $nodes[0]->parent;
+
+        $this->assertTrue($nodes[1]->relationLoaded('parent'));
+    }
+
     public function testSiblingsRelation(): void
     {
         $node = $this->findCategory('samsung');
