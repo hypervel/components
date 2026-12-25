@@ -280,7 +280,7 @@ class SshAlgorithms
     /**
      * Normalize algorithm tokens to an ext-ssh2 comma list.
      *
-     * @param array<int, string|UnitEnum> $tokens
+     * @param array<string|UnitEnum> $tokens
      */
     protected function tokens(array $tokens): string
     {

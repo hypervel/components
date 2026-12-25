@@ -21,7 +21,9 @@ class SshKey
     public static function fromString(#[SensitiveParameter] string $key, #[SensitiveParameter] ?string $passphrase = null): PublicKey|PrivateKey
     {
         try {
-            $loadedKey = PublicKeyLoader::load($key, $passphrase ?? false);
+            $loadedKey = $passphrase === null
+                ? PublicKeyLoader::load($key)
+                : PublicKeyLoader::load($key, $passphrase);
         } catch (NoKeyLoadedException $exception) {
             if ($passphrase !== null) {
                 throw new InvalidPassphraseException('The SSH key passphrase is invalid.', previous: $exception);

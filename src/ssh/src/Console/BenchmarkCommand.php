@@ -115,7 +115,7 @@ COMMAND;
      */
     protected array $scenarios = [];
 
-    /** @var array<string, array<string, null|float|int|string>> */
+    /** @var array<string, array{scenario: string, capture: null|string, operations: int, failures: int, bytes: int, retained_samples: int, mean_ms: null|float, min_ms: null|float, max_ms: null|float, p50_ms: null|float, p95_ms: null|float, p99_ms: null|float, ops_per_second: float, mebibytes_per_second: float}> */
     protected array $results = [];
 
     /**
