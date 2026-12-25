@@ -354,6 +354,8 @@ class Lcobucci extends Provider implements ProviderContract
 
     /**
      * Get the signing key instance.
+     *
+     * @param non-empty-string $contents
      */
     protected function getKey(#[SensitiveParameter] string $contents, #[SensitiveParameter] string $passphrase = ''): Key
     {

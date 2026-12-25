@@ -29,7 +29,6 @@ use function hash_equals;
 use function is_array;
 use function is_null;
 use function is_string;
-use function ltrim;
 use function serialize;
 use function str_contains;
 
@@ -557,7 +556,9 @@ class EloquentUserProvider implements UserProvider
      */
     protected function effectiveCacheTags(): array
     {
-        if ($this->cacheTags === null || $this->cacheTags === []) {
+        $tags = $this->cacheTags;
+
+        if ($tags === null || $tags === []) {
             return [];
         }
 
@@ -565,7 +566,7 @@ class EloquentUserProvider implements UserProvider
             ? (static::$cacheTagsResolver)()
             : [];
 
-        return [...$this->cacheTags, ...$dynamic];
+        return [...$tags, ...$dynamic];
     }
 
     /**
@@ -678,9 +679,7 @@ class EloquentUserProvider implements UserProvider
      */
     public function createModel(): Model
     {
-        $class = '\\' . ltrim($this->model, '\\');
-
-        return new $class;
+        return new ($this->model);
     }
 
     /**
