@@ -96,7 +96,7 @@ class PartialsDefinition
     /**
      * Add definitions resolved by an enclosing data object or collection.
      *
-     * @param array{include: list<PartialDefinition>, exclude: list<PartialDefinition>, only: list<PartialDefinition>, except: list<PartialDefinition>} $definitions
+     * @param array{include: list<PartialDefinition>, exclude: list<PartialDefinition>, only: list<PartialDefinition>, except: list<PartialDefinition>}|array{} $definitions
      */
     public function addResolved(array $definitions): void
     {

@@ -280,11 +280,7 @@ class DataConfig
     {
         $mapper = $config->nullableString($key);
 
-        if ($mapper !== null) {
-            self::ensureExtension($mapper, NameMapper::class, $key);
-        }
-
-        return $mapper;
+        return $mapper === null ? null : self::ensureExtension($mapper, NameMapper::class, $key);
     }
 
     /**

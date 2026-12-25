@@ -626,6 +626,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
     /**
      * Get the number of items for the current page.
+     *
+     * @return int<0, max>
      */
     public function count(): int
     {

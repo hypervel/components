@@ -49,7 +49,6 @@ use ReflectionUnionType;
 use Traversable;
 
 use function array_key_first;
-use function array_map;
 use function count;
 use function in_array;
 use function is_a;
@@ -247,14 +246,11 @@ class DataTypeFactory
         }
 
         if ($type instanceof PhpDocUnionTypeNode || $type instanceof PhpDocIntersectionTypeNode) {
-            $types = array_map(
-                fn (TypeNode $subType): Type => $this->buildPhpDocType(
-                    $subType,
-                    $targetClass,
-                    $declaringClass,
-                ),
-                $type->types,
-            );
+            $types = [];
+
+            foreach ($type->types as $subType) {
+                $types[] = $this->buildPhpDocType($subType, $targetClass, $declaringClass);
+            }
 
             return $type instanceof PhpDocUnionTypeNode
                 ? new UnionType($types)
@@ -270,7 +266,7 @@ class DataTypeFactory
         }
 
         if ($type instanceof GenericTypeNode) {
-            $name = $this->normalizePhpDocType($type->type->name);
+            $name = $this->normalizePhpDocType((string) $type->type);
             $genericTypes = $type->genericTypes;
 
             if ($name === 'list' || $name === 'non-empty-list') {

@@ -30,9 +30,7 @@ use function array_keys;
 use function get_debug_type;
 use function is_array;
 use function is_bool;
-use function is_object;
 use function is_string;
-use function method_exists;
 use function sprintf;
 use function str_replace;
 
@@ -277,14 +275,7 @@ class DataValidator
             ));
         }
 
-        /** @var array<array-key, callable|object> $callbacks */
-        foreach ($callbacks as $callback) {
-            $validator->after(
-                is_object($callback) && method_exists($callback, 'after')
-                    ? $callback->after(...)
-                    : $callback,
-            );
-        }
+        $validator->after($callbacks);
     }
 
     /**

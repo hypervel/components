@@ -229,7 +229,6 @@ class DataCollectableFactory
     /**
      * Rebuild an eager enumerable in its declared collection class.
      *
-     * @param class-string|literal-string $class
      * @param array<array-key, mixed> $items
      * @return Enumerable<array-key, mixed>
      */
