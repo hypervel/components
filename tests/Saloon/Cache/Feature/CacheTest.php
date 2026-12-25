@@ -51,6 +51,7 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
@@ -486,14 +487,29 @@ class CacheTest extends TestCase
         $this->assertSame(['name' => 'Sam'], $response->json());
     }
 
-    public function testAResponseReplacedWithAFailedOneByResponseMiddlewareIsNotCached(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAResponseReplacedWithAFailedOneByResponseMiddlewareIsNotCached(bool $failuresThrow): void
     {
         $mockClient = new MockClient([
             MockResponse::make(['name' => 'Rejected']),
             MockResponse::make(['name' => 'Sam']),
         ]);
-        $connector = new TestConnector;
-        $request = new CachedUserRequest;
+        $connector = $failuresThrow ? new TestConnector : new class extends TestConnector {
+            public function shouldThrowRequestException(Response $response): bool
+            {
+                return false;
+            }
+        };
+        $makeRequest = $failuresThrow
+            ? static fn (): CachedUserRequest => new CachedUserRequest
+            : static fn (): CachedUserRequest => new class extends CachedUserRequest {
+                public function shouldThrowRequestException(Response $response): bool
+                {
+                    return false;
+                }
+            };
+        $request = $makeRequest();
         $request->middleware()->onResponse(static fn (Response $response): Response => $response::fromResponse(
             new HttpResponse($response->toPsrResponse()->withStatus(500)),
             $response->pendingRequest(),
@@ -502,7 +518,7 @@ class CacheTest extends TestCase
 
         $this->assertTrue($connector->send($request, $mockClient)->failed());
 
-        $response = $connector->send(new CachedUserRequest, $mockClient);
+        $response = $connector->send($makeRequest(), $mockClient);
 
         $this->assertFalse($response->isCached());
         $this->assertSame(['name' => 'Sam'], $response->json());
