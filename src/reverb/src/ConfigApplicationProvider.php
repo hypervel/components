@@ -25,7 +25,14 @@ class ConfigApplicationProvider implements ApplicationProvider
      */
     public function all(): Collection
     {
-        return $this->applications->map(fn (#[SensitiveParameter] array $app) => $this->buildApplication($app));
+        $applications = [];
+
+        // A collection method would hold every application's secret in its frame when one fails to build.
+        foreach ($this->applications as $key => $app) {
+            $applications[$key] = $this->buildApplication($app);
+        }
+
+        return new Collection($applications);
     }
 
     /**

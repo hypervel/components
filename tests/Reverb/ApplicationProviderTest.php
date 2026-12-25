@@ -8,12 +8,15 @@ use Hypervel\Reverb\Application;
 use Hypervel\Reverb\ApplicationManager;
 use Hypervel\Reverb\ConfigApplicationProvider;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Reverb\Fixtures\FakeApplicationProvider;
 
 use function array_replace;
 
 class ApplicationProviderTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
+
     public function testRetrievesApplicationsFromCustomProvider(): void
     {
         $this->app->make(ApplicationManager::class)->extend('fake', fn () => new FakeApplicationProvider);
@@ -182,5 +185,16 @@ class ApplicationProviderTest extends TestCase
 
             $this->assertFalse($provider->findByKey('reverb-key')->hasWebhooks());
         }
+    }
+
+    public function testApplicationSecretsAreHiddenFromExceptionTraces(): void
+    {
+        $application = config()->array('reverb.apps.apps.0');
+        $provider = new ConfigApplicationProvider(collect([
+            array_replace($application, ['secret' => 'first-app-secret']),
+            array_replace($application, ['allowed_origins' => '*']),
+        ]));
+
+        $this->assertTraceArgumentsHide('first-app-secret', fn () => $provider->all());
     }
 }
