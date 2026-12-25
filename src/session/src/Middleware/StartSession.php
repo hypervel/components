@@ -26,7 +26,7 @@ use function random_int;
 use function time;
 
 /**
- * @phpstan-type SessionCookieConfig array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: ?string, partitioned: bool}
+ * @phpstan-type SessionCookieConfig array{path: string, domain: ?string, secure: ?bool, http_only: bool, same_site: null|''|'lax'|'none'|'strict', partitioned: bool}
  */
 class StartSession
 {

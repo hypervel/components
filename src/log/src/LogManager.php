@@ -304,34 +304,35 @@ class LogManager implements LoggerInterface
             $config['channels'] = explode(',', $config['channels']);
         }
 
-        $channels = (new Collection($config['channels']))
-            ->map(function (LoggerInterface|UnitEnum|string|null $channel): Monolog {
-                $logger = $channel instanceof LoggerInterface
-                    ? $channel
-                    : $this->channel($channel);
+        $handlers = [];
+        $processors = [];
 
-                while ($logger instanceof Logger) {
-                    $logger = $logger->getLogger();
+        foreach ($config['channels'] as $channel) {
+            $logger = $channel instanceof LoggerInterface
+                ? $channel
+                : $this->channel($channel);
+
+            while ($logger instanceof Logger) {
+                $logger = $logger->getLogger();
+            }
+
+            if (! $logger instanceof Monolog) {
+                throw new InvalidArgumentException('Log stack channels must use a Monolog logger.');
+            }
+
+            foreach ($logger->getHandlers() as $handler) {
+                $handlers[] = $handler;
+            }
+
+            foreach ($logger->getProcessors() as $processor) {
+                // Filter out the wrapped context processor from constituent channels.
+                // Each constituent already had one pushed by get(); without filtering,
+                // the stack would accumulate duplicates from every constituent.
+                if (! $processor instanceof ResolvedContextLogProcessor) {
+                    $processors[] = $processor;
                 }
-
-                if (! $logger instanceof Monolog) {
-                    throw new InvalidArgumentException('Log stack channels must use a Monolog logger.');
-                }
-
-                return $logger;
-            });
-
-        $handlers = $channels
-            ->flatMap(fn (Monolog $channel): array => $channel->getHandlers())
-            ->all();
-
-        $processors = $channels
-            ->flatMap(fn (Monolog $channel): array => $channel->getProcessors())
-            // Filter out the wrapped context processor from constituent channels.
-            // Each constituent already had one pushed by get(); without filtering,
-            // the stack would accumulate duplicates from every constituent.
-            ->reject(fn (callable $processor): bool => $processor instanceof ResolvedContextLogProcessor)
-            ->all();
+            }
+        }
 
         if ($config['ignore_exceptions'] ?? false) {
             $handlers = [new WhatFailureGroupHandler($handlers)];
@@ -534,8 +535,8 @@ class LogManager implements LoggerInterface
     /**
      * Prepare the handlers for usage by Monolog.
      *
-     * @param array<int, HandlerInterface> $handlers
-     * @return array<int, HandlerInterface>
+     * @param list<HandlerInterface> $handlers
+     * @return list<HandlerInterface>
      */
     protected function prepareHandlers(array $handlers): array
     {

@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Translation;
 
-use Hypervel\Support\Collection;
-
 use function abs;
 use function array_map;
 use function count;
 use function explode;
 use function is_null;
 use function preg_match;
-use function preg_replace;
 use function str_contains;
 
 class MessageSelector
@@ -36,15 +33,12 @@ class MessageSelector
             return \trim($value);
         }
 
-        $segments = $this->stripConditions($segments);
+        $segment = $segments[$this->getPluralIndex($locale, $number)] ?? $segments[0];
 
-        $pluralIndex = $this->getPluralIndex($locale, $number);
+        // Only the chosen segment needs its inline condition removed.
+        preg_match(self::CONDITION_PATTERN, $segment, $matches);
 
-        if (count($segments) === 1 || ! isset($segments[$pluralIndex])) {
-            return $segments[0];
-        }
-
-        return $segments[$pluralIndex];
+        return count($matches) === 3 ? $matches[2] : $segment;
     }
 
     /**
@@ -93,19 +87,6 @@ class MessageSelector
         }
 
         return (float) $condition === (float) $number ? $value : null;
-    }
-
-    /**
-     * Strip the inline conditions from each segment, just leaving the text.
-     *
-     * @param list<string> $segments
-     * @return list<string>
-     */
-    private function stripConditions(array $segments): array
-    {
-        return (new Collection($segments))
-            ->map(fn ($part) => preg_replace(self::CONDITION_PATTERN, '$2', $part))
-            ->all();
     }
 
     /**
