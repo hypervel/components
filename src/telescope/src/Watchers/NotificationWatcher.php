@@ -80,6 +80,6 @@ class NotificationWatcher extends Watcher
             return 'Anonymous:' . implode(',', $routes);
         }
 
-        return get_class($notifiable);
+        return $notifiable::class;
     }
 }

@@ -32,6 +32,7 @@ trait FetchesStackTrace
         foreach ($trace as $frame) {
             // A generated AOP proxy runs its source file's code, so the source decides whether the frame is ignored.
             if (isset($frame['file']) && ! Str::contains($sources[$frame['file']] ?? $frame['file'], $paths)) {
+                // @phpstan-ignore return.type (a frame with a file has a line)
                 return $frame;
             }
         }

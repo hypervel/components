@@ -16,9 +16,10 @@ use Hypervel\Telescope\Telescope;
 use Hypervel\View\Factory;
 use ReflectionFunction;
 
+use function array_diff_key;
 use function array_filter;
 use function array_key_exists;
-use function in_array;
+use function array_keys;
 use function strlen;
 use function substr;
 
@@ -80,9 +81,7 @@ class ViewWatcher extends Watcher
      */
     protected function extractKeysFromData(ViewContract $view): array
     {
-        return Collection::make($view->getData())->filter(function ($value, $key) {
-            return ! in_array($key, ['app', '__env', 'obLevel', 'errors'], true);
-        })->keys()->all();
+        return array_keys(array_diff_key($view->getData(), ['app' => true, '__env' => true, 'obLevel' => true, 'errors' => true]));
     }
 
     /**
@@ -103,7 +102,7 @@ class ViewWatcher extends Watcher
                         'type' => Str::startsWith($event, 'creating:') ? 'creator' : 'composer',
                     ];
                 });
-        })->collapse()->values()->toArray();
+        })->collapse()->values()->all();
     }
 
     /**

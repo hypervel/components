@@ -56,11 +56,15 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
     /**
      * The number of entries that will be inserted at once into the database.
+     *
+     * @var positive-int
      */
     protected int $chunkSize = self::DEFAULT_CHUNK_SIZE;
 
     /**
      * Create a new database repository.
+     *
+     * @param null|positive-int $chunkSize
      */
     public function __construct(string $connection, ?int $chunkSize = null)
     {
