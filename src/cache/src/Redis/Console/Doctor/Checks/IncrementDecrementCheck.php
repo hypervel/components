@@ -85,9 +85,9 @@ final class IncrementDecrementCheck implements CheckInterface
     private function testAnyModeHashTtl(DoctorContext $context, CheckResult $result): void
     {
         // Verify hash field has no expiration for non-TTL key
-        $ttl = $context->redis->httl($context->tagHashKey($context->prefixed('counters')), [$context->prefixed('incr:new')]);
+        $ttl = $context->hashFieldTtl($context->tagHashKey($context->prefixed('counters')), $context->prefixed('incr:new'));
         $result->assert(
-            $ttl[0] === -1,
+            $ttl === -1,
             'Tag entry for non-TTL key has no expiration (any mode)'
         );
     }

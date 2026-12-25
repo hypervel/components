@@ -104,7 +104,7 @@ class PackageMetadataTest extends TestCase
     {
         $docblock = (new ReflectionClass(RedisConnection::class))->getDocComment();
         $this->assertIsString($docblock);
-        preg_match_all('/^\s*\*\s*@method\s+[^\r\n(]+?\s+([A-Za-z_][A-Za-z0-9_]*)\(/m', $docblock, $matches);
+        preg_match_all('/^\s*\*\s*@method\s+[^\r\n]+?\s+([A-Za-z_][A-Za-z0-9_]*)\(/m', $docblock, $matches);
         $this->assertCount(substr_count($docblock, '@method'), $matches[1]);
 
         // Commands are case-insensitive, and the static analysis matches every casing to the one tag.

@@ -53,6 +53,11 @@ function oneTemplate(OnlyValueGenericCollection $models): void
  */
 class KeepingCollection extends Collection
 {
+    public function values(): static
+    {
+        return $this;
+    }
+
     public function filter(?callable $callback = null): static
     {
         return $this;
@@ -67,6 +72,11 @@ class KeepingCollection extends Collection
  */
 class KeepingWhereNotNullCollection extends Collection
 {
+    public function all(): array
+    {
+        return array_reverse(parent::all(), true);
+    }
+
     public function whereNotNull(int|string|null $key = null): static
     {
         return $this;
@@ -81,6 +91,8 @@ class KeepingWhereNotNullCollection extends Collection
  */
 function customImplementations(KeepingCollection $keeping, KeepingWhereNotNullCollection $keepingWhereNotNull): void
 {
+    assertType('array<int, int|null>', $keeping->values()->all());
+    assertType('array<int, int|null>', $keepingWhereNotNull->values()->all());
     assertType('CollectionNarrowingBoundaries\KeepingCollection<int, int|null>', $keeping->filter());
     assertType('CollectionNarrowingBoundaries\KeepingCollection<int, int|null>', $keeping->reject(fn ($value) => $value === null));
     assertType('CollectionNarrowingBoundaries\KeepingCollection<int, int|null>', $keeping->where(fn ($value) => $value !== null));

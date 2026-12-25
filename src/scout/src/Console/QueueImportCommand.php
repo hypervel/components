@@ -149,7 +149,7 @@ class QueueImportCommand extends Command
     /**
      * Dispatch range jobs for a string-keyed model using key-cursor chunking.
      *
-     * Walks the table by primary key (selecting only the key column), and
+     * Walks the table by Scout key (selecting only the key column), and
      * dispatches one MakeRangeSearchable per chunk with the first/last keys
      * in that chunk. Workers re-query their range via whereBetween.
      */

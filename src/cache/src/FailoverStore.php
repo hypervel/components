@@ -156,7 +156,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      *
      * @internal
      *
-     * @param array<string, mixed> $values
+     * @param array<array-key, mixed> $values
      */
     public function putManyAcrossBackends(array $values, int $seconds): bool
     {

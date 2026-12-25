@@ -132,7 +132,7 @@ class DatabaseLock extends Lock implements RefreshableLock
             $acquired = $updated >= 1 || $this->ownsLockAfterUnchangedUpdate($connection);
         }
 
-        if (count($this->lottery ?? []) === 2 && random_int(1, $this->lottery[1]) <= $this->lottery[0]) {
+        if ($this->lottery !== null && count($this->lottery) === 2 && random_int(1, $this->lottery[1]) <= $this->lottery[0]) {
             $this->pruneExpiredLocks();
         }
 

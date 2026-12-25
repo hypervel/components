@@ -51,7 +51,7 @@ class ClassMetadataCache
     protected static array $traits = [];
 
     /**
-     * @var array<class-string, array<class-string, ?CachedClassAttribute>>
+     * @var array<class-string, class-string-map<TAttribute of object, CachedClassAttribute<TAttribute>|null>>
      */
     protected static array $attributes = [];
 
@@ -220,8 +220,11 @@ class ClassMetadataCache
     /**
      * Get the cached class attribute metadata for the given class.
      *
+     * @template TAttribute of object
+     *
      * @param class-string|object $target
-     * @param class-string $attributeClass
+     * @param class-string<TAttribute> $attributeClass
+     * @return null|CachedClassAttribute<TAttribute>
      *
      * @throws ReflectionException
      */
@@ -318,8 +321,11 @@ class ClassMetadataCache
     /**
      * Resolve the class attribute metadata for the given class.
      *
+     * @template TAttribute of object
+     *
      * @param class-string $class
-     * @param class-string $attributeClass
+     * @param class-string<TAttribute> $attributeClass
+     * @return null|CachedClassAttribute<TAttribute>
      */
     protected static function resolveAttribute(string $class, string $attributeClass): ?CachedClassAttribute
     {

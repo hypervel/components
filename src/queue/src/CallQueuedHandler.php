@@ -132,6 +132,7 @@ class CallQueuedHandler
      * Get the command from the given payload.
      *
      * @param array<string, mixed> $data
+     * @return object
      * @throws RuntimeException
      */
     protected function getCommand(array $data): mixed
@@ -200,7 +201,7 @@ class CallQueuedHandler
      *
      * @return array<array-key, callable|object|string>
      */
-    private function middlewareFor(mixed $command): array
+    private function middlewareFor(object $command): array
     {
         $middleware = method_exists($command, 'middleware') ? $command->middleware() : [];
         $through = $command->middleware ?? [];
@@ -231,6 +232,11 @@ class CallQueuedHandler
 
     /**
      * Set the job instance of the given class if necessary.
+     *
+     * @template TCommand of object
+     *
+     * @param TCommand $instance
+     * @return TCommand
      */
     protected function setJobInstanceIfNecessary(Job $job, mixed $instance): mixed
     {
@@ -247,6 +253,8 @@ class CallQueuedHandler
 
     /**
      * Ensure the next job in the chain is dispatched if applicable.
+     *
+     * @param object $command
      */
     protected function ensureNextJobInChainIsDispatched(mixed $command): void
     {
@@ -299,6 +307,7 @@ class CallQueuedHandler
     /**
      * Ensure the lock for a unique job is released.
      *
+     * @param object $command
      * @param null|Job $job the queued job carrying ownership for commands without Queueable state
      */
     protected function ensureUniqueJobLockIsReleased(mixed $command, bool $onlyOwned = false, ?Job $job = null): void
@@ -645,6 +654,8 @@ class CallQueuedHandler
 
     /**
      * Ensure the chained job catch callbacks are invoked.
+     *
+     * @param object $command
      */
     protected function ensureChainCatchCallbacksAreInvoked(string $uuid, mixed $command, ?Throwable $e): void
     {

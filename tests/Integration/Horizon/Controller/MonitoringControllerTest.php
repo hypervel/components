@@ -63,6 +63,8 @@ class MonitoringControllerTest extends ControllerTestCase
         $this->assertSame('49', $results[0]['id']);
         $this->assertSame('25', $results[24]['id']);
 
+        $this->get('/horizon/api/monitoring/tag?limit=0')->assertJsonCount(25, 'jobs');
+
         // Paginate second set...
         $response = $this->actingAs(new User)
             ->get('/horizon/api/monitoring/tag?starting_at=25&tag=tag');

@@ -12,6 +12,13 @@ includes:
 parameters:
   tmpDir: .cache/phpstan
   level: 6
+  featureToggles:
+    checkWholePhpVersionRange: true
+    replaceCountMismatch: true
+    checkMoreParameterCastableToStringFunctions: true
+    checkTemplateTypeBounds: true
+    reportTemplateInImportedTypeAlias: true
+    checkAssertTagsCompatibility: true
   parallel:
     jobSize: 20
     maximumNumberOfProcesses: 32

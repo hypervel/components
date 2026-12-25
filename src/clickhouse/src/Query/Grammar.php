@@ -43,6 +43,7 @@ use function substr;
 use function trim;
 
 /**
+ * @phpstan-import-type CompositeType from Type
  * @phpstan-import-type ResolvedBinding from RequestCompiler
  */
 class Grammar extends BaseGrammar
@@ -820,12 +821,14 @@ class Grammar extends BaseGrammar
         if ($value === null) {
             $sql = 'NULL';
         } elseif (in_array($shape->name, ['Nullable', 'LowCardinality', 'SimpleAggregateFunction'], true)) {
+            /** @var Type $child */
             $child = $shape->arguments[$shape->name === 'SimpleAggregateFunction' ? 1 : 0];
             $sql = $this->renderParameter($child, $value, $child);
         } elseif ($value instanceof Parameter) {
             $inner = $type->name === 'Geometry' ? $this->getGeometryCastType($value->type) : $value->type;
             $sql = $this->renderParameter($inner, $value->value, $inner->getSerializationType());
         } elseif ($shape->name === 'Map') {
+            /** @var CompositeType $shape */
             $entries = [];
 
             foreach ($value->pairs() as [$key, $entry]) {
@@ -838,6 +841,7 @@ class Grammar extends BaseGrammar
             $entries = [];
 
             foreach ($value as $index => $entry) {
+                /** @var Type $child */
                 $child = $shape->arguments[$shape->name === 'Array' ? 0 : $index];
                 $entries[] = $this->renderParameter($child, $entry, $child);
             }
@@ -879,6 +883,7 @@ class Grammar extends BaseGrammar
 
         while ($shape->name === 'Array') {
             ++$depth;
+            /** @var Type $shape */
             $shape = $shape->arguments[0];
         }
 

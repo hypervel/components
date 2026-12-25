@@ -51,6 +51,21 @@ class ThrottlesExceptionsTest extends TestCase
         $this->assertJobRanSuccessfully(CircuitBreakerSuccessfulJob::class);
     }
 
+    public function testClearFailureIsReportedWithoutRetryingASuccessfulJob(): void
+    {
+        Exceptions::fake();
+        $limiter = Double::for(Limiter::class)->strict();
+        $limiter->expects('inspect')->returns(new LimitResult(true, 2, 2, 0, 0));
+        $limiter->expects('clear')->throws(new RuntimeException('Clear failed.'));
+        $rateLimiter = Double::for(RateLimiter::class, override: true)->strict();
+        $rateLimiter->expects('store')->returns($limiter);
+        $this->app->instance(RateLimiter::class, $rateLimiter->instance());
+
+        $this->assertJobRanSuccessfully(CircuitBreakerSuccessfulJob::class);
+
+        Exceptions::assertReported(RuntimeException::class);
+    }
+
     public function testCircuitResetsAfterSuccess(): void
     {
         $this->assertJobWasReleasedImmediately(CircuitBreakerTestJob::class);

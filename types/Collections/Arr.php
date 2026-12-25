@@ -244,6 +244,7 @@ assertType('array<User>', Arr::keyBy($array, 0));
 assertType('array<0|1, mixed>', Arr::mapSpread([[0, 1], [2, 3]], fn (int $even, int $odd): int => $even + $odd));
 assertType("array<'first'|'last', 6>", Arr::map(['first' => 'taylor', 'last' => 'otwell'], fn (string $value, string $key): int => strlen($value)));
 assertType("array<'name', 0>", Arr::mapWithKeys([new User], fn (User $user, int $key): array => ['name' => $key]));
+assertType('array{array<int, User>, array<int, User>}', Arr::partition($iterable, fn (User $user, int $key): bool => $key > 0));
 
 // Numeric prefixes can produce integer array keys.
 assertType('array<User>', Arr::prependKeysWith($array, 'user_'));

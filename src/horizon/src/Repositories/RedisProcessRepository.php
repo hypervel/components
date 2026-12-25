@@ -10,6 +10,8 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 
 use function array_diff;
+use function array_filter;
+use function array_keys;
 
 class RedisProcessRepository implements ProcessRepository
 {
@@ -52,7 +54,7 @@ class RedisProcessRepository implements ProcessRepository
 
         $this->pipeline(function ($pipe) use ($key, $time, $processIds) {
             foreach ($processIds as $processId) {
-                $pipe->hSetNx($key, $processId, $time);
+                $pipe->hSetNx($key, (string) $processId, $time);
             }
         });
     }
@@ -64,9 +66,10 @@ class RedisProcessRepository implements ProcessRepository
     {
         $expiresAt = CarbonImmutable::now()->getTimestamp() - $seconds;
 
-        return collect($this->allOrphans($master))->filter(function ($recordedAt, $_) use ($expiresAt) {
-            return $expiresAt > $recordedAt;
-        })->keys()->all();
+        return array_keys(array_filter(
+            $this->allOrphans($master),
+            static fn ($recordedAt) => $expiresAt > $recordedAt,
+        ));
     }
 
     /**

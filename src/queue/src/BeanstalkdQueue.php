@@ -30,7 +30,7 @@ class BeanstalkdQueue extends Queue
      * @param PheanstalkManagerInterface&PheanstalkPublisherInterface&PheanstalkSubscriberInterface $pheanstalk
      * @param string $default the name of the default tube
      * @param int $timeToRun the "time to run" for all pushed jobs
-     * @param int $blockFor the maximum number of seconds to block for a job
+     * @param int<0, max> $blockFor the maximum number of seconds to block for a job
      */
     public function __construct(
         protected PheanstalkManagerInterface $pheanstalk,

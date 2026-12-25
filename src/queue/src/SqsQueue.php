@@ -54,7 +54,7 @@ use function strlen;
 
 /**
  * @phpstan-import-type PreparedBatchJob from Queue
- * @phpstan-type SqsBatchEntry array{Id: string, MessageBody: string, ...<string, mixed>}
+ * @phpstan-type SqsBatchEntry array{Id: decimal-int-string, MessageBody: string, ...<string, mixed>}
  */
 class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 {

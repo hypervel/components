@@ -23,9 +23,9 @@ use function call_user_func;
 use function count;
 use function explode;
 use function floor;
-use function getmypid;
 use function max;
 use function memory_get_usage;
+use function posix_getpid;
 use function posix_getppid;
 use function sleep;
 
@@ -152,18 +152,7 @@ class Supervisor implements Pausable, Restartable, Terminable
         foreach ($balance as $queue => $scale) {
             $queue = (string) $queue;
 
-            $this->processPools->first(function ($pool) use ($queue) {
-                return $pool->queue() === $queue;
-            }, new class {
-                /**
-                 * Ignore calls when no process pool matches the queue.
-                 *
-                 * @param array<array-key, mixed> $arguments
-                 */
-                public function __call(string $method, array $arguments): void
-                {
-                }
-            })->scale($scale);
+            $this->processPools->first(static fn ($pool) => $pool->queue() === $queue)?->scale($scale);
         }
     }
 
@@ -398,7 +387,13 @@ class Supervisor implements Pausable, Restartable, Terminable
      */
     public function totalProcessCount(): int
     {
-        return $this->processPools->sum->totalProcessCount();
+        $total = 0;
+
+        foreach ($this->processPools as $pool) {
+            $total += $pool->totalProcessCount();
+        }
+
+        return $total;
     }
 
     /**
@@ -414,7 +409,7 @@ class Supervisor implements Pausable, Restartable, Terminable
      */
     public function pid(): int
     {
-        return getmypid();
+        return posix_getpid();
     }
 
     /**

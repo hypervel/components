@@ -142,7 +142,7 @@ class MaterializedViewDefinitionTest extends TestCase
     public function testOwnedPrimaryAndSortingExpressionsNeedNotHaveIdenticalSpelling(): void
     {
         $connection = $this->connection();
-        $view = (new MaterializedViewDefinition($connection, 'summary'))->primary('id')->orderBy(new Expression('id'), 'tenant_id')
+        $view = (new MaterializedViewDefinition($connection, 'summary'))->primary('id')->orderBy([new Expression('id')], 'tenant_id')
             ->as($connection->query()->select(['id', 'tenant_id'])->from('events'));
 
         $this->assertSame('create materialized view `summary` engine = MergeTree primary key (`id`) order by (id, `tenant_id`) as select `id`, `tenant_id` from `events`', $connection->getSchemaGrammar()->compileCreateMaterializedView($view));
@@ -214,7 +214,7 @@ class MaterializedViewDefinitionTest extends TestCase
         $this->assertNull($view->offset);
         $this->assertSame('create materialized view `summary` refresh after 2 HOUR to `target` empty as select 1 as id', $connection->getSchemaGrammar()->compileCreateMaterializedView($view));
         $view = (new MaterializedViewDefinition($connection, 'summary'))->to('target')
-            ->dependsOn(['parent', 'other.parent'])->append()->as($connection->query()->selectRaw('1 as id'));
+            ->dependsOn(['parent'], 'other.parent')->append()->as($connection->query()->selectRaw('1 as id'));
         $this->assertSame('create materialized view `summary` refresh depends on `parent`, `other`.`parent` append to `target` as select 1 as id', $connection->getSchemaGrammar()->compileCreateMaterializedView($view));
     }
 

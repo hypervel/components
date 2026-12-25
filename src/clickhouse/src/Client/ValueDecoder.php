@@ -10,12 +10,12 @@ use Hypervel\ClickHouse\Types\Type;
 use stdClass;
 use UnexpectedValueException;
 
-use function array_key_last;
 use function count;
 use function is_array;
 use function str_starts_with;
 
 /**
+ * @phpstan-import-type CompositeType from Type
  * @phpstan-type Coordinates<T> array<int, T|Coordinates<T>>
  */
 readonly class ValueDecoder
@@ -57,7 +57,8 @@ readonly class ValueDecoder
             'Float32', 'Float64', 'BFloat16' => $this->decodeFloat($value),
             'Bool' => (bool) $value,
             'Nothing' => null,
-            'Nullable', 'LowCardinality', 'SimpleAggregateFunction' => $this->decode($value, $type->arguments[array_key_last($type->arguments)]),
+            'Nullable', 'LowCardinality' => $this->decode($value, $type->arguments[0]),
+            'SimpleAggregateFunction' => $this->decode($value, $type->arguments[1]),
             'Array', 'QBit' => $this->decodeArray($value, $type->arguments[0]),
             'Tuple' => $this->decodeTuple($value, $type),
             'Nested' => $this->decodeNested($value, $type),
@@ -90,7 +91,8 @@ readonly class ValueDecoder
      */
     protected function decodeTuple(array|stdClass $value, Type $type): array|stdClass
     {
-        if ($type->fieldNames === []) {
+        /** @var CompositeType $type */
+        if (is_array($value)) {
             $values = [];
 
             foreach ($type->arguments as $index => $child) {
@@ -131,6 +133,7 @@ readonly class ValueDecoder
      */
     protected function decodeMap(array $entries, Type $type): MapValue
     {
+        /** @var CompositeType $type */
         $pairs = [];
 
         foreach ($entries as $entry) {

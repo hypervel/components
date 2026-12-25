@@ -84,6 +84,7 @@ trait SerializesAndRestoresModelIdentifiers
      */
     protected function restoreCollection(ModelIdentifier $value): EloquentCollection
     {
+        /** @var null|class-string<Model> $class */
         $class = $value->getClass();
 
         if (! $class || count($value->id) === 0) {
@@ -92,7 +93,6 @@ trait SerializesAndRestoresModelIdentifiers
                 : new EloquentCollection;
         }
 
-        /** @var Model $model */
         $model = (new $class)->setConnection($value->connection);
 
         $collection = $this->getQueryForModelRestoration($model, $value->id)

@@ -29,7 +29,7 @@ class ForgetJobTimer
         $jobId = $event instanceof JobReleased ? $event->payload->id() : $event->job->getJobId();
 
         if ($jobId !== null) {
-            $this->watch->forget($jobId);
+            $this->watch->forget((string) $jobId);
         }
     }
 }

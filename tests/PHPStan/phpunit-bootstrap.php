@@ -8,6 +8,7 @@ use App\Post;
 use App\Role;
 use App\User;
 use Composer\Autoload\ClassLoader;
+use Hypervel\ClickHouse\ClickHouseServiceProvider;
 use Hypervel\Console\Application;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Relations\HasMany;
@@ -83,9 +84,10 @@ User::resolveRelationUsing('untypedAccounts', static fn (User $user) => $user->h
 // loadMorph() reads by class first and MorphTo by alias first.
 Relation::morphMap(['post' => Post::class, Group::class => Role::class]);
 
-// First-party schema macros, registered as their providers would.
+// First-party schema macros and package providers used by the fixtures.
 SearchableSchema::register();
 Container::getInstance()->register(NestedSetServiceProvider::class);
+Container::getInstance()->register(ClickHouseServiceProvider::class);
 
 // Package configuration sources, which the config analysis reads from the loaded providers.
 Container::getInstance()->register(ConfigFixtureServiceProvider::class);

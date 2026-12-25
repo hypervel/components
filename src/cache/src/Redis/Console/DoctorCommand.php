@@ -38,6 +38,8 @@ use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisProxy;
+use Hypervel\Redis\RedisRequirements;
 use Symfony\Component\Console\Input\InputOption;
 use Throwable;
 
@@ -112,42 +114,40 @@ class DoctorCommand extends Command
         $this->info('Checking System Requirements...');
         $this->newLine();
 
-        return $store->getContext()->withConnection(function (RedisConnection $redis) use ($repository, $store, $storeName, $tagMode): int {
-            if (! $this->runEnvironmentChecks($storeName, $store, $tagMode, $redis)) {
-                return self::FAILURE;
-            }
+        $redis = $store->connection();
 
-            $this->info('✓ All requirements met!');
-            $this->newLine(2);
+        if (! $this->runEnvironmentChecks($storeName, $store, $tagMode, $redis)) {
+            return self::FAILURE;
+        }
 
-            $this->info("Testing cache store: <fg=cyan>{$storeName}</> ({$tagMode} mode)");
-            $this->newLine();
+        $this->info('✓ All requirements met!');
+        $this->newLine(2);
 
-            $doctorContext = new DoctorContext(
-                cache: $repository,
-                store: $store,
-                redis: $redis,
-                cachePrefix: $store->getPrefix(),
-                storeName: $storeName,
-            );
+        $this->info("Testing cache store: <fg=cyan>{$storeName}</> ({$tagMode} mode)");
+        $this->newLine();
 
-            // Run functional checks with cleanup
-            try {
-                $this->cleanup($doctorContext, silent: true);
-                $this->runFunctionalChecks($doctorContext);
-            } finally {
-                $this->cleanup($doctorContext);
-            }
+        $doctorContext = new DoctorContext(
+            cache: $repository,
+            store: $store,
+            redis: $redis,
+            cachePrefix: $store->getPrefix(),
+            storeName: $storeName,
+        );
 
-            // Run cleanup verification after cleanup
-            $this->runCleanupVerification($doctorContext);
+        try {
+            $this->cleanup($doctorContext, silent: true);
+            $this->runFunctionalChecks($doctorContext);
+        } finally {
+            $this->cleanup($doctorContext);
+        }
 
-            $this->displaySummary();
+        $this->runCleanupVerification($doctorContext);
 
-            return $this->testsFailed === 0 && $this->cleanupFailures === []
-                ? self::SUCCESS
-                : self::FAILURE;
-        });
+        $this->displaySummary();
+
+        return $this->testsFailed === 0 && $this->cleanupFailures === []
+            ? self::SUCCESS
+            : self::FAILURE;
     }
 
     /**
@@ -155,7 +155,7 @@ class DoctorCommand extends Command
      *
      * @return list<EnvironmentCheckInterface>
      */
-    protected function getEnvironmentChecks(string $storeName, RedisStore $store, string $tagMode, RedisConnection $redis): array
+    protected function getEnvironmentChecks(string $storeName, RedisStore $store, string $tagMode, RedisProxy $redis): array
     {
         return [
             new PhpRedisCheck($tagMode),
@@ -196,7 +196,7 @@ class DoctorCommand extends Command
     /**
      * Run environment checks. Returns false if any check fails.
      */
-    protected function runEnvironmentChecks(string $storeName, RedisStore $store, string $taggingMode, RedisConnection $redis): bool
+    protected function runEnvironmentChecks(string $storeName, RedisStore $store, string $taggingMode, RedisProxy $redis): bool
     {
         $allPassed = true;
 
@@ -323,10 +323,7 @@ class DoctorCommand extends Command
                 $store = $repository->getStore();
 
                 if ($store instanceof RedisStore) {
-                    $context = $store->getContext();
-                    $info = $context->withConnection(
-                        fn (RedisConnection $connection) => $connection->info('server')
-                    );
+                    $info = RedisRequirements::serverInfo($store->connection());
 
                     if (isset($info['valkey_version'])) {
                         $this->line('  Service: <fg=cyan>Valkey</>');
@@ -403,7 +400,10 @@ class DoctorCommand extends Command
         }
 
         try {
-            $context->cleanTagRegistry($context->store->getContext(), $context->redis, $prefix);
+            $storeContext = $context->store->getContext();
+            $storeContext->withConnection(static function (RedisConnection $connection) use ($context, $storeContext, $prefix): void {
+                $context->cleanTagRegistry($storeContext, $connection, $prefix);
+            });
         } catch (Throwable $exception) {
             $this->recordCleanupFailure("{$phase}: clean tag registry", $exception, $cancellation);
         }

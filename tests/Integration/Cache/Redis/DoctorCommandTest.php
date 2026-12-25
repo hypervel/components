@@ -28,7 +28,8 @@ class DoctorCommandTest extends RedisCacheIntegrationTestCase
         config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('doctor', [
             'serializer' => Redis::SERIALIZER_JSON,
             'pack_ignore_numbers' => true,
-        ])]);
+        ], maxConnections: 1)]);
+        config(['database.redis.doctor.pool.wait_timeout' => 0.25]);
         $this->setTagMode(TagMode::Any);
         $this->cache()->tags(['_doctor:test:leftover'])->put('_doctor:test:key', 'old', 60);
         $this->cache()->tags(['other'])->put('app:_doctor:test:key', 'keep', 60);
@@ -36,7 +37,7 @@ class DoctorCommandTest extends RedisCacheIntegrationTestCase
         $command = new class extends DoctorCommand {
             protected function getFunctionalChecks(): array
             {
-                return [new HashStructuresCheck, new IncrementDecrementCheck, new SequentialOperationsCheck];
+                return [new HashStructuresCheck, new IncrementDecrementCheck, new SequentialOperationsCheck, new ConcurrencyCheck];
             }
         };
         $command->setHypervel($this->app);

@@ -36,6 +36,7 @@ use UnitEnum;
 use function array_any;
 use function array_column;
 use function array_keys;
+use function array_map;
 use function array_values;
 use function count;
 use function is_object;
@@ -409,11 +410,12 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
 
             $now = $this->availableAt();
             $connection = $this->getDatabase();
-            $rows = (new Collection($jobs))->map(fn (array $job): array => $this->buildDatabaseRecord(
-                $this->getQueue($queue),
+            $storedQueue = $this->getQueue($queue);
+            $rows = array_map(fn (array $job): array => $this->buildDatabaseRecord(
+                $storedQueue,
                 $job['storedPayload'],
                 $job['delay'] !== null ? $this->availableAt($job['delay']) : $now,
-            ))->all();
+            ), $jobs);
 
             $sendAttempted = true;
             if ($attempt !== null && $attempt->batchTransactionConnection === null) {

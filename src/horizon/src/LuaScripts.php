@@ -29,6 +29,20 @@ class LuaScripts
     }
 
     /**
+     * Save retry history only if the parent still exists and no other writer changed it.
+     * Return the latest packed history on conflict so PHP can merge it.
+     */
+    public static function updateRetries(): string
+    {
+        return <<<'LUA'
+            local job = redis.call('hmget', KEYS[1], 'id', 'retried_by')
+            if not job[1] then return 0 end
+            if (job[2] or '') ~= ARGV[1] then return job[2] end
+            return redis.call('hset', KEYS[1], 'retried_by', ARGV[2])
+            LUA;
+    }
+
+    /**
      * Update each pair of metric hash and measured set keys for a completed job.
      *
      * ARGV[1] - The runtime in milliseconds of the current job

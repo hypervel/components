@@ -13,7 +13,7 @@ use function PHPStan\Testing\assertType;
 function test(): void
 {
     // #2251 / #2622 — Laravel PhpRedisConnection pipeline/transaction
-    // PhpRedis can refuse a raw start or abort EXEC on a watched-key conflict.
+    // PhpRedis can refuse MULTI or abort EXEC on a watched-key conflict.
     assertType('array<int, mixed>|false', Redis::pipeline(function ($pipe): void {
         assertType('Redis', $pipe);
         $pipe->set('foo', 'bar');
@@ -22,7 +22,7 @@ function test(): void
         assertType('Redis|RedisCluster', $transaction);
         $transaction->incr('foo');
     }));
-    assertType('Redis|false', Redis::pipeline());
+    assertType('Redis', Redis::pipeline());
     assertType('Redis|RedisCluster|false', Redis::transaction());
 
     // #907 — Laravel set arity (not ext-redis's 2–3 arg set)
@@ -61,15 +61,19 @@ function commandCasing(PhpRedisConnection $held): void
     assertType('float|Redis|RedisCluster|false', Redis::connection()->ZSCORE('z', 'member'));
     assertType('bool|int|Redis|RedisCluster', Redis::setNx('key', 'value'));
     assertType('bool|Redis|RedisCluster', $held->hexists('h', 'field'));
-    assertType('bool|Redis', $held->pipeline());
+    assertType('Redis', $held->pipeline());
 
     // The bootstrap registers zrank as a macro, which replaces the zRank command for that exact name.
     assertType("'macro'", $held->zrank('z', 'member'));
     assertType('int|Redis|RedisCluster|false', $held->ZRANK('z', 'member'));
+    assertType("'macro'", Redis::zrank('z', 'member'));
+    assertType('int|Redis|RedisCluster|false', Redis::ZRANK('z', 'member'));
 
     // Macro names are not case-folded.
     assertType('1', $held->customCommand());
     assertType('*ERROR*', $held->customcommand());
+    assertType('1', Redis::customCommand());
+    assertType('*ERROR*', Redis::customcommand());
 }
 
 /**

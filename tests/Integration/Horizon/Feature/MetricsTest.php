@@ -331,6 +331,9 @@ class MetricsTest extends IntegrationTestCase
         // different queue rather than an arbitrary one.
         $connection->sAdd('measured_queues', 'queue:fast', 'queue:slow');
 
+        $this->assertNull($repository->queueWithMaximumRuntime());
+        $this->assertNull($repository->queueWithMaximumThroughput());
+
         foreach ([
             'fast' => [['throughput' => 10, 'runtime' => 5], ['throughput' => 50, 'runtime' => 10], ['throughput' => 102, 'runtime' => 21]],
             'slow' => [['throughput' => 3, 'runtime' => 100], ['throughput' => 7, 'runtime' => 200], ['throughput' => 11, 'runtime' => 338]],
@@ -342,6 +345,11 @@ class MetricsTest extends IntegrationTestCase
 
         $this->assertSame('fast', $repository->queueWithMaximumThroughput());
         $this->assertSame('slow', $repository->queueWithMaximumRuntime());
+
+        $connection->zAdd('snapshot:queue:fast', 3, json_encode(['throughput' => '1', 'runtime' => '0']));
+        $connection->zAdd('snapshot:queue:slow', 3, json_encode(['throughput' => false, 'runtime' => false]));
+
+        $this->assertSame('fast', $repository->queueWithMaximumRuntime());
     }
 
     // REMOVED: Laravel Horizon's null HMGET snapshot test does not apply; PhpRedis returns false fields for a

@@ -25,7 +25,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\SystemInfo;
 use Symfony\Component\Console\Input\InputOption;
@@ -532,10 +532,7 @@ class BenchmarkCommand extends Command
             $store = $cacheManager->store($this->storeName)->getStore();
 
             if ($store instanceof RedisStore) {
-                $context = $store->getContext();
-                $info = $context->withConnection(
-                    fn (RedisConnection $connection) => $connection->info('server')
-                );
+                $info = RedisRequirements::serverInfo($store->connection());
 
                 if (isset($info['valkey_version'])) {
                     $this->line("  Cache Service: <fg=cyan>Valkey {$info['valkey_version']}</>");

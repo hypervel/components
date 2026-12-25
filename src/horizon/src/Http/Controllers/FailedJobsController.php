@@ -10,6 +10,7 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 use stdClass;
 
+use function array_reverse;
 use function json_decode;
 use function mb_convert_encoding;
 
@@ -32,8 +33,8 @@ class FailedJobsController extends Controller
      */
     public function index(Request $request): array
     {
-        $tag = $request->query('tag');
-        $hasTag = $tag !== null && $tag !== '';
+        $tag = $request->query->getString('tag');
+        $hasTag = $tag !== '';
 
         $jobs = ! $hasTag
                 ? $this->paginate($request)
@@ -56,7 +57,7 @@ class FailedJobsController extends Controller
      */
     protected function paginate(Request $request): Collection
     {
-        $startingAt = $request->query('starting_at') ?: -1;
+        $startingAt = $request->query->get('starting_at') ?: -1;
 
         return $this->jobs->getFailed((int) $startingAt)->map(function ($job) {
             return $this->decode($job);
@@ -70,7 +71,7 @@ class FailedJobsController extends Controller
      */
     protected function paginateByTag(Request $request, string $tag): Collection
     {
-        $startingAt = (int) ($request->query('starting_at') ?: -1) + 1;
+        $startingAt = (int) ($request->query->get('starting_at') ?: -1) + 1;
 
         $jobIds = $this->tags->paginate(
             'failed:' . $tag,
@@ -97,6 +98,9 @@ class FailedJobsController extends Controller
 
     /**
      * Decode the given job.
+     *
+     * @param stdClass $job
+     * @return stdClass
      */
     protected function decode(object $job): object
     {
@@ -106,8 +110,8 @@ class FailedJobsController extends Controller
 
         $job->context = json_decode($job->context ?? '');
 
-        $job->retried_by = collect(! empty($job->retried_by) ? json_decode($job->retried_by) : [])
-            ->sortByDesc('retried_at')->values();
+        // Entries are appended in order, even when retries share a timestamp.
+        $job->retried_by = collect(empty($job->retried_by) ? [] : array_reverse(json_decode($job->retried_by)));
 
         return $job;
     }

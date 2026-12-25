@@ -6,12 +6,24 @@ namespace Hypervel\PHPStan\Methods;
 
 use Closure;
 use Hypervel\Auth\AuthManager;
+use Hypervel\ClickHouse\ClickHouseManager;
+use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Mail\Mailer;
+use Hypervel\Mail\MailManager;
+use Hypervel\Pennant\Drivers\Decorator;
+use Hypervel\Pennant\FeatureManager;
 use Hypervel\PHPStan\Reflection\ProxiedMethodReflection;
 use Hypervel\PHPStan\Reflection\StaticMethodReflection;
 use Hypervel\PHPStan\ReturnTypes\AuthGuardHelper;
 use Hypervel\PHPStan\Support\RuntimeInputs;
+use Hypervel\Process\Factory as ProcessFactory;
+use Hypervel\Process\PendingProcess;
+use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisManager;
+use Hypervel\Session\SessionManager;
+use Hypervel\Session\Store as SessionStore;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Traits\Macroable;
 use PHPStan\Analyser\OutOfClassScope;
@@ -228,7 +240,10 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
             }
         }
 
-        return $methodReflection;
+        // A fluent macro returns its host, even when called through a facade.
+        return $methodReflection instanceof Macro && $classReflection->is(Facade::class)
+            ? new StaticMethodReflection($methodReflection)
+            : $methodReflection;
     }
 
     /**
@@ -390,7 +405,23 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
             if (is_object($concrete)) {
                 $this->runtimeInputs->trackClass($classReflection, $concrete::class);
 
-                $classNames = [$concrete::class];
+                // These roots forward calls to another macro registry. Process checks its own first.
+                $classNames = match ($concrete::class) {
+                    ClickHouseManager::class => [ClickHouseConnection::class],
+                    FeatureManager::class => [Decorator::class],
+                    MailManager::class => [Mailer::class],
+                    ProcessFactory::class => [ProcessFactory::class, PendingProcess::class],
+                    RedisManager::class => [RedisConnection::class],
+                    SessionManager::class => [SessionStore::class],
+                    default => [$concrete::class],
+                };
+
+                foreach ($classNames as $className) {
+                    if ($className !== $concrete::class) {
+                        $this->runtimeInputs->trackClass($classReflection, $className);
+                    }
+                }
+
                 $macroTraitProperty = 'macros';
             }
         }

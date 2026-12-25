@@ -9,6 +9,11 @@ use Hypervel\Support\LazyCollection;
 
 use function PHPStan\Testing\assertType;
 
+/** @extends Collection<string, User> */
+class NamedUsers extends Collection
+{
+}
+
 /**
  * @param Collection<string, int>       $stringKeys
  * @param Collection<int, int>          $intKeys
@@ -24,6 +29,7 @@ function test(
     Collection $arrayKeys,
     LazyCollection $lazy,
     EloquentCollection $users,
+    NamedUsers $namedUsers,
     array $map,
     array $keyedUsers,
 ): void {
@@ -50,6 +56,11 @@ function test(
     assertType('Hypervel\Support\Collection<int, int>', $stringKeys->multiply(2));
     assertType('Hypervel\Support\LazyCollection<int, int>', $lazy->shuffle());
     assertType('Hypervel\Support\LazyCollection<int, int>', $lazy->multiply(2));
+
+    assertType('list<int>', $stringKeys->values()->all());
+    assertType('list<int>', $lazy->values()->all());
+    assertType('list<App\User>', $users->values()->all());
+    assertType('list<App\User>', $namedUsers->values()->all());
 
     assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<string, int>>', $stringKeys->split(2));
     assertType('Hypervel\Support\Collection<int, Hypervel\Support\Collection<(int|string), mixed>>', $arrayKeys->split(2));

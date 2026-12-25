@@ -9,8 +9,10 @@ use Hypervel\Cache\Redis\Console\Concerns\CleansUpRedisData;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\TagMode;
-use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisProxy;
 use LogicException;
+
+use function is_array;
 
 /**
  * Context object holding shared state for Doctor checks.
@@ -34,7 +36,7 @@ final class DoctorContext
     public function __construct(
         public readonly Repository $cache,
         public readonly RedisStore $store,
-        public readonly RedisConnection $redis,
+        public readonly RedisProxy $redis,
         public readonly string $cachePrefix,
         public readonly string $storeName,
     ) {
@@ -57,6 +59,16 @@ final class DoctorContext
     public function tagHashKey(string $tag): string
     {
         return $this->store->getContext()->tagHashKey($tag);
+    }
+
+    /**
+     * Read a single hash field's TTL or return false if Redis refused the command.
+     */
+    public function hashFieldTtl(string $hash, string $field): int|false
+    {
+        $reply = $this->redis->httl($hash, [$field]);
+
+        return is_array($reply) ? $reply[0] : false;
     }
 
     /**

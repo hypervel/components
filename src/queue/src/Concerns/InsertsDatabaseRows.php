@@ -34,7 +34,7 @@ trait InsertsDatabaseRows
         }
 
         $connection->transaction(function () use ($connection, $table, $rows, $rowsPerInsert): void {
-            foreach (array_chunk($rows, $rowsPerInsert) as $chunk) {
+            foreach (array_chunk($rows, $rowsPerInsert) as $chunk) { // @phpstan-ignore argument.type (The binding limit must fit at least one queue row.)
                 $this->insertDatabaseRowChunk($connection, $table, $chunk);
             }
         });

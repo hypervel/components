@@ -45,8 +45,8 @@ interface RawReadable
      * Retrieve multiple items by key without unwrapping sentinels.
      *
      * @param list<string> $keys
-     * @return array<string, mixed> keyed by the input keys; values are raw
-     *                              (may include null, NullSentinel::VALUE, or real values)
+     * @return array<array-key, mixed> keyed by the input keys; values are raw
+     *                                 (may include null, NullSentinel::VALUE, or real values)
      */
     public function manyRaw(array $keys): array;
 }

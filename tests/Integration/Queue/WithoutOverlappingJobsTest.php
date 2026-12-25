@@ -8,16 +8,21 @@ use Exception;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 use function hash;
 use function serialize;
@@ -64,6 +69,69 @@ class WithoutOverlappingJobsTest extends QueueTestCase
             $this->assertTrue(FailedOverlappingTestJob::$handled);
             $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->acquire());
         }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testLockReleaseFailureDoesNotReplaceTheJobOutcome(bool $jobFails): void
+    {
+        Exceptions::fake();
+        $this->failLockReleaseWith(new RuntimeException('Release failed.'));
+
+        $job = new FakeJob;
+        $failure = new Exception('Job failed.');
+        if ($jobFails) {
+            $this->expectExceptionObject($failure);
+        }
+
+        try {
+            (new WithoutOverlapping)->handle($job, static function () use ($jobFails, $failure): void {
+                if ($jobFails) {
+                    throw $failure;
+                }
+            });
+        } finally {
+            Exceptions::assertReported(RuntimeException::class);
+            $this->assertFalse($job->isReleased());
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testCanceledReleasePreservesTheFirstCancellationAndReportsDisplacedFailures(bool $jobCanceled): void
+    {
+        Exceptions::fake();
+        $failure = $jobCanceled ? new CanceledException('Job canceled.') : new RuntimeException('Job failed.');
+        $cancellation = new CanceledException('Release canceled.');
+        $this->failLockReleaseWith($cancellation);
+
+        try {
+            (new WithoutOverlapping)->handle(new FakeJob, static fn () => throw $failure);
+            $this->fail('Expected cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($jobCanceled ? $failure : $cancellation, $exception);
+        }
+
+        if ($jobCanceled) {
+            Exceptions::assertNothingReported();
+        } else {
+            Exceptions::assertReported(static fn (RuntimeException $reported): bool => $reported === $failure);
+        }
+    }
+
+    /**
+     * Fail the release after the job has acquired its lock.
+     */
+    private function failLockReleaseWith(Exception $failure): void
+    {
+        $lock = Double::for(Lock::class)->strict();
+        $lock->expects('get')->returns(true);
+        $lock->expects('release')->throws($failure);
+        $cache = Double::for(Cache::class)->strict();
+        $cache->expects('lock')->returns($lock);
+        $factory = Double::for(CacheFactory::class)->strict();
+        $factory->expects('store')->returns($cache);
+        $this->app->instance(CacheFactory::class, $factory->instance());
     }
 
     public function testOverlappingJobsAreReleased(): void

@@ -29,5 +29,5 @@ interface QueueingDispatcher extends Dispatcher
     /**
      * Dispatch a command to its appropriate handler behind a queue.
      */
-    public function dispatchToQueue(mixed $command): mixed;
+    public function dispatchToQueue(object $command): mixed;
 }
