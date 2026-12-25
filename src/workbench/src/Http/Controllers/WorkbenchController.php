@@ -73,7 +73,7 @@ class WorkbenchController extends Controller
 
         Auth::guard($guard)->login($user);
 
-        return redirect(Workbench::config('start'));
+        return redirect(Workbench::config()['start']);
     }
 
     /**
@@ -89,6 +89,6 @@ class WorkbenchController extends Controller
 
         Session::regenerateToken();
 
-        return redirect(Workbench::config('start'));
+        return redirect(Workbench::config()['start']);
     }
 }
