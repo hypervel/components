@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Filesystem;
 use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Support\Facades\Storage;
+use Hypervel\Support\Facades\URL;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
@@ -122,6 +123,20 @@ class ReceiveFileTest extends TestCase
 
         $response->assertForbidden();
         Storage::assertMissing('receive-file-test.txt');
+    }
+
+    public function testItWill404OnAControlCharacterInThePath(): void
+    {
+        $url = URL::to(URL::temporarySignedRoute(
+            'storage.local.upload',
+            now()->addMinute(),
+            ['path' => "receive-\0file-test.txt", 'upload' => true],
+            absolute: false,
+        ));
+
+        $response = $this->call('PUT', $url, [], [], [], [], 'Hello World');
+
+        $response->assertNotFound();
     }
 
     public function testItWill403OnExpiredUrl(): void

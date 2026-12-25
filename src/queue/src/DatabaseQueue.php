@@ -566,10 +566,15 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
         $transactionLevel = $database->transactionLevel();
         /** @var null|DatabaseJobRecord $jobRecord */
         $jobRecord = null;
+        /** @var null|DatabaseJobRecord $selectedRecord */
+        $selectedRecord = null;
 
         try {
-            return $database->transaction(function () use ($queue, &$jobRecord) {
+            return $database->transaction(function () use ($queue, &$jobRecord, &$selectedRecord) {
                 if ($jobRecord = $this->getNextAvailableJob($queue)) {
+                    // Reserving changes the record before its update runs. If the update
+                    // fails, the row still holds these values and is deleted by them.
+                    $selectedRecord = clone $jobRecord;
                     $job = $this->marshalJob($queue, $jobRecord);
 
                     // A commit or completion callback failure does not make this job invalid.
@@ -592,7 +597,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
                     (new DatabaseJob(
                         $this->container,
                         $this,
-                        $jobRecord,
+                        $selectedRecord,
                         $this->connectionName,
                         $queue
                     ))->fail($exception);
@@ -718,11 +723,11 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
      *
      * @throws Throwable
      */
-    public function deleteReserved(string $queue, string $id): void
+    public function deleteReserved(string $queue, DatabaseJob $job): void
     {
-        $this->getDatabase()->transaction(function () use ($id) {
-            if ($this->getDatabase()->table($this->table)->lockForUpdate()->find($id)) {
-                $this->getDatabase()->table($this->table)->where('id', $id)->delete();
+        $this->getDatabase()->transaction(function () use ($job) {
+            if ($this->lockReservation($job)) {
+                $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
             }
         });
     }
@@ -733,12 +738,34 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
     public function deleteAndRelease(string $queue, DatabaseJob $job, int $delay): void
     {
         $this->getDatabase()->transaction(function () use ($queue, $job, $delay) {
-            if ($this->getDatabase()->table($this->table)->lockForUpdate()->find($job->getJobId())) {
+            if ($this->lockReservation($job)) {
                 $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
-            }
 
-            $this->release($queue, $job->getJobRecord(), $delay);
+                $this->release($queue, $job->getJobRecord(), $delay);
+            }
         });
+    }
+
+    /**
+     * Lock the job's row and determine whether the job still holds its reservation.
+     *
+     * A job that runs past "retry_after" is reserved again by another worker. The first
+     * worker must then leave the row alone: deleting it would drop the newer reservation,
+     * and releasing it would bring back a job the other worker may already have finished.
+     */
+    protected function lockReservation(DatabaseJob $job): bool
+    {
+        $row = $this->getDatabase()->table($this->table)->lockForUpdate()->find($job->getJobId());
+
+        if ($row === null) {
+            return false;
+        }
+
+        $record = $job->getJobRecord();
+
+        // Drivers differ on whether integers are returned as strings.
+        return (int) $row->attempts === (int) $record->attempts
+            && (string) $row->reserved_at === (string) $record->reserved_at;
     }
 
     /**

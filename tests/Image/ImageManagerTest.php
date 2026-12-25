@@ -28,6 +28,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use TypeError;
 use WeakReference;
 
@@ -53,6 +54,22 @@ class ImageManagerTest extends TestCase
     }
 
     // REMOVED: The default driver is required configuration, not a source fallback.
+
+    #[RequiresPhpExtension('gd')]
+    public function testBundledDriversUseTheConfiguredPixelLimitAndNullDisablesIt(): void
+    {
+        $contents = UploadedFile::fake()->image('test.jpg', 100, 100)->getContent();
+
+        $unlimited = new ImageManager($this->makeApp(['images' => ['default' => 'gd', 'max_pixels' => null]]));
+        $this->assertSame([100, 100], $unlimited->driver()->dimensions($contents));
+
+        $limited = new ImageManager($this->makeApp(['images' => ['default' => 'gd', 'max_pixels' => 9_999]]));
+
+        $this->expectException(ImageException::class);
+        $this->expectExceptionMessageIs('The image is larger than the limit of [9999] pixels.');
+
+        $limited->driver()->dimensions($contents);
+    }
 
     public function testExtendRegistersCustomDriver(): void
     {

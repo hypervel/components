@@ -44,6 +44,14 @@ class DatabaseJobRecord
     }
 
     /**
+     * Copy the underlying job information with the record.
+     */
+    public function __clone(): void
+    {
+        $this->record = clone $this->record;
+    }
+
+    /**
      * Dynamically access the underlying job information.
      */
     public function __get(string $key): mixed

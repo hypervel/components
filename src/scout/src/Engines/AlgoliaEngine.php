@@ -31,6 +31,7 @@ use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_flip;
@@ -80,6 +81,7 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
         protected AlgoliaSearchClient $algolia,
         protected bool $softDelete = false,
         protected bool $identify = false,
+        #[SensitiveParameter]
         protected array $config = [],
     ) {
     }

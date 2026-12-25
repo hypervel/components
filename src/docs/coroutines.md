@@ -392,6 +392,26 @@ When work is shared, store its result or failure before waking waiting coroutine
 
 Libraries may wrap cancellation in a more specific exception, such as Flysystem's `UnableToReadFile`. Check for cancellation before translating these exceptions, so callers do not treat canceled work as an ordinary application failure.
 
+Some libraries retry or replace every `Exception` thrown by a callback you give them, such as an HTTP handler. A canceled request would then be sent again, or its cancellation would be lost. In that callback, you may rethrow the cancellation as a `Hypervel\Coroutine\Exceptions\CancellationError`. A library that catches `Exception` does not catch an `Error`, so the failure reaches your code with the cancellation still in its chain:
+
+```php
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\CancellationError;
+use Throwable;
+
+$handler = function ($request, array $options = []) use ($send) {
+    try {
+        return $send($request, $options);
+    } catch (Throwable $exception) {
+        throw Coroutine::causedByCancellation($exception)
+            ? new CancellationError($exception)
+            : $exception;
+    }
+};
+```
+
+Hypervel does this for the Google Cloud Storage client it builds for the `gcs` filesystem driver.
+
 A direct `CanceledException` catch only matches cancellation thrown directly. Check the whole `try` block: if it also runs callbacks, listeners, or `DB::releaseIdleConnections()`, use `causedByCancellation` to recognize cancellation carried by another exception.
 
 If a failure listener throws inside a `catch` block, its exception replaces the original. Dispatch from a `finally` block while rethrowing instead. PHP then attaches the original as the listener exception's previous exception, so `causedByCancellation` still detects it:

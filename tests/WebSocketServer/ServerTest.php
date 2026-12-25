@@ -46,6 +46,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function hrtime;
+use function Hypervel\Coroutine\parallel;
 use function Hypervel\Support\defer;
 use function str_contains;
 use function usleep;
@@ -87,7 +88,7 @@ class ServerTest extends TestCase
         // Run deferOnOpen inside a child coroutine so that defer() fires
         // when that coroutine exits, before we make our assertions.
         $coroutineId = Coroutine::create(function () use ($invoker, $swooleServer) {
-            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101));
+            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101), []);
         });
         $this->waitForCoroutine($coroutineId);
 
@@ -108,7 +109,7 @@ class ServerTest extends TestCase
         $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
 
         $coroutineId = Coroutine::create(function () use ($invoker, $swooleServer) {
-            $invoker->deferOnOpen(new SwooleRequest, new WebSocketThrowingStub, $swooleServer, 1, new HttpRequest, new Response('', 101));
+            $invoker->deferOnOpen(new SwooleRequest, new WebSocketThrowingStub, $swooleServer, 1, new HttpRequest, new Response('', 101), []);
         });
         $this->waitForCoroutine($coroutineId);
     }
@@ -127,7 +128,7 @@ class ServerTest extends TestCase
         $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
 
         $coroutineId = Coroutine::create(function () use ($invoker, $swooleServer) {
-            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101));
+            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101), []);
         });
         $this->waitForCoroutine($coroutineId);
     }
@@ -144,7 +145,7 @@ class ServerTest extends TestCase
         $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
 
         $coroutineId = Coroutine::create(function () use ($invoker, $swooleServer) {
-            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101));
+            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101), []);
         });
         $this->waitForCoroutine($coroutineId);
     }
@@ -166,7 +167,7 @@ class ServerTest extends TestCase
         $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
 
         $coroutineId = Coroutine::create(function () use ($invoker, $swooleServer) {
-            $invoker->deferOnOpen(new SwooleRequest, new WebSocketThrowingStub, $swooleServer, 1, new HttpRequest, new Response('', 101));
+            $invoker->deferOnOpen(new SwooleRequest, new WebSocketThrowingStub, $swooleServer, 1, new HttpRequest, new Response('', 101), []);
         });
         $this->waitForCoroutine($coroutineId);
     }
@@ -187,7 +188,7 @@ class ServerTest extends TestCase
         $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
 
         $coroutineId = Coroutine::create(function () use ($invoker, $swooleServer) {
-            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101));
+            $invoker->deferOnOpen(new SwooleRequest, new WebSocketStub, $swooleServer, 1, new HttpRequest, new Response('', 101), []);
         });
         $this->waitForCoroutine($coroutineId);
 
@@ -282,7 +283,8 @@ class ServerTest extends TestCase
             $native,
             1,
             new HttpRequest,
-            new Response('', 101)
+            new Response('', 101),
+            [],
         ));
 
         $this->assertSame($fail
@@ -346,6 +348,112 @@ class ServerTest extends TestCase
         $this->assertSame([], $calls);
         $this->assertNull(WebSocketContext::get('value', fd: 1));
         $this->assertNull(FdCollector::get(1));
+    }
+
+    public function testContextWrittenByAMessageHandlerAfterCloseIsReleased(): void
+    {
+        $handler = Double::for(OnMessageInterface::class)->strict();
+        $handler->expects('onMessage')->resolves(function (): void {
+            usleep(5000);
+            WebSocketContext::set('value', 'late');
+        });
+        $container = $this->createContainer();
+        $container->instance(OnMessageInterface::class, $handler);
+        FdCollector::set(1, OnMessageInterface::class);
+        $server = new Server($container);
+        $frame = new Frame;
+        $frame->fd = 1;
+
+        parallel([
+            fn () => $server->onMessage(Double::for(WebSocketSwooleServer::class)->strict(), $frame),
+            fn () => $server->onClose(Double::for(SwooleServer::class)->strict(), 1, 0),
+        ]);
+
+        $this->assertNull(FdCollector::get(1));
+        $this->assertArrayNotHasKey(1, WebSocketContext::getStorage());
+    }
+
+    public function testContextWrittenByAnOpenHandlerAfterCloseIsReleased(): void
+    {
+        $handler = Double::for(OnOpenInterface::class)->strict();
+        $handler->expects('onOpen')->resolves(function (): void {
+            usleep(5000);
+            WebSocketContext::set('value', 'late');
+        });
+        $container = $this->createContainer();
+        $container->instance(OnOpenInterface::class, $handler);
+        FdCollector::set(1, OnOpenInterface::class);
+        $server = new Server($container);
+        $native = Double::for(WebSocketSwooleServer::class)->strict();
+
+        $coroutineId = Coroutine::create(function () use ($server, $handler, $native): void {
+            CoroutineContext::set(WebSocketContext::FD, 1);
+            (new ClassInvoker($server))->deferOnOpen(new SwooleRequest, $handler, $native, 1, new HttpRequest, new Response('', 101), []);
+        });
+        $server->onClose(Double::for(SwooleServer::class)->strict(), 1, 0);
+        $this->waitForCoroutine($coroutineId);
+
+        $this->assertNull(FdCollector::get(1));
+        $this->assertArrayNotHasKey(1, WebSocketContext::getStorage());
+    }
+
+    public function testDataFrameToAHandlerWithoutMessagesClosesTheConnectionOnce(): void
+    {
+        $logger = Double::for(StdoutLoggerInterface::class)->strict();
+        $container = $this->createContainer(logger: $logger->instance());
+
+        FdCollector::set(1, WebSocketStub::class);
+
+        $server = new Server($container);
+        $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
+        $swooleServer->expects('disconnect')
+            ->with(1, WEBSOCKET_CLOSE_DATA_ERROR, 'This endpoint does not accept messages.')
+            ->returns(true);
+
+        $frame = new Frame;
+        $frame->fd = 1;
+        $frame->data = 'test';
+
+        $server->onMessage($swooleServer->instance(), $frame);
+
+        $logger->unused();
+    }
+
+    public function testControlFrameToAHandlerWithoutMessagesKeepsTheConnectionOpen(): void
+    {
+        $container = $this->createContainer();
+
+        FdCollector::set(1, WebSocketStub::class);
+
+        $server = new Server($container);
+        $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
+        $swooleServer->expects('disconnect')->never();
+
+        $frame = new Frame;
+        $frame->fd = 1;
+        $frame->opcode = WEBSOCKET_OPCODE_PING;
+
+        $server->onMessage($swooleServer->instance(), $frame);
+    }
+
+    public function testFailedDisconnectOfAHandlerWithoutMessagesIsReportedWithoutEscaping(): void
+    {
+        $exception = new RuntimeException('disconnect failed');
+        $exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
+        $exceptionHandler->expects('report')->with(Argument::same($exception));
+        $container = $this->createContainer(exceptionHandler: $exceptionHandler->instance());
+
+        FdCollector::set(1, WebSocketStub::class);
+
+        $server = new Server($container);
+        $swooleServer = Double::for(WebSocketSwooleServer::class)->strict();
+        $swooleServer->expects('disconnect')->throws($exception);
+
+        $frame = new Frame;
+        $frame->fd = 1;
+        $frame->data = 'test';
+
+        $server->onMessage($swooleServer->instance(), $frame);
     }
 
     public function testMessageLifecycleEventsAreDispatchedInOrder(): void

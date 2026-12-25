@@ -14,6 +14,7 @@ use Hypervel\Filesystem\Contracts\FlysystemFilesystem;
 use Hypervel\ObjectPool\Lease;
 use Hypervel\ObjectPool\PoolDefinition;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 
 class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesPool
@@ -33,6 +34,7 @@ class ClientPooledFilesystem implements Cloud, FlysystemFilesystem, InvalidatesP
         protected Closure $clientFactory,
         protected Closure $stackFactory,
         protected Factory $pools,
+        #[SensitiveParameter]
         protected array $config,
         protected ?Closure $releaseCallback = null,
     ) {

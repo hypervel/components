@@ -12,6 +12,7 @@ use Hypervel\Mcp\Server;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Cache;
+use SensitiveParameter;
 
 use function hash;
 use function implode;
@@ -125,7 +126,7 @@ class ResponseCache
      * @param array<string, mixed> $recipe
      * @param array<string, mixed> $params
      */
-    protected function key(array $recipe, string $method, array $params, CacheScope $scope): string
+    protected function key(#[SensitiveParameter] array $recipe, string $method, array $params, CacheScope $scope): string
     {
         $scopeKey = 'public';
 
@@ -151,7 +152,7 @@ class ResponseCache
     /**
      * Hash cache inputs, which may include credentials.
      */
-    protected function hash(mixed $value): string
+    protected function hash(#[SensitiveParameter] mixed $value): string
     {
         return hash('sha256', serialize($value));
     }

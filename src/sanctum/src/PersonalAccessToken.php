@@ -12,6 +12,7 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Sanctum\Contracts\HasAbilities;
+use SensitiveParameter;
 use UnitEnum;
 
 use function ctype_digit;
@@ -100,7 +101,7 @@ class PersonalAccessToken extends Model implements HasAbilities
     /**
      * Find the token instance matching the given token.
      */
-    public static function findToken(string $token): ?static
+    public static function findToken(#[SensitiveParameter] string $token): ?static
     {
         if (! str_contains($token, '|')) {
             // Hypervel only supports the id|token format created by createToken().

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Auth\Authenticatable as UserContract;
+use SensitiveParameter;
 
 trait InteractsWithAuthentication
 {
@@ -118,7 +119,7 @@ trait InteractsWithAuthentication
      * @param array<array-key, mixed> $credentials
      * @return $this
      */
-    public function assertCredentials(array $credentials, ?string $guard = null): static
+    public function assertCredentials(#[SensitiveParameter] array $credentials, ?string $guard = null): static
     {
         $this->assertTrue(
             $this->hasCredentials($credentials, $guard),
@@ -134,7 +135,7 @@ trait InteractsWithAuthentication
      * @param array<array-key, mixed> $credentials
      * @return $this
      */
-    public function assertInvalidCredentials(array $credentials, ?string $guard = null): static
+    public function assertInvalidCredentials(#[SensitiveParameter] array $credentials, ?string $guard = null): static
     {
         $this->assertFalse(
             $this->hasCredentials($credentials, $guard),
@@ -149,7 +150,7 @@ trait InteractsWithAuthentication
      *
      * @param array<array-key, mixed> $credentials
      */
-    protected function hasCredentials(array $credentials, ?string $guard = null): bool
+    protected function hasCredentials(#[SensitiveParameter] array $credentials, ?string $guard = null): bool
     {
         $provider = $this->app->make('auth')->guard($guard)->getProvider();
 

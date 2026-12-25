@@ -25,7 +25,15 @@ trait UniqueByScoutKeys
      */
     public function uniqueId(): string
     {
+        // The collection is empty when every model was deleted before the job ran.
+        /** @var null|(Model&SearchableInterface) $firstModel */
+        $firstModel = $this->models->first();
+
+        // Unlike upstream, the index and connection are part of the ID: the
+        // same keys bound for another index are a different job.
         return hash('sha256', json_encode([
+            $firstModel?->indexableAs(),
+            $this->models->getQueueableConnection(),
             $this->models->getQueueableClass(),
             $this->models->map(function (Model $model) {
                 /** @var Model&SearchableInterface $model */

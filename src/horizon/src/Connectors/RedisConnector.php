@@ -6,13 +6,14 @@ namespace Hypervel\Horizon\Connectors;
 
 use Hypervel\Horizon\RedisQueue;
 use Hypervel\Queue\Connectors\RedisConnector as BaseConnector;
+use SensitiveParameter;
 
 class RedisConnector extends BaseConnector
 {
     /**
      * Establish a queue connection.
      */
-    public function connect(array $config): RedisQueue
+    public function connect(#[SensitiveParameter] array $config): RedisQueue
     {
         return new RedisQueue(
             $this->redis,

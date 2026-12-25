@@ -376,7 +376,7 @@ class Task extends Prompt
     {
         $symbol = static::output()->isDecorated() ? $this->green('✔') : '✔';
 
-        static::output()->writeln(" {$symbol} {$this->label}");
+        static::writeFormatted(" {$symbol} {$this->label}" . PHP_EOL);
     }
 
     /**

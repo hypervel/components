@@ -155,6 +155,8 @@ class MakeSearchableTest extends TestCase
         $models = Collection::make([$this->model(2), $this->model(1)]);
 
         $expected = hash('sha256', json_encode([
+            $models->first()->indexableAs(),
+            $models->first()->getConnectionName(),
             SearchableModel::class,
             [1, 2],
         ], JSON_THROW_ON_ERROR));
@@ -192,6 +194,27 @@ class MakeSearchableTest extends TestCase
         $this->assertNotSame(
             (new MakeSearchableUniquely($first))->uniqueId(),
             (new MakeSearchableUniquely($second))->uniqueId()
+        );
+    }
+
+    public function testUniqueIdDiffersForDifferentIndexesAndConnections(): void
+    {
+        $uniqueId = static function (string $index, string $connection): string {
+            $model = (new IndexRoutedUniqueSearchableModel)->setAttribute('id', 1)->setConnection($connection);
+            $model->index = $index;
+
+            return (new MakeSearchableUniquely(Collection::make([$model])))->uniqueId();
+        };
+
+        $this->assertNotSame($uniqueId('tenant_a', 'shared'), $uniqueId('tenant_b', 'shared'));
+        $this->assertNotSame($uniqueId('shared', 'tenant_a'), $uniqueId('shared', 'tenant_b'));
+    }
+
+    public function testUniqueIdCanBeReadAfterEveryModelWasDeleted(): void
+    {
+        $this->assertSame(
+            hash('sha256', json_encode([null, null, null, []], JSON_THROW_ON_ERROR)),
+            (new MakeSearchableUniquely(new Collection))->uniqueId(),
         );
     }
 
@@ -242,6 +265,19 @@ class OverriddenMakeSearchable extends MakeSearchable
 
 class OtherUniqueSearchableModel extends SearchableModel
 {
+}
+
+class IndexRoutedUniqueSearchableModel extends SearchableModel
+{
+    public string $index;
+
+    /**
+     * Get the index name for the model when indexing.
+     */
+    public function indexableAs(): string
+    {
+        return $this->index;
+    }
 }
 
 class InvalidUniqueSearchableModel extends SearchableModel

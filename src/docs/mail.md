@@ -1577,6 +1577,9 @@ public function boot(): void
 
 When using the `alwaysTo` method, any additional "cc" or "bcc" addresses on mail messages will be removed.
 
+> [!WARNING]
+> Because Hypervel serves requests from long-lived workers, an address passed to `alwaysTo` applies to every message the worker sends for the rest of its lifetime. Call it only while your application boots, never while handling a request or job.
+
 <a name="events"></a>
 ## Events
 

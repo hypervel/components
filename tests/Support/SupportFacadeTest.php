@@ -12,9 +12,12 @@ use Hypervel\Context\ReplicableContext;
 use Hypervel\Engine\Channel;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Testing\Fakes\Fake;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use SensitiveParameter;
 use stdClass;
 
 use function Hypervel\Coroutine\parallel;
@@ -22,6 +25,8 @@ use function usleep;
 
 class SupportFacadeTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,6 +49,23 @@ class SupportFacadeTest extends TestCase
         }]);
         FacadeStub::setFacadeApplication($app);
         $this->assertSame('baz', FacadeStub::bar());
+    }
+
+    public function testFacadeFrameHidesArgumentsTheTargetMarksAsSensitive(): void
+    {
+        $app = new ApplicationStub;
+        $app->setInstances(['foo' => new class {
+            /**
+             * Fail while handling a secret.
+             */
+            public function bar(#[SensitiveParameter] string $secret): never
+            {
+                throw new RuntimeException('Failed');
+            }
+        }]);
+        FacadeStub::setFacadeApplication($app);
+
+        $this->assertTraceArgumentsHide('secret-value', fn () => FacadeStub::bar('secret-value'));
     }
 
     public function testShouldReceiveReturnsAMockeryMock(): void

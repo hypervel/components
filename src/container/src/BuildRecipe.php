@@ -16,6 +16,8 @@ readonly class BuildRecipe
     /**
      * @param list<ReflectionAttribute<object>> $classAttributes
      * @param ParameterRecipe[] $parameters
+     * @param bool $executionScoped whether the class derives an execution scope from its constructor
+     * @param null|string $executionScopedParameter the first constructor parameter an attribute resolves for one execution
      */
     public function __construct(
         public bool $isInstantiable,
@@ -25,6 +27,7 @@ readonly class BuildRecipe
         public bool $executionScoped,
         public bool $selfBuilding,
         public bool $onlyClassDependencies = false,
+        public ?string $executionScopedParameter = null,
     ) {
     }
 }

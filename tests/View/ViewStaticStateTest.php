@@ -74,6 +74,8 @@ class ViewStaticStateTest extends TestCase
     {
         foreach ([
             'bladeViewCache',
+            'rawTemplateViewCache',
+            'inlineViewSources',
             'constructorParametersCache',
             'methodCache',
             'propertyCache',
@@ -86,6 +88,8 @@ class ViewStaticStateTest extends TestCase
 
         foreach ([
             'bladeViewCache',
+            'rawTemplateViewCache',
+            'inlineViewSources',
             'constructorParametersCache',
             'methodCache',
             'propertyCache',

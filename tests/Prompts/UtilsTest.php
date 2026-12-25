@@ -63,6 +63,10 @@ class UtilsTest extends TestCase
         yield 'unterminated OSC' => ["Ready\e]8;;https://hypervel.org", 'Ready'];
         yield 'unterminated charset designation' => ["Ready\e(", 'Ready'];
         yield 'unterminated DCS' => ["Ready\ePsecret", 'Ready'];
+        yield 'carriage return, BEL, backspace and DEL' => ["a\rb\x07c\x08d\x7Fe", 'abcde'];
+        yield 'C1 control without an escape' => ["a\u{9B}2Jb", 'a2Jb'];
+        yield 'controls beside an escape sequence' => ["a\r\e[31mb\x07\e[0mc", 'abc'];
+        yield 'tab and line feed' => ["a\tb\nc", "a\tb\nc"];
         yield 'Symfony named tag' => ['<info>Ready</info>', 'Ready'];
         yield 'Symfony inline tag' => ['<fg=green;options=bold>Ready</>', 'Ready'];
         yield 'Symfony hyphenated color names' => ['<fg=bright-white;options=bold>Hello</> <fg=bright-magenta;bg=bright-black>World</>', 'Hello World'];
@@ -103,6 +107,14 @@ class UtilsTest extends TestCase
         yield 'escaped inline value' => ['<href=https://example.com/a\>b>Ready'];
         yield 'nested inline styles' => ['<fg=green>A<fg=yellow>B</>C</>'];
         yield 'unknown named style' => ['<fire>Ready</fire>'];
+    }
+
+    public function testFormattingSanitizerDropsALinkThatHoldsAControlCharacter(): void
+    {
+        $link = "\e]8;;https://hypervel.org\e\\Docs\e]8;;\e\\";
+
+        $this->assertSame($link, Utils::sanitizeTerminalFormatting($link));
+        $this->assertSame('Docs', Utils::sanitizeTerminalFormatting("\e]8;;https://hypervel.org\x18\u{9B}2J\x07Docs"));
     }
 
     public function testTerminalFormattingPatternCanBeEmbeddedMoreThanOnce(): void

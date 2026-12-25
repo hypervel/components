@@ -46,6 +46,7 @@ use Hypervel\Ai\Providers\Concerns\StreamsText;
 use Hypervel\Ai\Providers\Tools\WebFetch;
 use Hypervel\Ai\Providers\Tools\WebSearch;
 use Hypervel\Contracts\Events\Dispatcher;
+use SensitiveParameter;
 
 use function array_filter;
 
@@ -74,7 +75,7 @@ class OpenRouterProvider extends Provider implements AudioProvider, Classificati
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(protected array $config, protected Dispatcher $events)
+    public function __construct(#[SensitiveParameter] protected array $config, protected Dispatcher $events)
     {
     }
 

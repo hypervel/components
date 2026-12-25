@@ -8,8 +8,10 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Testbench\TestCase;
 use Hypervel\View\Component;
+use Hypervel\View\RawTemplate;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function file_put_contents;
@@ -68,6 +70,22 @@ class ViewClearCommandTest extends TestCase
         $this->assertSame('Hello Taylor', Blade::render($contents, ['name' => 'Taylor']));
         $this->assertFileExists($source);
         $this->assertFileExists($compiled);
+    }
+
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function testInlineComponentsRenderAfterAnotherProcessClearsCompiledViews(int $rendersBeforeClearing): void
+    {
+        for ($render = 0; $render < $rendersBeforeClearing; ++$render) {
+            $this->assertSame('View clear', Blade::renderComponent(new ViewClearInlineComponent));
+            $this->assertSame('Raw view clear', Blade::renderComponent(new ViewClearRawTemplateComponent));
+        }
+
+        // The command run from another process deletes the files but cannot flush this worker's caches.
+        (new Filesystem)->cleanDirectory($this->compiledPath);
+
+        $this->assertSame('View clear', Blade::renderComponent(new ViewClearInlineComponent));
+        $this->assertSame('Raw view clear', Blade::renderComponent(new ViewClearRawTemplateComponent));
     }
 
     public function testViewClearCommandFailsWhenCompiledViewsCannotBeEnumerated(): void
@@ -162,5 +180,13 @@ class ViewClearInlineComponent extends Component
     public function render(): string
     {
         return 'View clear';
+    }
+}
+
+class ViewClearRawTemplateComponent extends Component
+{
+    public function render(): RawTemplate
+    {
+        return new RawTemplate('Raw view clear');
     }
 }

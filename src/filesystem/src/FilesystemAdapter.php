@@ -55,6 +55,7 @@ use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 use ReflectionFunction;
 use RuntimeException;
+use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -149,6 +150,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
     public function __construct(
         protected FilesystemOperator $driver,
         protected FlysystemAdapter $adapter,
+        #[SensitiveParameter]
         array $config = []
     ) {
         $this->config = $config;

@@ -23,6 +23,7 @@ use Hypervel\Server\TlsOptions;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_diff;
 use function array_keys;
@@ -276,7 +277,7 @@ class GrpcServiceProvider extends ServiceProvider
      * @param array<array-key, mixed> $tls
      * @return array<string, mixed>
      */
-    private function tlsConfiguration(array $tls): array
+    private function tlsConfiguration(#[SensitiveParameter] array $tls): array
     {
         $unknownKeys = array_diff(array_keys($tls), self::TLS_KEYS);
 
@@ -365,7 +366,7 @@ class GrpcServiceProvider extends ServiceProvider
      *
      * @param array<array-key, mixed> $tls
      */
-    private function nullableString(array $tls, string $key): ?string
+    private function nullableString(#[SensitiveParameter] array $tls, string $key): ?string
     {
         $value = $tls[$key] ?? null;
 
@@ -383,7 +384,7 @@ class GrpcServiceProvider extends ServiceProvider
      *
      * @param array<array-key, mixed> $tls
      */
-    private function boolean(array $tls, string $key): bool
+    private function boolean(#[SensitiveParameter] array $tls, string $key): bool
     {
         $value = $tls[$key] ?? null;
 

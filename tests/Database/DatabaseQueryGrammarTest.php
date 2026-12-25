@@ -456,7 +456,7 @@ class DatabaseQueryGrammarTest extends TestCase
 
         $builder->from('users')->where('id', '=', 1, 'AND')->where('name', '=', 'a', 'OR');
 
-        $this->assertSame('select * from "users" where "id" = ? OR "name" = ?', $builder->toSql());
+        $this->assertSame('select * from "users" where "id" = ? or "name" = ?', $builder->toSql());
     }
 }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb;
 
+use SensitiveParameter;
+
 class Application
 {
     /**
@@ -32,6 +34,7 @@ class Application
     public function __construct(
         protected string $id,
         protected string $key,
+        #[SensitiveParameter]
         protected string $secret,
         protected int $pingInterval,
         protected int $activityTimeout,
@@ -42,6 +45,7 @@ class Application
         protected ?array $rateLimiting = null,
         protected array $options = [],
         protected int $maxChannelsPerConnection = self::DEFAULT_MAX_CHANNELS_PER_CONNECTION,
+        #[SensitiveParameter]
         protected array $webhooks = [],
     ) {
         if ($this->rateLimiting !== null) {

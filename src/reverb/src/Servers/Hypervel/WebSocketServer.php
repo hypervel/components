@@ -23,4 +23,17 @@ class WebSocketServer extends WebSocketKernel
     {
         return $this->container->make(ReverbRouter::class);
     }
+
+    /**
+     * Get the global middleware that handshakes pass through.
+     *
+     * Reverb serves its own port with its own router, so the application's
+     * global middleware does not apply, as on Reverb's HTTP server.
+     *
+     * @return list<string>
+     */
+    protected function getGlobalMiddleware(): array
+    {
+        return [];
+    }
 }

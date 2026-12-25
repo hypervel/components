@@ -111,9 +111,9 @@ interface UrlGenerator
     /**
      * Set the default named parameters used by the URL generator.
      *
-     * During an HTTP request the defaults apply to that request; outside one
-     * they persist on the worker-shared generator across coroutines. Use
-     * useDefaults() for temporary defaults in jobs and commands.
+     * Inside a coroutine the defaults apply to that coroutine's request, job,
+     * scheduled task or command. Outside one, as when a service provider
+     * boots, they apply to everything the worker handles afterwards.
      *
      * @param array<string, mixed> $defaults
      */

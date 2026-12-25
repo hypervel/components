@@ -7,9 +7,10 @@ namespace Hypervel\WebSocketServer;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\Arr;
+use RuntimeException;
 
+use function is_int;
 use function sprintf;
-use function strval;
 
 class Context
 {
@@ -23,7 +24,7 @@ class Context
      */
     public static function set(string $id, mixed $value): mixed
     {
-        $fd = CoroutineContext::get(Context::FD, 0);
+        $fd = self::currentFd();
         $key = sprintf('%d.%s', $fd, $id);
         data_set(self::$storage, $key, $value);
         return $value;
@@ -34,7 +35,7 @@ class Context
      */
     public static function get(string $id, mixed $default = null, ?int $fd = null): mixed
     {
-        $fd ??= CoroutineContext::get(Context::FD, 0);
+        $fd ??= self::currentFd();
         $key = sprintf('%d.%s', $fd, $id);
         return data_get(self::$storage, $key, $default);
     }
@@ -44,7 +45,7 @@ class Context
      */
     public static function has(string $id, ?int $fd = null): bool
     {
-        $fd ??= CoroutineContext::get(Context::FD, 0);
+        $fd ??= self::currentFd();
         $key = sprintf('%d.%s', $fd, $id);
 
         return Arr::has(self::$storage, $key);
@@ -55,7 +56,7 @@ class Context
      */
     public static function forget(string $id): void
     {
-        $fd = CoroutineContext::get(Context::FD, 0);
+        $fd = self::currentFd();
         $key = sprintf('%d.%s', $fd, $id);
 
         Arr::forget(self::$storage, $key);
@@ -66,8 +67,8 @@ class Context
      */
     public static function release(?int $fd = null): void
     {
-        $fd ??= CoroutineContext::get(Context::FD, 0);
-        unset(self::$storage[strval($fd)]);
+        $fd ??= self::currentFd();
+        unset(self::$storage[$fd]);
     }
 
     /**
@@ -80,11 +81,12 @@ class Context
      */
     public static function copyFrom(int $fromFd, array $keys = []): void
     {
+        $fd = self::currentFd();
+
         if (! isset(self::$storage[$fromFd])) {
             return;
         }
 
-        $fd = CoroutineContext::get(Context::FD, 0);
         $from = self::$storage[$fromFd];
 
         if ($keys === []) {
@@ -137,6 +139,23 @@ class Context
     public static function getStorage(): array
     {
         return self::$storage;
+    }
+
+    /**
+     * Get the file descriptor of the current connection.
+     *
+     * @throws RuntimeException
+     */
+    protected static function currentFd(): int
+    {
+        $fd = CoroutineContext::get(self::FD);
+
+        // A fallback bucket would be shared by every caller that has no connection.
+        if (! is_int($fd)) {
+            throw new RuntimeException('The WebSocket context is only available in a coroutine that belongs to a connection.');
+        }
+
+        return $fd;
     }
 
     /**

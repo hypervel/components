@@ -23,7 +23,8 @@ function resume(string $identifier = Constants::WORKER_EXIT): void
 }
 
 /**
- * Clear the coroutine that is blocked by the specified identifier.
+ * Remove the coordinator for the specified identifier without resuming it.
+ * Resume its waiters first; coroutines still waiting on it stay blocked.
  * Alias of `CoordinatorManager::clear($identifier)`.
  */
 function clear(string $identifier = Constants::WORKER_EXIT): void

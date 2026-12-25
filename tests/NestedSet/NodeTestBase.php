@@ -2152,6 +2152,47 @@ abstract class NodeTestBase extends TestCase
         ];
     }
 
+    #[DataProvider('damagedTrees')]
+    public function testTreeBuildingRejectsDamagedParentData(array $nodes, string $message, int $key): void
+    {
+        $nodes = new Collection(array_map(
+            fn (array $node): Category => (new $this->category)->setRawAttributes([
+                'id' => $this->key($node[0]),
+                'parent_id' => $node[1] === null ? null : $this->key($node[1]),
+                '_lft' => $node[0],
+            ]),
+            $nodes,
+        ));
+        $message = sprintf($message, $this->category, $this->key($key));
+
+        foreach (['linkNodes', 'toTree', 'toFlatTree'] as $method) {
+            try {
+                $nodes->{$method}();
+                $this->fail("Expected {$method}() to reject the damaged tree.");
+            } catch (LogicException $exception) {
+                $this->assertSame($message, $exception->getMessage());
+            }
+        }
+
+        $this->assertSame([], $nodes->first()->getRelations());
+    }
+
+    /**
+     * Get trees whose parent data cannot be built, as [key, parent key] pairs.
+     */
+    public static function damagedTrees(): array
+    {
+        $cycle = 'Nested set tree building for [%s] found the key [%s] among its own ancestors.';
+        $duplicate = 'Nested set tree building for [%s] found the key [%s] more than once.';
+
+        return [
+            'two nodes that are each other\'s parent' => [[[1, 2], [2, 1]], $cycle, 1],
+            'a node that is its own parent' => [[[1, 1]], $cycle, 1],
+            'a cycle beside a clean root' => [[[1, null], [2, 3], [3, 2]], $cycle, 2],
+            'the same node twice' => [[[1, null], [1, null]], $duplicate, 1],
+        ];
+    }
+
     public function testExplicitRootTreeBuildingDoesNotRequireTheLeftBound(): void
     {
         $root = $this->category::query()->select(['id'])->findOrFail($this->key(2));

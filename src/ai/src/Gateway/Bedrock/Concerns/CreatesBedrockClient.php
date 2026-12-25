@@ -21,6 +21,7 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Support\Facades\Http;
 use Psr\Http\Message\RequestInterface;
 use RuntimeException;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_key_exists;
@@ -91,7 +92,7 @@ trait CreatesBedrockClient
      *
      * @param array<string, mixed> $config
      */
-    protected function bedrockRegion(array $config): string
+    protected function bedrockRegion(#[SensitiveParameter] array $config): string
     {
         return $config['region'] ?? 'us-east-1';
     }
@@ -103,7 +104,7 @@ trait CreatesBedrockClient
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function resolveAuthConfig(array $credentials, array $config, ?int $timeout = null): array
+    protected function resolveAuthConfig(#[SensitiveParameter] array $credentials, #[SensitiveParameter] array $config, ?int $timeout = null): array
     {
         if (! empty($credentials['key'])) {
             return [
@@ -126,7 +127,7 @@ trait CreatesBedrockClient
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function resolveSourceAuthConfig(array $credentials, array $config): array
+    protected function resolveSourceAuthConfig(#[SensitiveParameter] array $credentials, #[SensitiveParameter] array $config): array
     {
         if (! empty($credentials['access_key_id']) && ! empty($credentials['secret_access_key'])) {
             $awsCredentials = [
@@ -155,7 +156,7 @@ trait CreatesBedrockClient
      * @param array<string, mixed> $credentials
      * @param array<string, mixed> $config
      */
-    protected function assumeRoleCredentialProvider(array $credentials, array $config, ?int $timeout = null): Closure
+    protected function assumeRoleCredentialProvider(#[SensitiveParameter] array $credentials, #[SensitiveParameter] array $config, ?int $timeout = null): Closure
     {
         return fn (): PromiseInterface => (new AssumeRoleCredentialProvider([
             'client' => $this->createStsClient($credentials, $config, $timeout),
@@ -169,7 +170,7 @@ trait CreatesBedrockClient
      * @param array<string, mixed> $credentials
      * @param array<string, mixed> $config
      */
-    protected function createStsClient(array $credentials, array $config, ?int $timeout = null): StsClient
+    protected function createStsClient(#[SensitiveParameter] array $credentials, #[SensitiveParameter] array $config, ?int $timeout = null): StsClient
     {
         $clientConfig = [
             'region' => $this->bedrockRegion($config),
@@ -191,7 +192,7 @@ trait CreatesBedrockClient
      * @param array<string, mixed> $assumeRole
      * @return array<string, mixed>
      */
-    protected function assumeRoleParameters(array $assumeRole): array
+    protected function assumeRoleParameters(#[SensitiveParameter] array $assumeRole): array
     {
         return array_filter([
             'RoleArn' => $assumeRole['arn'],

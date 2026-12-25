@@ -418,6 +418,8 @@ Static properties and singleton object properties persist (are cached) for the w
 
 If a public method mutates static or singleton-held state, make sure that state is intended to affect the worker lifetime. If the mutation should only affect one request or job, move the state to context or bind the service as scoped.
 
+Some framework methods that Laravel code often calls during a request also change state for the whole worker. `View::share` always does, so pass request data through the view's data or a view composer instead; see [sharing data with all views](/docs/{{version}}/views#sharing-data-with-all-views).
+
 Check [buffered Monolog handlers](/docs/{{version}}/logging#customizing-monolog-for-channels) that rely on PHP shutdown to flush each request. Hypervel workers can serve many requests before shutdown.
 
 <a name="container-lifecycles"></a>
@@ -451,6 +453,8 @@ Container lifecycles are adapted for Swoole:
 
 > [!WARNING]
 > Unbound concrete classes are automatically cached for the worker lifetime after their first resolution. If an unbound class captures the current user, tenant, request, or other mutable per-request data in its constructor, ordinary tests may pass while concurrent requests receive another request's state. Register the class with `bind()` for a fresh instance, use `scoped()` for one instance per request or job coroutine, call `makeTransient()` for one normal resolution without implicit auto-singletoning or constructor-derived execution scope, construct a guaranteed fresh instance with `build()`, or implement `Transient` when every subclass must always be fresh. Hypervel's intrinsically fresh model, value, builder, pending-request, pipeline, and response families already implement `Transient`; see [Transient Classes](/docs/{{version}}/container#transient-classes) for the current list and binding behavior.
+
+A singleton or unbound class that injects a scoped service through its constructor throws a `BindingResolutionException` when it is built. Make the consumer scoped, or resolve the scoped service when it is used.
 
 Hypervel treats a contextual attribute's resolved value as authoritative, including `null`. Laravel constructor injection may fall through from `null` to class or primitive resolution, a contextual binding, or a declared default. Move that fallback into the attribute resolver when porting code that relies on this behavior.
 
@@ -905,6 +909,8 @@ Move `#[Table]` arguments to [typed properties](#inherited-properties) on the mo
 Replace static `$builder`, `$collectionClass` and `$factory` with `#[UseEloquentBuilder]`, `#[CollectedBy]` and `#[UseFactory]`. For dynamic choices, override `newEloquentBuilder()`, `newCollection()` or `newFactory()`. Use `newFactory()` for an inherited factory or to keep its target model. `#[UseFactory]` binds only the declaring model. On the [factory](/docs/{{version}}/eloquent-factories), replace `#[UseModel]` with `protected ?string $model`. The constructor and `useModel()` can override this default. Override `modelName()` for a fixed target.
 
 Eloquent always throws when you read a [missing attribute](/docs/{{version}}/eloquent#missing-attributes) on a retrieved model. Remove calls to `preventAccessingMissingAttributes`, `preventsAccessingMissingAttributes`, and `handleMissingAttributeViolationUsing`. Review partial selects, including relationship keys. Load counters and JSON columns before incrementing a model or updating a JSON path, even after `create` when the database supplies a default. Mark [custom casts](/docs/{{version}}/eloquent-mutators#custom-casts) that require their column with `RequiresRetrievedAttribute`. Check [user models](/docs/{{version}}/authentication#introduction-database-considerations) without a password or remember token column. In tests, supply the attributes your guard reads or reload the user before calling `actingAs`.
+
+Eloquent reuses each [custom cast](/docs/{{version}}/eloquent-mutators#custom-casts) object for the lifetime of the worker, where Laravel creates one per model. Remove any state a cast keeps in its properties between calls.
 
 If you reuse a [model factory](/docs/{{version}}/eloquent-factories#persisting-models) after `createMany`, `createManyQuietly`, or `makeMany`, its count stays set. Use `createOne` or `makeOne` for a single model.
 

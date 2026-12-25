@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Session;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Http\Request;
 use Hypervel\Session\Middleware\StartSession;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use LogicException;
 
 class CookieSessionHandlerTest extends TestCase
 {
@@ -134,6 +136,31 @@ class CookieSessionHandlerTest extends TestCase
         })->middleware('web');
 
         $this->assertSame([], $this->get('/')->headers->getCookies());
+    }
+
+    public function testCookieSessionDriverFailsBeforeTheRouteWhenOnlyListedCookiesAreEncrypted(): void
+    {
+        EncryptCookies::only(['hypervel_session']);
+
+        $ran = false;
+        Route::get('/', function () use (&$ran): string {
+            $ran = true;
+
+            return '';
+        })->middleware('web');
+
+        try {
+            $this->withoutExceptionHandling()->get('/');
+            $this->fail('Expected the cookie session driver to reject the encryption list.');
+        } catch (LogicException $exception) {
+            $this->assertSame(
+                'The cookie session driver cannot be used when only listed cookies are encrypted. '
+                . 'Encrypt every cookie or use another session driver.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertFalse($ran);
     }
 
     protected function defineEnvironment(ApplicationContract $app): void

@@ -8,6 +8,7 @@ use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 use function array_filter;
 use function mb_strlen;
@@ -95,24 +96,25 @@ class FilesystemServiceProvider extends ServiceProvider
 
         foreach ($disks as $disk => $config) {
             $disk = (string) $disk;
+            $uri = $this->serveFilesUri($config);
+            $visibility = $config['visibility'] ?? 'private';
 
-            $this->app->booted(function ($app) use ($disk, $config): void {
-                $uri = $this->serveFilesUri($config);
-
+            // Unlike upstream, the route closures capture only what they use. The route
+            // cache stores every captured value, and a disk's config holds its credentials.
+            $this->app->booted(function ($app) use ($disk, $uri, $visibility): void {
                 $isProduction = $app->isProduction();
 
-                Route::get($uri . '/{path}', function (Request $request, string $path) use ($disk, $config, $isProduction) {
+                Route::get($uri . '/{path}', function (Request $request, string $path) use ($disk, $visibility, $isProduction) {
                     return (new ServeFile(
                         $disk,
-                        $config,
+                        $visibility,
                         $isProduction
                     ))($request, $path);
                 })->where('path', '.*')->name('storage.' . $disk);
 
-                Route::put($uri . '/{path}', function (Request $request, string $path) use ($disk, $config, $isProduction) {
+                Route::put($uri . '/{path}', function (Request $request, string $path) use ($disk, $isProduction) {
                     return (new ReceiveFile(
                         $disk,
-                        $config,
                         $isProduction
                     ))($request, $path);
                 })->where('path', '.*')->name('storage.' . $disk . '.upload');
@@ -125,7 +127,7 @@ class FilesystemServiceProvider extends ServiceProvider
      *
      * @param array<string, mixed> $config
      */
-    protected function shouldServeFiles(array $config): bool
+    protected function shouldServeFiles(#[SensitiveParameter] array $config): bool
     {
         return ($config['serve'] ?? false) === true;
     }
@@ -136,7 +138,7 @@ class FilesystemServiceProvider extends ServiceProvider
      * @param array<string, mixed> $firstConfig
      * @param array<string, mixed> $secondConfig
      */
-    protected function uriComparator(array $firstConfig, array $secondConfig): int
+    protected function uriComparator(#[SensitiveParameter] array $firstConfig, #[SensitiveParameter] array $secondConfig): int
     {
         $firstUri = $this->serveFilesUri($firstConfig);
         $secondUri = $this->serveFilesUri($secondConfig);
@@ -149,7 +151,7 @@ class FilesystemServiceProvider extends ServiceProvider
      *
      * @param array<string, mixed> $config
      */
-    protected function serveFilesUri(array $config): string
+    protected function serveFilesUri(#[SensitiveParameter] array $config): string
     {
         return '/' . trim(parse_url($config['url'] ?? '/storage', PHP_URL_PATH) ?? '', '/');
     }
