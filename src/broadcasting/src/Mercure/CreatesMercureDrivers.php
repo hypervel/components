@@ -9,6 +9,7 @@ use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\ObjectPool\PoolDefinition;
 use InvalidArgumentException;
+use SensitiveParameter;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Jwt\DefaultClaimsTokenFactory;
@@ -37,7 +38,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    protected function createMercureDriver(array $config): Broadcaster
+    protected function createMercureDriver(#[SensitiveParameter] array $config): Broadcaster
     {
         $expiration = $this->mercureSubscribeExpiration($config);
 
@@ -73,7 +74,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    public function mercure(array $config): HubInterface
+    public function mercure(#[SensitiveParameter] array $config): HubInterface
     {
         if (empty($config['url'])) {
             throw new InvalidArgumentException('The Mercure broadcasting connection requires a "url" configuration value.');
@@ -148,7 +149,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    protected function mercurePoolDefinition(array $config): PoolDefinition
+    protected function mercurePoolDefinition(#[SensitiveParameter] array $config): PoolDefinition
     {
         return $this->poolDefinition('mercure-http-client', $config['pool'] ?? [], $config['client_options'] ?? []);
     }
@@ -158,7 +159,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    protected function mercureSubscribeExpiration(array $config): int
+    protected function mercureSubscribeExpiration(#[SensitiveParameter] array $config): int
     {
         return (int) (($config['subscribe_expiration'] ?? 5) * 60);
     }
@@ -168,7 +169,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    protected function mercureSubscribeFactory(array $config): ?TokenFactoryInterface
+    protected function mercureSubscribeFactory(#[SensitiveParameter] array $config): ?TokenFactoryInterface
     {
         if (empty($config['subscribe_secret']) && empty($config['secret'])) {
             return null;
@@ -198,7 +199,7 @@ trait CreatesMercureDrivers
      * @param array<string, mixed> $config
      * @param string $endpoint The hub URL that receives this side's tokens
      */
-    protected function mercureTokenFactory(TokenFactoryInterface $factory, array $claims, array $config, string $endpoint): TokenFactoryInterface
+    protected function mercureTokenFactory(TokenFactoryInterface $factory, array $claims, #[SensitiveParameter] array $config, string $endpoint): TokenFactoryInterface
     {
         $factory = new DefaultClaimsTokenFactory($factory, $claims);
 
@@ -219,7 +220,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    protected function mercureChannelEncrypter(array $config): ?ChannelEncrypter
+    protected function mercureChannelEncrypter(#[SensitiveParameter] array $config): ?ChannelEncrypter
     {
         if (empty($config['encryption_key'])) {
             return null;
@@ -246,7 +247,7 @@ trait CreatesMercureDrivers
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function mercurePublishClaims(array $config): array
+    protected function mercurePublishClaims(#[SensitiveParameter] array $config): array
     {
         $claims = $this->mercureClaims($config);
 
@@ -262,7 +263,7 @@ trait CreatesMercureDrivers
      *
      * @param array<string, mixed> $config
      */
-    protected function mercureSecret(array $config, string $side): string
+    protected function mercureSecret(#[SensitiveParameter] array $config, string $side): string
     {
         $secret = ($config[$side . '_secret'] ?? null) ?: ($config['secret'] ?? null);
 
@@ -296,7 +297,7 @@ trait CreatesMercureDrivers
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function mercureClaims(array $config): array
+    protected function mercureClaims(#[SensitiveParameter] array $config): array
     {
         $claims = $config['claims'] ?? [];
         $appUrl = $this->app->make('config')->nullableString('app.url', null);
