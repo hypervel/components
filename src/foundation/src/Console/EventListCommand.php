@@ -227,7 +227,7 @@ class EventListCommand extends Command
     /**
      * Get the raw version of event listeners from the event dispatcher.
      *
-     * @return array<string, array<int, null|array{class-string|object, string}|callable|string>>
+     * @return array<string, array<int, array{class-string|object, string}|callable|string>>
      *
      * @throws BindingResolutionException
      */

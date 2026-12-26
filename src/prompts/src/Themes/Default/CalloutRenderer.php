@@ -12,6 +12,7 @@ use Hypervel\Prompts\Elements\KeyValueList;
 use Hypervel\Prompts\Elements\Link;
 use Hypervel\Prompts\Elements\NumberedList;
 use InvalidArgumentException;
+use RuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 use function array_keys;
@@ -25,6 +26,7 @@ use function max;
 use function mb_str_pad;
 use function mb_strwidth;
 use function min;
+use function preg_last_error_msg;
 use function preg_replace;
 use function preg_replace_callback;
 use function str_contains;
@@ -240,7 +242,7 @@ class CalloutRenderer extends Renderer
      */
     protected function autoFormat(string $text): string
     {
-        $text = preg_replace('/`([^`]+)`/', $this->cyan('`$1`'), $text);
+        $text = preg_replace('/`([^`]+)`/', $this->cyan('`$1`'), $text) ?? throw new RuntimeException(preg_last_error_msg());
 
         return preg_replace_callback('/\e\]8;;(.+?)\e\\\(.*?)\e\]8;;\e\\\/', function (array $matches): string {
             $visibleText = OutputFormatter::escape($this->stripEscapeSequences($matches[2]));
@@ -251,6 +253,6 @@ class CalloutRenderer extends Renderer
                 : $this->cyan($visibleText);
 
             return "\e]8;;{$matches[1]}\e\\{$styled}\e]8;;\e\\";
-        }, $text);
+        }, $text) ?? throw new RuntimeException(preg_last_error_msg());
     }
 }

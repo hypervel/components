@@ -175,7 +175,7 @@ trait HandlesToolApprovals
      * Build pending approval requests for the given tool calls.
      *
      * @param Collection<int, ToolCall> $toolCalls
-     * @param Collection<string, ?Approval> $approvals
+     * @param Collection<string, Approval> $approvals
      * @return Collection<int, PendingApproval>
      */
     protected function pendingApprovalsFor(Collection $toolCalls, Collection $approvals): Collection

@@ -101,7 +101,7 @@ class RequestGenerator
         $paginationValues = [];
 
         if ($operation->pagination !== null) {
-            $pagination = new PaginationGenerator($this->context, $operation);
+            $pagination = new PaginationGenerator($this->context, $operation, $operation->pagination);
             $definition = $this->context->model->definition;
             $sourceKey = $operation->source->source;
             $requests = $definition->sourcePath($sourceKey, 'Requests/');

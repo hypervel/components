@@ -29,6 +29,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function Hypervel\Coroutine\parallel;
 use function iterator_to_array;
@@ -57,6 +58,14 @@ class AgentProviderSelectionTest extends TestCase
 
         $factory = $this->provider(...);
         Ai::extend('test', static fn (Application $app, array $config): Provider => $factory($config));
+    }
+
+    public function testPromptingWithAnEmptyProviderListThrows(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('No AI providers were configured.');
+
+        (new ProviderSelectionAgent)->prompt('Hello', provider: []);
     }
 
     public function testDistinctProvidersWithTheSameNameRemainSeparateFailoverAttempts(): void

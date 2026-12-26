@@ -23,6 +23,8 @@ readonly class SchemaScope
 
     /**
      * Determine whether the declared vocabulary has known schema-bearing fields.
+     *
+     * @phpstan-assert-if-false !=null $this->dialect
      */
     public function isSupported(): bool
     {

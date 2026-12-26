@@ -12,7 +12,7 @@ use Hypervel\Yaml\Diagnostic;
 use Hypervel\Yaml\Enums\Severity;
 use Hypervel\Yaml\Enums\TokenType;
 use Hypervel\Yaml\Exceptions\ParseException;
-use Hypervel\Yaml\Nodes\Scalar;
+use Hypervel\Yaml\Nodes\Scalar as ScalarNode;
 use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Schema;
 use Hypervel\Yaml\Schema\Tags\ScalarTag;
@@ -38,8 +38,10 @@ class ScalarComposer
 
     /**
      * Resolve scalar text, its effective tag and its original presentation.
+     *
+     * @return object{range: array{int, int, int}}&ScalarNode
      */
-    public function compose(FlowScalar|BlockScalar $token, ?SourceToken $tag = null, bool $atKey = false, bool $atRoot = false): Scalar
+    public function compose(FlowScalar|BlockScalar $token, ?SourceToken $tag = null, bool $atKey = false, bool $atRoot = false): ScalarNode
     {
         $resolved = $token instanceof BlockScalar
             ? $token->resolve($this->options->strict, $atRoot, $this->onError)
@@ -72,7 +74,7 @@ class ScalarComposer
             }
         }
 
-        $node = Scalar::fromResolved($value, $definition, $this->schema, $source, $tagName);
+        $node = ScalarNode::fromResolved($value, $definition, $this->schema, $source, $tagName);
         $node->range = $resolved['range'];
         $node->style = $resolved['style'];
 
@@ -80,6 +82,7 @@ class ScalarComposer
             $node->comment = $resolved['comment'];
         }
 
+        // @phpstan-ignore return.type (the range was assigned above)
         return $node;
     }
 

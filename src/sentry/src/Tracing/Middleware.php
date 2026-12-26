@@ -86,7 +86,7 @@ class Middleware
         }
 
         if ($this->shouldRouteBeIgnored()) {
-            $this->discardTransaction();
+            $this->discardTransaction($this->transaction);
 
             return;
         }
@@ -98,7 +98,7 @@ class Middleware
 
         $this->transaction->setData($this->collectRequestData());
 
-        $this->hydrateResponseData($response);
+        $this->hydrateResponseData($this->transaction, $response);
 
         if (! $this->continueAfterResponse) {
             $this->finishTransaction();
@@ -115,7 +115,7 @@ class Middleware
         }
 
         if ($this->shouldRouteBeIgnored()) {
-            $this->discardTransaction();
+            $this->discardTransaction($this->transaction);
 
             return;
         }
@@ -128,7 +128,7 @@ class Middleware
         $this->transaction->setData($this->collectRequestData());
 
         if ($event->response !== null) {
-            $this->hydrateResponseData($event->response);
+            $this->hydrateResponseData($this->transaction, $event->response);
         } elseif (($status = $this->cancellationStatus($event->cancellation, $event->exception)) !== null) {
             $this->transaction->setStatus($status);
         }
@@ -199,7 +199,7 @@ class Middleware
 
         // Upstream's `app.bootstrap` span is not ported: workers boot once before serving
         // requests, so no request includes application bootstrap.
-        $this->appSpan = $this->transaction->startChild(
+        $this->appSpan = $transaction->startChild(
             SpanContext::make()
                 ->setOp('middleware.handle')
                 ->setOrigin('auto.http.server')
@@ -211,9 +211,8 @@ class Middleware
     /**
      * Discard the current transaction.
      */
-    private function discardTransaction(): void
+    private function discardTransaction(Transaction $transaction): void
     {
-        $transaction = $this->transaction;
         $this->appSpan = null;
         $this->transaction = null;
         $this->didRouteMatch = false;
@@ -262,14 +261,14 @@ class Middleware
     /**
      * Hydrate the transaction with response data.
      */
-    private function hydrateResponseData(Response $response): void
+    private function hydrateResponseData(Transaction $transaction, Response $response): void
     {
-        $this->transaction->setHttpStatus($response->getStatusCode());
-        $this->transaction->setData([
+        $transaction->setHttpStatus($response->getStatusCode());
+        $transaction->setData([
             'http.response.status_code' => $response->getStatusCode(),
         ]);
 
-        $this->transaction->setData($this->collectResponseData($response));
+        $transaction->setData($this->collectResponseData($response));
     }
 
     /**

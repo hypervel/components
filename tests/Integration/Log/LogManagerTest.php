@@ -51,7 +51,9 @@ use function date;
 use function file_put_contents;
 use function get_class;
 use function Hypervel\Coroutine\parallel;
+use function restore_error_handler;
 use function rtrim;
+use function set_error_handler;
 use function strlen;
 
 class LogManagerTest extends TestCase
@@ -538,6 +540,41 @@ class LogManagerTest extends TestCase
 
         $this->assertSame($emergency, $logger->getLogger());
         $this->assertTrue($handler->hasEmergencyThatContains('Unable to create configured logger.'));
+    }
+
+    public function testMissingDefaultChannelFallsBackWithoutANullArrayOffset(): void
+    {
+        $emergency = new Monolog('emergency', [new TestHandler]);
+        $manager = new class($this->app, $emergency) extends LogManager {
+            public function __construct(ApplicationContract $app, private Monolog $emergency)
+            {
+                parent::__construct($app);
+            }
+
+            protected function createEmergencyLogger(): LoggerInterface
+            {
+                return $this->emergency;
+            }
+        };
+
+        $this->app->instance('env', 'production');
+        config(['logging.default' => null]);
+        $deprecations = [];
+        set_error_handler(function (int $level, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, E_DEPRECATED);
+
+        try {
+            $logger = $manager->channel();
+            $manager->forgetChannel();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame($emergency, $logger->getLogger());
+        $this->assertSame([], $deprecations);
     }
 
     public function testLogManagerCreateSingleDriverWithConfiguredFormatter(): void

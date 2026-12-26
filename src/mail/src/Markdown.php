@@ -14,6 +14,7 @@ use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\ExtensionInterface;
 use League\CommonMark\Extension\Table\TableExtension;
 use League\CommonMark\MarkdownConverter;
+use RuntimeException;
 use Stringable;
 use TijsVerkoyen\CssToInlineStyles\CssToInlineStyles;
 
@@ -22,6 +23,7 @@ use function array_map;
 use function array_merge;
 use function array_unique;
 use function html_entity_decode;
+use function preg_last_error_msg;
 use function preg_replace;
 use function str_contains;
 use function str_replace;
@@ -172,7 +174,7 @@ class Markdown
             ->render();
 
         return new HtmlString(
-            html_entity_decode(preg_replace("/[\r\n]{2,}/", "\n\n", $contents), ENT_QUOTES, 'UTF-8')
+            html_entity_decode(preg_replace("/[\r\n]{2,}/", "\n\n", $contents) ?? throw new RuntimeException(preg_last_error_msg()), ENT_QUOTES, 'UTF-8')
         );
     }
 

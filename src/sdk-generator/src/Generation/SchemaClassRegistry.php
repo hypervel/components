@@ -174,7 +174,8 @@ class SchemaClassRegistry
                 }
             }
 
-            $node = $nodes[($output ?? $input)->key()];
+            // Without an output use, every member is an input use.
+            $node = $nodes[($output ?? $members[0]->composition->use)->key()];
             $api = $model->sources[$node->composition->use->source->node->location->source];
             $primary = $schemas->primary($node, $api->registry);
             $path = $directory . '/' . $name . '.php';
@@ -260,9 +261,11 @@ class SchemaClassRegistry
                         );
                         $secret = $source->get('format')?->value === 'password';
                     } else {
-                        $node = $api->schemas[$field->schema->key()];
-                        $declaration = $this->get($field->schema);
-                        $fieldDocumentation[$wireName] = SchemaDocumentation::occurrence($node, $declaration->primary ?? $field->schema->source, $declaration !== null);
+                        /** @var SchemaUse $schema A declared form field has a schema. */
+                        $schema = $field->schema;
+                        $node = $api->schemas[$schema->key()];
+                        $declaration = $this->get($schema);
+                        $fieldDocumentation[$wireName] = SchemaDocumentation::occurrence($node, $declaration->primary ?? $schema->source, $declaration !== null);
                         $secret = array_any($node->composition->branches, static fn (Schema $branch): bool => $branch->format === 'password');
                     }
 
@@ -287,7 +290,7 @@ class SchemaClassRegistry
                 $family = $body->encoder->name;
 
                 foreach ($buckets[$bucket][$family] ?? [] as $index => $group) {
-                    if ($signature === $group['signature'] && $this->sameFormValues($form, $group['body']->form, $comparator)) {
+                    if ($signature === $group['signature'] && $this->sameFormValues($form, $group['form'], $comparator)) {
                         $group['owners'][] = $owner;
                         $group['bodies'][] = $body;
                         $buckets[$bucket][$family][$index] = $group;
@@ -296,7 +299,7 @@ class SchemaClassRegistry
                     }
                 }
 
-                $buckets[$bucket][$family][] = compact('body', 'primary', 'base', 'directory', 'properties', 'documentation', 'fieldDocumentation', 'sensitive', 'signature')
+                $buckets[$bucket][$family][] = compact('body', 'form', 'primary', 'base', 'directory', 'properties', 'documentation', 'fieldDocumentation', 'sensitive', 'signature')
                     + ['owners' => [$owner], 'bodies' => [$body]];
             }
         }

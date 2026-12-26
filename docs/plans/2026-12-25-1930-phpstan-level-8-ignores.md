@@ -344,3 +344,400 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | File | Site | Identifier | Reason |
 |---|---|---|---|
 | `testbench/src/Bootstrap/HandleExceptions.php` | `ensureDeprecationLoggerIsConfigured()` | `method.nonObject` | deprecations are logged after `bootstrap()` sets the application |
+
+## AI
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `ai/src/Gateway/FakeTextGateway.php` | `nextStep()` | `argument.type` | a user message is created with content |
+| `ai/src/Gateway/RunContext.php` | `recordApprovalResult()` | `method.nonObject` | a claim is taken from the approval store |
+| `ai/src/Gateway/TextGenerationLoop.php` | `stepCompleted()`, `stepFailed()` | `argument.type`, `property.nonObject` (same line) | an attempt records its step and start time |
+| `ai/src/Gateway/TextGenerationLoop.php` | `resolvedToolResult()` | `argument.type` | `resolveToolCalls()` throws for a missing tool unless one of the arms above handles it |
+| `ai/src/Middleware/RememberConversation.php` | `handle()` | `method.nonObject` | the response is alive while its stream runs |
+| `ai/src/Promptable.php` | `streamPrompt()` ×2 | `method.nonObject` | the response is alive while its stream runs |
+| `ai/src/Providers/Provider.php` | `formatProviderAndModelList()` | `argument.type` | a provider listed without a model is named |
+| `ai/src/Storage/DatabaseConversationStore.php` | `pausedRowFor()` | `method.nonObject` | a resume without a claim carries decisions |
+| `ai/src/Storage/DatabaseConversationStore.php` | `contentFor()` | `offsetAccess.notFound` | the previous chunk is not empty |
+| `ai/src/StructuredAnonymousAgent.php` | `schema()` | `argument.type` | `agent()` creates a structured agent only when a schema is given |
+| `ai/src/Support/ConversationPartition.php` | `current()` | `argument.type` | a partition column is set together with its resolver |
+| `ai/src/Tools/SimilaritySearch.php` | `search()` | `callable.nonCallable` | a tool created without a callback overrides `search()` |
+
+## MCP
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `mcp/src/Server/Middleware/ValidateOrigin.php` | `handle()` | `argument.type` | a received header has a string value |
+| `mcp/src/Server/Transport/HttpTransport.php` | `run()` | `callable.nonCallable` | the stream is released only after it ran |
+| `mcp/src/Server/Transport/HttpTransport.php` | `drainMessages()` | `foreach.nonIterable` | messages are drained only while the stream buffers them |
+
+## Inertia
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `inertia/src/Controller.php` | `__invoke()` | `property.nonObject` | a controller runs for a matched route |
+| `inertia/src/Middleware.php` | `redirectHasFragment()` | `argument.type` | `HeaderBag::get()` with a string default returns null only for a header set to null |
+| `inertia/src/Middleware/EnsureDeferredCallbacksRun.php` | `handle()` | `method.nonObject` | the index is below the collection's count |
+| `inertia/src/PropsResolver.php` | `matchesOnly()`, `leadsToOnly()`, `matchesExcept()` | `foreach.nonIterable` | callers check that the filter is set |
+
+## Scout
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `scout/src/Engines/Concerns/PerformsDatabaseVectorSearch.php` | `fuseSearchResults()` ×2 | `offsetAccess.notFound` | called only for a hybrid search |
+
+## YAML
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `yaml/src/Cst/Parser.php` | `scalar()`, `flowCollection()`: `takeKeyProperties()` | `argument.type` | a scalar or flow collection on the stack has a parent |
+| `yaml/src/Cst/Parser.php` | `flowCollection()` | `property.nonObject` | a block collection on the stack has an item |
+| `yaml/src/Nodes/ConversionContext.php` | `resolve()` | `return.type` | collecting the aliases throws for one without a target |
+| `yaml/src/Nodes/KeyComparator.php` | `compare()` | `argument.type` | the sequences were found to have the same length |
+| `yaml/src/Nodes/VisitContext.php` | `walk()` | `argument.type` | the index is below the sequence's count |
+| `yaml/src/Parsing/Composer.php` | `checkLineBreaks()` | `offsetAccess.nonArray` | a composed document has its range |
+| `yaml/src/Yaml.php` | `parseDocument()` | `offsetAccess.notFound` ×2 (same line) | a composed document has its range |
+
+## SDK Generator
+
+**Kind**: a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping. **Enum class**: a class is declared for every backed enum. **Unmapped**: a path compiled from a root without a mapped type has a schema. **Operation**: the patch operation says whether a value and an expected value are set.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sdk-generator/src/Generation/ArtifactGenerator.php` | `generate()` | `argument.type` | a class of the enum kind has an enum shape |
+| `sdk-generator/src/Generation/ArtifactGenerator.php` | `generate()` | `argument.type` | only a backed enum has a class, and the enum generator returns an artifact for one |
+| `sdk-generator/src/Generation/Artifacts/AuthenticationGenerator.php` | `generate()` | `property.nonObject` | only the public requirement has no source, and it was skipped above |
+| `sdk-generator/src/Generation/Artifacts/DataGenerator.php` | `tagDefaults()` | `property.nonObject` | enum class |
+| `sdk-generator/src/Generation/Artifacts/PaginationGenerator.php` | `__construct()`, `control()` | `argument.type` | unmapped |
+| `sdk-generator/src/Generation/Artifacts/PaginationGenerator.php` | `generate()` | `property.nonObject` | a paginated response has a status, so it was declared |
+| `sdk-generator/src/Generation/FormCompiler.php` | `compile()` | `argument.type` | a Swagger form parameter is its own schema |
+| `sdk-generator/src/Generation/ModelCompiler.php` | `nonSchemaTargets()` | `property.nonObject` | a request body's media is selected with its content |
+| `sdk-generator/src/Generation/PaginationCompiler.php` | `response()` ×3 | `argument.type` ×2, `property.nonObject` ×3 (same line) | unmapped |
+| `sdk-generator/src/Generation/PaginationCompiler.php` | `links()` | `argument.type` | unmapped |
+| `sdk-generator/src/Generation/ParameterCompiler.php` | `compile()` | `property.nonObject` | a parameter without a style has a media type |
+| `sdk-generator/src/Generation/PhpTypeResolver.php` | `__construct()` | `property.nonObject` | enum class |
+| `sdk-generator/src/Generation/SchemaClassRegistry.php` | `sameFormValues()` | `property.nonObject` | forms with the same signature have the same fields |
+| `sdk-generator/src/OpenApi/SchemaResolver.php` | `presenceGroup()` | `property.nonObject`, `method.nonObject` (same line) | a branch's required names come from its `required` array |
+| `sdk-generator/src/OpenApi/SourcePatch.php` | `apply()` | `return.type` | operation |
+| `sdk-generator/src/OpenApi/SourcePatch.php` | `update()` ×2 | `method.nonObject`, `argument.type` | operation |
+| `sdk-generator/src/OpenApi/SourcePatch.php` | `checkExpected()` | `argument.type` | operation |
+| `sdk-generator/src/Output/Manifest.php` | `fromModel()` | `property.nonObject` | a loaded document declares one of the two versions |
+| `sdk-generator/src/Rendering/ScalarRenderer.php` | `hydrate()` | `argument.type` | kind |
+| `sdk-generator/src/Rendering/ScalarRenderer.php` | `serialize()`, `hydrateEnum()` ×2 | `property.nonObject` | kind |
+| `sdk-generator/src/Rendering/ValueRenderer.php` | `serializeProperty()` | `property.nonObject` | enum class |
+| `sdk-generator/src/Rendering/ValueRenderer.php` | `serializeProperty()`, `tagCheck()` | `property.nonObject` | kind |
+| `sdk-generator/src/Rendering/ValueRenderer.php` | `tagCheck()` | `property.nonObject`, `method.nonObject` (same line) | kind |
+
+## Data
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `data/src/Support/Validation/DataValidationCompiler.php` | `propertyRules()` | `argument.type` | a context is created whenever inferrers are configured |
+| `data/src/Support/Validation/DataValidationCompiler.php` | `resolveFieldReference()` | `argument.type` | a data object or collection type names its data class |
+
+## Telescope
+
+`RequestWatcher`'s request and response lines wait for the HTTP server event change (see the plan).
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `telescope/database/factories/EntryModelFactory.php` | `definition()` ×4 | `method.nonObject` | the package's factories need Faker |
+| `telescope/src/Storage/DatabaseEntriesRepository.php` | `storeExceptions()` ×2 | `argument.type`, `property.nonObject` | a group has at least one entry |
+| `telescope/src/Storage/DatabaseEntriesRepository.php` | `isMonitoring()` | `argument.type` | the tags were just loaded |
+| `telescope/src/Telescope.php` | `record()` | `argument.type` | `hasUser()` checked that the guard has a user |
+| `telescope/src/Telescope.php` | `getOrCreateRecordingState()` | `argument.type` | entries are recorded only after `start()` set the store |
+| `telescope/src/Watchers/DumpWatcher.php` | `register()` | `argument.type` | the dumper returns its output when asked to |
+
+## Prompts
+
+**Highlighted**: this prompt always highlights an option.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `prompts/src/Concerns/TypedValue.php` | `findWordStartBeforeCursor()` ×2 | `method.nonObject` | the root locale always has a word iterator |
+| `prompts/src/DataTablePrompt.php` | `naturalColumnMetrics()` | `argument.type` | the formatter returns a string for a string |
+| `prompts/src/MultiSearchPrompt.php` | `toggleHighlighted()` ×3 | `offsetAccess.invalidOffset`, `offsetAccess.notFound` ×2, `argument.type` | called only while an option is highlighted, after rendering loaded the matches |
+| `prompts/src/SelectPrompt.php` | `highlightedValue()` ×2, `label()` | `offsetAccess.invalidOffset` | highlighted |
+| `prompts/src/Task.php` | `renderInCoroutine()` | `return.type` | a callback that did not fail returned its result |
+| `prompts/src/Terminal.php` | `foregroundColor()`, `backgroundColor()` | `return.type` | `queryColors()` sets both colors |
+| `prompts/src/Themes/Default/DataTableRenderer.php` | `renderDataRows()` | `offsetAccess.invalidOffset` | highlighted |
+| `prompts/src/Themes/Default/SearchPromptRenderer.php`, `SelectPromptRenderer.php` | `__invoke()` | `argument.type` | a submitted prompt has a selected option |
+| `prompts/src/TimeBasedPrompt.php` | `commitSegment()` | `argument.type` | a segment without an error has a date |
+
+## Sentry
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sentry/src/Console/TestCommand.php` | `sendTestEvent()` | `argument.type` | the command is named by its signature |
+| `sentry/src/Features/ConsoleSchedulingIntegration.php` | `createCheckIn()` | `method.nonObject` | the Sentry hub is created with a client |
+| `sentry/src/Features/QueueIntegration.php` | `handleJobProcessedQueueEvent()` | `offsetAccess.notFound` | a processed job pushed its frame when it started |
+| `sentry/src/Features/QueueIntegration.php` | `collectPayloadArguments()` | `argument.type` | the data collection options above come from these options |
+| `sentry/src/Http/HypervelRequestFetcher.php` | `fetchRequest()` | `argument.type` | PSR-7 rejects a null header value and the catch skips it |
+| `sentry/src/Profiling/TransactionSampler.php` | `sample()` | `method.nonObject` ×2 (same line) | the profiler flushes after every sample, so the log has an entry |
+| `sentry/src/SentryServiceProvider.php` | `configureAndRegisterClient()` | `method.nonObject` | the Sentry hub is created with a client |
+| `sentry/src/Tracing/Middleware.php` | `startTransaction()` ×2 | `argument.type` | `HeaderBag::get()` with a string default returns null only for a header set to null |
+| `sentry/src/Tracing/Middleware.php` | `collectResponseData()` | `argument.type` | the collector joins the values, and a response has no Referer header for it to parse |
+
+## Pennant
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `pennant/src/Drivers/Decorator.php` | `trackTransaction()` | `argument.type` | an applicable transaction was found above |
+| `pennant/src/Drivers/StoredValueCache.php` | `read()` ×2, `publish()` | `method.nonObject` | callers check `storesValues()` first |
+
+## Tenancy
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `tenancy/src/Database/Archive/TenantArchiveFileTransfer.php` | `capture()` | `argument.type` | the size was resolved above |
+| `tenancy/src/Database/Export/TenantExportQuery.php` | `rows()` ×2 | `argument.type` | a full page is not empty |
+| `tenancy/src/Database/Export/TenantExporter.php` | `produceDataset()` | `argument.type` | a chunk has a file or its contents |
+| `tenancy/src/Database/Purge/TenantPurger.php` | `discardDatasets()` | `argument.type` | a shell being discarded has its manifest hash |
+| `tenancy/src/Database/Purge/TenantPurger.php` | `saveDiscardProgress()` | `arrayUnpacking.nonIterable` | a shell with datasets or cleaners to discard has a finalization record |
+
+## Wayfinder
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `wayfinder/src/GenerateCommand.php` | `writeControllerFile()` ×6 | `method.nonObject` ×5, `argument.type` | a group has at least one route |
+| `wayfinder/src/Route.php` | `namedMethod()` | `argument.type` | only named routes are written to a named file |
+| `wayfinder/src/Route.php` | `controller()` | `argument.type` | a controller route that is not invokable has a controller class |
+
+## Workbench
+
+**Signed in**: Workbench's account routes require authentication.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `workbench/src/Http/Controllers/Auth/ConfirmablePasswordController.php` | `store()` | `property.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/EmailVerificationNotificationController.php` | `store()` ×2 | `method.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/EmailVerificationPromptController.php` | `__invoke()` | `method.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/PasswordController.php` | `update()` | `method.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/VerifyEmailController.php` | `__invoke()` ×3 | `method.nonObject` ×2, `argument.type` | signed in |
+| `workbench/src/Http/Controllers/ProfileController.php` | `update()` ×4, `destroy()` | `method.nonObject` ×4, `property.nonObject` | signed in |
+| `workbench/src/Http/Requests/ProfileUpdateRequest.php` | `rules()` | `classConstant.nonObject`, `argument.type` (same line) | signed in |
+
+## PHPStan extension
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `phpstan/src/Internal/ConfigHelper.php` | `getterDescription()`, `getGetterType()` | `method.nonObject`, `return.type` | an enum getter is checked with its enum type |
+| `phpstan/src/Support/BladeScanner.php` | `setAside()` ×2 | `argument.type`, `return.type` | the whole match and a block's own group are always strings |
+| `phpstan/src/Support/ConfigSourceResolver.php` | `evaluate()` | `method.nonObject` ×2 (same line) | the evaluator runs the callback after it is created |
+| `phpstan/src/Types/EagerLoadMap/EagerLoadMapType.php` | `mapEntries()` | `offsetAccess.notFound` | an unsealed array has its unsealed types |
+
+## Mail
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `mail/src/Mailable.php` | `buildMarkdownHtml()`, `buildMarkdownText()` | `argument.type` | called only for a Markdown mailable |
+| `mail/src/Mailable.php` | `buildDiskAttachments()` | `argument.type` | a missing attachment fails on the parameter type |
+| `mail/src/Mailer.php` | `render()` | `argument.type` | a view to render has an HTML or text part |
+| `mail/src/Mailer.php` | `sendMailable()`, `queue()`, `later()` | `argument.type` | the mail manager sets the queue factory |
+| `mail/src/Transport/CloudflareTransport.php`, `ResendTransport.php` | `getAttachments()`, `doSend()` | `method.nonObject` | prepared attachment headers include the content type |
+
+## SSH
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `ssh/src/PendingConnection.php` | `runAsync()` | `argument.type` | an operation that was not cancelled ran |
+| `ssh/src/Terminal/Terminal.php`, `Tunnel/Tunnel.php` | `write()`, `read()` | `argument.type` | a closed stream fails on the parameter type |
+| `ssh/src/Tunnel/Tunnel.php` | `stream()` | `return.type` | callers read the stream of an open tunnel |
+
+## HTTP Server
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `http-server/src/ResponseBridge.php` | `announceTrailers()` | `argument.type` | a Trailer header set to null fails on `explode()`'s parameter type |
+
+## Log
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `log/src/LogManager.php` | `createLogger()` | `offsetAccess.invalidOffset` | only `driver()` calls `get()`, with no config, so a null name throws before this |
+
+## Engine
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `engine/src/Http/Client.php` | `request()`, `readEventStream()` | `offsetAccess.notFound` | a completed request has its stats |
+| `engine/src/Http/Client.php` | `readEventStream()` ×2 | `method.nonObject`, `property.nonObject` ×2 (same line) | the stream is read while the client is connected |
+
+## JMESPath
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `jmespath/src/Evaluation.php` | `callExtension()` | `callable.nonCallable` | an extension function has a callback |
+| `jmespath/src/Factory.php` | `remember()` ×2 | `offsetAccess.invalidOffset` | the cache holds an expression while it is over capacity |
+| `jmespath/src/Lexer.php` | `tokenize()`, `matchOr()` ×2, `inside()` ×2 | `return.type` | a position is read only while a character is current |
+
+## Saloon
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `saloon/src/Http/RetryAfter.php` | `parseHttpDate()` | `method.nonObject` | Carbon throws for a date that does not match the format unless strict mode is off |
+| `saloon/src/OAuthAccounts.php` | `identity()` | `method.nonObject`, `argument.type` (same line) | the database service provider sets the resolver, and a default connection is configured |
+| `saloon/src/SaloonManager.php` | `send()` | `return.type` | only a fatal request has no response, and it was thrown above |
+
+## gRPC
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `grpc/src/Server/PendingGrpcRegistration.php` | `withAttributes()` | `return.type` | the router runs the group callback before returning |
+
+## Socialite
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `socialite/src/AbstractUser.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a user attribute is not appended to |
+
+## Framework tooling
+
+This path is relative to the repository root.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `bin/sync-skeleton-config/sync.php` | `transform()` ×4 | `argument.type` ×3, `offsetAccess.notFound` (same line as one of them), `foreach.nonIterable` | the parser throws on a syntax error instead of returning null |
+
+## Broadcasting
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `broadcasting/src/Broadcasters/MercureBroadcaster.php` | `broadcast()` | `method.nonObject` | an encrypted channel is accepted only with an encrypter |
+
+## Concurrency
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `concurrency/src/ProcessDriver.php` | `run()` ×3 | `method.nonObject` (twice on one line) | the pool returns a result for every process it started |
+
+## Connection Pool
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `connection-pool/src/BorrowRateTracker.php` | `prune()` | add `offsetAccess.invalidOffset` to the existing ignore | sampling starts before samples are pruned |
+
+## Coroutine
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `coroutine/src/Waiter.php` | `wait()` | `return.type` | a child that finished set the result |
+
+## DI
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `di/src/Aop/ProxyCallVisitor.php` | `rewriteMethod()` | `argument.type` | a rewritten method has a body |
+| `di/src/Aop/ProxyCallVisitor.php` | `rewriteFunctionMagicConstant()`, `reserveArgumentVariables()` | `argument.type` | the visitor is rewriting a method |
+| `di/src/Aop/ProxyCallVisitor.php` | `buildArgumentFunctionReplacement()`, `buildCurrentFixedArguments()` | `property.nonObject` | the visitor is rewriting a method |
+
+## Events
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `events/src/CallQueuedListener.php` | `handle()` | `argument.type` | the queue worker sets the job before it calls `handle()` |
+| `events/src/Dispatcher.php` | `createCallbackForListenerRunningAfterCommits()` | `method.nonObject` | the database service provider sets the transaction manager resolver |
+
+## Filesystem
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `filesystem/src/FilesystemAdapter.php` | `putFileAs()` | `method.nonObject` | a file is given with its name |
+| `filesystem/src/GoogleCloudStorageAdapter.php` | `readStreamWithOptions()` | `throw.notThrowable` | the cancellation error wraps the cancellation |
+| `filesystem/src/LocalFilesystemAdapter.php` | `temporaryUrl()`, `temporaryUploadUrl()` | `argument.type` | without a temporary URL callback, the check above requires the URL generator resolver |
+
+## Notifications
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `notifications/src/Channels/MailChannel.php` | `buildMarkdownHtml()`, `buildMarkdownText()` | `argument.type` | a message without a view has a Markdown template |
+| `notifications/src/Messages/MailMessage.php` | `render()` | `argument.type` | a message without a view has a Markdown template |
+| `notifications/src/DatabaseNotification.php` | `newQuery()` | `argument.type` | the base notification model declares its table |
+
+## OpenTelemetry
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `opentelemetry/src/Context/HeaderBagGetter.php` | `getAll()` | `return.type` | a received header has a string value |
+| `opentelemetry/src/Deferred/Metrics/DeferredMeter.php` | `weakenCallback()` | `property.nonObject` | a method closure has its class |
+| `opentelemetry/src/Instrumentation/HttpServerInstrumentation.php` | `requestTraceAttributes()` | `argument.type` | a received header has a string value |
+| `opentelemetry/src/Instrumentation/HttpServerInstrumentation.php` | `responseTraceAttributes()` | `argument.type` | an allowlisted response header has string values |
+| `opentelemetry/src/Support/ProcessIdentity.php` | `resourceAttributes()` | `return.type` | a custom process identity has its class, name and index |
+
+## Pagination
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `pagination/src/AbstractCursorPaginator.php` | `encodedUrl()` | `argument.type` | a paginator's path is a string |
+| `pagination/src/AbstractPaginator.php` | `urlPrefix()` | `argument.type` | a paginator's path is a string |
+| `pagination/src/AbstractPaginator.php` | `viewFactory()` | `argument.type` | the pagination service provider sets the view factory resolver |
+| `pagination/src/LengthAwarePaginator.php` | `pageLinks()` | `return.type` | the reserved first slot is filled with the previous link |
+
+## Process
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `process/src/PendingProcess.php` | `resolveAsynchronousFake()` | `argument.type` | a finished process result has an exit code |
+| `process/src/Pipe.php` | `run()` | `return.type` | a pipe with at least one process returns its last result |
+| `process/src/ProcessPoolResults.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a pool result is not appended to |
+
+## Rate Limiter
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `rate-limiter/src/CalendarWindow.php` | `localDate()` | `return.type` | Carbon throws for a date that does not match the format unless strict mode is off |
+
+## Reverb
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `reverb/src/Protocols/Pusher/Server.php` | `message()` | `offsetAccess.notFound` | rate limiting is configured when its limit is exceeded |
+| `reverb/src/Protocols/Pusher/Server.php` | `messageLimit()` | `offsetAccess.notFound` ×2 (same line) | callers check that rate limiting is configured |
+| `reverb/src/Servers/Hypervel/WebSocketHandler.php` | `onOpen()` | `method.nonObject` | the handshake matched a route |
+
+## Schema Parser
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `schema-parser/src/Parsing/ParseState.php` | `indexTables()` | `return.type` | initialized above |
+
+## Sentinel
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sentinel/src/Drivers/Driver.php` | `authorizeAccessingViaReverseProxies()` | `argument.type` | a served request has a client address |
+| `sentinel/src/Drivers/Hypervel.php` | `authorize()` | `argument.type` | a served request has a client address |
+
+## Server
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `server/src/Server.php` | `initServers()` | `argument.type` | a created server has its primary port |
+
+## Server Process
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `server-process/src/AbstractProcess.php` | `getListenSocket()` | `method.nonObject` | the listener runs inside the started process |
+
+## Tinker
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `tinker/src/Console/TinkerCommand.php` | `getCommands()` ×2 | `method.nonObject` | a command runs inside a console application |
+
+## Translation
+
+Reported only for the Validation rules that use the trait.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `translation/src/CreatesPotentiallyTranslatedStrings.php` | `pendingPotentiallyTranslatedString()` | `method.nonObject` | the validator sets itself on the rule before validating |
+
+## WebSocket Server
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `websocket-server/src/HandshakeHandler.php` | `handleHandshake()` | `method.nonObject` | the handshake matched a route |
+| `websocket-server/src/HandshakeHandler.php` | `handleHandshake()` | `argument.type` | the server validated the key before routing |
+| `websocket-server/src/Middleware/ValidateOrigin.php` | `handle()` | `argument.type` | a received header has a string value |
+| `websocket-server/src/Server.php` | `onHandshake()` | `method.nonObject` | the handshake matched a route |

@@ -251,7 +251,7 @@ class EngineInspectableWebSocket extends WebSocket
 {
     public function connection(): ?SwooleResponse
     {
-        return $this->connection;
+        return $this->connection ?? null;
     }
 
     /**

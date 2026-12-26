@@ -105,11 +105,12 @@ class ResponseCompiler
                 throw new InvalidDefinitionException("Response media for [{$operation->id()}] at [{$response->rawSource->node->location}] matches no declared representation; select a covering ResponseMapping::media() choice.");
             }
 
+            $content = $media->content;
+
             if ($mapping !== null && $mapping->servedAs !== []) {
                 $media = $media->withServedAs(...$mapping->servedAs);
             }
 
-            $content = $media->content;
             $this->mediaNormalizer->validate($content, $this->references->version($response->declaration));
             $value = $this->values->compile($content->schema, $media->type, $content->rawSource->node->location, $mapping);
             $branches[] = new CompiledResponse($status, $response, [$media], $value, $status->bodylessStatuses());

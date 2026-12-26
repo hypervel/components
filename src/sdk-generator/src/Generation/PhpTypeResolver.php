@@ -222,9 +222,11 @@ class PhpTypeResolver
 
         if ($node->alternatives !== []) {
             foreach ($node->leaves($this->nodes) as $leaf) {
-                if ($leaf->external === null && array_intersect(['object', 'array'], $leaf->types ?? []) !== []) {
+                $types = $leaf->types ?? [];
+
+                if ($leaf->external === null && array_intersect(['object', 'array'], $types) !== []) {
                     $alternative = $leaf->composition->use;
-                    $identity = in_array('array', $leaf->types, true)
+                    $identity = in_array('array', $types, true)
                         ? $alternative->key()
                         : implode('|', array_diff(explode('|', $this->resolve($alternative)->native), ['null']));
                     $alternatives[$identity] ??= $alternative;

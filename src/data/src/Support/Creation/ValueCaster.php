@@ -15,12 +15,14 @@ use Hypervel\Data\Exceptions\CannotCastDate;
 use Hypervel\Data\Exceptions\CannotCastEnum;
 use Hypervel\Data\Support\DataProperty;
 use Hypervel\Support\Facades\Date;
+use RuntimeException;
 use Throwable;
 
 use function Hypervel\Support\enum_from;
 use function is_a;
 use function is_array;
 use function is_string;
+use function preg_last_error_msg;
 use function preg_replace;
 use function strtolower;
 
@@ -95,7 +97,7 @@ class ValueCaster
             : (is_array($format) ? $format : [$format]);
 
         if (is_string($value)) {
-            $value = preg_replace('/(\.\d{6})\d+/', '$1', $value);
+            $value = preg_replace('/(\.\d{6})\d+/', '$1', $value) ?? throw new RuntimeException(preg_last_error_msg());
         }
 
         $sourceTimeZone = $timeZone === null ? null : new DateTimeZone($timeZone);

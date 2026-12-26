@@ -109,7 +109,9 @@ class MigrationHelper
 
                 $reflection = new ReflectionFunction($closure);
 
-                if ($reflection->getClosureScopeClass()?->getName() !== $owner) {
+                $scope = $reflection->getClosureScopeClass();
+
+                if ($scope === null || $scope->getName() !== $owner) {
                     continue;
                 }
 

@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use Psr\Log\InvalidArgumentException as PsrInvalidArgumentException;
 use Psr\Log\LoggerTrait;
 use Psr\Log\LogLevel;
+use RuntimeException;
 use Stringable;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\ConsoleOutput;
@@ -35,6 +36,7 @@ use function is_object;
 use function is_resource;
 use function is_string;
 use function json_encode;
+use function preg_last_error_msg;
 use function preg_replace_callback;
 use function sprintf;
 use function str_contains;
@@ -315,7 +317,7 @@ class StdoutLogger implements StdoutLoggerInterface
             self::TERMINAL_CONTROL_PATTERN,
             static fn (array $matches): string => '\x' . implode('\x', str_split(strtoupper(bin2hex($matches[0])), 2)),
             $value,
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
 
         if (! str_contains($value, '<') && ! str_contains($value, '>') && ! str_ends_with($value, '\\')) {
             return $value;

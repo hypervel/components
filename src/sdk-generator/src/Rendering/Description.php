@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\SdkGenerator\Rendering;
 
 use Hypervel\Support\Str;
+use RuntimeException;
 
 use function html_entity_decode;
+use function preg_last_error_msg;
 use function preg_replace;
 use function preg_replace_callback;
 use function str_replace;
@@ -37,9 +39,9 @@ class Description
                 'td', 'th' => ' ',
                 default => '',
             }
-            : $match[0], $description);
+            : $match[0], $description) ?? throw new RuntimeException(preg_last_error_msg());
         $description = trim(html_entity_decode($description, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $description = preg_replace('/\n(?:[ \t]*\n){2,}/', "\n\n", $description);
+        $description = preg_replace('/\n(?:[ \t]*\n){2,}/', "\n\n", $description) ?? throw new RuntimeException(preg_last_error_msg());
 
         // An unmatched double quote can make PHPDoc lexers consume subsequent tags.
         return $description === '' ? null : str_replace('"', '&quot;', Str::limit($description, self::MAX_LENGTH));

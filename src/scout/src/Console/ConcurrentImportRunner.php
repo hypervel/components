@@ -12,7 +12,7 @@ use Throwable;
 
 class ConcurrentImportRunner
 {
-    protected ?WaitConcurrent $concurrent;
+    protected readonly ?WaitConcurrent $concurrent;
 
     protected ?Throwable $failure = null;
 

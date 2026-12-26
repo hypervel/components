@@ -48,14 +48,15 @@ class SecuritySchemeNormalizer
             }
 
             if (in_array($version, [OpenApiVersion::OpenApi31, OpenApiVersion::OpenApi32], true)) {
-                $description ??= $this->string($target, 'description');
-                $this->string($target, 'summary');
+                $description ??= $this->stringTarget($target, 'description')?->node->string();
+                $this->stringTarget($target, 'summary');
             }
 
             $target = $references->resolve($reference, ReferenceKind::SecurityScheme);
         }
 
-        $type = $this->string($target, 'type', required: true);
+        $typeTarget = $this->stringTarget($target, 'type', required: true);
+        $type = $typeTarget->node->string();
         $allowed = match ($version) {
             OpenApiVersion::Swagger20 => ['basic', 'apiKey', 'oauth2'],
             OpenApiVersion::OpenApi30 => ['http', 'apiKey', 'oauth2', 'openIdConnect'],
@@ -63,10 +64,10 @@ class SecuritySchemeNormalizer
         };
 
         if (! in_array($type, $allowed, true)) {
-            throw new InvalidOpenApiException("Unsupported security scheme type [{$type}].", $target->get('type')->node->location);
+            throw new InvalidOpenApiException("Unsupported security scheme type [{$type}].", $typeTarget->node->location);
         }
 
-        $declaredDescription = $this->string($target, 'description');
+        $declaredDescription = $this->stringTarget($target, 'description')?->node->string();
         $parameter = null;
         $location = null;
         $httpScheme = null;
@@ -75,28 +76,35 @@ class SecuritySchemeNormalizer
         $openIdConnectUrl = null;
 
         if ($type === 'apiKey') {
-            $parameter = $this->string($target, 'name', required: true);
-            $location = $this->string($target, 'in', required: true);
+            $nameTarget = $this->stringTarget($target, 'name', required: true);
+            $parameter = $nameTarget->node->string();
+            $locationTarget = $this->stringTarget($target, 'in', required: true);
+            $location = $locationTarget->node->string();
             $locations = $version === OpenApiVersion::Swagger20 ? ['header', 'query'] : ['header', 'query', 'cookie'];
 
             if (! in_array($location, $locations, true)) {
-                throw new InvalidOpenApiException("Invalid API-key location [{$location}].", $target->get('in')->node->location);
+                throw new InvalidOpenApiException("Invalid API-key location [{$location}].", $locationTarget->node->location);
             }
 
             if ($parameter === '' || ($location !== 'query' && ! preg_match('/\A[!#$%&\'*+.^_`|~0-9A-Za-z-]+\z/', $parameter))) {
-                throw new InvalidOpenApiException('An API-key name must be non-empty and use valid header or cookie token syntax for that location.', $target->get('name')->node->location);
+                throw new InvalidOpenApiException('An API-key name must be non-empty and use valid header or cookie token syntax for that location.', $nameTarget->node->location);
             }
         } elseif ($type === 'http' || $type === 'basic') {
-            $httpScheme = $type === 'basic' ? 'basic' : strtolower($this->string($target, 'scheme', required: true));
+            $httpScheme = 'basic';
 
-            if (! preg_match('/\A[!#$%&\'*+.^_`|~0-9A-Za-z-]+\z/', $httpScheme)) {
-                throw new InvalidOpenApiException('An HTTP authentication scheme must be a token.', $target->get('scheme')->node->location);
+            if ($type !== 'basic') {
+                $schemeTarget = $this->stringTarget($target, 'scheme', required: true);
+                $httpScheme = strtolower($schemeTarget->node->string());
+
+                if (! preg_match('/\A[!#$%&\'*+.^_`|~0-9A-Za-z-]+\z/', $httpScheme)) {
+                    throw new InvalidOpenApiException('An HTTP authentication scheme must be a token.', $schemeTarget->node->location);
+                }
             }
 
             $type = 'http';
 
             if ($httpScheme === 'bearer') {
-                $bearerFormat = $this->string($target, 'bearerFormat');
+                $bearerFormat = $this->stringTarget($target, 'bearerFormat')?->node->string();
             }
         } elseif ($type === 'oauth2') {
             $flows = $this->flows($target, $version);
@@ -127,13 +135,14 @@ class SecuritySchemeNormalizer
     private function flows(SourceTarget $target, OpenApiVersion $version): array
     {
         if ($version === OpenApiVersion::Swagger20) {
-            $flow = $this->string($target, 'flow', required: true);
+            $flowTarget = $this->stringTarget($target, 'flow', required: true);
+            $flow = $flowTarget->node->string();
             $name = match ($flow) {
                 'implicit' => 'implicit',
                 'password' => 'password',
                 'application' => 'clientCredentials',
                 'accessCode' => 'authorizationCode',
-                default => throw new InvalidOpenApiException("Unsupported OAuth flow [{$flow}].", $target->get('flow')->node->location),
+                default => throw new InvalidOpenApiException("Unsupported OAuth flow [{$flow}].", $flowTarget->node->location),
             };
 
             return [$name => $this->flow($name, $target, refresh: false)];
@@ -205,11 +214,13 @@ class SecuritySchemeNormalizer
      */
     private function url(SourceTarget $target, string $field, bool $required = false): ?string
     {
-        $value = $this->string($target, $field, $required);
+        $valueTarget = $this->stringTarget($target, $field, $required);
 
-        if ($value === null) {
+        if ($valueTarget === null) {
             return null;
         }
+
+        $value = $valueTarget->node->string();
 
         try {
             $uri = SourceUri::parse($value, 'An authentication URL must use valid URI escaping.');
@@ -218,7 +229,7 @@ class SecuritySchemeNormalizer
                 throw new InvalidArgumentException('An absolute authentication URL must use HTTP or HTTPS and include a host.');
             }
         } catch (InvalidArgumentException $exception) {
-            throw new InvalidOpenApiException($exception->getMessage(), $target->get($field)->node->location, previous: $exception);
+            throw new InvalidOpenApiException($exception->getMessage(), $valueTarget->node->location, previous: $exception);
         }
 
         return $value;
@@ -226,8 +237,10 @@ class SecuritySchemeNormalizer
 
     /**
      * Read a consumed string field with its source-located failure.
+     *
+     * @return ($required is true ? SourceTarget : null|SourceTarget)
      */
-    private function string(SourceTarget $target, string $field, bool $required = false): ?string
+    private function stringTarget(SourceTarget $target, string $field, bool $required = false): ?SourceTarget
     {
         $value = $target->get($field);
 
@@ -239,7 +252,7 @@ class SecuritySchemeNormalizer
             throw new InvalidOpenApiException("Security field [{$field}] must be a string.", $value?->node->location ?? $target->node->location->child($field));
         }
 
-        return $value->node->string();
+        return $value;
     }
 
     /**

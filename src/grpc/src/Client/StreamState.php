@@ -661,10 +661,6 @@ final class StreamState
                 $waiter->close();
             }
         }
-
-        if ($this->failure !== null && ! $this->conditionMet($predicate)) {
-            throw $this->failure;
-        }
     }
 
     /**

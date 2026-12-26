@@ -15,6 +15,7 @@ use Hypervel\SdkGenerator\Generation\GeneratedType;
 use Hypervel\SdkGenerator\Generation\GenerationContext;
 use Hypervel\SdkGenerator\Generation\PhpType;
 use Hypervel\SdkGenerator\OpenApi\Model\BodyEncoder;
+use Hypervel\SdkGenerator\OpenApi\Model\CompiledForm;
 use Hypervel\SdkGenerator\OpenApi\Model\FormField;
 use Hypervel\SdkGenerator\OpenApi\Model\ValueCodec;
 use Hypervel\SdkGenerator\Rendering\Description;
@@ -87,6 +88,7 @@ class FormGenerator
         $namespace->addUse(Data::class);
         $class = $namespace->addClass(Helpers::extractShortName($form->className))->setExtends(Data::class);
         $multipart = $form->body->encoder === BodyEncoder::Multipart;
+        /** @var CompiledForm $shape A form class is declared for a body with a form. */
         $shape = $form->body->form;
         $constructor = $class->addMethod('__construct')->addComment('Create the form input.');
 

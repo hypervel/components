@@ -7,7 +7,7 @@ namespace Hypervel\SdkGenerator\Rendering;
 use Generator;
 use Hypervel\SdkGenerator\Exceptions\GenerationException;
 use Hypervel\SdkGenerator\Generation\GenerationContext;
-use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
+use Hypervel\SdkGenerator\OpenApi\Model\ObjectShape;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
 use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\PhpNamespace;
@@ -56,7 +56,7 @@ class RackFormRenderer
             throw new GenerationException("Rack forms require one container shape at [{$use->source->node->location}]. Use JSON content for container alternatives.");
         }
 
-        $lead = $row && $node?->object !== null ? ($lead ?? $this->lead([$node])) : null;
+        $lead = $row && $node?->object !== null ? ($lead ?? $this->lead([[$node->object, $node->composition->use]])) : null;
 
         if ($node === null || ($node->object === null && $node->array === null)) {
             $scalar = $node?->types !== null && $node->types !== []
@@ -124,18 +124,18 @@ class RackFormRenderer
             }
 
             if ($node->array !== null) {
-                $rowNodes = [];
+                $rows = [];
 
                 foreach ([...$node->array->prefixItems, ...($node->array->items === false ? [] : [$node->array->items])] as $constraints) {
                     $child = SchemaUse::fromConstraints($constraints, $use->direction, $use->inline);
                     $item = $child === null ? null : $this->context->schema($child);
 
                     if ($item?->object !== null) {
-                        $rowNodes[] = $item;
+                        $rows[] = [$item->object, $item->composition->use];
                     }
                 }
 
-                $rowLead = $rowNodes === [] ? null : $this->lead($rowNodes);
+                $rowLead = $rows === [] ? null : $this->lead($rows);
                 $body .= "if (is_array(\$value) && \$value !== []) {\n    foreach (\$value as \$index => \$member) {\n"
                     . "        \$memberName = \$name . '[]';\n        \$memberPointer = \$pointer . '/' . \$index;\n";
                 $cases = '';
@@ -165,23 +165,22 @@ class RackFormRenderer
     /**
      * Require a present scalar key so Rack starts a new object for each row.
      *
-     * @param non-empty-list<SchemaNode> $nodes
+     * @param non-empty-list<array{ObjectShape, SchemaUse}> $rows each row's object shape and schema use
      */
-    private function lead(array $nodes): string
+    private function lead(array $rows): string
     {
         $common = null;
 
-        foreach ($nodes as $node) {
-            $use = $node->composition->use;
+        foreach ($rows as [$shape, $use]) {
             $candidates = [];
 
-            foreach ($node->object->properties as $name => $constraints) {
-                if (! in_array((string) $name, $node->object->required, true)) {
+            foreach ($shape->properties as $name => $constraints) {
+                if (! in_array((string) $name, $shape->required, true)) {
                     continue;
                 }
 
                 $child = SchemaUse::fromConstraints($constraints, $use->direction, $use->inline);
-                $types = $child === null ? null : $this->context->schema($child)->types;
+                $types = $this->context->schema($child)->types;
 
                 if ($types !== null && $types !== [] && array_diff($types, ['string', 'integer', 'number', 'boolean', 'null']) === []) {
                     $candidates[] = (string) $name;
@@ -195,6 +194,6 @@ class RackFormRenderer
             return $common[0];
         }
 
-        throw new GenerationException("Rack object rows at [{$nodes[0]->composition->use->source->node->location}] require a common required scalar property. Use JSON content.");
+        throw new GenerationException("Rack object rows at [{$rows[0][1]->source->node->location}] require a common required scalar property. Use JSON content.");
     }
 }

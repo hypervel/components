@@ -258,10 +258,10 @@ class Envelope
     public function isFrom(string $address, ?string $name = null): bool
     {
         if (is_null($name)) {
-            return $this->from->address === $address;
+            return $this->from?->address === $address;
         }
 
-        return $this->from->address === $address
+        return $this->from?->address === $address
             && $this->from->name === $name;
     }
 

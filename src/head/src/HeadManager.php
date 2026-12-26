@@ -314,9 +314,11 @@ class HeadManager implements Arrayable, Htmlable
             $data = $data->merge($error);
         }
 
-        if ($errorStatus !== null && $this->errorsResolver !== null) {
+        $errorsResolver = $this->errorsResolver;
+
+        if ($errorStatus !== null && $errorsResolver !== null) {
             $data = $data->merge($this->define(
-                fn (HeadBuilder $head): mixed => ($this->errorsResolver)($head, $errorStatus),
+                fn (HeadBuilder $head): mixed => $errorsResolver($head, $errorStatus),
             ));
         }
 

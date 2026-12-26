@@ -169,8 +169,7 @@ class VisitContext
      */
     private function replace(string|int|null $key, Node|Pair &$node, Node|Pair $replacement): void
     {
-        $position = array_key_last($this->path);
-        // @phpstan-ignore offsetAccess.notFound (a visited node has a parent)
+        $position = count($this->path) - 1;
         $parent = $this->path[$position];
 
         if ($parent instanceof Mapping) {

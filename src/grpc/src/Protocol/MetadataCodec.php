@@ -59,7 +59,7 @@ class MetadataCodec
     /**
      * Decode transport headers into application metadata.
      *
-     * @param array<array-key, list<string>|string> $headers
+     * @param array<array-key, list<null|string>|string> $headers
      */
     public static function decode(#[SensitiveParameter] array $headers): Metadata
     {
@@ -105,7 +105,7 @@ class MetadataCodec
     /**
      * Calculate an HTTP/2 header-list size from wire values.
      *
-     * @param array<array-key, list<string>|string> $headers
+     * @param array<array-key, list<null|string>|string> $headers
      */
     public static function wireSize(#[SensitiveParameter] array $headers): int
     {

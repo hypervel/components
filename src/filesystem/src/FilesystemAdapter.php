@@ -1197,6 +1197,8 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
     /**
      * Parse the given visibility value.
      *
+     * @return ($visibility is null ? null : string)
+     *
      * @throws InvalidArgumentException
      */
     protected function parseVisibility(?string $visibility): ?string

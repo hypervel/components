@@ -139,6 +139,8 @@ trait PerformsSafeStreamOperations
 
     /**
      * Open the configured stream and report whether it is still current.
+     *
+     * @phpstan-assert-if-true =resource $this->stream
      */
     private function openStream(LogRecord $record): bool
     {

@@ -16,7 +16,7 @@ class GrpcHttpResponse extends Response implements HasTrailers
 {
     private readonly string $protocolContent;
 
-    /** @var array<string, list<string>> */
+    /** @var array<string, list<null|string>> */
     private array $protocolHeaders;
 
     /**

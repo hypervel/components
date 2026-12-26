@@ -127,34 +127,30 @@ class ExternalCompositionResolver
                 $required = array_diff($required, array_keys($permission['properties'] ?? []));
             }
 
-            $field = match (true) {
-                $schema->never => 'false schema',
-                $properties !== [] => 'properties',
-                $required !== [] => 'required',
-                ! $this->policies->isUnconstrained($schema->additionalProperties, $this->references) => 'additionalProperties',
-                ! $this->policies->isUnconstrained($schema->items, $this->references) => 'items',
-                $schema->prefixItems !== [] => 'prefixItems',
-                isset($schema->composition['anyOf']) && ! isset($permission['groups']['anyOf']) && ! isset($presence[$key]['anyOf']) => 'anyOf',
-                isset($schema->composition['oneOf']) && ! isset($permission['groups']['oneOf']) && ! isset($presence[$key]['oneOf']) => 'oneOf',
-                $schema->structuralKeywords !== [] => array_key_first($schema->structuralKeywords),
-                $schema->enum !== null => 'enum',
-                $schema->constant !== null && ! in_array($schema->constant->kind, [SourceKind::Object, SourceKind::Array], true) => 'const',
-                $schema->extensibleEnum !== null => 'x-extensible-enum',
-                $schema->format !== null => 'format',
-                $schema->discriminator !== null && $permission === null => 'discriminator',
-                default => null,
+            [$field, $location] = match (true) {
+                $schema->never => ['false schema', null],
+                $properties !== [] => ['properties', $properties[array_key_first($properties)]->node->location],
+                $required !== [] => [
+                    'required',
+                    $schema->rawSource->get('required')?->get(array_key_first($required))?->node->location
+                        ?? $inferred[$required[array_key_first($required)]] ?? null,
+                ],
+                ! $this->policies->isUnconstrained($schema->additionalProperties, $this->references) => ['additionalProperties', null],
+                ! $this->policies->isUnconstrained($schema->items, $this->references) => ['items', null],
+                $schema->prefixItems !== [] => ['prefixItems', null],
+                isset($schema->composition['anyOf']) && ! isset($permission['groups']['anyOf']) && ! isset($presence[$key]['anyOf']) => ['anyOf', null],
+                isset($schema->composition['oneOf']) && ! isset($permission['groups']['oneOf']) && ! isset($presence[$key]['oneOf']) => ['oneOf', null],
+                $schema->structuralKeywords !== [] => [array_key_first($schema->structuralKeywords), null],
+                $schema->enum !== null => ['enum', null],
+                $schema->constant !== null && ! in_array($schema->constant->kind, [SourceKind::Object, SourceKind::Array], true) => ['const', null],
+                $schema->extensibleEnum !== null => ['x-extensible-enum', null],
+                $schema->format !== null => ['format', null],
+                $schema->discriminator !== null && $permission === null => ['discriminator', null],
+                default => [null, null],
             };
 
             if ($field !== null) {
-                $location = $schema->rawSource->get($field)?->node->location ?? $schema->rawSource->node->location;
-
-                if ($field === 'properties') {
-                    $location = $properties[array_key_first($properties)]->node->location;
-                } elseif ($field === 'required') {
-                    $location = $schema->rawSource->get('required')?->get(array_key_first($required))?->node->location
-                        // @phpstan-ignore offsetAccess.notFound (the required field is chosen only when names are required)
-                        ?? $inferred[$required[array_key_first($required)]] ?? $location;
-                }
+                $location ??= $schema->rawSource->get($field)?->node->location ?? $schema->rawSource->node->location;
 
                 throw new InvalidDefinitionException("{$context}: [{$field}] at [{$location}] adds a different conversion requirement. {$remedy}");
             }

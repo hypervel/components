@@ -27,7 +27,7 @@ class ReverbWatcher extends Watcher
     /**
      * The entries repository.
      */
-    protected ?EntriesRepository $entriesRepository = null;
+    protected EntriesRepository $entriesRepository;
 
     /**
      * Register the watcher.

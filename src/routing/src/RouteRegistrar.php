@@ -38,7 +38,7 @@ use function strncmp;
  * @method $this as(string $value)
  * @method $this can(UnitEnum|string $ability, array<int, string>|string $models = [])
  * @method $this controller(string $controller)
- * @method $this domain(BackedEnum|string $value)
+ * @method $this domain(null|BackedEnum|string $value)
  * @method $this metadata(array<array-key, mixed> $metadata)
  * @method $this middleware(null|array<int, string|Stringable>|string|Stringable $middleware)
  * @method $this missing(Closure $missing)

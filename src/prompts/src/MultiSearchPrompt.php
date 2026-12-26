@@ -173,7 +173,8 @@ class MultiSearchPrompt extends Prompt
      */
     protected function toggleAll(): void
     {
-        $matches = $this->isList() ? array_combine($this->matches, $this->matches) : $this->matches;
+        $matches = $this->matches();
+        $matches = $this->isList() ? array_combine($matches, $matches) : $matches;
 
         // Compare and combine by key, since options can share a label and merging would renumber integer keys.
         $this->values = array_diff_key($matches, $this->values) === []

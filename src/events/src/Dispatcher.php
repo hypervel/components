@@ -50,6 +50,7 @@ use Hypervel\Support\Queue\Concerns\ResolvesQueueRoutes;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\ReflectsClosures;
+use InvalidArgumentException;
 use LogicException;
 use ReflectionClass;
 use ReflectionException;
@@ -147,7 +148,7 @@ class Dispatcher implements DispatcherContract
     /**
      * The registered event listeners.
      *
-     * @var array<string, array<int, null|array{class-string|object, string}|callable|string>>
+     * @var array<string, array<int, array{class-string|object, string}|callable|string>>
      */
     protected array $listeners = [];
 
@@ -279,6 +280,10 @@ class Dispatcher implements DispatcherContract
         }
         if ($listener instanceof QueuedClosure) {
             $listener = $listener->resolve();
+        }
+
+        if ($listener === null) {
+            throw new InvalidArgumentException('A listener is required when listening for events by name.');
         }
 
         foreach ((array) $events as $event) {
@@ -1484,7 +1489,7 @@ class Dispatcher implements DispatcherContract
     /**
      * Get the raw, unprepared listeners.
      *
-     * @return array<string, array<int, null|array{class-string|object, string}|callable|string>>
+     * @return array<string, array<int, array{class-string|object, string}|callable|string>>
      */
     public function getRawListeners(): array
     {

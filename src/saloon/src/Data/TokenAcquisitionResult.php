@@ -13,8 +13,8 @@ class TokenAcquisitionResult
 {
     public bool $completed = false;
 
-    /** @var null|TResult */
-    public mixed $value = null;
+    /** @var TResult */
+    public mixed $value;
 
     public ?Throwable $error = null;
 }

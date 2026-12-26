@@ -10,6 +10,7 @@ use Hypervel\SdkGenerator\OpenApi\OpenApiVersion;
 use Hypervel\SdkGenerator\OpenApi\ReferenceKind;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
+use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
 use function in_array;
@@ -112,7 +113,7 @@ class HeaderNormalizer
         $collectionFormat = null;
 
         if ($swagger) {
-            $type = $this->string($source, 'type');
+            $type = $this->stringNode($source, 'type')?->string();
 
             if (! in_array($type, ['string', 'number', 'integer', 'boolean', 'array'], true)) {
                 throw new InvalidOpenApiException('A Swagger header must declare a supported primitive or array type.', $source->node->location->child('type'));
@@ -121,10 +122,11 @@ class HeaderNormalizer
             $schema = $source;
 
             if ($type === 'array') {
-                $collectionFormat = $this->string($source, 'collectionFormat') ?? 'csv';
+                $collectionFormatNode = $this->stringNode($source, 'collectionFormat');
+                $collectionFormat = $collectionFormatNode?->string() ?? 'csv';
 
-                if (! in_array($collectionFormat, ['csv', 'ssv', 'tsv', 'pipes'], true)) {
-                    throw new InvalidOpenApiException('The collectionFormat is not supported for a header.', $source->get('collectionFormat')->node->location);
+                if ($collectionFormatNode !== null && ! in_array($collectionFormat, ['csv', 'ssv', 'tsv', 'pipes'], true)) {
+                    throw new InvalidOpenApiException('The collectionFormat is not supported for a header.', $collectionFormatNode->location);
                 }
             }
         } else {
@@ -142,10 +144,11 @@ class HeaderNormalizer
             }
 
             if ($content === null) {
-                $style = $this->string($source, 'style') ?? 'simple';
+                $styleNode = $this->stringNode($source, 'style');
+                $style = 'simple';
 
-                if ($style !== 'simple') {
-                    throw new InvalidOpenApiException('A header style must be simple.', $source->get('style')->node->location);
+                if ($styleNode !== null && $styleNode->string() !== 'simple') {
+                    throw new InvalidOpenApiException('A header style must be simple.', $styleNode->location);
                 }
 
                 $explode = $this->boolean($source, 'explode');
@@ -160,7 +163,7 @@ class HeaderNormalizer
             throw new InvalidOpenApiException('A header description must be a string.', $description->node->location);
         }
 
-        $declaredDescription = $this->string($source, 'description');
+        $declaredDescription = $this->stringNode($source, 'description')?->string();
 
         return new Header(
             $name,
@@ -178,9 +181,9 @@ class HeaderNormalizer
     }
 
     /**
-     * Read optional header text without coercing provider values.
+     * Read an optional header string field without coercing provider values.
      */
-    private function string(SourceTarget $source, string $field): ?string
+    private function stringNode(SourceTarget $source, string $field): ?SourceNode
     {
         $value = $source->node->get($field);
 
@@ -188,7 +191,7 @@ class HeaderNormalizer
             throw new InvalidOpenApiException("Header field [{$field}] must be a string.", $value->location);
         }
 
-        return $value?->string();
+        return $value;
     }
 
     /**

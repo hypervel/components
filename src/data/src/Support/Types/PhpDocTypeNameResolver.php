@@ -9,7 +9,6 @@ use ReflectionClass;
 use RuntimeException;
 
 use function array_find_key;
-use function array_pad;
 use function array_slice;
 use function count;
 use function explode;
@@ -43,11 +42,11 @@ class PhpDocTypeNameResolver
         $namespace = $this->namespaceFor($class);
         $sameNamespace = $namespace === '' ? $name : "{$namespace}\\{$name}";
 
-        [$alias, $suffix] = array_pad(explode('\\', $name, 2), 2, null);
-        $import = $this->importsFor($class, $namespace)[$alias] ?? null;
+        $parts = explode('\\', $name, 2);
+        $import = $this->importsFor($class, $namespace)[$parts[0]] ?? null;
 
         if ($import !== null) {
-            return $suffix === null ? $import : "{$import}\\{$suffix}";
+            return isset($parts[1]) ? "{$import}\\{$parts[1]}" : $import;
         }
 
         return $sameNamespace;

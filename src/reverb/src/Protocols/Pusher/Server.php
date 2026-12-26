@@ -258,13 +258,15 @@ class Server
      */
     protected function ensureWithinConnectionLimit(Connection $connection): void
     {
-        if (! $connection->app()->hasMaxConnectionLimit()) {
+        $maxConnections = $connection->app()->maxConnections();
+
+        if ($maxConnections === null) {
             return;
         }
 
         $allowed = app(SharedState::class)->acquireConnectionSlot(
             $connection->app()->id(),
-            $connection->app()->maxConnections(),
+            $maxConnections,
         );
 
         if (! $allowed) {

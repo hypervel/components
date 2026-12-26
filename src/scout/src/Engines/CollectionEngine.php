@@ -116,23 +116,24 @@ class CollectionEngine extends Engine
      */
     protected function searchModels(Builder $builder): EloquentCollection
     {
-        $query = $builder->model->query()
-            ->when($builder->callback !== null, function ($query) use ($builder) {
-                call_user_func($builder->callback, $query, $builder, $builder->query);
-            })
-            ->when($builder->callback === null, function (EloquentBuilder $query) use ($builder): void {
-                $this->applySearchableFieldConstraints($query, $builder);
-            })
-            ->when(count($builder->orders) > 0, function ($query) use ($builder) {
-                foreach ($builder->orders as $order) {
-                    $query->orderBy($order['column'], $order['direction']);
-                }
-            }, function (EloquentBuilder $query) use ($builder) {
-                $query->orderBy(
-                    $query->qualifyColumn($builder->model->getScoutKeyName()),
-                    'desc'
-                );
-            });
+        $query = $builder->model->query();
+
+        if ($builder->callback !== null) {
+            call_user_func($builder->callback, $query, $builder, $builder->query);
+        } else {
+            $this->applySearchableFieldConstraints($query, $builder);
+        }
+
+        if (count($builder->orders) > 0) {
+            foreach ($builder->orders as $order) {
+                $query->orderBy($order['column'], $order['direction']);
+            }
+        } else {
+            $query->orderBy(
+                $query->qualifyColumn($builder->model->getScoutKeyName()),
+                'desc'
+            );
+        }
 
         /** @var EloquentCollection<int, Model> $models */
         $models = $this->ensureSoftDeletesAreHandled($builder, $query)

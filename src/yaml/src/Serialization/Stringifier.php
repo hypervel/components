@@ -32,10 +32,11 @@ use Hypervel\Yaml\Schema\Tags\ScalarTag;
 use Hypervel\Yaml\Schema\Tags\TimestampTag;
 use Hypervel\Yaml\Schema\TimestampParser;
 use LogicException;
+use RuntimeException;
 use SplObjectStorage;
 
-use function array_key_last;
 use function array_keys;
+use function array_pop;
 use function array_shift;
 use function array_unshift;
 use function count;
@@ -52,6 +53,7 @@ use function is_string;
 use function iterator_to_array;
 use function ltrim;
 use function mb_strlen;
+use function preg_last_error_msg;
 use function preg_replace;
 use function sprintf;
 use function str_contains;
@@ -66,7 +68,7 @@ use function usort;
 
 class Stringifier
 {
-    private readonly ?Aliases $aliases;
+    private readonly Aliases|ConversionContext $resolver;
 
     private readonly Directives $directives;
 
@@ -88,27 +90,29 @@ class Stringifier
     public function __construct(
         private readonly Document $document,
         private readonly DumpOptions $options = new DumpOptions,
-        private readonly ?ConversionContext $conversion = null,
+        ?ConversionContext $conversion = null,
     ) {
         $document->throwIfInvalid();
         $this->names = new SplObjectStorage;
         $this->emitted = new SplObjectStorage;
         $this->directives = $options->directives === false || $conversion !== null ? new Directives : $document->directives;
 
-        $this->aliases = $conversion === null ? new Aliases($document->value, $options->maxDepth, static function (Node $node, string $message): never {
-            throw new DumpException($message);
-        }) : null;
+        if ($conversion !== null) {
+            $this->resolver = $conversion;
 
-        if ($this->aliases === null) {
             return;
         }
 
-        $this->aliases->validate();
+        $this->resolver = $aliases = new Aliases($document->value, $options->maxDepth, static function (Node $node, string $message): never {
+            throw new DumpException($message);
+        });
 
-        if (count($this->aliases->referenceCounts) > 0) {
+        $aliases->validate();
+
+        if (count($aliases->referenceCounts) > 0) {
             $anchors = new Anchors([$document->value], $options->maxDepth);
 
-            foreach ($this->aliases->referenceCounts as $node) {
+            foreach ($aliases->referenceCounts as $node) {
                 if ($node instanceof ScalarNode || $node instanceof Collection) {
                     $this->names[$node] = $node->anchor ?? $anchors->next();
                 }
@@ -174,7 +178,8 @@ class Stringifier
         }
 
         if (($body[0] ?? '') !== '' && ($body[0] === '|' || $body[0] === '>') && end($lines) === '---') {
-            $lines[array_key_last($lines)] = '--- ' . $body;
+            array_pop($lines);
+            $lines[] = '--- ' . $body;
         } else {
             $lines[] = $body;
         }
@@ -210,7 +215,7 @@ class Stringifier
      */
     public function key(Collection $node, int $depth): string
     {
-        if ($this->conversion === null) {
+        if (! $this->resolver instanceof ConversionContext) {
             throw new LogicException('Native key formatting requires a conversion context.');
         }
 
@@ -232,24 +237,22 @@ class Stringifier
 
         $context->commentConsumed = $context->chompKeep = $context->hasProperties = false;
 
-        if ($this->conversion !== null) {
-            $node = $this->conversion->resolve($node);
-            $this->conversion->ensureConvertible($node);
-        }
-
-        if ($node instanceof Alias) {
-            return $this->alias($node->name, $this->aliases->targets[$node], $context);
+        if ($this->resolver instanceof ConversionContext) {
+            $node = $this->resolver->resolve($node);
+            $this->resolver->ensureConvertible($node);
+        } elseif ($node instanceof Alias) {
+            return $this->alias($node->name, $this->resolver->targets[$node], $context);
         }
 
         if (! $node instanceof ScalarNode && ! $node instanceof Collection) {
             throw new DumpException('Only scalar, collection and alias nodes can be emitted.');
         }
 
-        $name = $context->nativeKey ? null : ($this->names[$node] ?? $node->anchor);
-
         if (isset($this->emitted[$node])) {
-            return $this->alias($name, $node, $context);
+            return $this->alias($this->names[$node], $node, $context);
         }
+
+        $name = $context->nativeKey ? null : ($this->names[$node] ?? $node->anchor);
 
         $properties = [];
 
@@ -343,7 +346,7 @@ class Stringifier
             } else {
                 $selected->validate($node, static function (Node $node, string $message): never {
                     throw new DumpException($message);
-                }, $this->conversion?->keys() ?? new KeyComparator($this->aliases->targets, $this->options->maxDepth));
+                }, $this->resolver instanceof ConversionContext ? $this->resolver->keys() : new KeyComparator($this->resolver->targets, $this->options->maxDepth));
             }
         }
 
@@ -529,8 +532,8 @@ class Stringifier
      */
     private function pair(Pair $pair, StringifyContext $context, bool $set): string
     {
-        $key = $this->conversion?->resolve($pair->key) ?? $pair->key;
-        $value = $this->conversion?->resolve($pair->value) ?? $pair->value;
+        $key = $this->resolver instanceof ConversionContext ? $this->resolver->resolve($pair->key) : $pair->key;
+        $value = $this->resolver instanceof ConversionContext ? $this->resolver->resolve($pair->value) : $pair->value;
 
         if ($this->options->simpleKeys && ($key instanceof Collection || (! $context->nativeKey && $key->comment !== null && $key->comment !== ''))) {
             throw new DumpException('Simple keys cannot be collections or have trailing comments.');
@@ -677,7 +680,7 @@ class Stringifier
             return substr($comment, 1);
         }
 
-        return $indent === '' ? $comment : preg_replace('/^(?! *$)/m', $indent, $comment);
+        return $indent === '' ? $comment : preg_replace('/^(?! *$)/m', $indent, $comment) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

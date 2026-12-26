@@ -208,10 +208,9 @@ class RequestQueryStringPartialsResolver
      */
     protected function nestedDataClass(DataProperty $property): ?DataClass
     {
-        $type = $property->type->getDataObjectType()
-            ?? $property->type->getDataCollectableType();
+        $dataClass = ($property->type->getDataObjectType() ?? $property->type->getDataCollectableType())?->dataClass;
 
-        return $type === null ? null : $this->dataClasses->get($type->dataClass);
+        return $dataClass === null ? null : $this->dataClasses->get($dataClass);
     }
 
     /**
@@ -252,6 +251,8 @@ class RequestQueryStringPartialsResolver
      * Determine whether an allowlist permits every property.
      *
      * @param null|array<int, string> $allowed
+     *
+     * @phpstan-assert-if-false !=null $allowed
      */
     protected function allowsAll(?array $allowed): bool
     {

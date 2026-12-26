@@ -53,8 +53,6 @@ class EngineOperationRunner
         }
 
         $startedObservers = [];
-        $result = null;
-        $operationException = null;
 
         try {
             foreach ($this->observers as $observer) {
@@ -62,32 +60,42 @@ class EngineOperationRunner
             }
 
             $result = $callback();
-        } catch (Throwable $throwable) {
+        } catch (Throwable $operationException) {
             // Cancellation is passed on too, so started observers can finish.
-            $operationException = $throwable;
+            $observerException = $this->finishObservers($startedObservers, $operation, $operationException);
+
+            throw $observerException === null
+                ? $operationException
+                : FailureReporter::preferCancellation($operationException, $observerException);
         }
 
+        if (($observerException = $this->finishObservers($startedObservers, $operation)) !== null) {
+            throw $observerException;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Notify the started observers that the operation finished and return their failure.
+     *
+     * @param array<int, array{EngineOperationObserver, mixed}> $startedObservers
+     */
+    protected function finishObservers(array $startedObservers, EngineOperation $operation, ?Throwable $operationException = null): ?Throwable
+    {
         $observerException = null;
 
         foreach ($startedObservers as [$observer, $token]) {
             try {
                 $observer->finished($operation, $token, $operationException);
             } catch (Throwable $throwable) {
-                // An observer that rethrows the operation's failure adds none; it is thrown below.
+                // An observer that rethrows the operation's failure adds none; the caller throws it.
                 if ($throwable !== $operationException) {
                     $observerException = FailureReporter::preferCancellation($observerException, $throwable);
                 }
             }
         }
 
-        $exception = $observerException === null
-            ? $operationException
-            : FailureReporter::preferCancellation($operationException, $observerException);
-
-        if ($exception !== null) {
-            throw $exception;
-        }
-
-        return $result;
+        return $observerException;
     }
 }

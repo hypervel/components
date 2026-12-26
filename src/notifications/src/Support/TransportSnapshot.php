@@ -341,7 +341,13 @@ class TransportSnapshot
                 $offset += $written;
             }
 
-            $stream = new Stream($resource, ['metadata' => $node['metadata'], 'size' => $node['size']]);
+            $options = ['metadata' => $node['metadata']];
+
+            if ($node['size'] !== null) {
+                $options['size'] = $node['size'];
+            }
+
+            $stream = new Stream($resource, $options);
             $stream->seek($node['position']);
 
             if ($node['eof']) {

@@ -12,7 +12,7 @@ readonly class ObjectShape
      * Retain object membership and intersecting value schemas for type resolution.
      * An empty constraint list allows any value; false disallows additional keys.
      *
-     * @param array<array-key, list<SourceTarget>> $properties
+     * @param array<array-key, non-empty-list<SourceTarget>> $properties
      * @param list<string> $required
      * @param false|list<SourceTarget> $additionalProperties
      * @param list<string> $excluded

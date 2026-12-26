@@ -162,10 +162,16 @@ class ScoutServiceProvider extends ServiceProvider
             $stack = $this->createHttpHandler();
             $guzzleOptions = [
                 'handler' => $stack,
-                'connect_timeout' => $config->nullableInteger('scout.meilisearch.connect_timeout', null),
-                'timeout' => $config->nullableInteger('scout.meilisearch.timeout', null),
                 'telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Meilisearch],
             ];
+
+            if (($connectTimeout = $config->nullableInteger('scout.meilisearch.connect_timeout', null)) !== null) {
+                $guzzleOptions['connect_timeout'] = $connectTimeout;
+            }
+
+            if (($timeout = $config->nullableInteger('scout.meilisearch.timeout', null)) !== null) {
+                $guzzleOptions['timeout'] = $timeout;
+            }
 
             // The meilisearch/meilisearch-php client has no built-in retry
             // mechanism (unlike Algolia's PHP client which has host failover,
@@ -204,12 +210,22 @@ class ScoutServiceProvider extends ServiceProvider
             // Explicitly inject Guzzle as the HTTP client so Typesense never
             // falls back to PSR-18 auto-discovery, which may resolve to
             // Symfony's CurlHttpClient (unsafe with Swoole coroutines).
-            $settings['client'] ??= new TypesenseHttpClient(new GuzzleClient([
-                'connect_timeout' => $settings['connection_timeout_seconds'] ?? null,
-                'timeout' => $config->nullableInteger('scout.typesense.timeout', null),
-                'telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Typesense],
-                'handler' => $this->createHttpHandler(),
-            ]));
+            if (! isset($settings['client'])) {
+                $guzzleOptions = [
+                    'telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Typesense],
+                    'handler' => $this->createHttpHandler(),
+                ];
+
+                if (isset($settings['connection_timeout_seconds'])) {
+                    $guzzleOptions['connect_timeout'] = $settings['connection_timeout_seconds'];
+                }
+
+                if (($timeout = $config->nullableInteger('scout.typesense.timeout', null)) !== null) {
+                    $guzzleOptions['timeout'] = $timeout;
+                }
+
+                $settings['client'] = new TypesenseHttpClient(new GuzzleClient($guzzleOptions));
+            }
 
             if (! isset($settings['logger'])) {
                 // Monolog counts concurrent stdout writes as recursive logging.

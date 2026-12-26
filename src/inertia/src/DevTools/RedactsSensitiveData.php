@@ -8,7 +8,6 @@ use Hypervel\Support\Arr;
 
 use function array_intersect;
 use function array_map;
-use function array_pad;
 use function array_replace;
 use function array_unique;
 use function array_values;
@@ -201,24 +200,24 @@ trait RedactsSensitiveData
     protected function redactUrl(string $url, array $keys): string
     {
         $lowered = $this->normalizeSensitiveKeys($keys);
-        [$beforeFragment, $fragment] = array_pad(explode('#', $url, 2), 2, null);
+        $urlParts = explode('#', $url, 2);
 
-        if ($lowered === [] || ! str_contains($beforeFragment, '?')) {
+        if ($lowered === [] || ! str_contains($urlParts[0], '?')) {
             return $url;
         }
 
-        [$location, $query] = explode('?', $beforeFragment, 2);
+        [$location, $query] = explode('?', $urlParts[0], 2);
 
         $parameters = array_map(function (string $parameter) use ($lowered): string {
-            [$name, $value] = array_pad(explode('=', $parameter, 2), 2, null);
-            $segments = preg_split('/[\[\]]+/', strtolower(urldecode($name)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $parameterParts = explode('=', $parameter, 2);
+            $segments = preg_split('/[\[\]]+/', strtolower(urldecode($parameterParts[0])), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-            return $value !== null && array_intersect($segments, $lowered) !== []
-                ? $name . '=' . rawurlencode(self::REDACTED)
+            return isset($parameterParts[1]) && array_intersect($segments, $lowered) !== []
+                ? $parameterParts[0] . '=' . rawurlencode(self::REDACTED)
                 : $parameter;
         }, explode('&', $query));
 
-        return $location . '?' . implode('&', $parameters) . ($fragment === null ? '' : '#' . $fragment);
+        return $location . '?' . implode('&', $parameters) . (isset($urlParts[1]) ? '#' . $urlParts[1] : '');
     }
 
     /**

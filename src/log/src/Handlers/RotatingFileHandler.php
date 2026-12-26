@@ -14,7 +14,6 @@ use Override;
 use UnexpectedValueException;
 
 use function array_diff;
-use function array_pad;
 use function array_slice;
 use function count;
 use function dirname;
@@ -172,7 +171,9 @@ class RotatingFileHandler extends MonologRotatingFileHandler
      */
     private function collectRotatedFiles(string $directory, string $pattern, array &$files): void
     {
-        [$segment, $remaining] = array_pad(explode('/', $pattern, 2), 2, null);
+        $segments = explode('/', $pattern, 2);
+        $segment = $segments[0];
+        $remaining = $segments[1] ?? null;
 
         try {
             $entries = new FilesystemIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_SELF);
