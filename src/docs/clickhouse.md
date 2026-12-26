@@ -839,10 +839,10 @@ $table->projection('by_service', fn (QueryBuilder $query) => $query
 
 Projection sorting keys don't accept descending order, fill, or interpolation. Bound values are stored as typed literals, with the [Dynamic/Variant distinction](#rendering-and-unprepared-sql) described earlier. You can inspect the saved definition in `system.projections.query`. Set request options on the schema builder, not the query inside the projection.
 
-Use `dropSkipIndex()` / `dropProjection()` on Blueprint to remove definitions. Materialize existing data or clear only its index/projection data through the schema builder:
+Use `dropSkipIndex()` / `dropProjection()` on Blueprint to remove definitions. Materialize existing data or clear only its index/projection data through the schema builder. The `Schema` facade is typed as Hypervel's shared schema builder, so retrieve the builder from the ClickHouse connection when calling ClickHouse-only methods; static analysis then recognizes them:
 
 ```php
-$schema = Schema::connection('clickhouse')->timeout(30);
+$schema = ClickHouse::connection('clickhouse')->getSchemaBuilder()->timeout(30);
 $schema->materializeSkipIndex('events', 'service_set', partition: 202609);
 $schema->clearProjection('events', 'by_service', partition: 202609);
 ```
@@ -900,7 +900,7 @@ The returned `MutationResult` provides `queryId()`, `synchronization()`, `comman
 To inspect or cancel a mutation, retrieve its record from the schema builder. The query ID isn't a `system.mutations` ID:
 
 ```php
-$schema = Schema::connection('clickhouse');
+$schema = ClickHouse::connection('clickhouse')->getSchemaBuilder();
 $mutations = $schema->mutations('events');
 
 // $mutationId identifies the specific mutation you want to inspect.
@@ -941,7 +941,7 @@ use Hypervel\ClickHouse\Query\Builder as QueryBuilder;
 use Hypervel\ClickHouse\Schema\MaterializedViewDefinition;
 use Hypervel\ClickHouse\Schema\SqlSecurity;
 
-Schema::connection('clickhouse')->createMaterializedView(
+ClickHouse::connection('clickhouse')->getSchemaBuilder()->createMaterializedView(
     'events_by_minute',
     fn (MaterializedViewDefinition $view) => $view
         ->to('event_minutes')
@@ -982,7 +982,7 @@ Define lookup keys and attributes independently of table-column modifiers:
 use Hypervel\ClickHouse\Schema\DictionaryDefinition;
 use Hypervel\ClickHouse\Types\Type;
 
-Schema::connection('clickhouse')->createDictionary('services_dict', function (DictionaryDefinition $dictionary): void {
+ClickHouse::connection('clickhouse')->getSchemaBuilder()->createDictionary('services_dict', function (DictionaryDefinition $dictionary): void {
     $dictionary->primaryKey('id', Type::uint64());
     $dictionary->column('name', Type::string())->default('unknown');
     $dictionary->source("CLICKHOUSE(DB 'analytics' TABLE 'services')");
@@ -1046,7 +1046,7 @@ You may inspect the database with Hypervel's `getTables()`, `getViews()`, `getCo
 For ClickHouse-specific information, use the additional metadata methods:
 
 ```php
-$schema = Schema::connection('clickhouse')->timeout(10);
+$schema = ClickHouse::connection('clickhouse')->getSchemaBuilder()->timeout(10);
 $table = $schema->describeTable('events');
 $columns = $schema->describeColumns('events');
 $projections = $schema->projections('events');
@@ -1145,7 +1145,7 @@ Use unique object names and clean up after each test unless a database reset tra
 
 The native `DatabaseTruncation` trait resets selected tables with table-owned disk storage, plus Memory and KeeperMap tables. This includes materialized-view inner tables, ordinary Distributed spools, and owned `File(CSV)` storage. Known-empty tables need no truncate request. Buffer tables throw a clear exception because they can hold rows but don't support truncation.
 
-External stores and read-through tables aren't cleared automatically. Your fixtures own Kafka topics and offsets, Redis, object storage, explicit-path File data, and alias targets. Use `exceptTables` and explicit `Schema::connection('clickhouse')->truncate(...)` where native truncation fits your fixture's cleanup. A failed reset can follow earlier successful truncations; it fails the test rather than claiming all data was cleared. Verify the ownership metadata when deploying Cloud-specific engines.
+External stores and read-through tables aren't cleared automatically. Your fixtures own Kafka topics and offsets, Redis, object storage, explicit-path File data, and alias targets. Use `exceptTables` and explicit `ClickHouse::connection('clickhouse')->getSchemaBuilder()->truncate(...)` where native truncation fits your fixture's cleanup. A failed reset can follow earlier successful truncations; it fails the test rather than claiming all data was cleared. Verify the ownership metadata when deploying Cloud-specific engines.
 
 <a name="known-issues"></a>
 ## Known Issues
