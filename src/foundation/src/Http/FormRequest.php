@@ -391,6 +391,8 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
      * Set the Validator instance.
      *
      * @return $this
+     *
+     * @phpstan-assert !null $this->validator
      */
     public function setValidator(Validator $validator): static
     {

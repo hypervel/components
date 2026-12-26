@@ -108,7 +108,9 @@ class WorkerCachedMaintenanceMode implements MaintenanceModeContract
      */
     protected function loadSnapshot(): array
     {
-        if ($this->shouldRefreshSnapshot()) {
+        $snapshot = static::$snapshot;
+
+        if ($snapshot === null || $this->shouldRefreshSnapshot()) {
             $active = $this->driver->active();
             $data = $active ? $this->driver->data() : [];
 
@@ -117,7 +119,7 @@ class WorkerCachedMaintenanceMode implements MaintenanceModeContract
                 $active = $this->driver->active();
             }
 
-            static::$snapshot = [
+            $snapshot = static::$snapshot = [
                 'active' => $active,
                 'data' => $data,
             ];
@@ -126,7 +128,7 @@ class WorkerCachedMaintenanceMode implements MaintenanceModeContract
             static::$refreshedAt = static::now();
         }
 
-        return static::$snapshot;
+        return $snapshot;
     }
 
     /**

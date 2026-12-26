@@ -40,6 +40,14 @@ class ChannelMakeCommand extends GeneratorCommand
     }
 
     /**
+     * Get the model for the default guard's user provider.
+     */
+    protected function userProviderModel(): string
+    {
+        return parent::userProviderModel() ?: $this->qualifyModel('User');
+    }
+
+    /**
      * Get the stub file for the generator.
      */
     protected function getStub(): string

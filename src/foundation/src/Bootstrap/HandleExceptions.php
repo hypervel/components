@@ -159,16 +159,18 @@ class HandleExceptions
      */
     public function handleDeprecationError(string $message, string $file, int $line, int $level = E_DEPRECATED): void
     {
-        if ($this->shouldIgnoreDeprecationErrors()) {
+        $app = static::$app;
+
+        if ($app === null || $this->shouldIgnoreDeprecationErrors()) {
             return;
         }
 
-        if (! static::$app->bound('config')) {
+        if (! $app->bound('config')) {
             return;
         }
 
         try {
-            $logger = static::$app->make(LogManager::class);
+            $logger = $app->make(LogManager::class);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -177,7 +179,7 @@ class HandleExceptions
             return;
         }
 
-        $config = static::$app->make('config');
+        $config = $app->make('config');
 
         // Invalid configuration must remain visible even when reporting failures are ignored.
         $this->ensureDeprecationLoggerIsConfigured($config);

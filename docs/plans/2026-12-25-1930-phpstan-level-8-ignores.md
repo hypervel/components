@@ -304,3 +304,22 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `validation/src/Rules/File.php` | `passes()` ×3 | `property.nonObject` ×2, `argument.type` | validator |
 | `validation/src/Validator.php` | `passes()`, `hasNotFailedPreviousRuleIfPresenceRule()`, `validateUsingCustomRule()`, `shouldStopValidating()` | `method.nonObject` | validation starts by creating the message bag |
 | `validation/src/Validator.php` | `callClassBasedExtension()` | `method.nonObject` | container |
+
+## Foundation
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `foundation/src/Auth/EmailVerificationRequest.php` | `fulfill()` ×3 | `method.nonObject` ×2, `argument.type` | the request was authorized, so it has a user |
+| `foundation/src/Bootstrap/HandleExceptions.php` | `handleException()`, `getExceptionHandler()` | `method.nonObject` | the handlers are registered after `bootstrap()` sets the application |
+| `foundation/src/Bootstrap/HandleExceptions.php` | `flushHandlersState()` | `argument.type` | PHPUnit's handler is enabled only inside a test, which passes itself |
+| `foundation/src/Bootstrap/LoadEnvironmentVariables.php` | `bootstrap()` | `argument.type` | an application that loads its environment has a base path |
+| `foundation/src/Console/BroadcastingInstallCommand.php` | `installDriverPackages()` | `offsetAccess.invalidOffset` | `handle()` resolves the driver first |
+| `foundation/src/Console/ClosureCommand.php` | `handle()` | `argument.type` | an anonymous closure can be bound to its command |
+| `foundation/src/Console/ClosureCommand.php` | `schedule()` | `argument.type` | the constructor sets the name from the signature |
+| `foundation/src/Console/ConfigCacheCommand.php`, `RouteCacheCommand.php` | cleanup `throw` | `throw.notThrowable` | a failure that differs from the original came from cleanup |
+| `foundation/src/Console/DevCommand.php` | `handle()` | `method.nonObject` | a command runs inside a console application |
+| `foundation/src/Console/VendorPublishCommand.php` | `ensureMigrationNameIsUpToDate()` | `method.nonObject` | `handle()` sets the time before publishing |
+| `foundation/src/DevCommands.php` | `fillInEmptyColors()` | `return.type` | the loop gave every command a color |
+| `foundation/src/Http/Concerns/HasCasts.php` | `asDateTime()` | `return.type` | Carbon throws for a date that does not match the format unless strict mode is off |
+| `foundation/src/Http/FormRequest.php` | `safe()`, `validated()` | `method.nonObject` | the request is validated when it is resolved |
+| `foundation/src/Http/HtmlDumper.php` | `dumpWithSource()` | `argument.type` | the dumper is created with its output stream |
