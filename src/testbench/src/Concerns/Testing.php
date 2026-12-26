@@ -49,7 +49,7 @@ trait Testing
         $exception = null;
 
         try {
-            if ($databaseTrait !== null && $this->app !== null) {
+            if ($databaseTrait !== null && isset($this->app)) {
                 $this->{'tearDown' . $databaseTrait . 'InCoroutine'}();
             }
         } catch (Throwable $throwable) {

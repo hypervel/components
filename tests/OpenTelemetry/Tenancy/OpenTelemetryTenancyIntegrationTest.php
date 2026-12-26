@@ -531,7 +531,7 @@ class OpenTelemetryTenancyIntegrationTest extends TestCase
 
     private function shutdownTelemetry(): void
     {
-        if ($this->app !== null && $this->app->bound(OpenTelemetryManager::class)) {
+        if (isset($this->app) && $this->app->bound(OpenTelemetryManager::class)) {
             $this->app->make(ExportScheduler::class)->shutdown();
         }
     }

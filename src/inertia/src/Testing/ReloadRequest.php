@@ -15,6 +15,11 @@ class ReloadRequest
     use MakesHttpRequests;
 
     /**
+     * The application instance.
+     */
+    protected Application $app;
+
+    /**
      * Create a new Inertia reload request instance.
      */
     public function __construct(
@@ -23,9 +28,9 @@ class ReloadRequest
         protected string $version,
         protected ?string $only = null,
         protected ?string $except = null,
-        protected ?Application $app = null
+        ?Application $app = null
     ) {
-        $this->app ??= app();
+        $this->app = $app ?? app();
     }
 
     /**

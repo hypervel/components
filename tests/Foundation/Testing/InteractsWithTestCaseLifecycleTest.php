@@ -336,7 +336,7 @@ class FoundationLifecycleTestCaseFixture extends FoundationTestCase
     public function lifecycleState(): array
     {
         return [
-            'app' => $this->app,
+            'app' => $this->app ?? null,
             'afterCallbacks' => $this->afterApplicationCreatedCallbacks,
             'beforeCallbacks' => $this->beforeApplicationDestroyedCallbacks,
             'callbackException' => $this->callbackException,

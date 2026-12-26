@@ -23,7 +23,7 @@ trait WithWorkbench
      */
     protected function setUpWithWorkbench(): void
     {
-        $app = $this->app;
+        $app = $this->app ?? null;
 
         $config = static::cachedConfigurationForWorkbench();
 
