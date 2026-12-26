@@ -916,14 +916,6 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
     }
 
     /**
-     * Determine if the given feature has a before hook.
-     */
-    protected function hasBeforeHook(string $feature): bool
-    {
-        return $this->beforeHookClass($feature) !== null;
-    }
-
-    /**
      * Retrieve the implementation class of the given feature when it has a before hook.
      */
     private function beforeHookClass(string $feature): ?string

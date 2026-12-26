@@ -718,8 +718,8 @@ class FeatureManager
         try {
             $callback = $this->bindCallbackToSelf($callback)
                 ?? throw new RuntimeException('Unable to bind custom driver callback');
-        } catch (ReflectionException $e) {
-            throw new RuntimeException('Unable to bind custom driver callback', previous: $e);
+        } catch (ReflectionException $exception) {
+            throw new RuntimeException('Unable to bind custom driver callback', previous: $exception);
         }
 
         $this->customCreators[$driver] = $callback;
