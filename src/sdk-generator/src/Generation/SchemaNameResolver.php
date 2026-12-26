@@ -9,7 +9,6 @@ use Hypervel\SdkGenerator\Definition\NameKind;
 use Hypervel\SdkGenerator\Exceptions\GenerationException;
 use Hypervel\SdkGenerator\OpenApi\Model\ApiModel;
 use Hypervel\SdkGenerator\OpenApi\Model\CompiledOperation;
-use Hypervel\SdkGenerator\OpenApi\Model\CompiledResponse;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
 use Hypervel\SdkGenerator\OpenApi\Model\SdkModel;
@@ -20,10 +19,8 @@ use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Support\Str;
 use SplQueue;
 
-use function array_filter;
 use function array_key_last;
 use function array_map;
-use function array_values;
 use function count;
 use function explode;
 use function implode;
@@ -273,14 +270,26 @@ class SchemaNameResolver
             }
         }
 
-        $responses = array_values(array_filter($operation->responses->branches, static fn (CompiledResponse $response): bool => $response->value->path?->schema !== null));
-        $successes = count(array_filter($responses, static fn (CompiledResponse $response): bool => str_starts_with($response->status->value ?? '', '2')));
+        $responses = [];
+        $successes = 0;
 
-        foreach ($responses as $response) {
+        foreach ($operation->responses->branches as $response) {
+            if (($schema = $response->value->path?->schema) === null) {
+                continue;
+            }
+
+            $responses[] = [$response, $schema];
+
+            if (str_starts_with($response->status->value ?? '', '2')) {
+                ++$successes;
+            }
+        }
+
+        foreach ($responses as [$response, $schema]) {
             $status = $response->status?->value;
             $suffix = count($responses) > 1 && ! ($successes === 1 && str_starts_with($status ?? '', '2')) ? ' ' . $status : '';
 
-            yield [$response->value->path->schema, $name . ' Response' . $suffix];
+            yield [$schema, $name . ' Response' . $suffix];
         }
 
         foreach ($operation->pagination->responses ?? [] as $response) {

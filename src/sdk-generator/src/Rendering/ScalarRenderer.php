@@ -107,6 +107,7 @@ class ScalarRenderer
             return $body . 'return ' . $this->date($conversion, '$value') . ';';
         }
 
+        /** @var ExternalTypeMapping $mapping Only an external conversion reaches this point. */
         $mapping = $conversion->node->external;
         $call = $mapping->staticSerializer
             ? $this->import($mapping->serializer->class) . '::' . $mapping->serializer->name . '($value)'
@@ -123,7 +124,7 @@ class ScalarRenderer
             });
         }
 
-        if (($result = $this->directResult($conversion, $directTypes, call: $call)) !== null) {
+        if (($result = $this->directResult($conversion, $mapping->serializer, $directTypes, call: $call)) !== null) {
             return $body . $result;
         }
 
@@ -153,7 +154,7 @@ class ScalarRenderer
                 $body .= "if ({$condition}) {\n    return (object) \$value;\n}\n\n";
             }
 
-            if (($result = $this->directResult($conversion, $arrayAllowed ? [...$directTypes, 'array'] : $directTypes, arraysConverted: true)) !== null) {
+            if (($result = $this->directResult($conversion, $mapping->serializer, $arrayAllowed ? [...$directTypes, 'array'] : $directTypes, arraysConverted: true)) !== null) {
                 return $body . $result;
             }
         }
@@ -238,9 +239,8 @@ class ScalarRenderer
      *
      * @param list<string> $allowed
      */
-    private function directResult(ScalarConversion $conversion, array $allowed, bool $arraysConverted = false, ?string $call = null): ?string
+    private function directResult(ScalarConversion $conversion, ExternalMethod $method, array $allowed, bool $arraysConverted = false, ?string $call = null): ?string
     {
-        $method = $conversion->node->external->serializer;
         $return = $method->returnType();
         $converted = $arraysConverted && ! in_array('array', $allowed, true) ? ['array'] : [];
 

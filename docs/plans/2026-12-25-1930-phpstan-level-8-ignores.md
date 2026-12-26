@@ -396,6 +396,36 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `yaml/src/Parsing/Composer.php` | `checkLineBreaks()` | `offsetAccess.nonArray` | a composed document has its range |
 | `yaml/src/Yaml.php` | `parseDocument()` | `offsetAccess.notFound` ×2 (same line) | a composed document has its range |
 
+## SDK Generator
+
+**Kind**: a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping. **Enum class**: a class is declared for every backed enum. **Unmapped**: a path compiled from a root without a mapped type has a schema. **Operation**: the patch operation says whether a value and an expected value are set.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sdk-generator/src/Generation/ArtifactGenerator.php` | `generate()` | `argument.type` | a class of the enum kind has an enum shape |
+| `sdk-generator/src/Generation/ArtifactGenerator.php` | `generate()` | `argument.type` | only a backed enum has a class, and the enum generator returns an artifact for one |
+| `sdk-generator/src/Generation/Artifacts/AuthenticationGenerator.php` | `generate()` | `property.nonObject` | only the public requirement has no source, and it was skipped above |
+| `sdk-generator/src/Generation/Artifacts/DataGenerator.php` | `tagDefaults()` | `property.nonObject` | enum class |
+| `sdk-generator/src/Generation/Artifacts/PaginationGenerator.php` | `__construct()`, `control()` | `argument.type` | unmapped |
+| `sdk-generator/src/Generation/Artifacts/PaginationGenerator.php` | `generate()` | `property.nonObject` | a paginated response has a status, so it was declared |
+| `sdk-generator/src/Generation/FormCompiler.php` | `compile()` | `argument.type` | a Swagger form parameter is its own schema |
+| `sdk-generator/src/Generation/ModelCompiler.php` | `nonSchemaTargets()` | `property.nonObject` | a request body's media is selected with its content |
+| `sdk-generator/src/Generation/PaginationCompiler.php` | `response()` ×3 | `argument.type` ×2, `property.nonObject` ×3 (same line) | unmapped |
+| `sdk-generator/src/Generation/PaginationCompiler.php` | `links()` | `argument.type` | unmapped |
+| `sdk-generator/src/Generation/ParameterCompiler.php` | `compile()` | `property.nonObject` | a parameter without a style has a media type |
+| `sdk-generator/src/Generation/PhpTypeResolver.php` | `__construct()` | `property.nonObject` | enum class |
+| `sdk-generator/src/Generation/SchemaClassRegistry.php` | `sameFormValues()` | `property.nonObject` | forms with the same signature have the same fields |
+| `sdk-generator/src/OpenApi/SchemaResolver.php` | `presenceGroup()` | `property.nonObject`, `method.nonObject` (same line) | a branch's required names come from its `required` array |
+| `sdk-generator/src/OpenApi/SourcePatch.php` | `apply()` | `return.type` | operation |
+| `sdk-generator/src/OpenApi/SourcePatch.php` | `update()` ×2 | `method.nonObject`, `argument.type` | operation |
+| `sdk-generator/src/OpenApi/SourcePatch.php` | `checkExpected()` | `argument.type` | operation |
+| `sdk-generator/src/Output/Manifest.php` | `fromModel()` | `property.nonObject` | a loaded document declares one of the two versions |
+| `sdk-generator/src/Rendering/ScalarRenderer.php` | `hydrate()` | `argument.type` | kind |
+| `sdk-generator/src/Rendering/ScalarRenderer.php` | `serialize()`, `hydrateEnum()` ×2 | `property.nonObject` | kind |
+| `sdk-generator/src/Rendering/ValueRenderer.php` | `serializeProperty()` | `property.nonObject` | enum class |
+| `sdk-generator/src/Rendering/ValueRenderer.php` | `serializeProperty()`, `tagCheck()` | `property.nonObject` | kind |
+| `sdk-generator/src/Rendering/ValueRenderer.php` | `tagCheck()` | `property.nonObject`, `method.nonObject` (same line) | kind |
+
 ## Data
 
 | File | Site | Identifier | Reason |

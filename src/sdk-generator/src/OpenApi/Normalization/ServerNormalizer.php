@@ -108,11 +108,11 @@ class ServerNormalizer
         $index = $primary ? $this->settings->serverIndex : null;
         $values = $primary ? $this->settings->serverVariables : [];
 
-        if ($list === null || $list->node->value === []) {
-            if (! $root) {
-                throw new InvalidOpenApiException('An empty nested servers array has ambiguous routing; remove the field or supply servers with an asserted patch.', $list->node->location);
-            }
+        if ($list !== null && ! $root && $list->node->value === []) {
+            throw new InvalidOpenApiException('An empty nested servers array has ambiguous routing; remove the field or supply servers with an asserted patch.', $list->node->location);
+        }
 
+        if ($list === null || $list->node->value === []) {
             if (($index !== null && $index !== 0) || $values !== []) {
                 throw new InvalidDefinitionException('The implicit root server has index 0 and no variables in [' . $owner->node->location->definition . '].');
             }
@@ -165,7 +165,8 @@ class ServerNormalizer
             throw new InvalidOpenApiException('A server must be an object.', $target->node->location);
         }
 
-        $url = $this->string($target, 'url', required: true);
+        $urlTarget = $this->stringTarget($target, 'url', required: true);
+        $url = $urlTarget->node->string();
         $variables = $this->variables($target->get('variables'));
         $substitutions = [];
         preg_match_all('/\{([^{}]+)\}/', $url, $matches);
@@ -174,7 +175,7 @@ class ServerNormalizer
             $variable = $variables[$name] ?? null;
 
             if ($variable === null) {
-                throw new InvalidOpenApiException("Server variable [{$name}] has no declaration.", $target->get('url')->node->location);
+                throw new InvalidOpenApiException("Server variable [{$name}] has no declaration.", $urlTarget->node->location);
             }
 
             $value = $values[$name] ?? $variable->default;
@@ -195,22 +196,22 @@ class ServerNormalizer
         $expanded = strtr($url, $substitutions);
 
         if (strpbrk($expanded, '{}') !== false) {
-            throw new InvalidOpenApiException('A server URL contains unmatched or unsubstituted variable braces.', $target->get('url')->node->location);
+            throw new InvalidOpenApiException('A server URL contains unmatched or unsubstituted variable braces.', $urlTarget->node->location);
         }
 
         if ($this->references->version($target) !== OpenApiVersion::OpenApi30 && strpbrk($expanded, '?#') !== false) {
-            throw new InvalidOpenApiException('A server URL must not contain a query or fragment in this OpenAPI version.', $target->get('url')->node->location);
+            throw new InvalidOpenApiException('A server URL must not contain a query or fragment in this OpenAPI version.', $urlTarget->node->location);
         }
 
-        $uri = $this->resolve($expanded, $target->get('url'));
-        $description = $this->string($target, 'description');
+        $uri = $this->resolve($expanded, $urlTarget);
+        $description = $this->stringTarget($target, 'description')?->node->string();
 
         if (! in_array($uri->getScheme(), ['', 'http', 'https'], true)) {
             return null;
         }
 
         if ($uri->getScheme() !== '' && $uri->getHost() === '') {
-            throw new InvalidOpenApiException('An absolute HTTP(S) server URL must include a host.', $target->get('url')->node->location);
+            throw new InvalidOpenApiException('An absolute HTTP(S) server URL must include a host.', $urlTarget->node->location);
         }
 
         $rootPath = $uri->getScheme() === '' && $uri->getHost() === '' && $uri->getQuery() === '' && $uri->getFragment() === '' && str_starts_with($uri->getPath(), '/')
@@ -244,7 +245,8 @@ class ServerNormalizer
                 throw new InvalidOpenApiException('A server variable must be an object.', $node->location);
             }
 
-            $default = $this->string($variable, 'default', required: true);
+            $defaultTarget = $this->stringTarget($variable, 'default', required: true);
+            $default = $defaultTarget->node->string();
             $enum = $variable->get('enum');
             $choices = null;
 
@@ -264,11 +266,11 @@ class ServerNormalizer
                 }
 
                 if (! in_array($default, $choices, true)) {
-                    throw new InvalidOpenApiException('The server variable default is not one of its declared choices.', $variable->get('default')->node->location);
+                    throw new InvalidOpenApiException('The server variable default is not one of its declared choices.', $defaultTarget->node->location);
                 }
             }
 
-            $variables[$name] = new ServerVariable((string) $name, $default, $choices, $this->string($variable, 'description'), $variable);
+            $variables[$name] = new ServerVariable((string) $name, $default, $choices, $this->stringTarget($variable, 'description')?->node->string(), $variable);
         }
 
         return $variables;
@@ -279,23 +281,30 @@ class ServerNormalizer
      */
     private function swagger(?SourceTarget $schemes, bool $primary): Server
     {
-        $host = $this->string($this->entry, 'host');
-        $path = $this->string($this->entry, 'basePath') ?? '/';
+        $hostTarget = $this->stringTarget($this->entry, 'host');
+        $basePathTarget = $this->stringTarget($this->entry, 'basePath');
         $origin = $this->settings->origin === null ? null : new Uri($this->settings->origin);
+        $path = '/';
 
-        if (! str_starts_with($path, '/') || strpbrk($path, '{}?#') !== false) {
-            throw new InvalidOpenApiException('Swagger basePath must start with / and contain no query, fragment or template.', $this->entry->get('basePath')->node->location);
+        if ($basePathTarget !== null) {
+            $path = $basePathTarget->node->string();
+
+            if (! str_starts_with($path, '/') || strpbrk($path, '{}?#') !== false) {
+                throw new InvalidOpenApiException('Swagger basePath must start with / and contain no query, fragment or template.', $basePathTarget->node->location);
+            }
+
+            // A Swagger basePath is a path even when it starts with two slashes.
+            $path = substr($this->parse('.' . $path, $basePathTarget)->getPath(), 1);
         }
 
-        // A Swagger basePath is a path even when it starts with two slashes.
-        $path = substr($this->parse('.' . $path, $this->entry->get('basePath') ?? $this->entry)->getPath(), 1);
         $authority = null;
 
-        if ($host !== null) {
-            $authority = $this->parse('//' . $host, $this->entry->get('host'));
+        if ($hostTarget !== null) {
+            $host = $hostTarget->node->string();
+            $authority = $this->parse('//' . $host, $hostTarget);
 
             if ($host === '' || $authority->getHost() === '' || $authority->getPath() !== '' || $authority->getUserInfo() !== '' || $authority->getQuery() !== '' || $authority->getFragment() !== '' || strpbrk($host, '{}/?#') !== false) {
-                throw new InvalidOpenApiException('Swagger host must contain only a host and optional port.', $this->entry->get('host')->node->location);
+                throw new InvalidOpenApiException('Swagger host must contain only a host and optional port.', $hostTarget->node->location);
             }
         }
 
@@ -374,9 +383,11 @@ class ServerNormalizer
     }
 
     /**
-     * Read a consumed server field with its source-located failure.
+     * Read a consumed server string field with its source-located failure.
+     *
+     * @return ($required is true ? SourceTarget : null|SourceTarget)
      */
-    private function string(SourceTarget $target, string $field, bool $required = false): ?string
+    private function stringTarget(SourceTarget $target, string $field, bool $required = false): ?SourceTarget
     {
         $value = $target->get($field);
 
@@ -388,6 +399,6 @@ class ServerNormalizer
             throw new InvalidOpenApiException("Server field [{$field}] must be a string.", $value?->node->location ?? $target->node->location->child($field));
         }
 
-        return $value->node->string();
+        return $value;
     }
 }

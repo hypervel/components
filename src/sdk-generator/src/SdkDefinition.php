@@ -40,8 +40,8 @@ use function serialize;
 
 class SdkDefinition
 {
-    /** @var list<OpenApiSource> */
-    private array $sources = [];
+    /** @var non-empty-list<OpenApiSource> */
+    private array $sources;
 
     private string $output = 'generated';
 
@@ -91,7 +91,7 @@ class SdkDefinition
      */
     private function __construct(string|OpenApiSource $source, private readonly string $namespace)
     {
-        $this->source($source);
+        $this->sources = [is_string($source) ? OpenApiSource::file($source) : $source];
         $this->connector = new ConnectorConfiguration;
         $this->operations = new OperationSelection;
         $this->grouping = new Grouping;

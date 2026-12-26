@@ -45,7 +45,7 @@ class ScalarConversionResolver
                 }
             }
 
-            $format = $this->format($node, $kinds);
+            $format = null;
 
             if ($kinds !== null && in_array('null', $kinds, true)) {
                 $native = SchemaTypes::union($native, ['null']);
@@ -72,7 +72,7 @@ class ScalarConversionResolver
                 if ($node->enum->mode === EnumMode::Open) {
                     $type = PhpType::union($type, new PhpType($node->enum->backingType));
                 }
-            } elseif ($format !== null) {
+            } elseif ($kinds !== null && ($format = $this->format($node, $kinds)) !== null) {
                 $kind = ScalarConversionKind::Date;
                 $otherKinds = array_values(array_diff($kinds, ['string']));
 
@@ -141,12 +141,12 @@ class ScalarConversionResolver
     /**
      * Resolve supported date conversion without treating other format annotations as casts.
      *
-     * @param null|list<string> $kinds
+     * @param list<string> $kinds
      * @return null|'date'|'date-time'
      */
-    private function format(SchemaNode $node, ?array $kinds): ?string
+    private function format(SchemaNode $node, array $kinds): ?string
     {
-        if ($node->external !== null || $node->enum !== null || ! in_array('string', $kinds ?? [], true)) {
+        if ($node->external !== null || $node->enum !== null || ! in_array('string', $kinds, true)) {
             return null;
         }
 

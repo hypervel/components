@@ -13,6 +13,7 @@ use Hypervel\SdkGenerator\Generation\GeneratedType;
 use Hypervel\SdkGenerator\Generation\GenerationContext;
 use Hypervel\SdkGenerator\Generation\PhpType;
 use Hypervel\SdkGenerator\Generation\SchemaClass;
+use Hypervel\SdkGenerator\OpenApi\Model\ObjectShape;
 use Hypervel\SdkGenerator\OpenApi\Model\Schema;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaDirection;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
@@ -82,6 +83,7 @@ class DataGenerator
         }
 
         $node = $schema->node;
+        /** @var ObjectShape $shape A data class is declared for an object schema. */
         $shape = $node->object;
         $use = $node->composition->use;
         $bag = $shape->additionalProperties === false ? null
@@ -173,6 +175,7 @@ class DataGenerator
     {
         $defaults = [];
         $requirements = [];
+        /** @var ObjectShape $shape A data class is declared for an object schema. */
         $shape = $node->object;
         $use = $node->composition->use;
 
@@ -246,6 +249,7 @@ class DataGenerator
     private function hydrate(SchemaNode $node, array $properties, ?string $bag, ValueRenderer $values): string
     {
         $use = $node->composition->use;
+        /** @var ObjectShape $shape A data class is declared for an object schema. */
         $shape = $node->object;
         $body = '';
 
@@ -298,6 +302,7 @@ class DataGenerator
     private function serialize(SchemaNode $node, array $properties, ?string $bag, ValueRenderer $values, PhpNamespace $namespace): string
     {
         $use = $node->composition->use;
+        /** @var ObjectShape $shape A data class is declared for an object schema. */
         $shape = $node->object;
         $body = '$data = [];' . "\n\n";
         $serializedProperties = [];

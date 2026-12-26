@@ -11,6 +11,7 @@ use Hypervel\SdkGenerator\OpenApi\OpenApiVersion;
 use Hypervel\SdkGenerator\OpenApi\ReferenceKind;
 use Hypervel\SdkGenerator\OpenApi\ReferenceResolver;
 use Hypervel\SdkGenerator\OpenApi\SourceKind;
+use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 
 use function array_fill_keys;
@@ -56,8 +57,10 @@ class ParameterNormalizer
             foreach ($list->node->items() as $index => $node) {
                 $rawSource = new SourceTarget($node, $list->address->child($index));
                 [$source, $description] = $this->resolve($rawSource, $references);
-                $name = $this->string($source, 'name', required: true);
-                $location = $this->string($source, 'in', required: true);
+                $nameNode = $this->stringNode($source, 'name', required: true);
+                $locationNode = $this->stringNode($source, 'in', required: true);
+                $name = $nameNode->string();
+                $location = $locationNode->string();
                 $key = serialize([$location, $name]);
 
                 if (isset($seen[$key])) {
@@ -65,7 +68,7 @@ class ParameterNormalizer
                 }
 
                 $seen[$key] = true;
-                $parameters[$key] = [$rawSource, $source, $description, $name, $location];
+                $parameters[$key] = [$rawSource, $source, $description, $nameNode, $locationNode];
             }
         }
 
@@ -74,7 +77,10 @@ class ParameterNormalizer
         $body = null;
         $form = null;
 
-        foreach ($parameters as [$rawSource, $source, $description, $name, $location]) {
+        foreach ($parameters as [$rawSource, $source, $description, $nameNode, $locationNode]) {
+            $name = $nameNode->string();
+            $location = $locationNode->string();
+
             if ($location === 'header') {
                 $header = strtolower($name);
 
@@ -89,7 +95,7 @@ class ParameterNormalizer
                 $headers[$header] = $name;
             }
 
-            $parameter = $this->parameter($rawSource, $source, $description, $name, $location, $references->version($source));
+            $parameter = $this->parameter($rawSource, $source, $description, $nameNode, $locationNode, $references->version($source));
 
             if ($location === 'body') {
                 if ($body !== null) {
@@ -186,19 +192,21 @@ class ParameterNormalizer
         SourceTarget $rawSource,
         SourceTarget $source,
         ?SourceTarget $description,
-        string $name,
-        string $location,
+        SourceNode $nameNode,
+        SourceNode $locationNode,
         OpenApiVersion $version,
     ): Parameter {
+        $name = $nameNode->string();
+        $location = $locationNode->string();
         $swagger = $version === OpenApiVersion::Swagger20;
         $locations = $swagger ? ['path', 'query', 'header', 'body', 'formData'] : ['path', 'query', 'header', 'cookie'];
 
         if (! in_array($location, $locations, true)) {
-            throw new InvalidOpenApiException("Unsupported parameter location [{$location}].", $source->get('in')->node->location);
+            throw new InvalidOpenApiException("Unsupported parameter location [{$location}].", $locationNode->location);
         }
 
         if (in_array($location, ['header', 'cookie'], true) && ! preg_match('/\A[!#$%&\'*+.^_`|~0-9A-Za-z-]+\z/', $name)) {
-            throw new InvalidOpenApiException('Header and cookie parameter names must use token syntax.', $source->get('name')->node->location);
+            throw new InvalidOpenApiException('Header and cookie parameter names must use token syntax.', $nameNode->location);
         }
 
         $required = $this->boolean($source, 'required');
@@ -214,20 +222,21 @@ class ParameterNormalizer
         $collectionFormat = null;
 
         if ($swagger && $location !== 'body') {
-            $type = $this->string($source, 'type', required: true);
+            $typeNode = $this->stringNode($source, 'type', required: true);
+            $type = $typeNode->string();
 
             if ($type === 'file' && $location !== 'formData') {
-                throw new InvalidOpenApiException('A file parameter must be in formData.', $source->get('type')->node->location);
+                throw new InvalidOpenApiException('A file parameter must be in formData.', $typeNode->location);
             }
 
             if (! in_array($type, ['string', 'number', 'integer', 'boolean', 'array', 'file'], true)) {
-                throw new InvalidOpenApiException('The type is not supported at this parameter location.', $source->get('type')->node->location);
+                throw new InvalidOpenApiException('The type is not supported at this parameter location.', $typeNode->location);
             }
 
             $schema = $source;
 
             if ($type === 'array') {
-                $collectionFormat = $this->string($source, 'collectionFormat') ?? 'csv';
+                $collectionFormat = $this->stringNode($source, 'collectionFormat')?->string() ?? 'csv';
                 $formats = in_array($location, ['query', 'formData'], true) ? ['csv', 'ssv', 'tsv', 'pipes', 'multi'] : ['csv', 'ssv', 'tsv', 'pipes'];
 
                 if (! in_array($collectionFormat, $formats, true)) {
@@ -252,7 +261,7 @@ class ParameterNormalizer
 
             if (! $swagger && $content === null) {
                 $default = in_array($location, ['path', 'header'], true) ? 'simple' : 'form';
-                $style = $this->string($source, 'style') ?? $default;
+                $style = $this->stringNode($source, 'style')?->string() ?? $default;
                 $styles = match ($location) {
                     'path' => ['simple', 'label', 'matrix'],
                     'query' => ['form', 'spaceDelimited', 'pipeDelimited', 'deepObject'],
@@ -272,7 +281,7 @@ class ParameterNormalizer
             throw new InvalidOpenApiException('A parameter description must be a string.', $description->node->location);
         }
 
-        $declaredDescription = $this->string($source, 'description');
+        $declaredDescription = $this->stringNode($source, 'description')?->string();
 
         return new Parameter(
             $name,
@@ -293,9 +302,11 @@ class ParameterNormalizer
     }
 
     /**
-     * Read parameter text without coercing source values.
+     * Read a parameter's string field without coercing source values.
+     *
+     * @return ($required is true ? SourceNode : null|SourceNode)
      */
-    private function string(SourceTarget $source, string $field, bool $required = false): ?string
+    private function stringNode(SourceTarget $source, string $field, bool $required = false): ?SourceNode
     {
         $value = $source->node->get($field);
 
@@ -307,7 +318,7 @@ class ParameterNormalizer
             throw new InvalidOpenApiException("Parameter field [{$field}] must be a string.", $value->location ?? $source->node->location->child($field));
         }
 
-        return $value->string();
+        return $value;
     }
 
     /**

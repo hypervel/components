@@ -23,7 +23,7 @@ enum OpenApiVersion: string
         $swagger = $root->get('swagger');
         $openapi = $root->get('openapi');
 
-        if ($root->kind !== SourceKind::Object || ($swagger === null) === ($openapi === null)) {
+        if ($root->kind !== SourceKind::Object || ($swagger === null && $openapi === null) || ($swagger !== null && $openapi !== null)) {
             throw new InvalidOpenApiException('An OpenAPI document must declare exactly one swagger or openapi version.', $root->location);
         }
 
