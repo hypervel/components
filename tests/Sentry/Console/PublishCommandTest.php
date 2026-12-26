@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry\Console;
 
+use Hypervel\Console\OutputStyle;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Sentry\Console\PublishCommand;
 use Hypervel\Testing\ParallelTesting;
@@ -11,6 +12,8 @@ use Hypervel\Tests\Sentry\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 
 use function implode;
 
@@ -72,6 +75,7 @@ class PublishCommandTest extends TestCase
         $this->filesystem->put($environmentFile, "SENTRYAKEY=old\nSENTRY.KEY=old\n");
 
         $command = new PublishCommand;
+        $command->setOutput(new OutputStyle(new ArrayInput([]), new NullOutput));
         $setEnvValuesMethod = new ReflectionMethod($command, 'setEnvValues');
         $setEnvValuesMethod->invoke($command, ['SENTRY.KEY' => 'new']);
 
@@ -84,6 +88,7 @@ class PublishCommandTest extends TestCase
         $this->filesystem->put($environmentFile, "SENTRY_HYPERVEL_DSN=old\n");
 
         $command = new PublishCommand;
+        $command->setOutput(new OutputStyle(new ArrayInput([]), new NullOutput));
         $method = new ReflectionMethod($command, 'setEnvValues');
 
         $this->assertTrue($method->invoke($command, [

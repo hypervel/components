@@ -267,7 +267,7 @@ When a ported command accesses the application instance directly, replace Larave
 
 Models and commands are common examples, but they are not an exhaustive list. Audit properties declared by mailables, form requests, queueable jobs, and any other class that extends a Hypervel class or composes a Hypervel trait. Inspect the current parent class and every composed trait before adding or retaining a property declaration.
 
-Some typed properties have no default value. For example, a Hypervel mailable's `$markdown`, `$view`, and `$textView` properties must not be read directly before they have been initialized. Use `isset()` or `??` when testing an optional value, or assign a valid string before reading it.
+Some typed properties have no default value. For example, a Hypervel mailable's `$markdown`, `$view`, and `$textView` properties must not be read directly before they have been initialized. Use `isset()` or `??` when testing an optional value, or assign a valid string before reading it. The same applies to a command's `$input`, `$output`, `$components`, and `$hypervel` properties before the command runs, an Eloquent builder's `$model`, and the `$provider` of a guard that uses `GuardHelpers`. Laravel leaves these `null` until they are set, so replace comparisons against `null` and `?->` with `isset()`.
 
 <a name="inherited-methods"></a>
 ### Inherited Methods
@@ -905,6 +905,8 @@ Hypervel's drivers are designed around its Swoole runtime and do not mirror ever
 Hypervel supports MySQL, MariaDB, PostgreSQL, and SQLite database connections. SQL Server, MongoDB, and DynamoDB database integrations are not supported.
 
 Move `#[Table]` arguments to [typed properties](#inherited-properties) on the model. Use `$table`, `$primaryKey` (`null` for `key: false`), `$keyType`, `$incrementing`, `$timestamps` and `$dateFormat`. Set the corresponding boolean to `false` for `WithoutIncrementing` or `WithoutTimestamps`. Replace `Connection`, `DateFormat`, `Fillable`, `Guarded`, `Hidden`, `Visible`, `Appends`, `Touches` and `Refreshes` with their matching properties. Use `$guarded = []` for `Unguarded`. Remove parent calls to `initializeGuardsAttributes()`, `initializeHidesAttributes()`, `initializeHasTimestamps()` and `initializeHasRelationships()`.
+
+A model's `getKeyName()` method returns a string and throws for a model [without a primary key](/docs/{{version}}/eloquent#primary-keys). Replace comparisons of `getKeyName()` against `null` with `hasPrimaryKey()`, and declare `: string` on overrides.
 
 Replace static `$builder`, `$collectionClass` and `$factory` with `#[UseEloquentBuilder]`, `#[CollectedBy]` and `#[UseFactory]`. For dynamic choices, override `newEloquentBuilder()`, `newCollection()` or `newFactory()`. Use `newFactory()` for an inherited factory or to keep its target model. `#[UseFactory]` binds only the declaring model. On the [factory](/docs/{{version}}/eloquent-factories), replace `#[UseModel]` with `protected ?string $model`. The constructor and `useModel()` can override this default. Override `modelName()` for a fixed target.
 

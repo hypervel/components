@@ -82,7 +82,6 @@ use function array_merge;
 use function array_replace;
 use function array_unique;
 use function array_values;
-use function assert;
 use function call_user_func;
 use function count;
 use function ctype_lower;
@@ -97,7 +96,6 @@ use function is_array;
 use function is_bool;
 use function is_float;
 use function is_int;
-use function is_null;
 use function is_numeric;
 use function is_object;
 use function is_scalar;
@@ -2168,7 +2166,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     private function getRawKeyForQuery(): mixed
     {
         // Keyless models can be inserted, but these queries need a row identity.
-        $keyName = $this->getKeyName() ?? throw new LogicException('No primary key defined on model.');
+        $keyName = $this->getKeyName();
 
         return $this->original[$keyName]
             ?? ($this->hasRawBinaryKey($keyName) ? $this->attributes[$keyName] : $this->getKey());
@@ -2325,8 +2323,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $keyName = $this->getKeyName();
 
-        assert($keyName !== null);
-
         // Only insertGetId() inserts a row of column defaults when there are no attributes.
         if ($this->refreshes === [] || $attributes === [] || ! $query->getQuery()->getGrammar()->supportsInsertReturning()) {
             $this->setAttribute($keyName, $query->insertGetId($attributes, $keyName));
@@ -2423,7 +2419,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $this->mergeAttributesFromCachedCasts();
 
-        if (is_null($this->getKeyName())) {
+        if ($this->primaryKey === null) {
             throw new LogicException('No primary key defined on model.');
         }
 
@@ -3056,7 +3052,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public function replicate(?array $except = null): static
     {
         $defaults = array_values(array_filter([
-            $this->getKeyName(),
+            $this->primaryKey === null ? null : $this->getKeyName(),
             $this->getCreatedAtColumn(),
             $this->getUpdatedAtColumn(),
             ...$this->uniqueIds(),
@@ -3433,10 +3429,22 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Get the primary key for the model.
+     *
+     * @throws LogicException
      */
-    public function getKeyName(): ?string
+    public function getKeyName(): string
     {
-        return $this->primaryKey;
+        return $this->primaryKey ?? throw new LogicException('No primary key defined on model.');
+    }
+
+    /**
+     * Determine if the model has a primary key.
+     *
+     * Final because the model reads the property directly on its key access paths.
+     */
+    final public function hasPrimaryKey(): bool
+    {
+        return $this->primaryKey !== null;
     }
 
     /**
@@ -3489,7 +3497,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public function getIncrementing(): bool
     {
         // A keyless insert must not try to store a generated ID after writing the row.
-        return $this->incrementing && $this->getKeyName() !== null;
+        return $this->incrementing && $this->primaryKey !== null;
     }
 
     /**
@@ -3511,7 +3519,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function getKey(): mixed
     {
-        return ($key = $this->getKeyName()) !== null ? $this->getAttribute($key) : null;
+        return $this->primaryKey !== null ? $this->getAttribute($this->getKeyName()) : null;
     }
 
     /**
@@ -3525,9 +3533,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return $this->getKey();
         }
 
-        $keyName = $this->getKeyName();
-
-        if ($keyName !== null && $this->hasRawBinaryKey($keyName)) {
+        if ($this->primaryKey !== null && $this->hasRawBinaryKey($keyName = $this->getKeyName())) {
             return $this->prepareKeyForDatabase($this->attributes[$keyName]);
         }
 
@@ -3547,7 +3553,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function getColumnKeyType(string $column): ?string
     {
-        if ($this->getKeyType() === 'string' && $column === $this->getKeyName()) {
+        if ($this->getKeyType() === 'string' && $this->primaryKey !== null && $column === $this->getKeyName()) {
             return 'string';
         }
 
@@ -3570,7 +3576,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $type = $this->getColumnKeyType($column);
 
-        return $type === 'string' || ($type === null && $column !== $this->getKeyName());
+        return $type === 'string' || ($type === null && ($this->primaryKey === null || $column !== $this->getKeyName()));
     }
 
     /**
@@ -3871,7 +3877,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $field ??= $this->getRouteKeyName();
 
-        if (in_array($this->getKeyType(), ['int', 'integer'], true)
+        if ($this->primaryKey !== null
+            && in_array($this->getKeyType(), ['int', 'integer'], true)
             && Str::afterLast($field, '.') === $this->getKeyName()) {
             // An integer literal lets PostgreSQL compare keys wider than the column. An empty
             // predicate prevents malformed keys from matching and still allows a slug fallback.

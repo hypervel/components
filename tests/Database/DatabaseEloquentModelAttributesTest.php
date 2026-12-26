@@ -100,37 +100,24 @@ class DatabaseEloquentModelAttributesTest extends TestCase
     {
         $model = new ModelWithoutPrimaryKey;
 
-        $this->assertNull($model->getKeyName());
+        $this->assertFalse($model->hasPrimaryKey());
         $this->assertFalse($model->getIncrementing());
         $this->assertNull($model->getKey());
         $this->assertSame([], $model->getCasts());
 
         $model->setKeyName('id');
+        $this->assertTrue($model->hasPrimaryKey());
+        $this->assertSame('id', $model->getKeyName());
         $this->assertSame(['id' => 'int'], $model->getCasts());
 
         $model->setKeyName(null);
-        $this->assertNull($model->getKeyName());
+        $this->assertFalse($model->hasPrimaryKey());
         $this->assertSame([], $model->getCasts());
     }
 
     public function testIncrementingUsesTheOverriddenKeyName(): void
     {
-        $keyless = new class extends Model {
-            /**
-             * Get the primary key for the model.
-             */
-            public function getKeyName(): ?string
-            {
-                return null;
-            }
-        };
-
-        $this->assertFalse($keyless->getIncrementing());
-        $this->assertSame([], $keyless->getCasts());
-
         $keyed = new class extends Model {
-            protected ?string $primaryKey = null;
-
             /**
              * Get the primary key for the model.
              */
@@ -173,6 +160,7 @@ class DatabaseEloquentModelAttributesTest extends TestCase
     #[TestWith(['save'])]
     #[TestWith(['refresh'])]
     #[TestWith(['delete'])]
+    #[TestWith(['getKeyName'])]
     public function testKeylessModelsRejectOperationsRequiringAnIdentity(string $operation): void
     {
         $model = new ModelWithoutPrimaryKey;

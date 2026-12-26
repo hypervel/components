@@ -12,7 +12,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Guard;
-use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\Encrypter;
@@ -46,13 +45,6 @@ class TokenGuard implements Guard
     use GuardHelpers;
 
     use Macroable;
-
-    /**
-     * The user provider implementation.
-     *
-     * @var PassportUserProvider
-     */
-    protected ?UserProvider $provider = null;
 
     /**
      * The seed for request credential context keys.

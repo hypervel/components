@@ -703,7 +703,8 @@ abstract class Relation implements BuilderContract
      */
     protected function whereInMethod(Model $model, string $key): string
     {
-        return $model->getKeyName() === $this->unqualifyColumn($key)
+        return $model->hasPrimaryKey()
+            && $model->getKeyName() === $this->unqualifyColumn($key)
             && in_array($model->getKeyType(), ['int', 'integer'], true)
                 ? 'whereIntegerInRaw'
                 : 'whereIn';

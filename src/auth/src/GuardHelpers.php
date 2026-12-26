@@ -26,11 +26,11 @@ trait GuardHelpers
     /**
      * The user provider implementation.
      *
-     * Nullable because some guards (e.g. RequestGuard) may not require a provider.
+     * Left unset by guards that work without a provider, such as RequestGuard.
      *
-     * @var null|TProvider
+     * @var TProvider
      */
-    protected ?UserProvider $provider = null;
+    protected UserProvider $provider;
 
     /**
      * The sequence used to build unique per-guard context key prefixes.
@@ -91,7 +91,7 @@ trait GuardHelpers
      */
     public function getProvider(): ?UserProvider
     {
-        return $this->provider;
+        return $this->provider ?? null;
     }
 
     /**

@@ -115,7 +115,7 @@ class Builder implements BuilderContract
      *
      * @var TModel
      */
-    protected ?Model $model = null;
+    protected Model $model;
 
     /**
      * The attributes that should be added to new models created by this builder.
@@ -650,7 +650,7 @@ class Builder implements BuilderContract
     public function fillAndInsertGetId(array $values): int|string
     {
         $values = $this->fillForInsert([$values])[0];
-        $keyName = $this->model->getKeyName();
+        $keyName = $this->model->hasPrimaryKey() ? $this->model->getKeyName() : null;
         // SQLite and MySQL report a rowid or zero for keys assigned by the model.
         $key = $keyName === null || $this->model->getIncrementing() ? null : ($values[$keyName] ?? null);
 
@@ -2067,7 +2067,7 @@ class Builder implements BuilderContract
      */
     public function hasNamedScope(string $scope): bool
     {
-        return $this->model && $this->model->hasNamedScope($scope);
+        return isset($this->model) && $this->model->hasNamedScope($scope);
     }
 
     /**

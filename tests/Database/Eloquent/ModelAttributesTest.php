@@ -469,7 +469,7 @@ class ModelAttributesTest extends TestCase
             'getKeyName' => new class extends Post {
                 public static int $calls = 0;
 
-                public function getKeyName(): ?string
+                public function getKeyName(): string
                 {
                     ++self::$calls;
 
