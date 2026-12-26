@@ -375,6 +375,27 @@ class TestResponseTest extends TestCase
         $this->assertSame(1, $invocations);
     }
 
+    public function testStreamedContentKeepsWhatAFailedStreamWrote(): void
+    {
+        $failure = new Exception('The stream failed.');
+        $response = TestResponse::fromBaseResponse(
+            new StreamedResponse(function () use ($failure): void {
+                echo 'partial';
+
+                throw $failure;
+            })
+        );
+
+        try {
+            $response->streamedContent();
+            $this->fail('The stream failure was not thrown.');
+        } catch (Exception $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame('partial', $response->streamedContent());
+    }
+
     public function testAssertStreamedJsonContent(): void
     {
         $response = TestResponse::fromBaseResponse(

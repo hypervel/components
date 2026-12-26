@@ -72,6 +72,7 @@ Three reasons repeat. **No table**: a query without a table fails on `wrapTable(
 | `database/src/Query/Builder.php` | `markKeysetCondition()` ×2, `addCursorComparisons()` ×2 | `offsetAccess.invalidOffset` | just appended |
 | `database/src/Query/Builder.php` | `findOr()` | `callable.nonCallable` | no callback |
 | `database/src/Query/Builder.php` | `withoutGroupLimitKeys()` | `offsetAccess.notFound` | called only for a query with a group limit |
+| `database/src/Query/Grammars/Grammar.php` | `compileComponents()` ×9 | `argument.type` | the loop checked that the component is set |
 | `database/src/Query/Grammars/Grammar.php` | `compileInsert()`, `compileInsertUsing()`, `compileUpdate()`, `compileDelete()`, `compileTruncate()` | `argument.type` | no table |
 | `database/src/Query/Grammars/Grammar.php` | `compileUpdateWithJoins()`, `compileDeleteWithJoins()` | `argument.type` | called only for a query with joins |
 | `database/src/Query/Grammars/Grammar.php` | `compileHavings()`, `compileUnions()` | `foreach.nonIterable` | called only for a query with that clause |

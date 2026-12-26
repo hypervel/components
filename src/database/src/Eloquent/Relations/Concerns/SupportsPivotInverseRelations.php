@@ -124,7 +124,7 @@ trait SupportsPivotInverseRelations
      */
     protected function relationNameFromPivotKey(string $pivotKey, Model $model): string
     {
-        return Str::camel(Str::beforeLast($pivotKey, $model->getKeyName()));
+        return Str::camel($model->hasPrimaryKey() ? Str::beforeLast($pivotKey, $model->getKeyName()) : $pivotKey);
     }
 
     /**

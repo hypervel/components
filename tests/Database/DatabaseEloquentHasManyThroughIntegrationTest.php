@@ -484,6 +484,22 @@ class DatabaseEloquentHasManyThroughIntegrationTest extends TestCase
         $this->assertEquals(6, $count);
     }
 
+    public function testChunkByIdWithAnExplicitColumnOnAKeylessRelatedModel(): void
+    {
+        $this->seedData();
+        $this->seedDataExtended();
+        $country = Country::find(2);
+
+        $count = 0;
+
+        $country->hasManyThrough(KeylessPost::class, User::class, 'country_id', 'user_id')
+            ->chunkById(2, function ($collection) use (&$count) {
+                $count += $collection->count();
+            }, 'title');
+
+        $this->assertSame(6, $count);
+    }
+
     public function testCursorReturnsCorrectModels(): void
     {
         $this->seedData();
@@ -825,6 +841,11 @@ class Post extends Eloquent
     {
         return $this->belongsTo(User::class, 'user_id');
     }
+}
+
+class KeylessPost extends Post
+{
+    protected ?string $primaryKey = null;
 }
 
 class TouchSoftDeletedPost extends Post

@@ -751,7 +751,7 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
-        $alias ??= $this->getRelated()->getKeyName();
+        $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
 
         return $this->prepareQueryBuilder()->chunkById($count, $callback, $column, $alias);
     }
@@ -765,7 +765,7 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
-        $alias ??= $this->getRelated()->getKeyName();
+        $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
 
         return $this->prepareQueryBuilder()->chunkByIdDesc($count, $callback, $column, $alias);
     }
@@ -779,7 +779,7 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
-        $alias ??= $this->getRelated()->getKeyName();
+        $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
 
         return $this->prepareQueryBuilder()->eachById($callback, $count, $column, $alias);
     }
@@ -850,7 +850,7 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
-        $alias ??= $this->getRelated()->getKeyName();
+        $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
 
         return $this->prepareQueryBuilder()->lazyById($chunkSize, $column, $alias);
     }
@@ -864,7 +864,7 @@ abstract class HasOneOrManyThrough extends Relation
     {
         $column ??= $this->getRelated()->getQualifiedKeyName();
 
-        $alias ??= $this->getRelated()->getKeyName();
+        $alias ??= $this->related->hasPrimaryKey() ? $this->related->getKeyName() : null;
 
         return $this->prepareQueryBuilder()->lazyByIdDesc($chunkSize, $column, $alias);
     }
