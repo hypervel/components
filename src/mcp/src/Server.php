@@ -550,8 +550,11 @@ abstract class Server
             return null;
         }
 
-        if ($context->resolvedResource !== null && $context->resolvedResourceRequest?->uri() === $request->get('uri')) {
-            return RequestContext::run($context->resolvedResourceRequest, fn (): ?Cacheable => $context->resolvedResource->cacheable());
+        $resource = $context->resolvedResource;
+        $resourceRequest = $context->resolvedResourceRequest;
+
+        if ($resource !== null && $resourceRequest !== null && $resourceRequest->uri() === $request->get('uri')) {
+            return RequestContext::run($resourceRequest, fn (): ?Cacheable => $resource->cacheable());
         }
 
         try {

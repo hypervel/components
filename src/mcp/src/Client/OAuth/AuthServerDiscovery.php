@@ -22,6 +22,7 @@ use Hypervel\Support\Str;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
+use RuntimeException;
 use SensitiveParameter;
 
 use function array_filter;
@@ -35,6 +36,7 @@ use function in_array;
 use function is_array;
 use function is_string;
 use function parse_url;
+use function preg_last_error_msg;
 use function preg_replace;
 use function rtrim;
 use function str_starts_with;
@@ -245,7 +247,8 @@ class AuthServerDiscovery
 
         if (is_string($resource) && ! hash_equals($resourceUrl, $resource)) {
             // URL serializers disagree on the root slash; every other part must still match exactly.
-            $withoutRootSlash = static fn (string $url): string => preg_replace('~\A(https?://[^/?#]+)/(?=[?#]|\z)~', '$1', $url);
+            $withoutRootSlash = static fn (string $url): string => preg_replace('~\A(https?://[^/?#]+)/(?=[?#]|\z)~', '$1', $url)
+                ?? throw new RuntimeException(preg_last_error_msg());
 
             if (hash_equals($withoutRootSlash($resourceUrl), $withoutRootSlash($resource))) {
                 return;

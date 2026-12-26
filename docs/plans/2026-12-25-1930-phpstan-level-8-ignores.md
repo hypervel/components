@@ -360,3 +360,26 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `ai/src/StructuredAnonymousAgent.php` | `schema()` | `argument.type` | `agent()` creates a structured agent only when a schema is given |
 | `ai/src/Support/ConversationPartition.php` | `current()` | `argument.type` | a partition column is set together with its resolver |
 | `ai/src/Tools/SimilaritySearch.php` | `search()` | `callable.nonCallable` | a tool created without a callback overrides `search()` |
+
+## MCP
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `mcp/src/Server/Middleware/ValidateOrigin.php` | `handle()` | `argument.type` | a received header has a string value |
+| `mcp/src/Server/Transport/HttpTransport.php` | `run()` | `callable.nonCallable` | the stream is released only after it ran |
+| `mcp/src/Server/Transport/HttpTransport.php` | `drainMessages()` | `foreach.nonIterable` | messages are drained only while the stream buffers them |
+
+## Inertia
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `inertia/src/Controller.php` | `__invoke()` | `property.nonObject` | a controller runs for a matched route |
+| `inertia/src/Middleware.php` | `redirectHasFragment()` | `argument.type` | `HeaderBag::get()` with a string default returns null only for a header set to null |
+| `inertia/src/Middleware/EnsureDeferredCallbacksRun.php` | `handle()` | `method.nonObject` | the index is below the collection's count |
+| `inertia/src/PropsResolver.php` | `matchesOnly()`, `leadsToOnly()`, `matchesExcept()` | `foreach.nonIterable` | callers check that the filter is set |
+
+## Scout
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `scout/src/Engines/Concerns/PerformsDatabaseVectorSearch.php` | `fuseSearchResults()` ×2 | `offsetAccess.notFound` | called only for a hybrid search |

@@ -82,12 +82,12 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function update(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $model = $models->first();
+
+        if ($model === null) {
+            return;
+        }
 
         if ($this->usesSoftDelete($model) && $this->softDelete) {
             $models->each->pushSoftDeleteMetadata();
@@ -224,12 +224,12 @@ class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function delete(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $model = $models->first();
+
+        if ($model === null) {
+            return;
+        }
 
         $keys = $models instanceof RemoveableScoutCollection
             ? $models->pluck($model->getScoutKeyName())

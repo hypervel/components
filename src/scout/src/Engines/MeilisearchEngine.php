@@ -96,12 +96,12 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function update(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $firstModel = $models->first();
+
+        if ($firstModel === null) {
+            return;
+        }
         $index = $this->meilisearch->index($firstModel->indexableAs());
 
         if ($this->usesSoftDelete($firstModel) && $this->softDelete) {
@@ -210,12 +210,12 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function delete(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $firstModel = $models->first();
+
+        if ($firstModel === null) {
+            return;
+        }
         $index = $this->meilisearch->index($firstModel->indexableAs());
 
         $keys = $models instanceof RemoveableScoutCollection
