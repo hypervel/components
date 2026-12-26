@@ -2107,6 +2107,9 @@ A restored row may still refer to a resource owned by the source.
 Restarting the command resumes cleanup from the saved progress. Tenancy
 then removes the disk roots claimed by the import. An explicit purge runs
 all cleaners and removes all current tenant roots, even for a failed import.
+If your cleaner manages resources the tenant owns only after activation,
+check `$tenant->getTenantActivatedAt()` before removing them. A tenant that
+never activated returns `null` even though purge has marked it as archived.
 
 <a name="export-and-import"></a>
 ### Export and Import
