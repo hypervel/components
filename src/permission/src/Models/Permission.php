@@ -50,6 +50,7 @@ class Permission extends Model implements PermissionContract
 
         parent::__construct($attributes);
 
+        // @phpstan-ignore assign.propertyType (a role or permission always has a primary key)
         $this->guarded[] = $this->primaryKey;
         $this->table = Config::permissionsTable() ?: parent::getTable();
     }
@@ -145,6 +146,7 @@ class Permission extends Model implements PermissionContract
     public function users(): BelongsToMany
     {
         return $this->permissionMorphToMany(
+            // @phpstan-ignore argument.type (a guard without a user model fails on the parameter type)
             getModelForGuard($this->guardName()),
             Config::modelHasPermissionsTable(),
             Container::getInstance()->make(PermissionRegistrar::class)->pivotPermission,

@@ -216,6 +216,7 @@ class DataTablePrompt extends Prompt
                 $text = $formatter->format($text);
             }
 
+            // @phpstan-ignore argument.type (the formatter returns a string for a string)
             return mb_strwidth(Utils::stripTerminalControls($text));
         };
 

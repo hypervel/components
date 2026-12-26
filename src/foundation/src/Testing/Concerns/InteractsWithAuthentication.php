@@ -154,8 +154,10 @@ trait InteractsWithAuthentication
     {
         $provider = $this->app->make('auth')->guard($guard)->getProvider();
 
+        // @phpstan-ignore method.nonObject (credentials are asserted against a guard that has a provider)
         $user = $provider->retrieveByCredentials($credentials);
 
+        // @phpstan-ignore method.nonObject (credentials are asserted against a guard that has a provider)
         return $user && $provider->validateCredentials($user, $credentials);
     }
 }

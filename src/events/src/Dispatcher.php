@@ -1137,6 +1137,7 @@ class Dispatcher implements DispatcherContract
         return function () use ($method, $listener) {
             $payload = func_get_args();
 
+            // @phpstan-ignore method.nonObject (the database service provider sets the transaction manager resolver)
             $this->resolveTransactionManager()->addCallback(
                 function () use ($listener, $method, $payload) {
                     $listener->{$method}(...$payload);

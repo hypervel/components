@@ -104,6 +104,7 @@ trait ResolvesRouteDependencies
             }
 
             if (($attributes = $parameter->getAttributes()) !== []) {
+                // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
                 $this->container->fireAfterResolvingAttributeCallbacks($attributes, $instance);
             }
         }
@@ -119,6 +120,7 @@ trait ResolvesRouteDependencies
     protected function transformDependency(ReflectionParameter $parameter, array $parameters, object $skippableValue): mixed
     {
         if ($attribute = Util::getContextualAttributeFromDependency($parameter)) {
+            // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
             return $this->container->resolveFromAttribute($attribute, $parameter);
         }
 
@@ -145,6 +147,7 @@ trait ResolvesRouteDependencies
 
         return $parameter?->isDefaultValueAvailable()
             ? ($isEnum ? $parameter->getDefaultValue() : null)
+            // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
             : $this->container->make($className);
     }
 

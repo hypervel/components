@@ -429,6 +429,7 @@ class DatabasePool extends ConnectionPool
             $poolOptions ??= $options;
         }
 
+        // @phpstan-ignore return.type (a read configuration always has at least one record)
         return $poolConfig;
     }
 

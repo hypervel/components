@@ -337,6 +337,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
      */
     public function safe(?array $keys = null): array|ValidatedInput
     {
+        // @phpstan-ignore method.nonObject (the request is validated when it is resolved)
         $validated = new ValidatedInput($this->castValidatedInput($this->validator->validated()));
 
         return is_array($keys)
@@ -352,6 +353,7 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
      */
     public function validated(array|int|string|null $key = null, mixed $default = null): mixed
     {
+        // @phpstan-ignore method.nonObject (the request is validated when it is resolved)
         return data_get($this->castValidatedInput($this->validator->validated()), $key, $default);
     }
 

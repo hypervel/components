@@ -50,10 +50,12 @@ class ApproveDeviceAuthorizationController
                 $request,
                 $deviceCode,
                 $pending,
+                // @phpstan-ignore argument.type (Passport's approval routes require authentication)
                 $this->getApprovingGuard()->user(),
                 AuthorizationApproval::Prompt,
                 fn () => $this->servers->authorizationServer()->completeDeviceAuthorizationRequest(
                     $deviceCode->getIdentifier(),
+                    // @phpstan-ignore argument.type (the device code was saved with the approving user)
                     $deviceCode->getUserIdentifier(),
                     true,
                 ),

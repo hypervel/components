@@ -724,6 +724,7 @@ trait FormatsMessages
     {
         [$class, $method] = Str::parseCallback($callback, 'replace');
 
+        // @phpstan-ignore method.nonObject (rules that need the container run through the factory, which sets it)
         return $this->container->make($class)
             ->{$method}(...array_slice(func_get_args(), 1));
     }

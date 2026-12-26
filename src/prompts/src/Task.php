@@ -833,6 +833,7 @@ class Task extends Prompt
             throw $failure;
         }
 
+        // @phpstan-ignore return.type (a callback that did not fail returned its result)
         return $result;
     }
 

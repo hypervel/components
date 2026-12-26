@@ -70,6 +70,7 @@ class JwkValidator
         }
 
         $key = JWK::parseKey($jwk, $algorithm);
+        // @phpstan-ignore method.nonObject (`permits()` admits only key types and curves the parser supports)
         $material = $key->getKeyMaterial();
         $publicKey = $material instanceof OpenSSLAsymmetricKey ? $material : openssl_pkey_get_public($material);
 

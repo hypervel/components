@@ -110,6 +110,7 @@ class RememberConversation
                             try {
                                 throw $exception;
                             } finally {
+                                // @phpstan-ignore method.nonObject (the response is alive while its stream runs)
                                 $this->rememberFailedTurn($prompt, $exception, $pendingConversationId, retryable: ! $responseReference->get()->hasYielded());
                             }
                         }

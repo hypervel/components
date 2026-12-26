@@ -85,6 +85,7 @@ class ClientRegistrationController
                 foreach (array_keys($metadata) as $name) {
                     $value = match ($name) {
                         'client_name' => $client->name,
+                        // @phpstan-ignore argument.type (a client registered with a scope has scopes)
                         'scope' => implode(' ', $client->scopes),
                         'response_types' => in_array('authorization_code', $client->grant_types, true) ? ['code'] : [],
                         default => $client->getAttribute($name),

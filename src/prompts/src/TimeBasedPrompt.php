@@ -548,6 +548,7 @@ abstract class TimeBasedPrompt extends Prompt
             return false;
         }
 
+        // @phpstan-ignore argument.type (a segment without an error has a date)
         $this->select($this->segmentDate());
         $this->segmentBuffer = '';
         $this->editingSegment = false;

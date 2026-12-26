@@ -281,6 +281,7 @@ class AuthorizationController
 
         if (isset($pending['user_id']) && ($pending['user_id'] !== (string) $user->getAuthIdentifier()
             || $pending['provider'] !== $this->getApprovingProvider())) {
+            // @phpstan-ignore argument.type (a pending authorization with a user was resumed by its token)
             $this->pending->pull($request, $authorization);
 
             throw InvalidAuthTokenException::different();

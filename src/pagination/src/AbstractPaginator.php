@@ -228,6 +228,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
     {
         $path = $this->path();
 
+        // @phpstan-ignore argument.type (a paginator's path is a string)
         return $path . (str_contains($path, '?') ? '&' : '?');
     }
 
@@ -579,6 +580,7 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public static function viewFactory(): Factory
     {
+        // @phpstan-ignore argument.type (the pagination service provider sets the view factory resolver)
         return call_user_func(static::$viewFactoryResolver);
     }
 

@@ -127,6 +127,7 @@ readonly class PendingGrpcRegistration
             $result = $routes();
         });
 
+        // @phpstan-ignore return.type (the router runs the group callback before returning)
         return $result;
     }
 }

@@ -73,10 +73,12 @@ class InvokableValidationRule implements Rule, ValidatorAwareRule
         $this->messages = [];
 
         if ($this->invokable instanceof DataAwareRule) {
+            // @phpstan-ignore method.nonObject (the validator sets itself on the rule before validating)
             $this->invokable->setData($this->validator->getData());
         }
 
         if ($this->invokable instanceof ValidatorAwareRule) {
+            // @phpstan-ignore argument.type (the validator sets itself on the rule before validating)
             $this->invokable->setValidator($this->validator);
         }
 

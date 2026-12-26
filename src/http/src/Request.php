@@ -1720,6 +1720,7 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore argument.type (an input is not appended to)
         $this->getInputSource()->set(is_int($offset) ? (string) $offset : $offset, $value);
     }
 

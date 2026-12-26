@@ -387,6 +387,7 @@ class VendorPublishCommand extends Command
             return $to;
         }
 
+        // @phpstan-ignore method.nonObject (`handle()` sets the time before publishing)
         $this->publishedAt = $this->publishedAt->addSecond();
 
         $updated = preg_replace(

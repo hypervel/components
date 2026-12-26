@@ -871,6 +871,7 @@ class Builder implements BuilderContract
         $this->join(new Expression($expression), $first, $operator, $second, $type, $where);
 
         // UPDATE FROM places source bindings before all join conditions.
+        // @phpstan-ignore offsetAccess.notFound (the line updates the clause the method has just added), argument.type (the line updates the clause the method has just added)
         $this->joins[array_key_last($this->joins)]->addBinding($bindings, 'from');
 
         return $this;
@@ -3343,6 +3344,7 @@ class Builder implements BuilderContract
 
         $property = $this->unions ? 'unionOrders' : 'orders';
         $slot = $this->unions ? 'unionOrder' : 'order';
+        // @phpstan-ignore argument.type (the line updates the clause the method has just added)
         $index = array_key_last($this->{$property});
         $offset = count($this->bindings[$slot]);
 
@@ -3455,6 +3457,7 @@ class Builder implements BuilderContract
         $this->markKeysetCondition($bindingOffset, $column);
         $this->orderBy($orderColumn, SortDirection::Descending)->limit($perPage);
         $property = $this->unions ? 'unionOrders' : 'orders';
+        // @phpstan-ignore argument.type (the line updates the clause the method has just added)
         $this->{$property}[array_key_last($this->{$property})]['keyset'] = $column;
 
         return $this;
@@ -3489,6 +3492,7 @@ class Builder implements BuilderContract
         $this->markKeysetCondition($bindingOffset, $column);
         $this->orderBy($orderColumn, SortDirection::Ascending)->limit($perPage);
         $property = $this->unions ? 'unionOrders' : 'orders';
+        // @phpstan-ignore argument.type (the line updates the clause the method has just added)
         $this->{$property}[array_key_last($this->{$property})]['keyset'] = $column;
 
         return $this;
@@ -3817,6 +3821,7 @@ class Builder implements BuilderContract
             return $results->first();
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 
@@ -4035,6 +4040,7 @@ class Builder implements BuilderContract
      */
     protected function withoutGroupLimitKeys(Collection $items): Collection
     {
+        // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
         $column = last(explode('.', $this->groupLimit['column']));
 
         $keysToRemove = [
@@ -4151,14 +4157,14 @@ class Builder implements BuilderContract
         $index = array_key_last($this->wheres);
         $union = (bool) $this->unions;
         // Like limit() and orderBy(), a page retains the owner it had when added.
-        // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
+        // @phpstan-ignore assign.propertyType (this updates the predicate just appended), offsetAccess.invalidOffset (the line updates the clause the method has just added)
         $this->wheres[$index]['keyset'] = [
             'offset' => $offset,
             'count' => count($this->bindings['where']) - $offset,
             'union' => $union,
         ];
         if ($column !== null) {
-            // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
+            // @phpstan-ignore assign.propertyType (this updates the predicate just appended), offsetAccess.invalidOffset (the line updates the clause the method has just added)
             $this->wheres[$index]['keysetSourceColumn'] = $column;
         }
         if ($union) {
@@ -4336,12 +4342,12 @@ class Builder implements BuilderContract
         ['column' => $parameter, 'original' => $column, 'direction' => $direction] = $orders[$index];
         $this->where(function (self $query) use ($orders, $bindings, $index, $parameter, $column, $direction): void {
             $query->where($column, $direction === 'asc' ? '>' : '<', $bindings[$parameter]);
-            // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
+            // @phpstan-ignore assign.propertyType (this updates the predicate just appended), offsetAccess.invalidOffset (the line updates the clause the method has just added)
             $query->wheres[array_key_last($query->wheres)]['keysetColumn'] = $parameter;
             if ($index < count($orders) - 1) {
                 $query->orWhere(function (self $query) use ($orders, $bindings, $index, $parameter, $column): void {
                     $query->where($column, '=', $bindings[$parameter]);
-                    // @phpstan-ignore assign.propertyType (this updates the predicate just appended)
+                    // @phpstan-ignore assign.propertyType (this updates the predicate just appended), offsetAccess.invalidOffset (the line updates the clause the method has just added)
                     $query->wheres[array_key_last($query->wheres)]['keysetColumn'] = $parameter;
                     $query->addCursorComparisons($orders, $bindings, $index + 1);
                 });

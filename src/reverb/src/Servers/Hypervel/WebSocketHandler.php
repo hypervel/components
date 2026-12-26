@@ -63,6 +63,7 @@ class WebSocketHandler implements OnOpenInterface, OnMessageInterface, OnCloseIn
     public function onOpen(WebSocketServer $server, Request $request): void
     {
         $httpRequest = RequestContext::get();
+        // @phpstan-ignore method.nonObject (the handshake matched a route)
         $appKey = $httpRequest->route()->parameter('appKey');
         $lifecycle = new ConnectionLifecycle($request->fd);
 

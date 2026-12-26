@@ -73,6 +73,7 @@ class ClientCommand extends Command
             Passport::defaultProvider()
         );
 
+        // @phpstan-ignore argument.type (`handle()` asks for a name when the option is missing)
         $clients->createPersonalAccessGrantClient($this->option('name'), $provider);
 
         return null;
@@ -85,6 +86,7 @@ class ClientCommand extends Command
      */
     protected function createClientCredentialsClient(ClientRepository $clients): Client
     {
+        // @phpstan-ignore argument.type (`handle()` asks for a name when the option is missing)
         return $clients->createClientCredentialsGrantClient($this->option('name'));
     }
 
@@ -97,6 +99,7 @@ class ClientCommand extends Command
     {
         $confidential = ! $this->option('public');
 
+        // @phpstan-ignore argument.type (`handle()` asks for a name when the option is missing)
         return $clients->createDeviceAuthorizationGrantClient($this->option('name'), $confidential);
     }
 
@@ -116,6 +119,7 @@ class ClientCommand extends Command
             && $this->components->confirm('Would you like to enable the device authorization flow for this client?');
 
         return $clients->createAuthorizationCodeGrantClient(
+            // @phpstan-ignore argument.type (`handle()` asks for a name when the option is missing)
             $this->option('name'),
             explode(',', $redirect),
             $confidential,

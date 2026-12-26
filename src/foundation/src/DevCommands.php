@@ -374,6 +374,7 @@ class DevCommands
             }
         }
 
+        // @phpstan-ignore return.type (the loop gave every command a color)
         return $commands;
     }
 

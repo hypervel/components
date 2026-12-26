@@ -469,6 +469,7 @@ class ServerFactory
                 // A slower load must not restore keys removed by a newer completed load.
                 if ($this->defaultEntry !== $previous
                     || ($previous !== null && $this->nextKeyRefresh !== $deadline)) {
+                    // @phpstan-ignore return.type (another load set the entry, or the previous one is kept)
                     return $this->defaultEntry;
                 }
 

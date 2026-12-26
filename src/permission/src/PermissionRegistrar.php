@@ -1687,6 +1687,7 @@ class PermissionRegistrar
         $catalog = new PermissionCatalog(
             $payload,
             new PermissionRelationContext($this->resolvePartition(), false, null),
+            // @phpstan-ignore method.nonObject (the database service provider sets the resolver)
             Model::getConnectionResolver()->getDefaultConnection(),
         );
 
@@ -2525,6 +2526,7 @@ class PermissionRegistrar
             $connection = $defaultConnection;
         }
 
+        // @phpstan-ignore argument.type (a default connection is configured)
         $connectionName = ConnectionName::parse($connection);
 
         // Name the connection like Eloquent hydration (Connection::getWritableName()) so catalog models

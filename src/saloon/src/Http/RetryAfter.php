@@ -125,6 +125,7 @@ class RetryAfter
             return null;
         }
 
+        // @phpstan-ignore method.nonObject (Carbon throws for a date that does not match the format unless strict mode is off)
         return $availableAt->addSeconds($leapSecond);
     }
 }

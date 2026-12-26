@@ -1016,6 +1016,7 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
         $transactions = $this->container->make('db.transactions');
 
         $state->forgetOnRollback(
+            // @phpstan-ignore argument.type (an applicable transaction was found above)
             $transactions->callbackApplicableTransactions()->last(fn (DatabaseTransactionRecord $record) => $record->connection === $owner),
             $connection,
         );

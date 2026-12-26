@@ -980,6 +980,7 @@ class BelongsToMany extends Relation
             return $result;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 
@@ -1049,6 +1050,7 @@ class BelongsToMany extends Relation
             return $model;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 

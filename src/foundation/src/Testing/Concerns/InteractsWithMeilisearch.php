@@ -127,7 +127,9 @@ trait InteractsWithMeilisearch
         $indexes = $this->meilisearch->getIndexes();
 
         foreach ($indexes->getResults() as $index) {
+            // @phpstan-ignore argument.type (an index returned by the server has a UID)
             if (str_starts_with($index->getUid(), $this->meilisearchTestPrefix)) {
+                // @phpstan-ignore argument.type (an index returned by the server has a UID)
                 $task = $this->meilisearch->deleteIndex($index->getUid());
 
                 /** @var int $taskUid */
@@ -171,6 +173,7 @@ trait InteractsWithMeilisearch
      */
     protected function waitForMeilisearchTask(int $taskUid, int $timeoutMs = 5000): void
     {
+        // @phpstan-ignore method.nonObject (tasks are awaited while the client is set)
         $task = $this->meilisearch->waitForTask($taskUid, $timeoutMs);
 
         if ($task['status'] !== 'succeeded') {

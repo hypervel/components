@@ -18,6 +18,7 @@ trait CreatesPotentiallyTranslatedStrings
             ? fn ($message) => $this->messages[] = $message
             : fn ($message) => $this->messages[$attribute] = $message;
 
+        // @phpstan-ignore method.nonObject (the validator sets itself on the rule before validating)
         return new class($message ?? $attribute, $this->validator->getTranslator(), $destructor) extends PotentiallyTranslatedString {
             /**
              * The callback to call when the object destructs.

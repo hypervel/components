@@ -828,6 +828,7 @@ class DataValidationCompiler
             }
 
             $inferredRules = $this->inferRules($property, $typeRule, $hasPresenceRule, $receivesDataCollection, $hasValue);
+            // @phpstan-ignore argument.type (a context is created whenever inferrers are configured)
             $propertyRules = $this->applyRuleInferrers($property, $attributes, $inferredRules, $context, $state);
             // An inferrer may remove the inferred requirement; class rules must not treat it as present.
             $inferredRequired = in_array('required', $inferredRules, true)
@@ -1401,6 +1402,7 @@ class DataValidationCompiler
                 $path = $item === null ? $path->wildcard() : $path->key($item);
             }
 
+            // @phpstan-ignore argument.type (a data object or collection type names its data class)
             $dataClass = $this->dataClasses->get($type->dataClass);
         }
 

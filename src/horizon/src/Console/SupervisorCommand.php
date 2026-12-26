@@ -114,6 +114,7 @@ class SupervisorCommand extends Command
             $this->argument('name'),
             $this->argument('connection'),
             $this->getQueue($this->argument('connection')),
+            // @phpstan-ignore argument.type (a workers-name option without a value fails on the parameter type)
             $this->option('workers-name'),
             $balance,
             (int) $this->option('backoff'),

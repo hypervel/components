@@ -288,9 +288,11 @@ trait Promptable
                             )
                         )->usingContext($contextRunner);
 
+                        // @phpstan-ignore method.nonObject (the response is alive while its stream runs)
                         $innerResponse->then(static fn (StreamedAgentResponse $response): StreamableAgentResponse => $responseReference->get()->adoptStateFrom($response));
 
                         if ($innerResponse->conversationId !== null) {
+                            // @phpstan-ignore method.nonObject (the response is alive while its stream runs)
                             $responseReference->get()->withinConversation($innerResponse->conversationId, $innerResponse->conversationUser);
                         }
 

@@ -181,8 +181,10 @@ class ValueRenderer
 
             if ($conversion->kind === ScalarConversionKind::Enum) {
                 $class = $this->context->classes->get($conversion->node->composition->use);
+                // @phpstan-ignore property.nonObject (a class is declared for every backed enum)
                 $name = $this->import($class->className);
 
+                // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
                 return $conversion->node->enum->mode === EnumMode::Open
                     ? "({$value} instanceof {$name} ? {$value}->value : {$value})" : $value . '->value';
             }
@@ -644,8 +646,10 @@ class ValueRenderer
             $conversion = count($conversions) === 1 ? $conversions[0] : null;
             $kinds = $serializedProperty === null ? null : $this->context->schema($serializedProperty)->types;
 
+            // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
             if ($conversion?->kind === ScalarConversionKind::Enum && $conversion->node->enum->mode === EnumMode::Native
                 && $kinds !== null && ! in_array('null', $kinds, true)
+                // @phpstan-ignore method.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping), property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
                 && array_all($conversion->node->enum->values, static fn ($member): bool => in_array((string) $conversion->node->enum->caseValue($member), $tags, true))) {
                 return $body;
             }

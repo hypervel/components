@@ -17,11 +17,14 @@ class VerifyEmailController extends Controller
      */
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         if ($request->user()->hasVerifiedEmail()) {
             return redirect()->intended(route('dashboard', absolute: false) . '?verified=1');
         }
 
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         if ($request->user()->markEmailAsVerified() && Event::hasListeners(Verified::class)) {
+            // @phpstan-ignore argument.type (Workbench's account routes require authentication)
             event(new Verified($request->user()));
         }
 

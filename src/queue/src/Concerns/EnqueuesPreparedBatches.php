@@ -51,6 +51,7 @@ trait EnqueuesPreparedBatches
         $prepared = $this->prepareBatchJobsWithOffsets($deferred, $data, $queue);
         $later = $attempt === null ? null : new BatchEnqueueAttempt($attempt->onDeferredRejection, null);
         $this->deferBatchEnqueueAfterCommit(
+            // @phpstan-ignore argument.type (jobs are deferred only when a transaction manager exists)
             $transactions,
             $deferred,
             static function (Queue $owner) use ($prepared, $queue, $later) {

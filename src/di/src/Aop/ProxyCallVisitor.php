@@ -284,6 +284,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
         // Capture after PHP converts the variadic values and before the original body can mutate them.
         if ($this->capturedVariadic !== null) {
+            // @phpstan-ignore argument.type (a rewritten method has a body)
             array_unshift($helper->stmts, $this->captureVariadicArguments($this->capturedVariadic, count($node->params) - 1));
         }
 
@@ -619,6 +620,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
                 ? $this->activeMethod?->name->toString()
                 : $this->targetClassName . '::' . $this->activeMethod?->name->toString();
 
+            // @phpstan-ignore argument.type (the visitor is rewriting a method)
             return new String_($value, $constant->getAttributes());
         }
 
@@ -738,6 +740,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
             return new Variable($this->argumentCountVariable, $call->getAttributes());
         }
 
+        // @phpstan-ignore property.nonObject (the visitor is rewriting a method)
         $this->capturedVariadic = $this->getVariadicParameter($this->activeMethod->params);
         $arguments = [
             new Arg(new Variable($this->argumentCountVariable)),
@@ -766,6 +769,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
     {
         $arguments = [];
 
+        // @phpstan-ignore property.nonObject (the visitor is rewriting a method)
         foreach ($this->activeMethod->params as $parameter) {
             if ($parameter->variadic) {
                 break;
@@ -874,6 +878,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
         $usedVariables = [];
         $finder = new NodeFinder;
 
+        // @phpstan-ignore argument.type (the visitor is rewriting a method)
         foreach ($finder->findInstanceOf($this->activeMethod, Variable::class) as $variable) {
             if (is_string($variable->name)) {
                 $usedVariables[$variable->name] = true;

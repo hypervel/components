@@ -167,6 +167,7 @@ class Grammar extends BaseGrammar
     public function compileTruncate(BaseBuilder $query): array
     {
         $this->ensureCanWrite($query, allowCluster: true);
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         $sql = 'truncate table ' . $this->wrapTable($query->from);
 
         if ($query instanceof Builder && $query->cluster !== null) {
@@ -259,6 +260,7 @@ class Grammar extends BaseGrammar
 
         $this->ensureCanWrite($query);
 
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         return 'insert into ' . $this->wrapTable($query->from)
             . ($columns === [] ? '' : ' (' . $this->columnize($columns) . ')') . ' format ' . $format;
     }
@@ -304,6 +306,7 @@ class Grammar extends BaseGrammar
     {
         $sql = '';
 
+        // @phpstan-ignore foreach.nonIterable (called only for a query with unions)
         foreach ($query->unions as $union) {
             $sql .= $this->compileUnion($union);
         }
@@ -424,6 +427,7 @@ class Grammar extends BaseGrammar
     protected function compileMutation(Builder $query, string $command): string
     {
         $this->ensureCanWrite($query, allowCluster: true, allowPartition: true);
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         $sql = 'alter table ' . $this->wrapTable($query->from);
 
         if ($query->cluster !== null) {

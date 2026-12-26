@@ -410,6 +410,7 @@ class Route
      */
     protected function callableDispatcher(): CallableDispatcher
     {
+        // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
         return $this->callableDispatcher ??= $this->container->make(CallableDispatcher::class);
     }
 
@@ -448,6 +449,7 @@ class Route
         }
 
         if ($this->controller !== null) {
+            // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
             if ($this->controllerRevision === $this->container->resolutionRevision()) {
                 return $this->controller;
             }
@@ -460,14 +462,17 @@ class Route
         }
 
         $class = ltrim((string) $this->getControllerClass(), '\\');
+        // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
         $controller = $this->container->make($class);
 
         // Binding attributes can establish the lifetime during the first resolution.
+        // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
         if ($this->container->canReuseSharedInstance($class, $controller)) {
             if ($this->instanceMiddlewareAttributes !== null) {
                 $this->forgetControllerAndMiddleware();
             }
 
+            // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
             $this->controllerRevision = $this->container->resolutionRevision();
 
             return $this->controller = $controller;
@@ -967,6 +972,7 @@ class Route
     public function where(array|string $name, ?string $expression = null): static
     {
         foreach ($this->parseWhere($name, $expression) as $name => $expression) {
+            // @phpstan-ignore assign.propertyType (a parameter named as a string comes with its expression)
             $this->wheres[$name] = $expression;
             $this->compiled = null;
         }
@@ -1286,6 +1292,7 @@ class Route
      */
     protected function addGroupNamespaceToStringUses(string $action): string
     {
+        // @phpstan-ignore method.nonObject (the router gives a route its router when it is created)
         $groupStack = last($this->router->getGroupStack());
 
         if (isset($groupStack['namespace']) && ! str_starts_with($action, '\\')) {
@@ -1398,6 +1405,7 @@ class Route
      */
     public function gatherMiddleware(): array
     {
+        // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
         if ($this->controllerRevision !== null && $this->controllerRevision !== $this->container->resolutionRevision()) {
             $this->forgetControllerAndMiddleware();
         }
@@ -1779,8 +1787,11 @@ class Route
             return $this->controllerDispatcher;
         }
 
+        // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
         return $this->controllerDispatcher = $this->container->bound(ControllerDispatcherContract::class)
+            // @phpstan-ignore method.nonObject (the router gives a route its container before it is dispatched)
             ? $this->container->make(ControllerDispatcherContract::class)
+            // @phpstan-ignore argument.type (the router gives a route its container before it is dispatched)
             : new ControllerDispatcher($this->container);
     }
 

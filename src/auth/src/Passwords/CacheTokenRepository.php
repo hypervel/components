@@ -69,6 +69,7 @@ class CacheTokenRepository implements TokenRepositoryInterface
      */
     protected function tokenExpired(string $createdAt): bool
     {
+        // @phpstan-ignore method.nonObject (Carbon throws for a date that does not match the format unless strict mode is off)
         return CarbonImmutable::createFromFormat($this->format, $createdAt)->addSeconds($this->expires)->isPast();
     }
 
@@ -91,6 +92,7 @@ class CacheTokenRepository implements TokenRepositoryInterface
             return false;
         }
 
+        // @phpstan-ignore method.nonObject (Carbon throws for a date that does not match the format unless strict mode is off)
         return CarbonImmutable::createFromFormat($this->format, $createdAt)->addSeconds(
             $this->throttle
         )->isFuture();

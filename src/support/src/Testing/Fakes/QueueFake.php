@@ -688,6 +688,7 @@ class QueueFake extends QueueManager implements Fake, Queue
 
             $result = null;
         } else {
+            // @phpstan-ignore method.nonObject (a fake that lets jobs through is created with the queue factory)
             $queueConnection = $this->queue->connection(
                 $connection ?? (is_object($job) ? $this->getAttributeValue($job, Connection::class, 'connection') : null)
             );

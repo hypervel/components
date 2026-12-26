@@ -83,6 +83,7 @@ class ScheduleTestCommand extends Command
 
         $command = $event instanceof CallbackEvent
             ? $summary
+            // @phpstan-ignore argument.type (only callback events have no command)
             : Event::normalizeCommand($event->command);
 
         if (! $event instanceof CallbackEvent && ! $event->isSystem) {

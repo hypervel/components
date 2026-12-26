@@ -19,6 +19,7 @@ class EmailVerificationPromptController extends Controller
     {
         $user = $request->user();
 
+        // @phpstan-ignore method.nonObject (Fortify's verification routes require authentication)
         return $user->hasVerifiedEmail()
             ? app(RedirectAsIntended::class, ['name' => 'email-verification'])
             : app(VerifyEmailViewResponse::class);

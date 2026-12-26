@@ -264,6 +264,7 @@ class BroadcastingInstallCommand extends Command
     protected function installDriverPackages(): void
     {
         $packages = array_filter(
+            // @phpstan-ignore offsetAccess.invalidOffset (`handle()` resolves the driver first)
             $this->driverPackages[$this->driver] ?? [],
             // Composer enforces explicit constraints, since an installed version may be incompatible.
             fn (string $constraint, string $package): bool => $constraint !== '*' || ! InstalledVersions::isInstalled($package),

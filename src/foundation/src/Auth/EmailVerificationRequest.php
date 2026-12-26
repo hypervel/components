@@ -51,13 +51,16 @@ class EmailVerificationRequest extends FormRequest
      */
     public function fulfill(): void
     {
+        // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
         if (! $this->user()->hasVerifiedEmail()) {
+            // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
             $this->user()->markEmailAsVerified();
 
             /** @var Dispatcher $events */
             $events = app('events');
 
             if ($events->hasListeners(Verified::class)) {
+                // @phpstan-ignore argument.type (the request was authorized, so it has a user)
                 $events->dispatch(new Verified($this->user()));
             }
         }

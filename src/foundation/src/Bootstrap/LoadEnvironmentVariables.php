@@ -28,6 +28,7 @@ class LoadEnvironmentVariables
 
         try {
             DotenvManager::safeLoad(
+                // @phpstan-ignore argument.type (an application that loads its environment has a base path)
                 [$app->environmentPath()],
                 $app->environmentFile()
             );

@@ -181,8 +181,10 @@ trait TypedValue
 
         if (extension_loaded('intl')) {
             $iterator = IntlBreakIterator::createWordInstance('');
+            // @phpstan-ignore method.nonObject (the root locale always has a word iterator)
             $iterator->setText($before);
             $endByte = strlen($before);
+            // @phpstan-ignore method.nonObject (the root locale always has a word iterator)
             $wordStartByte = $iterator->preceding($endByte);
 
             if ($wordStartByte === IntlBreakIterator::DONE) {

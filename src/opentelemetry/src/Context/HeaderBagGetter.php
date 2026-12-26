@@ -42,6 +42,7 @@ class HeaderBagGetter implements ExtendedPropagationGetterInterface
      */
     public function getAll($carrier, string $key): array
     {
+        // @phpstan-ignore return.type (a received header has a string value)
         return $this->headerBag($carrier)->all($key);
     }
 

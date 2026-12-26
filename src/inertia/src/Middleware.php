@@ -289,6 +289,7 @@ class Middleware
      */
     protected function redirectHasFragment(Response $response): bool
     {
+        // @phpstan-ignore argument.type (`HeaderBag::get()` with a string default returns null only for a header set to null)
         return str_contains($response->headers->get('Location', ''), '#');
     }
 

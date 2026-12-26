@@ -162,6 +162,7 @@ trait ManagesComponents
     {
         $state = RenderState::current();
         $current = $this->currentComponent();
+        // @phpstan-ignore offsetAccess.nonArray (a slot was started)
         [$name, $attributes] = array_pop($state->slotStack[$current]);
 
         // @phpstan-ignore argument.type (the buffer opened when the slot started is still active)

@@ -279,6 +279,7 @@ trait AsPivot
             ));
         }
 
+        // @phpstan-ignore return.type (`setTable()` has just set the table)
         return $this->table;
     }
 

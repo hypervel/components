@@ -17,6 +17,7 @@ class HostValidator implements ValidatorInterface
      */
     public function matches(Route $route, Request $request): bool
     {
+        // @phpstan-ignore method.nonObject (the route is compiled before this runs)
         $hostRegex = $route->getCompiled()->getHostRegex();
 
         if (is_null($hostRegex)) {

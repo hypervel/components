@@ -283,6 +283,7 @@ class Dispatcher implements QueueingDispatcher
     {
         $connection = $this->queueRoutes()->resolveConnection($command);
 
+        // @phpstan-ignore argument.type (the bus service provider sets the queue resolver)
         $queue = call_user_func($this->queueResolver, $connection);
 
         if (! $queue instanceof Queue) {

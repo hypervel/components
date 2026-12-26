@@ -180,6 +180,7 @@ class GetTagItems
             $client = $connection->client();
             foreach ($values as $index => $value) {
                 if (is_string($value)) {
+                    // @phpstan-ignore method.nonObject (a connection given to the callback is connected)
                     $values[$index] = $client->_unpack($value);
                 }
             }

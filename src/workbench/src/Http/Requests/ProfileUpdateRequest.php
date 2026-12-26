@@ -26,6 +26,7 @@ class ProfileUpdateRequest extends FormRequest
                 'email',
                 'max:255',
                 // Check the authenticated model's own table and key instead of the base User model's.
+                // @phpstan-ignore classConstant.nonObject (Workbench's account routes require authentication), argument.type (Workbench's account routes require authentication)
                 Rule::unique($this->user()::class)->ignore($this->user()),
             ],
         ];

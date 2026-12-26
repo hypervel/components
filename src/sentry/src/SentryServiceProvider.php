@@ -397,6 +397,7 @@ class SentryServiceProvider extends ServiceProvider
         $this->app->singleton(BacktraceHelper::class, function (): BacktraceHelper {
             $sentry = $this->app->make(HubInterface::class);
 
+            // @phpstan-ignore method.nonObject (the Sentry hub is created with a client)
             $options = $sentry->getClient()->getOptions();
 
             return new BacktraceHelper($options, new RepresentationSerializer($options));

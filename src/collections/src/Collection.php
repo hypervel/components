@@ -1128,6 +1128,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             $results[] = array_pop($this->items);
         }
 
+        // @phpstan-ignore return.type (the loop pops no more items than the collection holds)
         return $this->newInstance($results);
     }
 

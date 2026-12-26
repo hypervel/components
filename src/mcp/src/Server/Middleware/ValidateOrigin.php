@@ -42,6 +42,7 @@ class ValidateOrigin
     {
         $origins = $request->headers->all('origin');
 
+        // @phpstan-ignore argument.type (a received header has a string value)
         if ($origins === [] || (count($origins) === 1 && $this->allowed($origins[0]))) {
             return $next($request);
         }

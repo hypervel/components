@@ -687,7 +687,7 @@ class Builder extends BaseBuilder implements Transient
     protected function addSetOperation(Closure|BaseBuilder|EloquentBuilder $query, string $type, bool $all): static
     {
         parent::union($query, $all);
-        // @phpstan-ignore assign.propertyType (this sets the type of the union just appended)
+        // @phpstan-ignore assign.propertyType (this sets the type of the union just appended), argument.type (the union was just appended)
         $this->unions[array_key_last($this->unions)]['type'] = $type;
 
         return $this;
@@ -1586,6 +1586,7 @@ class Builder extends BaseBuilder implements Transient
         $property = $this->unions ? 'unionOrders' : 'orders';
         $fill = array_filter(compact('from', 'to', 'step', 'staleness'), static fn (mixed $value): bool => $value !== null);
         $bindings = $this->cleanBindings(\array_values($fill));
+        // @phpstan-ignore argument.type (`orderBy()` just appended an order clause)
         $index = array_key_last($this->{$property});
         $this->{$property}[$index]['fill'] = $fill;
         $this->addOrderBindings($bindings);
@@ -1806,7 +1807,7 @@ class Builder extends BaseBuilder implements Transient
     public function whereGlobalIn(ExpressionContract|string $column, mixed $values, string $boolean = 'and', bool $not = false): static
     {
         $this->whereIn($column, $values, $boolean, $not);
-        // @phpstan-ignore assign.propertyType (this sets the type of the predicate just appended)
+        // @phpstan-ignore assign.propertyType (this sets the type of the predicate just appended), offsetAccess.invalidOffset (the predicate was just appended)
         $this->wheres[array_key_last($this->wheres)]['type'] = $not ? 'GlobalNotIn' : 'GlobalIn';
 
         return $this;

@@ -558,6 +558,7 @@ class TestResponse implements ArrayAccess
             "Cookie [{$cookieName}] not present on response."
         );
 
+        // @phpstan-ignore method.nonObject (the cookie was asserted present above)
         $expiresTime = $cookie->getExpiresTime();
         $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
@@ -581,6 +582,7 @@ class TestResponse implements ArrayAccess
             "Cookie [{$cookieName}] not present on response."
         );
 
+        // @phpstan-ignore method.nonObject (the cookie was asserted present above)
         $expiresTime = $cookie->getExpiresTime();
         $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
@@ -619,6 +621,7 @@ class TestResponse implements ArrayAccess
                 }
 
                 $decryptedValue = CookieValuePrefix::remove(
+                    // @phpstan-ignore argument.type (a cookie being decrypted has a value)
                     app('encrypter')->decrypt($cookie->getValue(), $unserialize)
                 );
 

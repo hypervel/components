@@ -409,6 +409,7 @@ class RedisJobRepository implements JobRepository
      */
     protected function updateRetryInformationOnParent(JobPayload $payload, bool $failed): void
     {
+        // @phpstan-ignore argument.type (called only for a retry)
         $this->updateRetries($payload->retryOf(), fn (array $retries) => $this->updateRetryStatus($payload, $retries, $failed));
     }
 
@@ -667,10 +668,12 @@ class RedisJobRepository implements JobRepository
             $client = $connection->client();
 
             do {
+                // @phpstan-ignore method.nonObject (a connection given to the callback is connected)
                 $retries = $stored === '' ? [] : json_decode($client->_unpack($stored), true, flags: JSON_THROW_ON_ERROR);
 
                 $stored = $connection->evalWithShaCache(LuaScripts::updateRetries(), [$id], [
                     $stored,
+                    // @phpstan-ignore method.nonObject (a connection given to the callback is connected)
                     $client->_pack(json_encode($update($retries), JSON_THROW_ON_ERROR)),
                 ]);
             } while (is_string($stored));

@@ -87,6 +87,7 @@ trait PlanExecutor
                 continue;
             }
 
+            // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
             if ($this->stopOnFirstFailure && $this->messages->isNotEmpty()) {
                 break;
             }
@@ -140,6 +141,7 @@ trait PlanExecutor
                     break;
                 }
 
+                // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
                 if ($plan->bail && $this->messages->has($cleanedAttribute)) {
                     break;
                 }
@@ -172,6 +174,7 @@ trait PlanExecutor
                 continue;
             }
 
+            // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
             if ($this->stopOnFirstFailure && $this->messages->isNotEmpty()) {
                 break;
             }

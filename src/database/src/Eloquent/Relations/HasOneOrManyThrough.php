@@ -264,8 +264,10 @@ abstract class HasOneOrManyThrough extends Relation
             $throughKey = $this->getDictionaryKey($readDate !== null && is_string($throughKey) ? $readDate($throughKey) : $throughKey);
 
             if ($isAssociative) {
+                // @phpstan-ignore offsetAccess.invalidOffset (the join excludes rows without a through key)
                 $dictionary[$throughKey][$key] = $result;
             } else {
+                // @phpstan-ignore offsetAccess.invalidOffset (the join excludes rows without a through key)
                 $dictionary[$throughKey][] = $result;
             }
         }
@@ -487,6 +489,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $model;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 
@@ -606,6 +609,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $result;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 

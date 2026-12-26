@@ -49,6 +49,7 @@ class ArtifactGenerator
 
         foreach ($classes->all() as $schema) {
             $data[] = $schema->kind === ArtifactKind::Data ? $generator->generate($schema)
+                // @phpstan-ignore argument.type (a class of the enum kind has an enum shape)
                 : $enums->generate($schema->className, $schema->path, $schema->node->enum, $schema->primary, $schema->documentation->description, $schema->documentation->deprecated);
         }
 
@@ -116,6 +117,7 @@ class ArtifactGenerator
             ...array_values($resourceArtifacts),
             $connector,
         ] as $artifact) {
+            // @phpstan-ignore argument.type (only a backed enum has a class, and the enum generator returns an artifact for one)
             $registry->add($artifact);
         }
 

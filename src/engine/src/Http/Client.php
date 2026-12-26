@@ -166,6 +166,7 @@ class Client implements ClientInterface
                 $client->statusCode,
                 $this->decodeHeaders($headers),
                 $body,
+                // @phpstan-ignore offsetAccess.notFound (a completed request has its stats)
                 $client->stats['http_version'] === 1 ? '1.0' : '1.1',
             );
         } catch (SwooleException $exception) {
@@ -252,8 +253,10 @@ class Client implements ClientInterface
         $body = '';
         $started = hrtime(true);
         try {
+            // @phpstan-ignore method.nonObject (the stream is read while the client is connected)
             while (($chunk = $socket->recvWithBuffer()) !== '') {
                 if ($chunk === false) {
+                    // @phpstan-ignore property.nonObject (the stream is read while the client is connected), property.nonObject (the stream is read while the client is connected)
                     $this->throwFailure($socket->errCode, $socket->errMsg);
                 }
                 $body .= $chunk;
@@ -262,6 +265,7 @@ class Client implements ClientInterface
             return $body;
         } finally {
             // Swoole stops accounting for the response when it hands off the socket.
+            // @phpstan-ignore offsetAccess.notFound (a completed request has its stats)
             $this->client->stats['total_time'] += (hrtime(true) - $started) / 1e9;
             $this->client->stats['size_download'] = strlen($body);
         }

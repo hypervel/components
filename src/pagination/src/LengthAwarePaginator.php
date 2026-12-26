@@ -162,6 +162,7 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
             'active' => false,
         ];
 
+        // @phpstan-ignore return.type (the reserved first slot is filled with the previous link)
         return $links;
     }
 

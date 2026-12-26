@@ -315,6 +315,7 @@ class MySqlGrammar extends Grammar
      */
     protected function compileLegacyGroupLimit(Builder $query): string
     {
+        // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
         $limit = $query->groupLimit['value'];
         $offset = $query->offset;
 
@@ -325,6 +326,7 @@ class MySqlGrammar extends Grammar
             $query->offset = null;
         }
 
+        // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
         $column = last(explode('.', $query->groupLimit['column']));
         $column = $this->wrap($column);
 
@@ -334,6 +336,7 @@ class MySqlGrammar extends Grammar
         $orders = (array) $query->orders;
 
         array_unshift($orders, [
+            // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
             'column' => $query->groupLimit['column'],
             'direction' => 'asc',
         ]);

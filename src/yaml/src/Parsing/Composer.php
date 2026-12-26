@@ -377,6 +377,7 @@ class Composer
             return;
         }
 
+        // @phpstan-ignore offsetAccess.nonArray (a composed document has its range)
         [$offset, , $end] = $document->range;
 
         while ($offset < $end) {

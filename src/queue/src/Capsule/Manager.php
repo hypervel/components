@@ -80,6 +80,7 @@ class Manager
      */
     public static function connection(UnitEnum|string|null $connection = null): Queue
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->getConnection($connection);
     }
 
@@ -88,6 +89,7 @@ class Manager
      */
     public static function push(object|string $job, mixed $data = '', UnitEnum|string|null $queue = null, UnitEnum|string|null $connection = null): mixed
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->connection($connection)->push($job, $data, $queue);
     }
 
@@ -98,6 +100,7 @@ class Manager
      */
     public static function bulk(array $jobs, mixed $data = '', UnitEnum|string|null $queue = null, UnitEnum|string|null $connection = null): mixed
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->connection($connection)->bulk($jobs, $data, $queue);
     }
 
@@ -106,6 +109,7 @@ class Manager
      */
     public static function later(DateInterval|DateTimeInterface|int $delay, object|string $job, mixed $data = '', UnitEnum|string|null $queue = null, UnitEnum|string|null $connection = null): mixed
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->connection($connection)->later($delay, $job, $data, $queue);
     }
 

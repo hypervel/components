@@ -507,6 +507,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
         }
 
         $path = trim($path . '/' . $name, '/');
+        // @phpstan-ignore method.nonObject (a file is given with its name)
         $source = is_string($file) ? $file : $file->getRealPath();
         $stream = $source === false ? false : @fopen($source, 'r');
 

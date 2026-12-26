@@ -988,6 +988,7 @@ trait QueriesRelationships
             $query->orders = null;
             $query->setBindings([], 'order');
 
+            // @phpstan-ignore argument.type (the existence query always selects a column)
             if (count($query->columns) > 1) {
                 $query->columns = [$query->columns[0]];
                 $query->bindings['select'] = [];

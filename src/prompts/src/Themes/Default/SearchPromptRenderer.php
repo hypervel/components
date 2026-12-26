@@ -35,6 +35,7 @@ class SearchPromptRenderer extends Renderer implements Scrolling
             'submit' => (string) $this
                 ->box(
                     $this->dim($this->truncate($prompt->label, $prompt->terminal()->cols() - 6)),
+                    // @phpstan-ignore argument.type (a submitted prompt has a selected option)
                     $this->truncate($prompt->label(), $maxWidth),
                 ),
 

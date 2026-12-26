@@ -122,6 +122,7 @@ class MonitorCommand extends DatabaseInspectionCommand
             $this->events->dispatch(
                 new DatabaseBusy(
                     $database['database'],
+                    // @phpstan-ignore argument.type (only a database with a connection count is reported as busy)
                     $database['connections']
                 )
             );

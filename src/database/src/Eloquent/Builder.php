@@ -844,6 +844,7 @@ class Builder implements BuilderContract
             return $result;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 
@@ -1003,6 +1004,7 @@ class Builder implements BuilderContract
             return $model;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 

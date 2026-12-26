@@ -461,6 +461,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         }
 
         if ($this->options->get('request_headers') !== []) {
+            // @phpstan-ignore argument.type (a received header has a string value)
             $attributes += $this->httpAttributes->requestHeaderAttributes($request->headers->all());
         }
 
@@ -517,6 +518,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         $attributes = $contentLength === null ? [] : [HttpTelemetryAttributes::RESPONSE_BODY_SIZE => $contentLength];
 
         if ($this->options->get('response_headers') !== []) {
+            // @phpstan-ignore argument.type (an allowlisted response header has string values)
             $attributes += $this->httpAttributes->responseHeaderAttributes($response->headers->all());
         }
 

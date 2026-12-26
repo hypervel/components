@@ -16,6 +16,7 @@ trait InteractsWithFlashData
      */
     public function old(?string $key = null, mixed $default = null): mixed
     {
+        // @phpstan-ignore argument.type (a model default is given with a key)
         $default = $default instanceof Model ? $default->getAttribute($key) : $default;
 
         return $this->hasSession() ? $this->session()->getOldInput($key, $default) : $default;

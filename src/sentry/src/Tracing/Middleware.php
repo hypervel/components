@@ -152,7 +152,9 @@ class Middleware
         }
 
         $context = continueTrace(
+            // @phpstan-ignore argument.type (`HeaderBag::get()` with a string default returns null only for a header set to null)
             $request->header('sentry-trace', ''),
+            // @phpstan-ignore argument.type (`HeaderBag::get()` with a string default returns null only for a header set to null)
             $request->header('baggage', '')
         );
 
@@ -293,6 +295,7 @@ class Middleware
         }
 
         // Streamed and file responses have no content (`false`), which the collector skips
+        // @phpstan-ignore argument.type (the collector joins the values, and a response has no Referer header for it to parse)
         return HttpSpanDataCollector::collectHeaders($policy, $type, $response->headers->all())
             + HttpSpanDataCollector::collectCookiePairs($policy, $type, $cookies)
             + HttpSpanDataCollector::collectBody($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type', ''));

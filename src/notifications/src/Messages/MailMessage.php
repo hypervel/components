@@ -435,6 +435,7 @@ class MailMessage extends SimpleMessage implements Renderable
             ->make(Markdown::class);
 
         return (string) $markdown->render(
+            // @phpstan-ignore argument.type (a message without a view has a Markdown template)
             $this->markdown,
             $this->data(),
             theme: $this->theme ?: $markdown->getTheme()

@@ -505,6 +505,7 @@ class Parser
             return;
         }
 
+        // @phpstan-ignore argument.type (a scalar or flow collection on the stack has a parent)
         $start = $this->takeKeyProperties($this->peek(2));
         $separator = $scalar->end;
         $separator[] = $this->sourceToken();
@@ -867,10 +868,12 @@ class Parser
 
             if ($parent instanceof BlockCollection && $parent->type === TokenType::BlockMap
                 && (($this->type === TokenType::MapValueIndicator && $parent->indent === $collection->indent)
+                    // @phpstan-ignore property.nonObject (a block collection on the stack has an item)
                     || ($this->type === TokenType::Newline && array_last($parent->items)->separator === null))) {
                 $this->pop();
                 $this->step();
             } elseif ($this->type === TokenType::MapValueIndicator && ! $parent instanceof FlowCollection) {
+                // @phpstan-ignore argument.type (a scalar or flow collection on the stack has a parent)
                 $start = $this->takeKeyProperties($parent);
                 $this->normalizeFlowSequenceItems($collection);
                 $separator = array_splice($collection->end, 1);

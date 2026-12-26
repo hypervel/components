@@ -29,12 +29,16 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         $request->user()->fill($request->validated());
 
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         if ($request->user()->isDirty('email')) {
+            // @phpstan-ignore property.nonObject (Workbench's account routes require authentication)
             $request->user()->email_verified_at = null;
         }
 
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         $request->user()->save();
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
@@ -53,6 +57,7 @@ class ProfileController extends Controller
 
         Auth::logout();
 
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         $user->delete();
 
         $request->session()->invalidate();

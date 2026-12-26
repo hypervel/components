@@ -642,6 +642,7 @@ class TextGenerationLoop
     protected function stepCompleted(?RunContext $context, ?StepResult $attempt, StepResponse $response): void
     {
         if ($attempt !== null) {
+            // @phpstan-ignore property.nonObject (an attempt records its step and start time), argument.type (an attempt records its step and start time)
             $context?->stepCompleted($attempt->context, $response, $this->elapsedMilliseconds($attempt->startedAt), $attempt->step->model);
         }
     }
@@ -652,6 +653,7 @@ class TextGenerationLoop
     protected function stepFailed(?RunContext $context, ?StepResult $attempt, Throwable $exception): void
     {
         if ($attempt !== null) {
+            // @phpstan-ignore property.nonObject (an attempt records its step and start time), argument.type (an attempt records its step and start time)
             $context?->stepFailed($attempt->context, $exception, $this->elapsedMilliseconds($attempt->startedAt), $attempt->step->model);
         }
     }
@@ -1156,6 +1158,7 @@ class TextGenerationLoop
         return $this->recordedToolResult(match (true) {
             ! $tool instanceof Tool && CoroutineContext::get(self::REPAIR_TOOL_CALLS_CONTEXT_KEY, false) => $this->toolResult($toolCall, "Tool '{$toolCall->name}' does not exist. Available tools: {$this->availableToolNames($tools)}.", failed: true),
             $isFinalStep => $this->toolResult($toolCall, 'The agent reached its maximum number of steps without running this tool call.', failed: true),
+            // @phpstan-ignore argument.type (`resolveToolCalls()` throws for a missing tool unless one of the arms above handles it)
             default => $this->executedToolResult($toolCall, $tool, $context),
         }, $context);
     }

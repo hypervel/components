@@ -116,6 +116,7 @@ class HasOneThrough extends HasOneOrManyThrough implements SupportsPartialRelati
     {
         $firstKey = $this->qualifySubSelectColumn($this->firstKey);
 
+        // @phpstan-ignore foreach.nonIterable (the one-of-many joins were just merged into the query)
         foreach ($query->getQuery()->joins as $join) {
             foreach ($join->wheres as $key => $where) {
                 if (($where['first'] ?? null) === $firstKey && ($where['second'] ?? null) === $this->getQualifiedFirstKeyName()) {

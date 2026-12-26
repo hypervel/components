@@ -164,7 +164,9 @@ trait PerformsDatabaseVectorSearch
         [$scores, $models] = [[], []];
 
         foreach ([
+            // @phpstan-ignore offsetAccess.notFound (called only for a hybrid search)
             [$textModels, $builder->hybridSearch['text_weight']],
+            // @phpstan-ignore offsetAccess.notFound (called only for a hybrid search)
             [$semanticModels, $builder->hybridSearch['semantic_weight']],
         ] as [$rankedModels, $weight]) {
             $seen = [];

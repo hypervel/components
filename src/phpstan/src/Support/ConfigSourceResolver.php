@@ -1155,6 +1155,7 @@ class ConfigSourceResolver
                     throw new ConstExprEvaluationException('Unpacked arguments are not constant.');
                 }
 
+                // @phpstan-ignore method.nonObject (the evaluator runs the callback after it is created), method.nonObject (the evaluator runs the callback after it is created)
                 return dirname($evaluator->evaluateDirectly($path->value), $levels === null ? 1 : $evaluator->evaluateDirectly($levels->value));
             }
 
