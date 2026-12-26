@@ -194,6 +194,11 @@ class SupervisorOptions
     {
         return tap(new static($array['name'], $array['connection'], $array['queue'] ?? null), function ($options) use ($array) {
             foreach ($array as $key => $value) {
+                // The constructor resolved the queue, so a null or empty value must not replace it.
+                if ($key === 'queue') {
+                    continue;
+                }
+
                 $options->{$key} = $value;
             }
         });
