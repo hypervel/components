@@ -63,7 +63,7 @@ class AuthorizationResponse
      * Send protocol fields through the selected authorization response mode.
      *
      * @param array<string, null|string> $parameters
-     * @param array<string, list<string>> $headers
+     * @param array<array-key, list<null|string>> $headers
      */
     protected function render(string $redirectUri, array $parameters, string $mode, array $headers = []): Response
     {

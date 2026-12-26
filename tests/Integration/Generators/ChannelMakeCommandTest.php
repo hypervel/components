@@ -21,4 +21,17 @@ class ChannelMakeCommandTest extends TestCase
             'class FooChannel',
         ], 'app/Broadcasting/FooChannel.php');
     }
+
+    public function testItCanGenerateChannelFileWhenTheUserProviderHasNoModel(): void
+    {
+        config(['auth.providers.users' => ['driver' => 'database', 'table' => 'users']]);
+
+        $this->artisan('make:channel', ['name' => 'FooChannel'])
+            ->assertExitCode(0);
+
+        $this->assertFileContains([
+            'use App\Models\User;',
+            'public function join(User $user): array|bool',
+        ], 'app/Broadcasting/FooChannel.php');
+    }
 }

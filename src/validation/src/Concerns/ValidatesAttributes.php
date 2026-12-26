@@ -59,7 +59,6 @@ use function array_is_list;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
-use function array_pad;
 use function array_reduce;
 use function array_replace;
 use function array_slice;
@@ -975,7 +974,7 @@ trait ValidatesAttributes
 
         [$numerator, $denominator] = array_replace(
             [1, 1],
-            array_filter(sscanf($parameters['ratio'], '%f/%d'))
+            array_filter(sscanf($parameters['ratio'], '%f/%d') ?? [])
         );
 
         $precision = 1 / (max(($width + $height) / 2, $height) + 1);
@@ -996,7 +995,7 @@ trait ValidatesAttributes
 
         [$minNumerator, $minDenominator] = array_replace(
             [1, 1],
-            array_filter(sscanf($parameters['min_ratio'], '%f/%d'))
+            array_filter(sscanf($parameters['min_ratio'], '%f/%d') ?? [])
         );
 
         $precision = 1 / (max(($width + $height) / 2, $height) + 1);
@@ -1017,7 +1016,7 @@ trait ValidatesAttributes
 
         [$maxNumerator, $maxDenominator] = array_replace(
             [1, 1],
-            array_filter(sscanf($parameters['max_ratio'], '%f/%d'))
+            array_filter(sscanf($parameters['max_ratio'], '%f/%d') ?? [])
         );
 
         $precision = 1 / (max(($width + $height) / 2, $height) + 1);
@@ -2363,9 +2362,15 @@ trait ValidatesAttributes
             return false;
         }
 
-        return $value->getPath() !== ''
-            && (in_array($value->getMimeType(), $parameters)
-                || in_array(explode('/', $value->getMimeType())[0] . '/*', $parameters));
+        if ($value->getPath() === '') {
+            return false;
+        }
+
+        $mimeType = $value->getMimeType();
+
+        return $mimeType !== null
+            && (in_array($mimeType, $parameters)
+                || in_array(explode('/', $mimeType)[0] . '/*', $parameters));
     }
 
     /**
@@ -3373,14 +3378,14 @@ trait ValidatesAttributes
      * Parse named parameters to $key => $value items.
      *
      * @param array<int, string> $parameters
-     * @return null|array<string, ?string>
+     * @return ($parameters is non-empty-array ? array<string, ?string> : null)
      */
     public function parseNamedParameters(array $parameters): ?array
     {
         return array_reduce($parameters, function ($result, $item) {
-            [$key, $value] = array_pad(explode('=', $item, 2), 2, null);
+            $parts = explode('=', $item, 2);
 
-            $result[$key] = $value;
+            $result[$parts[0]] = $parts[1] ?? null;
 
             return $result;
         });
@@ -3389,7 +3394,13 @@ trait ValidatesAttributes
     /**
      * Require a certain number of parameters to be present.
      *
-     * @param array<array-key, mixed> $parameters
+     * @template TKey of array-key
+     * @template TValue
+     *
+     * @param positive-int $count
+     * @param array<TKey, TValue> $parameters
+     *
+     * @phpstan-assert non-empty-array<TKey, TValue> $parameters
      *
      * @throws InvalidArgumentException
      */

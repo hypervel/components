@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\View\Compilers\Concerns;
 
 use function explode;
-use function preg_replace;
+use function str_replace;
 use function trim;
 
 trait CompilesInjections
@@ -15,7 +15,7 @@ trait CompilesInjections
      */
     protected function compileInject(string $expression): string
     {
-        $segments = explode(',', preg_replace('/[\(\)]/', '', $expression));
+        $segments = explode(',', str_replace(['(', ')'], '', $expression));
 
         $variable = trim($segments[0], " '\"");
 

@@ -14,7 +14,6 @@ use Hypervel\Support\Stringable;
 
 use function dirname;
 use function file_exists;
-use function preg_replace;
 use function sprintf;
 use function str_replace;
 use function trim;
@@ -116,8 +115,8 @@ class ViewMakeCommand extends GeneratorCommand
             return false;
         }
 
-        $contents = preg_replace(
-            ['/\{{ namespace \}}/', '/\{{ class \}}/', '/\{{ name \}}/'],
+        $contents = str_replace(
+            ['{{ namespace }}', '{{ class }}', '{{ name }}'],
             [$this->testNamespace(), $this->testClassName(), $this->testViewName()],
             File::get($this->getTestStub()),
         );

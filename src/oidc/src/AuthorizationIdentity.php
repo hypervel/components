@@ -29,6 +29,8 @@ class AuthorizationIdentity
      *
      * @param array{aud?: null|string, nonce: null|string, max_age: null|int, acr_values: list<string>, login_hint: null|string, hint_sub: null|string, claims: array<string, array<string, array<string, mixed>>>} $request
      * @return array<string, mixed>
+     *
+     * @phpstan-assert !null $provider
      */
     public function capture(Authenticatable $user, ?string $provider, string $guard, Client $client, array $request): array
     {

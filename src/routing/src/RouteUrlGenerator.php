@@ -7,6 +7,7 @@ namespace Hypervel\Routing;
 use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Routing\Exceptions\UrlGenerationException;
 use Hypervel\Support\Arr;
+use RuntimeException;
 use Stringable;
 use UnitEnum;
 
@@ -21,6 +22,7 @@ use function is_array;
 use function is_int;
 use function is_string;
 use function ltrim;
+use function preg_last_error_msg;
 use function preg_match_all;
 use function preg_quote;
 use function preg_replace;
@@ -119,12 +121,12 @@ class RouteUrlGenerator
         $uri = strtr(rawurlencode($uri), $this->dontEncode);
 
         if (! $absolute) {
-            $uri = preg_replace('#^(//|[^/?])+#', '', $uri);
+            $uri = preg_replace('#^(//|[^/?])+#', '', $uri) ?? throw new RuntimeException(preg_last_error_msg());
 
             if ($base = $this->url->getRequest()->getBaseUrl()) {
                 $encodedBase = strtr(rawurlencode($base), $this->dontEncode);
 
-                $uri = preg_replace('#^' . preg_quote($encodedBase, '#') . '#i', '', $uri);
+                $uri = preg_replace('#^' . preg_quote($encodedBase, '#') . '#i', '', $uri) ?? throw new RuntimeException(preg_last_error_msg());
             }
 
             return '/' . ltrim($uri, '/');
@@ -344,9 +346,9 @@ class RouteUrlGenerator
             return (! isset($parameters[0]) && ! str_ends_with($match[0], '?}'))
                 ? $match[0]
                 : $this->encodeParameter(Arr::pull($parameters, 0));
-        }, $path);
+        }, $path) ?? throw new RuntimeException(preg_last_error_msg());
 
-        return trim(preg_replace('/\{.*?\?\}/', '', $path), '/');
+        return trim(preg_replace('/\{.*?\?\}/', '', $path) ?? throw new RuntimeException(preg_last_error_msg()), '/');
     }
 
     /**
@@ -382,7 +384,7 @@ class RouteUrlGenerator
             }
 
             return $m[0];
-        }, $path);
+        }, $path) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

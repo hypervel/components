@@ -395,7 +395,7 @@ trait InteractsWithDatabase
      */
     protected function newModelFor(Model|string|null $table): ?Model
     {
-        return is_subclass_of($table, Model::class) ? (new $table) : null;
+        return $table !== null && is_subclass_of($table, Model::class) ? (new $table) : null;
     }
 
     /**

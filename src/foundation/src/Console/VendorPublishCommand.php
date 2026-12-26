@@ -14,6 +14,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter as LocalAdapter;
 use League\Flysystem\MountManager;
@@ -33,6 +34,7 @@ use function dirname;
 use function explode;
 use function Hypervel\Prompts\search;
 use function implode;
+use function in_array;
 use function is_string;
 use function preg_filter;
 use function preg_match;
@@ -113,9 +115,13 @@ class VendorPublishCommand extends Command
             return;
         }
 
-        [$this->provider, $this->tags] = [
-            $this->option('provider'), (array) $this->option('tag'),
-        ];
+        $tags = (array) $this->option('tag');
+
+        if (in_array(null, $tags, true)) {
+            throw new InvalidArgumentException('The --tag option requires a value.');
+        }
+
+        [$this->provider, $this->tags] = [$this->option('provider'), $tags];
 
         if (! $this->provider && ! $this->tags) {
             $this->promptForProviderOrTag();

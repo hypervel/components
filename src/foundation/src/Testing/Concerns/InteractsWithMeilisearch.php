@@ -75,6 +75,8 @@ trait InteractsWithMeilisearch
 
     /**
      * Initialize the Meilisearch client.
+     *
+     * @phpstan-assert !null $this->meilisearch
      */
     protected function initializeMeilisearchClient(): void
     {

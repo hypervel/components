@@ -71,6 +71,8 @@ trait InteractsWithTypesense
 
     /**
      * Initialize the Typesense client.
+     *
+     * @phpstan-assert !null $this->typesense
      */
     protected function initializeTypesenseClient(): void
     {

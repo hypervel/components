@@ -101,15 +101,15 @@ class AuthorizationServer extends LeagueAuthorizationServer
      */
     public function respondToDeviceAuthorizationRequest(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return TokenIssuance::run($this->servers, fn (): ResponseInterface => $this->currentServer()->issueDeviceAuthorization($request, $response));
+        return TokenIssuance::run($this->servers, fn (TokenIssuance $issuance): ResponseInterface => $this->currentServer()->issueDeviceAuthorization($request, $response, $issuance));
     }
 
     /**
      * Issue a device authorization response on the selected server.
      */
-    protected function issueDeviceAuthorization(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    protected function issueDeviceAuthorization(ServerRequestInterface $request, ResponseInterface $response, TokenIssuance $issuance): ResponseInterface
     {
-        return parent::respondToDeviceAuthorizationRequest($this->prepareRequest($request), $response);
+        return parent::respondToDeviceAuthorizationRequest($this->prepareRequest($request, $issuance), $response);
     }
 
     /**
@@ -141,7 +141,7 @@ class AuthorizationServer extends LeagueAuthorizationServer
     {
         return TokenIssuance::run(
             $this->servers,
-            fn (): ResponseInterface => $this->currentServer()->issueAccessTokenResponse($request, $response),
+            fn (TokenIssuance $issuance): ResponseInterface => $this->currentServer()->issueAccessTokenResponse($request, $response, $issuance),
             tokenRequest: true,
         );
     }
@@ -149,18 +149,18 @@ class AuthorizationServer extends LeagueAuthorizationServer
     /**
      * Generate the token response on the server selected for the pinned key.
      */
-    protected function issueAccessTokenResponse(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    protected function issueAccessTokenResponse(ServerRequestInterface $request, ResponseInterface $response, TokenIssuance $issuance): ResponseInterface
     {
-        return parent::respondToAccessTokenRequest($this->prepareRequest($request), $response);
+        return parent::respondToAccessTokenRequest($this->prepareRequest($request, $issuance), $response);
     }
 
     /**
      * Normalize protocol fields and capture the operation's requested resources.
      */
-    protected function prepareRequest(ServerRequestInterface $request): ServerRequestInterface
+    protected function prepareRequest(ServerRequestInterface $request, TokenIssuance $issuance): ServerRequestInterface
     {
         $parameters = RequestParameters::fromPsrRequest($request);
-        TokenIssuance::current()->requestedResources = array_key_exists('resource', $parameters)
+        $issuance->requestedResources = array_key_exists('resource', $parameters)
             ? app(ResourceRepository::class)->validate($parameters['resource'])
             : null;
 

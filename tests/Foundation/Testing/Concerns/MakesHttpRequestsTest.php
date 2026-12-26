@@ -263,6 +263,17 @@ class MakesHttpRequestsTest extends TestCase
             ->assertSee('foo');
     }
 
+    public function testFollowingRedirectsStopsAtACreatedResponseWithoutALocation(): void
+    {
+        $router = $this->app->make(Router::class);
+        $router->post('/items', fn () => new Response('created', 201));
+
+        $this->followingRedirects()
+            ->post('/items')
+            ->assertCreated()
+            ->assertSee('created');
+    }
+
     public function testGetNotFound(): void
     {
         $this->get('/foo')

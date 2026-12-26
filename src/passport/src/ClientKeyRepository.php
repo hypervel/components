@@ -44,14 +44,16 @@ class ClientKeyRepository
             return $key === null ? null : $this->keys->validate($key, $algorithm);
         }
 
-        if ($client->jwks_uri === null) {
+        $jwksUri = $client->jwks_uri;
+
+        if ($jwksUri === null) {
             return null;
         }
 
         $name = $this->config->nullableString('passport.cache.store', null);
         $cache = $this->cache->store($name === '' ? null : $name);
         $cacheKey = $this->config->string('passport.cache.prefix', Passport::DEFAULT_CACHE_PREFIX) . ':client-keys:' . hash('sha256', json_encode([
-            $client->getKey(), $client->jwks_uri, $algorithm,
+            $client->getKey(), $jwksUri, $algorithm,
         ], JSON_THROW_ON_ERROR));
         $document = $cache->get($cacheKey);
 
@@ -67,7 +69,7 @@ class ClientKeyRepository
 
         // One lock and cooldown per client/key declaration, never per attacker-supplied kid.
         // Redirects can outlast one HTTP timeout; both the lease and wait cover the complete fetch.
-        $document = $store->lock($cacheKey . ':lock', self::REFRESH_LOCK_SECONDS)->block(self::REFRESH_LOCK_SECONDS, function () use ($cache, $cacheKey, $client, $identifier, $algorithm): ?array {
+        $document = $store->lock($cacheKey . ':lock', self::REFRESH_LOCK_SECONDS)->block(self::REFRESH_LOCK_SECONDS, function () use ($cache, $cacheKey, $jwksUri, $identifier, $algorithm): ?array {
             $document = $cache->get($cacheKey);
 
             if ($document !== null && $this->select($document, $identifier, $algorithm) !== null) {
@@ -78,7 +80,7 @@ class ClientKeyRepository
                 return $document;
             }
 
-            $document = $this->documents->fetch($client->jwks_uri);
+            $document = $this->documents->fetch($jwksUri);
             $this->validate($document, $algorithm);
             $cache->put($cacheKey, $document, $this->config->integer('passport.client_keys.ttl'));
 

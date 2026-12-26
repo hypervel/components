@@ -148,17 +148,17 @@ class EloquentUserProvider implements UserProvider
      */
     public function retrieveById(mixed $identifier): ?UserContract
     {
-        if (! $this->cache) {
+        if (! ($cache = $this->cache)) {
             return $this->fetchUserById($identifier);
         }
 
         return $this->cacheCoordinator->fill(
-            $this->cache,
+            $cache,
             fn (): Model => $this->createModel(),
             $this->buildCacheKey($identifier),
             $this->cacheTtl,
             fn () => $this->fetchUserByIdForCache($identifier),
-            writeCache: fn (): CacheRepository => $this->resolveWriteCache(),
+            writeCache: fn (): CacheRepository => $this->resolveWriteCache($cache),
         );
     }
 
@@ -532,15 +532,15 @@ class EloquentUserProvider implements UserProvider
      * repository's config and event dispatcher wiring (CachePut events
      * etc. fire correctly on tagged writes).
      */
-    protected function resolveWriteCache(): CacheRepository
+    protected function resolveWriteCache(CacheRepository $cache): CacheRepository
     {
         $effectiveTags = $this->effectiveCacheTags();
 
         if ($effectiveTags === []) {
-            return $this->cache;
+            return $cache;
         }
 
-        return $this->cache->tags($effectiveTags);
+        return $cache->tags($effectiveTags);
     }
 
     /**

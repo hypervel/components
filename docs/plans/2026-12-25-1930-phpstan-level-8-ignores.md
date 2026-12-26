@@ -157,3 +157,190 @@ A console option given without a value is null. Where the reason says so, it fai
 | `horizon/src/Repositories/RedisJobRepository.php` | `updateRetryInformationOnParent()` | `argument.type` | called only for a retry |
 | `horizon/src/Repositories/RedisJobRepository.php` | `updateRetries()` ×2 | `method.nonObject` | a connection given to the callback is connected |
 | `horizon/src/WorkerProcess.php` | `restart()` | `argument.type` | a process is restarted only after it was started |
+
+## Auth
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `auth/src/Passwords/CacheTokenRepository.php` | `tokenExpired()`, `tokenRecentlyCreated()` | `method.nonObject` | Carbon throws for a date that does not match the format unless strict mode is off |
+| `auth/src/SessionGuard.php` | `rehashUserPasswordForDeviceLogout()` | `method.nonObject`, `argument.type` (one line each) | the caller checks that a user is authenticated |
+
+## Session
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `session/src/DatabaseSessionHandler.php`, `RedisSessionHandler.php` | `ipAddress()`, `userAgent()` | `method.nonObject` | called only when a container is set |
+
+## Sanctum
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sanctum/src/Http/Middleware/EnsureFrontendRequestsAreStateful.php` | `fromFrontend()` | `argument.type` | the host is read whenever the placeholder is among the domains |
+
+## Fortify
+
+No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temporary consumer reports its lines.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `fortify/src/Http/Controllers/VerifyEmailController.php` | `__invoke()` ×3 | `method.nonObject` ×2, `argument.type` | Fortify's verification routes require authentication |
+| `fortify/src/Http/Controllers/EmailVerificationNotificationController.php` | `store()` ×2 | `method.nonObject` | Fortify's verification routes require authentication |
+| `fortify/src/Http/Controllers/EmailVerificationPromptController.php` | `__invoke()` | `method.nonObject` | Fortify's verification routes require authentication |
+| `fortify/src/InteractsWithTwoFactorState.php` | `ensureStateIsValid()` ×2 | `method.nonObject`, `argument.type` | the two-factor settings request comes from an authenticated user |
+| `fortify/src/InteractsWithTwoFactorState.php` | `hasJustBegunConfirmingTwoFactorAuthentication()` ×2, `neverFinishedConfirmingTwoFactorAuthentication()` | `property.nonObject` | the two-factor settings request comes from an authenticated user |
+
+## OIDC
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `oidc/database/factories/ClientSessionFactory.php` | `definition()` ×2 | `method.nonObject` | the package's factories need Faker |
+| `oidc/src/AuthenticationContext.php` | `recordAuthentication()` | `argument.type` | called after the guard authenticated a user |
+
+## Permission
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `permission/src/Models/Permission.php`, `Role.php` | `__construct()` | `assign.propertyType` | a role or permission always has a primary key |
+| `permission/src/Models/Permission.php`, `Role.php` | `users()` | `argument.type` | a guard without a user model fails on the parameter type |
+| `permission/src/Traits/HasAssignedModels.php` | `resolveDefaultModelClass()` | `return.type` | a guard without a user model fails on the return type |
+| `permission/src/PermissionRegistrar.php` | `permissionCatalog()` | `method.nonObject` | the database service provider sets the resolver |
+| `permission/src/PermissionRegistrar.php` | `newCatalogModelPrototype()` | `argument.type` | a default connection is configured |
+
+## Passport
+
+**Signed in**: Passport's approval routes require authentication.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `passport/database/factories/ClientFactory.php` | `definition()` ×2 | `method.nonObject` | the package's factories need Faker |
+| `passport/database/factories/ConsentFactory.php` | `definition()` | `method.nonObject` | the package's factories need Faker |
+| `passport/src/Bridge/AccessToken.php` | `convertToJWT()` | `argument.type` | a token is signed after it was saved |
+| `passport/src/Bridge/BearerRequestFactory.php` | `make()` | `argument.type` | a received header has a string value |
+| `passport/src/Bridge/PersonalAccessGrant.php` | `respondToAccessTokenRequest()` ×2 | `argument.type` | a missing personal access client throws instead of returning null |
+| `passport/src/Bridge/PersonalAccessGrant.php` | `respondToAccessTokenRequest()` ×2 | `method.nonObject`, `property.nonObject` | a grant responds inside a token issuance |
+| `passport/src/Bridge/RefreshTokenRepository.php` | `getNewRefreshToken()` | `argument.type` | a refresh token is issued after its access token |
+| `passport/src/ClientRepository.php` | `findResolved()` | `argument.type`, `callable.nonCallable` (one line each) | called only for an identifier the resolver handles |
+| `passport/src/Console/ClientCommand.php` | `createPersonalAccessClient()`, `createClientCredentialsClient()`, `createDeviceCodeClient()`, `createAuthCodeClient()` | `argument.type` | `handle()` asks for a name when the option is missing |
+| `passport/src/Http/Controllers/ApproveAuthorizationController.php` | `approve()` | `argument.type` | signed in |
+| `passport/src/Http/Controllers/ApproveDeviceAuthorizationController.php` | `__invoke()` | `argument.type` | signed in |
+| `passport/src/Http/Controllers/ApproveDeviceAuthorizationController.php`, `DenyDeviceAuthorizationController.php` | `__invoke()` | `argument.type` | the device code was saved with the approving user |
+| `passport/src/Http/Controllers/AuthorizationController.php` | `respondToAuthorization()` | `argument.type` | a pending authorization with a user was resumed by its token |
+| `passport/src/Http/Controllers/ClientRegistrationController.php` | `store()` | `argument.type` | a client registered with a scope has scopes |
+| `passport/src/Http/Controllers/DeviceAuthorizationController.php` | `__invoke()` ×2 | `method.nonObject`, `argument.type` | signed in |
+| `passport/src/Http/Controllers/TransientTokenController.php` | `refresh()` | `method.nonObject` | signed in |
+| `passport/src/Http/Controllers/TransientTokenController.php` | `refresh()` | `argument.type` | a started session has a token |
+| `passport/src/Http/Middleware/CreateFreshApiToken.php` | `handle()` | `method.nonObject` | `shouldReceiveFreshToken()` checked that the guard has a user |
+| `passport/src/Http/Middleware/CreateFreshApiToken.php` | `handle()` | `argument.type` | a started session has a token |
+| `passport/src/Http/Responses/AuthorizationResponse.php` | `success()` | add a second `argument.type` to the existing ignore | League's redirect always has a Location header |
+| `passport/src/JwkValidator.php` | `validate()` | `method.nonObject` | `permits()` admits only key types and curves the parser supports |
+| `passport/src/ServerFactory.php` | `defaultEntry()` | `return.type` | another load set the entry, or the previous one is kept |
+
+## Routing
+
+**Dispatch**: the router gives a route its container before it is dispatched. **Compiled**: the route is compiled before this runs (`Route::matches()` and `Route::bind()` compile it first).
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `routing/src/AbstractRouteCollection.php` | `compile()` | `offsetAccess.invalidOffset` | every route was given a name while the Symfony collection was built |
+| `routing/src/AbstractRouteCollection.php` | `addToSymfonyRoutesCollection()` | `argument.type` | the route was just given a name |
+| `routing/src/Console/ControllerMakeCommand.php` | `buildParentReplacements()`, `buildModelReplacements()` | `argument.type` | called only when the option has a value |
+| `routing/src/Matching/HostValidator.php`, `UriValidator.php` | `matches()` | `method.nonObject` | compiled |
+| `routing/src/Middleware/SubstituteBindings.php` | `handle()` ×3 | `argument.type` ×2, `method.nonObject` | route middleware runs for a matched route |
+| `routing/src/RedirectController.php` | `__invoke()` | `method.nonObject` | a controller runs for a matched route |
+| `routing/src/RedirectController.php` | `__invoke()` | `method.nonObject` | compiled |
+| `routing/src/ResolvesRouteDependencies.php` | `resolveDependencies()`, `transformDependency()`, `resolveClassParameter()` | `method.nonObject` | dispatch (reported for `Route` only) |
+| `routing/src/Route.php` | `callableDispatcher()`, `getController()` ×4, `gatherMiddleware()` | `method.nonObject` | dispatch |
+| `routing/src/Route.php` | `controllerDispatcher()` ×3 | `method.nonObject` ×2, `argument.type` | dispatch |
+| `routing/src/Route.php` | `where()` | `assign.propertyType` | a parameter named as a string comes with its expression |
+| `routing/src/Route.php` | `addGroupNamespaceToStringUses()` | `method.nonObject` | the router gives a route its router when it is created |
+| `routing/src/RouteParameterBinder.php` | `parameters()`, `bindPathParameters()` | `method.nonObject` | compiled |
+| `routing/src/RouteParameterBinder.php` | `bindHostParameters()` | `method.nonObject`, `argument.type` (same line) | compiled, and the caller checked that the route has a host pattern |
+| `routing/src/RouteUrlGenerator.php` | `formatParameters()` | `argument.type` | a parameter without a default loaded the optional names above |
+| `routing/src/Router.php` | `mergeWithLastGroup()` | `argument.type` | callers check that a group is open |
+| `routing/src/Router.php` | `respondWithRoute()` ×3 | `method.nonObject` ×2, `argument.type` | a route responds within a request |
+| `routing/src/Router.php` | `input()` | `method.nonObject` | called while a route handles the request |
+| `routing/src/UrlGenerator.php` | `signedRoute()`, `hasCorrectSignature()` | `argument.type` | the routing service provider sets the key resolver |
+
+## HTTP
+
+**Has items**: only a collection of a missing value has no items, and it is never serialized.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `http/src/Client/CurlStreamingSink.php` | `resume()` | `argument.type` | the sink pauses only while it has a handle |
+| `http/src/Client/PendingRequest.php` | `dispatchRequestSendingEvent()` | `argument.type` | called right after the request was built |
+| `http/src/Concerns/InteractsWithFlashData.php` | `old()` | `argument.type` | a model default is given with a key |
+| `http/src/RedirectResponse.php` | `with()`, `withInput()` ×2, `onlyInput()`, `exceptInput()`, `withErrors()` ×2, `enforceSameOrigin()` | `method.nonObject` | the redirector gives the response its session and request |
+| `http/src/Request.php` | `offsetSet()` | `argument.type` | an input is not appended to |
+| `http/src/Resources/CollectsResources.php` | `getIterator()` | `method.nonObject` | has items |
+| `http/src/Resources/Json/ResourceCollection.php` | `count()`, `toArray()` ×4 | `method.nonObject` ×4, `classConstant.nonObject` | has items |
+| `http/src/Resources/JsonApi/AnonymousResourceCollection.php` | `toAttributes()` ×2, `loadMissingRequestedRelationships()` ×3, `resolveIncludedResources()` | `method.nonObject` ×4, `argument.type` ×2 | has items |
+| `http/src/Resources/JsonApi/Concerns/ResolvesJsonApiElements.php` | `loadMissingRequestedRelationships()` | `method.nonObject` | a group has at least one model |
+| `http/src/Resources/JsonApi/Concerns/ResolvesJsonApiElements.php` | `resolveIncludedResourceObjects()` | `argument.type` | the relationships were collected above |
+| `http/src/ResponseTrait.php` | `header()`, `withHeaders()` | `argument.type` | Symfony stores a null header value as given |
+
+## View
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `view/src/Compilers/Concerns/CompilesEchos.php` | `stringable()` | `assign.propertyType` | a class name comes with its handler |
+| `view/src/ComponentAttributeBag.php` | `offsetSet()` | `offsetAccess.invalidOffset` | an attribute is not appended to |
+| `view/src/Concerns/ManagesComponents.php` | `endSlot()` | `offsetAccess.nonArray` | a slot was started |
+| `view/src/DynamicComponent.php` | `bindings()` | `method.nonObject` | the component's attributes are set before it renders |
+| `view/src/View.php` | `offsetSet()` | `argument.type` | a view value is not appended to |
+
+## Validation
+
+**Container**: rules that need the container run through the factory, which sets it. **Validator**: the validator sets itself on the rule before validating.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `validation/src/Concerns/FormatsMessages.php` | `callClassBasedReplacer()` | `method.nonObject` | container |
+| `validation/src/Concerns/ValidatesAttributes.php` | `validateCurrentPassword()` ×2, `validateEmail()` | `method.nonObject` | container |
+| `validation/src/Concerns/ValidatesAttributes.php` | `validateCurrentPassword()` | `method.nonObject` | `guest()` was checked above |
+| `validation/src/InvokableValidationRule.php` | `passes()` ×2 | `method.nonObject`, `argument.type` | validator |
+| `validation/src/PlanExecutor.php` | `executeCompiledPlans()` ×2, `executeDelegatedPlans()` | `method.nonObject` | validation starts by creating the message bag |
+| `validation/src/Rules/AnyOf.php`, `Email.php`, `Password.php` | `passes()` ×2 each | `property.nonObject` | validator |
+| `validation/src/Rules/AnyOf.php`, `Can.php`, `Enum.php` | `message()` | `method.nonObject` | validator |
+| `validation/src/Rules/File.php` | `passes()` ×3 | `property.nonObject` ×2, `argument.type` | validator |
+| `validation/src/Validator.php` | `passes()`, `hasNotFailedPreviousRuleIfPresenceRule()`, `validateUsingCustomRule()`, `shouldStopValidating()` | `method.nonObject` | validation starts by creating the message bag |
+| `validation/src/Validator.php` | `callClassBasedExtension()` | `method.nonObject` | container |
+
+## Foundation
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `foundation/src/Auth/EmailVerificationRequest.php` | `fulfill()` ×3 | `method.nonObject` ×2, `argument.type` | the request was authorized, so it has a user |
+| `foundation/src/Bootstrap/HandleExceptions.php` | `handleException()`, `getExceptionHandler()` | `method.nonObject` | the handlers are registered after `bootstrap()` sets the application |
+| `foundation/src/Bootstrap/HandleExceptions.php` | `flushHandlersState()` | `argument.type` | PHPUnit's handler is enabled only inside a test, which passes itself |
+| `foundation/src/Bootstrap/LoadEnvironmentVariables.php` | `bootstrap()` | `argument.type` | an application that loads its environment has a base path |
+| `foundation/src/Console/BroadcastingInstallCommand.php` | `installDriverPackages()` | `offsetAccess.invalidOffset` | `handle()` resolves the driver first |
+| `foundation/src/Console/ClosureCommand.php` | `handle()` | `argument.type` | an anonymous closure can be bound to its command |
+| `foundation/src/Console/ClosureCommand.php` | `schedule()` | `argument.type` | the constructor sets the name from the signature |
+| `foundation/src/Console/ConfigCacheCommand.php`, `RouteCacheCommand.php` | cleanup `throw` | `throw.notThrowable` | a failure that differs from the original came from cleanup |
+| `foundation/src/Console/DevCommand.php` | `handle()` | `method.nonObject` | a command runs inside a console application |
+| `foundation/src/Console/VendorPublishCommand.php` | `ensureMigrationNameIsUpToDate()` | `method.nonObject` | `handle()` sets the time before publishing |
+| `foundation/src/DevCommands.php` | `fillInEmptyColors()` | `return.type` | the loop gave every command a color |
+| `foundation/src/Http/Concerns/HasCasts.php` | `asDateTime()` | `return.type` | Carbon throws for a date that does not match the format unless strict mode is off |
+| `foundation/src/Http/FormRequest.php` | `safe()`, `validated()` | `method.nonObject` | the request is validated when it is resolved |
+| `foundation/src/Http/HtmlDumper.php` | `dumpWithSource()` | `argument.type` | the dumper is created with its output stream |
+| `foundation/src/Testing/Concerns/InteractsWithAuthentication.php` | `hasCredentials()` ×2 | `method.nonObject` | credentials are asserted against a guard that has a provider |
+| `foundation/src/Testing/Concerns/InteractsWithDatabase.php` | `assertDatabaseCount()` | `argument.type` | a single table is given with its count |
+| `foundation/src/Testing/Concerns/InteractsWithDatabase.php` | `assertSoftDeleted()`, `assertNotSoftDeleted()` | `argument.type` | a null column name fails on the constraint's parameter type |
+| `foundation/src/Testing/Concerns/InteractsWithMeilisearch.php` | `cleanupMeilisearchIndexes()` ×2 | `argument.type` | an index returned by the server has a UID (no source class uses this trait) |
+| `foundation/src/Testing/Concerns/InteractsWithMeilisearch.php` | `waitForMeilisearchTask()` | `method.nonObject` | tasks are awaited while the client is set (no source class uses this trait) |
+| `foundation/src/Testing/DatabaseTransactionsManager.php` | `beginTransactions()` | `assign.propertyType` | the connection has just begun a transaction |
+| `foundation/src/Testing/WithFaker.php` | `faker()` | `return.type` | `setUpFaker()` creates the generator |
+
+## Testing
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `testing/src/TestResponse.php` | `assertCookieExpired()`, `assertCookieNotExpired()` | `method.nonObject` | the cookie was asserted present above |
+| `testing/src/TestResponse.php` | `getCookie()` | `argument.type` | a cookie being decrypted has a value |
+
+## Testbench
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `testbench/src/Bootstrap/HandleExceptions.php` | `ensureDeprecationLoggerIsConfigured()` | `method.nonObject` | deprecations are logged after `bootstrap()` sets the application |

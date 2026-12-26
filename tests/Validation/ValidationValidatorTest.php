@@ -7186,6 +7186,23 @@ class ValidationValidatorTest extends TestCase
         $this->assertTrue($v->passes());
     }
 
+    public function testValidateImageDimensionsTreatsAnEmptyRatioAsOne(): void
+    {
+        $this->mockContainer();
+        // Knowing that demo image4.png has width = 64 and height = 65
+        $uploadedFile = new UploadedFile(__DIR__ . '/Fixtures/image4.png', '', null, null, true);
+        $trans = $this->getArrayTranslator();
+
+        $v = new Validator($trans, ['x' => $uploadedFile], ['x' => 'dimensions:ratio=']);
+        $this->assertFalse($v->passes());
+
+        $v = new Validator($trans, ['x' => $uploadedFile], ['x' => 'dimensions:min_ratio=']);
+        $this->assertFalse($v->passes());
+
+        $v = new Validator($trans, ['x' => $uploadedFile], ['x' => 'dimensions:max_ratio=']);
+        $this->assertTrue($v->passes());
+    }
+
     public function testValidateMimetypes(): void
     {
         $trans = $this->getArrayTranslator();
@@ -7201,6 +7218,15 @@ class ValidationValidatorTest extends TestCase
         $file = $this->uploadedFile(__DIR__ . '/ValidationMacroTest.php', '', mimeType: 'image/jpeg');
         $v = new Validator($trans, ['x' => $file], ['x' => 'mimetypes:image/jpeg']);
         $this->assertTrue($v->passes());
+
+        $file = new class(__DIR__ . '/ValidationMacroTest.php', '', test: true) extends UploadedFile {
+            public function getMimeType(): ?string
+            {
+                return null;
+            }
+        };
+        $v = new Validator($trans, ['x' => $file], ['x' => 'mimetypes:text/*']);
+        $this->assertFalse($v->passes());
     }
 
     public function testValidateMime(): void

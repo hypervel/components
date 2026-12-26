@@ -21,11 +21,13 @@ trait CanBePrecognitive
      */
     public function filterPrecognitiveRules(array $rules): array
     {
-        if (! $this->headers->has('Precognition-Validate-Only')) {
+        $validateOnly = $this->headers->get('Precognition-Validate-Only');
+
+        if ($validateOnly === null) {
             return $rules;
         }
 
-        $validateOnly = explode(',', $this->header('Precognition-Validate-Only'));
+        $validateOnly = explode(',', $validateOnly);
 
         return (new Collection($rules))
             ->filter(fn ($rule, $attribute) => $this->shouldValidatePrecognitiveAttribute((string) $attribute, $validateOnly))

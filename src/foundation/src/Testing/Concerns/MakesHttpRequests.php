@@ -901,8 +901,9 @@ trait MakesHttpRequests
     {
         $this->followRedirects = false;
 
-        while ($response->isRedirect()) {
-            $response = $this->get($response->headers->get('Location'));
+        // Symfony also treats a 201 as a redirect, and it need not name a location.
+        while ($response->isRedirect() && ($location = $response->headers->get('Location')) !== null) {
+            $response = $this->get($location);
         }
 
         return $response;

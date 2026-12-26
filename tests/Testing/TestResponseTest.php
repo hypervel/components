@@ -375,6 +375,27 @@ class TestResponseTest extends TestCase
         $this->assertSame(1, $invocations);
     }
 
+    public function testStreamedContentKeepsWhatAFailedStreamWrote(): void
+    {
+        $failure = new Exception('The stream failed.');
+        $response = TestResponse::fromBaseResponse(
+            new StreamedResponse(function () use ($failure): void {
+                echo 'partial';
+
+                throw $failure;
+            })
+        );
+
+        try {
+            $response->streamedContent();
+            $this->fail('The stream failure was not thrown.');
+        } catch (Exception $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame('partial', $response->streamedContent());
+    }
+
     public function testAssertStreamedJsonContent(): void
     {
         $response = TestResponse::fromBaseResponse(
@@ -2929,6 +2950,16 @@ EOT,
         $this->expectException(ExpectationFailedException::class);
 
         $response->assertRedirectContains('url.net');
+    }
+
+    public function testAssertRedirectContainsFailsForARedirectWithoutALocation(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 201));
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage('Redirect location [] does not contain [url.com].');
+
+        $response->assertRedirectContains('url.com');
     }
 
     public function testAssertHeaderContainsSuccess(): void

@@ -619,13 +619,13 @@ class Kernel implements KernelContract
         $commandPaths = array_unique([...$moduleCommandPaths, ...$this->commandPaths]);
 
         if (static::$alwaysUseDiscoveredCommands !== null) {
-            $this->discoveredCommands = $this->app->call(static::$alwaysUseDiscoveredCommands);
+            $discoveredCommands = $this->discoveredCommands = $this->app->call(static::$alwaysUseDiscoveredCommands);
 
             $this->loadedPaths = array_values(
                 array_unique(array_merge($this->loadedPaths, array_filter($commandPaths, is_dir(...))))
             );
 
-            array_push($this->kernelCommands, ...$this->discoveredCommands);
+            array_push($this->kernelCommands, ...$discoveredCommands);
         } else {
             $count = count($this->kernelCommands);
 

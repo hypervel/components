@@ -41,7 +41,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Lottery;
 use Hypervel\Support\Reflector;
-use Hypervel\Support\Stringable;
+use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Validation\ValidationException;
@@ -1406,7 +1406,7 @@ class Handler implements ExceptionHandlerContract
         }
 
         if ($e instanceof CommandNotFoundException) {
-            $message = (new Stringable($e->getMessage()))->explode('.')->first();
+            $message = Str::before($e->getMessage(), '.');
 
             if (! empty($alternatives = $e->getAlternatives())) {
                 $message .= '. Did you mean one of these?';

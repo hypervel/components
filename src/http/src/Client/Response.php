@@ -407,7 +407,7 @@ class Response implements ArrayAccess, Stringable
     public function throw(?callable $callback = null): static
     {
         if ($this->failed()) {
-            throw tap($this->toException(), function ($exception) use ($callback) {
+            throw tap($this->newRequestException(), function ($exception) use ($callback) {
                 if ($callback) {
                     $callback($this, $exception);
                 }

@@ -315,7 +315,7 @@ if (! function_exists('cache')) {
      *
      * If an array is passed, we'll assume you want to put to the cache.
      *
-     * @param null|array<string, mixed>|string $key key|data
+     * @param null|non-empty-array<string, mixed>|string $key key|data
      * @param mixed $default default|expiration|null
      * @return ($key is null ? CacheManager : ($key is string ? mixed : bool))
      *

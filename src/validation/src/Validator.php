@@ -587,6 +587,8 @@ class Validator implements ValidatorContract
 
     /**
      * Determine if the data passes the validation rules.
+     *
+     * @phpstan-assert !null $this->messages
      */
     public function passes(): bool
     {

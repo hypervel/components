@@ -25,6 +25,7 @@ use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
@@ -46,6 +47,7 @@ use function ksort;
 use function ltrim;
 use function parse_str;
 use function parse_url;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_quote;
 use function preg_replace;
@@ -218,7 +220,7 @@ class UrlGenerator implements UrlGeneratorContract
 
         $basePath = parse_url($this->to('/'), PHP_URL_PATH) ?: '';
         $previousPath = $basePath !== '/'
-            ? preg_replace('#^' . preg_quote($basePath, '#') . '(?=/|$)#', '', $previousPath)
+            ? preg_replace('#^' . preg_quote($basePath, '#') . '(?=/|$)#', '', $previousPath) ?? throw new RuntimeException(preg_last_error_msg())
             : $previousPath;
 
         return rtrim($previousPath, '/') ?: '/';
@@ -669,7 +671,7 @@ class UrlGenerator implements UrlGeneratorContract
 
         return str_starts_with($root, $start)
             ? $scheme . substr($root, strlen($start))
-            : preg_replace('~' . $start . '~', $scheme, $root, 1);
+            : Str::replaceFirst($start, $scheme, $root);
     }
 
     /**

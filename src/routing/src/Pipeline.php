@@ -73,13 +73,15 @@ class Pipeline extends BasePipeline
      */
     protected function handleException(mixed $passable, Throwable $e): mixed
     {
-        if (! $this->container->bound(ExceptionHandler::class)
+        $container = $this->getContainer();
+
+        if (! $container->bound(ExceptionHandler::class)
             || ! $passable instanceof Request) {
             throw $e;
         }
 
         try {
-            $handler = $this->container->make(ExceptionHandler::class);
+            $handler = $container->make(ExceptionHandler::class);
 
             $handler->report($e);
 

@@ -103,7 +103,7 @@ class TokenIssuance implements NonCopyableContext, Transient
      * Run a fresh issuance and restore any enclosing operation afterwards.
      *
      * @template TResult
-     * @param Closure(): TResult $callback
+     * @param Closure(self): TResult $callback
      * @param array<string, mixed> $attributes
      * @return TResult
      */
@@ -120,7 +120,7 @@ class TokenIssuance implements NonCopyableContext, Transient
             CoroutineContext::set(self::CONTEXT_KEY, $issuance);
 
             try {
-                $result = $callback();
+                $result = $callback($issuance);
                 $issuance->commit();
 
                 return $result;
@@ -291,14 +291,20 @@ class TokenIssuance implements NonCopyableContext, Transient
      */
     protected function commit(): void
     {
+        $connection = $this->connection;
+
+        if ($connection === null) {
+            return;
+        }
+
         try {
-            $this->connection?->commit();
+            $connection->commit();
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
 
-            if ($this->connection->transactionLevel() !== $this->transactionLevel) {
+            if ($connection->transactionLevel() !== $this->transactionLevel) {
                 throw $exception;
             }
 

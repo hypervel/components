@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Fortify;
 
 use Hypervel\Auth\Events\Verified;
 use Hypervel\Fortify\Fortify;
+use Hypervel\Fortify\Http\Requests\VerifyEmailRequest;
 use Hypervel\Foundation\Http\FormRequest;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Event;
@@ -127,6 +128,11 @@ class VerifyEmailControllerTest extends TestCase
 
         $response->assertStatus(403);
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function testRequestWithoutAUserIsNotAuthorized(): void
+    {
+        $this->assertFalse(VerifyEmailRequest::create('/email/verify/1/hash')->authorize());
     }
 
     /**
