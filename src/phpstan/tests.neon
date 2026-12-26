@@ -1,0 +1,13 @@
+parameters:
+    customRulesetUsed: true
+    # Inline ignores in test files may belong to rules this configuration filters out.
+    reportUnmatchedIgnoredErrors: false
+
+rules:
+    - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
+
+services:
+    -
+        class: Hypervel\PHPStan\Rules\Testing\KeepOnlyDoubleModeErrors
+        tags:
+            - phpstan.ignoreErrorExtension

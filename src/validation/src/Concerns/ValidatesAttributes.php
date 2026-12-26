@@ -1757,7 +1757,7 @@ trait ValidatesAttributes
             $table = $model->getTable();
             $connection ??= $model->getConnectionName();
 
-            $idColumn = $model->getKeyName();
+            $idColumn = $model->hasPrimaryKey() ? $model->getKeyName() : null;
         }
 
         return $this->parsedTables[$tableParameter] = [$connection, $table, $idColumn ?? null];

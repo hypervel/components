@@ -1949,9 +1949,12 @@ class TestResponse implements ArrayAccess
             while (ob_get_level() > $level) {
                 ob_end_clean();
             }
+
+            // A stream that throws keeps what it wrote before failing.
+            $this->streamedContent = $content;
         }
 
-        return $this->streamedContent = $content;
+        return $content;
     }
 
     /**

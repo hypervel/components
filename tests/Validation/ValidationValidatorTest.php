@@ -10612,6 +10612,13 @@ class ValidationValidatorTest extends TestCase
         $this->assertSame('table', $raw_connection[1]);
     }
 
+    public function testParsingTableFromAKeylessModel(): void
+    {
+        $v = new Validator($this->getArrayTranslator(), [], []);
+
+        $this->assertSame([null, 'keyless_table_models', null], $v->parseTable(KeylessTableModel::class));
+    }
+
     public function testUsingSettersWithImplicitRules(): void
     {
         $trans = $this->getArrayTranslator();
@@ -12961,6 +12968,11 @@ class ImplicitTableModel extends Model
     protected array $guarded = [];
 
     public bool $timestamps = false;
+}
+
+class KeylessTableModel extends Model
+{
+    protected ?string $primaryKey = null;
 }
 
 class ExplicitTableModel extends Model

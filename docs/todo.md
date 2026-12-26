@@ -2,7 +2,7 @@
 
 ## Release preparation
 
-- After December 24, 2026 (19:57:17 UTC), remove the cooldown exception for `spomky-labs/pki-framework` 1.6.5 from the root and `dogfood/{ai,mcp,modules,testbench-package}` Composer manifests.
+- After December 27, 2026 (11:48:04 UTC), remove the cooldown exception for `nesbot/carbon` 3.17.0 from the root, `dogfood/{ai,mcp,modules,testbench-package}` and `skeletons/hypervel` Composer manifests.
 
 - Replace `psy/psysh` `dev-main` in the root and `src/tinker` manifests with the first stable release containing PsySH #951–#954 and #972. The latest stable release, v0.12.24, predates those changes.
 
