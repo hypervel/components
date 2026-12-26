@@ -254,7 +254,9 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
             $families
                 ->each(function ($family, $familyHash) use (&$occurrences, &$lastUuids): void {
+                    // @phpstan-ignore argument.type (a group has at least one entry)
                     $occurrences[$familyHash] = $this->countExceptionOccurrences($family->first());
+                    // @phpstan-ignore property.nonObject (a group has at least one entry)
                     $lastUuids[$familyHash] = $family->last()->uuid;
                 });
 
@@ -426,6 +428,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
             $this->loadMonitoredTags();
         }
 
+        // @phpstan-ignore argument.type (the tags were just loaded)
         return count(array_intersect($tags, $this->getMonitorTags())) > 0;
     }
 

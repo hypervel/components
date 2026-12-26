@@ -172,7 +172,7 @@ PHP);
 
             public function hasApplication(): bool
             {
-                return $this->app !== null;
+                return isset($this->app);
             }
 
             public function testApplicationBootstraps(): void
@@ -303,7 +303,7 @@ PHP);
 
             public function hasApplication(): bool
             {
-                return $this->app !== null;
+                return isset($this->app);
             }
 
             public function runTestMethod(): void

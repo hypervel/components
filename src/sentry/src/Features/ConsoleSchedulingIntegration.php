@@ -600,6 +600,7 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function createCheckIn(string $slug, CheckInStatus $status): CheckIn
     {
+        // @phpstan-ignore method.nonObject (the Sentry hub is created with a client)
         $options = SentrySdk::getCurrentHub()->getClient()->getOptions();
 
         return new CheckIn(

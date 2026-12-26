@@ -474,6 +474,7 @@ class PendingProcess
                     ->replaceOutput($result->output())
                     ->replaceErrorOutput($result->errorOutput())
                     ->runsFor(iterations: 0)
+                    // @phpstan-ignore argument.type (a finished process result has an exit code)
                     ->exitCode($result->exitCode())
             ))->withOutputHandler($output);
         }

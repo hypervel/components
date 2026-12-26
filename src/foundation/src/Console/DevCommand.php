@@ -73,6 +73,7 @@ class DevCommand extends Command
             $devCommands,
             fn (array $command): bool => $command['name'] === 'server'
                 && $command['priority'] === RegisteredDevCommand::PRIORITY_DEFAULT,
+            // @phpstan-ignore method.nonObject (a command runs inside a console application)
         ) && ! $this->getApplication()->has('watch')) {
             $this->components->error(
                 'The default [server] process requires Hypervel Watcher. Install it with [composer require --dev hypervel/watcher].'

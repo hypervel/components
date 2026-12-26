@@ -106,8 +106,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         $this->prepareApplicationForCachedState($app);
 
         // Parallel setup provisions the database only once. A replacement app still needs the worker name before providers boot.
-        if ($this->app !== null
-            && isset($this->traitsUsedByTest[InteractsWithParallelDatabase::class])
+        if (isset($this->app, $this->traitsUsedByTest[InteractsWithParallelDatabase::class])
             && $this->app->resolved(ParallelTesting::class)
             && ($parallelTesting = $this->app->make(ParallelTesting::class))->inParallel()
             && ! $parallelTesting->option('without_databases')) {

@@ -29,6 +29,7 @@ trait WithFaker
      */
     protected function faker(?string $locale = null): Generator
     {
+        // @phpstan-ignore return.type (`setUpFaker()` creates the generator)
         return is_null($locale) ? $this->faker : $this->makeFaker($locale);
     }
 

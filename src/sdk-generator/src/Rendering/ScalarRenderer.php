@@ -66,6 +66,7 @@ class ScalarRenderer
             ScalarConversionKind::Native => $this->native($conversion->kinds, false),
             ScalarConversionKind::Date => 'return ' . $this->wire($conversion->format === 'date' ? 'date' : 'dateTime') . '($value, $pointer);',
             ScalarConversionKind::Enum => $this->hydrateEnum($conversion),
+            // @phpstan-ignore argument.type (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
             ScalarConversionKind::External => $this->hydrateExternal($conversion->node->external, $conversion->kinds, $conversion->node->composition->use->source->node->location),
         };
     }
@@ -96,6 +97,7 @@ class ScalarRenderer
         if ($conversion->kind === ScalarConversionKind::Enum) {
             $body = "if (\$value instanceof {$class}) {\n    return \$value->value;\n}\n\n";
 
+            // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
             return $body . ($conversion->node->enum->mode === EnumMode::Open
                 ? $this->native($conversion->kinds, true)
                 : $this->failure('Expected enum value', true));
@@ -344,9 +346,11 @@ class ScalarRenderer
     private function hydrateEnum(ScalarConversion $conversion): string
     {
         $class = $this->import($this->enumClass($conversion));
+        // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
         $helper = $this->wire($conversion->node->enum->backingType === 'int' ? 'integer' : 'string');
         $body = "\$value = {$helper}(\$value, \$pointer);\n\n";
 
+        // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
         if ($conversion->node->enum->mode === EnumMode::Open) {
             return $body . "return {$class}::tryFrom(\$value) ?? \$value;";
         }

@@ -161,6 +161,7 @@ class WorkCommand extends Command
         $options->coroutineContext[self::LATEST_STARTED_AT_CONTEXT_KEY] = null;
 
         return $this->worker
+            // @phpstan-ignore argument.type (a name option without a value fails on the parameter type)
             ->setName($this->option('name'))
             ->setCache($this->cache->store())
             ->{$this->option('once') ? 'runNextJob' : 'daemon'}(

@@ -272,13 +272,16 @@ class ChunkStream implements IteratorAggregate, Transient
         $channel = $this->channel;
 
         while (true) {
+            // @phpstan-ignore method.nonObject (iteration stops before `close()` releases the channel)
             if ($channel->isEmpty()) {
                 // Sessions taken while consuming earlier chunks must not wait on the server.
                 ConnectionResolver::releaseIdleConnections();
             }
 
+            // @phpstan-ignore method.nonObject (iteration stops before `close()` releases the channel)
             $item = $channel->pop();
 
+            // @phpstan-ignore method.nonObject (iteration stops before `close()` releases the channel)
             if ($item === false && $channel->wasCanceled()) {
                 throw new CanceledException('Consuming a ClickHouse response was canceled.');
             }
@@ -304,6 +307,7 @@ class ChunkStream implements IteratorAggregate, Transient
     {
         try {
             if ($this->uploadReader === null) {
+                // @phpstan-ignore argument.type (the producer asks for an upload only when the stream has one)
                 $this->uploadReader = UploadReader::fromChunks($this->upload, $this->compressUpload);
                 $this->upload = null;
                 $answer = [$this->uploadReader->compressed];

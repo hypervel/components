@@ -357,6 +357,7 @@ class SchemaClassRegistry
         }
 
         foreach ($fields as $index => $field) {
+            // @phpstan-ignore property.nonObject (forms with the same signature have the same fields)
             if ($field->codec !== ValueCodec::Raw && ! $comparator->equivalent($field->schema, $others[$index]->schema)) {
                 return false;
             }

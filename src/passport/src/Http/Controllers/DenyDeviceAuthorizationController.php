@@ -45,6 +45,7 @@ class DenyDeviceAuthorizationController
 
             TokenIssuance::run($this->servers, fn () => $this->servers->authorizationServer()->completeDeviceAuthorizationRequest(
                 $deviceCode->getIdentifier(),
+                // @phpstan-ignore argument.type (the device code was saved with the approving user)
                 $deviceCode->getUserIdentifier(),
                 false
             ), ['provider' => $this->getApprovingProvider()]);

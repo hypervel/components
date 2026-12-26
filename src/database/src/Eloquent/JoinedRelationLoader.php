@@ -107,6 +107,7 @@ class JoinedRelationLoader
             $this->relation->getQualifiedForeignKeyName()
         );
 
+        // @phpstan-ignore argument.type (the builder sets the columns before joining)
         if (! in_array('*', $query->columns, true)) {
             $query->addSelect($table . '.*');
         }

@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\NoModelMakeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 use const DIRECTORY_SEPARATOR;
 
 /** @extends RuleTestCase<NoModelMakeRule> */
@@ -77,6 +79,6 @@ class NoModelMakeRuleTest extends RuleTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

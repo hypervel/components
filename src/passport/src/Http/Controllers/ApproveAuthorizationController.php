@@ -54,6 +54,7 @@ class ApproveAuthorizationController
                 $request,
                 $authRequest,
                 $pending,
+                // @phpstan-ignore argument.type (Passport's approval routes require authentication)
                 $this->getApprovingGuard()->user(),
                 AuthorizationApproval::Prompt,
                 fn () => $this->convertResponse($this->servers->authorizationServer()->completeAuthorizationRequest($authRequest, $psrResponse)),

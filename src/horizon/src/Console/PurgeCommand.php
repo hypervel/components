@@ -48,6 +48,7 @@ class PurgeCommand extends Command
     {
         $signal = is_numeric($signal = $this->option('signal'))
                         ? $signal
+                        // @phpstan-ignore argument.type (a signal option without a value fails on `constant()`'s parameter type)
                         : constant($signal);
         $signal = (int) $signal;
 

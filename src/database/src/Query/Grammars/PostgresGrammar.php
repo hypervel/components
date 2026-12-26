@@ -620,6 +620,7 @@ class PostgresGrammar extends Grammar
             throw new RuntimeException('PostgreSQL does not support limits or offsets in updateFrom statements.');
         }
 
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         $table = $this->wrapTable($query->from);
 
         // Each one of the columns in the update statements needs to be wrapped in the
@@ -682,6 +683,7 @@ class PostgresGrammar extends Grammar
         // Here we will just loop through all of the join constraints and compile them
         // all out then implode them. This should give us "where" like syntax after
         // everything has been built and then we will join it to the real wheres.
+        // @phpstan-ignore foreach.nonIterable (called only for a query with joins)
         foreach ($query->joins as $join) {
             foreach ($join->wheres as $where) {
                 $method = "where{$where['type']}";
@@ -718,6 +720,7 @@ class PostgresGrammar extends Grammar
      */
     protected function compileUpdateWithJoinsOrLimit(Builder $query, array $values): string
     {
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         $table = $this->wrapTable($query->from);
 
         $columns = $this->compileUpdateColumns($query, $values);
@@ -761,6 +764,7 @@ class PostgresGrammar extends Grammar
      */
     protected function compileDeleteWithJoinsOrLimit(Builder $query): string
     {
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         $table = $this->wrapTable($query->from);
 
         return "delete from {$table} {$this->compileRowIdentifierWhere($query)}";
@@ -789,6 +793,7 @@ class PostgresGrammar extends Grammar
      */
     public function compileTruncate(Builder $query): array
     {
+        // @phpstan-ignore argument.type (a query without a table fails on `wrapTable()`'s parameter type)
         return ['truncate ' . $this->wrapTable($query->from) . ' restart identity' . (static::$cascadeTruncate ? ' cascade' : '') => []];
     }
 

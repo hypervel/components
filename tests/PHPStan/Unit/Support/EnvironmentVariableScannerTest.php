@@ -9,6 +9,7 @@ use Hypervel\Testing\ParallelTesting;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
 use function file_put_contents;
 use function unlink;
 
@@ -45,6 +46,6 @@ class EnvironmentVariableScannerTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../../phpstan-tests.neon'];
+        return [dirname(__DIR__, 2) . '/phpstan-tests.neon'];
     }
 }

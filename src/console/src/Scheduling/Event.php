@@ -271,6 +271,7 @@ class Event
         }
 
         return $container->make(KernelContract::class)
+            // @phpstan-ignore argument.type (only callback events have no command, and they override `execute()`)
             ->call($this->command);
     }
 
@@ -283,6 +284,7 @@ class Event
 
         /** @var ApplicationContract $container */
         $process = Process::fromShellCommandline(
+            // @phpstan-ignore argument.type (only callback events have no command, and they override `execute()`)
             $this->command,
             $container->basePath(),
             ['__HYPERVEL_CONTEXT' => $context],
@@ -908,6 +910,7 @@ class Event
             return $this->description;
         }
 
+        // @phpstan-ignore return.type (only callback events have no command, and they override this method)
         return $this->command;
     }
 

@@ -208,7 +208,7 @@ class OpenTelemetryTenancyIntegrationTest extends TestCase
 
         // Tenant request whose resolution happens inside a nested child span still stamps the HTTP server span only.
         $tenantRequest = Request::create('/projects', 'GET');
-        $events->dispatch(new RequestReceived($tenantRequest, null));
+        $events->dispatch(new RequestReceived($tenantRequest));
         OpenTelemetry::trace('resolve-child', static function () use ($events, $tenantA, $role): void {
             $events->dispatch(new TenantResolved(
                 $tenantA,
@@ -219,13 +219,13 @@ class OpenTelemetryTenancyIntegrationTest extends TestCase
 
         // Central request stays untagged.
         $centralRequest = Request::create('/health', 'GET');
-        $events->dispatch(new RequestReceived($centralRequest, null));
+        $events->dispatch(new RequestReceived($centralRequest));
         $events->dispatch(new ResponseSent($centralRequest, new Response('ok', 200)));
 
         // Excluded HTTP path must not fall back to Span::getCurrent() and mislabel an unrelated outer span.
         OpenTelemetry::trace('outer-ambient', static function () use ($events, $tenantA, $role): void {
             $excluded = Request::create('/excluded/ping', 'GET');
-            $events->dispatch(new RequestReceived($excluded, null));
+            $events->dispatch(new RequestReceived($excluded));
             $events->dispatch(new TenantResolved(
                 $tenantA,
                 new ResolutionOutcome($tenantA, 'domain', $role),
@@ -531,7 +531,7 @@ class OpenTelemetryTenancyIntegrationTest extends TestCase
 
     private function shutdownTelemetry(): void
     {
-        if ($this->app !== null && $this->app->bound(OpenTelemetryManager::class)) {
+        if (isset($this->app) && $this->app->bound(OpenTelemetryManager::class)) {
             $this->app->make(ExportScheduler::class)->shutdown();
         }
     }

@@ -105,8 +105,10 @@ class ClientRepository
         $key = Passport::client()->registrationIdFor(static::RESOLVED_NAMESPACE, $id);
         $resolver = Passport::$clientResolver;
         $cache = app(PassportCache::class);
+        // @phpstan-ignore argument.type (called only for an identifier the resolver handles)
         $client = $cache->rememberResolverDecision($key, $resolver, function () use ($resolver, $id, $cache, $key): ?Client {
             $stored = $cache->findRegistration($key);
+            // @phpstan-ignore callable.nonCallable (called only for an identifier the resolver handles)
             $client = $resolver($id, $stored);
             if ($client === null || (! $client->exists && $stored !== null)) {
                 return null;

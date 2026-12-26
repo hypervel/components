@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\PHPStan\Rules;
 
 use Hypervel\PHPStan\Rules\RedisConnectionBoundMethodRule;
+use PHPStan\Analyser\Error;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
+use function array_filter;
 use function sprintf;
 
 /** @extends RuleTestCase<RedisConnectionBoundMethodRule> */
@@ -35,7 +37,13 @@ class RedisConnectionBoundMethodRuleTest extends RuleTestCase
     #[Test]
     public function itAllowsTheProxysOwnProtectedMethodCalls(): void
     {
-        $this->analyse([__DIR__ . '/../../../src/redis/src/RedisProxy.php'], []);
+        // A rule test loads one rule, so the file's ignores for other rules are reported as unmatched.
+        $errors = array_filter(
+            $this->gatherAnalyserErrors([__DIR__ . '/../../../src/redis/src/RedisProxy.php']),
+            static fn (Error $error): bool => $error->getIdentifier() !== 'ignore.unmatchedIdentifier',
+        );
+
+        $this->assertSame([], $errors);
     }
 
     /** @return string[] */

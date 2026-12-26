@@ -24,11 +24,11 @@ class RequestCanceled extends Event
      */
     public function __construct(
         Request $request,
-        ?Response $response,
+        public ?Response $response,
         public Throwable $cancellation,
         ?Throwable $exception = null,
         string $server = 'http',
     ) {
-        parent::__construct($request, $response, $exception, $server);
+        parent::__construct($request, $exception, $server);
     }
 }

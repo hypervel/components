@@ -36,6 +36,7 @@ class Yaml
 
         if (isset($stream->documents[1])) {
             $range = $stream->documents[1]->range;
+            // @phpstan-ignore offsetAccess.notFound (a composed document has its range), offsetAccess.notFound (a composed document has its range)
             $document->addDiagnostic(new Diagnostic('MULTIPLE_DOCS', 'Source contains multiple documents; use Yaml::parseDocuments().', [$range[0], $range[1]]));
         }
 

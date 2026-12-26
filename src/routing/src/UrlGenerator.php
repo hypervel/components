@@ -384,6 +384,7 @@ class UrlGenerator implements UrlGeneratorContract
 
         ksort($parameters);
 
+        // @phpstan-ignore argument.type (the routing service provider sets the key resolver)
         $key = call_user_func($this->keyResolver);
         $signature = hash_hmac(
             'sha256',
@@ -499,6 +500,7 @@ class UrlGenerator implements UrlGeneratorContract
 
         $original = rtrim($url . '?' . $queryString, '?');
 
+        // @phpstan-ignore argument.type (the routing service provider sets the key resolver)
         $keys = call_user_func($this->keyResolver);
 
         $keys = is_array($keys) ? $keys : [$keys];

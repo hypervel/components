@@ -92,6 +92,7 @@ class Builder
     public function __construct(Connection $connection)
     {
         $this->connection = $connection;
+        // @phpstan-ignore assign.propertyType (the connection's schema builder sets the grammar first)
         $this->grammar = $connection->getSchemaGrammar();
     }
 

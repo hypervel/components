@@ -3319,6 +3319,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public static function resolveConnection(UnitEnum|string|null $connection = null): Connection
     {
+        // @phpstan-ignore method.nonObject (the database service provider sets the resolver)
         return static::$resolver->connection($connection);
     }
 

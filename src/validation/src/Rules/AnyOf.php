@@ -50,7 +50,9 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
             $validator = Validator::make(
                 $keyed && is_array($value) ? $value : [$value],
                 $keyed ? $rule : [$rule],
+                // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
                 $this->validator->customMessages,
+                // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
                 $this->validator->customAttributes
             );
 
@@ -67,6 +69,7 @@ class AnyOf implements Rule, ValidatorAwareRule, Transient
      */
     public function message(): array|string
     {
+        // @phpstan-ignore method.nonObject (the validator sets itself on the rule before validating)
         $message = $this->validator->getTranslator()->get('validation.any_of');
 
         return $message === 'validation.any_of'

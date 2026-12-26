@@ -46,7 +46,9 @@ class CreateFreshApiToken
         if ($this->shouldReceiveFreshToken($request, $response, $guard)) {
             /** @var JsonResponse|Response $response */
             $response->withCookie($this->cookieFactory->make(
+                // @phpstan-ignore method.nonObject (`shouldReceiveFreshToken()` checked that the guard has a user)
                 $request->user($guard)->getAuthIdentifier(),
+                // @phpstan-ignore argument.type (a started session has a token)
                 $request->session()->token(),
                 $guard
             ));

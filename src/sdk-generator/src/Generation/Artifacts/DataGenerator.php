@@ -227,6 +227,7 @@ class DataGenerator
             [$literal, $value] = $matches[0];
 
             if ($enum->backingType !== null) {
+                // @phpstan-ignore property.nonObject (a class is declared for every backed enum)
                 $class = $this->context->classes->get($child)->className;
                 $namespace->addUse($class);
                 $case = $this->context->names->resolve((string) $enum->caseValue($literal), NameKind::EnumCase, $literal);

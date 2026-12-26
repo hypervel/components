@@ -70,6 +70,7 @@ class BladeScanner
 
         $commented = static fn (int $offset): bool => array_any(
             $comments,
+            // @phpstan-ignore argument.type (the whole match and a block's own group are always strings)
             static fn (array $comment): bool => $offset >= $comment[0][1] && $offset < $comment[0][1] + strlen($comment[0][0]),
         );
 
@@ -83,6 +84,7 @@ class BladeScanner
             }
         }
 
+        // @phpstan-ignore return.type (the whole match and a block's own group are always strings)
         return $remaining;
     }
 

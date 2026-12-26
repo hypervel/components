@@ -196,6 +196,7 @@ class LogManager implements LoggerInterface
             }
 
             if ($cache) {
+                // @phpstan-ignore offsetAccess.invalidOffset (only `driver()` calls `get()`, with no config, so a null name throws before this)
                 $this->channels[$name] = $logger;
             }
 

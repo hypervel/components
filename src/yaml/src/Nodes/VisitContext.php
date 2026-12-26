@@ -114,6 +114,7 @@ class VisitContext
 
             for ($index = 0; $index < count($node); ++$index) {
                 $child = $node->get($index);
+                // @phpstan-ignore argument.type (the index is below the sequence's count)
                 $next = $this->walk($index, $child, $depth + 1);
 
                 if ($next === VisitAction::Stop) {

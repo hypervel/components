@@ -163,6 +163,7 @@ class FakeTextGateway implements StepTextGateway
         $response = $this->nextResponse(
             $provider,
             $model,
+            // @phpstan-ignore argument.type (a user message is created with content)
             $prompt,
             $attachments,
             $schema

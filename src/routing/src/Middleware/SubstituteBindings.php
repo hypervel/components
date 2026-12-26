@@ -35,9 +35,12 @@ class SubstituteBindings
         $route = $request->route();
 
         try {
+            // @phpstan-ignore argument.type (route middleware runs for a matched route)
             $this->router->substituteBindings($route);
+            // @phpstan-ignore argument.type (route middleware runs for a matched route)
             $this->router->substituteImplicitBindings($route);
         } catch (ModelNotFoundException $exception) {
+            // @phpstan-ignore method.nonObject (route middleware runs for a matched route)
             if ($missing = $route->getMissing()) {
                 return $missing($request, $exception);
             }

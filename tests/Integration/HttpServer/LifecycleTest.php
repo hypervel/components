@@ -17,10 +17,7 @@ class LifecycleTest extends HttpServerIntegrationTestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('lifecycle', (string) $response->getBody());
-        $this->assertSame([
-            'path' => '/lifecycle-state',
-            'response_is_null' => true,
-        ], $state['received']);
+        $this->assertSame(['path' => '/lifecycle-state'], $state['received']);
         $this->assertSame([
             'path' => '/lifecycle-target',
             'status' => 200,

@@ -261,6 +261,7 @@ class DatabaseOutboxRepository
             }
 
             if ($failed !== []) {
+                // @phpstan-ignore method.nonObject (a validated result leaves messages unsettled only when it has a failure)
                 $settled += $this->releaseFailed($connection, $token, $failed, $result->failure->getMessage());
             }
 

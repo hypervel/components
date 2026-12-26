@@ -14,6 +14,7 @@ class Controller
      */
     public function __invoke(Request $request): Response
     {
+        // @phpstan-ignore property.nonObject (a controller runs for a matched route)
         $defaults = $request->route()->defaults;
 
         return Inertia::render($defaults['component'], $defaults['props']);

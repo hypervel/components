@@ -18,16 +18,13 @@ class EventTest extends TestCase
     public function testRequestReceivedEvent(): void
     {
         $request = Request::create('/test');
-        $response = new Response('OK');
 
         $event = new RequestReceived(
             request: $request,
-            response: $response,
             server: 'http'
         );
 
         $this->assertSame($request, $event->request);
-        $this->assertSame($response, $event->response);
         $this->assertNull($event->exception);
         $this->assertSame('http', $event->server);
         $this->assertNull($event->getThrowable());
@@ -89,31 +86,15 @@ class EventTest extends TestCase
     {
         $event = new RequestReceived(
             request: Request::create('/'),
-            response: new Response,
         );
 
         $this->assertSame('http', $event->server);
-    }
-
-    public function testEventWithNullRequestAndResponse(): void
-    {
-        $event = new RequestTerminated(
-            request: null,
-            response: null,
-            exception: new RuntimeException('early failure'),
-            server: 'http'
-        );
-
-        $this->assertNull($event->request);
-        $this->assertNull($event->response);
-        $this->assertInstanceOf(RuntimeException::class, $event->getThrowable());
     }
 
     public function testEventWithCustomServerName(): void
     {
         $event = new RequestReceived(
             request: Request::create('/ws'),
-            response: new Response,
             server: 'ws'
         );
 

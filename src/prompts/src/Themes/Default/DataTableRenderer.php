@@ -291,6 +291,7 @@ class DataTableRenderer extends Renderer implements Scrolling
             $widths,
         )) . '  ';
 
+        // @phpstan-ignore offsetAccess.invalidOffset (this prompt always highlights an option)
         $highlightedKey = array_keys($filtered)[$prompt->highlighted] ?? null;
         $isSearching = $prompt->state === 'search';
         $fixedHeight = $prompt->scroll;

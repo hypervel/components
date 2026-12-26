@@ -296,6 +296,7 @@ trait HasEvents
             return null;
         }
 
+        // @phpstan-ignore method.nonObject (the caller checks that a dispatcher is set), method.nonObject (the caller checks that a dispatcher is set)
         $result = static::$dispatcher->{$method}(new $this->dispatchesEvents[$event]($this));
 
         if (! is_null($result)) {

@@ -269,7 +269,9 @@ class PooledConnection implements PoolConnection
 
             if ($events->hasListeners(ConnectionEstablished::class)) {
                 $connection = $this->lease->connection ?? $this->connection;
+                // @phpstan-ignore method.nonObject (an event is pending only while a connection is set)
                 $connection->withPinnedSession(
+                    // @phpstan-ignore argument.type (an event is pending only while a connection is set)
                     static fn () => $events->dispatch(new ConnectionEstablished($connection))
                 );
             }

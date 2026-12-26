@@ -59,6 +59,7 @@ class FormCompiler
         if ($body->fields !== []) {
             foreach ($body->fields as $parameter) {
                 $declarations[$parameter->name] = $parameter->declaration;
+                // @phpstan-ignore argument.type (a Swagger form parameter is its own schema)
                 $use = new SchemaUse($parameter->schema, SchemaDirection::Input, inline: true);
 
                 if ($use->source->get('type')?->node->value === 'file') {

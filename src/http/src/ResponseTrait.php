@@ -68,6 +68,7 @@ trait ResponseTrait
      */
     public function header(string $key, array|string $values, bool $replace = true): static
     {
+        // @phpstan-ignore argument.type (Symfony stores a null header value as given)
         $this->headers->set($key, $values, $replace);
 
         return $this;
@@ -86,6 +87,7 @@ trait ResponseTrait
         }
 
         foreach ($headers as $key => $value) {
+            // @phpstan-ignore argument.type (Symfony stores a null header value as given)
             $this->headers->set((string) $key, $value);
         }
 

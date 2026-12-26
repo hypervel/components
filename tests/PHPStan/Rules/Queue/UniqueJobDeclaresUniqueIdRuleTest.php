@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\Queue\UniqueJobDeclaresUniqueIdRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<UniqueJobDeclaresUniqueIdRule> */
 class UniqueJobDeclaresUniqueIdRuleTest extends RuleTestCase
 {
@@ -41,6 +43,6 @@ class UniqueJobDeclaresUniqueIdRuleTest extends RuleTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../../phpstan-tests.neon'];
+        return [dirname(__DIR__, 2) . '/phpstan-tests.neon'];
     }
 }

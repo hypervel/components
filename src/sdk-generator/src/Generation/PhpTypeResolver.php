@@ -61,6 +61,7 @@ class PhpTypeResolver
 
         foreach ($this->nodes as $key => $node) {
             if ($node->enum?->backingType !== null) {
+                // @phpstan-ignore property.nonObject (a class is declared for every backed enum)
                 $this->enumClasses[$key] = $classes->get($node->composition->use)->className;
             }
         }

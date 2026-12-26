@@ -232,6 +232,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
      */
     protected function ipAddress(): ?string
     {
+        // @phpstan-ignore method.nonObject (called only when a container is set)
         return $this->container->make('request')->ip();
     }
 
@@ -240,6 +241,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
      */
     protected function userAgent(): string
     {
+        // @phpstan-ignore method.nonObject (called only when a container is set)
         return mb_substr(mb_convert_encoding((string) $this->container->make('request')->header('User-Agent'), 'UTF-8'), 0, 500);
     }
 

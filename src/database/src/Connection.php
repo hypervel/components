@@ -1054,6 +1054,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             if ($this->transactions === 0
                 && ! $this->reconnectAllowed
                 && $this->foreignKeyConstraintSuppressionDepth === 0
+                // @phpstan-ignore argument.type (a query exception always has a previous exception)
                 && $this->causedByLostConnection($e->getPrevious())
             ) {
                 try {
@@ -1089,6 +1090,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     protected function tryAgainIfCausedByLostConnection(QueryException $e, string $query, array $bindings, Closure $callback): mixed
     {
         // Queries run while reconnecting (e.g. from ConnectionEstablished listeners) must not reconnect again...
+        // @phpstan-ignore argument.type (a query exception always has a previous exception)
         if (! $this->reconnecting && $this->causedByLostConnection($e->getPrevious())) {
             $this->reconnecting = true;
 

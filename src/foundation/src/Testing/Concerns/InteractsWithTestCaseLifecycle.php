@@ -42,7 +42,7 @@ trait InteractsWithTestCaseLifecycle
     /**
      * The application instance.
      */
-    protected ?ApplicationContract $app = null;
+    protected ApplicationContract $app;
 
     /**
      * The callbacks that should be run after the application is created.
@@ -89,7 +89,7 @@ trait InteractsWithTestCaseLifecycle
     {
         Facade::clearResolvedInstances();
 
-        if (! $this->app) {
+        if (! isset($this->app)) {
             $this->refreshApplication();
 
             ParallelTesting::callSetUpTestCaseCallbacks($this);
@@ -137,7 +137,7 @@ trait InteractsWithTestCaseLifecycle
     protected function tearDownTheTestEnvironment(): void
     {
         $exception = null;
-        $app = $this->app;
+        $app = $this->app ?? null;
 
         // The teardown coroutine may need the only session in the test's pool.
         try {
@@ -191,7 +191,8 @@ trait InteractsWithTestCaseLifecycle
             }
         }
 
-        $this->app = null;
+        // @phpstan-ignore unset.possiblyHookedProperty (test classes may redeclare the property, and none hooks it)
+        unset($this->app);
         $this->forgetOriginalBindings();
         $this->originalDeprecationHandler = null;
         $this->serverVariables = [];

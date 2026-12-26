@@ -286,6 +286,7 @@ class JobPayload implements ArrayAccess
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore offsetAccess.invalidOffset (a payload is not appended to)
         $this->decoded[$offset] = $value;
     }
 

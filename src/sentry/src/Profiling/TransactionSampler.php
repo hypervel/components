@@ -104,6 +104,7 @@ class TransactionSampler
         foreach ($current as $samples) {
             if (! $samples->tooLong) {
                 $entry = $log[0];
+                // @phpstan-ignore method.nonObject (the profiler flushes after every sample, so the log has an entry), method.nonObject (the profiler flushes after every sample, so the log has an entry)
                 $samples->record($now, $trace ??= $entry->getTrace(), $entry->getEventCount());
             }
         }

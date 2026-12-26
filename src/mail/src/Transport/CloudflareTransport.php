@@ -159,6 +159,7 @@ class CloudflareTransport extends AbstractTransport
             $item = [
                 'content' => str_replace("\r\n", '', $attachment->bodyToString()),
                 'filename' => $filename,
+                // @phpstan-ignore method.nonObject (prepared attachment headers include the content type)
                 'type' => $headers->get('Content-Type')->getBody(),
                 'disposition' => $disposition,
             ];

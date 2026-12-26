@@ -144,6 +144,7 @@ class ControllerMakeCommand extends GeneratorCommand
      */
     protected function buildParentReplacements(): array
     {
+        // @phpstan-ignore argument.type (called only when the option has a value)
         $parentModelClass = $this->parseModel($this->option('parent'));
 
         if (! class_exists($parentModelClass)
@@ -172,6 +173,7 @@ class ControllerMakeCommand extends GeneratorCommand
      */
     protected function buildModelReplacements(array $replace): array
     {
+        // @phpstan-ignore argument.type (called only when the option has a value)
         $modelClass = $this->parseModel($this->option('model'));
 
         if (! class_exists($modelClass) && confirm("A {$modelClass} model does not exist. Do you want to generate it?", default: true)) {

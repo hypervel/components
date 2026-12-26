@@ -87,6 +87,7 @@ class Manager
      */
     public static function connection(?string $connection = null): Connection
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->getConnection($connection);
     }
 
@@ -97,6 +98,7 @@ class Manager
      */
     public static function table(Closure|Builder|EloquentBuilder|Relation|Expression|UnitEnum|string $table, ?string $as = null, ?string $connection = null): Builder
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->connection($connection)->table($table, $as);
     }
 
@@ -105,6 +107,7 @@ class Manager
      */
     public static function schema(?string $connection = null): SchemaBuilder
     {
+        // @phpstan-ignore method.nonObject (`setAsGlobal()` sets the instance)
         return static::$instance->connection($connection)->getSchemaBuilder();
     }
 

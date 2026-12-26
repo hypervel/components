@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\HttpServer\Events;
 
 use Hypervel\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
@@ -18,9 +17,11 @@ use Throwable;
  */
 abstract class Event
 {
+    /**
+     * Create a new event instance.
+     */
     public function __construct(
-        public ?Request $request,
-        public ?Response $response,
+        public Request $request,
         public ?Throwable $exception = null,
         public string $server = 'http'
     ) {

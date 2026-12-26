@@ -124,6 +124,7 @@ trait InteractsWithDatabase
 
         $this->assertThat(
             $this->getTable($table),
+            // @phpstan-ignore argument.type (a single table is given with its count)
             new CountInDatabase($this->getConnection($connection, $table), $count)
         );
 
@@ -194,6 +195,7 @@ trait InteractsWithDatabase
             new SoftDeletedInDatabase(
                 $this->getConnection($connection, $table),
                 $data,
+                // @phpstan-ignore argument.type (a null column name fails on the constraint's parameter type)
                 $this->getDeletedAtColumn($table, $deletedAtColumn)
             )
         );
@@ -241,6 +243,7 @@ trait InteractsWithDatabase
             new NotSoftDeletedInDatabase(
                 $this->getConnection($connection, $table),
                 $data,
+                // @phpstan-ignore argument.type (a null column name fails on the constraint's parameter type)
                 $this->getDeletedAtColumn($table, $deletedAtColumn)
             )
         );

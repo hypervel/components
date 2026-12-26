@@ -87,7 +87,6 @@ class HttpServer implements OnRequestInterface, BootstrapsForServer
                 if ($this->event?->hasListeners(RequestReceived::class)) {
                     $this->event->dispatch(new RequestReceived(
                         request: $request,
-                        response: null,
                         server: $this->serverName,
                     ));
                 }

@@ -325,6 +325,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
         $this->each(function ($item, $collectionKey) use ($modelsByKey, $attributes, $modelKeys) {
             $key = $modelKeys[$collectionKey];
+            // @phpstan-ignore offsetAccess.invalidOffset (the model keys were checked above)
             $aggregateModel = $modelsByKey[$this->getDictionaryKey($key instanceof BinaryParameter ? $item->getKey() : $key)] ?? null;
 
             if ($aggregateModel === null) {
@@ -730,7 +731,9 @@ class Collection extends BaseCollection implements QueueableCollection
         foreach ($modelKeys as $collectionKey => $key) {
             $dictionaryKey = $this->getDictionaryKey($key instanceof BinaryParameter ? $this->items[$collectionKey]->getKey() : $key);
 
+            // @phpstan-ignore offsetAccess.invalidOffset (the model keys were checked above)
             if (isset($freshModels[$dictionaryKey])) {
+                // @phpstan-ignore offsetAccess.invalidOffset (the model keys were checked above)
                 $freshItems[$collectionKey] = $freshModels[$dictionaryKey];
             }
         }

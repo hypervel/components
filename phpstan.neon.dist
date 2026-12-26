@@ -11,7 +11,7 @@ includes:
 
 parameters:
   tmpDir: .cache/phpstan
-  level: 7
+  level: 8
   featureToggles:
     checkWholePhpVersionRange: true
     replaceCountMismatch: true

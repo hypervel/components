@@ -33,7 +33,7 @@ class AuthorizationResponse
     public function success(Response $response, string $redirectUri, ?string $state, string $mode): Response
     {
         // League appends its code after existing callback query parameters; parse_str keeps the last value.
-        // @phpstan-ignore argument.type (League's redirect is a valid URL carrying one code)
+        // @phpstan-ignore argument.type (League's redirect is a valid URL carrying one code), argument.type (League's redirect always has a Location header)
         parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY) ?? '', $parameters);
 
         // @phpstan-ignore argument.type (League's redirect is a valid URL carrying one code)

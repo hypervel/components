@@ -776,6 +776,7 @@ class PropsResolver
      */
     protected function matchesOnly(string $path): bool
     {
+        // @phpstan-ignore foreach.nonIterable (callers check that the filter is set)
         foreach ($this->only as $onlyPath) {
             if ($this->pathIsSameOrDescendant($path, $onlyPath)) {
                 return true;
@@ -790,6 +791,7 @@ class PropsResolver
      */
     protected function leadsToOnly(string $path): bool
     {
+        // @phpstan-ignore foreach.nonIterable (callers check that the filter is set)
         foreach ($this->only as $onlyPath) {
             if (str_starts_with($onlyPath, "{$path}.")) {
                 return true;
@@ -804,6 +806,7 @@ class PropsResolver
      */
     protected function matchesExcept(string $path): bool
     {
+        // @phpstan-ignore foreach.nonIterable (callers check that the filter is set)
         foreach ($this->except as $exceptPath) {
             if ($this->pathIsSameOrDescendant($path, $exceptPath)) {
                 return true;

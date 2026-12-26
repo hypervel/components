@@ -115,6 +115,7 @@ trait CollectsResources
      */
     public function getIterator(): Traversable
     {
+        // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
         return $this->collection->getIterator();
     }
 }

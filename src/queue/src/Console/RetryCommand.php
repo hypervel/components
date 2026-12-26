@@ -140,6 +140,7 @@ class RetryCommand extends Command
         }
 
         if ($ranges = (array) $this->option('range')) {
+            // @phpstan-ignore argument.type (a range option without a value fails on `preg_match()`'s parameter type)
             $ids = array_merge($ids, $this->getJobIdsByRanges($ranges));
         }
 

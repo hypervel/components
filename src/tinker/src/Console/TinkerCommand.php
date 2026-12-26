@@ -125,6 +125,7 @@ class TinkerCommand extends Command
     {
         $commands = [];
 
+        // @phpstan-ignore method.nonObject (a command runs inside a console application)
         foreach ($this->getApplication()->all() as $name => $command) {
             if (in_array($name, $this->commandWhitelist, true)) {
                 $commands[] = $command;
@@ -134,6 +135,7 @@ class TinkerCommand extends Command
         $config = $this->getHypervel()->make('config');
 
         foreach ($config->array('tinker.commands', []) as $command) {
+            // @phpstan-ignore method.nonObject (a command runs inside a console application)
             if (($command = $this->getApplication()->addCommand(
                 $this->getHypervel()->make($command)
             )) !== null) {

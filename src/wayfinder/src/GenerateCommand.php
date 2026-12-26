@@ -381,6 +381,7 @@ class GenerateCommand extends Command
             if (strcasecmp($path, $barrelPath) === 0) {
                 throw new InvalidArgumentException(sprintf(
                     'Controller [%s] cannot generate module [%s] because it conflicts with barrel [%s] on case-insensitive filesystems.',
+                    // @phpstan-ignore method.nonObject (a group has at least one route)
                     $routes->first()->controller(),
                     $path,
                     $barrelPath,
@@ -394,6 +395,7 @@ class GenerateCommand extends Command
         $methodRoutes = $routes->groupBy(fn (Route $route) => $route->method());
         $invokableRoutes = $methodRoutes->get('__invoke');
         $defaultExport = $invokableRoutes instanceof Collection
+            // @phpstan-ignore method.nonObject (a group has at least one route)
             ? TypeScript::safeMethod($invokableRoutes->first()->originalJsMethod(), 'Method')
             : TypeScript::safeMethod(last(explode('.', $namespace)), 'Method');
         $allocatableRoutes = $invokableRoutes instanceof Collection
@@ -408,6 +410,7 @@ class GenerateCommand extends Command
 
         $allocatedNames = $this->allocateNames(
             $allocatableRoutes->map(fn (Collection $routes): array => [
+                // @phpstan-ignore method.nonObject (a group has at least one route)
                 'name' => $routes->first()->originalJsMethod(),
                 'createsForm' => $withForm,
             ]),
@@ -428,6 +431,7 @@ class GenerateCommand extends Command
             $method = $allocatedMethods[(string) $action];
 
             if ($routes->count() === 1) {
+                // @phpstan-ignore argument.type (a group has at least one route)
                 $this->writeControllerMethodExport($routes->first(), $path, $method);
 
                 return;
@@ -438,12 +442,14 @@ class GenerateCommand extends Command
 
         if ($invokableRoutes instanceof Collection) {
             $methodProps = $allocatableRoutes->map(function (Collection $routes, int|string $action) use ($allocatedMethods, $defaultExport): string {
+                // @phpstan-ignore method.nonObject (a group has at least one route)
                 $property = Js::from($routes->first()->originalJsMethod())->toHtml();
 
                 return "{$defaultExport}[{$property}] = {$allocatedMethods[(string) $action]}";
             })->implode(PHP_EOL);
         } else {
             $methodProps = $allocatableRoutes->map(function (Collection $routes, int|string $action) use ($allocatedMethods): string {
+                // @phpstan-ignore method.nonObject (a group has at least one route)
                 $property = TypeScript::quoteIfNeeded($routes->first()->originalJsMethod());
                 $method = $allocatedMethods[(string) $action];
 

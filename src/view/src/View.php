@@ -401,6 +401,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore argument.type (a view value is not appended to)
         $this->with($offset, $value);
     }
 

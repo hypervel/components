@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\Coroutine\SwooleTableInProviderRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<SwooleTableInProviderRule> */
 class SwooleTableInProviderRuleTest extends RuleTestCase
 {
@@ -28,6 +30,6 @@ class SwooleTableInProviderRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

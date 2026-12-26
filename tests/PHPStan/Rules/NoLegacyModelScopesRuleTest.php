@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\NoLegacyModelScopesRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<NoLegacyModelScopesRule> */
 class NoLegacyModelScopesRuleTest extends RuleTestCase
 {
@@ -26,6 +28,6 @@ class NoLegacyModelScopesRuleTest extends RuleTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

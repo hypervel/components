@@ -895,6 +895,7 @@ trait HasNode
             $this->getKey(),
             $position,
             $targetDepth,
+            // @phpstan-ignore argument.type (the node's bounds and depth were just reloaded from columns that are not nullable)
             [
                 $this->getLftName() => $lft,
                 $this->getRgtName() => $rgt,

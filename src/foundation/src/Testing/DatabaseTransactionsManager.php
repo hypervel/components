@@ -65,6 +65,7 @@ class DatabaseTransactionsManager extends BaseManager
                 try {
                     $connection->beginTransaction();
                     $started[] = $connection;
+                    // @phpstan-ignore assign.propertyType (the connection has just begun a transaction)
                     $this->wrappingTransactions[] = $this->getCurrentTransactionForConnection($connection->getNameWithReadWriteType() ?? '');
                 } finally {
                     if ($dispatcher !== null) {

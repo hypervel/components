@@ -157,7 +157,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $this->partitionResolver = $partitionResolver;
         $this->cache = $cache;
         $this->featureStateResolvers = $featureStateResolvers;
-        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         $this->writeGuard = $writeGuard;
         $this->tenancy = $tenancy;
         $this->usesTenantLayout = $tenancy !== null && $partitionResolver !== null;

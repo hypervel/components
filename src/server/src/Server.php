@@ -117,6 +117,7 @@ class Server implements ServerInterface
                     throw new ServerException("Failed to configure server [{$name}].");
                 }
                 $this->registerSwooleEvents($this->server, $callbacks, $name);
+                // @phpstan-ignore argument.type (a created server has its primary port)
                 ServerManager::add($name, [$type, current($this->server->ports)]);
 
                 // Trigger BeforeMainServerStart event, this event only triggers once before main server start.

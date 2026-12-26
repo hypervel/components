@@ -639,6 +639,7 @@ class Validator implements ValidatorContract
                 $after($this);
             }
 
+            // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
             return $this->messages->isEmpty();
         } finally {
             $this->ruleDeclarations = null;
@@ -1621,6 +1622,7 @@ class Validator implements ValidatorContract
     protected function hasNotFailedPreviousRuleIfPresenceRule(object|string $rule, string $attribute): bool
     {
         return in_array($rule, ['Unique', 'Exists'], true)
+            // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
             ? ! $this->messages->has($this->replacePlaceholderInString($attribute))
             : true;
     }
@@ -1671,6 +1673,7 @@ class Validator implements ValidatorContract
             foreach ($messages as $key => $message) {
                 $key = is_string($key) ? $key : $originalAttribute;
 
+                // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
                 $this->messages->add($key, $this->makeReplacements(
                     $message,
                     $key === $originalAttribute ? $attributeWithPlaceholders : $key,
@@ -1689,6 +1692,7 @@ class Validator implements ValidatorContract
         $cleanedAttribute = $this->replacePlaceholderInString($attribute);
 
         if ($this->hasRule($attribute, ['Bail'])) {
+            // @phpstan-ignore method.nonObject (validation starts by creating the message bag)
             return $this->messages->has($cleanedAttribute);
         }
 
@@ -2460,6 +2464,7 @@ class Validator implements ValidatorContract
     {
         [$class, $method] = Str::parseCallback($callback, 'validate');
 
+        // @phpstan-ignore method.nonObject (rules that need the container run through the factory, which sets it)
         return $this->container->make($class)
             ->{$method}(...array_values($parameters));
     }

@@ -20,6 +20,7 @@ class UriValidator implements ValidatorInterface
     {
         $path = rtrim($request->getPathInfo(), '/') ?: '/';
 
+        // @phpstan-ignore method.nonObject (the route is compiled before this runs)
         return (bool) preg_match($route->getCompiled()->getRegex(), rawurldecode($path));
     }
 }

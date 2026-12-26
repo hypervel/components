@@ -77,9 +77,11 @@ class SelectPrompt extends Prompt
     public function highlightedValue(): int|string|null
     {
         if (array_is_list($this->options)) {
+            // @phpstan-ignore offsetAccess.invalidOffset (this prompt always highlights an option)
             return $this->options[$this->highlighted] ?? null;
         }
 
+        // @phpstan-ignore offsetAccess.invalidOffset (this prompt always highlights an option)
         return array_keys($this->options)[$this->highlighted] ?? null;
     }
 
@@ -100,6 +102,7 @@ class SelectPrompt extends Prompt
      */
     public function label(): ?string
     {
+        // @phpstan-ignore offsetAccess.invalidOffset (this prompt always highlights an option)
         return array_values($this->options)[$this->highlighted] ?? null;
     }
 

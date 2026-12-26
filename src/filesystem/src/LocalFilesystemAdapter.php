@@ -91,6 +91,7 @@ class LocalFilesystemAdapter extends FilesystemAdapter
             throw $this->unsupportedTemporaryUrlException();
         }
 
+        // @phpstan-ignore argument.type (without a temporary URL callback, the check above requires the URL generator resolver)
         $url = call_user_func($this->urlGeneratorResolver);
 
         return $url->to($url->temporarySignedRoute(
@@ -120,6 +121,7 @@ class LocalFilesystemAdapter extends FilesystemAdapter
             throw $this->unsupportedTemporaryUrlException(upload: true);
         }
 
+        // @phpstan-ignore argument.type (without a temporary URL callback, the check above requires the URL generator resolver)
         $url = call_user_func($this->urlGeneratorResolver);
 
         return [

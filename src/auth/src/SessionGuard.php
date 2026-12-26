@@ -773,11 +773,13 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     {
         $user = $this->user();
 
+        // @phpstan-ignore method.nonObject (the caller checks that a user is authenticated)
         if (! Hash::check($password, $user->getAuthPassword())) {
             throw new InvalidArgumentException('The given password does not match the current password.');
         }
 
         $this->provider->rehashPasswordIfRequired(
+            // @phpstan-ignore argument.type (the caller checks that a user is authenticated)
             $user,
             ['password' => $password],
             force: true

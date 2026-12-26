@@ -3231,7 +3231,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon', __DIR__ . '/../Fixtures/SchemaAggregator/extension.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon', dirname(__DIR__) . '/Fixtures/SchemaAggregator/extension.neon'];
     }
 
     /**

@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\Coroutine\NoRawSleepCallsRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<NoRawSleepCallsRule> */
 class NoRawSleepCallsRuleTest extends RuleTestCase
 {
@@ -28,6 +30,6 @@ class NoRawSleepCallsRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

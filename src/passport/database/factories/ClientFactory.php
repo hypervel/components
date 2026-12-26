@@ -34,8 +34,10 @@ class ClientFactory extends Factory
         return [
             'owner_id' => null,
             'owner_type' => null,
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'name' => $this->faker->company(),
             'secret' => Str::random(40),
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'redirect_uris' => [$this->faker->url()],
             'grant_types' => ['authorization_code', 'refresh_token'],
             'revoked' => false,

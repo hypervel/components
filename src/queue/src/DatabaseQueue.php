@@ -600,6 +600,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
                     (new DatabaseJob(
                         $this->container,
                         $this,
+                        // @phpstan-ignore argument.type (the selected record is cloned from the job record checked above)
                         $selectedRecord,
                         $this->connectionName,
                         $queue

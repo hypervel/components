@@ -594,6 +594,7 @@ class PendingConnection implements SshTarget
                 } elseif ($result instanceof Throwable) {
                     $operation->fail($result);
                 } else {
+                    // @phpstan-ignore argument.type (an operation that was not cancelled ran)
                     $operation->succeed($result);
                 }
             });

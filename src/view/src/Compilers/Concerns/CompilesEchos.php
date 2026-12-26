@@ -40,6 +40,7 @@ trait CompilesEchos
             [$class, $handler] = [$this->firstClosureParameterType($class), $class];
         }
 
+        // @phpstan-ignore assign.propertyType (a class name comes with its handler)
         $this->echoHandlers[$class] = $handler;
     }
 

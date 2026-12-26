@@ -254,6 +254,7 @@ class RouteUrlGenerator
                 || $count - $index <= $required)) {
                 $named[$name] = $default;
             } else {
+                // @phpstan-ignore argument.type (a parameter without a default loaded the optional names above)
                 if ($default === null && ! array_key_exists($name, $optional)) {
                     --$required;
                 }

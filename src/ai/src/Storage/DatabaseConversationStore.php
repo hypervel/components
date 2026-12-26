@@ -333,6 +333,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             return (object) ['id' => $claim->messageId];
         }
 
+        // @phpstan-ignore method.nonObject (a resume without a claim carries decisions)
         $decided = array_keys($prompt->approvalDecisions->all());
 
         $named = $this->assistantRows($conversationId)
@@ -493,6 +494,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
         }
 
         return TextDelta::join($steps
+            // @phpstan-ignore offsetAccess.notFound (the previous chunk is not empty)
             ->chunkWhile(fn (array $step, int $key, Collection $previous): bool => $previous->last()['tool_calls'] === [])
             ->map(fn (Collection $steps): string => $steps->pluck('content')->join('')));
     }

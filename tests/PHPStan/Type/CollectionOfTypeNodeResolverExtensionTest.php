@@ -19,6 +19,8 @@ use PHPStan\Type\StringType;
 use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class CollectionOfTypeNodeResolverExtensionTest extends PHPStanTestCase
 {
     private CollectionOfTypeNodeResolverExtension $extension;
@@ -175,7 +177,7 @@ class CollectionOfTypeNodeResolverExtensionTest extends PHPStanTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../phpstan-tests.neon',
+            dirname(__DIR__) . '/phpstan-tests.neon',
         ];
     }
 }

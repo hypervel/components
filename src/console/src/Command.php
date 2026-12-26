@@ -272,6 +272,7 @@ class Command extends SymfonyCommand
      */
     protected function configureUsingFluentDefinition(): void
     {
+        // @phpstan-ignore argument.type (called only when a signature is set)
         [$name, $arguments, $options] = Parser::parse($this->signature);
 
         parent::__construct($this->name = $name);
@@ -469,6 +470,7 @@ class Command extends SymfonyCommand
     {
         if (is_string($command)) {
             if (! is_a($command, SymfonyCommand::class, true)) {
+                // @phpstan-ignore method.nonObject (a command that calls another by name runs inside a console application)
                 $command = clone $this->getApplication()->find($command);
             } else {
                 $command = clone $this->hypervel->make($command);

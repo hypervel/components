@@ -678,7 +678,9 @@ trait ValidatesAttributes
      */
     protected function validateCurrentPassword(string $attribute, mixed $value, mixed $parameters): bool
     {
+        // @phpstan-ignore method.nonObject (rules that need the container run through the factory, which sets it)
         $auth = $this->container->make('auth');
+        // @phpstan-ignore method.nonObject (rules that need the container run through the factory, which sets it)
         $hasher = $this->container->make('hash');
 
         $guard = $auth->guard(array_first($parameters));
@@ -687,6 +689,7 @@ trait ValidatesAttributes
             return false;
         }
 
+        // @phpstan-ignore method.nonObject (`guest()` was checked above)
         return $hasher->check($value, $guard->user()->getAuthPassword());
     }
 
@@ -1460,6 +1463,7 @@ trait ValidatesAttributes
                 $validation === 'spoof' => new SpoofCheckValidation,
                 $validation === 'filter' => new FilterEmailValidation,
                 $validation === 'filter_unicode' => FilterEmailValidation::unicode(),
+                // @phpstan-ignore method.nonObject (rules that need the container run through the factory, which sets it)
                 is_string($validation) && is_a($validation, EmailValidation::class, true) => $this->container->make($validation),
                 default => throw new InvalidArgumentException(sprintf(
                     'Validation rule email parameter [%s] is not supported.',

@@ -188,10 +188,13 @@ class MultiSearchPrompt extends Prompt
     protected function toggleHighlighted(): void
     {
         if ($this->isList()) {
+            // @phpstan-ignore offsetAccess.notFound (called only while an option is highlighted, after rendering loaded the matches), offsetAccess.invalidOffset (called only while an option is highlighted, after rendering loaded the matches)
             $label = $this->matches[$this->highlighted];
             $key = $label;
         } else {
+            // @phpstan-ignore argument.type (called only while an option is highlighted, after rendering loaded the matches)
             $key = array_keys($this->matches)[$this->highlighted];
+            // @phpstan-ignore offsetAccess.notFound (called only while an option is highlighted, after rendering loaded the matches)
             $label = $this->matches[$key];
         }
 

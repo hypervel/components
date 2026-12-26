@@ -76,6 +76,7 @@ class HypervelRequestFetcher implements RequestFetcherInterface
 
             foreach ($request->headers->all() as $name => $values) {
                 try {
+                    // @phpstan-ignore argument.type (PSR-7 rejects a null header value and the catch skips it)
                     $serverRequest = $serverRequest->withHeader((string) $name, $values);
                 } catch (InvalidArgumentException) {
                     // Skip the headers PSR-7 rejects, such as null values, so they cannot drop the event

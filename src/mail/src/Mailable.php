@@ -437,6 +437,7 @@ class Mailable implements MailableContract, Renderable
     protected function buildMarkdownHtml(array $viewData): Closure
     {
         return fn ($data) => Container::getInstance()->make(Markdown::class)->render(
+            // @phpstan-ignore argument.type (called only for a Markdown mailable)
             $this->markdown,
             array_merge($data, $viewData),
             theme: $this->markdownTheme()
@@ -458,6 +459,7 @@ class Mailable implements MailableContract, Renderable
             }
 
             return $this->textView ?? Container::getInstance()->make(Markdown::class)->renderText(
+                // @phpstan-ignore argument.type (called only for a Markdown mailable)
                 $this->markdown,
                 array_merge($data, $viewData)
             );
@@ -566,6 +568,7 @@ class Mailable implements MailableContract, Renderable
             }
 
             $message->attachData(
+                // @phpstan-ignore argument.type (a missing attachment fails on the parameter type)
                 $storage->get($attachment['path']),
                 $attachment['name'] ?? basename($attachment['path']),
                 $options

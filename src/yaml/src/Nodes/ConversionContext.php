@@ -109,6 +109,7 @@ class ConversionContext
      */
     public function resolve(Node $node): Node
     {
+        // @phpstan-ignore return.type (collecting the aliases throws for one without a target)
         return $node instanceof Alias ? $this->aliases->targets[$node] : $node;
     }
 
