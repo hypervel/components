@@ -233,3 +233,29 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `passport/src/Http/Responses/AuthorizationResponse.php` | `success()` | add a second `argument.type` to the existing ignore | League's redirect always has a Location header |
 | `passport/src/JwkValidator.php` | `validate()` | `method.nonObject` | `permits()` admits only key types and curves the parser supports |
 | `passport/src/ServerFactory.php` | `defaultEntry()` | `return.type` | another load set the entry, or the previous one is kept |
+
+## Routing
+
+**Dispatch**: the router gives a route its container before it is dispatched. **Compiled**: the route is compiled before this runs (`Route::matches()` and `Route::bind()` compile it first).
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `routing/src/AbstractRouteCollection.php` | `compile()` | `offsetAccess.invalidOffset` | every route was given a name while the Symfony collection was built |
+| `routing/src/AbstractRouteCollection.php` | `addToSymfonyRoutesCollection()` | `argument.type` | the route was just given a name |
+| `routing/src/Console/ControllerMakeCommand.php` | `buildParentReplacements()`, `buildModelReplacements()` | `argument.type` | called only when the option has a value |
+| `routing/src/Matching/HostValidator.php`, `UriValidator.php` | `matches()` | `method.nonObject` | compiled |
+| `routing/src/Middleware/SubstituteBindings.php` | `handle()` ×3 | `argument.type` ×2, `method.nonObject` | route middleware runs for a matched route |
+| `routing/src/RedirectController.php` | `__invoke()` | `method.nonObject` | a controller runs for a matched route |
+| `routing/src/RedirectController.php` | `__invoke()` | `method.nonObject` | compiled |
+| `routing/src/ResolvesRouteDependencies.php` | `resolveDependencies()`, `transformDependency()`, `resolveClassParameter()` | `method.nonObject` | dispatch (reported for `Route` only) |
+| `routing/src/Route.php` | `callableDispatcher()`, `getController()` ×4, `gatherMiddleware()` | `method.nonObject` | dispatch |
+| `routing/src/Route.php` | `controllerDispatcher()` ×3 | `method.nonObject` ×2, `argument.type` | dispatch |
+| `routing/src/Route.php` | `where()` | `assign.propertyType` | a parameter named as a string comes with its expression |
+| `routing/src/Route.php` | `addGroupNamespaceToStringUses()` | `method.nonObject` | the router gives a route its router when it is created |
+| `routing/src/RouteParameterBinder.php` | `parameters()`, `bindPathParameters()` | `method.nonObject` | compiled |
+| `routing/src/RouteParameterBinder.php` | `bindHostParameters()` | `method.nonObject`, `argument.type` (same line) | compiled, and the caller checked that the route has a host pattern |
+| `routing/src/RouteUrlGenerator.php` | `formatParameters()` | `argument.type` | a parameter without a default loaded the optional names above |
+| `routing/src/Router.php` | `mergeWithLastGroup()` | `argument.type` | callers check that a group is open |
+| `routing/src/Router.php` | `respondWithRoute()` ×3 | `method.nonObject` ×2, `argument.type` | a route responds within a request |
+| `routing/src/Router.php` | `input()` | `method.nonObject` | called while a route handles the request |
+| `routing/src/UrlGenerator.php` | `signedRoute()`, `hasCorrectSignature()` | `argument.type` | the routing service provider sets the key resolver |

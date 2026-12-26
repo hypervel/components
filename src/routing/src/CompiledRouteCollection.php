@@ -55,7 +55,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * The dynamically added routes that were added after loading the cached, compiled routes.
      */
-    protected ?RouteCollection $routes = null;
+    protected RouteCollection $routes;
 
     /**
      * Whether routes have been added after this collection was compiled.
@@ -390,7 +390,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
             }
         }
 
-        $route = $this->getByName($result['_route']);
+        $route = $this->compiledRoute($result['_route']);
 
         if ($route->isFallback && $this->hasDynamicRoutes) {
             $dynamicRoute = $this->matchDynamicRoute($request);
@@ -491,7 +491,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
         // Dynamic registrations take precedence over identical cached registrations in this lookup.
         $routes = $this->routes->get($method);
         foreach ($this->routeNamesByMethod()[$method] ?? [] as $name) {
-            $route = $this->getByName($name);
+            $route = $this->compiledRoute($name);
             $routes[self::uriKey($routes, $route)] ??= $route;
         }
 
@@ -533,6 +533,19 @@ class CompiledRouteCollection extends AbstractRouteCollection
     }
 
     /**
+     * Get the route instance for the name of a compiled route.
+     */
+    private function compiledRoute(string $name): Route
+    {
+        // A pending runtime registration may conflict with this route, and that has to surface before it is used.
+        if ($this->hasDynamicRoutes) {
+            $this->routes->finishRegistration();
+        }
+
+        return $this->nameCache[$name] ??= $this->newRoute($this->attributes[$name]);
+    }
+
+    /**
      * Get a route instance by its controller action.
      */
     public function getByAction(string $action): ?Route
@@ -540,7 +553,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
         $name = $this->routeNameByAction()[$action] ?? null;
 
         if ($name !== null) {
-            return $this->getByName($name);
+            return $this->compiledRoute($name);
         }
 
         return $this->routes->getByAction($action);
@@ -576,7 +589,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
         $routes = [];
 
         foreach (array_keys($this->attributes) as $name) {
-            $routes[] = $this->getByName((string) $name);
+            $routes[] = $this->compiledRoute((string) $name);
         }
 
         return array_merge($routes, $this->routes->getRoutes());

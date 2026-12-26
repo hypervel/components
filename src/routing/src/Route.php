@@ -39,6 +39,7 @@ use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionParameter;
+use RuntimeException;
 use Stringable;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\CompiledRoute;
@@ -69,6 +70,7 @@ use function is_null;
 use function is_string;
 use function ltrim;
 use function method_exists;
+use function preg_last_error_msg;
 use function preg_match_all;
 use function preg_replace;
 use function rtrim;
@@ -283,7 +285,7 @@ class Route
      *
      * Kept with the value it was derived from, so replacing the action is noticed without a reset.
      *
-     * @var null|array{0: mixed, 1: bool, 2: null|array{string, ?string}}
+     * @var null|array{0: mixed, 1: bool, 2: null|array{string, string}}
      */
     private ?array $controllerAction = null;
 
@@ -503,17 +505,17 @@ class Route
     /**
      * Parse the controller.
      *
-     * @return array{string, ?string}
+     * @return array{string, string}
      */
     protected function parseControllerCallback(): array
     {
         $uses = $this->action['uses'];
 
         if ($this->controllerAction !== null && $this->controllerAction[0] === $uses) {
-            return $this->controllerAction[2] ??= Str::parseCallback($uses);
+            return $this->controllerAction[2] ??= Str::parseCallback($uses, '__invoke');
         }
 
-        return Str::parseCallback($uses);
+        return Str::parseCallback($uses, '__invoke');
     }
 
     /**
@@ -1477,8 +1479,7 @@ class Route
             return [];
         }
 
-        $controllerClass = $this->getControllerClass();
-        $controllerMethod = $this->getControllerMethod();
+        [$controllerClass, $controllerMethod] = $this->parseControllerCallback();
         $attributes = $this->instanceMiddlewareAttributes ?? $this->attributeProvidedControllerMiddleware($controllerClass, $controllerMethod);
 
         if (is_a($controllerClass, HasMiddleware::class, true)) {
@@ -1545,10 +1546,7 @@ class Route
             return [];
         }
 
-        [$controllerClass, $controllerMethod] = [
-            $this->getControllerClass(),
-            $this->getControllerMethod(),
-        ];
+        [$controllerClass, $controllerMethod] = $this->parseControllerCallback();
 
         return $this->attributeProvidedControllerMiddlewareExclusions($controllerClass, $controllerMethod);
     }
@@ -1809,7 +1807,7 @@ class Route
     public function toSymfonyRoute(): SymfonyRoute
     {
         return new SymfonyRoute(
-            preg_replace('/\{(\w+?)\?\}/', '{$1}', $this->uri()),
+            preg_replace('/\{(\w+?)\?\}/', '{$1}', $this->uri()) ?? throw new RuntimeException(preg_last_error_msg()),
             $this->getOptionalParameterNames(),
             $this->wheres,
             ['utf8' => true],
