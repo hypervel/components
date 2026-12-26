@@ -8,6 +8,7 @@ use Hypervel\PHPStan\Rules\Coroutine\BorrowedResourceEscapeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
 use function sprintf;
 use function str_starts_with;
 
@@ -223,6 +224,6 @@ class BorrowedResourceEscapeRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

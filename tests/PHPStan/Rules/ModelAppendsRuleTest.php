@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\ModelAppendsRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<ModelAppendsRule> */
 class ModelAppendsRuleTest extends RuleTestCase
 {
@@ -44,6 +46,6 @@ class ModelAppendsRuleTest extends RuleTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

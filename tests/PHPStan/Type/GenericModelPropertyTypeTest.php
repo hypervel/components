@@ -21,6 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_map;
 use function array_reverse;
+use function dirname;
 use function implode;
 use function sprintf;
 
@@ -193,7 +194,7 @@ class GenericModelPropertyTypeTest extends PHPStanTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../../../src/phpstan/extension.neon',
+            dirname(__DIR__) . '/Rules/phpstan-rules.neon',
         ];
     }
 }

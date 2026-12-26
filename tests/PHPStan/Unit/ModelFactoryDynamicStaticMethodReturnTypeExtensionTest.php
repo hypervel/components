@@ -32,6 +32,8 @@ use PHPStan\Type\UnionType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class ModelFactoryDynamicStaticMethodReturnTypeExtensionTest extends PHPStanTestCase
 {
     private ReflectionProvider $reflectionProvider;
@@ -116,6 +118,6 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtensionTest extends PHPStanTest
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

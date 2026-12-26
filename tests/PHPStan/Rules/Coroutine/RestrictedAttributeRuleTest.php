@@ -9,6 +9,8 @@ use Hypervel\Tests\PHPStan\Rules\Coroutine\RestrictedAttributes\Registry;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<RestrictedAttributeRule> */
 class RestrictedAttributeRuleTest extends RuleTestCase
 {
@@ -52,6 +54,6 @@ class RestrictedAttributeRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

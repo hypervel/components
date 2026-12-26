@@ -15,6 +15,8 @@ use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class DynamicWithMethodsExtensionTest extends PHPStanTestCase
 {
     private ReflectionProvider $reflectionProvider;
@@ -94,6 +96,6 @@ class DynamicWithMethodsExtensionTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../Rules/phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/Rules/phpstan-rules.neon'];
     }
 }

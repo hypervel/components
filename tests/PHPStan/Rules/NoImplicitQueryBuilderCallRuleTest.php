@@ -9,6 +9,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
 use function str_replace;
 
 /** @extends RuleTestCase<NoImplicitQueryBuilderCallRule> */
@@ -103,6 +104,6 @@ class NoImplicitQueryBuilderCallRuleTest extends RuleTestCase
     /** @return list<string> */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../Type/data/config-check-model-properties.neon'];
+        return [dirname(__DIR__) . '/Type/data/config-check-model-properties.neon'];
     }
 }

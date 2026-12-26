@@ -37,6 +37,7 @@ use SplFileInfo;
 use stdClass;
 
 use function clearstatcache;
+use function dirname;
 use function file_put_contents;
 use function glob;
 use function mkdir;
@@ -612,7 +613,7 @@ class MigrationCacheTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }
 

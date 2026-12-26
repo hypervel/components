@@ -7,6 +7,8 @@ namespace Hypervel\Tests\PHPStan\Type;
 use PHPStan\Testing\TypeInferenceTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class CollectionDynamicReturnTypeExtensionsTest extends TypeInferenceTestCase
 {
     #[DataProvider('dataFileAsserts')]
@@ -32,6 +34,6 @@ class CollectionDynamicReturnTypeExtensionsTest extends TypeInferenceTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

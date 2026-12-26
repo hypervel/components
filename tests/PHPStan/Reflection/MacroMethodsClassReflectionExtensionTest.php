@@ -28,6 +28,8 @@ use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
 {
     private ReflectionProvider $reflectionProvider;
@@ -172,6 +174,6 @@ class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
     public static function getAdditionalConfigFiles(): array
     {
         // Hypervel: the test bootstrap registers the untagged fixture macros.
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

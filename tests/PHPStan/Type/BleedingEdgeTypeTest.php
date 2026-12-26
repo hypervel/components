@@ -37,7 +37,7 @@ class BleedingEdgeTypeTest extends TypeInferenceTestCase
         $pharRoot = dirname((string) (new ReflectionClass(TypeInferenceTestCase::class))->getFileName(), 3);
 
         return [
-            __DIR__ . '/../phpstan-tests.neon',
+            dirname(__DIR__) . '/phpstan-tests.neon',
             $pharRoot . '/conf/bleedingEdge.neon',
         ];
     }
