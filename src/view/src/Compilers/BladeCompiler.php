@@ -23,6 +23,7 @@ use Hypervel\View\Factory;
 use Hypervel\View\View;
 use InvalidArgumentException;
 use ParseError;
+use RuntimeException;
 
 use function array_last;
 use function array_reverse;
@@ -38,6 +39,7 @@ use function is_null;
 use function is_numeric;
 use function ltrim;
 use function method_exists;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
 use function preg_replace_callback;
@@ -517,7 +519,7 @@ class BladeCompiler extends Compiler
     {
         return preg_replace_callback('/(?<!@)@verbatim(\s*)(.*?)@endverbatim/s', function ($matches) {
             return $matches[1] . $this->storeRawBlock($matches[2]);
-        }, $value);
+        }, $value) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**
@@ -527,7 +529,7 @@ class BladeCompiler extends Compiler
     {
         return preg_replace_callback('/(?<!@)@php(.*?)@endphp/s', function ($matches) {
             return $this->storeRawBlock("<?php{$matches[1]}?>");
-        }, $value);
+        }, $value) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**
@@ -591,7 +593,7 @@ class BladeCompiler extends Compiler
 
         $result = preg_replace_callback('/' . $this->getRawPlaceholder('(\d+)') . '/', function ($matches) use ($rawBlocks) {
             return $rawBlocks[$matches[1]];
-        }, $result);
+        }, $result) ?? throw new RuntimeException(preg_last_error_msg());
 
         CoroutineContext::set(static::RAW_BLOCKS_CONTEXT_KEY, []);
 

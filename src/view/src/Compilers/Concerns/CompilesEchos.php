@@ -7,10 +7,12 @@ namespace Hypervel\View\Compilers\Concerns;
 use Closure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Stringable;
+use RuntimeException;
 
 use function call_user_func;
 use function is_iterable;
 use function is_object;
+use function preg_last_error_msg;
 use function preg_replace_callback;
 use function sprintf;
 use function str_ends_with;
@@ -82,7 +84,7 @@ trait CompilesEchos
                 : "<?php echo {$this->wrapInEchoHandler($matches[2])}; ?>{$whitespace}";
         };
 
-        return preg_replace_callback($pattern, $callback, $value);
+        return preg_replace_callback($pattern, $callback, $value) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**
@@ -100,7 +102,7 @@ trait CompilesEchos
             return $matches[1] ? substr($matches[0], 1) : "<?php echo {$wrapped}; ?>{$whitespace}";
         };
 
-        return preg_replace_callback($pattern, $callback, $value);
+        return preg_replace_callback($pattern, $callback, $value) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**
@@ -118,7 +120,7 @@ trait CompilesEchos
                 : "<?php echo e({$this->wrapInEchoHandler($matches[2])}); ?>{$whitespace}";
         };
 
-        return preg_replace_callback($pattern, $callback, $value);
+        return preg_replace_callback($pattern, $callback, $value) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

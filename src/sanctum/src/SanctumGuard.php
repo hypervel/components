@@ -200,7 +200,7 @@ class SanctumGuard implements GuardContract
     /**
      * Determine if the provided access token is valid.
      *
-     * @phpstan-assert-if-true !null $accessToken
+     * @phpstan-assert-if-true !=null $accessToken
      */
     protected function isValidAccessToken(?PersonalAccessToken $accessToken): bool
     {

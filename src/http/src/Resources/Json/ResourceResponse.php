@@ -76,6 +76,8 @@ class ResourceResponse implements Responsable
      * Determine if we have a default wrapper and the given data is unwrapped.
      *
      * @param array<array-key, mixed> $data
+     *
+     * @phpstan-assert-if-true !=null $this->wrapper()
      */
     protected function haveDefaultWrapperAndDataIsUnwrapped(array $data): bool
     {

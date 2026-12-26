@@ -192,7 +192,7 @@ class PooledConnection implements PoolConnection
     /**
      * Reconnect to the database.
      *
-     * @phpstan-assert-if-true !null $this->connection
+     * @phpstan-assert-if-true !=null $this->connection
      */
     public function reconnect(): bool
     {
@@ -279,7 +279,7 @@ class PooledConnection implements PoolConnection
     /**
      * Check if the connection is still valid.
      *
-     * @phpstan-assert-if-true !null $this->connection
+     * @phpstan-assert-if-true !=null $this->connection
      */
     public function check(): bool
     {

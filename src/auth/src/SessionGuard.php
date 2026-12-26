@@ -316,7 +316,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     /**
      * Validate a user's credentials.
      *
-     * @phpstan-assert-if-true !null $this->getLastAttempted()
+     * @phpstan-assert-if-true !=null $this->getLastAttempted()
      */
     public function validate(#[SensitiveParameter] array $credentials = []): bool
     {
@@ -482,7 +482,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      *
      * @param array<array-key, mixed> $credentials
      *
-     * @phpstan-assert-if-true !null $user
+     * @phpstan-assert-if-true !=null $user
      */
     protected function hasValidCredentials(?AuthenticatableContract $user, #[SensitiveParameter] array $credentials): bool
     {

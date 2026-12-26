@@ -259,3 +259,48 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `routing/src/Router.php` | `respondWithRoute()` ×3 | `method.nonObject` ×2, `argument.type` | a route responds within a request |
 | `routing/src/Router.php` | `input()` | `method.nonObject` | called while a route handles the request |
 | `routing/src/UrlGenerator.php` | `signedRoute()`, `hasCorrectSignature()` | `argument.type` | the routing service provider sets the key resolver |
+
+## HTTP
+
+**Has items**: only a collection of a missing value has no items, and it is never serialized.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `http/src/Client/CurlStreamingSink.php` | `resume()` | `argument.type` | the sink pauses only while it has a handle |
+| `http/src/Client/PendingRequest.php` | `dispatchRequestSendingEvent()` | `argument.type` | called right after the request was built |
+| `http/src/Concerns/InteractsWithFlashData.php` | `old()` | `argument.type` | a model default is given with a key |
+| `http/src/RedirectResponse.php` | `with()`, `withInput()` ×2, `onlyInput()`, `exceptInput()`, `withErrors()` ×2, `enforceSameOrigin()` | `method.nonObject` | the redirector gives the response its session and request |
+| `http/src/Request.php` | `offsetSet()` | `argument.type` | an input is not appended to |
+| `http/src/Resources/CollectsResources.php` | `getIterator()` | `method.nonObject` | has items |
+| `http/src/Resources/Json/ResourceCollection.php` | `count()`, `toArray()` ×4 | `method.nonObject` ×4, `classConstant.nonObject` | has items |
+| `http/src/Resources/JsonApi/AnonymousResourceCollection.php` | `toAttributes()` ×2, `loadMissingRequestedRelationships()` ×3, `resolveIncludedResources()` | `method.nonObject` ×4, `argument.type` ×2 | has items |
+| `http/src/Resources/JsonApi/Concerns/ResolvesJsonApiElements.php` | `loadMissingRequestedRelationships()` | `method.nonObject` | a group has at least one model |
+| `http/src/Resources/JsonApi/Concerns/ResolvesJsonApiElements.php` | `resolveIncludedResourceObjects()` | `argument.type` | the relationships were collected above |
+| `http/src/ResponseTrait.php` | `header()`, `withHeaders()` | `argument.type` | Symfony stores a null header value as given |
+
+## View
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `view/src/Compilers/Concerns/CompilesEchos.php` | `stringable()` | `assign.propertyType` | a class name comes with its handler |
+| `view/src/ComponentAttributeBag.php` | `offsetSet()` | `offsetAccess.invalidOffset` | an attribute is not appended to |
+| `view/src/Concerns/ManagesComponents.php` | `endSlot()` | `offsetAccess.nonArray` | a slot was started |
+| `view/src/DynamicComponent.php` | `bindings()` | `method.nonObject` | the component's attributes are set before it renders |
+| `view/src/View.php` | `offsetSet()` | `argument.type` | a view value is not appended to |
+
+## Validation
+
+**Container**: rules that need the container run through the factory, which sets it. **Validator**: the validator sets itself on the rule before validating.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `validation/src/Concerns/FormatsMessages.php` | `callClassBasedReplacer()` | `method.nonObject` | container |
+| `validation/src/Concerns/ValidatesAttributes.php` | `validateCurrentPassword()` ×2, `validateEmail()` | `method.nonObject` | container |
+| `validation/src/Concerns/ValidatesAttributes.php` | `validateCurrentPassword()` | `method.nonObject` | `guest()` was checked above |
+| `validation/src/InvokableValidationRule.php` | `passes()` ×2 | `method.nonObject`, `argument.type` | validator |
+| `validation/src/PlanExecutor.php` | `executeCompiledPlans()` ×2, `executeDelegatedPlans()` | `method.nonObject` | validation starts by creating the message bag |
+| `validation/src/Rules/AnyOf.php`, `Email.php`, `Password.php` | `passes()` ×2 each | `property.nonObject` | validator |
+| `validation/src/Rules/AnyOf.php`, `Can.php`, `Enum.php` | `message()` | `method.nonObject` | validator |
+| `validation/src/Rules/File.php` | `passes()` ×3 | `property.nonObject` ×2, `argument.type` | validator |
+| `validation/src/Validator.php` | `passes()`, `hasNotFailedPreviousRuleIfPresenceRule()`, `validateUsingCustomRule()`, `shouldStopValidating()` | `method.nonObject` | validation starts by creating the message bag |
+| `validation/src/Validator.php` | `callClassBasedExtension()` | `method.nonObject` | container |

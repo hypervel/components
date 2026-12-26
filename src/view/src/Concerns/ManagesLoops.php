@@ -54,7 +54,7 @@ trait ManagesLoops
         $loop['odd'] = ! $loop['odd'];
         $loop['even'] = ! $loop['even'];
 
-        if (isset($loop['count'])) {
+        if (isset($loop['remaining'])) {
             $loop['last'] = --$loop['remaining'] === 0;
         }
     }
