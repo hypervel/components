@@ -64,7 +64,7 @@ final class ConstructionState
     /** @var StructureNode */
     private array $structure;
 
-    /** @var list<array{payloadPath: non-empty-list<array-key>, structureKey: ?string, itemKey: null|array-key}> */
+    /** @var list<array{payloadPath: non-empty-list<array-key>, structureKey: null, itemKey: array-key}|array{payloadPath: non-empty-list<array-key>, structureKey: string, itemKey: null}> */
     private array $path = [];
 
     /**

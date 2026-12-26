@@ -16,20 +16,22 @@ class BlockCollectionComposer
 {
     /**
      * Compose block entries into the collection selected by the document schema.
+     *
+     * @return array{int, int, int} the collection's range
      */
-    public static function compose(NodeComposer $composer, BlockCollection $token, Mapping|Sequence $node, int $depth): void
+    public static function compose(NodeComposer $composer, BlockCollection $token, Mapping|Sequence $node, int $depth): array
     {
-        if ($node instanceof Mapping) {
-            self::mapping($composer, $token, $node, $depth);
-        } else {
-            self::sequence($composer, $token, $node, $depth);
-        }
+        return $node instanceof Mapping
+            ? self::mapping($composer, $token, $node, $depth)
+            : self::sequence($composer, $token, $node, $depth);
     }
 
     /**
      * Retain mapping keys, values and comments while checking block presentation.
+     *
+     * @return array{int, int, int}
      */
-    private static function mapping(NodeComposer $composer, BlockCollection $token, Mapping $mapping, int $depth): void
+    private static function mapping(NodeComposer $composer, BlockCollection $token, Mapping $mapping, int $depth): array
     {
         $offset = $token->offset;
         $commentEnd = null;
@@ -120,13 +122,15 @@ class BlockCollectionComposer
             $composer->error($commentEnd, 'UNEXPECTED_TOKEN', 'Unexpected content after a trailing mapping comment.');
         }
 
-        $mapping->range = [$token->offset, $offset, $commentEnd ?? $offset];
+        return $mapping->range = [$token->offset, $offset, $commentEnd ?? $offset];
     }
 
     /**
      * Compose block sequence values without treating absent items as missing nodes.
+     *
+     * @return array{int, int, int}
      */
-    private static function sequence(NodeComposer $composer, BlockCollection $token, Sequence $sequence, int $depth): void
+    private static function sequence(NodeComposer $composer, BlockCollection $token, Sequence $sequence, int $depth): array
     {
         $offset = $token->offset;
         $commentEnd = null;
@@ -168,6 +172,6 @@ class BlockCollectionComposer
             $sequence->push($node);
         }
 
-        $sequence->range = [$token->offset, $offset, $commentEnd ?? $offset];
+        return $sequence->range = [$token->offset, $offset, $commentEnd ?? $offset];
     }
 }

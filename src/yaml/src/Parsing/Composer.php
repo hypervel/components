@@ -247,11 +247,11 @@ class Composer
         $end = EndResolver::resolve($token->end, $value->range[2], false, $this->record(...));
         $document = new Document($value, $schema, $directives, $this->source, $this->lineCounter);
         $document->comment = $end['comment'] === '' ? null : $end['comment'];
-        $document->range = [$token->offset, $value->range[2], $end['offset']];
+        $document->range = $range = [$token->offset, $value->range[2], $end['offset']];
         $this->decorate($document, false);
 
         if ($nodes->hasAliases) {
-            $this->validateAliases($document);
+            $this->validateAliases($document, $range);
         }
 
         return $document;
@@ -267,8 +267,10 @@ class Composer
 
     /**
      * Recheck alias-dependent meaning without repeating direct composition errors.
+     *
+     * @param array{int, int, int} $range
      */
-    private function validateAliases(Document $document): void
+    private function validateAliases(Document $document, array $range): void
     {
         $reported = [];
 
@@ -290,7 +292,7 @@ class Composer
             $aliases = new Aliases($document->value, $this->options->maxDepth, $onError);
             $aliases->validate();
         } catch (DepthLimitException $exception) {
-            $diagnostic = new Diagnostic('DEPTH_LIMIT_EXCEEDED', $exception->getMessage(), [$document->range[0], $document->range[1]]);
+            $diagnostic = new Diagnostic('DEPTH_LIMIT_EXCEEDED', $exception->getMessage(), [$range[0], $range[1]]);
 
             throw new ParseException($diagnostic->withSource($this->source, $this->lineCounter));
         }
@@ -311,8 +313,10 @@ class Composer
             } else {
                 $node = $document->value;
 
-                if (($node instanceof Mapping || $node instanceof Sequence) && ! $node->flow && count($node) > 0) {
-                    $node = $node instanceof Mapping ? $node->pairs()->current()->key : $node->get(0);
+                if ($node instanceof Mapping && ! $node->flow && count($node) > 0) {
+                    $node = $node->pairs()->current()->key;
+                } elseif ($node instanceof Sequence && ! $node->flow) {
+                    $node = $node->get(0) ?? $node;
                 }
 
                 $node->commentBefore = $node->commentBefore === null ? $comment : $comment . "\n" . $node->commentBefore;
@@ -373,8 +377,7 @@ class Composer
             return;
         }
 
-        $offset = $document->range[0];
-        $end = $document->range[2];
+        [$offset, , $end] = $document->range;
 
         while ($offset < $end) {
             $offset += strcspn($this->source, "\xc2\xe2", $offset, $end - $offset);

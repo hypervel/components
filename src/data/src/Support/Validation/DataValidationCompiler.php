@@ -281,28 +281,33 @@ class DataValidationCompiler
         $contextualPrepared = $observed && $contextualProperties !== [] && $state->contextualValuesPrepared();
         // Class rules and configured inferrers see the node's actual input and path, while rules compile at $path.
         // An unobserved node has no input, as Fill never entered it.
-        $context = $dataClass->hasLifecycleMethod('rules') || $this->config->ruleInferrers !== []
-            ? new ValidationContext(
+        $hasRules = $dataClass->hasLifecycleMethod('rules');
+        $context = null;
+        $classRules = null;
+
+        if ($hasRules || $this->config->ruleInferrers !== []) {
+            $context = new ValidationContext(
                 payload: $observed ? $state->currentPayload() : [],
                 fullPayload: $state->payload(),
                 path: $observed ? new ValidationPath($state->path()) : $path,
                 scenario: $state->context->scenario,
-            )
-            : null;
-        $classRules = $dataClass->hasLifecycleMethod('rules')
-            ? $this->callArrayLifecycleMethod($dataClass, 'rules', ['context' => $context])
-            : null;
-
-        if ($classRules !== null && ! $dataClass->mergeValidationRules) {
-            $overwrittenCollections = $this->registerOverwrittenCollections(
-                $classRules,
-                $dataClass,
-                $state,
-                $context->path,
-                $structuralPath,
-                $observed,
-                $overwrittenCollections,
             );
+
+            if ($hasRules) {
+                $classRules = $this->callArrayLifecycleMethod($dataClass, 'rules', ['context' => $context]);
+
+                if (! $dataClass->mergeValidationRules) {
+                    $overwrittenCollections = $this->registerOverwrittenCollections(
+                        $classRules,
+                        $dataClass,
+                        $state,
+                        $context->path,
+                        $structuralPath,
+                        $observed,
+                        $overwrittenCollections,
+                    );
+                }
+            }
         }
 
         foreach ($dataClass->constructorInputs as $input) {
@@ -1406,7 +1411,7 @@ class DataValidationCompiler
      * Translate a class rule key to its observed wire paths.
      *
      * @param bool $allowsRuleSuffix whether the key may end with a rule, as a string message key may
-     * @param null|array<string, true> $unsupportedKeyPaths
+     * @param array<string, true> $unsupportedKeyPaths
      * @return list<TranslatedValidationPath>
      */
     protected function translateRulePaths(
@@ -1417,7 +1422,7 @@ class DataValidationCompiler
         ValidationPath $structuralPath,
         bool $observed,
         bool $allowsRuleSuffix = false,
-        ?array &$unsupportedKeyPaths = null,
+        array &$unsupportedKeyPaths = [],
     ): array {
         return $this->translateRuleSegments(
             ValidationPath::create($key)->rawSegments(),
@@ -1436,7 +1441,7 @@ class DataValidationCompiler
      * Recursively translate class-rule segments through Data metadata.
      *
      * @param list<null|array-key> $segments
-     * @param null|array<string, true> $unsupportedKeyPaths
+     * @param array<string, true> $unsupportedKeyPaths
      * @return list<TranslatedValidationPath>
      */
     protected function translateRuleSegments(
@@ -1448,7 +1453,7 @@ class DataValidationCompiler
         ValidationPath $structuralPath,
         bool $observed,
         bool $allowsRuleSuffix = false,
-        ?array &$unsupportedKeyPaths = null,
+        array &$unsupportedKeyPaths = [],
     ): array {
         if (! array_key_exists($offset, $segments)) {
             return [new TranslatedValidationPath(
@@ -1609,9 +1614,7 @@ class DataValidationCompiler
 
             foreach ($values as $itemKey => $itemValue) {
                 if ($hasRemainingSegments && ! EnsureSupportedCollectionKey::supports($itemKey)) {
-                    if ($unsupportedKeyPaths !== null) {
-                        $unsupportedKeyPaths[$path->key($itemKey)->get()] = true;
-                    }
+                    $unsupportedKeyPaths[$path->key($itemKey)->get()] = true;
 
                     continue;
                 }

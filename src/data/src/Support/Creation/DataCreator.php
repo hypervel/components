@@ -11,6 +11,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Pagination\CursorPaginator as CursorPaginatorContract;
 use Hypervel\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorContract;
 use Hypervel\Contracts\Pagination\Paginator as PaginatorContract;
+use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\AutoWhenLoadedLazy;
 use Hypervel\Data\Casts\Cast;
 use Hypervel\Data\Casts\IterableItemCast;
@@ -47,6 +48,7 @@ use Hypervel\Pagination\AbstractPaginator;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
+use ReflectionAttribute;
 use Stringable;
 use Traversable;
 use UnitEnum;
@@ -2111,6 +2113,7 @@ class DataCreator
                     $state->writePropertyValue($inputPath, $value);
                     $properties[$property->name] = $this->buildAutoLazy(
                         $property,
+                        $property->autoLazy,
                         $value,
                         $state,
                         $extensions,
@@ -2128,6 +2131,7 @@ class DataCreator
                 if ($property->autoLazy !== null && $this->isAutoWhenLoaded($property)) {
                     $properties[$property->name] = $this->buildAutoLazy(
                         $property,
+                        $property->autoLazy,
                         UnknownProperty::create(),
                         $state,
                         $extensions,
@@ -2160,7 +2164,7 @@ class DataCreator
 
             $properties[$property->name] = $property->autoLazy === null
                 ? $this->castProperty($property, $value, $state, $extensions, $properties, $castInputs)
-                : $this->buildAutoLazy($property, $value, $state, $extensions, $properties, $castInputs);
+                : $this->buildAutoLazy($property, $property->autoLazy, $value, $state, $extensions, $properties, $castInputs);
 
             if ($castInputs !== null && ! $contextual) {
                 $castInputs[$property->name] = $properties[$property->name];
@@ -2237,11 +2241,13 @@ class DataCreator
     /**
      * Build one automatic lazy property around the ordinary cast path.
      *
+     * @param ReflectionAttribute<AutoLazy> $autoLazy
      * @param array<string, mixed> $properties
      * @param null|array<string, mixed> $castInputs
      */
     protected function buildAutoLazy(
         DataProperty $property,
+        ReflectionAttribute $autoLazy,
         mixed $value,
         ConstructionState $state,
         CreationExtensions $extensions,
@@ -2282,7 +2288,7 @@ class DataCreator
             );
         };
 
-        return $extensions->autoLazy($property)->build(
+        return $extensions->autoLazy($autoLazy)->build(
             $castValue,
             $recipe['source'],
             $property,
@@ -2573,12 +2579,14 @@ class DataCreator
         array $properties,
         ?array &$castInputs,
     ): mixed {
+        /** @var Type $itemType An iterable type with item metadata has an item type. */
+        $itemType = $type->iterableItemType;
         // Property casts run first, followed by the factory and configured casts for the item type.
-        $casts = [...$casts, ...$extensions->itemCasts($property, $type, $state->context)];
+        $casts = [...$casts, ...$extensions->itemCasts($property, $type->name, $itemType, $state->context)];
 
         // Built before entering the property, so every item's cast sees the owning object's values.
         if ($castInputs === null
-            && ($casts !== [] || $this->hasCastableType($type->iterableItemType))
+            && ($casts !== [] || $this->hasCastableType($itemType))
         ) {
             $castInputs = $this->castInputs($state, $properties);
         }
@@ -2589,10 +2597,10 @@ class DataCreator
             && ! $type->kind->isPaginator()
             && ! $type->kind->isCursorPaginator()
         ) {
-            return $value->map(function (mixed $item) use ($property, $type, $state, $extensions, $casts, $itemInputs): mixed {
+            return $value->map(function (mixed $item) use ($property, $itemType, $state, $extensions, $casts, $itemInputs): mixed {
                 return $this->castIterableItem(
                     $property,
-                    $type->iterableItemType,
+                    $itemType,
                     $item,
                     $state,
                     $extensions,
@@ -2616,7 +2624,7 @@ class DataCreator
             foreach ($values as $key => $item) {
                 $items[$key] = $this->castIterableItem(
                     $property,
-                    $type->iterableItemType,
+                    $itemType,
                     $item,
                     $state,
                     $extensions,
@@ -2776,15 +2784,16 @@ class DataCreator
             return true;
         }
 
-        foreach ($property->type->getIterableTypes() as $type) {
-            if (! $type->kind->isDataCollectable() && $extensions->itemCasts($property, $type, $context) !== []) {
+        foreach ($property->type->getNamedTypes() as $type) {
+            if ($type->isCastable) {
                 return true;
             }
-        }
 
-        foreach ($property->type->getNamedTypes() as $type) {
-            if ($type->isCastable
-                || ($type->iterableItemType !== null && $this->hasCastableType($type->iterableItemType))
+            $itemType = $type->iterableItemType;
+
+            if ($itemType !== null
+                && ($this->hasCastableType($itemType)
+                    || (! $type->kind->isDataCollectable() && $extensions->itemCasts($property, $type->name, $itemType, $context) !== []))
             ) {
                 return true;
             }

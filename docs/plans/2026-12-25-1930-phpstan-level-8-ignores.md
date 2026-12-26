@@ -383,3 +383,22 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | File | Site | Identifier | Reason |
 |---|---|---|---|
 | `scout/src/Engines/Concerns/PerformsDatabaseVectorSearch.php` | `fuseSearchResults()` ×2 | `offsetAccess.notFound` | called only for a hybrid search |
+
+## YAML
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `yaml/src/Cst/Parser.php` | `scalar()`, `flowCollection()`: `takeKeyProperties()` | `argument.type` | a scalar or flow collection on the stack has a parent |
+| `yaml/src/Cst/Parser.php` | `flowCollection()` | `property.nonObject` | a block collection on the stack has an item |
+| `yaml/src/Nodes/ConversionContext.php` | `resolve()` | `return.type` | collecting the aliases throws for one without a target |
+| `yaml/src/Nodes/KeyComparator.php` | `compare()` | `argument.type` | the sequences were found to have the same length |
+| `yaml/src/Nodes/VisitContext.php` | `walk()` | `argument.type` | the index is below the sequence's count |
+| `yaml/src/Parsing/Composer.php` | `checkLineBreaks()` | `offsetAccess.nonArray` | a composed document has its range |
+| `yaml/src/Yaml.php` | `parseDocument()` | `offsetAccess.notFound` ×2 (same line) | a composed document has its range |
+
+## Data
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `data/src/Support/Validation/DataValidationCompiler.php` | `propertyRules()` | `argument.type` | a context is created whenever inferrers are configured |
+| `data/src/Support/Validation/DataValidationCompiler.php` | `resolveFieldReference()` | `argument.type` | a data object or collection type names its data class |
