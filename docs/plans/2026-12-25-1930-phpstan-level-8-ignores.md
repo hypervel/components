@@ -343,3 +343,20 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | File | Site | Identifier | Reason |
 |---|---|---|---|
 | `testbench/src/Bootstrap/HandleExceptions.php` | `ensureDeprecationLoggerIsConfigured()` | `method.nonObject` | deprecations are logged after `bootstrap()` sets the application |
+
+## AI
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `ai/src/Gateway/FakeTextGateway.php` | `nextStep()` | `argument.type` | a user message is created with content |
+| `ai/src/Gateway/RunContext.php` | `recordApprovalResult()` | `method.nonObject` | a claim is taken from the approval store |
+| `ai/src/Gateway/TextGenerationLoop.php` | `stepCompleted()`, `stepFailed()` | `argument.type`, `property.nonObject` (same line) | an attempt records its step and start time |
+| `ai/src/Gateway/TextGenerationLoop.php` | `resolvedToolResult()` | `argument.type` | `resolveToolCalls()` throws for a missing tool unless one of the arms above handles it |
+| `ai/src/Middleware/RememberConversation.php` | `handle()` | `method.nonObject` | the response is alive while its stream runs |
+| `ai/src/Promptable.php` | `streamPrompt()` ×2 | `method.nonObject` | the response is alive while its stream runs |
+| `ai/src/Providers/Provider.php` | `formatProviderAndModelList()` | `argument.type` | a provider listed without a model is named |
+| `ai/src/Storage/DatabaseConversationStore.php` | `pausedRowFor()` | `method.nonObject` | a resume without a claim carries decisions |
+| `ai/src/Storage/DatabaseConversationStore.php` | `contentFor()` | `offsetAccess.notFound` | the previous chunk is not empty |
+| `ai/src/StructuredAnonymousAgent.php` | `schema()` | `argument.type` | `agent()` creates a structured agent only when a schema is given |
+| `ai/src/Support/ConversationPartition.php` | `current()` | `argument.type` | a partition column is set together with its resolver |
+| `ai/src/Tools/SimilaritySearch.php` | `search()` | `callable.nonCallable` | a tool created without a callback overrides `search()` |

@@ -57,6 +57,7 @@ use Hypervel\Support\MultipleInstanceManager;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use SensitiveParameter;
 
 use function hash;
@@ -188,10 +189,16 @@ class AiManager extends MultipleInstanceManager
      * @internal
      *
      * @param list<array{Provider|string, ?string}> $providers
-     * @return list<array{Provider|string, ?string}>
+     * @return non-empty-list<array{Provider|string, ?string}>
+     *
+     * @throws RuntimeException
      */
     public function resolveOnDemandProviders(array $providers): array
     {
+        if ($providers === []) {
+            throw new RuntimeException('No AI providers were configured.');
+        }
+
         foreach ($providers as $index => [$provider, $model]) {
             if (is_string($provider)) {
                 $providers[$index] = [$this->onDemandProvider($provider) ?? $provider, $model];

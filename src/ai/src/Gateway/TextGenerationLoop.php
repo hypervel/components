@@ -240,6 +240,7 @@ class TextGenerationLoop
                     break;
                 }
 
+                /** @var StepResponse $lastResult A buffered step that was not stopped has its response. */
                 $lastResult = $stepResult->response();
             } catch (Throwable $exception) {
                 // Keep the original exception, including cancellation, as previous if failure reporting throws.
@@ -1344,7 +1345,7 @@ class TextGenerationLoop
                 throw new NoSuchToolException($toolCall->name);
             }
 
-            $arguments = $validatedArguments[$toolCall->id] ?? $this->argumentsForDecision($decision, $toolCall, $tool);
+            $arguments = $validatedArguments[$toolCall->id] ?? $this->argumentsForDecision($decision, $toolCall);
             $failed = false;
 
             // Unlike upstream, only the tool's own failure is reported and returned to the model, as in executedToolResult().
@@ -1379,7 +1380,7 @@ class TextGenerationLoop
      *
      * @return array<string, mixed>
      */
-    protected function argumentsForDecision(Decision $decision, ToolCall $toolCall, Tool $tool, ?Approval $approval = null): array
+    protected function argumentsForDecision(Decision $decision, ToolCall $toolCall, ?Approval $approval = null): array
     {
         if (! $decision->isSubmitted()) {
             return $decision->arguments ?? $toolCall->arguments;
@@ -1439,10 +1440,15 @@ class TextGenerationLoop
      */
     public function approvalDecisionsFor(array $approval, array $messages, array $tools): array
     {
-        $submitted = array_filter(
-            $approval,
-            fn (Decision $decision): bool => $decision->isSubmitted() && is_bool($decision->arguments['approved'] ?? null),
-        );
+        $submitted = [];
+
+        foreach ($approval as $toolCallId => $decision) {
+            $approved = $decision->arguments['approved'] ?? null;
+
+            if ($decision->isSubmitted() && is_bool($approved)) {
+                $submitted[$toolCallId] = $approved;
+            }
+        }
 
         if ($submitted === []) {
             return $approval;
@@ -1460,7 +1466,7 @@ class TextGenerationLoop
             $tool = $pendingTools[$toolCall->id];
 
             if ($this->approvalForTool($tool, $this->withModelArguments($toolCall, $tool))?->inputSchema === null) {
-                $approval[$toolCall->id] = $submitted[$toolCall->id]->arguments['approved'] ? Decision::approve() : Decision::reject();
+                $approval[$toolCall->id] = $submitted[$toolCall->id] ? Decision::approve() : Decision::reject();
             }
         }
 
@@ -1507,10 +1513,10 @@ class TextGenerationLoop
 
         $approvals = $pendingToolCalls->mapWithKeys(fn (ToolCall $toolCall): array => [
             $toolCall->id => $this->approvalForTool($resolvedTools[$toolCall->id], $toolCall),
-        ]);
+        ])->whereInstanceOf(Approval::class);
 
         $gated = $pendingToolCalls->filter(
-            fn (ToolCall $toolCall): bool => $approvals[$toolCall->id] instanceof Approval
+            fn (ToolCall $toolCall): bool => $approvals->has($toolCall->id)
         );
 
         $unknown = $decisionIds->diff($pendingIds);
@@ -1547,7 +1553,7 @@ class TextGenerationLoop
      *
      * @param Collection<int, ToolCall> $gated
      * @param array<string, Decision> $approval
-     * @param Collection<string, ?Approval> $approvals
+     * @param Collection<string, Approval> $approvals
      * @param Collection<string, ?Tool> $tools
      * @return Collection<string, array<string, mixed>>
      *
@@ -1568,7 +1574,7 @@ class TextGenerationLoop
             $tool = $tools[$toolCall->id];
             $inputSchema = $approvals[$toolCall->id]->inputSchema;
 
-            $arguments[$toolCall->id] = $resolved = $this->argumentsForDecision($decision, $toolCall, $tool, $approvals[$toolCall->id]);
+            $arguments[$toolCall->id] = $resolved = $this->argumentsForDecision($decision, $toolCall, $approvals[$toolCall->id]);
 
             // Unlike upstream, an edit is checked even when the pause only waited on approval, because it may replace the values that satisfied the schema.
             if ($tool instanceof RequiresInput && ($inputSchema !== null || $decision->isEdited())) {
@@ -1706,6 +1712,7 @@ class TextGenerationLoop
         array $newMessages,
         ?StepResponse $lastResult,
     ): TextResponse {
+        /** @var Step $finalStep A response is built after at least one step was recorded. */
         $finalStep = $steps->last();
 
         $reasoningText = static::joinReasoning($steps->pluck('reasoning'));

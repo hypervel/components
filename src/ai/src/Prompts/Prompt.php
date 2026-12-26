@@ -22,6 +22,8 @@ abstract class Prompt
 
     /**
      * Determine whether the prompt has tool approval decisions.
+     *
+     * @phpstan-assert-if-true !null $this->approvalDecisions
      */
     public function hasApprovalDecisions(): bool
     {

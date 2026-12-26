@@ -63,6 +63,8 @@ class BedrockCredentials
      * Determine whether the credentials can be reused without refreshing.
      *
      * @phpstan-impure
+     *
+     * @phpstan-assert-if-true !=null $this->credentials
      */
     protected function isFresh(): bool
     {

@@ -176,7 +176,7 @@ class LaravelCloudAnthropicGateway extends AnthropicGateway
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$mapped): void
     {
         if ($message instanceof AssistantMessage && LaravelCloudGateway::hasOpenResponsesItems($message->replayBlocks)) {
-            $message = new AssistantMessage($message->content, $message->toolCalls);
+            $message = clone($message, ['replayBlocks' => [], 'replayBlocksProvider' => null]);
         }
 
         parent::mapAssistantMessage($message, $mapped);
