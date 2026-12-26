@@ -124,6 +124,17 @@ class QueryWatcherTest extends FeatureTestCase
         $this->assertTrue($entry->content['slow']);
     }
 
+    public function testQueryWatcherRecordsQueriesLoggedWithoutATime(): void
+    {
+        DB::connection()->logQuery('select 1', []);
+
+        $entry = $this->loadTelescopeEntries()->first();
+
+        $this->assertSame('select 1', $entry->content['sql']);
+        $this->assertSame('0.00', $entry->content['time']);
+        $this->assertFalse($entry->content['slow']);
+    }
+
     public function testQueryWatcherCanPrepareBindings(): void
     {
         EntryModel::where('type', 'query')

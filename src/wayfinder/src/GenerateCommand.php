@@ -417,7 +417,7 @@ class GenerateCommand extends Command
         $allocatedMethods = [];
 
         foreach ($allocatableRoutes->keys()->values() as $index => $action) {
-            $allocatedMethods[(string) $action] = $allocatedNames->get($index);
+            $allocatedMethods[(string) $action] = $allocatedNames[$index];
         }
 
         if ($invokableRoutes instanceof Collection) {
@@ -553,17 +553,19 @@ class GenerateCommand extends Command
      */
     private function writeMultiRouteControllerMethodExport(Collection $routes, string $path, string $method): void
     {
-        $isInvokable = $routes->first()->hasInvokableController();
+        /** @var Route $first A method group has at least one route. */
+        $first = $routes->first();
+        $isInvokable = $first->hasInvokableController();
 
         $duplicateUris = $routes->duplicates(fn (Route $route) => $route->uri());
 
         // @phpstan-ignore argument.type (handle() registers the wayfinder view namespace when the command runs.)
         $this->appendContent($path, $this->view->make('wayfinder::multi-method', [
             'method' => $method,
-            'original_method' => $routes->first()->originalJsMethod(),
-            'path' => $routes->first()->controllerPath(),
-            'line' => $routes->first()->controllerMethodLineNumber(),
-            'controller' => $routes->first()->controller(),
+            'original_method' => $first->originalJsMethod(),
+            'path' => $first->controllerPath(),
+            'line' => $first->controllerMethodLineNumber(),
+            'controller' => $first->controller(),
             'isInvokable' => $isInvokable,
             'shouldExport' => ! $isInvokable,
             'withForm' => $this->option('with-form') === true,

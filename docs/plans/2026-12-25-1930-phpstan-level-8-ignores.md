@@ -432,3 +432,85 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 |---|---|---|---|
 | `data/src/Support/Validation/DataValidationCompiler.php` | `propertyRules()` | `argument.type` | a context is created whenever inferrers are configured |
 | `data/src/Support/Validation/DataValidationCompiler.php` | `resolveFieldReference()` | `argument.type` | a data object or collection type names its data class |
+
+## Telescope
+
+`RequestWatcher`'s request and response lines wait for the HTTP server event change (see the plan).
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `telescope/database/factories/EntryModelFactory.php` | `definition()` ×4 | `method.nonObject` | the package's factories need Faker |
+| `telescope/src/Storage/DatabaseEntriesRepository.php` | `storeExceptions()` ×2 | `argument.type`, `property.nonObject` | a group has at least one entry |
+| `telescope/src/Storage/DatabaseEntriesRepository.php` | `isMonitoring()` | `argument.type` | the tags were just loaded |
+| `telescope/src/Telescope.php` | `record()` | `argument.type` | `hasUser()` checked that the guard has a user |
+| `telescope/src/Telescope.php` | `getOrCreateRecordingState()` | `argument.type` | entries are recorded only after `start()` set the store |
+| `telescope/src/Watchers/DumpWatcher.php` | `register()` | `argument.type` | the dumper returns its output when asked to |
+
+## Prompts
+
+**Highlighted**: this prompt always highlights an option.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `prompts/src/Concerns/TypedValue.php` | `findWordStartBeforeCursor()` ×2 | `method.nonObject` | the root locale always has a word iterator |
+| `prompts/src/DataTablePrompt.php` | `naturalColumnMetrics()` | `argument.type` | the formatter returns a string for a string |
+| `prompts/src/MultiSearchPrompt.php` | `toggleHighlighted()` ×3 | `offsetAccess.invalidOffset`, `offsetAccess.notFound` ×2, `argument.type` | called only while an option is highlighted, after rendering loaded the matches |
+| `prompts/src/SelectPrompt.php` | `highlightedValue()` ×2, `label()` | `offsetAccess.invalidOffset` | highlighted |
+| `prompts/src/Task.php` | `renderInCoroutine()` | `return.type` | a callback that did not fail returned its result |
+| `prompts/src/Terminal.php` | `foregroundColor()`, `backgroundColor()` | `return.type` | `queryColors()` sets both colors |
+| `prompts/src/Themes/Default/DataTableRenderer.php` | `renderDataRows()` | `offsetAccess.invalidOffset` | highlighted |
+| `prompts/src/Themes/Default/SearchPromptRenderer.php`, `SelectPromptRenderer.php` | `__invoke()` | `argument.type` | a submitted prompt has a selected option |
+| `prompts/src/TimeBasedPrompt.php` | `commitSegment()` | `argument.type` | a segment without an error has a date |
+
+## Sentry
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sentry/src/Console/TestCommand.php` | `sendTestEvent()` | `argument.type` | the command is named by its signature |
+| `sentry/src/Features/ConsoleSchedulingIntegration.php` | `createCheckIn()` | `method.nonObject` | the Sentry hub is created with a client |
+| `sentry/src/Features/QueueIntegration.php` | `handleJobProcessedQueueEvent()` | `offsetAccess.notFound` | a processed job pushed its frame when it started |
+| `sentry/src/Features/QueueIntegration.php` | `collectPayloadArguments()` | `argument.type` | the data collection options above come from these options |
+| `sentry/src/Http/HypervelRequestFetcher.php` | `fetchRequest()` | `argument.type` | PSR-7 rejects a null header value and the catch skips it |
+| `sentry/src/Profiling/TransactionSampler.php` | `sample()` | `method.nonObject` ×2 (same line) | the profiler flushes after every sample, so the log has an entry |
+| `sentry/src/SentryServiceProvider.php` | `configureAndRegisterClient()` | `method.nonObject` | the Sentry hub is created with a client |
+| `sentry/src/Tracing/Middleware.php` | `startTransaction()` ×2 | `argument.type` | `HeaderBag::get()` with a string default returns null only for a header set to null |
+| `sentry/src/Tracing/Middleware.php` | `collectResponseData()` | `argument.type` | the collector joins the values, and a response has no Referer header for it to parse |
+
+## Pennant
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `pennant/src/Drivers/Decorator.php` | `trackTransaction()` | `argument.type` | an applicable transaction was found above |
+| `pennant/src/Drivers/StoredValueCache.php` | `read()` ×2, `publish()` | `method.nonObject` | callers check `storesValues()` first |
+
+## Tenancy
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `tenancy/src/Database/Archive/TenantArchiveFileTransfer.php` | `capture()` | `argument.type` | the size was resolved above |
+| `tenancy/src/Database/Export/TenantExportQuery.php` | `rows()` ×2 | `argument.type` | a full page is not empty |
+| `tenancy/src/Database/Export/TenantExporter.php` | `produceDataset()` | `argument.type` | a chunk has a file or its contents |
+| `tenancy/src/Database/Purge/TenantPurger.php` | `discardDatasets()` | `argument.type` | a shell being discarded has its manifest hash |
+| `tenancy/src/Database/Purge/TenantPurger.php` | `saveDiscardProgress()` | `arrayUnpacking.nonIterable` | a shell with datasets or cleaners to discard has a finalization record |
+
+## Wayfinder
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `wayfinder/src/GenerateCommand.php` | `writeControllerFile()` ×6 | `method.nonObject` ×5, `argument.type` | a group has at least one route |
+| `wayfinder/src/Route.php` | `namedMethod()` | `argument.type` | only named routes are written to a named file |
+| `wayfinder/src/Route.php` | `controller()` | `argument.type` | a controller route that is not invokable has a controller class |
+
+## Workbench
+
+**Signed in**: Workbench's account routes require authentication.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `workbench/src/Http/Controllers/Auth/ConfirmablePasswordController.php` | `store()` | `property.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/EmailVerificationNotificationController.php` | `store()` ×2 | `method.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/EmailVerificationPromptController.php` | `__invoke()` | `method.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/PasswordController.php` | `update()` | `method.nonObject` | signed in |
+| `workbench/src/Http/Controllers/Auth/VerifyEmailController.php` | `__invoke()` ×3 | `method.nonObject` ×2, `argument.type` | signed in |
+| `workbench/src/Http/Controllers/ProfileController.php` | `update()` ×4, `destroy()` | `method.nonObject` ×4, `property.nonObject` | signed in |
+| `workbench/src/Http/Requests/ProfileUpdateRequest.php` | `rules()` | `classConstant.nonObject`, `argument.type` (same line) | signed in |

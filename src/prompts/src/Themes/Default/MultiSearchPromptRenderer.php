@@ -6,6 +6,7 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\MultiSearchPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
+use RuntimeException;
 
 use function array_diff;
 use function array_diff_key;
@@ -17,6 +18,7 @@ use function count;
 use function implode;
 use function max;
 use function min;
+use function preg_last_error_msg;
 use function preg_replace;
 
 class MultiSearchPromptRenderer extends Renderer implements Scrolling
@@ -91,7 +93,7 @@ class MultiSearchPromptRenderer extends Renderer implements Scrolling
             '/\s$/',
             $this->cyan('…'),
             $this->pad($prompt->valueWithCursor($maxWidth - 1) . '  ', min($this->longest($prompt->matches(), padding: 2), $maxWidth))
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

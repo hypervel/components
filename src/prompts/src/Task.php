@@ -445,10 +445,11 @@ class Task extends Prompt
 
         fclose($sockets[0]);
         $this->pid = $pid;
-        $this->socket = $sockets[1];
+        $socket = $sockets[1];
+        $this->socket = $socket;
 
         $rendererInterval = $this->interval;
-        $logger = new Logger($this->identifier, $this->socket, static::LOGGER_WRITE_TIMEOUT_SECONDS);
+        $logger = new Logger($this->identifier, $socket, static::LOGGER_WRITE_TIMEOUT_SECONDS);
         $result = null;
         $callbackFailure = null;
         $rendererFailure = null;
@@ -467,17 +468,17 @@ class Task extends Prompt
         if ($rendererFailure === null) {
             try {
                 Utils::writeAll(
-                    $this->socket,
+                    $socket,
                     TaskFrame::encode('reset', $success ? "\x01" : "\x00"),
                     static::LOGGER_WRITE_TIMEOUT_SECONDS,
                 );
                 $settlementTimeout = $rendererInterval + static::RENDERER_SETTLEMENT_MARGIN_MILLISECONDS;
                 stream_set_timeout(
-                    $this->socket,
+                    $socket,
                     intdiv($settlementTimeout, 1000),
                     ($settlementTimeout % 1000) * 1000,
                 );
-                $rendererAcknowledged = $this->awaitRendererClosure();
+                $rendererAcknowledged = $this->awaitRendererClosure($socket);
             } catch (RuntimeException $exception) {
                 $rendererFailure = $exception;
             }
@@ -643,14 +644,16 @@ class Task extends Prompt
 
     /**
      * Wait for the child renderer to close its socket.
+     *
+     * @param resource $socket
      */
-    protected function awaitRendererClosure(): bool
+    protected function awaitRendererClosure(mixed $socket): bool
     {
         $acknowledged = false;
 
         while (true) {
-            $data = @fread($this->socket, 1);
-            $metadata = stream_get_meta_data($this->socket);
+            $data = @fread($socket, 1);
+            $metadata = stream_get_meta_data($socket);
 
             if ($metadata['timed_out']) {
                 throw new RuntimeException('The prompt renderer timed out while settling.');

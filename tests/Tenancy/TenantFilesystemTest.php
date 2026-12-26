@@ -41,7 +41,9 @@ use function array_keys;
 use function get_debug_type;
 use function Hypervel\Coroutine\parallel;
 use function is_string;
+use function restore_error_handler;
 use function rtrim;
+use function set_error_handler;
 use function sort;
 use function str_repeat;
 use function ucfirst;
@@ -480,6 +482,51 @@ class TenantFilesystemTest extends TestCase
         $this->assertFileDoesNotExist(
             $this->tempDir . '/second/'
             . $second->getTenantKey()
+            . '/file.txt',
+        );
+    }
+
+    public function testCustomConfigResolvesForAnOnDemandDisk(): void
+    {
+        $this->app->instance(
+            TenantFilesystemConfigResolver::class,
+            new TenantFilesystemConfigResolver,
+        );
+        $filesystems = $this->configureDisks([
+            'base' => $this->localConfig($this->tempDir . '/base'),
+        ]);
+        $tenant = $this->tenant(
+            'first',
+            $this->tempDir . '/first',
+        );
+        $disk = $filesystems->build([
+            'driver' => 'tenant',
+            'disk' => 'base',
+            'config' => TenantFilesystemConfigResolver::class,
+        ]);
+        $deprecations = [];
+        set_error_handler(function (int $level, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, E_DEPRECATED);
+
+        try {
+            $this->app->make(TenancyManager::class)->forTenant(
+                $tenant,
+                fn (): bool|string => $disk->put(
+                    'file.txt',
+                    'contents',
+                ),
+            );
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $deprecations);
+        $this->assertFileExists(
+            $this->tempDir . '/first/'
+            . $tenant->getTenantKey()
             . '/file.txt',
         );
     }

@@ -478,13 +478,15 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
         foreach ($features as $feature => $scopes) {
             $feature = (string) $feature;
 
-            if (! $this->hasBeforeHook($feature)) {
+            $class = $this->beforeHookClass($feature);
+
+            if ($class === null) {
                 $unresolved[$feature] = $scopes;
 
                 continue;
             }
 
-            $before = $this->container->make($this->implementationClass($feature))->before(...);
+            $before = $this->container->make($class)->before(...);
 
             foreach ($scopes as $index => $scope) {
                 $value = $this->resolveBeforeHook($feature, $scope, $before);
@@ -563,8 +565,9 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
         if ($this->isCached($state, $connection, $partition, $feature, $scopeKey)) {
             $value = $state->values[$connection][$this->name][$partition][$feature][$scopeKey];
         } else {
-            $value = $this->hasBeforeHook($feature)
-                ? $this->resolveBeforeHook($feature, $scope, $this->container->make($this->implementationClass($feature))->before(...))
+            $class = $this->beforeHookClass($feature);
+            $value = $class !== null
+                ? $this->resolveBeforeHook($feature, $scope, $this->container->make($class)->before(...))
                 : null;
 
             $value ??= $this->driver->get($feature, $scope);
@@ -917,9 +920,17 @@ class Decorator implements CanListStoredFeatures, CanSetManyFeaturesForScopes, D
      */
     protected function hasBeforeHook(string $feature): bool
     {
+        return $this->beforeHookClass($feature) !== null;
+    }
+
+    /**
+     * Retrieve the implementation class of the given feature when it has a before hook.
+     */
+    private function beforeHookClass(string $feature): ?string
+    {
         $implementation = $this->implementationClass($feature);
 
-        return $implementation !== null && method_exists($implementation, 'before');
+        return $implementation !== null && method_exists($implementation, 'before') ? $implementation : null;
     }
 
     /**

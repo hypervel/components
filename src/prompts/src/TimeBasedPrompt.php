@@ -277,6 +277,8 @@ abstract class TimeBasedPrompt extends Prompt
 
     /**
      * Normalize the given value to a DateTimeImmutable at the prompt's precision.
+     *
+     * @return ($date is null ? null : DateTimeImmutable)
      */
     protected function normalizeDate(DateTimeInterface|string|null $date): ?DateTimeImmutable
     {

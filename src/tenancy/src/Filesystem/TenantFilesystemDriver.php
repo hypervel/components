@@ -377,8 +377,10 @@ class TenantFilesystemDriver
             );
         }
 
-        foreach ($this->resolutionValidators[$name] ?? [] as $validator) {
-            $validator($configuration, $tenant);
+        if ($name !== null) {
+            foreach ($this->resolutionValidators[$name] ?? [] as $validator) {
+                $validator($configuration, $tenant);
+            }
         }
 
         if ($proposed !== null && $name !== null && $configuration !== $resolver->resolve($proposed, $baseConfiguration)) {

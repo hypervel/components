@@ -20,6 +20,7 @@ use function is_int;
 use function is_numeric;
 use function is_resource;
 use function number_format;
+use function preg_last_error_msg;
 use function preg_quote;
 use function preg_replace_callback;
 
@@ -45,7 +46,7 @@ class QueryWatcher extends Watcher
             return;
         }
 
-        $time = $event->time;
+        $time = $event->time ?? 0.0;
 
         if ($caller = $this->getCallerFromStackTrace()) {
             Telescope::recordQuery(IncomingEntry::make([
@@ -69,7 +70,7 @@ class QueryWatcher extends Watcher
      */
     protected function tags(QueryExecuted $event): array
     {
-        return isset($this->options['slow']) && $event->time >= $this->options['slow'] ? ['slow'] : [];
+        return isset($this->options['slow']) && ($event->time ?? 0.0) >= $this->options['slow'] ? ['slow'] : [];
     }
 
     /**
@@ -116,7 +117,7 @@ class QueryWatcher extends Watcher
                 static fn (): string => (string) $binding,
                 $sql,
                 $isPositional ? 1 : -1
-            );
+            ) ?? throw new RuntimeException(preg_last_error_msg());
         }
 
         return $sql;

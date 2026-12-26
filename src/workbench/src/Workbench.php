@@ -34,11 +34,11 @@ class Workbench extends BaseWorkbench
      *
      * @no-named-arguments
      *
-     * @param array<int, null|string>|string ...$path
+     * @param array<int, string>|string ...$path
      */
     public static function applicationPath(array|string $path = ''): string
     {
-        /** @var array<int, null|string> $paths */
+        /** @var array<int, string> $paths */
         $paths = Arr::wrap(func_num_args() > 1 ? func_get_args() : $path);
 
         return base_path(join_paths(...$paths));
@@ -63,11 +63,11 @@ class Workbench extends BaseWorkbench
      *
      * @no-named-arguments
      *
-     * @param array<int, null|string>|string ...$path
+     * @param array<int, string>|string ...$path
      */
     public static function packagePath(array|string $path = ''): string
     {
-        /** @var array<int, null|string> $paths */
+        /** @var array<int, string> $paths */
         $paths = Arr::wrap(func_num_args() > 1 ? func_get_args() : $path);
 
         return package_path(...$paths);
@@ -78,11 +78,11 @@ class Workbench extends BaseWorkbench
      *
      * @no-named-arguments
      *
-     * @param array<int, null|string>|string ...$path
+     * @param array<int, string>|string ...$path
      */
     public static function path(array|string $path = ''): string
     {
-        /** @var array<int, null|string> $paths */
+        /** @var array<int, string> $paths */
         $paths = Arr::wrap(func_num_args() > 1 ? func_get_args() : $path);
 
         return workbench_path(...$paths);

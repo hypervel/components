@@ -538,12 +538,13 @@ class ConsoleSchedulingIntegration extends Feature
         $cacheKey = $this->buildCacheKey($scheduled->mutexName(), $checkInSlug);
 
         $state = FeatureState::existing();
-        $checkIn = $state->scheduledCheckIns[$cacheKey] ?? null;
 
-        if ($checkIn !== null) {
-            unset($state->scheduledCheckIns[$cacheKey]);
-            $this->sendFinalCheckIn($checkIn, $status);
+        if ($state === null || ($checkIn = $state->scheduledCheckIns[$cacheKey] ?? null) === null) {
+            return;
         }
+
+        unset($state->scheduledCheckIns[$cacheKey]);
+        $this->sendFinalCheckIn($checkIn, $status);
     }
 
     /**

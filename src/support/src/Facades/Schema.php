@@ -56,7 +56,7 @@ use Hypervel\Database\Schema\Builder;
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void morphUsingUlids()
  * @method static void morphUsingUuids()
- * @method static array{null|string, string} parseSchemaAndTable(string $reference, string|bool|null $withDefaultSchema = null)
+ * @method static ($withDefaultSchema is string ? array{string, string} : array{null|string, string}) parseSchemaAndTable(string $reference, string|bool|null $withDefaultSchema = null)
  * @method static string qualifyIndexName(string $name)
  * @method static void rename(string $from, string $to)
  * @method static void table(string $table, \Closure $callback)
