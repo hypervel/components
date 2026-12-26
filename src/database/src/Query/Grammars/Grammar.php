@@ -189,22 +189,23 @@ class Grammar extends BaseGrammar
         $sql = [];
 
         foreach ($this->selectComponents as $component) {
-            if (($value = $query->{$component} ?? null) !== null) {
+            // Checking with isset() and reading the named property is faster than reading the component into a local.
+            if (isset($query->{$component})) {
                 // This grammar's own compilers are called by name, which costs less than building
                 // each name. A component that only a subclass compiles is found by its name.
                 $sql[$component] = match ($component) {
-                    'aggregate' => $this->compileAggregate($query, $value),
-                    'columns' => $this->compileColumns($query, $value),
-                    'from' => $this->compileFrom($query, $value),
-                    'joins' => $this->compileJoins($query, $value),
+                    'aggregate' => $this->compileAggregate($query, $query->aggregate),
+                    'columns' => $this->compileColumns($query, $query->columns),
+                    'from' => $this->compileFrom($query, $query->from),
+                    'joins' => $this->compileJoins($query, $query->joins),
                     'wheres' => $this->compileWheres($query),
-                    'groups' => $this->compileGroups($query, $value),
+                    'groups' => $this->compileGroups($query, $query->groups),
                     'havings' => $this->compileHavings($query),
-                    'orders' => $this->compileOrders($query, $value),
-                    'limit' => $this->compileLimit($query, $value),
-                    'offset' => $this->compileOffset($query, $value),
-                    'lock' => $this->compileLock($query, $value),
-                    default => $this->{'compile' . ucfirst($component)}($query, $value),
+                    'orders' => $this->compileOrders($query, $query->orders),
+                    'limit' => $this->compileLimit($query, $query->limit),
+                    'offset' => $this->compileOffset($query, $query->offset),
+                    'lock' => $this->compileLock($query, $query->lock),
+                    default => $this->{'compile' . ucfirst($component)}($query, $query->{$component}),
                 };
             }
         }
