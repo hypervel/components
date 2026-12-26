@@ -192,9 +192,10 @@ class ConnectionLease
         /** @var null|WaitGroup $ready */
         $ready = null;
         Coroutine::createOwned(function () use ($interval, $onLost, &$ready): void {
-            $this->refreshChannel = new Channel(1);
+            $channel = new Channel(1);
+            $this->refreshChannel = $channel;
             $ready?->done();
-            $this->refreshUntilStopped($interval, $onLost);
+            $this->refreshUntilStopped($channel, $interval, $onLost);
         }, function (Closure $run) use (&$ready): void {
             $this->refreshCoroutineId = Coroutine::id();
 
@@ -222,9 +223,10 @@ class ConnectionLease
     /**
      * Notify the owner if renewal fails or is interrupted before a deliberate stop.
      *
+     * @param Channel<bool> $channel
      * @param null|Closure(): void $onLost
      */
-    protected function refreshUntilStopped(int $interval, ?Closure $onLost): void
+    protected function refreshUntilStopped(Channel $channel, int $interval, ?Closure $onLost): void
     {
         $failure = null;
 
@@ -232,12 +234,12 @@ class ConnectionLease
             while (! $this->stopped()) {
                 $delay = $this->refreshDelay($interval);
                 if ($delay > 0) {
-                    $this->refreshChannel->pop($delay);
+                    $channel->pop($delay);
                     if ($this->stopped()) {
                         return;
                     }
 
-                    if ($this->refreshChannel->wasCanceled()) {
+                    if ($channel->wasCanceled()) {
                         throw new CanceledException('SSH lease refresh was canceled.');
                     }
                 }

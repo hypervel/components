@@ -30,9 +30,9 @@ use function strtoupper;
 
 class Server implements OnRequestInterface, BootstrapsForServer
 {
-    protected ?KernelContract $kernel = null;
+    protected KernelContract $kernel;
 
-    protected ?string $serverName = null;
+    protected string $serverName = 'http';
 
     protected ?EventDispatcherContract $event = null;
 
@@ -182,8 +182,10 @@ class Server implements OnRequestInterface, BootstrapsForServer
 
             if (isset($request) && $cancellation === null) {
                 try {
-                    if ($this->event?->hasListeners(RequestTerminated::class)) {
-                        Coroutine::defer(fn () => $this->event->dispatch(new RequestTerminated(
+                    $event = $this->event;
+
+                    if ($event?->hasListeners(RequestTerminated::class)) {
+                        Coroutine::defer(fn () => $event->dispatch(new RequestTerminated(
                             request: $request,
                             response: $response,
                             exception: $exception,

@@ -303,6 +303,18 @@ class BuilderHelper
             return null;
         }
 
+        return $this->builderForModel($modelReflection, $modelType, $modelQuery);
+    }
+
+    /**
+     * Return the builder type the given model class creates, with the given model type bound to it.
+     *
+     * @param bool $modelQuery whether to return newModelQuery()'s builder instead of newQuery()'s
+     */
+    public function builderForModel(ClassReflection $modelReflection, Type $modelType, bool $modelQuery = false): Type
+    {
+        $modelClassName = $modelReflection->getName();
+
         $builder = $modelQuery
             ? ($this->modelQueryBuilders[$modelClassName] ??= $this->determineModelQueryBuilder($modelReflection))
             : ($this->builders[$modelClassName] ??= $this->determineBuilder($modelReflection));

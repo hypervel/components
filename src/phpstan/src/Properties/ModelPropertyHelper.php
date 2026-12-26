@@ -244,7 +244,12 @@ class ModelPropertyHelper
         }
 
         $lookup = $this->findTable($classReflection, $model);
-        $table = $lookup['table'] ?? null;
+
+        if ($lookup === null) {
+            return null;
+        }
+
+        $table = $lookup['table'];
 
         if ($table === null || ! $table->complete || $lookup['config']->customized) {
             return null;

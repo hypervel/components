@@ -514,3 +514,77 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `workbench/src/Http/Controllers/Auth/VerifyEmailController.php` | `__invoke()` ×3 | `method.nonObject` ×2, `argument.type` | signed in |
 | `workbench/src/Http/Controllers/ProfileController.php` | `update()` ×4, `destroy()` | `method.nonObject` ×4, `property.nonObject` | signed in |
 | `workbench/src/Http/Requests/ProfileUpdateRequest.php` | `rules()` | `classConstant.nonObject`, `argument.type` (same line) | signed in |
+
+## PHPStan extension
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `phpstan/src/Internal/ConfigHelper.php` | `getterDescription()`, `getGetterType()` | `method.nonObject`, `return.type` | an enum getter is checked with its enum type |
+| `phpstan/src/Support/BladeScanner.php` | `setAside()` ×2 | `argument.type`, `return.type` | the whole match and a block's own group are always strings |
+| `phpstan/src/Support/ConfigSourceResolver.php` | `evaluate()` | `method.nonObject` ×2 (same line) | the evaluator runs the callback after it is created |
+| `phpstan/src/Types/EagerLoadMap/EagerLoadMapType.php` | `mapEntries()` | `offsetAccess.notFound` | an unsealed array has its unsealed types |
+
+## Mail
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `mail/src/Mailable.php` | `buildMarkdownHtml()`, `buildMarkdownText()` | `argument.type` | called only for a Markdown mailable |
+| `mail/src/Mailable.php` | `buildDiskAttachments()` | `argument.type` | a missing attachment fails on the parameter type |
+| `mail/src/Mailer.php` | `render()` | `argument.type` | a view to render has an HTML or text part |
+| `mail/src/Mailer.php` | `sendMailable()`, `queue()`, `later()` | `argument.type` | the mail manager sets the queue factory |
+| `mail/src/Transport/CloudflareTransport.php`, `ResendTransport.php` | `getAttachments()`, `doSend()` | `method.nonObject` | prepared attachment headers include the content type |
+
+## SSH
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `ssh/src/PendingConnection.php` | `runAsync()` | `argument.type` | an operation that was not cancelled ran |
+| `ssh/src/Terminal/Terminal.php`, `Tunnel/Tunnel.php` | `write()`, `read()` | `argument.type` | a closed stream fails on the parameter type |
+| `ssh/src/Tunnel/Tunnel.php` | `stream()` | `return.type` | callers read the stream of an open tunnel |
+
+## HTTP Server
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `http-server/src/ResponseBridge.php` | `announceTrailers()` | `argument.type` | a Trailer header set to null fails on `explode()`'s parameter type |
+
+## Log
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `log/src/LogManager.php` | `createLogger()` | `offsetAccess.invalidOffset` | only `driver()` calls `get()`, with no config, so a null name throws before this |
+
+## Engine
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `engine/src/Http/Client.php` | `request()`, `readEventStream()` | `offsetAccess.notFound` | a completed request has its stats |
+| `engine/src/Http/Client.php` | `readEventStream()` ×2 | `method.nonObject`, `property.nonObject` ×2 (same line) | the stream is read while the client is connected |
+
+## JMESPath
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `jmespath/src/Evaluation.php` | `callExtension()` | `callable.nonCallable` | an extension function has a callback |
+| `jmespath/src/Factory.php` | `remember()` ×2 | `offsetAccess.invalidOffset` | the cache holds an expression while it is over capacity |
+| `jmespath/src/Lexer.php` | `tokenize()`, `matchOr()` ×2, `inside()` ×2 | `return.type` | a position is read only while a character is current |
+
+## Saloon
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `saloon/src/Http/RetryAfter.php` | `parseHttpDate()` | `method.nonObject` | Carbon throws for a date that does not match the format unless strict mode is off |
+| `saloon/src/OAuthAccounts.php` | `identity()` | `method.nonObject`, `argument.type` (same line) | the database service provider sets the resolver, and a default connection is configured |
+| `saloon/src/SaloonManager.php` | `send()` | `return.type` | only a fatal request has no response, and it was thrown above |
+
+## gRPC
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `grpc/src/Server/PendingGrpcRegistration.php` | `withAttributes()` | `return.type` | the router runs the group callback before returning |
+
+## Socialite
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `socialite/src/AbstractUser.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a user attribute is not appended to |

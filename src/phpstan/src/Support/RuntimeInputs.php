@@ -532,14 +532,14 @@ class RuntimeInputs
     }
 
     /**
-     * Determine whether the boot loaded an environment file.
+     * Get the environment file the boot loaded, if any.
      *
      * A Testbench package's application loads none, and LoadEnvironmentVariables skips the
      * file while configuration is cached, so the tracked configuration cache decides instead.
      */
-    private function loadsEnvironmentFile(Application $app): bool
+    private function environmentFile(Application $app): ?string
     {
-        return static::$environmentFile !== null && ! $app->configurationIsCached();
+        return $app->configurationIsCached() ? null : static::$environmentFile;
     }
 
     /**
@@ -552,15 +552,17 @@ class RuntimeInputs
      */
     private function environmentFiles(Application $app): array
     {
-        if (! $this->loadsEnvironmentFile($app)) {
+        $environmentFile = $this->environmentFile($app);
+
+        if ($environmentFile === null) {
             return [];
         }
 
-        $files = [static::$environmentFile, $app->environmentFilePath()];
+        $files = [$environmentFile, $app->environmentFilePath()];
         $environment = EnvironmentSnapshot::get('APP_ENV');
 
         if ($environment !== null && $environment !== '') {
-            $files[] = static::$environmentFile . '.' . $environment;
+            $files[] = $environmentFile . '.' . $environment;
         }
 
         return $files;
@@ -573,7 +575,7 @@ class RuntimeInputs
      */
     private function interpolatedVariables(Application $app): array
     {
-        if (! $this->loadsEnvironmentFile($app)) {
+        if ($this->environmentFile($app) === null) {
             return [];
         }
 

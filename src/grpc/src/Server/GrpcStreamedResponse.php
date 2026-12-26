@@ -19,7 +19,7 @@ class GrpcStreamedResponse extends IterableStreamedResponse implements HasTraile
 {
     private ?Closure $completion = null;
 
-    /** @var array<string, list<string>> */
+    /** @var array<string, list<null|string>> */
     private array $protocolHeaders;
 
     private bool $protocolSealed = false;

@@ -71,6 +71,8 @@ class PooledConnection extends BaseConnection
 
     /**
      * Reconnect the SSH connection.
+     *
+     * @phpstan-assert Connection $this->connection
      */
     public function reconnect(): bool
     {

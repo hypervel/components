@@ -105,7 +105,7 @@ class ForwardedModelMethodExtension implements MethodsClassReflectionExtension
             // Model::__call() runs dynamic relations and through{Relation}() before forwarding to the builder.
             && ! $this->dynamicRelations->hasMethod($classReflection, $methodName)) {
             // Keep static, so PHPStan binds it to the called model.
-            $builderType = $this->builderHelper->determineBuilderClass($classReflection->getName(), new StaticType($classReflection));
+            $builderType = $this->builderHelper->builderForModel($classReflection, new StaticType($classReflection));
 
             foreach ($builderType->getObjectClassReflections() as $builderClass) {
                 $this->builderDependencies->track($classReflection, $builderClass);

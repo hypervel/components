@@ -96,7 +96,7 @@ class ScriptBuilder
     {
         return $this->runWithEvents(function () use ($output, $capture) {
             if ($this->temporaryDirectory !== null) {
-                return $this->runTemporaryFile($output, $capture);
+                return $this->runTemporaryFile($this->temporaryDirectory, $output, $capture);
             }
 
             return $this->session->run($this->command(), $output, $this->contents(), capture: $capture);
@@ -109,7 +109,7 @@ class ScriptBuilder
     public function command(): string
     {
         if ($this->temporaryDirectory !== null) {
-            return $this->temporaryCommand($this->temporaryPath());
+            return $this->temporaryCommand($this->temporaryPath($this->temporaryDirectory));
         }
 
         return (new CommandBuilder($this->session, $this->shell))
@@ -123,9 +123,9 @@ class ScriptBuilder
     /**
      * Run the script from a temporary remote file.
      */
-    protected function runTemporaryFile(?callable $output, bool $capture): CommandResult
+    protected function runTemporaryFile(string $temporaryDirectory, ?callable $output, bool $capture): CommandResult
     {
-        $remotePath = $this->temporaryPath();
+        $remotePath = $this->temporaryPath($temporaryDirectory);
         return $this->session->sftp(function (Sftp $sftp) use ($remotePath, $output, $capture): CommandResult {
             $operationException = null;
 
@@ -197,9 +197,9 @@ class ScriptBuilder
     /**
      * Build a temporary remote path.
      */
-    protected function temporaryPath(): string
+    protected function temporaryPath(string $temporaryDirectory): string
     {
-        return rtrim($this->temporaryDirectory, '/') . '/hypervel-ssh-script-' . bin2hex(random_bytes(8)) . '.sh';
+        return rtrim($temporaryDirectory, '/') . '/hypervel-ssh-script-' . bin2hex(random_bytes(8)) . '.sh';
     }
 
     /**

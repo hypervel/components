@@ -400,9 +400,9 @@ class ModelCastHelper
     {
         $castType = explode(':', $cast, 2)[0];
 
-        $this->primitiveCastTypes ??= (new ReflectionProperty(Model::class, 'primitiveCastTypes'))->getValue();
+        $primitiveCastTypes = $this->primitiveCastTypes ??= (new ReflectionProperty(Model::class, 'primitiveCastTypes'))->getValue();
 
-        return ! in_array($castType, $this->primitiveCastTypes, true) && $this->reflectionProvider->hasClass($castType)
+        return ! in_array($castType, $primitiveCastTypes, true) && $this->reflectionProvider->hasClass($castType)
             ? $this->reflectionProvider->getClass($castType)
             : null;
     }

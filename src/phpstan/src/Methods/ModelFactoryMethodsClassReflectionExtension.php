@@ -40,6 +40,7 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
      */
     public function __construct(
         private ReflectionProvider $reflectionProvider,
+        private BuilderHelper $builderHelper,
     ) {
     }
 
@@ -93,11 +94,11 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
         ClassReflection $classReflection,
         string $methodName,
     ): MethodReflection {
-        return new class($classReflection, $methodName) implements MethodReflection {
+        return new class($classReflection, $methodName, $this->builderHelper) implements MethodReflection {
             /**
              * Create the dynamic factory method reflection.
              */
-            public function __construct(private ClassReflection $classReflection, private string $methodName)
+            public function __construct(private ClassReflection $classReflection, private string $methodName, private BuilderHelper $builderHelper)
             {
             }
 
@@ -184,7 +185,7 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
                 $for = Str::startsWith($this->methodName, 'for');
                 $parent = $for
                     ? new NullType
-                    : $this->classReflection->getAncestorWithClassName(Factory::class)->getActiveTemplateTypeMap()->getType('TModel');
+                    : $this->builderHelper->templateType($this->classReflection, Factory::class, 'TModel');
                 $state = $this->classReflection->getMethod('state', new OutOfClassScope)->getVariants()[0]->getParameters()[0];
                 $stateParameter = new ProxiedParameterReflection($state, TypeTraverser::map(
                     $state->getType(),

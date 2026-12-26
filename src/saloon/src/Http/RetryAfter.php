@@ -6,9 +6,11 @@ namespace Hypervel\Saloon\Http;
 
 use Carbon\Exceptions\InvalidFormatException;
 use Hypervel\Support\CarbonImmutable;
+use RuntimeException;
 
 use function ctype_digit;
 use function intdiv;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function sprintf;
@@ -107,7 +109,7 @@ class RetryAfter
             $timestamp,
             1,
             $leapSecond,
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
 
         try {
             $availableAt = CarbonImmutable::createFromFormat($format, $timestamp, 'GMT');

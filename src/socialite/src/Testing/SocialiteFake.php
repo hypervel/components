@@ -38,7 +38,11 @@ class SocialiteFake implements Factory
             $driver = (string) enum_value($driver);
         }
 
-        return $this->providers[$driver] ?? $this->factory->driver($driver);
+        if ($driver !== null && isset($this->providers[$driver])) {
+            return $this->providers[$driver];
+        }
+
+        return $this->factory->driver($driver);
     }
 
     /**

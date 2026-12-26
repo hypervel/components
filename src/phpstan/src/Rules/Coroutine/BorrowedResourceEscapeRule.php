@@ -819,16 +819,18 @@ class BorrowedResourceEscapeRule implements Rule
         ));
         $escaping = $catchesAll ? null : $thrown;
 
-        foreach ($thrown === null ? [] : $try->catches as $catch) {
-            $entry = $thrown;
+        if ($thrown !== null) {
+            foreach ($try->catches as $catch) {
+                $entry = $thrown;
 
-            if ($catch->var instanceof Variable && is_string($catch->var->name)) {
-                $this->setFact($entry, $catch->var->name, self::NO_FACT);
+                if ($catch->var instanceof Variable && is_string($catch->var->name)) {
+                    $this->setFact($entry, $catch->var->name, self::NO_FACT);
+                }
+
+                $walk['thrown'] = null;
+                $flow = $this->joinFlows($flow, $this->walkStatements($catch->stmts, $entry, $walk, $scope));
+                $escaping = $this->join($escaping, $walk['thrown']);
             }
-
-            $walk['thrown'] = null;
-            $flow = $this->joinFlows($flow, $this->walkStatements($catch->stmts, $entry, $walk, $scope));
-            $escaping = $this->join($escaping, $walk['thrown']);
         }
 
         $walk['catching'] = $outerCatching;
