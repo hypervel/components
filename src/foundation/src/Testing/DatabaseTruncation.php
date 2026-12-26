@@ -243,7 +243,7 @@ trait DatabaseTruncation
     /**
      * Truncate the database tables for the given database connection.
      */
-    protected function truncateTablesForConnection(Connection $connection, ?string $name): void
+    protected function truncateTablesForConnection(Connection $connection, string $name): void
     {
         $dispatcher = $connection->getEventDispatcher();
 
@@ -280,7 +280,7 @@ trait DatabaseTruncation
      *
      * @return list<TruncationTable>
      */
-    protected function getAllTablesForConnection(ConnectionInterface $connection, ?string $name): array
+    protected function getAllTablesForConnection(ConnectionInterface $connection, string $name): array
     {
         if (isset(static::$allTables[$name])) {
             return static::$allTables[$name];
@@ -323,7 +323,7 @@ trait DatabaseTruncation
      *
      * @return null|array<int, string>
      */
-    protected function tablesToTruncate(ConnectionInterface $connection, ?string $connectionName): ?array
+    protected function tablesToTruncate(ConnectionInterface $connection, string $connectionName): ?array
     {
         return property_exists($this, 'tablesToTruncate') && is_array($this->tablesToTruncate)
             ? $this->tablesToTruncate[$connectionName] ?? $this->tablesToTruncate
@@ -335,7 +335,7 @@ trait DatabaseTruncation
      *
      * @return list<string>
      */
-    protected function exceptTables(ConnectionInterface $connection, ?string $connectionName): array
+    protected function exceptTables(ConnectionInterface $connection, string $connectionName): array
     {
         $migrationsTable = $connection->getTablePrefix()
             . $this->app->make('config')->string('database.migrations.table');

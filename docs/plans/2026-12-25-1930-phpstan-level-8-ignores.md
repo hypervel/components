@@ -323,3 +323,23 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | `foundation/src/Http/Concerns/HasCasts.php` | `asDateTime()` | `return.type` | Carbon throws for a date that does not match the format unless strict mode is off |
 | `foundation/src/Http/FormRequest.php` | `safe()`, `validated()` | `method.nonObject` | the request is validated when it is resolved |
 | `foundation/src/Http/HtmlDumper.php` | `dumpWithSource()` | `argument.type` | the dumper is created with its output stream |
+| `foundation/src/Testing/Concerns/InteractsWithAuthentication.php` | `hasCredentials()` ×2 | `method.nonObject` | credentials are asserted against a guard that has a provider |
+| `foundation/src/Testing/Concerns/InteractsWithDatabase.php` | `assertDatabaseCount()` | `argument.type` | a single table is given with its count |
+| `foundation/src/Testing/Concerns/InteractsWithDatabase.php` | `assertSoftDeleted()`, `assertNotSoftDeleted()` | `argument.type` | a null column name fails on the constraint's parameter type |
+| `foundation/src/Testing/Concerns/InteractsWithMeilisearch.php` | `cleanupMeilisearchIndexes()` ×2 | `argument.type` | an index returned by the server has a UID (no source class uses this trait) |
+| `foundation/src/Testing/Concerns/InteractsWithMeilisearch.php` | `waitForMeilisearchTask()` | `method.nonObject` | tasks are awaited while the client is set (no source class uses this trait) |
+| `foundation/src/Testing/DatabaseTransactionsManager.php` | `beginTransactions()` | `assign.propertyType` | the connection has just begun a transaction |
+| `foundation/src/Testing/WithFaker.php` | `faker()` | `return.type` | `setUpFaker()` creates the generator |
+
+## Testing
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `testing/src/TestResponse.php` | `assertCookieExpired()`, `assertCookieNotExpired()` | `method.nonObject` | the cookie was asserted present above |
+| `testing/src/TestResponse.php` | `getCookie()` | `argument.type` | a cookie being decrypted has a value |
+
+## Testbench
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `testbench/src/Bootstrap/HandleExceptions.php` | `ensureDeprecationLoggerIsConfigured()` | `method.nonObject` | deprecations are logged after `bootstrap()` sets the application |

@@ -2931,6 +2931,16 @@ EOT,
         $response->assertRedirectContains('url.net');
     }
 
+    public function testAssertRedirectContainsFailsForARedirectWithoutALocation(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 201));
+
+        $this->expectException(ExpectationFailedException::class);
+        $this->expectExceptionMessage('Redirect location [] does not contain [url.com].');
+
+        $response->assertRedirectContains('url.com');
+    }
+
     public function testAssertHeaderContainsSuccess(): void
     {
         $baseResponse = tap(new Response, function ($response) {

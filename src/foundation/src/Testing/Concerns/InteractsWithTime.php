@@ -24,9 +24,15 @@ trait InteractsWithTime
      */
     public function freezeTime(?callable $callback = null): mixed
     {
-        $result = $this->travelTo($now = Date::now(), $callback);
+        $now = Date::now();
 
-        return $callback === null ? $now : $result;
+        if ($callback === null) {
+            $this->travelTo($now);
+
+            return $now;
+        }
+
+        return $this->travelTo($now, $callback);
     }
 
     /**
@@ -39,9 +45,15 @@ trait InteractsWithTime
      */
     public function freezeSecond(?callable $callback = null): mixed
     {
-        $result = $this->travelTo($now = Date::now()->startOfSecond(), $callback);
+        $now = Date::now()->startOfSecond();
 
-        return $callback === null ? $now : $result;
+        if ($callback === null) {
+            $this->travelTo($now);
+
+            return $now;
+        }
+
+        return $this->travelTo($now, $callback);
     }
 
     /**

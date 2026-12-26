@@ -246,7 +246,7 @@ class TestResponse implements ArrayAccess
         );
 
         PHPUnit::withResponse($this)->assertTrue(
-            Str::contains($this->headers->get('Location'), (string) $uri),
+            Str::contains($this->headers->get('Location') ?? '', (string) $uri),
             'Redirect location [' . $this->headers->get('Location') . '] does not contain [' . $uri . '].'
         );
 
@@ -340,7 +340,7 @@ class TestResponse implements ArrayAccess
             $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
         );
 
-        $request = Request::create($this->headers->get('Location'));
+        $request = Request::create($this->headers->get('Location') ?? '');
 
         PHPUnit::withResponse($this)->assertTrue(
             $request->hasValidSignature($absolute),
@@ -420,7 +420,7 @@ class TestResponse implements ArrayAccess
             "Header [{$headerName}] not present on response."
         );
 
-        $actual = $this->headers->get($headerName, '');
+        $actual = $this->headers->get($headerName) ?? '';
 
         PHPUnit::withResponse($this)->assertTrue(
             Str::contains($actual, $value),
@@ -454,7 +454,7 @@ class TestResponse implements ArrayAccess
     {
         PHPUnit::withResponse($this)->assertEquals(
             app('url')->to((string) $uri),
-            app('url')->to($this->headers->get('Location', ''))
+            app('url')->to($this->headers->get('Location') ?? '')
         );
 
         return $this;
@@ -467,7 +467,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertDownload(?string $filename = null): static
     {
-        $contentDisposition = explode(';', $this->headers->get('content-disposition', ''));
+        $contentDisposition = explode(';', $this->headers->get('content-disposition') ?? '');
 
         if (trim($contentDisposition[0]) !== 'attachment') {
             PHPUnit::withResponse($this)->fail(
@@ -558,10 +558,11 @@ class TestResponse implements ArrayAccess
             "Cookie [{$cookieName}] not present on response."
         );
 
-        $expiresAt = CarbonImmutable::createFromTimestamp($cookie->getExpiresTime(), date_default_timezone_get());
+        $expiresTime = $cookie->getExpiresTime();
+        $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
         PHPUnit::withResponse($this)->assertTrue(
-            $cookie->getExpiresTime() !== 0 && $expiresAt->isPast(),
+            $expiresTime !== 0 && $expiresAt->isPast(),
             "Cookie [{$cookieName}] is not expired, it expires at [{$expiresAt}]."
         );
 
@@ -580,10 +581,11 @@ class TestResponse implements ArrayAccess
             "Cookie [{$cookieName}] not present on response."
         );
 
-        $expiresAt = CarbonImmutable::createFromTimestamp($cookie->getExpiresTime(), date_default_timezone_get());
+        $expiresTime = $cookie->getExpiresTime();
+        $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
         PHPUnit::withResponse($this)->assertTrue(
-            $cookie->getExpiresTime() === 0 || $expiresAt->isFuture(),
+            $expiresTime === 0 || $expiresAt->isFuture(),
             "Cookie [{$cookieName}] is expired, it expired at [{$expiresAt}]."
         );
 
@@ -1930,9 +1932,10 @@ class TestResponse implements ArrayAccess
         }
 
         $level = ob_get_level();
+        $content = '';
 
-        ob_start(function (string $buffer): string {
-            $this->streamedContent .= $buffer;
+        ob_start(function (string $buffer) use (&$content): string {
+            $content .= $buffer;
 
             return '';
         });
@@ -1945,7 +1948,7 @@ class TestResponse implements ArrayAccess
             }
         }
 
-        return $this->streamedContent;
+        return $this->streamedContent = $content;
     }
 
     /**
