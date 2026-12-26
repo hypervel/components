@@ -8,6 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
+use RuntimeException;
 
 use function array_filter;
 use function array_keys;
@@ -17,6 +18,7 @@ use function array_unique;
 use function count;
 use function Hypervel\Prompts\select;
 use function key;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function sprintf;
@@ -61,7 +63,7 @@ class ScheduleTestCommand extends Command
 
         if (! empty($name = $this->option('name'))) {
             $matches = array_filter($commandNames, function (string $commandName) use ($name): bool {
-                return trim(preg_replace('/^php artisan /', '', $commandName)) === $name;
+                return trim(preg_replace('/^php artisan /', '', $commandName) ?? throw new RuntimeException(preg_last_error_msg())) === $name;
             });
 
             if (count($matches) !== 1) {

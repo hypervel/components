@@ -169,7 +169,7 @@ if (! function_exists('data_set')) {
     function data_set(mixed &$target, array|int|string $key, mixed $value, bool $overwrite = true): mixed
     {
         $segments = is_array($key) ? $key : explode('.', (string) $key);
-        $segment = array_shift($segments) ?? ($key === [] ? null : '');
+        $segment = array_shift($segments) ?? '';
 
         if ($segment === '*') {
             // Unlike upstream, wildcards also set stdClass properties instead of replacing the object with an array.
@@ -253,8 +253,12 @@ if (! function_exists('data_forget')) {
      */
     function data_forget(mixed &$target, array|int|string|null $key): mixed
     {
+        if ($key === []) {
+            return $target;
+        }
+
         $segments = is_array($key) ? $key : explode('.', (string) $key);
-        $segment = array_shift($segments) ?? ($key === [] ? null : '');
+        $segment = array_shift($segments) ?? '';
 
         // Unlike upstream, wildcards also remove values from stdClass properties.
         if ($segment === '*' && (Arr::accessible($target) || $target instanceof stdClass)) {

@@ -1898,7 +1898,7 @@ class Worker
     /**
      * Raise the after job has been popped.
      */
-    protected function raiseAfterJobPopEvent(string $connectionName, ?JobContract $job): void
+    protected function raiseAfterJobPopEvent(string $connectionName, JobContract $job): void
     {
         if ($this->events->hasListeners(JobPopped::class)) {
             $this->events->dispatch(new JobPopped(
@@ -1911,7 +1911,7 @@ class Worker
     /**
      * Raise the before queue job event.
      */
-    protected function raiseBeforeJobEvent(string $connectionName, ?JobContract $job): void
+    protected function raiseBeforeJobEvent(string $connectionName, JobContract $job): void
     {
         if ($this->events->hasListeners(JobProcessing::class)) {
             $this->events->dispatch(new JobProcessing(
@@ -1938,7 +1938,7 @@ class Worker
     /**
      * Raise the exception occurred queue job event.
      */
-    protected function raiseExceptionOccurredJobEvent(string $connectionName, ?JobContract $job, Throwable $e): void
+    protected function raiseExceptionOccurredJobEvent(string $connectionName, JobContract $job, Throwable $e): void
     {
         if ($this->events->hasListeners(JobExceptionOccurred::class)) {
             $this->events->dispatch(new JobExceptionOccurred(

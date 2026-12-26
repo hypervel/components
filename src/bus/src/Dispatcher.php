@@ -172,10 +172,20 @@ class Dispatcher implements QueueingDispatcher
      */
     public function bulk(iterable $jobs): void
     {
+        $queueResolver = $this->queueResolver;
+
+        if ($queueResolver === null) {
+            foreach ($jobs as $job) {
+                $this->dispatchNow($job);
+            }
+
+            return;
+        }
+
         $groups = [];
 
         foreach ($jobs as $job) {
-            if (! $this->queueResolver || ! $this->commandShouldBeQueued($job)) {
+            if (! $this->commandShouldBeQueued($job)) {
                 $this->dispatchNow($job);
 
                 continue;
@@ -198,7 +208,7 @@ class Dispatcher implements QueueingDispatcher
 
         foreach ($groups as $connectionGroups) {
             foreach ($connectionGroups as $group) {
-                ($this->queueResolver)($group['connection'])->bulk(
+                $queueResolver($group['connection'])->bulk(
                     $group['jobs'],
                     '',
                     $group['queue']

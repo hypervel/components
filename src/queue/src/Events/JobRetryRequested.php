@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Events;
 
+use JsonException;
 use stdClass;
 
 use function json_decode;
@@ -29,11 +30,10 @@ class JobRetryRequested
      * Get the job payload.
      *
      * @return array<string, mixed>
+     * @throws JsonException
      */
     public function payload(): array
     {
-        $this->payload ??= json_decode($this->job->payload, true);
-
-        return $this->payload;
+        return $this->payload ??= json_decode($this->job->payload, true, flags: JSON_THROW_ON_ERROR);
     }
 }

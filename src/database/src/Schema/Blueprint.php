@@ -1927,6 +1927,8 @@ class Blueprint
 
     /**
      * Determine if the blueprint has state.
+     *
+     * @phpstan-assert-if-true !null $this->state
      */
     private function hasState(): bool
     {
@@ -1936,7 +1938,7 @@ class Blueprint
     /**
      * Get the state of the blueprint.
      */
-    public function getState(): ?BlueprintState
+    public function getState(): BlueprintState
     {
         return $this->state;
     }

@@ -368,6 +368,20 @@ class MorphTo extends BelongsTo
     }
 
     #[Override]
+    public function is(?Model $model): bool
+    {
+        if (! $this->eagerLoadingPlaceholder) {
+            return parent::is($model);
+        }
+
+        if ($model !== null) {
+            $this->parent->ensureMorphTypeIsLoaded($this->morphType, $this->foreignKey);
+        }
+
+        return false;
+    }
+
+    #[Override]
     public function touch(): void
     {
         if (! $this->eagerLoadingPlaceholder && ! is_null($this->getParentKey())) {

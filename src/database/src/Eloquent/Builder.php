@@ -1497,27 +1497,38 @@ class Builder implements BuilderContract
         // Scopes can replace the model when adding query-time casts.
         $instance = $builder->newModelInstance();
         $preventsLazyLoading = Model::preventsLazyLoading();
-        $direct = null;
+        $records = $builder->query->cursor();
 
-        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading, &$direct) {
-            $model = $instance->newFromBuilder($record);
+        // Unlike Laravel, one generator hydrates and filters each row instead of chaining map() and reject().
+        return new LazyCollection(function () use ($records, $instance, $preventsLazyLoading) {
+            $direct = null;
 
-            // Preserve a model's own lazy-loading opt-in when the global default is off.
-            if ($preventsLazyLoading) {
-                $model->preventsLazyLoading = true;
+            foreach ($records as $key => $record) {
+                $model = $instance->newFromBuilder($record);
+
+                // Preserve a model's own lazy-loading opt-in when the global default is off.
+                if ($preventsLazyLoading) {
+                    $model->preventsLazyLoading = true;
+                }
+
+                // Both callbacks and automatic eager loading can change between rows.
+                if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
+                    yield $key => $model;
+
+                    continue;
+                }
+
+                $collection = $instance->newCollection([$model]);
+                $direct ??= static::class === self::class && $collection::class === Collection::class
+                    && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
+
+                $model = $this->applyAfterQueryCallbacks($collection)->first();
+
+                if ($model !== null) {
+                    yield $key => $model;
+                }
             }
-
-            // Both callbacks and automatic eager loading can change between rows.
-            if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
-                return $model;
-            }
-
-            $collection = $instance->newCollection([$model]);
-            $direct ??= static::class === self::class && $collection::class === Collection::class
-                && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
-
-            return $this->applyAfterQueryCallbacks($collection)->first();
-        })->reject(fn ($model) => is_null($model));
+        });
     }
 
     /**

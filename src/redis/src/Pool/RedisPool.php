@@ -107,7 +107,9 @@ class RedisPool extends ConnectionPool
      */
     protected function startHeartbeat(): void
     {
-        if ($this->heartbeatStarted || $this->isClosed() || $this->heartbeatTimer === null
+        $timer = $this->heartbeatTimer;
+
+        if ($this->heartbeatStarted || $this->isClosed() || $timer === null
             || $this->options->heartbeatInterval === null
         ) {
             return;
@@ -122,7 +124,7 @@ class RedisPool extends ConnectionPool
         $this->heartbeatStarted = true;
 
         try {
-            $timerId = $this->heartbeatTimer->tick(
+            $timerId = $timer->tick(
                 $this->options->heartbeatInterval,
                 function (bool $isClosing): ?string {
                     if ($isClosing || $this->isClosed()) {
@@ -146,7 +148,7 @@ class RedisPool extends ConnectionPool
 
         if (! $this->heartbeatStarted || $this->isClosed()) {
             $this->heartbeatStarted = false;
-            $this->heartbeatTimer->clear($timerId);
+            $timer->clear($timerId);
 
             return;
         }

@@ -2528,6 +2528,21 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->assertEquals([$firstRelatedModel->getMorphClass(), $firstRelatedModel->getKey(), $secondRelatedModel->getKey()], $builder->getBindings());
     }
 
+    public function testWhereMorphedToCollectionWithNumericMorphAlias(): void
+    {
+        Relation::morphMap(['1' => ModelCloseRelatedStub::class]);
+
+        $model = new ModelParentStub;
+        $this->mockConnectionForModel($model, '');
+
+        $relatedModel = new ModelCloseRelatedStub;
+        $relatedModel->id = 5;
+
+        $builder = $model->whereMorphedTo('morph', new Collection([$relatedModel]));
+
+        $this->assertSame(['1', 5], $builder->getBindings());
+    }
+
     public function testWhereMorphedToCollectionWithDifferentModels(): void
     {
         $model = new ModelParentStub;

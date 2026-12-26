@@ -1221,15 +1221,15 @@ class QueryBuilder extends EloquentBuilder
 
         // Repair reads plain rows and hydrates only the nodes it saves, so a
         // large, mostly healthy tree is not loaded as models.
-        $rows = $model
+        $query = $model
             ->newNestedSetQuery() /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-            ->useWritePdo()
-            ->when($root, function (self $query) use ($root) {
-                return $query->whereDescendantOf($root);
-            })
-            ->defaultOrder()
-            ->toBase()
-            ->get($columns);
+            ->useWritePdo();
+
+        if ($root !== null) {
+            $query->whereDescendantOf($root);
+        }
+
+        $rows = $query->defaultOrder()->toBase()->get($columns);
 
         $roots = [];
         $childrenByParent = [];
@@ -1606,13 +1606,15 @@ class QueryBuilder extends EloquentBuilder
         }
 
         $model = $root ?? $this->model;
-        $result = $model
+        $query = $model
             ->newNestedSetQuery() /* @phpstan-ignore method.notFound (HasNode method; a template bound cannot name a trait) */
-            ->useWritePdo()
-            ->when($root, function (self $query) use ($root) {
-                return $query->whereDescendantOf($root);
-            })
-            ->get();
+            ->useWritePdo();
+
+        if ($root !== null) {
+            $query->whereDescendantOf($root);
+        }
+
+        $result = $query->get();
 
         $existing = $result->getDictionary();
         $roots = [];

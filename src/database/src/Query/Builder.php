@@ -4201,12 +4201,14 @@ class Builder implements BuilderContract
         $isKeyset = static fn (array $order): bool => isset($order['keyset']) || isset($order['keysetCursor']);
         $property = $source->unions ? 'unionOrders' : 'orders';
 
-        if (! array_any($source->{$property} ?? [], $isKeyset) || array_any($this->{$property} ?? [], $isKeyset)) {
+        $sourceOrders = $source->{$property} ?? [];
+
+        if (! array_any($sourceOrders, $isKeyset) || array_any($this->{$property} ?? [], $isKeyset)) {
             return false;
         }
 
         // A bounded iteration cannot silently replace the set a scope's new order chooses.
-        foreach ($source->{$property} as $order) {
+        foreach ($sourceOrders as $order) {
             if (isset($order['keysetLimited'])) {
                 // The marker retains the WHERE source; a union's order names its output.
                 $this->ensureLimitedIterationOrdersById($order['keyset'], $order['direction'] === 'desc');
@@ -5084,6 +5086,8 @@ class Builder implements BuilderContract
 
     /**
      * Strip off the table name or alias from a column identifier.
+     *
+     * @return ($column is null ? null : string)
      */
     protected function stripTableForPluck(ExpressionContract|string|null $column): ?string
     {

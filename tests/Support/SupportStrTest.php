@@ -154,6 +154,18 @@ class SupportStrTest extends TestCase
         Str::headline("bad\xfftext");
     }
 
+    #[TestWith(['deduplicate'])]
+    #[TestWith(['snake'])]
+    #[TestWith(['squish'])]
+    #[TestWith(['ucwords'])]
+    public function testRegexMethodsReportMalformedUtf8(string $method): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('Malformed UTF-8');
+
+        Str::{$method}("Bad\xffText");
+    }
+
     public function testStringInitials(): void
     {
         $this->assertSame('jb', Str::initials('james bond'));

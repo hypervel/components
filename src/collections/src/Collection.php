@@ -34,6 +34,7 @@ use function array_diff_key;
 use function array_diff_ukey;
 use function array_filter;
 use function array_find_key;
+use function array_first;
 use function array_flip;
 use function array_intersect;
 use function array_intersect_assoc;
@@ -1516,7 +1517,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $items = $this->unless($filter === null)->filter($filter);
 
-        $count = $items->count();
+        $count = count($items->items);
 
         if ($count === 0) {
             throw new ItemNotFoundException;
@@ -1526,7 +1527,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             throw new MultipleItemsFoundException($count);
         }
 
-        return $items->first();
+        return array_first($items->items);
     }
 
     /**

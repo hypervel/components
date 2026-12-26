@@ -260,9 +260,9 @@ class JobPayload implements ArrayAccess
     /**
      * Get the "display name" for the job.
      */
-    public function displayName(): ?string
+    public function displayName(): string
     {
-        return Arr::get($this->decoded, 'displayName');
+        return $this->decoded['displayName'];
     }
 
     /**

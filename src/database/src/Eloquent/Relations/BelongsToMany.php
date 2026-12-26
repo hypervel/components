@@ -1477,7 +1477,7 @@ class BelongsToMany extends Relation
             $this->getParent()->touch();
         }
 
-        if ($this->getParent()->touches($this->relationName)) {
+        if ($this->relationName !== null && $this->getParent()->touches($this->relationName)) {
             $this->touch();
         }
     }

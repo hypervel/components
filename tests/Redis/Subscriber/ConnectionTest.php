@@ -283,6 +283,20 @@ class ConnectionTest extends TestCase
         $server->wait();
     }
 
+    public function testSendThrowsAfterClose(): void
+    {
+        $server = new RespServer;
+        $server->start(static function (): void {
+        });
+        $connection = new Connection($server->endpoint());
+        $connection->close();
+        $server->wait();
+
+        $this->expectExceptionObject(new SocketException('The Redis subscriber socket is closed.'));
+
+        $connection->send('PING');
+    }
+
     private function endpoint(
         string $host,
         int $port = 6379,

@@ -471,7 +471,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Load a relationship path for models of the given type if it is not already eager loaded.
      *
-     * @param array<int, array{string, class-string}> $tuples
+     * @param non-empty-array<int, array{string, class-string}> $tuples
      */
     public function loadMissingRelationshipChain(array $tuples): void
     {
@@ -501,7 +501,7 @@ class Collection extends BaseCollection implements QueueableCollection
      * Load a relationship path if it is not already eager loaded.
      *
      * @param Collection<int, TModel> $models
-     * @param array<int, array<array-key, callable|string>> $path
+     * @param non-empty-array<int, array<array-key, callable|string>> $path
      */
     protected function loadMissingRelation(self $models, array $path): void
     {
@@ -1187,7 +1187,7 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function withRelationshipAutoloading(): static
     {
-        $callback = fn ($tuples) => $this->loadMissingRelationshipChain($tuples);
+        $callback = $this->loadMissingRelationshipChain(...);
 
         foreach ($this as $model) {
             if (! $model->hasRelationAutoloadCallback()) {
@@ -1353,7 +1353,7 @@ class Collection extends BaseCollection implements QueueableCollection
             return;
         }
 
-        $callback = fn (array $tuples) => $this->loadMissingRelationshipChain($tuples);
+        $callback = $this->loadMissingRelationshipChain(...);
 
         foreach ($this->items as $model) {
             if ($model instanceof Model) {

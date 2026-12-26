@@ -1,0 +1,159 @@
+# PHPStan Level 8 Sweep: Inline Ignores for the Level Switch
+
+Sites where the code is correct and PHPStan cannot see why. Each gets `// @phpstan-ignore <identifier> (<reason>)` in the commit that sets `level: 8`. See the [plan](2026-12-25-1930-phpstan-level-8.md#inline-ignores-for-the-level-switch) for when a site belongs here.
+
+Paths are relative to `src/`. A count after the method means that many lines in it.
+
+## Collections
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `collections/src/Collection.php` | `pop()` | `return.type` | the loop pops no more items than the collection holds |
+| `collections/src/functions.php` | `enum_try_from()` | `method.nonObject` | a backed enum always has a backing type |
+
+## Support
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `support/src/Optional.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a null offset appends to an ArrayAccess value |
+| `support/src/Stringable.php` | `offsetSet()` | `offsetAssign.dimType` | PHP rejects appending to a string |
+| `support/src/Testing/Fakes/QueueFake.php` | `pushToConnection()` | `method.nonObject` | a fake that lets jobs through is created with the queue factory |
+
+## Container
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `container/src/Container.php` | `resolveClass()` ×2, `resolveVariadicClass()` ×2 | `argument.type` | called only for parameters with a class |
+| `container/src/Container.php` | `beforeResolving()`, `resolving()`, `afterResolving()` | add `assign.propertyType` to the existing ignore | a type is always given with its callback |
+
+## Console
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `console/src/Command.php` | `configureUsingFluentDefinition()` | `argument.type` | called only when a signature is set |
+| `console/src/Command.php` | `resolveCommand()` | `method.nonObject` | a command that calls another by name runs inside a console application |
+| `console/src/Commands/ScheduleTestCommand.php` | `handle()` | `argument.type` | only callback events have no command |
+| `console/src/Scheduling/Event.php` | `execute()`, `runProcess()` | `argument.type` | only callback events have no command, and they override `execute()` |
+| `console/src/Scheduling/Event.php` | `getSummaryForDisplay()` | `return.type` | only callback events have no command, and they override this method |
+| `console/src/Scheduling/Schedule.php` | `command()` | `argument.type` | a command without a name fails on `exec()`'s string parameter |
+
+## Database
+
+Three reasons repeat. **No table**: a query without a table fails on `wrapTable()`'s parameter type. **No callback**: a call without a callback fails here. **Just appended**: the line updates the clause the method has just added; where the line already has an ignore, add the identifier to it.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `database/src/Capsule/Manager.php` | `connection()`, `table()`, `schema()` | `method.nonObject` | `setAsGlobal()` sets the instance |
+| `database/src/Connection.php` | `handleQueryException()`, `tryAgainIfCausedByLostConnection()` | `argument.type` | a query exception always has a previous exception |
+| `database/src/Console/MonitorCommand.php` | `dispatchEvents()` | `argument.type` | only a database with a connection count is reported as busy |
+| `database/src/Eloquent/Builder.php` | `findOr()`, `firstOr()` | `callable.nonCallable` | no callback |
+| `database/src/Eloquent/Collection.php` | `loadAggregate()`, `fresh()` ×2 | `offsetAccess.invalidOffset` | the model keys were checked above |
+| `database/src/Eloquent/Concerns/HasEvents.php` | `fireCustomModelEvent()` | `method.nonObject` | the caller checks that a dispatcher is set |
+| `database/src/Eloquent/Concerns/HasRelationships.php` | `invokeRelationAutoloadCallbackFor()` | `argument.type` | callers check that a callback is set |
+| `database/src/Eloquent/Concerns/QueriesRelationships.php` | `withAggregate()` | `argument.type` | the existence query always selects a column |
+| `database/src/Eloquent/JoinedRelationLoader.php` | `join()` | `argument.type` | the builder sets the columns before joining |
+| `database/src/Eloquent/Model.php` | `resolveConnection()` | `method.nonObject` | the database service provider sets the resolver |
+| `database/src/Eloquent/Relations/BelongsTo.php` | `addConstraints()`, `addEagerConstraints()` ×2, `constrainArrayBatch()` ×2, `associate()`, `getRelationExistenceQuery()`, `getQualifiedOwnerKeyName()` | `argument.type` | only a morph-to relation loaded before its target type is known has no owner key, and it never reaches this |
+| `database/src/Eloquent/Relations/Concerns/ComparesRelatedModels.php` | `compareKeys()` | `argument.type` | same as `BelongsTo` |
+| `database/src/Eloquent/Relations/BelongsToMany.php` | `findOr()`, `firstOr()` | `callable.nonCallable` | no callback |
+| `database/src/Eloquent/Relations/Concerns/AsPivot.php` | `getTable()` | `return.type` | `setTable()` has just set the table |
+| `database/src/Eloquent/Relations/Concerns/InteractsWithPivotTable.php` | `sync()` | `offsetAccess.invalidOffset` | a pivot row always has a related key |
+| `database/src/Eloquent/Relations/Concerns/InteractsWithPivotTable.php` | `syncWithPivotValues()` | `array.invalidKey` | a record to sync always has an ID |
+| `database/src/Eloquent/Relations/Concerns/InteractsWithPivotTable.php` | `formatRecordsList()` | `offsetAccess.invalidOffset` | a record to sync always has an ID |
+| `database/src/Eloquent/Relations/HasOneOrManyThrough.php` | `buildDictionary()` ×2 | `offsetAccess.invalidOffset` | the join excludes rows without a through key |
+| `database/src/Eloquent/Relations/HasOneOrManyThrough.php` | `findOr()`, `firstOr()` | `callable.nonCallable` | no callback |
+| `database/src/Eloquent/Relations/HasOneThrough.php` | `qualifyOneOfManyJoinWithThroughParentAlias()` | `foreach.nonIterable` | the one-of-many joins were just merged into the query |
+| `database/src/Migrations/Migrator.php` | `getSchemaGrammar()` | `return.type` | a driver without a schema grammar fails on the return type |
+| `database/src/PdoConnection.php` | `resolvePdo()` | `return.type` | a disconnected connection fails on the return type |
+| `database/src/Pool/DatabasePool.php` | `readPoolConfig()` | `return.type` | a read configuration always has at least one record |
+| `database/src/Pool/PooledConnection.php` | `dispatchConnectionEstablishedEvent()` | `method.nonObject`, `argument.type` | an event is pending only while a connection is set |
+| `database/src/Query/Builder.php` | `joinSub()` | `argument.type`, `offsetAccess.notFound` | just appended |
+| `database/src/Query/Builder.php` | `addOrderBindings()`, `forPageBeforeId()`, `forPageAfterId()` | `argument.type` | just appended |
+| `database/src/Query/Builder.php` | `markKeysetCondition()` ×2, `addCursorComparisons()` ×2 | `offsetAccess.invalidOffset` | just appended |
+| `database/src/Query/Builder.php` | `findOr()` | `callable.nonCallable` | no callback |
+| `database/src/Query/Builder.php` | `withoutGroupLimitKeys()` | `offsetAccess.notFound` | called only for a query with a group limit |
+| `database/src/Query/Grammars/Grammar.php` | `compileComponents()` ×9 | `argument.type` | the loop checked that the component is set |
+| `database/src/Query/Grammars/Grammar.php` | `compileInsert()`, `compileInsertUsing()`, `compileUpdate()`, `compileDelete()`, `compileTruncate()` | `argument.type` | no table |
+| `database/src/Query/Grammars/Grammar.php` | `compileUpdateWithJoins()`, `compileDeleteWithJoins()` | `argument.type` | called only for a query with joins |
+| `database/src/Query/Grammars/Grammar.php` | `compileHavings()`, `compileUnions()` | `foreach.nonIterable` | called only for a query with that clause |
+| `database/src/Query/Grammars/Grammar.php` | `compileUnionAggregate()` | `argument.type` | called only for a query with an aggregate |
+| `database/src/Query/Grammars/Grammar.php` | `compileGroupLimit()` ×2 | `offsetAccess.notFound` | called only for a query with a group limit |
+| `database/src/Query/Grammars/MySqlGrammar.php` | `compileLegacyGroupLimit()` ×3 | `offsetAccess.notFound` | called only for a query with a group limit |
+| `database/src/Query/Grammars/PostgresGrammar.php` | `compileUpdateFrom()`, `compileUpdateWithJoinsOrLimit()`, `compileDeleteWithJoinsOrLimit()`, `compileTruncate()` | `argument.type` | no table |
+| `database/src/Query/Grammars/PostgresGrammar.php` | `compileUpdateJoinWheres()` | `foreach.nonIterable` | called only for a query with joins |
+| `database/src/Query/Grammars/SQLiteGrammar.php` | `compileUpdateWithJoinsOrLimit()`, `compileDeleteWithJoinsOrLimit()`, `compileTruncate()` | `argument.type` | no table |
+| `database/src/Schema/Blueprint.php` | `__construct()` | `assign.propertyType` | the connection's schema builder sets the grammar first |
+| `database/src/Schema/Blueprint.php` | `getState()` | `return.type` | the SQLite grammar reads the state only for an alter command, which is created with it |
+| `database/src/Schema/Builder.php` | `__construct()` | `assign.propertyType` | the connection's schema builder sets the grammar first |
+| `database/src/Schema/Grammars/MySqlGrammar.php`, `PostgresGrammar.php` | `compileForeign()` | `return.type` | the base grammar always returns SQL |
+| `database/src/Schema/Grammars/SQLiteGrammar.php` | `compileViews()` | `argument.type` | SQLiteBuilder compiles one schema name at a time |
+| `database/src/Schema/PostgresSchemaState.php` | `getMigrationTable()` ×2 | `argument.type` | called only when the migration table exists, so its name and schema are known |
+
+## ClickHouse
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `clickhouse/src/Client/ChunkStream.php` | `pop()` ×3 | `method.nonObject` | iteration stops before `close()` releases the channel |
+| `clickhouse/src/Client/ChunkStream.php` | `supplyUpload()` | `argument.type` | the producer asks for an upload only when the stream has one |
+| `clickhouse/src/Client/Stream.php` | `iterate()` | `callable.nonCallable` | only the first iteration runs the factory and closing prevents iteration |
+| `clickhouse/src/Connection.php` | `newLeasedConnection()`, `transport()` | `property.nonObject` | a physical connection has a selector until it is disconnected, and callers reconnect it first |
+| `clickhouse/src/Connection.php` | `transport()` ×2 | `method.nonObject` | same as above |
+| `clickhouse/src/Connection.php` | `executeQuery()` | `argument.type` | the producer gets a reader or the local upload |
+| `clickhouse/src/Connection.php` | `executeQuery()` | `method.nonObject` | the packets end only after the producer set the transport |
+| `clickhouse/src/Query/Builder.php` | `addSetOperation()` | `argument.type` | just appended; add to the existing ignore |
+| `clickhouse/src/Query/Builder.php` | `whereGlobalIn()` | `offsetAccess.invalidOffset` | just appended; add to the existing ignore |
+| `clickhouse/src/Query/Builder.php` | `orderByWithFill()` | `argument.type` | just appended |
+| `clickhouse/src/Query/Grammar.php` | `compileTruncate()`, `compileInsertFormat()`, `compileMutation()` | `argument.type` | no table |
+| `clickhouse/src/Query/Grammar.php` | `compileUnions()` | `foreach.nonIterable` | called only for a query with unions |
+
+## NestedSet
+
+No class in `src/` uses `HasNode`, so only a run with a temporary consumer reports this line.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `nested-set/src/HasNode.php` | `moveNode()` | `argument.type` | the node's bounds and depth were just reloaded from columns that are not nullable |
+
+## Redis
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `redis/src/RedisProxy.php` | `withConnection()`, `withPinnedConnection()` | `return.type` | a failed callback is rethrown before the return |
+
+## Bus
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `bus/src/Dispatcher.php` | `dispatchToQueue()` | `argument.type` | the bus service provider sets the queue resolver |
+
+## Queue
+
+A console option given without a value is null. Where the reason says so, it fails on the parameter type of the call that receives it.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `queue/src/Capsule/Manager.php` | `connection()`, `push()`, `bulk()`, `later()` | `method.nonObject` | `setAsGlobal()` sets the instance |
+| `queue/src/Concerns/EnqueuesPreparedBatches.php` | `enqueueBulk()` | `argument.type` | jobs are deferred only when a transaction manager exists |
+| `queue/src/Console/ListenCommand.php` | `gatherOptions()` | `argument.type` | a name option without a value fails on the parameter type |
+| `queue/src/Console/WorkCommand.php` | `runWorker()` | `argument.type` | a name option without a value fails on the parameter type |
+| `queue/src/Console/RetryCommand.php` | `getJobIds()` | `argument.type` | a range option without a value fails on `preg_match()`'s parameter type |
+| `queue/src/DatabaseQueue.php` | `pop()` | `argument.type` | the selected record is cloned from the job record checked above |
+| `queue/src/Outbox/DatabaseOutboxRepository.php` | `settle()` | `method.nonObject` | a validated result leaves messages unsettled only when it has a failure |
+
+## Cache
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `cache/src/Redis/Operations/AnyTag/GetTagItems.php` | `readMembers()` | `method.nonObject` | a connection given to the callback is connected |
+
+## Horizon
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `horizon/src/Console/PurgeCommand.php` | `handle()` | `argument.type` | a signal option without a value fails on `constant()`'s parameter type |
+| `horizon/src/Console/SupervisorCommand.php` | `supervisorOptions()` | `argument.type` | a workers-name option without a value fails on the parameter type |
+| `horizon/src/JobPayload.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a payload is not appended to |
+| `horizon/src/QueueCommandString.php` | `toSupervisorOptionsString()` | `argument.type` | only the supervisor process has no strategy, and it builds worker commands |
+| `horizon/src/Repositories/RedisJobRepository.php` | `updateRetryInformationOnParent()` | `argument.type` | called only for a retry |
+| `horizon/src/Repositories/RedisJobRepository.php` | `updateRetries()` ×2 | `method.nonObject` | a connection given to the callback is connected |
+| `horizon/src/WorkerProcess.php` | `restart()` | `argument.type` | a process is restarted only after it was started |

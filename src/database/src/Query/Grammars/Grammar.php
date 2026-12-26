@@ -35,6 +35,7 @@ use function is_scalar;
 use function is_string;
 use function json_encode;
 use function ltrim;
+use function preg_last_error_msg;
 use function preg_replace;
 use function str_contains;
 use function str_replace;
@@ -188,6 +189,7 @@ class Grammar extends BaseGrammar
         $sql = [];
 
         foreach ($this->selectComponents as $component) {
+            // Checking with isset() and reading the named property is faster than reading the component into a local.
             if (isset($query->{$component})) {
                 // This grammar's own compilers are called by name, which costs less than building
                 // each name. A component that only a subclass compiles is found by its name.
@@ -1863,7 +1865,7 @@ class Grammar extends BaseGrammar
             return substr($value, 3);
         }
 
-        return preg_replace('/and |or /i', '', $value, 1);
+        return preg_replace('/and |or /i', '', $value, 1) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

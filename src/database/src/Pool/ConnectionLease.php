@@ -107,7 +107,9 @@ class ConnectionLease implements NonCopyableContext
      */
     protected function heldPooledConnection(): PooledConnection
     {
-        if ($this->pooledConnection === null) {
+        $pooledConnection = $this->pooledConnection;
+
+        if ($pooledConnection === null) {
             if ($this->ended) {
                 throw new LogicException(self::UNAVAILABLE_MESSAGE);
             }
@@ -118,7 +120,7 @@ class ConnectionLease implements NonCopyableContext
             $pooledConnection->attachLease($this);
         }
 
-        return $this->pooledConnection;
+        return $pooledConnection;
     }
 
     /**

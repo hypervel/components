@@ -20,6 +20,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use League\Uri\Contracts\UriInterface;
 use League\Uri\Uri as LeagueUri;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use stdClass;
 use Stringable;
 use TypeError;
@@ -38,6 +39,14 @@ class SupportUriTest extends TestCase
         $this->assertSame('https://hypervel.org/signed-route', Uri::signedRoute('')->value());
         $this->assertSame('https://hypervel.org/signed-route', Uri::temporarySignedRoute('', 60)->value());
         $this->assertSame('https://hypervel.org/action', Uri::action('')->value());
+    }
+
+    public function testSpecialUrlsRequireTheUrlGeneratorResolver(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The URL generator resolver has not been set.');
+
+        Uri::to('');
     }
 
     public function testSpecialUrlParametersAcceptUrlRoutableInstances(): void
