@@ -13,6 +13,7 @@ use Hypervel\SdkGenerator\OpenApi\SourceNode;
 use Hypervel\SdkGenerator\OpenApi\SourceTarget;
 use Hypervel\Support\Str;
 use Nette\PhpGenerator\Helpers as PhpHelpers;
+use RuntimeException;
 
 use function array_change_key_case;
 use function array_diff;
@@ -25,6 +26,7 @@ use function count;
 use function ctype_digit;
 use function implode;
 use function in_array;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function str_starts_with;
@@ -146,11 +148,11 @@ class NameResolver
             $name = 'Negative ' . substr($name, 1);
         }
 
-        $name = preg_replace('/(?<=\p{L})[\'\x{2019}](?=\p{L})/u', '', $name);
+        $name = preg_replace('/(?<=\p{L})[\'\x{2019}](?=\p{L})/u', '', $name) ?? throw new RuntimeException(preg_last_error_msg());
 
         // A trailing plural s belongs to the acronym, not a new word (GPUs, VLANs).
-        $name = preg_replace(['/([A-Z]+)((?![A-Z]s(?:[^a-z]|$))[A-Z][a-z])/', '/([a-z0-9])([A-Z])/'], '$1 $2', $name);
-        $name = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $name);
+        $name = preg_replace(['/([A-Z]+)((?![A-Z]s(?:[^a-z]|$))[A-Z][a-z])/', '/([a-z0-9])([A-Z])/'], '$1 $2', $name) ?? throw new RuntimeException(preg_last_error_msg());
+        $name = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $name) ?? throw new RuntimeException(preg_last_error_msg());
         $name = Str::studly(Str::lower($name));
         $name = $name === '' ? 'Value' : $name;
 

@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\Validation\NoPipeSeparatedValidationRulesReturnRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<NoPipeSeparatedValidationRulesReturnRule> */
 class NoPipeSeparatedValidationRulesReturnRuleTest extends RuleTestCase
 {
@@ -29,6 +31,6 @@ class NoPipeSeparatedValidationRulesReturnRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

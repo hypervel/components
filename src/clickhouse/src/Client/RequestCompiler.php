@@ -139,7 +139,7 @@ class RequestCompiler
             }
 
             // Missing diagnostic declarations are deliberately never parsed.
-            $type = $name === null ? null : Type::parse($placeholder['type']);
+            $type = $placeholder['type'] === null ? null : Type::parse($placeholder['type']);
 
             if ($name !== null && isset($used[$name])) {
                 $parameter = $used[$name]['parameter'];

@@ -53,7 +53,8 @@ class DeviceCodeGrant extends LeagueDeviceCodeGrant
         $client = $this->validateClient($request);
         $requestedScope = $this->getRequestParameter('scope', $request);
         $scopes = $this->validateScopes($requestedScope ?? $this->defaultScope);
-        $model = app(ClientModelRepository::class)->findActive($client->getIdentifier());
+        $model = app(ClientModelRepository::class)->findActive($client->getIdentifier())
+            ?? throw OAuthServerException::invalidClient($request);
         $allowedScopes = [];
 
         foreach ($scopes as $scope) {

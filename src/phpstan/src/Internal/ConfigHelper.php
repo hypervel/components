@@ -389,6 +389,7 @@ class ConfigHelper
         }
 
         return match ($method) {
+            // @phpstan-ignore method.nonObject (an enum getter is checked with its enum type)
             'enum' => $enum->describe(VerbosityLevel::typeOnly()),
             'string' => 'a string',
             'integer' => 'an integer',
@@ -502,6 +503,7 @@ class ConfigHelper
             return TypeCombinator::addNull($this->getGetterType(substr($methodName, 8), $enum));
         }
 
+        // @phpstan-ignore return.type (an enum getter is checked with its enum type)
         return match ($methodName) {
             'enum' => $enum,
             'string' => new StringType,

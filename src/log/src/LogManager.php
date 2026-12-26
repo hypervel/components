@@ -163,7 +163,7 @@ class LogManager implements LoggerInterface
      */
     protected function get(?string $name, ?array $config = null): Logger
     {
-        if (isset($this->channels[$name])) {
+        if ($name !== null && isset($this->channels[$name])) {
             return $this->channels[$name];
         }
 
@@ -196,6 +196,7 @@ class LogManager implements LoggerInterface
             }
 
             if ($cache) {
+                // @phpstan-ignore offsetAccess.invalidOffset (only `driver()` calls `get()`, with no config, so a null name throws before this)
                 $this->channels[$name] = $logger;
             }
 
@@ -762,7 +763,7 @@ class LogManager implements LoggerInterface
 
         $driver = $this->parseDriver($driver);
 
-        if (isset($this->channels[$driver])) {
+        if ($driver !== null) {
             unset($this->channels[$driver]);
         }
     }

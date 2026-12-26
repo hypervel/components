@@ -14,7 +14,6 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
-use function array_pad;
 use function array_push;
 use function array_reduce;
 use function array_reverse;
@@ -264,7 +263,9 @@ class Pipeline implements PipelineContract, Transient
      */
     protected function parsePipeString(string $pipe): array
     {
-        [$name, $parameters] = array_pad(explode(':', $pipe, 2), 2, null);
+        $segments = explode(':', $pipe, 2);
+        $name = $segments[0];
+        $parameters = $segments[1] ?? null;
 
         if (! is_null($parameters)) {
             $parameters = explode(',', $parameters);

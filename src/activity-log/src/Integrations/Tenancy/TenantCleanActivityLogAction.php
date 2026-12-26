@@ -69,8 +69,9 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
             ?? throw InvalidConfiguration::activityModelDoesNotHaveCreatedAtColumn(
                 $activity::class,
             );
-        $key = $activity->getKeyName()
-            ?? throw InvalidConfiguration::activityModelDoesNotHavePrimaryKey($activity::class);
+        $key = $activity->hasPrimaryKey()
+            ? $activity->getKeyName()
+            : throw InvalidConfiguration::activityModelDoesNotHavePrimaryKey($activity::class);
         $batchSize = $this->configuration->cleanBatchSize();
         $connection = $activity->getConnection();
         $coLocated = $this->tenancyIntegration->sharesTenantDatabase($connection);

@@ -9,6 +9,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
 use function array_map;
+use function dirname;
 
 /** @extends RuleTestCase<RequireExplicitDoubleModeRule> */
 class RequireExplicitDoubleModeRuleTest extends RuleTestCase
@@ -38,6 +39,6 @@ class RequireExplicitDoubleModeRuleTest extends RuleTestCase
      */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../../../../src/phpstan/tests.neon'];
+        return [dirname(__DIR__, 4) . '/src/phpstan/tests.neon'];
     }
 }

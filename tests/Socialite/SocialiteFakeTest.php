@@ -13,6 +13,10 @@ use Hypervel\Socialite\Testing\SocialiteFake;
 use Hypervel\Socialite\Two\GoogleProvider;
 use Hypervel\Socialite\Two\User as OAuth2User;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
+
+use function restore_error_handler;
+use function set_error_handler;
 
 enum SocialiteFakeTestIntIdentifier: int
 {
@@ -139,6 +143,29 @@ class SocialiteFakeTest extends TestCase
 
         $this->assertSame('github-123', Socialite::driver('github')->user()->getId());
         $this->assertSame('google-456', Socialite::driver('google')->user()->getId());
+    }
+
+    public function testDriverWithoutANameIsLeftToTheManager(): void
+    {
+        Socialite::fake('github', (new OAuth2User)->map(['id' => 'github-123']));
+        $deprecations = [];
+        set_error_handler(function (int $level, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, E_DEPRECATED);
+        $exception = null;
+
+        try {
+            Socialite::driver();
+        } catch (InvalidArgumentException $caught) {
+            $exception = $caught;
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame('No Socialite driver was specified.', $exception?->getMessage());
+        $this->assertSame([], $deprecations);
     }
 
     public function testItCanResolveAFakedDriverUsingAnIntegerEnum(): void

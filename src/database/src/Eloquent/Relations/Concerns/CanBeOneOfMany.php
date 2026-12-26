@@ -9,9 +9,9 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\JoinClause;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
+use function array_fill_keys;
 use function array_key_exists;
 use function array_key_last;
 use function array_merge;
@@ -157,9 +157,7 @@ trait CanBeOneOfMany
      */
     public function latestOfMany(string|array|null $column = 'id', ?string $relation = null): static
     {
-        return $this->ofMany(Collection::wrap($column)->mapWithKeys(function ($column) {
-            return [$column => 'MAX'];
-        })->all(), 'MAX', $relation);
+        return $this->ofMany(array_fill_keys(Arr::wrap($column), 'MAX'), 'MAX', $relation);
     }
 
     /**
@@ -170,9 +168,7 @@ trait CanBeOneOfMany
      */
     public function oldestOfMany(string|array|null $column = 'id', ?string $relation = null): static
     {
-        return $this->ofMany(Collection::wrap($column)->mapWithKeys(function ($column) {
-            return [$column => 'MIN'];
-        })->all(), 'MIN', $relation);
+        return $this->ofMany(array_fill_keys(Arr::wrap($column), 'MIN'), 'MIN', $relation);
     }
 
     /**
@@ -270,9 +266,7 @@ trait CanBeOneOfMany
      */
     protected function getRelationQuery(): Builder
     {
-        return $this->isOneOfMany()
-            ? $this->oneOfManySubQuery
-            : $this->query;
+        return $this->oneOfManySubQuery ?? $this->query;
     }
 
     /**

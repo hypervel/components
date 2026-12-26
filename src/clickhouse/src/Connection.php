@@ -145,6 +145,7 @@ class Connection extends BaseConnection implements LeasableConnection
         $connection->physical = $physical;
         $connection->writeEndpointsVary = count(array_unique(array_map(
             static fn (Endpoint $endpoint): string => $endpoint->url(),
+            // @phpstan-ignore property.nonObject (a physical connection has a selector until it is disconnected, and callers reconnect it first)
             $this->selector->write,
         ))) > 1;
 
@@ -808,6 +809,7 @@ class Connection extends BaseConnection implements LeasableConnection
                         $transport->send(
                             $request,
                             $response,
+                            // @phpstan-ignore argument.type (the producer gets a reader or the local upload)
                             $reader ?? UploadReader::fromChunks($localUpload, $options->compressUploads),
                             $settings,
                             $push,
@@ -842,6 +844,7 @@ class Connection extends BaseConnection implements LeasableConnection
                             $first ? $packets->rewind() : $packets->next();
 
                             if (! $packets->valid()) {
+                                // @phpstan-ignore method.nonObject (the packets end only after the producer set the transport)
                                 $transport->throwIfFailed($request, $response);
 
                                 break;
@@ -1099,10 +1102,13 @@ class Connection extends BaseConnection implements LeasableConnection
     {
         $connection = $this->physicalConnection();
 
+        // @phpstan-ignore property.nonObject (a physical connection has a selector until it is disconnected, and callers reconnect it first)
         if ($read && $connection->selector->hasSeparateReadEndpoints) {
+            // @phpstan-ignore method.nonObject (a physical connection has a selector until it is disconnected, and callers reconnect it first)
             return $connection->readTransport ??= $connection->selector->connect(true);
         }
 
+        // @phpstan-ignore method.nonObject (a physical connection has a selector until it is disconnected, and callers reconnect it first)
         return $connection->writeTransport ??= $connection->selector->connect();
     }
 

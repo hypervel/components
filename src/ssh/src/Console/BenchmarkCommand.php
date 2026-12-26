@@ -171,12 +171,12 @@ COMMAND;
 
         if (! (bool) $this->option('force')) {
             $confirmed = (bool) $this->option('json')
-                ? $this->getOutput()?->getErrorStyle()->confirm('Run this SSH benchmark?', false) === true
+                ? $this->getOutput()->getErrorStyle()->confirm('Run this SSH benchmark?', false)
                 : $this->confirm('Run this SSH benchmark?', false);
 
             if (! $confirmed) {
                 if ((bool) $this->option('json')) {
-                    $this->getOutput()?->getErrorStyle()->warning('SSH benchmark cancelled.');
+                    $this->getOutput()->getErrorStyle()->warning('SSH benchmark cancelled.');
                 } else {
                     $this->components->warn('SSH benchmark cancelled.');
                 }
@@ -780,13 +780,13 @@ COMMAND;
         );
 
         if ((bool) $this->option('json')) {
-            $errorOutput = $this->getOutput()?->getErrorStyle();
+            $errorOutput = $this->getOutput()->getErrorStyle();
 
             if ($this->getHypervel()->isProduction()) {
-                $errorOutput?->warning('This SSH benchmark will run against production targets.');
+                $errorOutput->warning('This SSH benchmark will run against production targets.');
             }
 
-            $errorOutput?->table(['Setting', 'Value'], $rows);
+            $errorOutput->table(['Setting', 'Value'], $rows);
 
             return;
         }

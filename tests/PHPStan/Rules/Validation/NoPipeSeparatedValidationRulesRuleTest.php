@@ -9,6 +9,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
 use function array_map;
+use function dirname;
 use function explode;
 use function implode;
 
@@ -101,6 +102,6 @@ class NoPipeSeparatedValidationRulesRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

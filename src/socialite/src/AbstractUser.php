@@ -157,6 +157,7 @@ abstract class AbstractUser implements ArrayAccess, User
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore offsetAccess.invalidOffset (a user attribute is not appended to)
         $this->user[$offset] = $value;
     }
 

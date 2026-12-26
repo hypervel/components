@@ -183,7 +183,7 @@ class RestrictedCallRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 
     /**

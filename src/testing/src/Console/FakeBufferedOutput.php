@@ -84,8 +84,10 @@ class FakeBufferedOutput extends BufferedOutput
         if (($i = array_search($message, $this->expected, true)) !== false) {
             unset($this->expected[$i]);
 
-            if ($i < ($this->latest[0] ?? -1)) {
-                $this->outOfOrder ??= [$this->latest[1], $message];
+            $latest = $this->latest;
+
+            if ($latest !== null && $i < $latest[0]) {
+                $this->outOfOrder ??= [$latest[1], $message];
             } else {
                 $this->latest = [$i, $message];
             }

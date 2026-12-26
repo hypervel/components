@@ -157,7 +157,6 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
         $this->partitionResolver = $partitionResolver;
         $this->cache = $cache;
         $this->featureStateResolvers = $featureStateResolvers;
-        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         $this->writeGuard = $writeGuard;
         $this->tenancy = $tenancy;
         $this->usesTenantLayout = $tenancy !== null && $partitionResolver !== null;
@@ -715,15 +714,17 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     protected function invalidate(?FeaturePartition $partition, ?array $scopes = null): void
     {
-        if ($this->cache === null) {
+        $cache = $this->cache;
+
+        if ($cache === null) {
             return;
         }
 
         $connection = $this->connectionName();
 
         $this->connection()->afterCommitOrNow(fn () => $scopes === null
-            ? $this->cache->rotatePartition($connection, $partition)
-            : $this->cache->rotateScopes($connection, $partition, $scopes));
+            ? $cache->rotatePartition($connection, $partition)
+            : $cache->rotateScopes($connection, $partition, $scopes));
     }
 
     /**
@@ -733,6 +734,7 @@ class DatabaseDriver implements CanListStoredFeatures, CanSetManyFeaturesForScop
      */
     public function connectionName(): string
     {
+        /** @var string $connection A database store uses a configured default connection. */
         $connection = $this->connection ?? $this->db->getDefaultConnection();
 
         // First resolution writes, and every statement on a read connection goes to a replica.

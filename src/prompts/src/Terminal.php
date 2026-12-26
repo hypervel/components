@@ -270,6 +270,7 @@ class Terminal
             $this->queryColors();
         }
 
+        // @phpstan-ignore return.type (`queryColors()` sets both colors)
         return static::$foregroundColor;
     }
 
@@ -284,6 +285,7 @@ class Terminal
             $this->queryColors();
         }
 
+        // @phpstan-ignore return.type (`queryColors()` sets both colors)
         return static::$backgroundColor;
     }
 

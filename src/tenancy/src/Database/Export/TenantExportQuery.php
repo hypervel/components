@@ -142,6 +142,7 @@ class TenantExportQuery
                     yield (array) $record;
                 }
                 if ($more) {
+                    // @phpstan-ignore argument.type (a full page is not empty)
                     $after = $this->key(array_last($page));
                 }
                 unset($page, $record);
@@ -171,6 +172,7 @@ class TenantExportQuery
                     // Retention can empty a range. A full page, on the other hand,
                     // may stop before the endpoint if the source changed.
                     $full = count($page) === $this->chunkSize;
+                    // @phpstan-ignore argument.type (a full page is not empty)
                     $after = $full ? $this->key(array_last($page)) : $endpoint;
                     unset($page, $record);
                 } while ($full && $after !== $endpoint);

@@ -586,12 +586,12 @@ class NoUnnecessaryCollectionCallRule implements Rule
         }
 
         try {
-            $keyName = $this->modelHelper->getInstance($model)->getKeyName();
+            $instance = $this->modelHelper->getInstance($model);
         } catch (ReflectionException) {
             return false;
         }
 
-        return $keyName !== null && $this->readsColumnAsFetched($model, $keyName);
+        return $instance->hasPrimaryKey() && $this->readsColumnAsFetched($model, $instance->getKeyName());
     }
 
     /**

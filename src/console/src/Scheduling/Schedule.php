@@ -196,6 +196,7 @@ class Schedule
 
         if ($command instanceof SymfonyCommand) {
             $event = $this->exec(
+                // @phpstan-ignore argument.type (a command without a name fails on `exec()`'s string parameter)
                 $command->getName(),
                 $parameters,
                 false,

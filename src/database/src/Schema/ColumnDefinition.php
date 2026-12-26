@@ -10,7 +10,7 @@ use Hypervel\Support\Fluent;
 use LogicException;
 
 /**
- * @method $this after(string $column) Place the column "after" another column (MySQL)
+ * @method $this after(?string $column) Place the column "after" another column (MySQL)
  * @method $this always(bool $value = true) Used as a modifier for generatedAs() (PostgreSQL)
  * @method $this autoIncrement() Set INTEGER columns as auto-increment (primary key)
  * @method $this change() Change the column

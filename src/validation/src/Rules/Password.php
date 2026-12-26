@@ -343,7 +343,9 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
         $validator = Validator::make(
             $this->data,
             [$attribute => [...$this]],
+            // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
             $this->validator->customMessages,
+            // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
             $this->validator->customAttributes
         )->after(function ($validator) use ($attribute, $value) {
             if (! is_string($value)) {

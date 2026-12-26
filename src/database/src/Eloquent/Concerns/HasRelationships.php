@@ -191,6 +191,7 @@ trait HasRelationships
     {
         $tuples = array_merge([[$key, $this::class]], $tuples);
 
+        // @phpstan-ignore argument.type (callers check that a callback is set)
         call_user_func($this->relationAutoloadCallback, $tuples);
     }
 

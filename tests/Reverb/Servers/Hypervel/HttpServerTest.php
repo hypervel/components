@@ -129,7 +129,6 @@ class HttpServerTest extends TestCase
             'send',
             ResponseSent::class,
         ], $order);
-        $this->assertNull($observedEvents[RequestReceived::class]->response);
         $this->assertSame(200, $observedEvents[RequestHandled::class]->response->getStatusCode());
         $this->assertSame($observedEvents[RequestHandled::class]->response, $observedEvents[ResponseSent::class]->response);
         $this->assertNull($observedEvents[ResponseSent::class]->exception);

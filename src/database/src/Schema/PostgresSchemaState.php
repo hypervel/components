@@ -74,9 +74,11 @@ class PostgresSchemaState extends SchemaState
     #[Override]
     protected function getMigrationTable(): string
     {
+        // @phpstan-ignore argument.type (called only when the migration table exists, so its name and schema are known)
         [$schema, $table] = $this->connection->getSchemaBuilder()->parseSchemaAndTable($this->migrationTable, withDefaultSchema: true);
 
         // pg_dump folds unquoted names and treats unquoted dots and pattern characters specially.
+        // @phpstan-ignore argument.type (called only when the migration table exists, so its name and schema are known)
         return '"' . str_replace('"', '""', $schema) . '"."'
             . str_replace('"', '""', $this->connection->getTablePrefix() . $table) . '"';
     }

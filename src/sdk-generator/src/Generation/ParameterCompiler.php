@@ -84,6 +84,7 @@ class ParameterCompiler
                     throw new InvalidDefinitionException("Parameter [{$parameter->name}] at [{$parameter->rawSource->node->location}] has types incompatible with an exploded cookie; use explode: false or content for a structured cookie value.");
                 }
 
+                // @phpstan-ignore property.nonObject (a parameter without a style has a media type)
                 $encoding = $parameter->style ?? $media->value;
 
                 throw new InvalidDefinitionException("Parameter [{$parameter->name}] at [{$parameter->rawSource->node->location}] has types incompatible with [{$encoding}]; select a compatible type mapping or source patch.");

@@ -218,7 +218,9 @@ class SocialiteManager extends Manager implements Contracts\Factory
     {
         $requiredKeys = ['client_id', 'client_secret', 'redirect'];
 
-        $missingKeys = array_diff($requiredKeys, array_keys($config ?? []));
+        $config ??= [];
+
+        $missingKeys = array_diff($requiredKeys, array_keys($config));
 
         if (! empty($missingKeys)) {
             throw DriverMissingConfigurationException::make($provider, $missingKeys);

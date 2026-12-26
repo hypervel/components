@@ -28,6 +28,7 @@ class ConfirmablePasswordController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if (! Auth::guard()->validate([
+            // @phpstan-ignore property.nonObject (Workbench's account routes require authentication)
             'email' => $request->user()->email,
             'password' => $request->password,
         ])) {

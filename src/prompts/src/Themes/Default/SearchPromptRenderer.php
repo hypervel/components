@@ -6,6 +6,7 @@ namespace Hypervel\Prompts\Themes\Default;
 
 use Hypervel\Prompts\SearchPrompt;
 use Hypervel\Prompts\Themes\Contracts\Scrolling;
+use RuntimeException;
 
 use function array_keys;
 use function array_map;
@@ -14,6 +15,7 @@ use function count;
 use function implode;
 use function max;
 use function min;
+use function preg_last_error_msg;
 use function preg_replace;
 
 class SearchPromptRenderer extends Renderer implements Scrolling
@@ -33,6 +35,7 @@ class SearchPromptRenderer extends Renderer implements Scrolling
             'submit' => (string) $this
                 ->box(
                     $this->dim($this->truncate($prompt->label, $prompt->terminal()->cols() - 6)),
+                    // @phpstan-ignore argument.type (a submitted prompt has a selected option)
                     $this->truncate($prompt->label(), $maxWidth),
                 ),
 
@@ -87,7 +90,7 @@ class SearchPromptRenderer extends Renderer implements Scrolling
             '/\s$/',
             $this->cyan('…'),
             $this->pad($prompt->valueWithCursor($maxWidth - 1) . '  ', min($this->longest($prompt->matches(), padding: 2), $maxWidth))
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

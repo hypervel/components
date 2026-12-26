@@ -199,6 +199,6 @@ class NamedScopeMethodExtension implements MethodsClassReflectionExtension
      */
     private function activeBuilderType(ClassReflection $modelClass): Type
     {
-        return $this->builderHelper->determineBuilderClass($modelClass->getName(), (new StaticType($modelClass))->getStaticObjectType());
+        return $this->builderHelper->builderForModel($modelClass, (new StaticType($modelClass))->getStaticObjectType());
     }
 }

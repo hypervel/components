@@ -92,6 +92,7 @@ class HtmlDumper extends BaseHtmlDumper
                 default => $output,
             };
 
+            // @phpstan-ignore argument.type (the dumper is created with its output stream)
             fwrite($this->outputStream, $output);
         } finally {
             CoroutineContext::forget(self::DUMPING_CONTEXT_KEY);

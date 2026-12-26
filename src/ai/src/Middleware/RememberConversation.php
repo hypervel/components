@@ -110,6 +110,7 @@ class RememberConversation
                             try {
                                 throw $exception;
                             } finally {
+                                // @phpstan-ignore method.nonObject (the response is alive while its stream runs)
                                 $this->rememberFailedTurn($prompt, $exception, $pendingConversationId, retryable: ! $responseReference->get()->hasYielded());
                             }
                         }
@@ -215,7 +216,7 @@ class RememberConversation
         $participant = $selection->participant;
         [$participantType, $participantId] = $this->participantKeys($participant);
         $newConversation = $this->startsConversation($prompt);
-        $conversationId = $newConversation ? ($pendingConversationId ?? (string) Str::uuid7()) : $selection->conversationId;
+        $conversationId = $selection->conversationId ?: ($pendingConversationId ?? (string) Str::uuid7());
         $title = null;
         $cancellation = null;
 

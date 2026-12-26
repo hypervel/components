@@ -206,7 +206,7 @@ class Batch implements Arrayable, JsonSerializable
      */
     private function seedJobCounts(UpdatedBatchJobCounts $counts): void
     {
-        if ($counts->outstandingFailedJobs === null || $this->progressAtLookup === null) {
+        if ($counts->totalJobs === null || $counts->outstandingFailedJobs === null || $this->progressAtLookup === null) {
             return;
         }
 

@@ -31,8 +31,6 @@ abstract class FeatureTestCase extends TestCase
     use RefreshDatabase;
     use VerifiesDoubles;
 
-    protected ?ApplicationContract $app = null;
-
     protected function getPackageProviders(ApplicationContract $app): array
     {
         return [

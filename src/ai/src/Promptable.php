@@ -52,14 +52,13 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Laravel\SerializableClosure\SerializableClosure;
 use LogicException;
-use RuntimeException;
 use WeakReference;
 
 use function array_intersect;
 use function array_is_list;
+use function array_key_last;
 use function array_keys;
 use function array_push;
-use function array_slice;
 use function array_values;
 use function count;
 use function is_array;
@@ -169,7 +168,7 @@ trait Promptable
         };
 
         if ($approvalDecisions !== null) {
-            [$provider, $model] = $this->iterateProvidersWithFailover($providers)->current();
+            [$provider, $model] = $this->resolveProviderAndModel(...$providers[0]);
 
             return $provider->prompt($createPrompt($provider, $model));
         }
@@ -227,7 +226,7 @@ trait Promptable
         [$parentInvocationId, $parentToolInvocationId] = ParentInvocation::current();
 
         if (count($providers) === 1) {
-            [$resolved, $resolvedModel] = $this->iterateProvidersWithFailover($providers)->current();
+            [$resolved, $resolvedModel] = $this->resolveProviderAndModel(...$providers[0]);
 
             return $resolved->stream(
                 new AgentPrompt(
@@ -259,8 +258,11 @@ trait Promptable
             function () use ($providers, $prompt, $approvalDecisions, $attachments, $resolvedTimeout, $invocationId, $parentInvocationId, $parentToolInvocationId, $messages, $tools, $middleware, $contextRunner, $conversationSelection, $conversationMessages, &$responseReference): Generator {
                 /** @var WeakReference<StreamableAgentResponse> $responseReference Assigned before iteration. */
                 $lastException = null;
+                $finalAttempt = array_key_last($providers);
 
-                foreach ($this->iterateProvidersWithFailover($providers) as [$provider, $model, $isFinalAttempt]) {
+                foreach ($providers as $attempt => [$provider, $model]) {
+                    [$provider, $model] = $this->resolveProviderAndModel($provider, $model);
+                    $isFinalAttempt = $attempt === $finalAttempt;
                     $innerResponse = null;
 
                     try {
@@ -286,9 +288,11 @@ trait Promptable
                             )
                         )->usingContext($contextRunner);
 
+                        // @phpstan-ignore method.nonObject (the response is alive while its stream runs)
                         $innerResponse->then(static fn (StreamedAgentResponse $response): StreamableAgentResponse => $responseReference->get()->adoptStateFrom($response));
 
                         if ($innerResponse->conversationId !== null) {
+                            // @phpstan-ignore method.nonObject (the response is alive while its stream runs)
                             $responseReference->get()->withinConversation($innerResponse->conversationId, $innerResponse->conversationUser);
                         }
 
@@ -516,14 +520,16 @@ trait Promptable
      * Invoke prompts created by the given Closure with provider / model failover.
      *
      * @param Closure(TextProvider, string, bool): AgentPrompt $callback
-     * @param list<array{Provider|string, ?string}> $providers
+     * @param non-empty-list<array{Provider|string, ?string}> $providers
      */
     private function withModelFailover(Closure $callback, array $providers, string $invocationId): AgentResponse
     {
         $lastException = null;
+        $finalAttempt = array_key_last($providers);
 
-        foreach ($this->iterateProvidersWithFailover($providers) as [$provider, $model, $isFinalAttempt]) {
-            $prompt = $callback($provider, $model, $isFinalAttempt);
+        foreach ($providers as $attempt => [$provider, $model]) {
+            [$provider, $model] = $this->resolveProviderAndModel($provider, $model);
+            $prompt = $callback($provider, $model, $attempt === $finalAttempt);
 
             try {
                 return $provider->prompt($prompt);
@@ -543,45 +549,34 @@ trait Promptable
      * Get the configured providers and models for failover.
      *
      * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
-     * @return list<array{Provider|string, ?string}>
+     * @return non-empty-list<array{Provider|string, ?string}>
      */
     private function getProvidersAndModelsForFailover(Provider|Lab|array|string|null $provider, ?string $model): array
     {
-        $providers = $this->getProvidersAndModels($provider, $model);
-
-        if (empty($providers)) {
-            throw new RuntimeException('No AI providers were configured.');
-        }
-
-        return Ai::resolveOnDemandProviders($providers);
+        return Ai::resolveOnDemandProviders($this->getProvidersAndModels($provider, $model));
     }
 
     /**
      * Get the single provider / model pair an approval continuation must run against, since it may not fail over to a different provider.
      *
      * @param null|array<array-key, null|Lab|Provider|string>|Lab|Provider|string $provider
-     * @return list<array{Provider|string, ?string}>
+     * @return non-empty-list<array{Provider|string, ?string}>
      */
     private function providersForApprovalContinuation(Provider|Lab|array|string|null $provider, ?string $model): array
     {
-        return array_slice($this->getProvidersAndModelsForFailover($provider, $model), 0, 1, true);
+        return [$this->getProvidersAndModelsForFailover($provider, $model)[0]];
     }
 
     /**
-     * Iterate the configured provider / model pairs, flagging the attempt that has no provider left to fall back to.
+     * Resolve the text provider and model for a configured provider / model pair.
      *
-     * @param list<array{Provider|string, ?string}> $providers
-     * @return Generator<int, array{TextProvider, string, bool}>
+     * @return array{TextProvider, string}
      */
-    private function iterateProvidersWithFailover(array $providers): Generator
+    private function resolveProviderAndModel(Provider|string $provider, ?string $model): array
     {
-        $remaining = count($providers);
+        $provider = Ai::textProviderFor($this, $provider);
 
-        foreach ($providers as [$provider, $model]) {
-            $provider = Ai::textProviderFor($this, $provider);
-
-            yield [$provider, $model ?? $this->getDefaultModelFor($provider), --$remaining === 0];
-        }
+        return [$provider, $model ?? $this->getDefaultModelFor($provider)];
     }
 
     /**

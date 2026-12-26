@@ -56,7 +56,7 @@ class SchemaTypes
      * Keep equivalent kind sets stable, with integer included by number.
      *
      * @param null|list<string> $types
-     * @return null|list<string>
+     * @return ($types is null ? null : list<string>)
      */
     public static function normalize(?array $types): ?array
     {

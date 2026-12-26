@@ -237,6 +237,7 @@ class Evaluation
             $arguments[$index] = $this->ensureSignature($function, $index + 1, $parameter, $argument);
         }
 
+        // @phpstan-ignore callable.nonCallable (an extension function has a callback)
         return $this->withCallDepth(fn () => ($function->callback)(...$arguments));
     }
 

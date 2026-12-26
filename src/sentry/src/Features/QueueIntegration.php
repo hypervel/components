@@ -208,6 +208,7 @@ class QueueIntegration extends Feature
         $this->discardEndedJobScopes($state);
         $frame = array_pop($state->jobFrames);
 
+        // @phpstan-ignore offsetAccess.notFound (a processed job pushed its frame when it started)
         if ($frame['span'] !== null) {
             $this->maybeFinishSpan(SpanStatus::ok());
         }
@@ -476,6 +477,7 @@ class QueueIntegration extends Feature
         }
 
         $filter = new KeyValueDataFilter(KeyValueCollectionBehavior::denyList());
+        // @phpstan-ignore argument.type (the data collection options above come from these options)
         $filtered = $filter->filterKeyValueData($data, [new Serializer($policy->getOptions()), 'serialize']);
 
         return [

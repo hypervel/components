@@ -650,6 +650,8 @@ class FileStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Determine if the lock store is separate from the cache store.
+     *
+     * @phpstan-assert-if-true !=null $this->lockDirectory
      */
     public function hasSeparateLockStore(): bool
     {

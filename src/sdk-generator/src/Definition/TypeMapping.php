@@ -12,6 +12,7 @@ use Hypervel\Yaml\BigInteger;
 use InvalidArgumentException;
 use stdClass;
 
+use function array_any;
 use function array_key_exists;
 use function array_keys;
 use function implode;
@@ -188,13 +189,18 @@ class TypeMapping
             $rule = new TypeRule($kind, $selector, $type, $settings['source'], $file, $value);
             $key = serialize([$kind, $selector, $settings['source'], $file]);
 
-            foreach ($registered[$key] ?? [] as $previous) {
-                if ($value === null || $value->equals($previous->value)) {
-                    throw new InvalidDefinitionException("Duplicate type rule {$rule->describe()} in [{$definition}].");
-                }
+            // Rules with the same key share a kind, so only extension rules keep values to compare.
+            if (isset($registered[$key])
+                && ($value === null || array_any($registered[$key], static fn (SourceNode $previous): bool => $value->equals($previous)))) {
+                throw new InvalidDefinitionException("Duplicate type rule {$rule->describe()} in [{$definition}].");
             }
 
-            $registered[$key][] = $rule;
+            $registered[$key] ??= [];
+
+            if ($value !== null) {
+                $registered[$key][] = $value;
+            }
+
             $rules[] = $rule;
         }
 

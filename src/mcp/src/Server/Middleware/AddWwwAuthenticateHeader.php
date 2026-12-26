@@ -16,7 +16,6 @@ use function addcslashes;
 use function array_all;
 use function array_flip;
 use function array_intersect_key;
-use function array_pad;
 use function array_push;
 use function array_replace;
 use function explode;
@@ -164,10 +163,10 @@ class AddWwwAuthenticateHeader
                 continue;
             }
 
-            [$class, $parameters] = array_pad(explode(':', $entry, 2), 2, null);
+            $parts = explode(':', $entry, 2);
 
-            if (is_a($class, Authenticate::class, true)) {
-                array_push($guards, ...($parameters === null ? [null] : explode(',', $parameters)));
+            if (is_a($parts[0], Authenticate::class, true)) {
+                array_push($guards, ...(isset($parts[1]) ? explode(',', $parts[1]) : [null]));
             }
         }
 

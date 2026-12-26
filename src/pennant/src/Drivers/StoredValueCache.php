@@ -82,6 +82,7 @@ class StoredValueCache
             }
         }
 
+        // @phpstan-ignore method.nonObject (callers check `storesValues()` first)
         $entries = $this->cache->get($keys);
         $tokens = ['p' => $entries[$partitionKey], 's' => []];
         $missing = [];
@@ -110,6 +111,7 @@ class StoredValueCache
             }
         }
 
+        // @phpstan-ignore method.nonObject (callers check `storesValues()` first)
         if ($missing !== [] && ! $this->cache->put($missing, $this->ttl)) {
             return [$values, null];
         }
@@ -134,6 +136,7 @@ class StoredValueCache
             }
         }
 
+        // @phpstan-ignore method.nonObject (callers check `storesValues()` first)
         $this->cache->put($entries, $this->ttl);
     }
 

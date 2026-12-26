@@ -13,6 +13,7 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -92,6 +93,16 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
         $manager->setDefaultConnection(null);
 
         $this->assertSame('pgsql', $manager->getDefaultConnection());
+    }
+
+    public function testNamingTheDefaultConnectionThrowsWhenNoneIsConfigured(): void
+    {
+        $manager = $this->makeManager(['default' => null]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('No default database connection is configured.');
+
+        $manager->purge();
     }
 
     public function testOverrideInOneCoroutineIsNotVisibleInSibling(): void

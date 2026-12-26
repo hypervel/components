@@ -117,10 +117,6 @@ class SanctumGuard implements GuardContract
                 );
             }
 
-            if (! $sessionGuard->check()) {
-                continue;
-            }
-
             $user = $sessionGuard->user();
 
             if (! $user || ! $this->hasValidProvider($user)) {
@@ -203,6 +199,8 @@ class SanctumGuard implements GuardContract
 
     /**
      * Determine if the provided access token is valid.
+     *
+     * @phpstan-assert-if-true !=null $accessToken
      */
     protected function isValidAccessToken(?PersonalAccessToken $accessToken): bool
     {

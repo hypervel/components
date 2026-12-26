@@ -76,12 +76,15 @@ trait SupportsInverseRelations
      */
     protected function getPossibleInverseRelations(): array
     {
+        $parent = $this->getParent();
+        $hasPrimaryKey = $parent->hasPrimaryKey();
+
         return array_filter(array_unique([
-            Str::camel(Str::beforeLast($this->getForeignKeyName(), $this->getParent()->getKeyName())),
-            Str::camel(Str::beforeLast($this->getParent()->getForeignKey(), $this->getParent()->getKeyName())),
-            Str::camel(class_basename($this->getParent())),
+            Str::camel($hasPrimaryKey ? Str::beforeLast($this->getForeignKeyName(), $parent->getKeyName()) : $this->getForeignKeyName()),
+            $hasPrimaryKey ? Str::camel(Str::beforeLast($parent->getForeignKey(), $parent->getKeyName())) : null,
+            Str::camel(class_basename($parent)),
             'owner',
-            get_class($this->getParent()) === get_class($this->getModel()) ? 'parent' : null,
+            get_class($parent) === get_class($this->getModel()) ? 'parent' : null,
         ]));
     }
 

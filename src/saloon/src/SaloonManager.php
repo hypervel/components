@@ -252,6 +252,7 @@ class SaloonManager
                     throw $exception;
                 }
 
+                // @phpstan-ignore return.type (only a fatal request has no response, and it was thrown above)
                 return $response;
             }
 

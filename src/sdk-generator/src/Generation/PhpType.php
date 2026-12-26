@@ -8,6 +8,7 @@ use Hypervel\Data\Optional;
 use Hypervel\SdkGenerator\Rendering\Imports;
 use Nette\PhpGenerator\Helpers;
 use Nette\PhpGenerator\PhpNamespace;
+use RuntimeException;
 
 use function array_keys;
 use function array_map;
@@ -15,6 +16,7 @@ use function count;
 use function explode;
 use function implode;
 use function ltrim;
+use function preg_last_error_msg;
 use function preg_replace_callback;
 use function strcmp;
 use function strtolower;
@@ -54,7 +56,7 @@ readonly class PhpType
     {
         return preg_replace_callback('~\\\[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff\\\]*~', static function (array $match) use ($namespace): string {
             return Imports::add($namespace, ltrim($match[0], '\\'));
-        }, $this->doc);
+        }, $this->doc) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

@@ -13,15 +13,15 @@ use Swoole\Coroutine\CanceledException;
 class Caller
 {
     /**
-     * @var null|Channel<array{mixed}>
+     * @var Channel<array{mixed}>
      */
-    protected ?Channel $channel = null;
+    protected Channel $channel;
 
     public function __construct(
         protected Closure $closure,
         protected float $waitTimeout = 10,
     ) {
-        $this->initInstance();
+        $this->channel = $this->createChannel();
     }
 
     /**
@@ -56,13 +56,25 @@ class Caller
      */
     public function initInstance(): void
     {
+        $channel = $this->createChannel();
+
+        $previous = $this->channel;
+        $this->channel = $channel;
+        $previous->close();
+    }
+
+    /**
+     * Create a channel holding a new instance.
+     *
+     * @return Channel<array{mixed}>
+     */
+    private function createChannel(): Channel
+    {
         $instance = $this->closure->__invoke();
         $channel = new Channel(1);
         // Keep a pooled false value distinct from a failed channel read.
         $channel->push([$instance]);
 
-        $previous = $this->channel;
-        $this->channel = $channel;
-        $previous?->close();
+        return $channel;
     }
 }

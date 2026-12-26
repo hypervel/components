@@ -188,7 +188,13 @@ class ScheduleListCommand extends Command
      */
     private function getRepeatExpressionSpacing(Collection $events): int
     {
-        return $events->map(fn ($event) => \mb_strlen($this->getRepeatExpression($event)))->max();
+        $spacing = 0;
+
+        foreach ($events as $event) {
+            $spacing = max($spacing, \mb_strlen($this->getRepeatExpression($event)));
+        }
+
+        return $spacing;
     }
 
     /**

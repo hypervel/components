@@ -16,6 +16,7 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\ReflectsClosures;
 use InvalidArgumentException;
+use RuntimeException;
 
 use function array_filter;
 use function array_unique;
@@ -30,6 +31,7 @@ use function is_countable;
 use function is_null;
 use function is_object;
 use function is_string;
+use function preg_last_error_msg;
 use function preg_replace_callback;
 use function sprintf;
 use function str_contains;
@@ -405,7 +407,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
                     '/<' . $key . '>(.*?)<\/' . $key . '>/',
                     fn ($args) => $value($args[1]),
                     $line
-                );
+                ) ?? throw new RuntimeException(preg_last_error_msg());
 
                 continue;
             }
@@ -533,15 +535,17 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     protected function handleMissingTranslationKey(string $key, array $replace, ?string $locale, bool $fallback): string
     {
-        if (! isset($this->missingTranslationKeyCallback)
+        $callback = $this->missingTranslationKeyCallback;
+
+        if ($callback === null
             || ! $this->shouldHandleMissingTranslationKeys()
         ) {
             return $key;
         }
 
-        return $this->withoutMissingKeyHandling(function () use ($key, $replace, $locale, $fallback) {
+        return $this->withoutMissingKeyHandling(function () use ($callback, $key, $replace, $locale, $fallback) {
             return call_user_func(
-                $this->missingTranslationKeyCallback,
+                $callback,
                 $key,
                 $replace,
                 $locale,

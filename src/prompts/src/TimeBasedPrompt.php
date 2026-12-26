@@ -277,6 +277,8 @@ abstract class TimeBasedPrompt extends Prompt
 
     /**
      * Normalize the given value to a DateTimeImmutable at the prompt's precision.
+     *
+     * @return ($date is null ? null : DateTimeImmutable)
      */
     protected function normalizeDate(DateTimeInterface|string|null $date): ?DateTimeImmutable
     {
@@ -546,6 +548,7 @@ abstract class TimeBasedPrompt extends Prompt
             return false;
         }
 
+        // @phpstan-ignore argument.type (a segment without an error has a date)
         $this->select($this->segmentDate());
         $this->segmentBuffer = '';
         $this->editingSegment = false;

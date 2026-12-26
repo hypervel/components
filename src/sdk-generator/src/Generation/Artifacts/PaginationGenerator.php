@@ -52,8 +52,6 @@ use function ucfirst;
 
 class PaginationGenerator
 {
-    private readonly CompiledPagination $pagination;
-
     private readonly PhpType $itemType;
 
     /** @var array<string, true> */
@@ -62,10 +60,13 @@ class PaginationGenerator
     /**
      * Bind one provider protocol to its generated request and item conversion.
      */
-    public function __construct(private readonly GenerationContext $context, private readonly CompiledOperation $operation)
-    {
-        $this->pagination = $operation->pagination;
+    public function __construct(
+        private readonly GenerationContext $context,
+        private readonly CompiledOperation $operation,
+        private readonly CompiledPagination $pagination,
+    ) {
         $this->itemType = PhpType::union(...array_map(
+            // @phpstan-ignore argument.type (a path compiled from a root without a mapped type has a schema)
             fn (PaginationResponse $response): PhpType => $context->types->items($response->items->schema),
             $this->pagination->responses,
         ));
@@ -201,6 +202,7 @@ class PaginationGenerator
         $handled = [];
 
         foreach ($this->pagination->responses as $index => $branch) {
+            // @phpstan-ignore property.nonObject (a paginated response has a status, so it was declared)
             $value = $values->hydratePath($branch->items, "\$page['value']", "''", $branch->response->source->rawSource->node->location, $configuration->emptyItemsWhenMissing ? 'return [];' : null);
             $mapping .= $this->selectedBranch($index, 'return ' . $value . ';');
             $options = $this->operation->responsePolicy?->bigIntegersAsStrings ? ', bigIntegersAsStrings: true' : '';
@@ -450,6 +452,7 @@ class PaginationGenerator
                     $read .= 'return ' . $this->wire($scope, 'string') . '($value, $pointer);';
                 }
             } elseif ($empty) {
+                // @phpstan-ignore argument.type (a path compiled from a root without a mapped type has a schema)
                 $map = $this->context->schema($branch->items->schema)->types === ['object'];
                 $collection = $this->wire($scope, $map ? 'object' : 'list') . '($value, $pointer)';
                 $read .= 'return ' . ($map ? 'get_object_vars(' . $collection . ')' : $collection) . ' === [];';

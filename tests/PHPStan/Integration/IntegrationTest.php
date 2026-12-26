@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
 use function array_map;
+use function dirname;
 use function ksort;
 use function sort;
 use function sprintf;
@@ -796,7 +797,7 @@ class IntegrationTest extends PHPStanTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../Type/data/config-check-model-properties.neon',
+            dirname(__DIR__) . '/Type/data/config-check-model-properties.neon',
         ];
     }
 }

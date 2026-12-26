@@ -13,6 +13,8 @@ trait ResolvesResources
 {
     /**
      * Resolve a resource by URI or URI template.
+     *
+     * @phpstan-assert non-empty-string $uri
      */
     protected function resolveResource(?string $uri, ServerContext $context): Resource
     {

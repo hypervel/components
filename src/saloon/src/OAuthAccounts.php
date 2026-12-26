@@ -223,6 +223,7 @@ class OAuthAccounts
 
         return new OAuthAccountIdentity(
             $account::class,
+            // @phpstan-ignore method.nonObject (the database service provider sets the resolver, and a default connection is configured), argument.type (the database service provider sets the resolver, and a default connection is configured)
             $account->getConnectionName() ?? $account::getConnectionResolver()->getDefaultConnection(),
             $account->getTable(),
             $account->getKey(),

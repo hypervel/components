@@ -44,7 +44,9 @@ class IdTokenFactory
     {
         $context = $token->getAttribute('oidc');
 
-        if ($context['iss'] !== $this->servers->settings()->issuer || ($context['client_id'] ?? $context['aud']) !== (string) $client->getKey()) {
+        $issuer = $this->servers->settings()->issuer;
+
+        if ($issuer === null || $context['iss'] !== $issuer || ($context['client_id'] ?? $context['aud']) !== (string) $client->getKey()) {
             throw new IdentityUnavailableException('The identity credential no longer belongs to this issuer and client.');
         }
 
@@ -56,7 +58,7 @@ class IdTokenFactory
         $key = $this->servers->signingKey(new DateInterval('PT' . $retention . 'S'));
         $builder = Builder::new(new JoseEncoder, ChainedFormatter::withUnixTimestampDates())
             ->withHeader('kid', $key->getKeyId())
-            ->issuedBy($context['iss'])
+            ->issuedBy($issuer)
             ->relatedTo($context['sub'])
             ->permittedFor($context['aud'])
             ->issuedAt($now)

@@ -51,6 +51,7 @@ use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\Test;
 use SplFileInfo;
 
+use function dirname;
 use function Hypervel\Testbench\default_migration_path;
 use function sys_get_temp_dir;
 
@@ -424,6 +425,6 @@ class ModelPropertyHelperTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

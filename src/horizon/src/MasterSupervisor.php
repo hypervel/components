@@ -52,7 +52,7 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
     /**
      * The output handler.
      */
-    public ?Closure $output = null;
+    public Closure $output;
 
     /**
      * The callback to use to resolve master supervisor names.

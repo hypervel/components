@@ -192,6 +192,9 @@ class ServerFactory
 
     /**
      * Derive separate keys for grant encryption and API cookies once per worker.
+     *
+     * @phpstan-assert !null $this->encryptionKey
+     * @phpstan-assert !null $this->cookieSigningKey
      */
     protected function initializeEncryptionKeys(): void
     {
@@ -466,6 +469,7 @@ class ServerFactory
                 // A slower load must not restore keys removed by a newer completed load.
                 if ($this->defaultEntry !== $previous
                     || ($previous !== null && $this->nextKeyRefresh !== $deadline)) {
+                    // @phpstan-ignore return.type (another load set the entry, or the previous one is kept)
                     return $this->defaultEntry;
                 }
 
@@ -538,7 +542,7 @@ class ServerFactory
         $keys = $verificationKeys = $signingKeys = [];
 
         foreach ($ordered as $key) {
-            $public = $this->makeCryptKey('public', $key);
+            $public = $this->makeCryptKey($key->publicKey);
             $parsed = ParsedKey::fromPublicKey($public->getKeyContents());
             $identifier = $parsed->getKeyId();
 
@@ -550,7 +554,7 @@ class ServerFactory
             $verificationKeys[$identifier] = $parsed;
 
             if ($key->privateKey !== null) {
-                $private = $this->makeCryptKey('private', $key);
+                $private = $this->makeCryptKey($key->privateKey);
                 $parsedPrivate = ParsedKey::fromPrivateKey($private->getKeyContents());
 
                 if ($parsedPrivate->getKeyId() !== $identifier) {
@@ -567,8 +571,8 @@ class ServerFactory
     /**
      * Create a CryptKey instance.
      */
-    protected function makeCryptKey(string $type, ServerKey $key): CryptKey
+    protected function makeCryptKey(#[SensitiveParameter] string $key): CryptKey
     {
-        return new CryptKey($type === 'private' ? $key->privateKey : $key->publicKey, null, Passport::$validateKeyPermissions);
+        return new CryptKey($key, null, Passport::$validateKeyPermissions);
     }
 }

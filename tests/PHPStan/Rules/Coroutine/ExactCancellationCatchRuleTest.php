@@ -8,6 +8,7 @@ use Hypervel\PHPStan\Rules\Coroutine\ExactCancellationCatchRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
 use function sprintf;
 
 /** @extends RuleTestCase<ExactCancellationCatchRule> */
@@ -40,6 +41,6 @@ class ExactCancellationCatchRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

@@ -8,6 +8,8 @@ use Generator;
 use PHPStan\Testing\TypeInferenceTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class ModelCastsParsingTest extends TypeInferenceTestCase
 {
     #[DataProvider('dataFileAsserts')]
@@ -28,6 +30,6 @@ class ModelCastsParsingTest extends TypeInferenceTestCase
     public static function getAdditionalConfigFiles(): array
     {
         // Upstream's config-with-migrations-and-parsing-casts.neon matches the test defaults.
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

@@ -217,7 +217,9 @@ class Factory
 
         while ($this->weight + $weight > $this->capacity) {
             $oldest = array_key_first($this->expressions);
+            // @phpstan-ignore offsetAccess.invalidOffset (the cache holds an expression while it is over capacity)
             $this->weight -= $this->expressions[$oldest]->weight();
+            // @phpstan-ignore offsetAccess.invalidOffset (the cache holds an expression while it is over capacity)
             unset($this->expressions[$oldest]);
         }
 

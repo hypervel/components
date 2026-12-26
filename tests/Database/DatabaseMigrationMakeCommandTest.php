@@ -37,6 +37,20 @@ class DatabaseMigrationMakeCommandTest extends TestCase
         $this->runCommand($command, ['name' => 'create_foo']);
     }
 
+    public function testBasicCreateGivesCreatorProperArgumentsWhenNoTableCanBeGuessed(): void
+    {
+        $app = new ApplicationDatabaseMigrationMakeStub;
+        $app->useDatabasePath(__DIR__);
+        $creator = Double::for(MigrationCreator::class)->strict();
+        $command = new MigrateMakeCommand($creator);
+        $command->setHypervel($app);
+        $creator->expects('create')
+            ->with('update_foo', __DIR__ . DIRECTORY_SEPARATOR . 'migrations', null, false)
+            ->returns(__DIR__ . '/Fixtures/migrations/2021_04_23_110457_create_foo.php');
+
+        $this->runCommand($command, ['name' => 'update_foo']);
+    }
+
     public function testBasicCreateGivesCreatorProperArgumentsWhenNameIsStudlyCase(): void
     {
         $app = new ApplicationDatabaseMigrationMakeStub;

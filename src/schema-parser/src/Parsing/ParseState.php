@@ -332,6 +332,7 @@ class ParseState
             }
         }
 
+        // @phpstan-ignore return.type (initialized above)
         return $this->indexTables;
     }
 

@@ -13,7 +13,6 @@ use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 use UnexpectedValueException;
 
-use function array_pad;
 use function compact;
 use function ctype_digit;
 use function explode;
@@ -143,8 +142,9 @@ trait InteractsWithJwks
 
         foreach ($response->getHeader('Cache-Control') as $header) {
             foreach (explode(',', $header) as $directive) {
-                [$name, $value] = array_pad(explode('=', trim($directive), 2), 2, null);
-                $name = strtolower(trim($name));
+                $parts = explode('=', trim($directive), 2);
+                $name = strtolower(trim($parts[0]));
+                $value = $parts[1] ?? null;
 
                 if ($name === 'no-cache' || $name === 'no-store') {
                     return $now;

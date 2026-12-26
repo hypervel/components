@@ -45,7 +45,9 @@ class ClientSessionFactory extends Factory
             'audience' => static fn (array $attributes): string => (string) $attributes['client_id'],
             'guard' => 'web',
             'provider' => 'users',
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'user_id' => $this->faker->uuid(),
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'subject' => $this->faker->uuid(),
             'issuer' => 'https://issuer.example',
             'expires_at' => Date::now()->addDays(30),

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Database\Concerns;
 
 use Hypervel\Support\Str;
+use RuntimeException;
 
 use function count;
 use function explode;
 use function implode;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function str_contains;
@@ -42,7 +44,7 @@ trait CompilesJsonPaths
     protected function wrapJsonPath(string $value, string $delimiter = '->'): string
     {
         if (str_contains($value, "'")) {
-            $value = preg_replace("/([\\\\]+)?\\'/", "'", $value);
+            $value = preg_replace("/([\\\\]+)?\\'/", "'", $value) ?? throw new RuntimeException(preg_last_error_msg());
         }
 
         $segments = explode($delimiter, $value);

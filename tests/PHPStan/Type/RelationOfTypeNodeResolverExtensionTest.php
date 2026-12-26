@@ -21,6 +21,7 @@ use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_fill;
+use function dirname;
 
 class RelationOfTypeNodeResolverExtensionTest extends PHPStanTestCase
 {
@@ -93,6 +94,6 @@ class RelationOfTypeNodeResolverExtensionTest extends PHPStanTestCase
     /** @return list<string> */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

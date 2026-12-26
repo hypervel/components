@@ -162,6 +162,7 @@ class TestCommand extends Command
 
         $this->info('Sending test event...');
 
+        // @phpstan-ignore argument.type (the command is named by its signature)
         $exception = $this->generateTestException($this->name, ['foo' => 'bar']);
 
         $eventId = $hub->captureException($exception);

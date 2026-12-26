@@ -766,6 +766,18 @@ class ViewFactoryTest extends TestCase
         $this->assertSame('hypervel.com', $contents);
     }
 
+    public function testStartComponentFirstThrowsIfNoneOfTheViewsExist(): void
+    {
+        $factory = $this->getFactory();
+        $factory->getFinder()->expects('find')->with('one')->throws(new InvalidArgumentException);
+        $factory->getFinder()->expects('find')->with('two')->throws(new InvalidArgumentException);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('None of the views in the given array exist.');
+
+        $factory->startComponentFirst(['one', 'two']);
+    }
+
     public function testCustomFactoryFlushesSlotsAndUnfinishedTranslations(): void
     {
         $factory = new class(...$this->getFactoryArgs()) extends Factory {

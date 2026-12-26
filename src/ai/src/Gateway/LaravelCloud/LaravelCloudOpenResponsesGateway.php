@@ -129,7 +129,7 @@ class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway implements E
         if ($message instanceof AssistantMessage
             && filled($message->replayBlocks)
             && ! LaravelCloudGateway::hasOnlyOpenResponsesItems($message->replayBlocks)) {
-            $message = new AssistantMessage($message->content, $message->toolCalls);
+            $message = clone($message, ['replayBlocks' => [], 'replayBlocksProvider' => null]);
         }
 
         parent::mapAssistantMessage($message, $input, $provider);

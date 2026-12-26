@@ -35,17 +35,17 @@ trait InteractsWithIO
     /**
      * The console components factory.
      */
-    protected ?Factory $components = null;
+    protected Factory $components;
 
     /**
      * The input interface implementation.
      */
-    protected ?InputInterface $input = null;
+    protected InputInterface $input;
 
     /**
      * The output interface implementation.
      */
-    protected ?OutputStyle $output = null;
+    protected OutputStyle $output;
 
     /**
      * The default verbosity of output commands.
@@ -146,7 +146,7 @@ trait InteractsWithIO
      */
     public function confirm(string $question, bool $default = false): bool
     {
-        return $this->output?->confirm($question, $default);
+        return $this->output->confirm($question, $default);
     }
 
     /**
@@ -154,7 +154,7 @@ trait InteractsWithIO
      */
     public function ask(string $question, ?string $default = null): mixed
     {
-        return $this->output?->ask($question, $default);
+        return $this->output->ask($question, $default);
     }
 
     /**
@@ -180,7 +180,7 @@ trait InteractsWithIO
             ? $question->setAutocompleterCallback($choices)
             : $question->setAutocompleterValues($choices);
 
-        return $this->output?->askQuestion($question);
+        return $this->output->askQuestion($question);
     }
 
     /**
@@ -192,7 +192,7 @@ trait InteractsWithIO
 
         $question->setHidden(true)->setHiddenFallback($fallback);
 
-        return $this->output?->askQuestion($question);
+        return $this->output->askQuestion($question);
     }
 
     /**
@@ -208,7 +208,7 @@ trait InteractsWithIO
 
         $question->setMaxAttempts($attempts)->setMultiselect($multiple);
 
-        return $this->output?->askQuestion($question);
+        return $this->output->askQuestion($question);
     }
 
     /**
@@ -248,7 +248,7 @@ trait InteractsWithIO
      */
     public function withProgressBar(iterable|int $totalSteps, Closure $callback): mixed
     {
-        $bar = $this->output?->createProgressBar(
+        $bar = $this->output->createProgressBar(
             is_countable($totalSteps) ? count($totalSteps) : (is_iterable($totalSteps) ? 0 : $totalSteps)
         );
 
@@ -290,7 +290,7 @@ trait InteractsWithIO
         $styled = $style ? "<{$style}>{$string}</{$style}>" : $string;
 
         // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
-        $this->output?->writeln($styled, $this->parseVerbosity($verbosity));
+        $this->output->writeln($styled, $this->parseVerbosity($verbosity));
     }
 
     /**
@@ -322,10 +322,10 @@ trait InteractsWithIO
      */
     public function warn(string $string, int|string|null $verbosity = null): void
     {
-        if (! $this->output?->getFormatter()->hasStyle('warning')) {
+        if (! $this->output->getFormatter()->hasStyle('warning')) {
             $style = new OutputFormatterStyle('yellow');
 
-            $this->output?->getFormatter()->setStyle('warning', $style);
+            $this->output->getFormatter()->setStyle('warning', $style);
         }
 
         $this->line($string, 'warning', $verbosity);
@@ -352,7 +352,7 @@ trait InteractsWithIO
      */
     public function newLine(int $count = 1): static
     {
-        $this->output?->newLine($count);
+        $this->output->newLine($count);
 
         return $this;
     }
@@ -376,7 +376,7 @@ trait InteractsWithIO
     /**
      * Get the output implementation.
      */
-    public function getOutput(): ?OutputStyle
+    public function getOutput(): OutputStyle
     {
         return $this->output;
     }
@@ -384,7 +384,7 @@ trait InteractsWithIO
     /**
      * Get the output component factory implementation.
      */
-    public function outputComponents(): ?Factory
+    public function outputComponents(): Factory
     {
         return $this->components;
     }

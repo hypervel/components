@@ -39,10 +39,12 @@ class OAuthServerException extends HttpResponseException
             $authRequest->getRedirectUri() ?? Arr::wrap($authRequest->getClient()->getRedirectUri())[0]
         );
 
-        $exception->setPayload([
-            'state' => $authRequest->getState(),
-            ...$exception->getPayload(),
-        ]);
+        if (($state = $authRequest->getState()) !== null) {
+            $exception->setPayload([
+                'state' => $state,
+                ...$exception->getPayload(),
+            ]);
+        }
 
         return new static($exception);
     }
@@ -61,10 +63,12 @@ class OAuthServerException extends HttpResponseException
             $authRequest->getRedirectUri() ?? Arr::wrap($authRequest->getClient()->getRedirectUri())[0]
         );
 
-        $exception->setPayload([
-            'state' => $authRequest->getState(),
-            ...$exception->getPayload(),
-        ]);
+        if (($state = $authRequest->getState()) !== null) {
+            $exception->setPayload([
+                'state' => $state,
+                ...$exception->getPayload(),
+            ]);
+        }
 
         return new static($exception);
     }

@@ -300,7 +300,7 @@ class GrpcServiceProvider extends ServiceProvider
             throw new InvalidArgumentException('The gRPC server TLS option [crypto_method] must be an integer or null.');
         }
 
-        if (($certificate === null) !== ($privateKey === null)) {
+        if (($certificate === null && $privateKey !== null) || ($certificate !== null && $privateKey === null)) {
             throw new InvalidArgumentException(
                 'The gRPC server TLS certificate and private key must be supplied together.',
             );

@@ -66,6 +66,7 @@ class DumpWatcher extends Watcher
                 $data = $data->withContext(['label' => $label]);
             }
 
+            // @phpstan-ignore argument.type (the dumper returns its output when asked to)
             $this->recordDump($htmlDumper->dump($data, true));
         };
 

@@ -74,11 +74,12 @@ class DeviceAuthorizationController
         ));
 
         $user = $this->getApprovingGuard()->user();
-        // @phpstan-ignore argument.type (the authenticated user's identifier is not empty)
+        // @phpstan-ignore argument.type (the authenticated user's identifier is not empty), method.nonObject (Passport's approval routes require authentication)
         $deviceCode->setUserIdentifier((string) $user->getAuthIdentifier());
 
         $scopes = $this->parseScopes($deviceCode);
         $parameters = $this->withErrorHandling(fn (): array => RequestParameters::fromRequest($request));
+        // @phpstan-ignore argument.type (Passport's approval routes require authentication)
         $state = $this->withErrorHandling(fn () => $this->authorizationState($request, $parameters, $user, $client, $scopes, $deviceCode, $this->events));
         $authToken = $this->pending->store($request, [
             ...$state,

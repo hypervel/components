@@ -895,6 +895,7 @@ trait HasNode
             $this->getKey(),
             $position,
             $targetDepth,
+            // @phpstan-ignore argument.type (the node's bounds and depth were just reloaded from columns that are not nullable)
             [
                 $this->getLftName() => $lft,
                 $this->getRgtName() => $rgt,
@@ -1839,6 +1840,9 @@ trait HasNode
 
     /**
      * Assert that a node has positive tree bounds.
+     *
+     * @phpstan-assert !null $node->getLft()
+     * @phpstan-assert !null $node->getRgt()
      */
     protected function assertNodeExists(self $node): static
     {

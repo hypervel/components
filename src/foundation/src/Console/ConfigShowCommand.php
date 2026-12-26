@@ -9,6 +9,7 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Arr;
 use JsonSerializable;
+use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use UnitEnum;
 
@@ -20,6 +21,7 @@ use function is_numeric;
 use function is_object;
 use function is_string;
 use function json_encode;
+use function preg_last_error_msg;
 use function preg_replace_callback;
 use function print_r;
 use function sprintf;
@@ -137,7 +139,7 @@ class ConfigShowCommand extends Command
                 $matches[2]
             ),
             $key
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

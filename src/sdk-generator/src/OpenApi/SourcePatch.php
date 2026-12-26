@@ -63,6 +63,7 @@ readonly class SourcePatch
 
             $this->checkExpected($root);
 
+            // @phpstan-ignore return.type (the patch operation says whether a value and an expected value are set)
             return $this->value;
         }
 
@@ -109,6 +110,7 @@ readonly class SourcePatch
                 }
 
                 $children[] = $key === '-'
+                    // @phpstan-ignore method.nonObject (the patch operation says whether a value and an expected value are set)
                     ? $value->withLocation(new SourcePointer(
                         $this->location->definition,
                         $this->location->source,
@@ -135,6 +137,7 @@ readonly class SourcePatch
             }
         }
 
+        // @phpstan-ignore argument.type (the patch operation says whether a value and an expected value are set)
         return $node->withChildren($children);
     }
 
@@ -143,6 +146,7 @@ readonly class SourcePatch
      */
     private function checkExpected(?SourceNode $current): void
     {
+        // @phpstan-ignore argument.type (the patch operation says whether a value and an expected value are set)
         if ($current === null || ! $current->equals($this->expected)) {
             $this->fail('The target does not match the expected value.');
         }

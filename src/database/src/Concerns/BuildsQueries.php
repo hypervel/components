@@ -30,7 +30,9 @@ use RuntimeException;
 use SortDirection;
 
 use function array_column;
+use function array_first;
 use function array_key_exists;
+use function count;
 use function is_null;
 use function is_string;
 use function max;
@@ -516,9 +518,9 @@ trait BuildsQueries
      */
     public function sole(array|string $columns = ['*'])
     {
-        $result = $this->limit(2)->get($columns);
+        $results = $this->limit(2)->get($columns)->all();
 
-        $count = $result->count();
+        $count = count($results);
 
         if ($count === 0) {
             throw new RecordsNotFoundException;
@@ -528,7 +530,7 @@ trait BuildsQueries
             throw new MultipleRecordsFoundException($count);
         }
 
-        return $result->first();
+        return array_first($results);
     }
 
     /**

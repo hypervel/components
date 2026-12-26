@@ -41,7 +41,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      * Context override is active. Readonly because runtime overrides go
      * through CoroutineContext, not through this property.
      */
-    protected readonly ?string $default;
+    protected readonly string $default;
 
     protected PoolManager $poolManager;
 
@@ -356,7 +356,7 @@ class ConnectionResolver implements ConnectionResolverInterface
      * or DatabaseManager::usingConnection()), then falls back to the
      * config-derived default captured at construction.
      */
-    public function getDefaultConnection(): ?string
+    public function getDefaultConnection(): string
     {
         return CoroutineContext::get(self::DEFAULT_CONNECTION_CONTEXT_KEY) ?? $this->default;
     }

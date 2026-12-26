@@ -9,6 +9,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\SimpleConnectionResolver;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -65,6 +66,17 @@ class SimpleConnectionResolverIsolationTest extends TestCase
 
         $resolver->setDefaultConnection(SimpleConnectionResolverTestName::Reporting);
         $this->assertSame('reporting', $resolver->getDefaultConnection());
+    }
+
+    public function testConnectionWithoutADefaultThrows(): void
+    {
+        $resolver = new SimpleConnectionResolver(Double::for(DatabaseManager::class)->strict());
+        $resolver->setDefaultConnection(null);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('No default database connection is configured.');
+
+        $resolver->connection();
     }
 }
 

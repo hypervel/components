@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\Queue\BatchableJobChecksCancellationRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<BatchableJobChecksCancellationRule> */
 class BatchableJobChecksCancellationRuleTest extends RuleTestCase
 {
@@ -45,6 +47,6 @@ class BatchableJobChecksCancellationRuleTest extends RuleTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../../phpstan-tests.neon'];
+        return [dirname(__DIR__, 2) . '/phpstan-tests.neon'];
     }
 }

@@ -39,12 +39,11 @@ trait AssertsPolicyQueryConsistency
 
         $models = collect($models)->values();
 
-        Assert::assertNotEmpty(
-            $models,
-            'assertWhereCanMatchesPolicy() requires at least one model.'
-        );
+        $first = $models->first();
 
-        $keyName = $models->first()->getKeyName();
+        Assert::assertNotNull($first, 'assertWhereCanMatchesPolicy() requires at least one model.');
+
+        $keyName = $first->getKeyName();
 
         $expectedIds = $models
             ->filter(fn (Model $model) => $queryGate->allows($ability, $model))

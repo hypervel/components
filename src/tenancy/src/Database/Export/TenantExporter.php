@@ -437,6 +437,7 @@ class TenantExporter
             ConnectionResolver::releaseIdleConnections();
             $file = $chunk->file !== null
                 ? $this->files->capture($chunk->file, $disk, $path->finalObject($target))
+                // @phpstan-ignore argument.type (a chunk has a file or its contents)
                 : $this->files->captureStream($chunk->contents, $disk, $diskName, $path, $target);
             $maximum = max($largest, $file->size);
             $record = new TenantArchiveRecord([

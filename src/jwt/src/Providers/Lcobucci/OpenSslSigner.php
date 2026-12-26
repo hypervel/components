@@ -35,14 +35,14 @@ class OpenSslSigner implements Signer
         OPENSSL_KEYTYPE_EC => 'EC',
     ];
 
-    protected readonly ?SignatureConverter $converter;
+    protected readonly SignatureConverter $converter;
 
     /**
      * Reuse parsed keys with lcobucci's RSA and ECDSA algorithm definitions.
      */
     public function __construct(protected readonly Rsa|Ecdsa $signer)
     {
-        $this->converter = $signer instanceof Ecdsa ? new MultibyteStringConverter : null;
+        $this->converter = new MultibyteStringConverter;
     }
 
     /**

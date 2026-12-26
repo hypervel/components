@@ -79,7 +79,6 @@ trait InteractsWithMigrations
      */
     protected function loadMigrationsFrom(array|string $paths): void
     {
-        /** @var ApplicationContract $app */
         $app = $this->app;
 
         if (
@@ -136,7 +135,6 @@ trait InteractsWithMigrations
      */
     protected function loadHypervelMigrations(array|string $database = []): void
     {
-        /** @var ApplicationContract $app */
         $app = $this->app;
 
         $options = $this->resolveHypervelMigrationsOptions($database);
@@ -155,7 +153,6 @@ trait InteractsWithMigrations
      */
     protected function runHypervelMigrations(array|string $database = []): void
     {
-        /** @var ApplicationContract $app */
         $app = $this->app;
 
         $this->runMigrationProcessor($app, $this->resolveHypervelMigrationsOptions($database));

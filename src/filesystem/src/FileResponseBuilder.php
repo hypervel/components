@@ -109,13 +109,14 @@ class FileResponseBuilder
      */
     private function resolveRange(Request $request, Response $response, Closure $size): array
     {
-        if ($request->getMethod() !== 'GET' || ! $request->headers->has('Range')) {
+        if ($request->getMethod() !== 'GET') {
             return [null, null, null];
         }
 
-        $range = $request->headers->get('Range', '');
+        $range = $request->headers->get('Range');
 
-        if (! preg_match('/^bytes=(\d*)-(\d*)$/i', $range, $matches)
+        if ($range === null
+            || ! preg_match('/^bytes=(\d*)-(\d*)$/i', $range, $matches)
             || ($matches[1] === '' && $matches[2] === '')
         ) {
             return [null, null, null];

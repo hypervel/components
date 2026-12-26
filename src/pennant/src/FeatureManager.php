@@ -23,6 +23,7 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\RebindsCallbacksToSelf;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
+use ReflectionException;
 use RuntimeException;
 
 use function array_key_exists;
@@ -235,7 +236,6 @@ class FeatureManager
             $partitionResolver,
             $this->storedValueCache($config, $name),
             [],
-            // @phpstan-ignore argument.type (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
             $composedGuard,
             tenancy: $this->tenancy,
         );
@@ -615,6 +615,7 @@ class FeatureManager
             return null;
         }
 
+        /** @var non-empty-string $column The column is set together with its resolver. */
         $column = $this->partitionColumn;
         $resolver = $this->partitionResolver;
 
@@ -713,7 +714,14 @@ class FeatureManager
     #[BootOnly(whenShared: true)]
     public function extend(string $driver, Closure $callback): static
     {
-        $this->customCreators[$driver] = $this->bindCallbackToSelf($callback);
+        try {
+            $callback = $this->bindCallbackToSelf($callback)
+                ?? throw new RuntimeException('Unable to bind custom driver callback');
+        } catch (ReflectionException $exception) {
+            throw new RuntimeException('Unable to bind custom driver callback', previous: $exception);
+        }
+
+        $this->customCreators[$driver] = $callback;
 
         return $this;
     }

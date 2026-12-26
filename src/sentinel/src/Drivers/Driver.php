@@ -43,6 +43,7 @@ abstract class Driver
      */
     protected function authorizeAccessingViaReverseProxies(Request $request): bool
     {
+        // @phpstan-ignore argument.type (a served request has a client address)
         if (! $this->isPrivateIp($request->ip()) && $request->isFromTrustedProxy()) {
             return false;
         }

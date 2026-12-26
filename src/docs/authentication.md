@@ -998,7 +998,9 @@ class TokenGuard implements Guard
 
     public function __construct(?UserProvider $provider = null)
     {
-        $this->provider = $provider;
+        if ($provider !== null) {
+            $this->provider = $provider;
+        }
     }
 
     public function user(): ?Authenticatable

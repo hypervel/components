@@ -96,11 +96,12 @@ class BearerTokenValidator implements AuthorizationValidatorInterface
         }
 
         $credentials = BearerRequestFactory::credentials($request->getHeaderLine('authorization'));
-        $jwt = $credentials['token'] ?? '';
 
-        if ($jwt === '') {
+        if ($credentials === null || $credentials['token'] === '') {
             throw OAuthServerException::accessDenied('Missing access token');
         }
+
+        $jwt = $credentials['token'];
 
         $claims = $this->validateToken($jwt)->claims();
         $confirmation = $claims->get('cnf');

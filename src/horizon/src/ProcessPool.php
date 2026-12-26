@@ -40,7 +40,7 @@ class ProcessPool implements Countable
     /**
      * The output handler.
      */
-    public ?Closure $output;
+    public Closure $output;
 
     /**
      * Create a new process pool instance.

@@ -582,6 +582,7 @@ class PostgresGrammar extends Grammar
             $sql .= ' not valid';
         }
 
+        // @phpstan-ignore return.type (the base grammar always returns SQL)
         return $sql;
     }
 

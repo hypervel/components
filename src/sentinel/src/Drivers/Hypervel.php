@@ -23,6 +23,7 @@ class Hypervel extends Driver
             return true;
         }
 
+        // @phpstan-ignore argument.type (a served request has a client address)
         if ($this->isPrivateIp($request->ip())
             && ! $request->isFromTrustedProxy()
             && Str::endsWith($request->host(), ['.sharedwithexpose.com', '.ngrok-free.app', '.ngrok.io'])) {

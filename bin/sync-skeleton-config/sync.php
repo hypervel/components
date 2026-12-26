@@ -260,6 +260,7 @@ class SkeletonConfigSync
             throw new InvalidArgumentException("Invalid config syntax for {$context}: " . $exception->getMessage(), previous: $exception);
         }
         $tokens = $parser->getTokens();
+        // @phpstan-ignore argument.type (the parser throws on a syntax error instead of returning null)
         $statements = (new NodeTraverser(new CloningVisitor))->traverse($original);
         $returns = array_values(array_filter($statements, fn (Node $node): bool => $node instanceof Return_));
 
@@ -278,6 +279,7 @@ class SkeletonConfigSync
                 throw new InvalidArgumentException("Invalid replacement for {$context}:{$key}: " . $exception->getMessage(), previous: $exception);
             }
 
+            // @phpstan-ignore offsetAccess.notFound (the parser throws on a syntax error instead of returning null), argument.type (the parser throws on a syntax error instead of returning null)
             if (count($replacement) !== 1 || ! $replacement[0] instanceof Return_ || $replacement[0]->expr === null) {
                 throw new InvalidArgumentException("Replacement must be one PHP expression: {$context}:{$key}");
             }
@@ -291,12 +293,14 @@ class SkeletonConfigSync
 
         $statements = $this->removeUnusedImports($statements);
 
+        // @phpstan-ignore argument.type (the parser throws on a syntax error instead of returning null)
         $output = (new Standard)->printFormatPreserving($statements, $original, $tokens);
 
         // Removing the first imports can make the format-preserving printer
         // consume the blank line separating strict_types from the import block.
         $printed = $parser->parse($output);
 
+        // @phpstan-ignore foreach.nonIterable (the parser throws on a syntax error instead of returning null)
         foreach ($printed as $index => $statement) {
             if (($statement instanceof Use_ || $statement instanceof GroupUse) && ($printed[$index - 1] ?? null) instanceof Declare_) {
                 $start = $printed[$index - 1]->getEndFilePos() + 1;

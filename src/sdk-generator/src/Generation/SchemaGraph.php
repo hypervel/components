@@ -360,30 +360,33 @@ class SchemaGraph
 
         foreach ($group->members as $candidate) {
             $types = $this->compositions->rootTypes($candidate);
-            $resolved = null;
 
             if ($types === null || in_array('null', $types, true)) {
                 $resolved = $this->compositions->resolve(new SchemaUse($candidate, $composition->use->direction));
                 $types = $this->resolveEnum($resolved)->types ?? $resolved->types;
-            }
 
-            if ($types === null) {
-                return $composition;
-            }
-
-            if ($types === ['null']) {
-                if ($resolved->mapped !== [] || $resolved->groups !== []
-                    || array_any($resolved->branches, static fn (Schema $schema): bool => $schema->structuralKeywords !== [])) {
+                if ($types === null) {
                     return $composition;
                 }
 
-                ++$nulls;
-            } elseif ($member === null) {
-                $member = $candidate;
-                $memberTypes = $types;
-            } else {
+                if ($types === ['null']) {
+                    if ($resolved->mapped !== [] || $resolved->groups !== []
+                        || array_any($resolved->branches, static fn (Schema $schema): bool => $schema->structuralKeywords !== [])) {
+                        return $composition;
+                    }
+
+                    ++$nulls;
+
+                    continue;
+                }
+            }
+
+            if ($member !== null) {
                 return $composition;
             }
+
+            $member = $candidate;
+            $memberTypes = $types;
         }
 
         if ($nulls === 0 || $member === null) {

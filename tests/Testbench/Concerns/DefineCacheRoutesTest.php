@@ -238,7 +238,7 @@ PHP);
                 $this->assertSame('Application reload failed.', $exception->getMessage());
             }
 
-            $this->assertNull($this->app);
+            $this->assertFalse(isset($this->app));
             $this->assertFileExists($cachedRoutesPath);
             $this->assertCount(1, $this->testbenchRouteFiles);
             $this->assertFileExists($this->testbenchRouteFiles[0]);
@@ -250,7 +250,7 @@ PHP);
         } finally {
             $this->failApplicationReload = false;
 
-            if ($this->app === null) {
+            if (! isset($this->app)) {
                 $this->setUp();
             }
         }

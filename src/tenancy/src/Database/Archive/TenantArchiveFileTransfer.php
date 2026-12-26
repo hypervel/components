@@ -149,6 +149,7 @@ class TenantArchiveFileTransfer
         }
 
         return $this->read($file, $this->filesystems->disk($file->disk), null, function (mixed $stream, string $checksum) use ($file, $archive, $path): TenantArchiveFile {
+            // @phpstan-ignore argument.type (the size was resolved above)
             $this->upload($archive, $path, $stream, $file->size);
 
             return new TenantArchiveFile($file->name, $file->disk, $file->path, $file->size, $checksum, $file->checksumAlgorithm);

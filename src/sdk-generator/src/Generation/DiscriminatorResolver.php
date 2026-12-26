@@ -44,12 +44,12 @@ class DiscriminatorResolver
 
         $mapping = [];
 
-        foreach ($override['mapping'] ?? $discriminator->mapping as $tag => $value) {
+        foreach ($override === null ? $discriminator->mapping : $override['mapping'] as $tag => $value) {
             $mapping[$tag] = $this->target($value, $source);
         }
 
         return new Discriminator(
-            $override['property'] ?? $discriminator->property,
+            $override === null ? $discriminator->property : $override['property'],
             $mapping,
             $override === null ? $discriminator->rawSource : $source,
         );

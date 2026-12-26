@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\SchemaModifierExistenceRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<SchemaModifierExistenceRule> */
 class SchemaModifierExistenceRuleTest extends RuleTestCase
 {
@@ -41,6 +43,6 @@ class SchemaModifierExistenceRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

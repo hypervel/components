@@ -163,6 +163,7 @@ class SQLiteGrammar extends Grammar
     {
         return sprintf(
             "select name, %s as schema, sql as definition from %s.sqlite_master where type = 'view' order by name",
+            // @phpstan-ignore argument.type (SQLiteBuilder compiles one schema name at a time)
             $this->quoteString($schema),
             // @phpstan-ignore argument.type (SQLiteBuilder compiles one schema name at a time)
             $this->wrapValue($schema)

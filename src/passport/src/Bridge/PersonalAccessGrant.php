@@ -45,17 +45,21 @@ class PersonalAccessGrant extends AbstractGrant
         $scopes = $this->scopeRepository->finalizeScopes(
             $scopes,
             $this->getIdentifier(),
+            // @phpstan-ignore argument.type (a missing personal access client throws instead of returning null)
             $client,
             $userIdentifier
         );
 
         // Issue and persist access token
         $issuance = TokenIssuance::current();
+        // @phpstan-ignore method.nonObject (a grant responds inside a token issuance)
         $issuance->setAuthorizationAttributes(['provider' => $provider]);
+        // @phpstan-ignore property.nonObject (a grant responds inside a token issuance)
         $issuance->tokenName = $this->getRequestParameter('name', $request);
 
         $accessToken = $this->issueAccessToken(
             $accessTokenTTL,
+            // @phpstan-ignore argument.type (a missing personal access client throws instead of returning null)
             $client,
             $userIdentifier,
             $scopes

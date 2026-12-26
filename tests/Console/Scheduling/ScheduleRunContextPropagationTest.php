@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console\Scheduling;
 
 use Hypervel\Console\Commands\ScheduleRunCommand;
+use Hypervel\Console\OutputStyle;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -26,6 +27,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionMethod;
 use ReflectionProperty;
 use Swoole\Coroutine;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 
 use function base64_decode;
 use function serialize;
@@ -229,6 +232,7 @@ class ScheduleRunContextPropagationTest extends TestCase
     {
         $command = new ScheduleRunCommand;
         $command->setHypervel($this->app);
+        $command->setOutput(new OutputStyle(new ArrayInput([]), new NullOutput));
 
         (new ReflectionProperty($command, 'schedule'))->setValue($command, Double::for(Schedule::class)->strict());
         (new ReflectionProperty($command, 'dispatcher'))->setValue($command, $this->dispatcher);

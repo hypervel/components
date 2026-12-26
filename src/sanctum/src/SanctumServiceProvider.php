@@ -242,7 +242,7 @@ class SanctumServiceProvider extends ServiceProvider
 
         return new SanctumGuard(
             name: $name,
-            provider: $authManager->createUserProvider($config['provider']),
+            provider: $authManager->createUserProvider($config['provider']) ?? throw new InvalidArgumentException("Authentication user provider [{$config['provider']}] is not defined."),
             app: $app,
             sessionGuards: $sessionGuards,
             events: $app->bound('events') ? $app->make('events') : null,

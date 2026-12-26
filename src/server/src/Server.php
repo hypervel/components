@@ -41,7 +41,7 @@ use function usort;
 
 class Server implements ServerInterface
 {
-    protected ?SwooleServer $server = null;
+    protected SwooleServer $server;
 
     /** @var array<string, string> */
     protected array $onRequestCallbacks = [];
@@ -110,13 +110,14 @@ class Server implements ServerInterface
             $sockType = $server->getSockType();
             $callbacks = $server->getCallbacks();
 
-            if (! $this->server instanceof SwooleServer) {
+            if (! isset($this->server)) {
                 $this->server = $this->makeServer($type, $host, $port, $config->getMode(), $sockType);
                 $callbacks = array_replace($this->defaultCallbacks(), $config->getCallbacks(), $callbacks);
                 if ($this->server->set(array_replace($config->getSettings(), $server->getSettings())) === false) {
                     throw new ServerException("Failed to configure server [{$name}].");
                 }
                 $this->registerSwooleEvents($this->server, $callbacks, $name);
+                // @phpstan-ignore argument.type (a created server has its primary port)
                 ServerManager::add($name, [$type, current($this->server->ports)]);
 
                 // Trigger BeforeMainServerStart event, this event only triggers once before main server start.

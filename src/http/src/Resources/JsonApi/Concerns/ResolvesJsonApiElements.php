@@ -518,6 +518,7 @@ trait ResolvesJsonApiElements
         $relatedModels->groupBy(fn ($relatedModel) => serialize([$relatedModel::class, $relatedModel->getConnectionName()]))->each(function ($relatedModels) use ($request, $resourceClass, $requestedRelationships) {
             // Existing resources may need constructor arguments unavailable to this optional preload.
             // Skip reconstruction failures; actual rendering validates resources and rescue preserves cancellation.
+            // @phpstan-ignore method.nonObject (a group has at least one model)
             $relatedResource = rescue(fn () => $relatedModels->first()->toResource($resourceClass), report: false);
 
             if (! $relatedResource instanceof JsonApiResource || ! $relatedResource->usesRequestQueryString) {
@@ -731,6 +732,7 @@ trait ResolvesJsonApiElements
             $this->resolveResourceType($request) => true,
         ];
 
+        // @phpstan-ignore argument.type (the relationships were collected above)
         while ($index < count($this->loadedRelationshipsMap)) {
             [$resourceInstance, $type, $id, $pivotAccessor, $origin] = $this->loadedRelationshipsMap[$index];
 

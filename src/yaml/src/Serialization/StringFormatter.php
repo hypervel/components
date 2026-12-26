@@ -9,11 +9,13 @@ use Hypervel\Yaml\Enums\FoldMode;
 use Hypervel\Yaml\Enums\ScalarStyle;
 use Hypervel\Yaml\Exceptions\DumpException;
 use Hypervel\Yaml\Options\DumpOptions;
+use RuntimeException;
 
 use function json_encode;
 use function mb_check_encoding;
 use function mb_ord;
 use function ord;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function preg_replace_callback;
@@ -41,7 +43,8 @@ class StringFormatter
             return ($options->commentFormatter)($value);
         }
 
-        return preg_replace('/^(?!$)(?: $)?/m', '#', str_replace(["\r\n", "\r"], "\n", $value));
+        return preg_replace('/^(?!$)(?: $)?/m', '#', str_replace(["\r\n", "\r"], "\n", $value))
+            ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**
@@ -91,7 +94,7 @@ class StringFormatter
             $code = mb_ord($match[0], 'UTF-8');
 
             return $code === 0x85 ? '\N' : sprintf($code <= 0xFF ? '\x%02x' : '\u%04x', $code);
-        }, $json);
+        }, $json) ?? throw new RuntimeException(preg_last_error_msg());
         $indent = $context->indent !== '' ? $context->indent : (self::containsDocumentMarker($value) ? '  ' : '');
         $result = '';
         $start = 0;
@@ -169,11 +172,11 @@ class StringFormatter
         }
 
         $indent = $context->indent !== '' ? $context->indent : (self::containsDocumentMarker($value) ? '  ' : '');
-        $result = "'" . preg_replace_callback(
+        $result = "'" . (preg_replace_callback(
             '/\n+/',
             static fn (array $match): string => $match[0] . "\n" . $indent,
             str_replace("'", "''", $value)
-        ) . "'";
+        ) ?? throw new RuntimeException(preg_last_error_msg())) . "'";
 
         return $context->implicitKey ? $result
             : LineFolder::fold($result, $indent, FoldMode::Flow, $context->options, $context->indentAtStart);
@@ -250,16 +253,18 @@ class StringFormatter
                 $end = substr($end, 0, -1);
             }
 
-            $end = preg_replace_callback('/(?<!\n)\n++(?!\n|\z)/', static fn (array $match): string => $match[0] . $indent, $end);
+            $end = preg_replace_callback('/(?<!\n)\n++(?!\n|\z)/', static fn (array $match): string => $match[0] . $indent, $end)
+                ?? throw new RuntimeException(preg_last_error_msg());
         }
 
         $start = substr($value, 0, $startNewline + 1);
         $value = substr($value, strlen($start));
-        $start = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . $indent, $start);
+        $start = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . $indent, $start)
+            ?? throw new RuntimeException(preg_last_error_msg());
         $header = ($startsWithSpace ? (string) $context->blockIndentStep : '') . $chomp;
 
         if ($comment !== null && $comment !== '') {
-            $header .= ' ' . $context->comment(preg_replace('/ ?[\r\n]+/', ' ', $comment));
+            $header .= ' ' . $context->comment(preg_replace('/ ?[\r\n]+/', ' ', $comment) ?? throw new RuntimeException(preg_last_error_msg()));
             $context->commentConsumed = true;
         }
 
@@ -268,9 +273,12 @@ class StringFormatter
         }
 
         if (! $literal) {
-            $folded = preg_replace('/\n+/', "\n$0", $value);
-            $folded = preg_replace('/(?:^|\n)([\t ][^\n]*)(?:([\n\t ]*)\n(?![\n\t ]))?/', '$1$2', $folded);
-            $folded = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . $indent, $folded);
+            $folded = preg_replace('/\n+/', "\n$0", $value)
+                ?? throw new RuntimeException(preg_last_error_msg());
+            $folded = preg_replace('/(?:^|\n)([\t ][^\n]*)(?:([\n\t ]*)\n(?![\n\t ]))?/', '$1$2', $folded)
+                ?? throw new RuntimeException(preg_last_error_msg());
+            $folded = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . $indent, $folded)
+                ?? throw new RuntimeException(preg_last_error_msg());
             $fallback = false;
             $onOverflow = $preference === BlockStyle::Folded || $style === ScalarStyle::Folded ? null
                 : static function () use (&$fallback): void { $fallback = true; };
@@ -281,7 +289,8 @@ class StringFormatter
             }
         }
 
-        $body = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . $indent, $value);
+        $body = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . $indent, $value)
+            ?? throw new RuntimeException(preg_last_error_msg());
 
         return '|' . $header . "\n" . $indent . $start . $body . $end;
     }
@@ -330,7 +339,8 @@ class StringFormatter
             }
         }
 
-        $result = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . "\n" . $context->indent, $value);
+        $result = preg_replace_callback('/\n+/', static fn (array $match): string => $match[0] . "\n" . $context->indent, $value)
+            ?? throw new RuntimeException(preg_last_error_msg());
 
         return $context->implicitKey ? $result
             : LineFolder::fold($result, $context->indent, FoldMode::Flow, $context->options, $context->indentAtStart);

@@ -68,7 +68,7 @@ class PackageValidator
             }
 
             foreach ((new NodeFinder)->findInstanceOf($nodes, ClassLike::class) as $class) {
-                if ($class->name === null) {
+                if ($class->namespacedName === null) {
                     continue;
                 }
 

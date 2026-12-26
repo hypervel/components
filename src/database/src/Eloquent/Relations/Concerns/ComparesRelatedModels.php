@@ -60,6 +60,7 @@ trait ComparesRelatedModels
         }
 
         return $this instanceof BelongsTo
+            // @phpstan-ignore argument.type (only a morph-to relation loaded before its target type is known has no owner key, and it never reaches this)
             ? $this->related->matchesForeignKey($this->ownerKey, $relatedKey, $parentKey)
             : $this->parent->matchesForeignKey($this->localKey, $parentKey, $relatedKey);
     }

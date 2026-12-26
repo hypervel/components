@@ -91,6 +91,7 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
      */
     public function count(): int
     {
+        // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
         return $this->collection->count();
     }
 
@@ -103,14 +104,17 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
     public function toArray(Request $request): array
     {
         $resolve = function () use ($request): array {
+            // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
             $resolveItem = $this->collection->first() instanceof JsonResource
                 ? static fn ($resource) => $resource->resolve($request)
                 : static fn ($resource) => $resource->toArray($request);
 
             $collection = $this->collection;
 
+            // @phpstan-ignore classConstant.nonObject (only a collection of a missing value has no items, and it is never serialized)
             return $collection::class === Collection::class
                 ? array_map($resolveItem, $collection->all())
+                // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
                 : $collection->map($resolveItem)->all();
         };
 
@@ -118,6 +122,7 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
         // return their model's own array share its work as a collection of those models would.
         // Known difference: a related model that several of them share is converted once, so a resource
         // that changes it for some items only, such as with makeHidden(), is not followed.
+        // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
         return $this->collection->count() < 2 ? $resolve() : SerializationPass::run($resolve);
     }
 

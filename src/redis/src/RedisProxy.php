@@ -709,6 +709,7 @@ class RedisProxy implements ConnectionContract
 
         RedisCancellation::throwOperationOrCleanupFailure($operationFailure, $cleanupFailure);
 
+        // @phpstan-ignore return.type (a failed callback is rethrown before the return)
         return $result;
     }
 
@@ -758,6 +759,7 @@ class RedisProxy implements ConnectionContract
 
         RedisCancellation::throwOperationOrCleanupFailure($operationFailure, $cleanupFailure);
 
+        // @phpstan-ignore return.type (a failed callback is rethrown before the return)
         return $result;
     }
 

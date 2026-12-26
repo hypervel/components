@@ -48,6 +48,7 @@ class JoinedRelationLoader
     public function __construct(Relation $relation, private readonly string $name, private readonly array $columns)
     {
         if ($relation::class !== BelongsTo::class
+            || ! $relation->getRelated()->hasPrimaryKey()
             || $relation->getOwnerKeyName() !== $relation->getRelated()->getKeyName()
             || ! in_array($relation->getOwnerKeyName(), $columns, true)
         ) {
@@ -106,6 +107,7 @@ class JoinedRelationLoader
             $this->relation->getQualifiedForeignKeyName()
         );
 
+        // @phpstan-ignore argument.type (the builder sets the columns before joining)
         if (! in_array('*', $query->columns, true)) {
             $query->addSelect($table . '.*');
         }

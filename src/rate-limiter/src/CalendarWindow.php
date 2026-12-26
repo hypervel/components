@@ -242,6 +242,7 @@ readonly class CalendarWindow extends AdmissionPolicy
      */
     private function localDate(int $timestamp): CarbonImmutable
     {
+        // @phpstan-ignore return.type (Carbon throws for a date that does not match the format unless strict mode is off)
         return CarbonImmutable::createFromFormat(
             '!Y-m-d',
             CarbonImmutable::createFromTimestamp($timestamp, $this->zone)->format('Y-m-d'),

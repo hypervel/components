@@ -44,6 +44,15 @@ class AudioFakeTest extends TestCase
         Audio::of('')->generate();
     }
 
+    public function testAudioRejectsAnEmptyProviderList(): void
+    {
+        Audio::fake();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('No AI providers were configured.');
+        Audio::of('Hello')->generate([]);
+    }
+
     public function testAudioRejectsWhitespaceOnlyText(): void
     {
         Audio::fake();

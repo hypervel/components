@@ -516,6 +516,7 @@ trait HasCasts
         }
 
         if ($format !== null) {
+            // @phpstan-ignore return.type (Carbon throws for a date that does not match the format unless strict mode is off)
             return Date::createFromFormat($format, $value);
         }
 

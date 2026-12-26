@@ -119,6 +119,7 @@ class Enum implements Rule, Stringable, ValidatorAwareRule, Transient
      */
     public function message(): array|string
     {
+        // @phpstan-ignore method.nonObject (the validator sets itself on the rule before validating)
         $message = $this->validator->getTranslator()->get('validation.enum');
 
         return $message === 'validation.enum'

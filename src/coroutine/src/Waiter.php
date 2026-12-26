@@ -146,6 +146,7 @@ class Waiter
             throw $exception;
         }
 
+        // @phpstan-ignore return.type (a child that finished set the result)
         return $result;
     }
 

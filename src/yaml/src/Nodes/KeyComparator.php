@@ -121,6 +121,7 @@ class KeyComparator
         try {
             if ($left instanceof Sequence && $right instanceof Sequence) {
                 foreach ($left as $index => $value) {
+                    // @phpstan-ignore argument.type (the sequences were found to have the same length)
                     if (! $this->compare($value, $right->get($index), $active, $completed, $depth + 1)) {
                         return false;
                     }

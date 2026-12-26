@@ -12,6 +12,8 @@ use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\Type\ObjectType;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class ReflectionHelperTest extends PHPStanTestCase
 {
     #[Test]
@@ -32,6 +34,6 @@ class ReflectionHelperTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

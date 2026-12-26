@@ -276,17 +276,20 @@ class PermissionRegistrar
      */
     public function resolvePartition(): ?PermissionPartition
     {
-        if (! static::$partitionResolver || ! static::$partitionColumn) {
+        $resolver = static::$partitionResolver;
+        $column = static::$partitionColumn;
+
+        if (! $resolver || ! $column) {
             return null;
         }
 
-        $value = (static::$partitionResolver)();
+        $value = $resolver();
 
         if ($value === null || $value === '') {
-            throw PermissionPartitionNotResolved::forColumn(static::$partitionColumn);
+            throw PermissionPartitionNotResolved::forColumn($column);
         }
 
-        return new PermissionPartition(static::$partitionColumn, $value);
+        return new PermissionPartition($column, $value);
     }
 
     /**
@@ -1684,6 +1687,7 @@ class PermissionRegistrar
         $catalog = new PermissionCatalog(
             $payload,
             new PermissionRelationContext($this->resolvePartition(), false, null),
+            // @phpstan-ignore method.nonObject (the database service provider sets the resolver)
             Model::getConnectionResolver()->getDefaultConnection(),
         );
 
@@ -2247,13 +2251,16 @@ class PermissionRegistrar
      */
     protected function resetCacheAfterBootConfigurationChange(): void
     {
-        if (! static::partitioningEnabled()) {
+        $resolver = static::$partitionResolver;
+        $column = static::$partitionColumn;
+
+        if ($resolver === null || $column === null) {
             $this->forgetCachedPermissions();
 
             return;
         }
 
-        $value = (static::$partitionResolver)();
+        $value = $resolver();
 
         if ($value === null || $value === '') {
             $this->clearAllPermissionRuntimeState();
@@ -2261,7 +2268,7 @@ class PermissionRegistrar
             return;
         }
 
-        $this->forgetCachedPermissionsFor(new PermissionPartition(static::$partitionColumn, $value));
+        $this->forgetCachedPermissionsFor(new PermissionPartition($column, $value));
     }
 
     /**
@@ -2519,6 +2526,7 @@ class PermissionRegistrar
             $connection = $defaultConnection;
         }
 
+        // @phpstan-ignore argument.type (a default connection is configured)
         $connectionName = ConnectionName::parse($connection);
 
         // Name the connection like Eloquent hydration (Connection::getWritableName()) so catalog models
@@ -2540,7 +2548,7 @@ class PermissionRegistrar
     {
         $index = $roles ? $catalog->roles : $catalog->permissions;
 
-        if ($index->prototype !== null) {
+        if (isset($index->prototype)) {
             return $index;
         }
 

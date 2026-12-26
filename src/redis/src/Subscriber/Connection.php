@@ -93,7 +93,7 @@ class Connection
         $length = strlen($data);
 
         while ($written < $length) {
-            $bytes = @fwrite($this->stream, substr($data, $written));
+            $bytes = @fwrite($this->stream(), substr($data, $written));
 
             if ($bytes === false || $bytes === 0) {
                 throw new SocketException(
@@ -271,11 +271,21 @@ class Connection
     }
 
     /**
+     * Get the open subscriber stream.
+     *
+     * @return resource
+     */
+    private function stream(): mixed
+    {
+        return $this->stream ?? throw new SocketException('The Redis subscriber socket is closed.');
+    }
+
+    /**
      * Read one complete RESP line.
      */
     private function readLine(): string
     {
-        $line = fgets($this->stream);
+        $line = fgets($this->stream());
 
         if ($line === false) {
             throw new SocketException('Failed to read from the Redis subscriber socket.');
@@ -296,7 +306,7 @@ class Connection
         $result = '';
 
         while (($remaining = $length - strlen($result)) > 0) {
-            $chunk = fread($this->stream, $remaining);
+            $chunk = fread($this->stream(), $remaining);
 
             if ($chunk === false || $chunk === '') {
                 throw new SocketException(

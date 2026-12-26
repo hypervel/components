@@ -22,6 +22,8 @@ use PHPStan\Type\LateResolvableType;
 use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class BuilderOfTypeNodeResolverExtensionTest extends PHPStanTestCase
 {
     private BuilderOfTypeNodeResolverExtension $extension;
@@ -192,7 +194,7 @@ class BuilderOfTypeNodeResolverExtensionTest extends PHPStanTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../phpstan-tests.neon',
+            dirname(__DIR__) . '/phpstan-tests.neon',
         ];
     }
 }

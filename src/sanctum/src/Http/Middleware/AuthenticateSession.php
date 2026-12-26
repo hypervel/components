@@ -6,6 +6,7 @@ namespace Hypervel\Sanctum\Http\Middleware;
 
 use Closure;
 use Hypervel\Auth\AuthenticationException;
+use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
@@ -56,8 +57,8 @@ class AuthenticateSession implements AuthenticatesSessions
         $authenticatedGuards = [];
 
         foreach ($guards as $name => $guard) {
-            if ($guard->check()) {
-                $authenticatedGuards[$name] = $guard;
+            if (($user = $guard->user()) !== null) {
+                $authenticatedGuards[$name] = [$guard, $user];
             }
         }
 
@@ -68,12 +69,13 @@ class AuthenticateSession implements AuthenticatesSessions
         $guardsToLogout = [];
         $session = $request->session();
 
-        foreach ($authenticatedGuards as $name => $guard) {
+        foreach ($authenticatedGuards as $name => [$guard, $user]) {
+            $passwordHash = $user->getAuthPassword();
             $hasStaleRecallerHash = $guard->viaRemember()
-                && ! $this->validateRecallerPasswordHash($request, $guard);
+                && ! $this->validateRecallerPasswordHash($request, $guard, $passwordHash);
             $storedHash = $session->get('password_hash_' . $name);
             $hasStaleSessionHash = $storedHash !== null
-                && ! $this->validatePasswordHash($guard, $guard->user()->getAuthPassword(), $storedHash);
+                && ! $this->validatePasswordHash($guard, $passwordHash, $storedHash);
 
             if ($hasStaleRecallerHash || $hasStaleSessionHash) {
                 $guardsToLogout[] = (string) $name;
@@ -93,8 +95,8 @@ class AuthenticateSession implements AuthenticatesSessions
         $response = $next($request);
 
         foreach ($guards as $name => $guard) {
-            if ($guard->hasUser()) {
-                $this->storePasswordHashInSession($request, (string) $name, $guard);
+            if ($guard->hasUser() && ($user = $guard->user()) !== null) {
+                $this->storePasswordHashInSession($request, (string) $name, $guard, $user);
             }
         }
 
@@ -138,11 +140,11 @@ class AuthenticateSession implements AuthenticatesSessions
     /**
      * Store the user's current password hash in the session.
      */
-    protected function storePasswordHashInSession(Request $request, string $guard, StatefulGuard $guardInstance): void
+    protected function storePasswordHashInSession(Request $request, string $guard, StatefulGuard $guardInstance, Authenticatable $user): void
     {
         $request->session()->put(
             "password_hash_{$guard}",
-            $guardInstance->hashPasswordForCookie($guardInstance->user()->getAuthPassword())
+            $guardInstance->hashPasswordForCookie($user->getAuthPassword())
         );
     }
 
@@ -159,9 +161,9 @@ class AuthenticateSession implements AuthenticatesSessions
     }
 
     /**
-     * Validate the remembered-login password hash against the guard's current user.
+     * Validate the remembered-login password hash against the current user's password.
      */
-    protected function validateRecallerPasswordHash(Request $request, StatefulGuard $guard): bool
+    protected function validateRecallerPasswordHash(Request $request, StatefulGuard $guard, ?string $passwordHash): bool
     {
         $recaller = $request->cookies->get($guard->getRecallerName());
 
@@ -171,7 +173,7 @@ class AuthenticateSession implements AuthenticatesSessions
 
         return $this->validatePasswordHash(
             $guard,
-            $guard->user()->getAuthPassword(),
+            $passwordHash,
             explode('|', $recaller)[2] ?? null
         );
     }

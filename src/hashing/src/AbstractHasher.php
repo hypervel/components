@@ -35,6 +35,8 @@ abstract class AbstractHasher implements Hasher
 
     /**
      * Determine whether a hash value is present.
+     *
+     * @phpstan-assert-if-true non-empty-string $hashedValue
      */
     protected function hasHash(?string $hashedValue): bool
     {

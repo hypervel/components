@@ -63,6 +63,7 @@ function enum_try_from(string $enum, mixed $value): ?BackedEnum
     /** @var array<class-string<BackedEnum>, 'int'|'string'> $backingTypes */
     static $backingTypes = [];
 
+    // @phpstan-ignore method.nonObject (a backed enum always has a backing type)
     $backingType = $backingTypes[$enum] ??= (new ReflectionEnum($enum))->getBackingType()->getName();
 
     if ($backingType === 'int') {

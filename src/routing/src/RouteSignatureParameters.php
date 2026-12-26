@@ -107,7 +107,7 @@ class RouteSignatureParameters
      */
     protected static function fromClassMethodString(string $uses): array
     {
-        [$class, $method] = Str::parseCallback($uses);
+        [$class, $method] = Str::parseCallback($uses, '__invoke');
 
         // @phpstan-ignore argument.type (reflection checks the controller name)
         return static::resolveActionMethod(new ReflectionClass($class), $method)?->getParameters() ?? [];

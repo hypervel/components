@@ -10,7 +10,9 @@ use Hypervel\SdkGenerator\Generation\GenerationContext;
 use Hypervel\SdkGenerator\Generation\PhpType;
 use Hypervel\SdkGenerator\Generation\ScalarConversion;
 use Hypervel\SdkGenerator\Generation\ScalarConversionKind;
+use Hypervel\SdkGenerator\OpenApi\Model\ArrayShape;
 use Hypervel\SdkGenerator\OpenApi\Model\DiscriminatorCases;
+use Hypervel\SdkGenerator\OpenApi\Model\ObjectShape;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaNode;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaPath;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaUse;
@@ -179,8 +181,10 @@ class ValueRenderer
 
             if ($conversion->kind === ScalarConversionKind::Enum) {
                 $class = $this->context->classes->get($conversion->node->composition->use);
+                // @phpstan-ignore property.nonObject (a class is declared for every backed enum)
                 $name = $this->import($class->className);
 
+                // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
                 return $conversion->node->enum->mode === EnumMode::Open
                     ? "({$value} instanceof {$name} ? {$value}->value : {$value})" : $value . '->value';
             }
@@ -365,14 +369,14 @@ class ValueRenderer
                 $condition = $input
                     ? ($class === null ? 'is_array($value)' : '$value instanceof ' . $this->import($class->className))
                     : '$value instanceof ' . $this->import(stdClass::class);
-                $body = $class === null ? $this->map($node, $input) : ($input
+                $body = $class === null ? $this->map($node, $node->object, $input) : ($input
                     ? 'return $value->toWire($pointer);'
                     : 'return ' . $this->import($class->className) . '::fromWire(get_object_vars($value), $pointer);');
                 $branches[] = [$condition, $body, [$class === null ? 'array' : 'object']];
             }
 
             if ($node->array !== null) {
-                $branches[] = ['is_array($value) && array_is_list($value)', $this->sequence($node, $input), ['array']];
+                $branches[] = ['is_array($value) && array_is_list($value)', $this->sequence($node, $node->array, $input), ['array']];
             }
         }
 
@@ -479,10 +483,9 @@ class ValueRenderer
     /**
      * Convert map members without losing empty-object or literal-key semantics.
      */
-    private function map(SchemaNode $node, bool $input): string
+    private function map(SchemaNode $node, ObjectShape $shape, bool $input): string
     {
         $use = $node->composition->use;
-        $shape = $node->object;
         // @phpstan-ignore argument.type (an object that forbids additional properties gets a class, so a map never does)
         $child = SchemaUse::fromConstraints($shape->additionalProperties, $use->direction, $use->inline);
         $body = $input ? '' : '$value = get_object_vars($value);' . "\n\n";
@@ -517,10 +520,9 @@ class ValueRenderer
     /**
      * Convert tuple positions and trailing items without inventing required positions.
      */
-    private function sequence(SchemaNode $node, bool $input): string
+    private function sequence(SchemaNode $node, ArrayShape $shape, bool $input): string
     {
         $use = $node->composition->use;
-        $shape = $node->array;
         $body = '$result = [];' . "\n\n";
 
         foreach ($shape->prefixItems as $index => $constraints) {
@@ -644,8 +646,10 @@ class ValueRenderer
             $conversion = count($conversions) === 1 ? $conversions[0] : null;
             $kinds = $serializedProperty === null ? null : $this->context->schema($serializedProperty)->types;
 
+            // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
             if ($conversion?->kind === ScalarConversionKind::Enum && $conversion->node->enum->mode === EnumMode::Native
                 && $kinds !== null && ! in_array('null', $kinds, true)
+                // @phpstan-ignore method.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping), property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
                 && array_all($conversion->node->enum->values, static fn ($member): bool => in_array((string) $conversion->node->enum->caseValue($member), $tags, true))) {
                 return $body;
             }

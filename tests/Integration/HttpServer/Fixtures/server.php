@@ -72,9 +72,9 @@ $events = $app->make('events');
 // The state read relies on the target's non-yielding termination path
 // completing its deferred event before the next request is processed.
 $events->listen(RequestReceived::class, function (RequestReceived $event) use ($state): void {
-    $token = $event->request?->query('token');
+    $token = $event->request->query('token');
 
-    if ($event->request?->getPathInfo() !== '/lifecycle-state'
+    if ($event->request->getPathInfo() !== '/lifecycle-state'
         || ! is_string($token)
         || $token === ''
     ) {
@@ -82,13 +82,12 @@ $events->listen(RequestReceived::class, function (RequestReceived $event) use ($
     }
 
     $state->lifecycles[$token]['received'] = [
-        'path' => $event->request?->getPathInfo(),
-        'response_is_null' => $event->response === null,
+        'path' => $event->request->getPathInfo(),
     ];
 });
 $events->listen(RequestHandled::class, function (RequestHandled $event) use ($state): void {
-    $path = $event->request?->getPathInfo();
-    $token = $event->request?->query('token');
+    $path = $event->request->getPathInfo();
+    $token = $event->request->query('token');
 
     if (! in_array($path, ['/lifecycle-target', '/failure'], true)
         || ! is_string($token)
@@ -98,8 +97,8 @@ $events->listen(RequestHandled::class, function (RequestHandled $event) use ($st
     }
 
     $state->lifecycles[$token]['handled'] = [
-        'path' => $event->request?->getPathInfo(),
-        'status' => $event->response?->getStatusCode(),
+        'path' => $event->request->getPathInfo(),
+        'status' => $event->response->getStatusCode(),
         'exception' => $event->exception?->getMessage(),
         'response_exception' => $event->response instanceof HypervelResponse
             ? $event->response->exception?->getMessage()
@@ -107,8 +106,8 @@ $events->listen(RequestHandled::class, function (RequestHandled $event) use ($st
     ];
 });
 $events->listen(RequestTerminated::class, function (RequestTerminated $event) use ($state): void {
-    $path = $event->request?->getPathInfo();
-    $token = $event->request?->query('token');
+    $path = $event->request->getPathInfo();
+    $token = $event->request->query('token');
 
     if (! in_array($path, ['/lifecycle-target', '/failure'], true)
         || ! is_string($token)
@@ -118,8 +117,8 @@ $events->listen(RequestTerminated::class, function (RequestTerminated $event) us
     }
 
     $state->lifecycles[$token]['terminated'] = [
-        'path' => $event->request?->getPathInfo(),
-        'status' => $event->response?->getStatusCode(),
+        'path' => $event->request->getPathInfo(),
+        'status' => $event->response->getStatusCode(),
         'exception' => $event->exception?->getMessage(),
         'response_exception' => $event->response instanceof HypervelResponse
             ? $event->response->exception?->getMessage()
@@ -127,9 +126,9 @@ $events->listen(RequestTerminated::class, function (RequestTerminated $event) us
     ];
 });
 $events->listen(ResponseSent::class, function (ResponseSent $event) use ($state): void {
-    $token = $event->request?->query('token');
+    $token = $event->request->query('token');
 
-    if ($event->request?->getPathInfo() !== '/response-header'
+    if ($event->request->getPathInfo() !== '/response-header'
         || ! is_string($token)
         || $token === ''
     ) {

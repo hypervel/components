@@ -53,6 +53,18 @@ class DatabaseEloquentBelongsToManyWithoutTouchingTest extends TestCase
 
         $this->assertNotNull($connection->scalar('select "updated_at" from "articles"'));
     }
+
+    public function testRelationWithoutANameDoesNotTouchItsRelatedModels(): void
+    {
+        $connection = $this->newConnection();
+        $user = new BelongsToManyWithoutTouchingUser(['id' => 1]);
+        $builder = (new Builder($connection->query()))->setModel(new BelongsToManyWithoutTouchingArticle);
+        $relation = new BelongsToMany($builder, $user, 'article_user', 'user_id', 'article_id', 'id', 'id');
+
+        $relation->touchIfTouching();
+
+        $this->assertNull($connection->scalar('select "updated_at" from "articles"'));
+    }
 }
 
 class BelongsToManyWithoutTouchingUser extends Model

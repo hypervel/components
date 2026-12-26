@@ -145,6 +145,7 @@ class EnsureFrontendRequestsAreStateful
                 continue;
             }
 
+            // @phpstan-ignore argument.type (the host is read whenever the placeholder is among the domains)
             $prefix = trim($candidate === Sanctum::$currentRequestHostPlaceholder ? $httpHost : $candidate) . '/';
 
             if (str_contains($prefix, '*')) {

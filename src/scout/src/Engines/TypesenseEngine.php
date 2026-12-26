@@ -112,12 +112,12 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     public function update(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $firstModel = $models->first();
+
+        if ($firstModel === null) {
+            return;
+        }
 
         if ($this->usesSoftDelete($firstModel) && config()->boolean('scout.soft_delete')) {
             $models->each->pushSoftDeleteMetadata();

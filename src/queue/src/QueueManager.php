@@ -735,7 +735,6 @@ class QueueManager implements FactoryContract, MonitorContract
     #[BootOnly]
     public function resolveJobLockScopeUsing(?Closure $resolver): void
     {
-        // @phpstan-ignore argument.type (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         Queue::resolveJobLockScopeUsing($resolver);
     }
 

@@ -85,8 +85,7 @@ class ObjectNormalizer
 
             $constraints = $this->constraints($constraints);
 
-            if ($restrictions === [] && $forbidsValue !== null && $forbidsValue($constraints)) {
-                // @phpstan-ignore offsetAccess.notFound (only a constraint can forbid a value)
+            if ($restrictions === [] && $constraints !== [] && $forbidsValue !== null && $forbidsValue($constraints)) {
                 $restrictions[] = $constraints[array_key_last($constraints)]->node->location;
             }
 
@@ -122,6 +121,7 @@ class ObjectNormalizer
         sort($requiredNames, SORT_STRING);
 
         return new ObjectShape(
+            // @phpstan-ignore argument.type (a declared property keeps its own schema as a constraint)
             $properties,
             $requiredNames,
             $this->additionalProperties($branches, $forbidsValue),

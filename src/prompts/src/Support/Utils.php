@@ -15,6 +15,7 @@ use function in_array;
 use function is_int;
 use function mb_str_split;
 use function ord;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
 use function preg_replace;
@@ -110,7 +111,7 @@ class Utils
             '/(?<!\\\)<(?:\/?(?i:info|comment|question|error)|\/|(?i:(?:(?:fg|bg|options|href)=(?:[^;\\\<>]|\\\.)+)(?:;(?:fg|bg|options|href)=(?:[^;\\\<>]|\\\.)+)*))>/',
             '',
             $text,
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
 
         return str_replace(['\<', '\>'], ['<', '>'], $text);
     }
@@ -441,6 +442,6 @@ class Utils
      */
     private static function stripControlCharacters(string $text): string
     {
-        return preg_replace('/(?![\t\n])(?:' . self::CONTROL_CHARACTERS . ')/', '', $text);
+        return preg_replace('/(?![\t\n])(?:' . self::CONTROL_CHARACTERS . ')/', '', $text) ?? throw new RuntimeException(preg_last_error_msg());
     }
 }

@@ -19,7 +19,6 @@ use Hypervel\Support\Str;
 use stdClass;
 use Throwable;
 
-use function array_key_last;
 use function array_map;
 use function array_pop;
 use function array_values;
@@ -77,7 +76,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
         $next = null;
         if (count($rows) > $limit) {
             array_pop($rows);
-            $next = $rows[array_key_last($rows)]->id;
+            $next = $rows[$limit - 1]->id;
         }
 
         return [array_values($this->toBatches($rows)), $next];
@@ -86,7 +85,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
     /**
      * Read batch rows in descending cursor order.
      *
-     * @return array<array-key, stdClass>
+     * @return array<int, stdClass>
      */
     private function getBatchRows(int $limit, mixed $before): array
     {

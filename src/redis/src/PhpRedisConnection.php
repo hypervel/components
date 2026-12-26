@@ -51,6 +51,7 @@ class PhpRedisConnection extends RedisConnection
     {
         try {
             $database = ! $this->invalid
+                && isset($this->connection)
                 && $this->connection instanceof Redis
                 && $this->connection->isConnected()
                 ? $this->connection->getDBNum()
@@ -112,7 +113,7 @@ class PhpRedisConnection extends RedisConnection
      */
     protected function isQueueingMode(): bool
     {
-        return $this->connection !== null && $this->connection->getMode() !== Redis::ATOMIC;
+        return isset($this->connection) && $this->connection->getMode() !== Redis::ATOMIC;
     }
 
     /**

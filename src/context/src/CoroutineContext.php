@@ -323,7 +323,7 @@ class CoroutineContext
     /**
      * Get the raw context storage for the current or specified coroutine.
      *
-     * @return null|array<string, mixed>|ArrayObject<string, mixed>
+     * @return ($coroutineId is null ? array<string, mixed>|ArrayObject<string, mixed> : null|array<string, mixed>|ArrayObject<string, mixed>)
      */
     public static function getContainer(?int $coroutineId = null): array|ArrayObject|null
     {

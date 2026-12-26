@@ -79,6 +79,7 @@ class CurlStreamingSink implements StreamInterface, Transient
         // Resuming can synchronously fill the buffer and pause the sink again.
         $this->paused = false;
 
+        // @phpstan-ignore argument.type (the sink pauses only while it has a handle)
         if (curl_pause($this->handle, CURLPAUSE_CONT) !== CURLE_OK) {
             throw new RuntimeException('Unable to resume the streaming response.');
         }

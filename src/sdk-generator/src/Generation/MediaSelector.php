@@ -96,6 +96,7 @@ class MediaSelector
      * Resolve one concrete choice without loading any candidate schema.
      *
      * @param list<MediaContent> $content
+     * @return MediaSelection&object{content: MediaContent}
      */
     public function resolve(array $content, MediaType $type): MediaSelection
     {
@@ -119,6 +120,7 @@ class MediaSelector
      * Retain a raw stream's declared media bounds without choosing a codec.
      *
      * @param list<MediaContent> $content
+     * @return MediaSelection&object{content: MediaContent}
      */
     public function raw(MediaContent $selected, array $content, ?MediaType $bound = null): MediaSelection
     {
@@ -130,6 +132,7 @@ class MediaSelector
      *
      * @param list<MediaContent> $content
      * @param list<MediaType> $preferences
+     * @return null|(MediaSelection&object{content: MediaContent})
      */
     public function resolveRaw(array $content, array $preferences = []): ?MediaSelection
     {
@@ -182,6 +185,7 @@ class MediaSelector
      * Keep only declarations that could outrank or tie the selected representation.
      *
      * @param list<MediaContent> $content
+     * @return MediaSelection&object{content: MediaContent}
      */
     private function selection(MediaContent $selected, MediaType $type, array $content): MediaSelection
     {
@@ -200,6 +204,7 @@ class MediaSelector
 
         ksort($excluded, SORT_STRING);
 
+        // @phpstan-ignore return.type (the selection is created with its content)
         return new MediaSelection($selected, $type, array_values($excluded));
     }
 

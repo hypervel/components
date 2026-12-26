@@ -61,6 +61,7 @@ final class HandleExceptions extends \Hypervel\Foundation\Bootstrap\HandleExcept
 
         if ($driver === 'single') {
             $config->set('logging.channels.deprecations', array_merge($config->array('logging.channels.single'), [
+                // @phpstan-ignore method.nonObject (deprecations are logged after `bootstrap()` sets the application)
                 'path' => self::$app->storagePath(join_paths('logs', 'deprecations.log')),
             ]));
         } else {

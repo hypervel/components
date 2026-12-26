@@ -416,6 +416,7 @@ class ResponseBridge
         $names = [];
 
         foreach ($response->headers->all('Trailer') as $value) {
+            // @phpstan-ignore argument.type (a Trailer header set to null fails on `explode()`'s parameter type)
             foreach (explode(',', $value) as $name) {
                 $names[] = trim($name);
             }

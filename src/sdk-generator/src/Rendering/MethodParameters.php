@@ -6,10 +6,12 @@ namespace Hypervel\SdkGenerator\Rendering;
 
 use Nette\PhpGenerator\Method;
 use Nette\PhpGenerator\Parameter;
+use RuntimeException;
 
 use function array_flip;
 use function array_keys;
 use function array_values;
+use function preg_last_error_msg;
 use function preg_match_all;
 use function preg_replace_callback;
 use function rtrim;
@@ -49,6 +51,6 @@ class MethodParameters
         $position = 0;
         $method->setComment(preg_replace_callback($pattern, static function (array $match) use ($ordered, &$position): string {
             return $ordered[$position++] . substr($match[0], strlen(rtrim($match[0], "\n")));
-        }, $comment));
+        }, $comment) ?? throw new RuntimeException(preg_last_error_msg()));
     }
 }

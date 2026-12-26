@@ -9,6 +9,8 @@ use PHPStan\Analyser\OutOfClassScope;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class ManagersMethodsExtensionTest extends PHPStanTestCase
 {
     #[Test]
@@ -23,6 +25,6 @@ class ManagersMethodsExtensionTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

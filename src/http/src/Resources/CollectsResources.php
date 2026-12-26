@@ -44,13 +44,13 @@ trait CollectsResources
 
         $collects = $this->collects();
 
-        $this->collection = $collects && ! $resource->first() instanceof $collects
+        $collection = $this->collection = $collects && ! $resource->first() instanceof $collects
             ? $resource->mapInto($collects)
             : $resource->toBase();
 
         return ($resource instanceof AbstractPaginator || $resource instanceof AbstractCursorPaginator)
-            ? $resource->setCollection($this->collection)
-            : $this->collection;
+            ? $resource->setCollection($collection)
+            : $collection;
     }
 
     /**
@@ -115,6 +115,7 @@ trait CollectsResources
      */
     public function getIterator(): Traversable
     {
+        // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
         return $this->collection->getIterator();
     }
 }

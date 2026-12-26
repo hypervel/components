@@ -95,6 +95,7 @@ class WorkerProcess
             }
         }
 
+        // @phpstan-ignore argument.type (a process is restarted only after it was started)
         $this->start($this->output);
     }
 

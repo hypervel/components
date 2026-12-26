@@ -30,7 +30,6 @@ use function array_key_last;
 use function array_map;
 use function array_values;
 use function count;
-use function end;
 use function in_array;
 use function json_decode;
 use function strtolower;
@@ -258,11 +257,11 @@ trait HandlesTextStreaming
                 ?? count($pendingToolCalls);
         }
 
-        $last = end($pendingToolCalls);
+        $lastIndex = array_key_last($pendingToolCalls);
 
-        $startsNewCall = $last === false || (isset($tcDelta['function']['name']) && $last['name'] !== '');
+        $startsNewCall = $lastIndex === null || (isset($tcDelta['function']['name']) && $pendingToolCalls[$lastIndex]['name'] !== '');
 
-        return $startsNewCall ? count($pendingToolCalls) : array_key_last($pendingToolCalls);
+        return $startsNewCall ? count($pendingToolCalls) : $lastIndex;
     }
 
     /**

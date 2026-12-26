@@ -29,6 +29,11 @@ class DevCommand
     protected ?string $color = null;
 
     /**
+     * The command name.
+     */
+    protected string $name;
+
+    /**
      * Create a new DevCommand instance.
      *
      * @param array{file?: string, line?: int, class?: string, function?: string} $source
@@ -37,10 +42,10 @@ class DevCommand
     public function __construct(
         protected string $command,
         protected array $source,
-        protected ?string $name = null,
+        ?string $name = null,
         protected int $priority = self::PRIORITY_USERLAND,
     ) {
-        $this->name ??= self::nameFromCommand($command);
+        $this->name = $name ?? self::nameFromCommand($command);
     }
 
     /**

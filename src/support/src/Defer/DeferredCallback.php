@@ -15,11 +15,16 @@ class DeferredCallback
     public Closure $callback;
 
     /**
+     * The name the callback can be forgotten by.
+     */
+    public string $name;
+
+    /**
      * Create a new deferred callback instance.
      */
     public function __construct(
         callable $callback,
-        public ?string $name = null,
+        ?string $name = null,
         public bool $always = false
     ) {
         $this->callback = Closure::fromCallable($callback);

@@ -112,8 +112,8 @@ class Store
     protected function fakeableFileProvider(): FileProvider
     {
         // Resolving the captured provider by name again can select different credentials.
-        return Ai::filesAreFaked()
-            ? (clone $this->provider)->useFileGateway(Ai::fakeFileGateway())
+        return ($gateway = Ai::fakeFileGateway()) !== null
+            ? (clone $this->provider)->useFileGateway($gateway)
             : $this->provider;
     }
 

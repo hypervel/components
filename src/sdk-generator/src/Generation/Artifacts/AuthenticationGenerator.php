@@ -86,6 +86,7 @@ class AuthenticationGenerator
                     }
 
                     ksort($parameters, SORT_STRING);
+                    // @phpstan-ignore property.nonObject (only the public requirement has no source, and it was skipped above)
                     $source = $operation->security->rawSource->node;
                     $name = $this->context->names->resolve(implode(' And ', array_keys($parameters)), NameKind::Method, $source);
                     $method = (new Method($name))->setPublic()->setStatic()->setReturnType(MultiAuthenticator::class);

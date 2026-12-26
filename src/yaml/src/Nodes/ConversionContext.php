@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Yaml\Nodes;
 
+use Closure;
 use DateTimeImmutable;
 use Generator;
 use Hypervel\Yaml\BigInteger;
@@ -91,12 +92,14 @@ class ConversionContext
     {
         $value = $this->value($this->document->value, 1);
 
-        if ($this->options->reviver === null) {
+        $reviver = $this->options->reviver;
+
+        if ($reviver === null) {
             return $value;
         }
 
         $path = [];
-        $value = $this->revive($value, null, $path, 1);
+        $value = $this->revive($reviver, $value, null, $path, 1);
 
         return $value === VisitAction::Remove ? null : $value;
     }
@@ -106,6 +109,7 @@ class ConversionContext
      */
     public function resolve(Node $node): Node
     {
+        // @phpstan-ignore return.type (collecting the aliases throws for one without a target)
         return $node instanceof Alias ? $this->aliases->targets[$node] : $node;
     }
 
@@ -366,9 +370,10 @@ class ConversionContext
     /**
      * Apply the reviver once per native occurrence without revisiting returned containers.
      *
+     * @param Closure(mixed, mixed, list<int|string>): mixed $reviver
      * @param list<int|string> $path
      */
-    private function revive(mixed $value, int|string|null $key, array &$path, int $depth): mixed
+    private function revive(Closure $reviver, mixed $value, int|string|null $key, array &$path, int $depth): mixed
     {
         $this->ensureDepth($depth);
 
@@ -378,7 +383,7 @@ class ConversionContext
 
             foreach ($value as $childKey => $childValue) {
                 $path[] = $childKey;
-                $child = $this->revive($childValue, $childKey, $path, $depth + 1);
+                $child = $this->revive($reviver, $childValue, $childKey, $path, $depth + 1);
                 array_pop($path);
 
                 if ($child === VisitAction::Remove) {
@@ -397,7 +402,7 @@ class ConversionContext
             /** @var string $childKey */
             foreach ($value as $childKey => $childValue) { // @phpstan-ignore foreach.nonIterable (stdClass yields string property names.)
                 $path[] = $childKey;
-                $child = $this->revive($childValue, $childKey, $path, $depth + 1);
+                $child = $this->revive($reviver, $childValue, $childKey, $path, $depth + 1);
                 array_pop($path);
 
                 if ($child === VisitAction::Remove) {
@@ -408,7 +413,7 @@ class ConversionContext
             }
         }
 
-        $value = ($this->options->reviver)($key, $value, $path);
+        $value = $reviver($key, $value, $path);
 
         if ($value instanceof VisitAction && $value !== VisitAction::Remove) {
             throw new InvalidArgumentException('Revivers support VisitAction::Remove, not traversal controls.');
@@ -428,7 +433,7 @@ class ConversionContext
         $this->ensureDepth($depth);
 
         if ($node instanceof Alias) {
-            $node = $this->aliases->targets[$node];
+            $node = $this->resolve($node);
         }
 
         $height = $factor = 1;

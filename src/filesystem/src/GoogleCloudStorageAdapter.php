@@ -246,6 +246,7 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 // The error only carries a cancellation through the SDK; callers get the failure inside it.
+                // @phpstan-ignore throw.notThrowable (the cancellation error wraps the cancellation)
                 throw $exception instanceof CancellationError ? $exception->getPrevious() : $exception;
             }
 

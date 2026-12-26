@@ -243,6 +243,8 @@ class IncomingEntry
 
     /**
      * Determine if the incoming entry is an exception.
+     *
+     * @phpstan-assert-if-true IncomingExceptionEntry $this
      */
     public function isException(): bool
     {

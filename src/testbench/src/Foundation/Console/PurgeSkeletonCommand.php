@@ -43,7 +43,7 @@ class PurgeSkeletonCommand extends Command
                 $action();
             } catch (Throwable $throwable) {
                 $failed = true;
-                $this->components?->error($throwable->getMessage());
+                $this->components->error($throwable->getMessage());
             }
         };
 

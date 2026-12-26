@@ -56,6 +56,7 @@ readonly class SchemaUse
      * Identify a child value without inventing a source for an unconstrained default.
      *
      * @param list<SourceTarget> $constraints
+     * @return ($constraints is non-empty-list ? self : null)
      */
     public static function fromConstraints(array $constraints, SchemaDirection $direction, bool $inline = false, string|ExternalTypeMapping|null $type = null): ?self
     {

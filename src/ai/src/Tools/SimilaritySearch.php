@@ -157,6 +157,7 @@ class SimilaritySearch implements Approvable, Tool, Transient
      */
     protected function search(Request $request): mixed
     {
+        // @phpstan-ignore callable.nonCallable (a tool created without a callback overrides `search()`)
         return ($this->using)((string) $request->string('query'));
     }
 

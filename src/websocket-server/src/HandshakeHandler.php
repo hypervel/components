@@ -34,6 +34,7 @@ class HandshakeHandler
     public function handleHandshake(Request $request): Response
     {
         $route = $request->route();
+        // @phpstan-ignore method.nonObject (the handshake matched a route)
         $controller = $route->getControllerClass();
 
         if ($controller === null) {
@@ -55,6 +56,7 @@ class HandshakeHandler
 
         $key = $request->headers->get(Security::SEC_WEBSOCKET_KEY);
 
+        // @phpstan-ignore argument.type (the server validated the key before routing)
         return new Response('', 101, $security->handshakeHeaders($key));
     }
 }

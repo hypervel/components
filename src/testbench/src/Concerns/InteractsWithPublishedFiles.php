@@ -307,6 +307,13 @@ trait InteractsWithPublishedFiles
      */
     protected function cleanUpPublishedMigrationFiles(): void
     {
+        $existingFiles = $this->cachedExistingMigrationsFiles;
+
+        // Setup failed before the existing migrations were recorded, so none can be told apart.
+        if ($existingFiles === null) {
+            return;
+        }
+
         $filesystem = $this->app->make(Filesystem::class);
         $migrationPath = $this->app->databasePath('migrations');
 
@@ -316,7 +323,7 @@ trait InteractsWithPublishedFiles
 
         $files = (new Collection($filesystem->files($migrationPath)))
             ->map($this->publishedFilePath(...))
-            ->reject(fn (string $file) => in_array($file, $this->cachedExistingMigrationsFiles, true))
+            ->reject(fn (string $file) => in_array($file, $existingFiles, true))
             ->filter(static fn (string $file) => str_ends_with($file, '.php'))
             ->all();
 

@@ -66,6 +66,7 @@ class ScalarRenderer
             ScalarConversionKind::Native => $this->native($conversion->kinds, false),
             ScalarConversionKind::Date => 'return ' . $this->wire($conversion->format === 'date' ? 'date' : 'dateTime') . '($value, $pointer);',
             ScalarConversionKind::Enum => $this->hydrateEnum($conversion),
+            // @phpstan-ignore argument.type (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
             ScalarConversionKind::External => $this->hydrateExternal($conversion->node->external, $conversion->kinds, $conversion->node->composition->use->source->node->location),
         };
     }
@@ -96,6 +97,7 @@ class ScalarRenderer
         if ($conversion->kind === ScalarConversionKind::Enum) {
             $body = "if (\$value instanceof {$class}) {\n    return \$value->value;\n}\n\n";
 
+            // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
             return $body . ($conversion->node->enum->mode === EnumMode::Open
                 ? $this->native($conversion->kinds, true)
                 : $this->failure('Expected enum value', true));
@@ -107,6 +109,7 @@ class ScalarRenderer
             return $body . 'return ' . $this->date($conversion, '$value') . ';';
         }
 
+        /** @var ExternalTypeMapping $mapping Only an external conversion reaches this point. */
         $mapping = $conversion->node->external;
         $call = $mapping->staticSerializer
             ? $this->import($mapping->serializer->class) . '::' . $mapping->serializer->name . '($value)'
@@ -123,7 +126,7 @@ class ScalarRenderer
             });
         }
 
-        if (($result = $this->directResult($conversion, $directTypes, call: $call)) !== null) {
+        if (($result = $this->directResult($conversion, $mapping->serializer, $directTypes, call: $call)) !== null) {
             return $body . $result;
         }
 
@@ -153,7 +156,7 @@ class ScalarRenderer
                 $body .= "if ({$condition}) {\n    return (object) \$value;\n}\n\n";
             }
 
-            if (($result = $this->directResult($conversion, $arrayAllowed ? [...$directTypes, 'array'] : $directTypes, arraysConverted: true)) !== null) {
+            if (($result = $this->directResult($conversion, $mapping->serializer, $arrayAllowed ? [...$directTypes, 'array'] : $directTypes, arraysConverted: true)) !== null) {
                 return $body . $result;
             }
         }
@@ -238,9 +241,8 @@ class ScalarRenderer
      *
      * @param list<string> $allowed
      */
-    private function directResult(ScalarConversion $conversion, array $allowed, bool $arraysConverted = false, ?string $call = null): ?string
+    private function directResult(ScalarConversion $conversion, ExternalMethod $method, array $allowed, bool $arraysConverted = false, ?string $call = null): ?string
     {
-        $method = $conversion->node->external->serializer;
         $return = $method->returnType();
         $converted = $arraysConverted && ! in_array('array', $allowed, true) ? ['array'] : [];
 
@@ -344,9 +346,11 @@ class ScalarRenderer
     private function hydrateEnum(ScalarConversion $conversion): string
     {
         $class = $this->import($this->enumClass($conversion));
+        // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
         $helper = $this->wire($conversion->node->enum->backingType === 'int' ? 'integer' : 'string');
         $body = "\$value = {$helper}(\$value, \$pointer);\n\n";
 
+        // @phpstan-ignore property.nonObject (a conversion's kind says which part of its node is set, so an enum conversion has an enum and an external one has a mapping)
         if ($conversion->node->enum->mode === EnumMode::Open) {
             return $body . "return {$class}::tryFrom(\$value) ?? \$value;";
         }

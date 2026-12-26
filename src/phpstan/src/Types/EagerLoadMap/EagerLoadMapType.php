@@ -249,6 +249,7 @@ class EagerLoadMapType implements CompoundType, LateResolvableType
                 }
 
                 if ($constantArray->isUnsealed()->yes()) {
+                    // @phpstan-ignore offsetAccess.notFound (an unsealed array has its unsealed types)
                     $builder->makeUnsealed($constantArray->getUnsealedTypes()[0], $fallbackValue);
                 }
 

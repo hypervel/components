@@ -173,7 +173,8 @@ class MultiSearchPrompt extends Prompt
      */
     protected function toggleAll(): void
     {
-        $matches = $this->isList() ? array_combine($this->matches, $this->matches) : $this->matches;
+        $matches = $this->matches();
+        $matches = $this->isList() ? array_combine($matches, $matches) : $matches;
 
         // Compare and combine by key, since options can share a label and merging would renumber integer keys.
         $this->values = array_diff_key($matches, $this->values) === []
@@ -187,10 +188,13 @@ class MultiSearchPrompt extends Prompt
     protected function toggleHighlighted(): void
     {
         if ($this->isList()) {
+            // @phpstan-ignore offsetAccess.notFound (called only while an option is highlighted, after rendering loaded the matches), offsetAccess.invalidOffset (called only while an option is highlighted, after rendering loaded the matches)
             $label = $this->matches[$this->highlighted];
             $key = $label;
         } else {
+            // @phpstan-ignore argument.type (called only while an option is highlighted, after rendering loaded the matches)
             $key = array_keys($this->matches)[$this->highlighted];
+            // @phpstan-ignore offsetAccess.notFound (called only while an option is highlighted, after rendering loaded the matches)
             $label = $this->matches[$key];
         }
 

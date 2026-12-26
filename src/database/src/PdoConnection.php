@@ -618,6 +618,7 @@ class PdoConnection extends Connection
             return $this->pdo = call_user_func($this->pdo);
         }
 
+        // @phpstan-ignore return.type (a disconnected connection fails on the return type)
         return $this->pdo;
     }
 

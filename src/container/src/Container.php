@@ -2522,11 +2522,13 @@ class Container implements ContainerContract
         // First we will check if a default value has been defined for the parameter.
         // If it has, and no explicit binding exists, we should return it to avoid
         // overriding any of the developer specified defaults for the parameters.
+        // @phpstan-ignore argument.type (called only for parameters with a class)
         if ($param->hasDefault && ! $this->hasBindingFor($className)) {
             return $param->getDefaultValue();
         }
 
         if (! $param->isVariadic) {
+            // @phpstan-ignore argument.type (called only for parameters with a class)
             return $this->make($className);
         }
 
@@ -2551,9 +2553,11 @@ class Container implements ContainerContract
     {
         $className = $param->className;
 
+        // @phpstan-ignore argument.type (called only for parameters with a class)
         $abstract = $this->getAlias($className);
 
         if (! is_array($concrete = $this->getContextualConcrete($abstract))) {
+            // @phpstan-ignore argument.type (called only for parameters with a class)
             return $this->make($className);
         }
 
@@ -2634,7 +2638,7 @@ class Container implements ContainerContract
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalBeforeResolvingCallbacks[] = $abstract;
         } else {
-            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback)
+            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback), assign.propertyType (a type is always given with its callback)
             $this->beforeResolvingCallbacks[$abstract][] = $callback;
 
             $this->beforeResolvingTypes = [];
@@ -2659,7 +2663,7 @@ class Container implements ContainerContract
         if (is_null($callback) && $abstract instanceof Closure) {
             $this->globalResolvingCallbacks[] = $abstract;
         } else {
-            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback)
+            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback), assign.propertyType (a type is always given with its callback)
             $this->resolvingCallbacks[$abstract][] = $callback;
         }
     }
@@ -2682,7 +2686,7 @@ class Container implements ContainerContract
         if ($abstract instanceof Closure && is_null($callback)) {
             $this->globalAfterResolvingCallbacks[] = $abstract;
         } else {
-            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback)
+            // @phpstan-ignore offsetAccess.invalidOffset (a closure is only given without a second callback), assign.propertyType (a type is always given with its callback)
             $this->afterResolvingCallbacks[$abstract][] = $callback;
         }
     }

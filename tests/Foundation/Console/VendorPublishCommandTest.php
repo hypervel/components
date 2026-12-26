@@ -13,6 +13,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -71,6 +72,14 @@ class VendorPublishCommandTest extends TestCase
 
         $this->assertFileExists($dest);
         $this->assertFileEquals($source, $dest);
+    }
+
+    public function testTagOptionRequiresAValue(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The --tag option requires a value.');
+
+        $this->artisan('vendor:publish', ['--tag' => [null]])->run();
     }
 
     public function testPublishedAndSkippedPathsRemoveOnlyTheLeadingApplicationDirectory(): void

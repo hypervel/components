@@ -107,6 +107,7 @@ class HttpTransport implements Transport, StreamsMessages
 
             return response()->stream(function () use (&$stream): void {
                 try {
+                    // @phpstan-ignore callable.nonCallable (the stream is released only after it ran)
                     $result = $stream();
 
                     if (! is_iterable($result)) {
@@ -233,6 +234,7 @@ class HttpTransport implements Transport, StreamsMessages
         $messages = $this->messages;
         $this->messages = [];
 
+        // @phpstan-ignore foreach.nonIterable (messages are drained only while the stream buffers them)
         foreach ($messages as $message) {
             yield $message;
         }

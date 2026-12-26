@@ -94,12 +94,12 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
      */
     public function update(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $firstModel = $models->first();
+
+        if ($firstModel === null) {
+            return;
+        }
         $index = $firstModel->indexableAs();
 
         if ($this->usesSoftDelete($firstModel) && $this->softDelete) {
@@ -137,12 +137,12 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
      */
     public function delete(EloquentCollection $models): void
     {
-        if ($models->isEmpty()) {
-            return;
-        }
-
         /** @var EloquentCollection<int, Model&SearchableInterface> $models */
         $firstModel = $models->first();
+
+        if ($firstModel === null) {
+            return;
+        }
 
         $keys = $models instanceof RemoveableScoutCollection
             ? $models->pluck($firstModel->getScoutKeyName())

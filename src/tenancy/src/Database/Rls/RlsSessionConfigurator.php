@@ -51,7 +51,9 @@ final class RlsSessionConfigurator implements SessionConfigurator
      */
     public function state(Connection $connection): ?string
     {
-        if (! isset($this->connections[$connection->getName()])) {
+        $name = $connection->getName();
+
+        if ($name === null || ! isset($this->connections[$name])) {
             return null;
         }
 

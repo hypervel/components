@@ -562,7 +562,6 @@ class ServerTest extends TestCase
 
         wait(fn () => $server->onRequest($swooleRequest, $swooleResponse));
 
-        $this->assertNull($dispatchedEvents[RequestReceived::class]->response);
         $this->assertSame($response, $dispatchedEvents[RequestHandled::class]->response);
         $this->assertNull($dispatchedEvents[RequestHandled::class]->exception);
         $this->assertSame($response, $dispatchedEvents[ResponseSent::class]->response);

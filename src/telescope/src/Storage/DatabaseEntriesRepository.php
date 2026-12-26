@@ -21,6 +21,7 @@ use Hypervel\Telescope\EntryResult;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\EntryUpdate;
 use Hypervel\Telescope\IncomingEntry;
+use Hypervel\Telescope\IncomingExceptionEntry;
 use Hypervel\Telescope\Telescope;
 use JsonException;
 use Throwable;
@@ -240,7 +241,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
     /**
      * Store the given array of exception entries.
      *
-     * @param Collection<array-key, IncomingEntry> $exceptions
+     * @param Collection<array-key, IncomingExceptionEntry> $exceptions
      */
     protected function storeExceptions(Collection $exceptions): void
     {
@@ -253,7 +254,9 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
             $families
                 ->each(function ($family, $familyHash) use (&$occurrences, &$lastUuids): void {
+                    // @phpstan-ignore argument.type (a group has at least one entry)
                     $occurrences[$familyHash] = $this->countExceptionOccurrences($family->first());
+                    // @phpstan-ignore property.nonObject (a group has at least one entry)
                     $lastUuids[$familyHash] = $family->last()->uuid;
                 });
 
@@ -425,6 +428,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
             $this->loadMonitoredTags();
         }
 
+        // @phpstan-ignore argument.type (the tags were just loaded)
         return count(array_intersect($tags, $this->getMonitorTags())) > 0;
     }
 

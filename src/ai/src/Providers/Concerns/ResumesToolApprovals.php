@@ -46,7 +46,7 @@ trait ResumesToolApprovals
                 && filled($message->replayBlocks)
                 && $message->replayBlocksProvider !== null
                 && $message->replayBlocksProvider !== $this->name()) {
-                return new AssistantMessage($message->content, $message->toolCalls);
+                return clone($message, ['replayBlocks' => [], 'replayBlocksProvider' => null]);
             }
 
             return $message;
@@ -58,6 +58,8 @@ trait ResumesToolApprovals
      *
      * @param array<int, Message> $messages
      * @param array<ProviderTool|Tool> $tools
+     *
+     * @phpstan-assert-if-true !=null $prompt->approvalDecisions
      */
     protected function resumesApproval(AgentPrompt $prompt, array $messages, array $tools): bool
     {

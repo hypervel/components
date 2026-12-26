@@ -27,6 +27,7 @@ trait InteractsWithTwoFactorState
 
         $currentTime = time();
 
+        // @phpstan-ignore method.nonObject (the two-factor settings request comes from an authenticated user)
         if (! $this->user()->hasEnabledTwoFactorAuthentication()) {
             $this->session()->put('two_factor_empty_at', $currentTime);
         }
@@ -36,6 +37,7 @@ trait InteractsWithTwoFactorState
         }
 
         if ($this->neverFinishedConfirmingTwoFactorAuthentication($currentTime)) {
+            // @phpstan-ignore argument.type (the two-factor settings request comes from an authenticated user)
             Container::getInstance()->make(DisableTwoFactorAuthentication::class)($this->user());
 
             $this->session()->put('two_factor_empty_at', $currentTime);
@@ -48,7 +50,9 @@ trait InteractsWithTwoFactorState
      */
     protected function hasJustBegunConfirmingTwoFactorAuthentication(): bool
     {
+        // @phpstan-ignore property.nonObject (the two-factor settings request comes from an authenticated user)
         return ! is_null($this->user()->two_factor_secret)
+            // @phpstan-ignore property.nonObject (the two-factor settings request comes from an authenticated user)
             && is_null($this->user()->two_factor_confirmed_at)
             && $this->session()->has('two_factor_empty_at')
             && is_null($this->session()->get('two_factor_confirming_at'));
@@ -60,6 +64,7 @@ trait InteractsWithTwoFactorState
     protected function neverFinishedConfirmingTwoFactorAuthentication(int $currentTime): bool
     {
         return ! $this->session()->hasOldInput('code')
+            // @phpstan-ignore property.nonObject (the two-factor settings request comes from an authenticated user)
             && is_null($this->user()->two_factor_confirmed_at)
             && (int) $this->session()->get('two_factor_confirming_at', 0) !== $currentTime;
     }

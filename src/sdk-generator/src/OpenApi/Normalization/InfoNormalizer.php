@@ -22,18 +22,31 @@ class InfoNormalizer
             throw new InvalidOpenApiException('API info must be an object.', $info?->node->location ?? $entry->node->location->child('info'));
         }
 
-        foreach (['title', 'version', 'description'] as $field) {
-            $value = $info->get($field);
+        return new ApiInfo(
+            $this->string($info, 'title', required: true),
+            $this->string($info, 'version', required: true),
+            $this->string($info, 'description'),
+            $info,
+        );
+    }
 
-            if ($value === null && $field === 'description') {
-                continue;
-            }
+    /**
+     * Read an API info string field with its source-located failure.
+     *
+     * @return ($required is true ? string : null|string)
+     */
+    private function string(SourceTarget $info, string $field, bool $required = false): ?string
+    {
+        $value = $info->get($field);
 
-            if ($value?->node->kind !== SourceKind::String) {
-                throw new InvalidOpenApiException("API info [{$field}] must be a string.", $value?->node->location ?? $info->node->location->child($field));
-            }
+        if ($value === null && ! $required) {
+            return null;
         }
 
-        return new ApiInfo($info->get('title')->node->string(), $info->get('version')->node->string(), $info->get('description')?->node->string(), $info);
+        if ($value?->node->kind !== SourceKind::String) {
+            throw new InvalidOpenApiException("API info [{$field}] must be a string.", $value?->node->location ?? $info->node->location->child($field));
+        }
+
+        return $value->node->string();
     }
 }

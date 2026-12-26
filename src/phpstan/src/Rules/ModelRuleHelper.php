@@ -197,9 +197,9 @@ class ModelRuleHelper
             }
         }
 
-        $builder = $this->builderHelper->determineBuilderClass($modelClass->getName(), new ObjectType($modelClass->getName()));
+        $builder = $this->builderHelper->builderForModel($modelClass, new ObjectType($modelClass->getName()));
 
-        if ($builder?->getObjectClassNames() !== [EloquentBuilder::class]
+        if ($builder->getObjectClassNames() !== [EloquentBuilder::class]
             || (Model::getAllGlobalScopes()[$modelClass->getName()] ?? []) !== []) {
             return false;
         }

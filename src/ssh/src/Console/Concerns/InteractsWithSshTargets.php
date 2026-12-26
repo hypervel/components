@@ -180,7 +180,7 @@ trait InteractsWithSshTargets
             ->setHidden(true)
             ->setHiddenFallback(true);
 
-        return (string) $this->getOutput()?->getErrorStyle()->askQuestion($prompt);
+        return (string) $this->getOutput()->getErrorStyle()->askQuestion($prompt);
     }
 
     /**

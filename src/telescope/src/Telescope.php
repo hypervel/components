@@ -334,6 +334,7 @@ class Telescope
         try {
             try {
                 if (Auth::hasUser()) {
+                    // @phpstan-ignore argument.type (`hasUser()` checked that the guard has a user)
                     $entry->user(Auth::user());
                 }
             } catch (Throwable $e) {
@@ -409,6 +410,7 @@ class Telescope
 
         if (! $state->storeScheduled && Coroutine::inCoroutine()) {
             Coroutine::defer(static function (): void {
+                // @phpstan-ignore argument.type (entries are recorded only after `start()` set the store)
                 static::store(static::$store);
             });
             $state->storeScheduled = true;

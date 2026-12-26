@@ -93,6 +93,7 @@ final readonly class ProcessIdentity
             $attributes['hypervel.process.index'] = $this->processIndex;
         }
 
+        // @phpstan-ignore return.type (a custom process identity has its class, name and index)
         return $attributes;
     }
 }

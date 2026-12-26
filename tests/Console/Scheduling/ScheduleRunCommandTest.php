@@ -50,6 +50,7 @@ use Swoole\Coroutine;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -1731,6 +1732,7 @@ class ScheduleRunCommandTest extends TestCase
     ): ScheduleRunCommand {
         $command ??= new ScheduleRunCommand;
         $command->setHypervel($this->app);
+        $command->setOutput(new OutputStyle(new ArrayInput([]), new NullOutput));
 
         if ($cache === null) {
             $cache = Double::for(Cache::class)->strict();

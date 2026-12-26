@@ -66,16 +66,16 @@ trait InteractsWithAlgolia
 
         // Credentials are explicit. Any failure from here on is a real
         // misconfiguration — let it propagate so the test fails loudly.
-        $this->previousAlgoliaHttpClient = Algolia::getHttpClient();
+        $previousHttpClient = $this->previousAlgoliaHttpClient = Algolia::getHttpClient();
 
         try {
             Algolia::setHttpClient($this->createAlgoliaHttpClient());
             // @phpstan-ignore argument.type (the variable holds the application ID), argument.type (the variable holds the API key)
-            $this->algolia = AlgoliaSearchClient::create($appId, $secret);
-            $this->algolia->listIndices();
+            $algolia = $this->algolia = AlgoliaSearchClient::create($appId, $secret);
+            $algolia->listIndices();
             $this->cleanupAlgoliaIndices();
         } catch (Throwable $throwable) {
-            Algolia::setHttpClient($this->previousAlgoliaHttpClient);
+            Algolia::setHttpClient($previousHttpClient);
             $this->previousAlgoliaHttpClient = null;
             $this->algolia = null;
 

@@ -73,6 +73,7 @@ class ProcessPoolResults implements ArrayAccess, IteratorAggregate
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore offsetAccess.invalidOffset (a pool result is not appended to)
         $this->results[$offset] = $value;
     }
 

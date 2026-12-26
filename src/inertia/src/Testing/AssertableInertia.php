@@ -39,7 +39,7 @@ class AssertableInertia extends AssertableJson
     /**
      * The current asset version.
      */
-    private ?string $version;
+    private string $version;
 
     /**
      * Whether history state should be encrypted.
@@ -139,7 +139,7 @@ class AssertableInertia extends AssertableJson
 
         if ($shouldExist || (is_null($shouldExist) && config()->boolean('inertia.testing.ensure_pages_exist', true))) {
             try {
-                app('inertia.view-finder')->find($value);
+                app('inertia.view-finder')->find($this->component);
             } catch (InvalidArgumentException $exception) {
                 PHPUnit::fail(sprintf('Inertia page component file [%s] does not exist.', $value));
             }

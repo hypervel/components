@@ -39,6 +39,7 @@ class BearerRequestFactory
         );
 
         if ($dpop && $request->headers->has('DPoP')) {
+            // @phpstan-ignore argument.type (a received header has a string value)
             $psrRequest = $psrRequest->withHeader('DPoP', $request->headers->all('DPoP'));
         }
 

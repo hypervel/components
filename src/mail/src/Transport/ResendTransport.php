@@ -88,6 +88,7 @@ class ResendTransport extends AbstractTransport
         if ($email->getAttachments()) {
             foreach ($email->getAttachments() as $attachment) {
                 $attachmentHeaders = $attachment->getPreparedHeaders();
+                // @phpstan-ignore method.nonObject (prepared attachment headers include the content type)
                 $contentType = $attachmentHeaders->get('Content-Type')->getBody();
                 $disposition = $attachmentHeaders->getHeaderBody('Content-Disposition');
                 $filename = $attachmentHeaders->getHeaderParameter('Content-Disposition', 'filename');

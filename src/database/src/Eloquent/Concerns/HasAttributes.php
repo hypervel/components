@@ -2789,6 +2789,8 @@ trait HasAttributes
 
     /**
      * Convert a DateTime to a storable string.
+     *
+     * @return ($value is null ? null : string)
      */
     public function fromDateTime(mixed $value): ?string
     {

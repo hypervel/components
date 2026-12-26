@@ -1299,6 +1299,7 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore offsetAssign.dimType (PHP rejects appending to a string)
         $this->value[$offset] = $value;
     }
 

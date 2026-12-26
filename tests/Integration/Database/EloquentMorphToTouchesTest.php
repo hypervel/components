@@ -63,6 +63,7 @@ class EloquentMorphToTouchesTest extends DatabaseTestCase
         foreach ([
             fn () => $partial->commentable,
             fn () => $partial->commentable()->withDefault(['label' => 'unknown'])->getResults(),
+            fn () => $partial->commentable()->is($partial),
         ] as $read) {
             try {
                 $read();
@@ -79,6 +80,9 @@ class EloquentMorphToTouchesTest extends DatabaseTestCase
         $this->assertSame($settings, $partial->rawSettings());
         $partial->commentable()->associate($post);
         $this->assertTrue($post->is($partial->commentable));
+
+        $partial->setAttribute('commentable_type', null);
+        $this->assertFalse($partial->commentable()->is($partial));
     }
 
     public function testNull(): void

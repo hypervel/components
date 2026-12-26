@@ -102,6 +102,7 @@ abstract class Stream implements IteratorAggregate, Transient
     {
         try {
             $this->context->ensureOpen();
+            // @phpstan-ignore callable.nonCallable (only the first iteration runs the factory and closing prevents iteration)
             $this->iterator = ($this->factory)();
             $this->factory = null;
             $this->context->ensureOpen();

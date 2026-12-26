@@ -324,6 +324,7 @@ class SchemaResolver
                 }
 
                 foreach ($branch->required as $index => $name) {
+                    // @phpstan-ignore property.nonObject (a branch's required names come from its `required` array), method.nonObject (a branch's required names come from its `required` array)
                     $required[$name] ??= $branch->rawSource->get('required')->get($index)->node->location;
                 }
             }

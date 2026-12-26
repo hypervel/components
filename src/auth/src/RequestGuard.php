@@ -43,7 +43,10 @@ class RequestGuard implements Guard
         ?UserProvider $provider = null,
     ) {
         $this->callback = $callback;
-        $this->provider = $provider;
+
+        if ($provider !== null) {
+            $this->provider = $provider;
+        }
     }
 
     /**

@@ -15,6 +15,9 @@ use PDO;
 use PDOStatement;
 use RuntimeException;
 
+use function restore_error_handler;
+use function set_error_handler;
+
 class RlsSessionConfiguratorTest extends TestCase
 {
     use VerifiesDoubles;
@@ -34,6 +37,31 @@ class RlsSessionConfiguratorTest extends TestCase
         $this->assertNull(
             $this->configurator($tenancy)->state($connection),
         );
+    }
+
+    public function testStateIgnoresUnnamedConnections(): void
+    {
+        $tenancy = Double::for(TenancyManager::class)->strict();
+        $tenancy->expects('isBypassed')->never();
+        $tenancy->expects('tenantKey')->never();
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('getName')
+            ->returns(null);
+        $deprecations = [];
+        set_error_handler(function (int $level, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, E_DEPRECATED);
+
+        try {
+            $state = $this->configurator($tenancy)->state($connection);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertNull($state);
+        $this->assertSame([], $deprecations);
     }
 
     /**

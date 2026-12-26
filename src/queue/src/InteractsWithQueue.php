@@ -116,10 +116,10 @@ trait InteractsWithQueue
      */
     public function assertDeleted(): static
     {
-        $this->ensureQueueInteractionsHaveBeenFaked();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         PHPUnit::assertTrue(
-            $this->job->isDeleted(),
+            $job->isDeleted(),
             'Job was expected to be deleted, but was not.'
         );
 
@@ -133,10 +133,10 @@ trait InteractsWithQueue
      */
     public function assertNotDeleted(): static
     {
-        $this->ensureQueueInteractionsHaveBeenFaked();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         PHPUnit::assertFalse(
-            $this->job->isDeleted(),
+            $job->isDeleted(),
             'Job was unexpectedly deleted.'
         );
 
@@ -150,10 +150,10 @@ trait InteractsWithQueue
      */
     public function assertFailed(): static
     {
-        $this->ensureQueueInteractionsHaveBeenFaked();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         PHPUnit::assertTrue(
-            $this->job->hasFailed(),
+            $job->hasFailed(),
             'Job was expected to be manually failed, but was not.'
         );
 
@@ -168,12 +168,13 @@ trait InteractsWithQueue
     public function assertFailedWith(string|Throwable $exception): static
     {
         $this->assertFailed();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         if (is_string($exception) && class_exists($exception) && is_a($exception, Throwable::class, true)) {
             PHPUnit::assertInstanceOf(
                 $exception,
-                $this->job->failedWith, // @phpstan-ignore property.notFound (FakeJob test-double property)
-                'Expected job to be manually failed with [' . $exception . '] but job failed with [' . get_debug_type($this->job->failedWith) . '].' // @phpstan-ignore property.notFound (FakeJob test-double property)
+                $job->failedWith,
+                'Expected job to be manually failed with [' . $exception . '] but job failed with [' . get_debug_type($job->failedWith) . '].'
             );
 
             return $this;
@@ -185,20 +186,20 @@ trait InteractsWithQueue
 
         PHPUnit::assertInstanceOf(
             $exception::class,
-            $this->job->failedWith, // @phpstan-ignore property.notFound (FakeJob test-double property)
-            'Expected job to be manually failed with [' . $exception::class . '] but job failed with [' . get_debug_type($this->job->failedWith) . '].' // @phpstan-ignore property.notFound (FakeJob test-double property)
+            $job->failedWith,
+            'Expected job to be manually failed with [' . $exception::class . '] but job failed with [' . get_debug_type($job->failedWith) . '].'
         );
 
         PHPUnit::assertEquals(
             $exception->getCode(),
-            $this->job->failedWith->getCode(),
-            'Expected exception code [' . $exception->getCode() . '] but job failed with exception code [' . $this->job->failedWith->getCode() . '].'
+            $job->failedWith->getCode(),
+            'Expected exception code [' . $exception->getCode() . '] but job failed with exception code [' . $job->failedWith->getCode() . '].'
         );
 
         PHPUnit::assertEquals(
             $exception->getMessage(),
-            $this->job->failedWith->getMessage(),
-            'Expected exception message [' . $exception->getMessage() . '] but job failed with exception message [' . $this->job->failedWith->getMessage() . '].'
+            $job->failedWith->getMessage(),
+            'Expected exception message [' . $exception->getMessage() . '] but job failed with exception message [' . $job->failedWith->getMessage() . '].'
         );
 
         return $this;
@@ -211,10 +212,10 @@ trait InteractsWithQueue
      */
     public function assertNotFailed(): static
     {
-        $this->ensureQueueInteractionsHaveBeenFaked();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         PHPUnit::assertFalse(
-            $this->job->hasFailed(),
+            $job->hasFailed(),
             'Job was unexpectedly failed manually.'
         );
 
@@ -228,18 +229,18 @@ trait InteractsWithQueue
      */
     public function assertReleased(DateInterval|DateTimeInterface|int|null $delay = null): static
     {
-        $this->ensureQueueInteractionsHaveBeenFaked();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         $delay = $delay === null ? null : $this->secondsUntil($delay);
 
         PHPUnit::assertTrue(
-            $this->job->isReleased(),
+            $job->isReleased(),
             'Job was expected to be released, but was not.'
         );
 
         if (! is_null($delay)) {
             // A fake job released directly can hold a date or interval instead of seconds.
-            $actual = $this->secondsUntil($this->job->releaseDelay); // @phpstan-ignore property.notFound (FakeJob test-double property)
+            $actual = $this->secondsUntil($job->releaseDelay);
 
             PHPUnit::assertSame(
                 $delay,
@@ -258,10 +259,10 @@ trait InteractsWithQueue
      */
     public function assertNotReleased(): static
     {
-        $this->ensureQueueInteractionsHaveBeenFaked();
+        $job = $this->ensureQueueInteractionsHaveBeenFaked();
 
         PHPUnit::assertFalse(
-            $this->job->isReleased(),
+            $job->isReleased(),
             'Job was unexpectedly released.'
         );
 
@@ -269,15 +270,17 @@ trait InteractsWithQueue
     }
 
     /**
-     * Ensure that queue interactions have been faked.
+     * Get the fake job, ensuring that queue interactions have been faked.
      *
      * @throws RuntimeException
      */
-    private function ensureQueueInteractionsHaveBeenFaked(): void
+    private function ensureQueueInteractionsHaveBeenFaked(): FakeJob
     {
         if (! $this->job instanceof FakeJob) {
             throw new RuntimeException('Queue interactions have not been faked.');
         }
+
+        return $this->job;
     }
 
     /**

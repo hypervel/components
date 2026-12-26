@@ -260,9 +260,9 @@ class JobPayload implements ArrayAccess
     /**
      * Get the "display name" for the job.
      */
-    public function displayName(): ?string
+    public function displayName(): string
     {
-        return Arr::get($this->decoded, 'displayName');
+        return $this->decoded['displayName'];
     }
 
     /**
@@ -286,6 +286,7 @@ class JobPayload implements ArrayAccess
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore offsetAccess.invalidOffset (a payload is not appended to)
         $this->decoded[$offset] = $value;
     }
 

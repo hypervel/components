@@ -18,6 +18,8 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class ModelCastHelperTest extends PHPStanTestCase
 {
     private ReflectionProvider $reflectionProvider;
@@ -105,6 +107,6 @@ class ModelCastHelperTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

@@ -42,7 +42,7 @@ class AuthenticateSession implements AuthenticatesSessions
      */
     public function handle(Request $request, Closure $next): mixed
     {
-        if (! $request->hasSession() || ! ($user = $request->user()) || ! $user->getAuthPassword()) {
+        if (! $request->hasSession() || ! ($user = $request->user()) || ! ($passwordHash = $user->getAuthPassword())) {
             return $next($request);
         }
 
@@ -53,7 +53,7 @@ class AuthenticateSession implements AuthenticatesSessions
             $passwordHashFromCookie = is_string($recaller) ? (explode('|', $recaller)[2] ?? null) : null;
 
             if (! $passwordHashFromCookie
-                || ! $this->validatePasswordHash($request->user()->getAuthPassword(), $passwordHashFromCookie)) {
+                || ! $this->validatePasswordHash($passwordHash, $passwordHashFromCookie)) {
                 $this->logout($request);
             }
         }
@@ -65,7 +65,7 @@ class AuthenticateSession implements AuthenticatesSessions
             $sessionPasswordHash = $request->session()->get('password_hash_' . $this->auth->getDefaultDriver());
         }
 
-        if (! $this->validatePasswordHash($request->user()->getAuthPassword(), $sessionPasswordHash)) {
+        if (! $this->validatePasswordHash($passwordHash, $sessionPasswordHash)) {
             $this->logout($request);
         }
 

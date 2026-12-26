@@ -235,6 +235,7 @@ trait HasAssignedModels
      */
     private function resolveDefaultModelClass(?string $modelClass): string
     {
+        // @phpstan-ignore return.type (a guard without a user model fails on the return type)
         return $modelClass
             ?? Config::defaultModel()
             ?? getModelForGuard(Guard::getRoleOrPermissionGuard($this));

@@ -133,6 +133,7 @@ abstract class Provider implements Stringable, ProviderContract
 
         // @phpstan-ignore return.type (numeric keys supply providers and named keys supply model names or null)
         return (new Collection($providers))->mapWithKeys(fn (mixed $value, int|string $key): array => is_numeric($key)
+            // @phpstan-ignore argument.type (a provider listed without a model is named)
             ? [self::nameOf($value) => null]
             : [$key => $value])->all();
     }

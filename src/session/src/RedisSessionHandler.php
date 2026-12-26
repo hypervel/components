@@ -1032,6 +1032,7 @@ class RedisSessionHandler implements CanManageUserSessions, SessionHandlerInterf
      */
     protected function ipAddress(): ?string
     {
+        // @phpstan-ignore method.nonObject (called only when a container is set)
         return $this->container->make('request')->ip();
     }
 
@@ -1041,6 +1042,7 @@ class RedisSessionHandler implements CanManageUserSessions, SessionHandlerInterf
     protected function userAgent(): string
     {
         return mb_substr(
+            // @phpstan-ignore method.nonObject (called only when a container is set)
             mb_convert_encoding((string) $this->container->make('request')->header('User-Agent'), 'UTF-8'),
             0,
             500,

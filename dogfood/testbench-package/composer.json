@@ -50,8 +50,8 @@
             "cooldown": {
                 "period": "1 day",
                 "ignore": {
-                    "spomky-labs/pki-framework": {
-                        "constraint": "1.6.5",
+                    "nesbot/carbon": {
+                        "constraint": "3.17.0",
                         "reason": "Allow the patched release while earlier versions are blocked by security advisories."
                     }
                 }

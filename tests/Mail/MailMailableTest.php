@@ -467,6 +467,14 @@ class MailMailableTest extends TestCase
         }
     }
 
+    public function testEnvelopeWithoutASenderIsNotFromAnAddress(): void
+    {
+        $envelope = new Envelope(subject: 'Test');
+
+        $this->assertFalse($envelope->isFrom('taylor@laravel.com'));
+        $this->assertFalse($envelope->isFrom('taylor@laravel.com', 'Taylor Otwell'));
+    }
+
     public function testMailableSetsSubjectCorrectly(): void
     {
         $mailable = new WelcomeMailableStub;

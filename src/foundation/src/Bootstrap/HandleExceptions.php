@@ -159,16 +159,18 @@ class HandleExceptions
      */
     public function handleDeprecationError(string $message, string $file, int $line, int $level = E_DEPRECATED): void
     {
-        if ($this->shouldIgnoreDeprecationErrors()) {
+        $app = static::$app;
+
+        if ($app === null || $this->shouldIgnoreDeprecationErrors()) {
             return;
         }
 
-        if (! static::$app->bound('config')) {
+        if (! $app->bound('config')) {
             return;
         }
 
         try {
-            $logger = static::$app->make(LogManager::class);
+            $logger = $app->make(LogManager::class);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -177,7 +179,7 @@ class HandleExceptions
             return;
         }
 
-        $config = static::$app->make('config');
+        $config = $app->make('config');
 
         // Invalid configuration must remain visible even when reporting failures are ignored.
         $this->ensureDeprecationLoggerIsConfigured($config);
@@ -279,6 +281,7 @@ class HandleExceptions
         }
 
         // Swoole callbacks own response emission; this global backstop has no native response.
+        // @phpstan-ignore method.nonObject (the handlers are registered after `bootstrap()` sets the application)
         if (! static::$app->runningInConsole()) {
             return;
         }
@@ -420,6 +423,7 @@ class HandleExceptions
      */
     protected function getExceptionHandler(): ExceptionHandler
     {
+        // @phpstan-ignore method.nonObject (the handlers are registered after `bootstrap()` sets the application)
         return static::$app->make(ExceptionHandler::class);
     }
 
@@ -497,6 +501,7 @@ class HandleExceptions
 
             if ((fn () => $this->enabled ?? false)->call($instance)) { // @phpstan-ignore nullCoalesce.property (Closure::call() rebinds $this to ErrorHandler; PHPStan cannot model this)
                 $instance->disable();
+                // @phpstan-ignore argument.type (PHPUnit's handler is enabled only inside a test, which passes itself)
                 $instance->enable($testCase);
             }
         }

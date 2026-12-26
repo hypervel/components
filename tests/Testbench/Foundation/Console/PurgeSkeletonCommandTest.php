@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Foundation\Console;
 
+use Hypervel\Console\OutputStyle;
+use Hypervel\Console\View\Components\Factory;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
@@ -20,6 +22,7 @@ use Override;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 
 use function dirname;
 use function Hypervel\Filesystem\join_paths;
@@ -320,6 +323,8 @@ class PurgeSkeletonCommandHarness extends PurgeSkeletonCommand
         parent::__construct();
 
         $this->statuses = $statuses;
+        $this->output = new OutputStyle(new ArrayInput([]), new NullOutput);
+        $this->components = new Factory($this->output);
     }
 
     public function call(SymfonyCommand|string $command, array $arguments = []): int

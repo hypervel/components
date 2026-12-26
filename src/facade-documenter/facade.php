@@ -294,7 +294,9 @@ function determineFqcn($class, $source)
         return resolveCanonicalClassName($fqcn) ?? $fqcn;
     }
 
-    [$firstSegment, $remainder] = array_pad(explode('\\', $class, 2), 2, null);
+    $segments = explode('\\', $class, 2);
+    $firstSegment = $segments[0];
+    $remainder = $segments[1] ?? null;
 
     foreach (resolveClassImports($source) as $alias => $importedFqcn) {
         if (strcasecmp($alias, $firstSegment) !== 0) {
@@ -764,7 +766,8 @@ function qualifyFacadeDocNode(ReflectionClassDocblockContext|ReflectionMethodDec
  *
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
  * @param TypeNode $typeNode
- * @return null|string
+ * @param positive-int $depth
+ * @return ($depth is 1 ? null|string : string)
  */
 function resolveDocblockTypes($method, $typeNode, int $depth = 1)
 {
@@ -836,7 +839,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
             }
 
             $genericArgs = collect($typeNode->genericTypes)
-                ->map(function (TypeNode $node, int $index) use ($method, $typeNode, $depth): ?string {
+                ->map(function (TypeNode $node, int $index) use ($method, $typeNode, $depth): string {
                     $variance = $typeNode->variances[$index] ?? GenericTypeNode::VARIANCE_INVARIANT;
 
                     // Match GenericTypeNode's rendering: '*' is stored as mixed with
@@ -1023,6 +1026,7 @@ function resolveDocblockTypes($method, $typeNode, int $depth = 1)
  *
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
  * @param TypeNode $typeNode
+ * @param positive-int $depth
  * @return list<string>
  */
 function resolveDocblockUnionMembers($method, $typeNode, int $depth): array
@@ -1069,6 +1073,7 @@ function resolveDocblockUnionMembers($method, $typeNode, int $depth): array
  * Resolve a template bound from the method or its declaring class or trait.
  *
  * @param ReflectionClassDocblockContext|ReflectionMethodDecorator $method
+ * @param positive-int $depth
  */
 function resolveTemplateType($method, string $name, int $depth): ?string
 {

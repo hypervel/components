@@ -17,7 +17,9 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
+use PhpOption\None;
 use PhpOption\Option;
+use PhpOption\Some;
 use RuntimeException;
 
 use function addslashes;
@@ -437,29 +439,19 @@ class Env
      */
     protected static function getOption(string $key): Option
     {
-        return Option::fromValue(static::getRepository()->get($key))
-            ->map(function ($value) {
-                switch (strtolower($value)) {
-                    case 'true':
-                    case '(true)':
-                        return true;
-                    case 'false':
-                    case '(false)':
-                        return false;
-                    case 'empty':
-                    case '(empty)':
-                        return '';
-                    case 'null':
-                    case '(null)':
-                        return;
-                }
+        $value = static::getRepository()->get($key);
 
-                if (preg_match('/\A([\'"])(.*)\1\z/', $value, $matches)) {
-                    return $matches[2];
-                }
+        if ($value === null) {
+            return None::create();
+        }
 
-                return $value;
-            });
+        return new Some(match (strtolower($value)) {
+            'true', '(true)' => true,
+            'false', '(false)' => false,
+            'empty', '(empty)' => '',
+            'null', '(null)' => null,
+            default => preg_match('/\A([\'"])(.*)\1\z/', $value, $matches) ? $matches[2] : $value,
+        });
     }
 
     /**

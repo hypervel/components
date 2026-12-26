@@ -23,8 +23,10 @@ class FlowCollectionComposer
 {
     /**
      * Compose flow values and pairs while preserving comments and delimiter diagnostics.
+     *
+     * @return array{int, int, int} the collection's range
      */
-    public static function compose(NodeComposer $composer, FlowCollection $token, Mapping|Sequence $collection, int $depth): void
+    public static function compose(NodeComposer $composer, FlowCollection $token, Mapping|Sequence $collection, int $depth): array
     {
         $mapping = $collection instanceof Mapping;
         $name = $mapping ? 'flow mapping' : 'flow sequence';
@@ -216,6 +218,6 @@ class FlowCollectionComposer
             $collection->comment = ($collection->comment === null ? '' : $collection->comment . "\n") . $end['comment'];
         }
 
-        $collection->range = [$token->offset, $valueEnd, $end['offset']];
+        return $collection->range = [$token->offset, $valueEnd, $end['offset']];
     }
 }

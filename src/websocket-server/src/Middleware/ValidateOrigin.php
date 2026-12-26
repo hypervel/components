@@ -41,6 +41,7 @@ class ValidateOrigin
             return $next($request);
         }
 
+        // @phpstan-ignore argument.type (a received header has a string value)
         $origin = count($headers) === 1 ? Origin::fromHeader($headers[0]) : null;
 
         // A browser sends the application's cookies only to the host it connects to, so an Origin

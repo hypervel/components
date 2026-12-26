@@ -118,6 +118,7 @@ class Route
      */
     public function namedMethod(): string
     {
+        // @phpstan-ignore argument.type (only named routes are written to a named file)
         return $this->finalJsMethod(Str::afterLast($this->name(), '.'));
     }
 
@@ -128,6 +129,7 @@ class Route
     {
         return $this->hasInvokableController()
             ? Str::start($this->base->getActionName(), '\\')
+            // @phpstan-ignore argument.type (a controller route that is not invokable has a controller class)
             : Str::start($this->base->getControllerClass(), '\\');
     }
 

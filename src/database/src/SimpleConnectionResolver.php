@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database;
 
+use InvalidArgumentException;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
@@ -45,7 +46,7 @@ class SimpleConnectionResolver implements ConnectionResolverInterface
         }
 
         $name = $name === null || $name === ''
-            ? $this->getDefaultConnection()
+            ? $this->getDefaultConnection() ?? throw new InvalidArgumentException('No default database connection is configured.')
             : $name;
 
         return $this->manager->resolveConnectionDirectly($name);

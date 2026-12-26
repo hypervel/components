@@ -148,7 +148,6 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 if ($this->event?->hasListeners(RequestReceived::class)) {
                     $this->event->dispatch(new RequestReceived(
                         request: $httpRequest,
-                        response: null,
                         server: $this->serverName,
                     ));
                 }
@@ -197,6 +196,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
 
                 if ($httpResponse->getStatusCode() === Response::HTTP_SWITCHING_PROTOCOLS) {
                     /** @var class-string $class */
+                    // @phpstan-ignore method.nonObject (the handshake matched a route)
                     $class = $this->getRouter()->current()->getControllerClass();
                     $instance = $this->container->make($class);
                     $server = $this->getServer();

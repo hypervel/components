@@ -32,7 +32,9 @@ class TransientTokenController
         }
 
         return (new Response('Refreshed.'))->withCookie($this->cookieFactory->make(
+            // @phpstan-ignore method.nonObject (Passport's approval routes require authentication)
             $user->getAuthIdentifier(),
+            // @phpstan-ignore argument.type (a started session has a token)
             $request->session()->token()
         ));
     }

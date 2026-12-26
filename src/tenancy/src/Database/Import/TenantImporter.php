@@ -925,6 +925,7 @@ class TenantImporter
                 );
                 $budget->consume($previous->rowBytes + $previous->fileBytes);
                 $last = $sequence === $entry['object_count'];
+                /** @var TenantArchiveResult $result The reader ran the restore callback. */
                 if ($result->completed && $last) {
                     ++$index;
                     $sequence = 1;

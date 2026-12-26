@@ -6,9 +6,11 @@ namespace Hypervel\SdkGenerator\Generation;
 
 use Hypervel\SdkGenerator\Exceptions\InvalidDefinitionException;
 use Hypervel\SdkGenerator\Exceptions\InvalidOpenApiException;
+use Hypervel\SdkGenerator\OpenApi\MediaType;
 use Hypervel\SdkGenerator\OpenApi\Model\CompiledForm;
 use Hypervel\SdkGenerator\OpenApi\Model\Encoding;
 use Hypervel\SdkGenerator\OpenApi\Model\FormField;
+use Hypervel\SdkGenerator\OpenApi\Model\MediaContent;
 use Hypervel\SdkGenerator\OpenApi\Model\MediaSelection;
 use Hypervel\SdkGenerator\OpenApi\Model\RequestBody;
 use Hypervel\SdkGenerator\OpenApi\Model\SchemaDirection;
@@ -45,6 +47,8 @@ class FormCompiler
 
     /**
      * Compile named form fields without synthesizing a Swagger object schema.
+     *
+     * @param MediaSelection&object{content: MediaContent} $media
      */
     public function compile(RequestBody $body, MediaSelection $media): CompiledForm
     {
@@ -55,10 +59,11 @@ class FormCompiler
         if ($body->fields !== []) {
             foreach ($body->fields as $parameter) {
                 $declarations[$parameter->name] = $parameter->declaration;
+                // @phpstan-ignore argument.type (a Swagger form parameter is its own schema)
                 $use = new SchemaUse($parameter->schema, SchemaDirection::Input, inline: true);
 
-                if ($parameter->schema->get('type')?->node->value === 'file') {
-                    $fields[$parameter->name] = new FormField(ValueCodec::Raw, $use, [$this->contentTypes->resolve($use)], ['string']);
+                if ($use->source->get('type')?->node->value === 'file') {
+                    $fields[$parameter->name] = new FormField(ValueCodec::Raw, $use, [MediaType::parse('application/octet-stream')], ['string']);
                 } else {
                     $fields[$parameter->name] = new FormField(
                         ValueCodec::Style,
@@ -93,7 +98,6 @@ class FormCompiler
             );
 
             if ($field === null) {
-                // @phpstan-ignore offsetAccess.notFound (only a constraint can forbid a value)
                 $restriction = $constraints[array_key_last($constraints)]->node->location;
 
                 if (in_array((string) $name, $form->shape->required, true)) {

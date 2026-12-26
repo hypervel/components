@@ -13,6 +13,8 @@ trait GuardsProcessOutput
 {
     /**
      * Stop the process if its output callback fails.
+     *
+     * @return ($output is null ? null : Closure)
      */
     protected function guardProcessOutput(Process $process, ?callable $output): ?Closure
     {

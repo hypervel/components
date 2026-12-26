@@ -952,6 +952,7 @@ class Migrator
             $grammar = $connection->getSchemaGrammar();
         }
 
+        // @phpstan-ignore return.type (a driver without a schema grammar fails on the return type)
         return $grammar;
     }
 

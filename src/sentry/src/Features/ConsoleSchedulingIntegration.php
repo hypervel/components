@@ -538,12 +538,13 @@ class ConsoleSchedulingIntegration extends Feature
         $cacheKey = $this->buildCacheKey($scheduled->mutexName(), $checkInSlug);
 
         $state = FeatureState::existing();
-        $checkIn = $state->scheduledCheckIns[$cacheKey] ?? null;
 
-        if ($checkIn !== null) {
-            unset($state->scheduledCheckIns[$cacheKey]);
-            $this->sendFinalCheckIn($checkIn, $status);
+        if ($state === null || ($checkIn = $state->scheduledCheckIns[$cacheKey] ?? null) === null) {
+            return;
         }
+
+        unset($state->scheduledCheckIns[$cacheKey]);
+        $this->sendFinalCheckIn($checkIn, $status);
     }
 
     /**
@@ -599,6 +600,7 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function createCheckIn(string $slug, CheckInStatus $status): CheckIn
     {
+        // @phpstan-ignore method.nonObject (the Sentry hub is created with a client)
         $options = SentrySdk::getCurrentHub()->getClient()->getOptions();
 
         return new CheckIn(

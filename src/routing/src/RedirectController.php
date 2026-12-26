@@ -18,6 +18,7 @@ class RedirectController extends Controller
      */
     public function __invoke(Request $request, UrlGenerator $url): RedirectResponse
     {
+        // @phpstan-ignore method.nonObject (a controller runs for a matched route)
         $parameters = new Collection($request->route()->parameters());
 
         $status = $parameters->get('status');
@@ -31,6 +32,7 @@ class RedirectController extends Controller
         ]))->bind($request);
 
         $parameters = $parameters->only(
+            // @phpstan-ignore method.nonObject (the route is compiled before this runs)
             $route->getCompiled()->getPathVariables()
         )->all();
 

@@ -10,6 +10,7 @@ use Hypervel\Contracts\View\View;
 use Hypervel\Support\Arr;
 use Hypervel\View\ComponentSlot;
 use Hypervel\View\RenderState;
+use InvalidArgumentException;
 
 use function array_key_exists;
 use function array_merge;
@@ -48,7 +49,7 @@ trait ManagesComponents
     {
         $name = Arr::first($names, function ($item) {
             return $this->exists($item);
-        });
+        }) ?? throw new InvalidArgumentException('None of the views in the given array exist.');
 
         $this->startComponent($name, $data);
     }
@@ -161,6 +162,7 @@ trait ManagesComponents
     {
         $state = RenderState::current();
         $current = $this->currentComponent();
+        // @phpstan-ignore offsetAccess.nonArray (a slot was started)
         [$name, $attributes] = array_pop($state->slotStack[$current]);
 
         // @phpstan-ignore argument.type (the buffer opened when the slot started is still active)

@@ -73,6 +73,8 @@ class AuthorizationException extends Exception
 
     /**
      * Determine if the HTTP status code has been set.
+     *
+     * @phpstan-assert-if-true !null $this->status()
      */
     public function hasStatus(): bool
     {

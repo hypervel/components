@@ -23,6 +23,8 @@ use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 use UnitEnum;
 
+use function array_filter;
+use function array_map;
 use function filter_var;
 use function func_get_args;
 use function Hypervel\Support\enum_try_from;
@@ -525,10 +527,10 @@ trait InteractsWithData
             return [];
         }
 
-        return $this->collect($key)
-            ->map(fn ($value) => enum_try_from($enumClass, $value))
-            ->filter()
-            ->all();
+        return array_filter(array_map(
+            fn ($value) => enum_try_from($enumClass, $value),
+            $this->collect($key)->all()
+        ));
     }
 
     /**

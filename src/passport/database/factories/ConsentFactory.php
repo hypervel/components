@@ -33,6 +33,7 @@ class ConsentFactory extends Factory
         return [
             'client_id' => ClientFactory::new(),
             'provider' => 'users',
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'user_id' => $this->faker->randomNumber(),
             'scopes' => [],
             'permissions' => [],

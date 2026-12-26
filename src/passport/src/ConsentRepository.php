@@ -32,6 +32,8 @@ class ConsentRepository
 
     /**
      * Begin issuance and lock an approval, optionally creating a new authorization.
+     *
+     * @return ($create is true ? Consent : null|Consent)
      */
     public function lockForUser(string $clientId, ?string $provider, int|string $userId, bool $create = true): ?Consent
     {

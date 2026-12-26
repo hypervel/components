@@ -45,7 +45,6 @@ use function in_array;
 use function is_a;
 use function is_null;
 use function is_string;
-use function preg_replace;
 use function serialize;
 use function spl_object_id;
 use function str_replace;
@@ -232,6 +231,8 @@ class Event
 
     /**
      * Determine if the event has been configured to repeat multiple times per minute.
+     *
+     * @phpstan-assert-if-true int $this->repeatSeconds
      */
     public function isRepeatable(): bool
     {
@@ -270,6 +271,7 @@ class Event
         }
 
         return $container->make(KernelContract::class)
+            // @phpstan-ignore argument.type (only callback events have no command, and they override `execute()`)
             ->call($this->command);
     }
 
@@ -282,6 +284,7 @@ class Event
 
         /** @var ApplicationContract $container */
         $process = Process::fromShellCommandline(
+            // @phpstan-ignore argument.type (only callback events have no command, and they override `execute()`)
             $this->command,
             $container->basePath(),
             ['__HYPERVEL_CONTEXT' => $context],
@@ -907,6 +910,7 @@ class Event
             return $this->description;
         }
 
+        // @phpstan-ignore return.type (only callback events have no command, and they override this method)
         return $this->command;
     }
 
@@ -1074,7 +1078,7 @@ class Event
             Application::artisanBinary(),
         ], [
             'php',
-            preg_replace("#['\"]#", '', Application::artisanBinary()),
+            str_replace(["'", '"'], '', Application::artisanBinary()),
         ], $command);
     }
 

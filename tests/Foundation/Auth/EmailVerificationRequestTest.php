@@ -62,6 +62,12 @@ class EmailVerificationRequestTest extends TestCase
             ->assertForbidden();
     }
 
+    public function testAuthorizeReturnsFalseWithoutAUser(): void
+    {
+        $this->get('/email/verify/123/' . sha1('user@example.com'))
+            ->assertForbidden();
+    }
+
     public function testFulfillMarksEmailAsVerifiedAndDispatchesEvent(): void
     {
         Event::fake([Verified::class]);

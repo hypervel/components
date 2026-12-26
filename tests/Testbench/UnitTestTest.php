@@ -52,7 +52,7 @@ class UnitTestTestbenchTestCase extends TestbenchTestCase
 
     public function application(): ?ApplicationContract
     {
-        return $this->app;
+        return $this->app ?? null;
     }
 
     #[UnitTest]

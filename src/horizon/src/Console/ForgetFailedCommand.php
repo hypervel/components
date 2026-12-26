@@ -49,13 +49,18 @@ class ForgetFailedCommand extends Command
             return null;
         }
 
-        if (! $this->argument('id')) {
+        $id = $this->argument('id');
+
+        // A failed job ID of "0" is valid; only an omitted or empty argument means no ID.
+        if ($id === null || $id === '') {
             $this->components->error('No failed job ID provided.');
+
+            return 1;
         }
 
-        $repository->deleteFailed($this->argument('id'));
+        $repository->deleteFailed($id);
 
-        if ($this->hypervel->make(FailedJobProviderInterface::class)->forget($this->argument('id'))) {
+        if ($this->hypervel->make(FailedJobProviderInterface::class)->forget($id)) {
             $this->components->info('Failed job deleted successfully!');
         } else {
             $this->components->error('No failed job matches the given ID.');

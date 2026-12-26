@@ -132,7 +132,7 @@ class JwtServiceProvider extends ServiceProvider
 
                 $guard = new JwtGuard(
                     name: $name,
-                    provider: $authManager->createUserProvider($config['provider']),
+                    provider: $authManager->createUserProvider($config['provider']) ?? throw new InvalidArgumentException("Authentication user provider [{$config['provider']}] is not defined."),
                     jwtManager: $app->make('jwt'),
                     claimFactory: $app->make(ClaimFactory::class),
                     parser: $app->make(Parser::class),

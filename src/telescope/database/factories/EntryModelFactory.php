@@ -24,14 +24,18 @@ class EntryModelFactory extends Factory
     public function definition(): array
     {
         return [
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'uuid' => $this->faker->uuid(),
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'batch_id' => $this->faker->uuid(),
+            // @phpstan-ignore method.nonObject (the package's factories need Faker)
             'type' => $this->faker->randomElement([
                 EntryType::CACHE, EntryType::CLIENT_REQUEST, EntryType::COMMAND, EntryType::DUMP, EntryType::EVENT,
                 EntryType::EXCEPTION, EntryType::JOB, EntryType::LOG, EntryType::MAIL, EntryType::MODEL,
                 EntryType::NOTIFICATION, EntryType::QUERY, EntryType::REDIS, EntryType::REVERB,
                 EntryType::REQUEST, EntryType::SCHEDULED_TASK,
             ]),
+            // @phpstan-ignore method.nonObject (the package's factories need Faker), method.nonObject (the package's factories need Faker)
             'content' => [$this->faker->word() => $this->faker->word()],
         ];
     }

@@ -338,6 +338,7 @@ class ModelCompiler
         if ($operation->body !== null) {
             yield $operation->body->source->rawSource;
             yield $operation->body->source->declaration;
+            // @phpstan-ignore property.nonObject (a request body's media is selected with its content)
             yield $operation->body->media->content->rawSource;
 
             foreach ($operation->body->form->fields ?? [] as $field) {

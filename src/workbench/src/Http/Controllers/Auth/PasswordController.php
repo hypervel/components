@@ -22,6 +22,7 @@ class PasswordController extends Controller
             'password' => ['required', Password::defaults(), 'confirmed'],
         ]);
 
+        // @phpstan-ignore method.nonObject (Workbench's account routes require authentication)
         $request->user()->update([
             'password' => Hash::make($validated['password']),
         ]);

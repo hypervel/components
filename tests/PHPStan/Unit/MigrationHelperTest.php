@@ -28,6 +28,7 @@ use ReflectionClass;
 use ReflectionProperty;
 
 use function array_map;
+use function dirname;
 use function sprintf;
 use function touch;
 
@@ -44,7 +45,7 @@ class MigrationHelperTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon', __DIR__ . '/../Fixtures/Bootstrap/Billing/extension.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon', dirname(__DIR__) . '/Fixtures/Bootstrap/Billing/extension.neon'];
     }
 
     #[Test]

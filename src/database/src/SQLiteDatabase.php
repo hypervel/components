@@ -7,7 +7,6 @@ namespace Hypervel\Database;
 use InvalidArgumentException;
 use SensitiveParameter;
 
-use function array_pad;
 use function explode;
 use function is_string;
 use function parse_str;
@@ -39,17 +38,13 @@ class SQLiteDatabase
             return false;
         }
 
-        [$path, $query] = array_pad(
-            explode('?', substr($database, strlen('file:')), 2),
-            2,
-            null
-        );
+        $parts = explode('?', substr($database, strlen('file:')), 2);
 
-        if (rawurldecode($path) === ':memory:') {
+        if (rawurldecode($parts[0]) === ':memory:') {
             return true;
         }
 
-        parse_str($query ?? '', $parameters);
+        parse_str($parts[1] ?? '', $parameters);
 
         return ($parameters['mode'] ?? null) === 'memory';
     }

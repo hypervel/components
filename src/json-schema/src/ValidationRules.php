@@ -14,6 +14,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Number;
 use Hypervel\Validation\Rule;
 use InvalidArgumentException;
+use RuntimeException;
 use stdClass;
 
 use function array_diff;
@@ -31,6 +32,7 @@ use function is_array;
 use function is_bool;
 use function is_null;
 use function is_numeric;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function str_ends_with;
@@ -596,6 +598,7 @@ class ValidationRules
      */
     protected function escapeDelimiter(string $pattern): string
     {
-        return preg_replace('~(?<!\\\)((?:\\\\\\\)*)/~', '$1\/', $pattern);
+        return preg_replace('~(?<!\\\)((?:\\\\\\\)*)/~', '$1\/', $pattern)
+            ?? throw new RuntimeException(preg_last_error_msg());
     }
 }

@@ -381,7 +381,7 @@ class SwooleHandler
 
         $stats = $connection->stats;
         $elapsed = hrtime(true) / 1e9 - $started;
-        if ($failure !== null || $this->closed || $this->maxIdleConnections === 0
+        if ($failure !== null || $this->closed || $this->maxIdleConnections <= 0
             || ! $connection->client->isConnected() || strlen($raw->body) > self::MAX_IDLE_RESPONSE_SIZE) {
             $connection->client->close();
         } else {

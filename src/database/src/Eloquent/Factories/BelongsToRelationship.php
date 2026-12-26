@@ -85,7 +85,7 @@ class BelongsToRelationship
      */
     public function associate(Model $model): void
     {
-        if ($this->resolvedInstance !== null && $this->belongsToResolvedInstance($model)) {
+        if ($this->resolvedInstance !== null && $this->belongsToResolvedInstance($model, $this->resolvedInstance)) {
             $model->setRelation($this->relationship, $this->resolvedInstance);
         }
     }
@@ -98,7 +98,7 @@ class BelongsToRelationship
         if ($this->resolvedInstance !== null
             && $model->relationLoaded($this->relationship)
             && $model->getRelation($this->relationship) === $this->resolvedInstance
-            && ! $this->belongsToResolvedInstance($model)) {
+            && ! $this->belongsToResolvedInstance($model, $this->resolvedInstance)) {
             $model->unsetRelation($this->relationship);
         }
     }
@@ -106,18 +106,18 @@ class BelongsToRelationship
     /**
      * Determine if the given child model's keys point to the resolved parent.
      */
-    protected function belongsToResolvedInstance(Model $model): bool
+    protected function belongsToResolvedInstance(Model $model, Model $parent): bool
     {
         $relationship = $model->{$this->relationship}();
 
         if ($relationship instanceof MorphTo
-            && $model->getAttribute($relationship->getMorphType()) !== $this->resolvedInstance->getMorphClass()) {
+            && $model->getAttribute($relationship->getMorphType()) !== $parent->getMorphClass()) {
             return false;
         }
 
-        $key = $relationship->getOwnerKeyName() ?? $this->resolvedInstance->getKeyName();
+        $key = $relationship->getOwnerKeyName() ?? $parent->getKeyName();
 
-        return $this->resolvedInstance->matchesForeignKey($key, $this->resolvedInstance->{$key}, $relationship->getParentKey());
+        return $parent->matchesForeignKey($key, $parent->{$key}, $relationship->getParentKey());
     }
 
     /**

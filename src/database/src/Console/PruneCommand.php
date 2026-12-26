@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\ModelDiscovery;
 use Hypervel\Database\Events\ModelPruningFinished;
 use Hypervel\Database\Events\ModelPruningStarting;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -111,16 +112,30 @@ class PruneCommand extends Command
     protected function models(): Collection
     {
         $models = $this->option('model');
-        $except = $this->option('except');
+        $except = Arr::wrap($this->option('except'));
 
         if ($models && $except) {
             throw new InvalidArgumentException('The --model and --except options cannot be combined.');
         }
 
+        if (in_array(null, $except, true)) {
+            throw new InvalidArgumentException('The --except option requires a value.');
+        }
+
         if ($models) {
-            return (new Collection($models))
-                ->filter(static fn (?string $model) => is_a($model, Model::class, true))
-                ->values();
+            $prunable = [];
+
+            foreach (Arr::wrap($models) as $model) {
+                if ($model === null) {
+                    throw new InvalidArgumentException('The --model option requires a value.');
+                }
+
+                if (is_a($model, Model::class, true)) {
+                    $prunable[] = $model;
+                }
+            }
+
+            return new Collection($prunable);
         }
 
         return $this->hypervel->make(ModelDiscovery::class)
@@ -142,7 +157,7 @@ class PruneCommand extends Command
     {
         if (! empty($path = $this->option('path'))) {
             return (new Collection($path))
-                ->map(fn ($path) => base_path($path))
+                ->map(fn ($path) => base_path($path ?? throw new InvalidArgumentException('The --path option requires a value.')))
                 ->all();
         }
 

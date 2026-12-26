@@ -38,7 +38,7 @@ class DirectConnector implements Connector
         $methods = ($this->methodsResolver)($connection);
 
         // ext-ssh2 warns before returning false; Swoole confines suppression to this coroutine.
-        $session = @ssh2_connect($host, $port, $methods === [] ? null : $methods);
+        $session = $methods === [] ? @ssh2_connect($host, $port) : @ssh2_connect($host, $port, $methods);
 
         if (! is_resource($session)) {
             throw new ConnectionException("Unable to connect to SSH host [{$host}:{$port}].");

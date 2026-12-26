@@ -191,15 +191,17 @@ class PooledConnection implements PoolConnection
 
     /**
      * Reconnect to the database.
+     *
+     * @phpstan-assert-if-true !=null $this->connection
      */
     public function reconnect(): bool
     {
         $this->closeDriverConnection();
 
         $sharedPdo = $this->pool->getSharedInMemorySqlitePdo();
-        $this->connection = $this->makeConnection();
+        $connection = $this->connection = $this->makeConnection();
 
-        if (! $this->connection->isReusable()) {
+        if (! $connection->isReusable()) {
             $this->markInvalid();
 
             if ($sharedPdo !== null) {
@@ -219,8 +221,8 @@ class PooledConnection implements PoolConnection
         $this->connectionEstablishedEventPending = true;
 
         if (! $this->usesSessionLeases()) {
-            $this->configureConnection($this->connection);
-            $this->connection->setReconnector($this->refresh(...));
+            $this->configureConnection($connection);
+            $connection->setReconnector($this->refresh(...));
             $this->driverConnectionConfigured = true;
         }
 
@@ -267,7 +269,9 @@ class PooledConnection implements PoolConnection
 
             if ($events->hasListeners(ConnectionEstablished::class)) {
                 $connection = $this->lease->connection ?? $this->connection;
+                // @phpstan-ignore method.nonObject (an event is pending only while a connection is set)
                 $connection->withPinnedSession(
+                    // @phpstan-ignore argument.type (an event is pending only while a connection is set)
                     static fn () => $events->dispatch(new ConnectionEstablished($connection))
                 );
             }
@@ -276,6 +280,8 @@ class PooledConnection implements PoolConnection
 
     /**
      * Check if the connection is still valid.
+     *
+     * @phpstan-assert-if-true !=null $this->connection
      */
     public function check(): bool
     {

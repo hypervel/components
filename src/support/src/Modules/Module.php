@@ -43,7 +43,7 @@ class Module
      * Create a new module instance.
      *
      * @param string $path the real path of the module's root directory
-     * @param array<string, list<string>> $namespaces the PSR-4 prefixes mapped to directories relative to the root
+     * @param non-empty-array<string, list<string>> $namespaces the PSR-4 prefixes mapped to directories relative to the root
      * @param list<string> $requires the names of the modules this module requires
      * @param list<string> $devRequires the names of the modules this module's tests require
      * @param list<class-string> $providers

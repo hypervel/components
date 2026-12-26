@@ -118,6 +118,7 @@ class CallQueuedListener implements ShouldQueue
     public function handle(Container $container): void
     {
         $handler = $this->setJobInstanceIfNecessary(
+            // @phpstan-ignore argument.type (the queue worker sets the job before it calls `handle()`)
             $this->job,
             $container->make($this->class)
         );

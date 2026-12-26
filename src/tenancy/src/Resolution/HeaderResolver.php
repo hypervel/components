@@ -42,15 +42,16 @@ class HeaderResolver implements TenantResolver
             return ResolverResult::notApplicable();
         }
 
+        /** @var string $tenantKey A received header has a string value. */
+        $tenantKey = $values[0];
+
         if (
             count($values) !== 1
-            || ! Tenant::isCanonicalKey($values[0])
-            || $values[0] === Tenant::LANDLORD_KEY
+            || ! Tenant::isCanonicalKey($tenantKey)
+            || $tenantKey === Tenant::LANDLORD_KEY
         ) {
             return ResolverResult::invalid();
         }
-
-        $tenantKey = $values[0];
 
         if (! $this->trust->trusts($request, $tenantKey)) {
             $this->events->dispatch(

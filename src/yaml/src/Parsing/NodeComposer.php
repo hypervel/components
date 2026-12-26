@@ -23,7 +23,7 @@ use Hypervel\Yaml\Nodes\KeyComparator;
 use Hypervel\Yaml\Nodes\Mapping;
 use Hypervel\Yaml\Nodes\Node;
 use Hypervel\Yaml\Nodes\Pair;
-use Hypervel\Yaml\Nodes\Scalar;
+use Hypervel\Yaml\Nodes\Scalar as ScalarNode;
 use Hypervel\Yaml\Nodes\Sequence;
 use Hypervel\Yaml\Options\ParseOptions;
 use Hypervel\Yaml\Schema;
@@ -78,6 +78,8 @@ class NodeComposer
 
     /**
      * Compose a source node and apply its properties without retaining parser state.
+     *
+     * @return Node&object{range: array{int, int, int}}
      */
     public function compose(Token $token, NodeProperties $properties, int $depth = 1, bool $atKey = false): Node
     {
@@ -101,7 +103,7 @@ class NodeComposer
             $retainToken = false;
         }
 
-        if ($atKey && $this->options->stringKeys && ! $node instanceof Scalar) {
+        if ($atKey && $this->options->stringKeys && ! $node instanceof ScalarNode) {
             $this->error($properties->tag ?? $token, 'NON_STRING_KEY', 'Mapping keys must be scalar strings when stringKeys is enabled.');
         }
 
@@ -119,8 +121,9 @@ class NodeComposer
      * Compose an omitted key or value at the useful position before its trailing comment.
      *
      * @param list<SourceToken> $before
+     * @return object{range: array{int, int, int}}&ScalarNode
      */
-    public function empty(int $offset, array $before, NodeProperties $properties, int $depth, bool $atKey = false): Scalar
+    public function empty(int $offset, array $before, NodeProperties $properties, int $depth, bool $atKey = false): ScalarNode
     {
         $this->reserve($offset, $depth);
 
@@ -143,7 +146,6 @@ class NodeComposer
         $this->decorate($node, $properties, true);
 
         if ($properties->comment !== '') {
-            // @phpstan-ignore assign.propertyType (the range was set when the node was composed)
             $node->range[2] = $properties->end;
         }
 
@@ -196,6 +198,8 @@ class NodeComposer
 
     /**
      * Detect physical line breaks within a key without reconstructing its source.
+     *
+     * @phpstan-assert-if-true !=null $token
      */
     public static function containsNewline(?Token $token): bool
     {
@@ -274,6 +278,8 @@ class NodeComposer
 
     /**
      * Preserve alias spelling and trailing trivia for completed-document resolution.
+     *
+     * @return Alias&object{range: array{int, int, int}}
      */
     private function alias(FlowScalar $token): Alias
     {
@@ -292,11 +298,14 @@ class NodeComposer
         $node->range = [$token->offset, $valueEnd, $end['offset']];
         $node->comment = $end['comment'] === '' ? null : $end['comment'];
 
+        // @phpstan-ignore return.type (the range was assigned above)
         return $node;
     }
 
     /**
      * Select the collection's tag before composing and validating its original children.
+     *
+     * @return Collection&object{range: array{int, int, int}}
      */
     private function collection(BlockCollection|FlowCollection $token, NodeProperties $properties, int $depth, bool $atKey): Collection
     {
@@ -345,21 +354,20 @@ class NodeComposer
 
         $node = $definition->newNode($this->schema);
 
-        if ($token instanceof FlowCollection) {
-            FlowCollectionComposer::compose($this, $token, $node, $depth);
-        } else {
-            BlockCollectionComposer::compose($this, $token, $node, $depth);
-        }
+        $range = $token instanceof FlowCollection
+            ? FlowCollectionComposer::compose($this, $token, $node, $depth)
+            : BlockCollectionComposer::compose($this, $token, $node, $depth);
 
         $owner = $tag ?? $token;
-        $context = new ParseContext($this->schema, $this->directives->version, $atKey, [$owner->offset, $tag === null ? $node->range[1] : $tag->offset + strlen($tag->source)], $this->onError);
+        $context = new ParseContext($this->schema, $this->directives->version, $atKey, [$owner->offset, $tag === null ? $range[1] : $tag->offset + strlen($tag->source)], $this->onError);
         $resolved = $definition->resolve($node, $context);
-        $resolved->range = $node->range;
+        $resolved->range = $range;
         $resolved->flow = $node->flow;
         $resolved->comment = $node->comment ?? $resolved->comment;
         $resolved->tag = $tagName === '!' ? $resolved->definition->name() : $tagName;
         $resolved->definition->validate($resolved, fn (Node $invalid, string $message, string $code) => $this->error($invalid, $code, $message), $this->keys);
 
+        // @phpstan-ignore return.type (the range was assigned above)
         return $resolved;
     }
 
@@ -368,7 +376,7 @@ class NodeComposer
      */
     private function decorate(Node $node, NodeProperties $properties, bool $empty): void
     {
-        if (($node instanceof Scalar || $node instanceof Collection) && $properties->anchor !== null) {
+        if (($node instanceof ScalarNode || $node instanceof Collection) && $properties->anchor !== null) {
             $node->anchor = substr($properties->anchor->source, 1);
 
             if ($node->anchor === '') {

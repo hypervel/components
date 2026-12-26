@@ -199,6 +199,7 @@ class ConfigCacheCommand extends Command
             }
 
             if ($failure !== $exception) {
+                // @phpstan-ignore throw.notThrowable (a failure that differs from the original came from cleanup)
                 throw $failure;
             }
         }

@@ -249,6 +249,7 @@ abstract class AbstractRouteCollection implements RouteCollectionInterface
         $attributes = [];
 
         foreach ($this->getRoutes() as $route) {
+            // @phpstan-ignore offsetAccess.invalidOffset (every route was given a name while the Symfony collection was built)
             $attributes[$route->getName()] = [
                 'methods' => $route->methods(),
                 'uri' => $route->uri(),
@@ -326,6 +327,7 @@ abstract class AbstractRouteCollection implements RouteCollectionInterface
             throw new LogicException("Unable to prepare route [{$route->uri}] for serialization. Another route has already been assigned name [{$name}].");
         }
 
+        // @phpstan-ignore argument.type (the route was just given a name)
         $symfonyRoutes->add($route->getName(), $route->toSymfonyRoute());
 
         return $symfonyRoutes;

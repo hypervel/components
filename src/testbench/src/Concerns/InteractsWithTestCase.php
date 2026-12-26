@@ -122,7 +122,7 @@ trait InteractsWithTestCase
      */
     protected function setUpTheTestEnvironmentUsingTestCase(): void
     {
-        $app = hypervel_or_fail($this->app);
+        $app = hypervel_or_fail($this->app ?? null);
 
         $this->resolvePhpUnitAttributes()
             ->flatten()
@@ -139,7 +139,7 @@ trait InteractsWithTestCase
     {
         $exception = null;
 
-        if ($this->app !== null) {
+        if (isset($this->app)) {
             $app = $this->app;
 
             try {

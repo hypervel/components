@@ -8,7 +8,6 @@ use Hypervel\Ai\AiManager;
 use Hypervel\Ai\Contracts\Providers\Provider;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\Client\PendingRequest;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Http;
 use SensitiveParameter;
 
@@ -32,17 +31,29 @@ trait CreatesClient
         ?int $timeout = 60,
         bool $throw = true,
     ): PendingRequest {
-        $headers = collect($headers)
-            ->merge($configuredHeaders)
-            ->groupBy(fn (#[SensitiveParameter] mixed $value, string $name): string => strtolower($name), preserveKeys: true)
-            ->mapWithKeys(fn (Collection $group): array => [$group->keys()->first() => $group->last()])
-            ->all();
+        $mergedHeaders = [];
+        $headerNames = [];
 
-        return Http::baseUrl($baseUrl)
+        // A header keeps the casing it was first given with and takes the last value given for it.
+        foreach ([$headers, $configuredHeaders] as $group) {
+            foreach ($group as $name => $value) {
+                $mergedHeaders[$headerNames[strtolower($name)] ??= $name] = $value;
+            }
+        }
+
+        $client = Http::baseUrl($baseUrl)
             ->withTelescopeTags([TelescopeTag::Ai])
-            ->withHeaders($headers)
-            ->when($timeout !== null, fn (PendingRequest $client): PendingRequest => $client->timeout($timeout))
-            ->when($throw, fn (PendingRequest $client): PendingRequest => $client->throw());
+            ->withHeaders($mergedHeaders);
+
+        if ($timeout !== null) {
+            $client->timeout($timeout);
+        }
+
+        if ($throw) {
+            $client->throw();
+        }
+
+        return $client;
     }
 
     /**

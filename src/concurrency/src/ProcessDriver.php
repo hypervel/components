@@ -75,10 +75,13 @@ class ProcessDriver implements Driver
         foreach (array_keys($wrapped) as $key) {
             $result = $results[$key];
 
+            // @phpstan-ignore method.nonObject (the pool returns a result for every process it started)
             if ($result->failed()) {
+                // @phpstan-ignore method.nonObject (the pool returns a result for every process it started), method.nonObject (the pool returns a result for every process it started)
                 throw new Exception('Concurrent process failed with exit code [' . $result->exitCode() . ']. Message: ' . $result->errorOutput());
             }
 
+            // @phpstan-ignore method.nonObject (the pool returns a result for every process it started)
             $decoded[$key] = SerializedClosureResult::decode($this->parseEnvelope($result->output(), $envelopeKeys[$key]));
         }
 

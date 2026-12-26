@@ -20,6 +20,8 @@ use PHPStan\Type\ClosureTypeFactory;
 use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function dirname;
+
 class AuthGuardHelperTest extends PHPStanTestCase
 {
     /**
@@ -72,6 +74,6 @@ class AuthGuardHelperTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

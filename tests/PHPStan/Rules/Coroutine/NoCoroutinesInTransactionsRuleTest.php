@@ -12,6 +12,8 @@ use Hypervel\Tests\PHPStan\Rules\Coroutine\Data\ExtendedConcurrencyManager;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<NoCoroutinesInTransactionsRule> */
 class NoCoroutinesInTransactionsRuleTest extends RuleTestCase
 {
@@ -74,6 +76,6 @@ class NoCoroutinesInTransactionsRuleTest extends RuleTestCase
 
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-rules.neon'];
+        return [dirname(__DIR__) . '/phpstan-rules.neon'];
     }
 }

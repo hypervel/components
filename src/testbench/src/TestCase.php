@@ -226,7 +226,7 @@ class TestCase extends BaseTestCase implements Contracts\TestCase
         } catch (Throwable $exception) {
             // Failed creation flushes the replacement. Restore the previous container
             // and facades so framework teardown can run.
-            if ($this->app !== null) {
+            if (isset($this->app)) {
                 /** @var Application $application */
                 $application = $this->app;
 

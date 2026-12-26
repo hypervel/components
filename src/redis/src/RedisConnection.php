@@ -353,7 +353,12 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
     private const int MAX_CACHED_SCRIPT_BYTES = 16_384;
 
-    protected Redis|RedisCluster|null $connection = null;
+    /**
+     * The connected client, unset while the connection is closed.
+     *
+     * Final because closing unsets it, which PHP forbids for a hooked property.
+     */
+    final protected Redis|RedisCluster $connection;
 
     /**
      * Digests for commonly reused scripts, bounded because callers can generate Lua at runtime.
@@ -417,7 +422,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
 
             $name = strtolower($name);
             $command = true;
-            $finishingTransaction = $this->watching && $name === 'exec' && $this->connection?->getMode() === Redis::MULTI;
+            $finishingTransaction = $this->watching && $name === 'exec' && $this->connection->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->executeCommand($name, $arguments);
 
@@ -534,7 +539,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             return false;
         }
 
-        if ($this->connection === null) {
+        if (! isset($this->connection)) {
             return false;
         }
 
@@ -563,7 +568,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function invalidate(RedisException|RedisClusterException|ErrorException|null $failure = null): void
     {
-        if ($failure === null || $this->connection === null || $this->shouldInvalidateAfter($failure)) {
+        if ($failure === null || ! isset($this->connection) || $this->shouldInvalidateAfter($failure)) {
             $this->markInvalid();
         }
     }
@@ -746,11 +751,11 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function close(): bool
     {
         try {
-            if ($this->connection !== null) {
+            if (isset($this->connection)) {
                 $this->closeClient($this->connection);
             }
         } finally {
-            $this->connection = null;
+            unset($this->connection);
             $this->watching = false;
         }
 
@@ -786,7 +791,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function heartbeatCheck(float $timeout): bool
     {
-        if ($this->invalid || ! ($this->connection instanceof Redis || $this->connection instanceof RedisCluster)) {
+        if ($this->invalid || ! isset($this->connection)) {
             return false;
         }
 
@@ -907,7 +912,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             // @phpstan-ignore booleanOr.rightAlwaysFalse (an observer can watch keys through __call())
             if ($observed && ($this->isQueueingMode() || $this->watching)) {
                 $this->markInvalid();
-            } elseif ($this->connection instanceof Redis) {
+            } elseif (isset($this->connection) && $this->connection instanceof Redis) {
                 if (! $this->connection->isConnected()) {
                     $this->markInvalid();
                 } else {
@@ -1009,7 +1014,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     {
         try {
             // Discarding a pipeline drops local commands, including a queued UNWATCH.
-            $discardingTransaction = $this->watching && $this->connection?->getMode() === Redis::MULTI;
+            $discardingTransaction = $this->watching && $this->connection->getMode() === Redis::MULTI;
             swoole_clear_error();
             $result = $this->connection->discard();
         } catch (RedisException|RedisClusterException $exception) {
@@ -1127,27 +1132,27 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         try {
             swoole_clear_error();
 
+            if (! isset($this->connection)) {
+                return false;
+            }
+
             if ($this->connection instanceof Redis) {
                 return $this->connection->ping() !== false;
             }
 
-            if ($this->connection instanceof RedisCluster) {
-                $masters = $this->connection->_masters();
+            $masters = $this->connection->_masters();
 
-                if ($masters === []) {
-                    return false;
-                }
-
-                foreach ($masters as $master) {
-                    if ($this->connection->ping($master) === false) {
-                        return false;
-                    }
-                }
-
-                return true;
+            if ($masters === []) {
+                return false;
             }
 
-            return false;
+            foreach ($masters as $master) {
+                if ($this->connection->ping($master) === false) {
+                    return false;
+                }
+            }
+
+            return true;
         } catch (Throwable $exception) {
             if ($cancellation = RedisCancellation::cancellationFrom(
                 $exception,
@@ -2142,7 +2147,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     public function client(): Redis|RedisCluster|null
     {
-        return $this->connection;
+        return $this->connection ?? null;
     }
 
     /**

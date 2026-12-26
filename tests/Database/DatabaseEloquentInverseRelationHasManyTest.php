@@ -80,6 +80,18 @@ class DatabaseEloquentInverseRelationHasManyTest extends TestCase
         }
     }
 
+    public function testHasManyGuessesTheInverseRelationForAKeylessParent(): void
+    {
+        HasManyInverseUserModel::factory()->withPosts()->create();
+        $user = HasManyInverseKeylessUserModel::query()->first();
+
+        $this->assertCount(3, $user->posts);
+
+        foreach ($user->posts as $post) {
+            $this->assertSame($user, $post->getRelation('owner'));
+        }
+    }
+
     public function testHasManyInverseRelationIsProperlySetToParentWhenEagerLoaded(): void
     {
         HasManyInverseUserModel::factory()->count(3)->withPosts()->create();
@@ -274,6 +286,16 @@ class HasManyInverseUserModel extends Model
     }
 }
 
+class HasManyInverseKeylessUserModel extends HasManyInverseUserModel
+{
+    protected ?string $primaryKey = null;
+
+    public function posts(): HasMany
+    {
+        return $this->hasMany(HasManyInverseOwnedPostModel::class, 'user_id', 'id')->chaperone();
+    }
+}
+
 class HasManyInverseUserModelFactory extends Factory
 {
     protected ?string $model = HasManyInverseUserModel::class;
@@ -307,6 +329,14 @@ class HasManyInversePostModel extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(HasManyInverseUserModel::class, 'user_id');
+    }
+}
+
+class HasManyInverseOwnedPostModel extends HasManyInversePostModel
+{
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(HasManyInverseKeylessUserModel::class, 'user_id', 'id');
     }
 }
 

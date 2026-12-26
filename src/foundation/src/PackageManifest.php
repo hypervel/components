@@ -60,7 +60,7 @@ class PackageManifest
     /**
      * The manifest path.
      */
-    public ?string $manifestPath;
+    public string $manifestPath;
 
     /**
      * The loaded manifest array (filtered by runtime ignore list).
@@ -93,7 +93,7 @@ class PackageManifest
     /**
      * Create a new package manifest instance.
      */
-    public function __construct(Filesystem $files, string $basePath, ?string $manifestPath)
+    public function __construct(Filesystem $files, string $basePath, string $manifestPath)
     {
         $this->files = $files;
         $this->basePath = $basePath;
@@ -262,7 +262,9 @@ class PackageManifest
      */
     protected function getManifest(): array
     {
-        if (is_null($this->rawManifest)) {
+        $rawManifest = $this->rawManifest;
+
+        if (is_null($rawManifest)) {
             if (! is_file($this->manifestPath)) {
                 $this->build();
             }
@@ -271,25 +273,25 @@ class PackageManifest
                 ? $this->files->getRequire($this->manifestPath)
                 : [];
 
-            $this->rawManifest = $this->prepareManifest($manifest);
+            $rawManifest = $this->rawManifest = $this->prepareManifest($manifest);
 
             // A cached manifest can predate the current discovery settings. Keep the
             // file in step for other processes that read it.
-            if ($this->rawManifest !== $manifest) {
-                $this->write($this->rawManifest);
+            if ($rawManifest !== $manifest) {
+                $this->write($rawManifest);
             }
         }
 
         $ignore = static::$packagesToIgnore;
 
         if (empty($ignore)) {
-            return $this->rawManifest;
+            return $rawManifest;
         }
 
         $ignoreAll = in_array('*', $ignore, true);
 
         return array_filter(
-            $this->rawManifest,
+            $rawManifest,
             fn ($configuration, $package) => ! $ignoreAll && ! in_array($package, $ignore, true),
             ARRAY_FILTER_USE_BOTH
         );
@@ -428,7 +430,7 @@ class PackageManifest
      * Composer guesses one for a package that declares none.
      *
      * @param array<array-key, mixed> $package
-     * @return array{name: string, install_path: null|string, namespaces: array<string, list<string>>, requires: list<string>, dev_requires: list<string>, local: bool, checksum: string}
+     * @return array{name: string, install_path: null|string, namespaces: non-empty-array<string, list<string>>, requires: list<string>, dev_requires: list<string>, local: bool, checksum: string}
      */
     public static function moduleMetadata(array $package): array
     {

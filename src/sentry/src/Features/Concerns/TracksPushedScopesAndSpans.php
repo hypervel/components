@@ -110,9 +110,8 @@ trait TracksPushedScopesAndSpans
     protected function maybeFinishLocalSpan(string $key, ?SpanStatus $status = null): ?Span
     {
         $state = FeatureState::existing();
-        $span = $state->localSpans[static::class][$key] ?? null;
 
-        if ($span === null) {
+        if ($state === null || ($span = $state->localSpans[static::class][$key] ?? null) === null) {
             return null;
         }
 

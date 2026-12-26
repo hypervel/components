@@ -17,6 +17,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Testing\PHPStanTestCase;
 
 use function array_pop;
+use function dirname;
 use function file_put_contents;
 use function mkdir;
 use function symlink;
@@ -90,6 +91,6 @@ class RuntimeInputsTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../../phpstan-tests.neon'];
+        return [dirname(__DIR__, 2) . '/phpstan-tests.neon'];
     }
 }

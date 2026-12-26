@@ -261,6 +261,7 @@ class DatabaseOutboxRepository
             }
 
             if ($failed !== []) {
+                // @phpstan-ignore method.nonObject (a validated result leaves messages unsettled only when it has a failure)
                 $settled += $this->releaseFailed($connection, $token, $failed, $result->failure->getMessage());
             }
 
@@ -341,7 +342,7 @@ class DatabaseOutboxRepository
              SUM(CASE WHEN lease_token IS NULL AND available_at > ? AND attempts > 0 THEN 1 ELSE 0 END) AS retrying,
              MIN(CASE WHEN available_at <= ? THEN available_at END) AS oldest_eligible',
             [$now, $now, $now, $now, $now],
-        )->first();
+        )->sole();
 
         return [
             'total' => (int) $counts->total,

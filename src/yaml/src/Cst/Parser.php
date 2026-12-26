@@ -14,7 +14,6 @@ use Hypervel\Yaml\Yaml;
 use InvalidArgumentException;
 use LogicException;
 
-use function array_key_last;
 use function array_last;
 use function array_pop;
 use function array_splice;
@@ -357,6 +356,7 @@ class Parser
         } elseif ($top instanceof BlockScalar) {
             $top->properties[] = $token;
         } elseif ($top instanceof BlockCollection && $top->type === TokenType::BlockMap) {
+            /** @var CollectionItem $item A block collection on the stack has an item. */
             $item = array_last($top->items);
 
             if ($item->value !== null) {
@@ -375,6 +375,7 @@ class Parser
                 return;
             }
         } elseif ($top instanceof BlockCollection) {
+            /** @var CollectionItem $item A block collection on the stack has an item. */
             $item = array_last($top->items);
 
             if ($item->value !== null) {
@@ -504,14 +505,15 @@ class Parser
             return;
         }
 
+        // @phpstan-ignore argument.type (a scalar or flow collection on the stack has a parent)
         $start = $this->takeKeyProperties($this->peek(2));
         $separator = $scalar->end;
         $separator[] = $this->sourceToken();
         $scalar->end = [];
         $map = $this->createBlockMap($scalar->offset, $scalar->indent, [new CollectionItem($start, $scalar, $separator)]);
         $this->onKeyLine = true;
-        // @phpstan-ignore assign.propertyType (the stack holds the token being replaced)
-        $this->stack[array_key_last($this->stack)] = $map;
+        array_pop($this->stack);
+        $this->stack[] = $map;
     }
 
     /**
@@ -543,6 +545,7 @@ class Parser
      */
     protected function blockMap(BlockCollection $map): void
     {
+        /** @var CollectionItem $item A block collection on the stack has an item. */
         $item = array_last($map->items);
 
         switch ($this->type) {
@@ -723,6 +726,7 @@ class Parser
      */
     protected function blockSequence(BlockCollection $sequence): void
     {
+        /** @var CollectionItem $item A block collection on the stack has an item. */
         $item = array_last($sequence->items);
 
         switch ($this->type) {
@@ -864,18 +868,20 @@ class Parser
 
             if ($parent instanceof BlockCollection && $parent->type === TokenType::BlockMap
                 && (($this->type === TokenType::MapValueIndicator && $parent->indent === $collection->indent)
+                    // @phpstan-ignore property.nonObject (a block collection on the stack has an item)
                     || ($this->type === TokenType::Newline && array_last($parent->items)->separator === null))) {
                 $this->pop();
                 $this->step();
             } elseif ($this->type === TokenType::MapValueIndicator && ! $parent instanceof FlowCollection) {
+                // @phpstan-ignore argument.type (a scalar or flow collection on the stack has a parent)
                 $start = $this->takeKeyProperties($parent);
                 $this->normalizeFlowSequenceItems($collection);
                 $separator = array_splice($collection->end, 1);
                 $separator[] = $this->sourceToken();
                 $map = $this->createBlockMap($collection->offset, $collection->indent, [new CollectionItem($start, $collection, $separator)]);
                 $this->onKeyLine = true;
-                // @phpstan-ignore assign.propertyType (the stack holds the token being replaced)
-                $this->stack[array_key_last($this->stack)] = $map;
+                array_pop($this->stack);
+                $this->stack[] = $map;
             } else {
                 $this->lineEnd($collection);
             }
@@ -1054,6 +1060,7 @@ class Parser
         }
 
         if ($parent instanceof BlockCollection) {
+            /** @var CollectionItem $item A block collection on the stack has an item. */
             $item = array_last($parent->items);
 
             if ($parent->type === TokenType::BlockMap && $item->separator !== null) {

@@ -49,7 +49,7 @@ class PhpRedisClusterConnectionStub extends PhpRedisClusterConnection
      */
     public function getActiveConnection(): static
     {
-        if ($this->connection !== null) {
+        if (isset($this->connection)) {
             return $this;
         }
 

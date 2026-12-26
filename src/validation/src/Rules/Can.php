@@ -45,6 +45,7 @@ class Can implements Rule, ValidatorAwareRule, Transient
      */
     public function message(): array|string
     {
+        // @phpstan-ignore method.nonObject (the validator sets itself on the rule before validating)
         $message = $this->validator->getTranslator()->get('validation.can');
 
         return $message === 'validation.can'

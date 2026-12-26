@@ -52,6 +52,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         $key = is_array($key) ? $key : [$key => $value];
 
         foreach ($key as $sessionKey => $sessionValue) {
+            // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
             $this->session->flash((string) $sessionKey, $sessionValue);
         }
 
@@ -66,7 +67,9 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
      */
     public function withInput(?array $input = null): static
     {
+        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         $this->session->flashInput($this->removeFilesFromInput(
+            // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
             $input ?? $this->request->input()
         ));
 
@@ -101,6 +104,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
      */
     public function onlyInput(): static
     {
+        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         return $this->withInput($this->request->only(func_get_args()));
     }
 
@@ -111,6 +115,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
      */
     public function exceptInput(): static
     {
+        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         return $this->withInput($this->request->except(func_get_args()));
     }
 
@@ -124,12 +129,14 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     {
         $value = $this->parseErrors($provider);
 
+        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         $errors = $this->session->get('errors', new ViewErrorBag);
 
         if (! $errors instanceof ViewErrorBag) {
             $errors = new ViewErrorBag;
         }
 
+        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         $this->session->flash(
             'errors',
             $errors->put($key, $value)
@@ -191,6 +198,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
             return $this->setTargetUrl($fallback);
         }
 
+        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         $current = Uri::of($this->request->getSchemeAndHttpHost());
         $currentHost = $current->host();
 

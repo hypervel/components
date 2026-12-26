@@ -19,11 +19,17 @@ class EmailVerificationRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        if (! hash_equals((string) $this->user()->getKey(), (string) $this->route('id'))) {
+        $user = $this->user();
+
+        if ($user === null) {
             return false;
         }
 
-        if (! hash_equals(sha1($this->user()->getEmailForVerification()), (string) $this->route('hash'))) {
+        if (! hash_equals((string) $user->getKey(), (string) $this->route('id'))) {
+            return false;
+        }
+
+        if (! hash_equals(sha1($user->getEmailForVerification()), (string) $this->route('hash'))) {
             return false;
         }
 
@@ -45,13 +51,16 @@ class EmailVerificationRequest extends FormRequest
      */
     public function fulfill(): void
     {
+        // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
         if (! $this->user()->hasVerifiedEmail()) {
+            // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
             $this->user()->markEmailAsVerified();
 
             /** @var Dispatcher $events */
             $events = app('events');
 
             if ($events->hasListeners(Verified::class)) {
+                // @phpstan-ignore argument.type (the request was authorized, so it has a user)
                 $events->dispatch(new Verified($this->user()));
             }
         }

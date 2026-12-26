@@ -16,7 +16,7 @@ final class PermissionCatalogModels
     /**
      * The model each hydrated model is cloned from, set once the indexes are built.
      */
-    public ?Model $prototype = null;
+    public Model $prototype;
 
     /**
      * The position of each model by primary key.

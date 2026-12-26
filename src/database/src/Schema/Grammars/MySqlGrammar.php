@@ -621,6 +621,7 @@ class MySqlGrammar extends Grammar
             $sql .= ', lock=' . $command->lock;
         }
 
+        // @phpstan-ignore return.type (the base grammar always returns SQL)
         return $sql;
     }
 

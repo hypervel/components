@@ -151,7 +151,7 @@ class HttpServerInstrumentationTest extends TestCase
         );
         $response = new Response('hello', 201, ['X-Response' => 'done']);
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
 
         $activeState = RequestTelemetryState::current();
         $this->assertNotNull($activeState);
@@ -229,7 +229,7 @@ class HttpServerInstrumentationTest extends TestCase
         );
         $response = (new Response('failed', 500))->withException($exception = new RuntimeException('Failed'));
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
         $this->events->dispatch(new ResponseSent($request, $response, $exception));
 
         $span = $this->spanExporter->getSpans()[0];
@@ -245,7 +245,7 @@ class HttpServerInstrumentationTest extends TestCase
         $unknownRequest->setRouteResolver(
             fn (): Route => new Route('PURGE', 'purge/{resource}', fn (): null => null),
         );
-        $this->events->dispatch(new RequestReceived($unknownRequest, null));
+        $this->events->dispatch(new RequestReceived($unknownRequest));
         $this->events->dispatch(new ResponseSent($unknownRequest, new Response));
 
         $unknownSpan = $this->spanExporter->getSpans()[1];
@@ -256,7 +256,7 @@ class HttpServerInstrumentationTest extends TestCase
 
         $lowercaseRequest = Request::create('/lowercase', 'GET', server: ['HTTP_HOST' => 'example.test']);
         $lowercaseRequest->server->set('REQUEST_METHOD', 'get');
-        $this->events->dispatch(new RequestReceived($lowercaseRequest, null));
+        $this->events->dispatch(new RequestReceived($lowercaseRequest));
         $this->events->dispatch(new ResponseSent($lowercaseRequest, new Response));
 
         $lowercaseSpan = $this->spanExporter->getSpans()[2];
@@ -283,7 +283,7 @@ class HttpServerInstrumentationTest extends TestCase
             : new CanceledException;
         $failure = $case === 'failure' ? new RuntimeException('Handled listener failed.') : null;
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
         $this->events->dispatch(new RequestCanceled(
             $request,
             $case === 'sent' ? new Response('OK') : null,
@@ -318,9 +318,9 @@ class HttpServerInstrumentationTest extends TestCase
 
         $methodRequest = Request::create('/users', 'POST');
         $pathRequest = Request::create('/health/ready', 'GET');
-        $this->events->dispatch(new RequestReceived($methodRequest, null));
+        $this->events->dispatch(new RequestReceived($methodRequest));
         $this->events->dispatch(new ResponseSent($methodRequest, new Response));
-        $this->events->dispatch(new RequestReceived($pathRequest, null));
+        $this->events->dispatch(new RequestReceived($pathRequest));
         $this->events->dispatch(new ResponseSent($pathRequest, new Response));
 
         $this->assertNull(RequestTelemetryState::current());
@@ -343,7 +343,7 @@ class HttpServerInstrumentationTest extends TestCase
         $this->assertFalse($this->events->hasListeners(RequestHandled::class));
         $this->assertFalse($this->events->hasListeners(ResponseSent::class));
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
 
         $state = RequestTelemetryState::current();
         $this->assertNotNull($state);
@@ -364,7 +364,7 @@ class HttpServerInstrumentationTest extends TestCase
             'metrics' => false,
         ]));
 
-        $this->events->dispatch(new RequestReceived(Request::create('/health/ready', 'GET'), null));
+        $this->events->dispatch(new RequestReceived(Request::create('/health/ready', 'GET')));
 
         $this->assertNull(RequestTelemetryState::current());
         $this->assertSame(1_000_000_000, $this->clock->timestamp);
@@ -387,7 +387,7 @@ class HttpServerInstrumentationTest extends TestCase
 
         try {
             try {
-                $this->events->dispatch(new RequestReceived($request, null));
+                $this->events->dispatch(new RequestReceived($request));
             } finally {
                 $this->events->dispatch(new ResponseSent($request, new Response));
             }
@@ -413,7 +413,7 @@ class HttpServerInstrumentationTest extends TestCase
         $this->instrumentation()->register($this->options());
         $request = RecordingDetailTrapRequest::create('/users?page=1');
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
         $this->events->dispatch(new ResponseSent($request, new Response));
 
         $this->assertCount(1, $this->spanExporter->getSpans());
@@ -430,7 +430,7 @@ class HttpServerInstrumentationTest extends TestCase
         $this->instrumentation()->register($this->options(['url_query' => true]));
         $request = RecordingDetailTrapRequest::create('/users?token=secret', 'GET');
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
         $this->events->dispatch(new ResponseSent($request, new Response));
 
         $this->assertSame([], $this->spanExporter->getSpans());
@@ -454,7 +454,7 @@ class HttpServerInstrumentationTest extends TestCase
         ]));
         $request = CompletionDetailTrapRequest::create('/users', 'GET');
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
         $this->events->dispatch(new ResponseSent($request, new CompletionDetailTrapResponse));
 
         $this->assertSame([], $this->spanExporter->getSpans());
@@ -471,7 +471,7 @@ class HttpServerInstrumentationTest extends TestCase
             'HTTP_HOST' => 'invalid host',
         ]);
 
-        $this->events->dispatch(new RequestReceived($request, null));
+        $this->events->dispatch(new RequestReceived($request));
         $this->events->dispatch(new ResponseSent($request, new Response));
 
         $this->assertCount(1, $this->spanExporter->getSpans());

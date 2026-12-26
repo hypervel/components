@@ -809,7 +809,6 @@ class PendingRequest implements Transient
     ): static {
         $this->tries = $times;
         $this->retryDelay = $sleepMilliseconds;
-        // @phpstan-ignore assign.propertyType (@TODO: Remove once PHPStan preserves nullable parameters in nullable closures.)
         $this->retryWhenCallback = $when;
         $this->retryThrow = $throw;
 
@@ -2717,6 +2716,7 @@ class PendingRequest implements Transient
     protected function dispatchRequestSendingEvent(): void
     {
         if (($dispatcher = $this->factory?->getDispatcher()) && $dispatcher->hasListeners(RequestSending::class)) {
+            // @phpstan-ignore argument.type (called right after the request was built)
             $dispatcher->dispatch(new RequestSending($this->request));
         }
     }

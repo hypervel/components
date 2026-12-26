@@ -26,12 +26,14 @@ trait InteractsWithSignals
      */
     public function trap(Closure|int|iterable $signals, callable $callback): void
     {
-        if (! $this->signalRegistry) {
+        $registry = $this->signalRegistry;
+
+        if ($registry === null) {
             $registry = $this->signalRegistry = Container::getInstance()->make(SignalRegistry::class);
             Coroutine::defer(fn () => $registry->unregister($this));
         }
 
-        $this->signalRegistry->register($this, value($signals), $callback);
+        $registry->register($this, value($signals), $callback);
     }
 
     /**

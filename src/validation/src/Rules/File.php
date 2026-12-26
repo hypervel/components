@@ -299,11 +299,14 @@ class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         $validator = ValidatorFacade::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
+            // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
             $this->validator->customMessages,
+            // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
             $this->validator->customAttributes
         );
 
         if ($validator instanceof Validator) {
+            // @phpstan-ignore argument.type (the validator sets itself on the rule before validating)
             $validator->setParentValidator($this->validator);
         }
 

@@ -43,6 +43,7 @@ class StructuredAnonymousAgent extends AnonymousAgent implements HasStructuredOu
      */
     public function schema(JsonSchema $schema): array
     {
+        // @phpstan-ignore argument.type (`agent()` creates a structured agent only when a schema is given)
         return call_user_func($this->schema, $schema);
     }
 }

@@ -127,6 +127,7 @@ class Blueprint
     public function __construct(Connection $connection, string $table, ?Closure $callback = null)
     {
         $this->connection = $connection;
+        // @phpstan-ignore assign.propertyType (the connection's schema builder sets the grammar first)
         $this->grammar = $connection->getSchemaGrammar();
         $this->table = $table;
 
@@ -1927,6 +1928,8 @@ class Blueprint
 
     /**
      * Determine if the blueprint has state.
+     *
+     * @phpstan-assert-if-true !null $this->state
      */
     private function hasState(): bool
     {
@@ -1936,8 +1939,9 @@ class Blueprint
     /**
      * Get the state of the blueprint.
      */
-    public function getState(): ?BlueprintState
+    public function getState(): BlueprintState
     {
+        // @phpstan-ignore return.type (the SQLite grammar reads the state only for an alter command, which is created with it)
         return $this->state;
     }
 

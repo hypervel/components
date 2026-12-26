@@ -24,6 +24,7 @@ final class RulePlanCache
 {
     private const int DEFAULT_MAX_SIZE = 2048;
 
+    /** @var positive-int */
     private static int $maxSize = self::DEFAULT_MAX_SIZE;
 
     /**

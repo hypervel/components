@@ -58,7 +58,7 @@ class Supervisor implements Pausable, Restartable, Terminable
     /**
      * The output handler.
      */
-    public ?Closure $output = null;
+    public Closure $output;
 
     /**
      * The terminal exit status for this supervisor.

@@ -94,6 +94,7 @@ class DiscriminatorCaseResolver
                 continue;
             }
 
+            /** @var Discriminator $discriminator An owner has a discriminator or an override. */
             $discriminator = $declarations->resolve($schema, $this->registry->name($schema->rawSource));
 
             if (isset($groups[$key])) {

@@ -426,6 +426,7 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function offsetSet(mixed $offset, mixed $value): void
     {
+        // @phpstan-ignore offsetAccess.invalidOffset (an attribute is not appended to)
         $this->attributes[$offset] = $value;
     }
 

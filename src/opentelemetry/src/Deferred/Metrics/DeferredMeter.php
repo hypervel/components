@@ -427,6 +427,7 @@ class DeferredMeter implements MeterInterface
         $reference = WeakReference::create($target);
 
         if (! str_starts_with($name, '{closure')) {
+            // @phpstan-ignore property.nonObject (a method closure has its class)
             $method = new ReflectionMethod($scope->name, $name);
 
             return static fn (...$arguments) => ($object = $reference->get())

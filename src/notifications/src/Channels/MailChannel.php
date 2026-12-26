@@ -98,6 +98,7 @@ class MailChannel
     protected function buildMarkdownHtml(MailMessage $message): Closure
     {
         return fn ($data) => $this->markdown->render(
+            // @phpstan-ignore argument.type (a message without a view has a Markdown template)
             $message->markdown,
             array_merge($data, $message->data()),
             theme: $this->markdownTheme($message)
@@ -117,6 +118,7 @@ class MailChannel
             }
 
             return $this->markdown->renderText(
+                // @phpstan-ignore argument.type (a message without a view has a Markdown template)
                 $message->markdown,
                 array_merge($data, $message->data()),
             );

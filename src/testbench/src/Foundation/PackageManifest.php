@@ -60,7 +60,7 @@ class PackageManifest extends FoundationPackageManifest
     public function __construct(
         Filesystem $files,
         string $basePath,
-        ?string $manifestPath,
+        string $manifestPath,
         ?object $testbench = null
     ) {
         parent::__construct($files, $basePath, $manifestPath);
@@ -117,7 +117,7 @@ class PackageManifest extends FoundationPackageManifest
     /**
      * Get the manifest path.
      */
-    public function getManifestPath(): ?string
+    public function getManifestPath(): string
     {
         return $this->manifestPath;
     }

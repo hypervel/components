@@ -63,6 +63,7 @@ readonly class Manifest
             ksort($documents, SORT_STRING);
             $sources[] = [
                 'key' => (string) $key,
+                // @phpstan-ignore property.nonObject (a loaded document declares one of the two versions)
                 'openapiVersion' => $api->entry->node->get('openapi')->value ?? $api->entry->node->get('swagger')->value,
                 'apiVersion' => $api->info->version,
                 'revision' => $configuration->revision,

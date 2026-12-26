@@ -6,10 +6,12 @@ namespace Hypervel\Wayfinder;
 
 use Hypervel\Support\Js;
 use Hypervel\Support\Stringable;
+use RuntimeException;
 
 use function array_keys;
 use function array_values;
 use function in_array;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_replace;
 use function str_ends_with;
@@ -149,7 +151,7 @@ class TypeScript
                     ->concat($str->matchAll('/\}\s+\)/'));
 
                 foreach ($matches as $match) {
-                    $clean = preg_replace('/\s+/', ' ', $match);
+                    $clean = preg_replace('/\s+/', ' ', $match) ?? throw new RuntimeException(preg_last_error_msg());
                     $clean = str_replace(array_keys($argumentReplacements), array_values($argumentReplacements), $clean);
                     $str = $str->replaceFirst($match, $clean);
                 }

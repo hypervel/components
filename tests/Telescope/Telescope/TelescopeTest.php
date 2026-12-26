@@ -445,7 +445,7 @@ class TelescopeTest extends FeatureTestCase
         Telescope::stopRecording();
         $request = RequestContext::set(Request::create('/recordable'));
         $this->app->make(EventDispatcher::class)
-            ->dispatch(new RequestReceived($request, null));
+            ->dispatch(new RequestReceived($request));
 
         $this->assertTrue(Telescope::isRecording());
 

@@ -192,11 +192,13 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     public function then(callable $callback): static
     {
         // If the response has already been iterated / streamed, invoke now...
-        if ($this->streamedResponse instanceof StreamedAgentResponse) {
+        $streamedResponse = $this->streamedResponse;
+
+        if ($streamedResponse instanceof StreamedAgentResponse) {
             try {
-                $this->runInContext(fn (): mixed => $callback($this->streamedResponse));
+                $this->runInContext(fn (): mixed => $callback($streamedResponse));
             } finally {
-                $this->syncConversationFromStreamedResponse();
+                $this->syncConversationFromStreamedResponse($streamedResponse);
             }
 
             return $this;
@@ -405,7 +407,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
                 $this->meta->model = $start->model;
             }
 
-            $this->streamedResponse = new StreamedAgentResponse(
+            $streamedResponse = $this->streamedResponse = new StreamedAgentResponse(
                 $this->invocationId,
                 $this->events,
                 $this->meta,
@@ -435,7 +437,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
                     }
                 });
             } finally {
-                $this->syncConversationFromStreamedResponse();
+                $this->syncConversationFromStreamedResponse($streamedResponse);
             }
             $completed = true;
         } catch (Throwable $exception) {
@@ -443,8 +445,10 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
 
             throw $exception;
         } finally {
-            if (! $completed && $this->iterationFailureHandler !== null) {
-                $this->runInContext(fn () => ($this->iterationFailureHandler)($failure, $this));
+            $failureHandler = $this->iterationFailureHandler;
+
+            if (! $completed && $failureHandler !== null) {
+                $this->runInContext(fn () => $failureHandler($failure, $this));
             }
         }
     }
@@ -485,12 +489,12 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     /**
      * Synchronize the conversation state from the completed streamed response.
      */
-    protected function syncConversationFromStreamedResponse(): void
+    protected function syncConversationFromStreamedResponse(StreamedAgentResponse $response): void
     {
-        $this->conversationId = $this->streamedResponse->conversationId;
-        $this->conversationUser = $this->streamedResponse->conversationUser;
-        $this->userMessageId = $this->streamedResponse->userMessageId;
-        $this->assistantMessageId = $this->streamedResponse->assistantMessageId;
+        $this->conversationId = $response->conversationId;
+        $this->conversationUser = $response->conversationUser;
+        $this->userMessageId = $response->userMessageId;
+        $this->assistantMessageId = $response->assistantMessageId;
     }
 
     /**

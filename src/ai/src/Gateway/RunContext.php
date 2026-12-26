@@ -122,6 +122,7 @@ class RunContext
     public function recordApprovalResult(ToolResult $result): void
     {
         if ($this->approvalClaim !== null) {
+            // @phpstan-ignore method.nonObject (a claim is taken from the approval store)
             $this->approvalStore->recordApprovalResult($this->approvalClaim, $result);
         }
     }

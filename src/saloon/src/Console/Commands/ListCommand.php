@@ -8,10 +8,12 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
+use RuntimeException;
 use Symfony\Component\Finder\Finder;
 
 use function basename;
 use function count;
+use function preg_last_error_msg;
 use function preg_replace;
 use function preg_replace_callback;
 use function sprintf;
@@ -319,11 +321,11 @@ class ListCommand extends Command
             '/\'((?:[^\'\\\]|\\\.)*)\'|"((?:[^"\\\]|\\\.)*)"|\$this->(\w+)|\s*\.\s*/s',
             fn (array $matches): string => match (true) {
                 isset($matches[3]) => '{' . $matches[3] . '}',
-                isset($matches[2]) => preg_replace('/\{?\$this->(\w+)\}?/', '{$1}', $matches[2]),
+                isset($matches[2]) => preg_replace('/\{?\$this->(\w+)\}?/', '{$1}', $matches[2]) ?? throw new RuntimeException(preg_last_error_msg()),
                 default => $matches[1] ?? '',
             },
             Str::match($regex, $contents),
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**

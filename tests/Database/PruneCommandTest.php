@@ -67,6 +67,16 @@ class PruneCommandTest extends TestCase
         ]);
     }
 
+    #[TestWith(['model'])]
+    #[TestWith(['except'])]
+    #[TestWith(['path'])]
+    public function testOptionWithoutAValueIsRejected(string $option): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException("The --{$option} option requires a value."));
+
+        $this->artisan(["--{$option}" => [null]]);
+    }
+
     public function testPrunableModelWithPrunableRecords(): void
     {
         $output = $this->artisan(['--model' => PrunableTestModelWithPrunableRecords::class]);
@@ -220,6 +230,17 @@ class PruneCommandTest extends TestCase
 
         $this->assertStringContainsString('Pruning [' . Report::class . '] records.', $output);
         $this->assertSame(['current'], DB::connection('default')->table('reports')->pluck('name')->all());
+        $this->assertStringContainsString('Pruning [' . PrunableTestModelWithPrunableRecords::class . '] records.', $output);
+    }
+
+    public function testExceptOptionAcceptsASingleModel(): void
+    {
+        Application::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
+        $this->createModulePruningTables();
+
+        $output = $this->artisan(['--except' => Report::class])->fetch();
+
+        $this->assertStringNotContainsString('Pruning [' . Report::class . '] records.', $output);
         $this->assertStringContainsString('Pruning [' . PrunableTestModelWithPrunableRecords::class . '] records.', $output);
     }
 

@@ -90,6 +90,7 @@ class ListenCommand extends Command
     protected function gatherOptions(): ListenerOptions
     {
         return new ListenerOptions(
+            // @phpstan-ignore argument.type (a name option without a value fails on the parameter type)
             name: $this->option('name'),
             environment: $this->option('env'),
             backoff: (string) $this->option('backoff'),

@@ -26,12 +26,12 @@ trait ReadsClassAttributes
             return $target->{$property};
         }
 
-        if ($instance = $this->getAttributeInstance($target, $attributeClass, $attributeDeclaringClass)) {
-            if ($this->propertyOverridesAttribute($target, ClassMetadataCache::reflectClass($target), $property, $attributeDeclaringClass)) {
+        if (($attribute = ClassMetadataCache::getAttribute($target, $attributeClass)) !== null) {
+            if ($this->propertyOverridesAttribute($target, ClassMetadataCache::reflectClass($target), $property, $attribute->declaringClass)) {
                 return $target->{$property};
             }
 
-            return $this->extractAttributeValue($instance);
+            return $this->extractAttributeValue($attribute->instance);
         }
 
         return $property !== null

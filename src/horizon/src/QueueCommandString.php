@@ -38,6 +38,7 @@ class QueueCommandString
             $options->balanceCooldown,
             $options->balanceMaxShift,
             $options->parentId,
+            // @phpstan-ignore argument.type (only the supervisor process has no strategy, and it builds worker commands)
             ProcessUtils::escapeArgument($options->autoScalingStrategy),
             static::toOptionsString($options)
         );

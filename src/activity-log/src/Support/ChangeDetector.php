@@ -188,11 +188,11 @@ class ChangeDetector
         }
 
         if ($old instanceof DateInterval) {
-            return CarbonInterval::make($old)->equalTo($new) ? 0 : 1;
+            return CarbonInterval::instance($old)->equalTo($new) ? 0 : 1;
         }
 
         if ($new instanceof DateInterval) {
-            return CarbonInterval::make($new)->equalTo($old) ? 0 : 1;
+            return CarbonInterval::instance($new)->equalTo($old) ? 0 : 1;
         }
 
         if (is_array($new) && is_array($old)) {

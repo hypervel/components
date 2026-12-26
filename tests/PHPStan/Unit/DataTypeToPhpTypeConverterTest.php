@@ -21,6 +21,8 @@ use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
+use function dirname;
+
 class DataTypeToPhpTypeConverterTest extends PHPStanTestCase
 {
     #[Test]
@@ -145,6 +147,6 @@ class DataTypeToPhpTypeConverterTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

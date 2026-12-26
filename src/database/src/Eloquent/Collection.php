@@ -325,6 +325,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
         $this->each(function ($item, $collectionKey) use ($modelsByKey, $attributes, $modelKeys) {
             $key = $modelKeys[$collectionKey];
+            // @phpstan-ignore offsetAccess.invalidOffset (the model keys were checked above)
             $aggregateModel = $modelsByKey[$this->getDictionaryKey($key instanceof BinaryParameter ? $item->getKey() : $key)] ?? null;
 
             if ($aggregateModel === null) {
@@ -471,7 +472,7 @@ class Collection extends BaseCollection implements QueueableCollection
     /**
      * Load a relationship path for models of the given type if it is not already eager loaded.
      *
-     * @param array<int, array{string, class-string}> $tuples
+     * @param non-empty-array<int, array{string, class-string}> $tuples
      */
     public function loadMissingRelationshipChain(array $tuples): void
     {
@@ -501,7 +502,7 @@ class Collection extends BaseCollection implements QueueableCollection
      * Load a relationship path if it is not already eager loaded.
      *
      * @param Collection<int, TModel> $models
-     * @param array<int, array<array-key, callable|string>> $path
+     * @param non-empty-array<int, array<array-key, callable|string>> $path
      */
     protected function loadMissingRelation(self $models, array $path): void
     {
@@ -635,7 +636,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
             if ($key !== null) {
                 $dictionary[$key] = $item;
-            } elseif ($item->getKeyName() === null) {
+            } elseif (! $item->hasPrimaryKey()) {
                 // Match getDictionary() without allocating a second dictionary for incoming models.
                 throw new LogicException('No primary key defined on model.');
             }
@@ -730,7 +731,9 @@ class Collection extends BaseCollection implements QueueableCollection
         foreach ($modelKeys as $collectionKey => $key) {
             $dictionaryKey = $this->getDictionaryKey($key instanceof BinaryParameter ? $this->items[$collectionKey]->getKey() : $key);
 
+            // @phpstan-ignore offsetAccess.invalidOffset (the model keys were checked above)
             if (isset($freshModels[$dictionaryKey])) {
+                // @phpstan-ignore offsetAccess.invalidOffset (the model keys were checked above)
                 $freshItems[$collectionKey] = $freshModels[$dictionaryKey];
             }
         }
@@ -1014,7 +1017,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
             if ($key !== null) {
                 $dictionary[$key] = $value;
-            } elseif ($value->getKeyName() === null) {
+            } elseif (! $value->hasPrimaryKey()) {
                 // Keyless results cannot be deduplicated by identity. Unsaved keyed models still skip.
                 throw new LogicException('No primary key defined on model.');
             }
@@ -1187,7 +1190,7 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     public function withRelationshipAutoloading(): static
     {
-        $callback = fn ($tuples) => $this->loadMissingRelationshipChain($tuples);
+        $callback = $this->loadMissingRelationshipChain(...);
 
         foreach ($this as $model) {
             if (! $model->hasRelationAutoloadCallback()) {
@@ -1353,7 +1356,7 @@ class Collection extends BaseCollection implements QueueableCollection
             return;
         }
 
-        $callback = fn (array $tuples) => $this->loadMissingRelationshipChain($tuples);
+        $callback = $this->loadMissingRelationshipChain(...);
 
         foreach ($this->items as $model) {
             if ($model instanceof Model) {

@@ -235,6 +235,7 @@ abstract class AbstractProcess implements ProcessInterface
      */
     protected function getListenSocket(): Socket|false
     {
+        // @phpstan-ignore method.nonObject (the listener runs inside the started process)
         return @$this->process->exportSocket();
     }
 

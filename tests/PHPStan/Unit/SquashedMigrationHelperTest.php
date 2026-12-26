@@ -19,6 +19,7 @@ use function array_column;
 use function array_keys;
 use function config;
 use function database_path;
+use function dirname;
 use function in_array;
 
 /**
@@ -330,6 +331,6 @@ class SquashedMigrationHelperTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        return [__DIR__ . '/../phpstan-tests.neon'];
+        return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

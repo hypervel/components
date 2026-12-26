@@ -6,8 +6,8 @@ namespace Hypervel\View\Compilers\Concerns;
 
 use function explode;
 use function ltrim;
-use function preg_replace;
 use function str_contains;
+use function str_replace;
 use function str_starts_with;
 use function trim;
 
@@ -18,7 +18,7 @@ trait CompilesUseStatements
      */
     protected function compileUse(string $expression): string
     {
-        $expression = trim(preg_replace('/[()]/', '', $expression), " '\"");
+        $expression = trim(str_replace(['(', ')'], '', $expression), " '\"");
 
         // Isolate alias...
         if (str_contains($expression, '{')) {

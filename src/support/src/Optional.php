@@ -82,6 +82,7 @@ class Optional implements ArrayAccess
     public function offsetSet(mixed $offset, mixed $value): void
     {
         if (Arr::accessible($this->value)) {
+            // @phpstan-ignore offsetAccess.invalidOffset (a null offset appends to an ArrayAccess value)
             $this->value[$offset] = $value;
         }
     }

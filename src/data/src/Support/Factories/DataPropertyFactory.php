@@ -162,8 +162,9 @@ class DataPropertyFactory
             reflection: $reflectionProperty,
         );
 
-        foreach ($type->getIterableTypes() as $iterableType) {
-            if (is_a($iterableType->name, EloquentCollection::class, true)
+        foreach ($type->getNamedTypes() as $iterableType) {
+            if ($iterableType->iterableItemType !== null
+                && is_a($iterableType->name, EloquentCollection::class, true)
                 && ! $iterableType->iterableItemType->guaranteesType(Model::class)) {
                 throw InvalidDataDeclaration::invalidEloquentCollectionItemType(
                     $reflectionClass->getName(),

@@ -75,13 +75,16 @@ class CurlStreamingBody implements StreamInterface
     /**
      * Take ownership of a configured transfer and its bounded receive buffer.
      *
+     * The handler, factory, connection and transfer are unset once released. They are
+     * final because PHP forbids unsetting a hooked property.
+     *
      * @param array<string, mixed> $options
      */
     public function __construct(
-        protected ?CurlStreamingHandler $handler,
-        protected ?CurlFactoryInterface $factory,
-        protected ?CurlStreamingConnection $connection,
-        protected ?EasyHandle $easy,
+        final protected CurlStreamingHandler $handler,
+        final protected CurlFactoryInterface $factory,
+        final protected CurlStreamingConnection $connection,
+        final protected EasyHandle $easy,
         protected CurlStreamingSink $buffer,
         #[SensitiveParameter]
         protected array $options,
@@ -180,7 +183,8 @@ class CurlStreamingBody implements StreamInterface
         } finally {
             $this->completedStats = null;
             $this->pendingTrailers = null;
-            $this->options = $this->easy !== null && isset($this->options['on_trailers'])
+            // @phpstan-ignore isset.initializedProperty (the transfer is unset once it completes or the body is closed)
+            $this->options = isset($this->easy, $this->options['on_trailers'])
                 ? ['on_trailers' => $this->options['on_trailers']]
                 : [];
         }
@@ -204,7 +208,8 @@ class CurlStreamingBody implements StreamInterface
         }
 
         try {
-            if ($this->pending === '' && $this->easy !== null && $this->buffer->eof()) {
+            // @phpstan-ignore isset.initializedProperty (the transfer is unset once it completes or the body is closed)
+            if ($this->pending === '' && isset($this->easy) && $this->buffer->eof()) {
                 $deadline = $this->readTimeout > 0 ? hrtime(true) / 1e9 + $this->readTimeout : null;
                 $ready = $this->buffer->resume();
                 $released = false;
@@ -281,9 +286,7 @@ class CurlStreamingBody implements StreamInterface
         $this->detachTransfer();
         $handler = $this->handler;
         $factory = $this->factory;
-        $this->handler = null;
-        $this->factory = null;
-        $this->easy = null;
+        unset($this->handler, $this->factory, $this->easy);
 
         $retry = function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler): PromiseInterface {
             if ($this->exposed) {
@@ -424,7 +427,8 @@ class CurlStreamingBody implements StreamInterface
         if ($callback !== null) {
             $handlerStats = $stats?->getHandlerStats() ?? [];
 
-            if ($this->easy !== null) {
+            // @phpstan-ignore isset.initializedProperty (the transfer is unset once it completes or the body is closed)
+            if (isset($this->easy)) {
                 $handlerStats = CurlFactory::handlerStats($this->easy);
             }
 
@@ -445,13 +449,13 @@ class CurlStreamingBody implements StreamInterface
      */
     protected function detachTransfer(): void
     {
-        $connection = $this->connection;
-
-        if ($connection === null) {
+        // @phpstan-ignore isset.initializedProperty (the connection is unset once the transfer is detached)
+        if (! isset($this->connection)) {
             return;
         }
 
-        $this->connection = null;
+        $connection = $this->connection;
+        unset($this->connection);
         $this->buffer->setHandle(null);
 
         if ($this->attached) {
@@ -480,11 +484,13 @@ class CurlStreamingBody implements StreamInterface
         try {
             $this->detachTransfer();
         } finally {
-            $easy = $this->easy;
-            $factory = $this->factory;
-            $this->easy = null;
-            $this->handler = null;
-            $this->factory = null;
+            // @phpstan-ignore isset.initializedProperty (the transfer is unset once it completes or the body is closed)
+            if (isset($this->easy)) {
+                $easy = $this->easy;
+                $factory = $this->factory;
+            }
+
+            unset($this->easy, $this->handler, $this->factory);
             $this->buffer->close();
             $this->pending = '';
             $this->pendingOffset = 0;
@@ -493,7 +499,7 @@ class CurlStreamingBody implements StreamInterface
                 unset($this->options['on_trailers']);
             }
 
-            if ($easy !== null) {
+            if (isset($easy, $factory)) {
                 try {
                     // A header callback can close an active stream before response() reports statistics.
                     if (isset($this->options['on_stats'])) {
@@ -537,7 +543,8 @@ class CurlStreamingBody implements StreamInterface
      */
     public function eof(): bool
     {
-        return $this->easy === null && $this->pending === '' && $this->buffer->eof();
+        // @phpstan-ignore isset.initializedProperty (the transfer is unset once it completes or the body is closed)
+        return ! isset($this->easy) && $this->pending === '' && $this->buffer->eof();
     }
 
     /**

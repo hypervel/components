@@ -129,6 +129,7 @@ class PaginationCompiler
 
         $root = new SchemaUse($schema, SchemaDirection::Output);
         $items = $this->paths->compile($root, $configuration->items);
+        // @phpstan-ignore argument.type (a path compiled from a root without a mapped type has a schema)
         $types = $this->sourceTypes($items->schema);
 
         if ($types !== ['array'] && $types !== ['object']) {
@@ -137,6 +138,7 @@ class PaginationCompiler
 
         if ($types === ['object']) {
             $use = $items->schema;
+            // @phpstan-ignore property.nonObject (a path compiled from a root without a mapped type has a schema), property.nonObject (a path compiled from a root without a mapped type has a schema), property.nonObject (a path compiled from a root without a mapped type has a schema)
             [$branches, , $groups] = $this->schemas->probe([$use->source, ...$use->constraints], $use->inline);
 
             foreach ($branches as $key => $branch) {
@@ -159,6 +161,7 @@ class PaginationCompiler
             $fields[$role] = $path = $this->paths->compile($root, $field['path']);
 
             if (in_array($role, ['links', 'hasNextLink'], true)
+                // @phpstan-ignore argument.type (a path compiled from a root without a mapped type has a schema)
                 && ($failure = $this->links($path->schema, $role === 'links')) !== null) {
                 return $failure;
             }
@@ -201,6 +204,7 @@ class PaginationCompiler
             foreach ($targets ? ['rel', 'href'] : ['rel'] as $field) {
                 $path = $this->paths->compile($item, [$field]);
 
+                // @phpstan-ignore argument.type (a path compiled from a root without a mapped type has a schema)
                 if ($this->sourceTypes($path->schema) !== ['string']) {
                     return "The link [{$field}] field must declare a non-nullable string.";
                 }

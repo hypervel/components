@@ -208,6 +208,7 @@ EOF;
      */
     protected function bindings(string $class): array
     {
+        // @phpstan-ignore method.nonObject (the component's attributes are set before it renders)
         [$data] = $this->compiler()->partitionDataAndAttributes($class, $this->attributes->getAttributes());
 
         return array_keys($data->all());

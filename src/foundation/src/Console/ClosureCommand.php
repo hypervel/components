@@ -51,6 +51,7 @@ class ClosureCommand extends Command
         }
 
         return (int) $this->hypervel->call(
+            // @phpstan-ignore argument.type (an anonymous closure can be bound to its command)
             $this->bindCallbackToSelf($this->callback),
             $parameters
         );
@@ -85,6 +86,7 @@ class ClosureCommand extends Command
      */
     public function schedule(array $parameters = []): Event
     {
+        // @phpstan-ignore argument.type (the constructor sets the name from the signature)
         return Schedule::command($this->name, $parameters);
     }
 

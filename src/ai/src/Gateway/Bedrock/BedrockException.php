@@ -53,9 +53,12 @@ class BedrockException
         }
 
         if ($e instanceof BedrockRuntimeException) {
+            // An exception built without an HTTP response has no status code.
+            $statusCode = $e->getStatusCode() ?? 0;
+
             // The SDK reports no error code when neither the error-type header nor a readable body supplies one.
-            return match ($e->getAwsErrorCode() ?? $e->getStatusCode()) {
-                'ThrottlingException', 429 => RateLimitedException::forProvider($provider, $e->getStatusCode(), $e),
+            return match ($e->getAwsErrorCode() ?? $statusCode) {
+                'ThrottlingException', 429 => RateLimitedException::forProvider($provider, $statusCode, $e),
                 'ServiceUnavailableException',
                 'ModelNotReadyException',
                 'ModelTimeoutException',
@@ -63,10 +66,10 @@ class BedrockException
                 'InternalServerException',
                 500, 502, 503, 504 => new ProviderOverloadedException(
                     'AI provider [' . $provider . '] is overloaded or unavailable.',
-                    code: $e->getStatusCode(),
+                    code: $statusCode,
                     previous: $e,
                 ),
-                'ServiceQuotaExceededException' => InsufficientCreditsException::forProvider($provider, $e->getStatusCode(), $e),
+                'ServiceQuotaExceededException' => InsufficientCreditsException::forProvider($provider, $statusCode, $e),
                 default => new AiException(
                     'AWS Bedrock error for provider [' . $provider . ']: ' . $e->getMessage(),
                     code: $e->getCode(),

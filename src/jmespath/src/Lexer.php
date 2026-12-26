@@ -429,6 +429,7 @@ class Lexer
             'value' => null,
         ];
 
+        // @phpstan-ignore return.type (a position is read only while a character is current)
         return $tokens;
     }
 
@@ -448,6 +449,7 @@ class Lexer
 
         if (next($chars) === $expected) {
             next($chars);
+            // @phpstan-ignore return.type (a position is read only while a character is current)
             return [
                 'type' => $type,
                 'pos' => $position,
@@ -455,6 +457,7 @@ class Lexer
             ];
         }
 
+        // @phpstan-ignore return.type (a position is read only while a character is current)
         return [
             'type' => $orElse,
             'pos' => $position,
@@ -483,6 +486,7 @@ class Lexer
             }
             if ($current === false) {
                 // Unclosed delimiter
+                // @phpstan-ignore return.type (a position is read only while a character is current)
                 return [
                     'type' => self::T_UNKNOWN,
                     'value' => $buffer,
@@ -495,6 +499,7 @@ class Lexer
 
         next($chars);
 
+        // @phpstan-ignore return.type (a position is read only while a character is current)
         return ['type' => $type, 'value' => $buffer, 'pos' => $position];
     }
 

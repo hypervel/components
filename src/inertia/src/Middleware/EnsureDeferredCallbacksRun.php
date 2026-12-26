@@ -31,6 +31,7 @@ class EnsureDeferredCallbacksRun
         $callbacks = app(DeferredCallbackCollection::class);
 
         for ($index = 0, $count = count($callbacks); $index < $count; ++$index) {
+            // @phpstan-ignore method.nonObject (the index is below the collection's count)
             $callbacks[$index]->always();
         }
 

@@ -238,11 +238,12 @@ class Deserializer
      */
     protected function buildAnyOfComposition(array $schema, array $refs = [], ?array $composition = null): ?Types\AnyOfType
     {
-        if (! array_key_exists('anyOf', $schema)) {
+        $composition ??= $this->prepareComposition($schema, $refs);
+
+        if ($composition === null || $composition['keyword'] !== 'anyOf') {
             return null;
         }
 
-        $composition ??= $this->prepareComposition($schema, $refs);
         $nullable = $composition['nullBranches'] > 0;
         $branches = $composition['branches'];
 

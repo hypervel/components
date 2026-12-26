@@ -8,6 +8,8 @@ use Hypervel\PHPStan\Rules\ConfigTypeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
+use function dirname;
+
 /** @extends RuleTestCase<ConfigTypeRule> */
 class ConfigTypeRuleTest extends RuleTestCase
 {
@@ -35,7 +37,7 @@ class ConfigTypeRuleTest extends RuleTestCase
     public static function getAdditionalConfigFiles(): array
     {
         return [
-            __DIR__ . '/../Type/data/config-with-config-paths.neon',
+            dirname(__DIR__) . '/Type/data/config-with-config-paths.neon',
         ];
     }
 }

@@ -115,7 +115,7 @@ class Builder implements BuilderContract
      *
      * @var TModel
      */
-    protected ?Model $model = null;
+    protected Model $model;
 
     /**
      * The attributes that should be added to new models created by this builder.
@@ -650,7 +650,7 @@ class Builder implements BuilderContract
     public function fillAndInsertGetId(array $values): int|string
     {
         $values = $this->fillForInsert([$values])[0];
-        $keyName = $this->model->getKeyName();
+        $keyName = $this->model->hasPrimaryKey() ? $this->model->getKeyName() : null;
         // SQLite and MySQL report a rowid or zero for keys assigned by the model.
         $key = $keyName === null || $this->model->getIncrementing() ? null : ($values[$keyName] ?? null);
 
@@ -844,6 +844,7 @@ class Builder implements BuilderContract
             return $result;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 
@@ -1003,6 +1004,7 @@ class Builder implements BuilderContract
             return $model;
         }
 
+        // @phpstan-ignore callable.nonCallable (a call without a callback fails here)
         return $callback();
     }
 
@@ -1497,27 +1499,38 @@ class Builder implements BuilderContract
         // Scopes can replace the model when adding query-time casts.
         $instance = $builder->newModelInstance();
         $preventsLazyLoading = Model::preventsLazyLoading();
-        $direct = null;
+        $records = $builder->query->cursor();
 
-        return $builder->query->cursor()->map(function ($record) use ($instance, $preventsLazyLoading, &$direct) {
-            $model = $instance->newFromBuilder($record);
+        // Unlike Laravel, one generator hydrates and filters each row instead of chaining map() and reject().
+        return new LazyCollection(function () use ($records, $instance, $preventsLazyLoading) {
+            $direct = null;
 
-            // Preserve a model's own lazy-loading opt-in when the global default is off.
-            if ($preventsLazyLoading) {
-                $model->preventsLazyLoading = true;
+            foreach ($records as $key => $record) {
+                $model = $instance->newFromBuilder($record);
+
+                // Preserve a model's own lazy-loading opt-in when the global default is off.
+                if ($preventsLazyLoading) {
+                    $model->preventsLazyLoading = true;
+                }
+
+                // Both callbacks and automatic eager loading can change between rows.
+                if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
+                    yield $key => $model;
+
+                    continue;
+                }
+
+                $collection = $instance->newCollection([$model]);
+                $direct ??= static::class === self::class && $collection::class === Collection::class
+                    && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
+
+                $model = $this->applyAfterQueryCallbacks($collection)->first();
+
+                if ($model !== null) {
+                    yield $key => $model;
+                }
             }
-
-            // Both callbacks and automatic eager loading can change between rows.
-            if ($direct && $this->afterQueryCallbacks === [] && ! Model::isAutomaticallyEagerLoadingRelationships()) {
-                return $model;
-            }
-
-            $collection = $instance->newCollection([$model]);
-            $direct ??= static::class === self::class && $collection::class === Collection::class
-                && (new ReflectionMethod($instance, 'newCollection'))->class === Model::class;
-
-            return $this->applyAfterQueryCallbacks($collection)->first();
-        })->reject(fn ($model) => is_null($model));
+        });
     }
 
     /**
@@ -2067,7 +2080,7 @@ class Builder implements BuilderContract
      */
     public function hasNamedScope(string $scope): bool
     {
-        return $this->model && $this->model->hasNamedScope($scope);
+        return isset($this->model) && $this->model->hasNamedScope($scope);
     }
 
     /**

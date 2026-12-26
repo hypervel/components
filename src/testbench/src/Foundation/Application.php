@@ -54,7 +54,7 @@ class Application
     /**
      * The Hypervel application instance.
      */
-    protected ?ApplicationContract $app = null;
+    protected ApplicationContract $app;
 
     /**
      * List of configurations.

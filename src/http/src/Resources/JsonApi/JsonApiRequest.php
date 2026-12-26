@@ -66,6 +66,8 @@ class JsonApiRequest extends Request
      * Get the request's included fields.
      *
      * @return list<string>
+     *
+     * @phpstan-assert !null $this->cachedSparseFields
      */
     public function sparseFields(string $key): array
     {

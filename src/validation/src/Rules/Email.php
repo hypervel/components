@@ -216,7 +216,9 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
         $validator = Validator::make(
             $this->data,
             [$attribute => $this->buildValidationRules()],
+            // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
             $this->validator->customMessages,
+            // @phpstan-ignore property.nonObject (the validator sets itself on the rule before validating)
             $this->validator->customAttributes
         );
 

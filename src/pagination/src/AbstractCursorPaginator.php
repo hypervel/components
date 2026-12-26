@@ -145,6 +145,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
         $path = $this->path();
 
+        // @phpstan-ignore argument.type (a paginator's path is a string)
         return $path . (str_contains($path, '?') ? '&' : '?') . Arr::query($parameters) . $this->buildFragment();
     }
 

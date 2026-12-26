@@ -19,6 +19,8 @@ class PhpRedisClient extends Redis
 {
     /**
      * Determine whether Redis refused a new connection.
+     *
+     * @phpstan-assert-if-true !=null $error
      */
     public static function isClientLimitError(?string $error): bool
     {

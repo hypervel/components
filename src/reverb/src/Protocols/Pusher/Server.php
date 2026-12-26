@@ -142,6 +142,7 @@ class Server
             }
 
             $terminateOnLimit = $e instanceof RateLimitExceeded
+                // @phpstan-ignore offsetAccess.notFound (rate limiting is configured when its limit is exceeded)
                 && $from->app()->rateLimiting()['terminate_on_limit'];
 
             try {
@@ -258,13 +259,15 @@ class Server
      */
     protected function ensureWithinConnectionLimit(Connection $connection): void
     {
-        if (! $connection->app()->hasMaxConnectionLimit()) {
+        $maxConnections = $connection->app()->maxConnections();
+
+        if ($maxConnections === null) {
             return;
         }
 
         $allowed = app(SharedState::class)->acquireConnectionSlot(
             $connection->app()->id(),
-            $connection->app()->maxConnections(),
+            $maxConnections,
         );
 
         if (! $allowed) {
@@ -314,6 +317,7 @@ class Server
     {
         $config = $connection->app()->rateLimiting();
 
+        // @phpstan-ignore offsetAccess.notFound (callers check that rate limiting is configured), offsetAccess.notFound (callers check that rate limiting is configured)
         return Limit::perSecond($config['max_attempts'], $config['decay_seconds'])
             ->by('reverb:message:' . $connection->id());
     }

@@ -331,6 +331,14 @@ class AuthManagerTest extends TestCase
         (new AuthManager($this->app))->{$method}('api', []);
     }
 
+    #[DataProvider('guardCreatorProvider')]
+    public function testBuiltInGuardCreatorsRejectAnUndefinedProvider(string $method): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException('Authentication user provider [missing] is not defined.'));
+
+        (new AuthManager($this->app))->{$method}('api', ['provider' => 'missing']);
+    }
+
     /**
      * Provide built-in guard creator methods.
      */

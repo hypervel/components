@@ -21,7 +21,8 @@ use Hypervel\Data\Normalizers\Normalizer;
 use Hypervel\Data\Support\DataClass;
 use Hypervel\Data\Support\DataConfig;
 use Hypervel\Data\Support\DataProperty;
-use Hypervel\Data\Support\Types\NamedType;
+use Hypervel\Data\Support\Types\Type;
+use ReflectionAttribute;
 
 use function array_push;
 use function spl_object_id;
@@ -111,17 +112,17 @@ class CreationExtensions implements Transient
      * @param CreationContext<BaseData> $context
      * @return list<Cast>
      */
-    public function itemCasts(DataProperty $property, NamedType $type, CreationContext $context): array
+    public function itemCasts(DataProperty $property, string $iterableName, Type $itemType, CreationContext $context): array
     {
         $casts = [];
 
         foreach ($context->casts as $baseType => $cast) {
-            if ($type->iterableItemType->findAcceptedTypeForBaseType($baseType) !== null) {
+            if ($itemType->findAcceptedTypeForBaseType($baseType) !== null) {
                 $casts[] = $this->cast($cast);
             }
         }
 
-        foreach ($property->configuredItemCasts[$type->name] ?? [] as $cast) {
+        foreach ($property->configuredItemCasts[$iterableName] ?? [] as $cast) {
             $casts[] = $this->cast($cast);
         }
 
@@ -170,12 +171,12 @@ class CreationExtensions implements Transient
     }
 
     /**
-     * Get the automatic lazy attribute instance for a property.
+     * Get the instance of an automatic lazy attribute.
+     *
+     * @param ReflectionAttribute<AutoLazy> $attribute
      */
-    public function autoLazy(DataProperty $property): AutoLazy
+    public function autoLazy(ReflectionAttribute $attribute): AutoLazy
     {
-        $attribute = $property->autoLazy;
-
         return $this->autoLazies[spl_object_id($attribute)] ??= $attribute->newInstance();
     }
 

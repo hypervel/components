@@ -191,7 +191,10 @@ class PassportServiceProvider extends ServiceProvider
         return new TokenGuard(
             $name,
             $this->app->make(ServerFactory::class),
-            new PassportUserProvider($this->app->make(AuthManager::class)->createUserProvider($config['provider']), $config['provider']),
+            new PassportUserProvider(
+                $this->app->make(AuthManager::class)->createUserProvider($config['provider']) ?? throw new InvalidArgumentException("Authentication user provider [{$config['provider']}] is not defined."),
+                $config['provider'],
+            ),
             $this->app->make(ClientRepository::class),
             $this->app->make('encrypter'),
             $this->app

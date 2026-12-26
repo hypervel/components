@@ -58,7 +58,9 @@ class RequestParameters
      */
     public static function fromForm(Request $request): array
     {
-        if (strtolower(trim(explode(';', $request->header('Content-Type', ''))[0])) !== 'application/x-www-form-urlencoded') {
+        $contentType = $request->headers->get('Content-Type');
+
+        if ($contentType === null || strtolower(trim(explode(';', $contentType)[0])) !== 'application/x-www-form-urlencoded') {
             throw OAuthServerException::invalidRequest('request', 'OAuth POST requests must use form encoding.');
         }
 

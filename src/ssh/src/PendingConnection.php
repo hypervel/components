@@ -361,9 +361,10 @@ class PendingConnection implements SshTarget
         $hostKeyPolicy = $this->effectiveHostKeyPolicy();
         $governor = $this->manager->governor();
         $limits ??= $this->checkoutLimits();
-        $usesPool = $this->poolProfile !== null
-            && $this->manager->poolManager()->supportsPooling($this);
-        $physicalRecipe = $usesPool ? null : $this->physicalRecipe();
+        $poolProfile = $this->poolProfile !== null && $this->manager->poolManager()->supportsPooling($this)
+            ? $this->poolProfile
+            : null;
+        $physicalRecipe = $poolProfile === null ? $this->physicalRecipe() : null;
         $driver = $this->manager->driver();
         $lease = $governor->acquire($this, $limits);
         $connection = null;
@@ -373,7 +374,7 @@ class PendingConnection implements SshTarget
         try {
             $this->startLeaseRefresh($governor, $lease, $connection);
 
-            if (! $usesPool) {
+            if ($poolProfile === null) {
                 $connection = $driver->connect($physicalRecipe, $context);
                 $lease->ensureActive();
                 $connection->dispatchSessionConnected($context, $hostKeyPolicy, reused: false);
@@ -391,7 +392,7 @@ class PendingConnection implements SshTarget
 
             $pool = $this->manager
                 ->poolManager()
-                ->pool($this, $driver, $this->poolProfile);
+                ->pool($this, $driver, $poolProfile);
 
             // Borrowing can wait for another holder to return an SSH connection; a fresh connect
             // releases sessions through its deadline instead.
@@ -593,6 +594,7 @@ class PendingConnection implements SshTarget
                 } elseif ($result instanceof Throwable) {
                     $operation->fail($result);
                 } else {
+                    // @phpstan-ignore argument.type (an operation that was not cancelled ran)
                     $operation->succeed($result);
                 }
             });

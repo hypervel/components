@@ -20,12 +20,14 @@ class EmailVerificationNotificationController extends Controller
     {
         $user = $request->user();
 
+        // @phpstan-ignore method.nonObject (Fortify's verification routes require authentication)
         if ($user->hasVerifiedEmail()) {
             return $request->wantsJson()
                 ? new JsonResponse('', 204)
                 : app(RedirectAsIntended::class, ['name' => 'email-verification']);
         }
 
+        // @phpstan-ignore method.nonObject (Fortify's verification routes require authentication)
         $user->sendEmailVerificationNotification();
 
         return app(EmailVerificationNotificationSentResponse::class);

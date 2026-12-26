@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use LogicException;
+use RuntimeException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -15,6 +16,7 @@ use function array_values;
 use function file_exists;
 use function Hypervel\Prompts\suggest;
 use function is_null;
+use function preg_last_error_msg;
 use function preg_quote;
 use function preg_replace;
 use function str_replace;
@@ -62,15 +64,9 @@ class PolicyMakeCommand extends GeneratorCommand
      */
     protected function replaceUserNamespace(string $stub): string
     {
-        $model = $this->userProviderModel();
-
-        if (! $model) {
-            return $stub;
-        }
-
         return str_replace(
             $this->rootNamespace() . 'User',
-            $model,
+            $this->userProviderModel(),
             $stub
         );
     }
@@ -80,7 +76,7 @@ class PolicyMakeCommand extends GeneratorCommand
      *
      * @throws LogicException
      */
-    protected function userProviderModel(): ?string
+    protected function userProviderModel(): string
     {
         $config = $this->hypervel->make('config');
 
@@ -144,7 +140,7 @@ class PolicyMakeCommand extends GeneratorCommand
             ]),
             "use {$namespacedModel};",
             $stub
-        );
+        ) ?? throw new RuntimeException(preg_last_error_msg());
     }
 
     /**
