@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use BackedEnum;
+use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
@@ -656,21 +657,19 @@ trait MakesHttpRequests
 
                 $this->dispatchRequestLifecycleEvent(
                     RequestReceived::class,
-                    $request
+                    static fn () => new RequestReceived($request)
                 );
 
                 $response = $kernel->handle($request);
 
                 $this->dispatchRequestLifecycleEvent(
                     RequestHandled::class,
-                    $request,
-                    $response
+                    static fn () => new RequestHandled($request, $response)
                 );
 
                 $this->dispatchRequestLifecycleEvent(
                     ResponseSent::class,
-                    $request,
-                    $response
+                    static fn () => new ResponseSent($request, $response)
                 );
 
                 $kernel->terminate($request, $response);
@@ -942,11 +941,8 @@ trait MakesHttpRequests
      * Tests bypass the HttpServer\Server adapter, so lifecycle events must be
      * dispatched here for Telescope and other watchers to work in test contexts.
      */
-    protected function dispatchRequestLifecycleEvent(
-        string $eventClass,
-        Request $request,
-        ?SymfonyResponse $response = null
-    ): void {
+    protected function dispatchRequestLifecycleEvent(string $eventClass, Closure $event): void
+    {
         if (! $this->app->bound('events')) {
             return;
         }
@@ -957,11 +953,7 @@ trait MakesHttpRequests
             return;
         }
 
-        $eventDispatcher->dispatch(new $eventClass(
-            request: $request,
-            response: $response,
-            server: 'http'
-        ));
+        $eventDispatcher->dispatch($event());
     }
 
     /**

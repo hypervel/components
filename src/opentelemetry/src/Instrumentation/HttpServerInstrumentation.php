@@ -212,8 +212,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     {
         $request = $event->request;
 
-        if ($request === null
-            || ($this->excludedMethods !== [] && isset($this->excludedMethods[$request->getRealMethod()]))
+        if (($this->excludedMethods !== [] && isset($this->excludedMethods[$request->getRealMethod()]))
             || ($this->excludedPaths !== [] && $request->is(...$this->excludedPaths))
         ) {
             return;
@@ -294,8 +293,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
     {
         $state = RequestTelemetryState::current();
 
-        if ($event->response === null
-            || $state === null
+        if ($state === null
             || $state->completed
             || $state->request !== $event->request
             || $state->context === null
@@ -303,8 +301,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
             return;
         }
 
-        $response = $event->response;
-        $this->responsePropagator->inject($response, $this->responseSetter, $state->context);
+        $this->responsePropagator->inject($event->response, $this->responseSetter, $state->context);
     }
 
     /**
@@ -312,7 +309,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
      *
      * The response is null when none was sent; the exception is the lifecycle failure, if any.
      */
-    protected function complete(?Request $request, ?Response $response, ?Throwable $exception): void
+    protected function complete(Request $request, ?Response $response, ?Throwable $exception): void
     {
         $state = RequestTelemetryState::current();
 

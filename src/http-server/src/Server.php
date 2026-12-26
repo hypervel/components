@@ -109,7 +109,6 @@ class Server implements OnRequestInterface, BootstrapsForServer
             if ($this->event?->hasListeners(RequestReceived::class)) {
                 $this->event->dispatch(new RequestReceived(
                     request: $request,
-                    response: null,
                     server: $this->serverName
                 ));
             }
@@ -124,76 +123,79 @@ class Server implements OnRequestInterface, BootstrapsForServer
                 $response = new SymfonyResponse('Internal Server Error', 500);
             }
         } finally {
-            if (isset($request) && $cancellation === null) {
-                try {
-                    if ($this->event?->hasListeners(RequestHandled::class)) {
-                        $this->event->dispatch(new RequestHandled(
-                            request: $request,
-                            response: $response,
-                            exception: $exception,
-                            server: $this->serverName
-                        ));
+            // Only a request canceled before it was handled has no response.
+            if ($response !== null) {
+                if (isset($request) && $cancellation === null) {
+                    try {
+                        if ($this->event?->hasListeners(RequestHandled::class)) {
+                            $this->event->dispatch(new RequestHandled(
+                                request: $request,
+                                response: $response,
+                                exception: $exception,
+                                server: $this->serverName
+                            ));
+                        }
+                    } catch (Throwable $throwable) {
+                        $cancellation = FailureReporter::capture($exception, $throwable);
                     }
-                } catch (Throwable $throwable) {
-                    $cancellation = FailureReporter::capture($exception, $throwable);
-                }
-            }
-
-            // Send HttpFoundation response back through Swoole
-            if ($response !== null && $cancellation === null) {
-                try {
-                    ResponseBridge::send(
-                        $response,
-                        $swooleResponse,
-                        protocol: $swooleRequest->server['server_protocol'],
-                        withBody: ! isset($rawMethod) || $rawMethod !== 'HEAD',
-                        request: $request ?? null,
-                    );
-                } catch (Throwable $throwable) {
-                    $cancellation = FailureReporter::capture($exception, $throwable);
                 }
 
-                $responseSent = $cancellation === null;
-            }
-
-            if (isset($request) && $cancellation === null) {
-                try {
-                    if ($this->event?->hasListeners(ResponseSent::class)) {
-                        $this->event->dispatch(new ResponseSent(
-                            request: $request,
-                            response: $response,
-                            exception: $exception,
-                            server: $this->serverName
-                        ));
+                // Send HttpFoundation response back through Swoole
+                if ($cancellation === null) {
+                    try {
+                        ResponseBridge::send(
+                            $response,
+                            $swooleResponse,
+                            protocol: $swooleRequest->server['server_protocol'],
+                            withBody: ! isset($rawMethod) || $rawMethod !== 'HEAD',
+                            request: $request ?? null,
+                        );
+                    } catch (Throwable $throwable) {
+                        $cancellation = FailureReporter::capture($exception, $throwable);
                     }
-                } catch (Throwable $throwable) {
-                    $cancellation = FailureReporter::capture($exception, $throwable);
+
+                    $responseSent = $cancellation === null;
                 }
-            }
 
-            // Terminable middleware
-            if (isset($request) && $response !== null && $cancellation === null) {
-                try {
-                    $this->kernel->terminate($request, $response);
-                } catch (Throwable $throwable) {
-                    $cancellation = FailureReporter::capture($exception, $throwable);
-                }
-            }
-
-            if (isset($request) && $cancellation === null) {
-                try {
-                    $event = $this->event;
-
-                    if ($event?->hasListeners(RequestTerminated::class)) {
-                        Coroutine::defer(fn () => $event->dispatch(new RequestTerminated(
-                            request: $request,
-                            response: $response,
-                            exception: $exception,
-                            server: $this->serverName
-                        )));
+                if (isset($request) && $cancellation === null) {
+                    try {
+                        if ($this->event?->hasListeners(ResponseSent::class)) {
+                            $this->event->dispatch(new ResponseSent(
+                                request: $request,
+                                response: $response,
+                                exception: $exception,
+                                server: $this->serverName
+                            ));
+                        }
+                    } catch (Throwable $throwable) {
+                        $cancellation = FailureReporter::capture($exception, $throwable);
                     }
-                } catch (Throwable $throwable) {
-                    $cancellation = FailureReporter::capture($exception, $throwable);
+                }
+
+                // Terminable middleware
+                if (isset($request) && $cancellation === null) {
+                    try {
+                        $this->kernel->terminate($request, $response);
+                    } catch (Throwable $throwable) {
+                        $cancellation = FailureReporter::capture($exception, $throwable);
+                    }
+                }
+
+                if (isset($request) && $cancellation === null) {
+                    try {
+                        $event = $this->event;
+
+                        if ($event?->hasListeners(RequestTerminated::class)) {
+                            Coroutine::defer(fn () => $event->dispatch(new RequestTerminated(
+                                request: $request,
+                                response: $response,
+                                exception: $exception,
+                                server: $this->serverName
+                            )));
+                        }
+                    } catch (Throwable $throwable) {
+                        $cancellation = FailureReporter::capture($exception, $throwable);
+                    }
                 }
             }
 

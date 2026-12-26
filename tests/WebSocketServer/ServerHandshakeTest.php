@@ -308,7 +308,6 @@ class ServerHandshakeTest extends TestCase
         $this->assertSame(42, $observedEvents[ConnectionOpening::class]->fd);
         $this->assertInstanceOf(HttpRequest::class, $observedEvents[ConnectionOpening::class]->request);
         $this->assertSame('websocket', $observedEvents[ConnectionOpening::class]->server);
-        $this->assertNull($observedEvents[RequestReceived::class]->response);
         $this->assertSame(Response::HTTP_SWITCHING_PROTOCOLS, $observedEvents[RequestHandled::class]->response->getStatusCode());
         $this->assertSame($observedEvents[RequestHandled::class]->response, $observedEvents[ResponseSent::class]->response);
         $this->assertNull($observedEvents[ResponseSent::class]->exception);

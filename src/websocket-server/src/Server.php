@@ -148,7 +148,6 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
                 if ($this->event?->hasListeners(RequestReceived::class)) {
                     $this->event->dispatch(new RequestReceived(
                         request: $httpRequest,
-                        response: null,
                         server: $this->serverName,
                     ));
                 }

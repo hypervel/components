@@ -435,8 +435,6 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 
 ## Telescope
 
-`RequestWatcher`'s request and response lines wait for the HTTP server event change (see the plan).
-
 | File | Site | Identifier | Reason |
 |---|---|---|---|
 | `telescope/database/factories/EntryModelFactory.php` | `definition()` ×4 | `method.nonObject` | the package's factories need Faker |
