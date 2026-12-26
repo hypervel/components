@@ -88,7 +88,7 @@ class ProxyCallVisitor extends NodeVisitorAbstract
 
     private ?ClassLike $targetClassLike = null;
 
-    private ?RewriteCollection $rewriteCollection = null;
+    private RewriteCollection $rewriteCollection;
 
     private bool $strictTypes = false;
 

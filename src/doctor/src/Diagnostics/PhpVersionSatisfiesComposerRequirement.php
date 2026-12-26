@@ -12,9 +12,11 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\ComposerJson;
 use Hypervel\Doctor\Support\InstalledPackages;
+use RuntimeException;
 use UnexpectedValueException;
 
 use function implode;
+use function preg_last_error_msg;
 use function preg_replace;
 
 class PhpVersionSatisfiesComposerRequirement extends Diagnostic
@@ -66,7 +68,7 @@ class PhpVersionSatisfiesComposerRequirement extends Diagnostic
             $normalized = $parser->normalize($version);
         } catch (UnexpectedValueException) {
             // Composer strips distribution suffixes only when the version is otherwise invalid.
-            $normalized = $parser->normalize(preg_replace('#^([^~+-]+).*$#', '$1', $version));
+            $normalized = $parser->normalize(preg_replace('#^([^~+-]+).*$#', '$1', $version) ?? throw new RuntimeException(preg_last_error_msg()));
         }
 
         $unsatisfied = [];

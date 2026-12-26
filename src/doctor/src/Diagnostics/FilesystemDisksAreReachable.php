@@ -67,7 +67,7 @@ class FilesystemDisksAreReachable extends Diagnostic
             } elseif ($resolved !== null) {
                 $resolved->exists('.hypervel-doctor');
             } else {
-                $configuration = Configured::array("filesystems.disks.{$disk}");
+                $configuration = Configured::array("filesystems.disks.{$disk}") ?? [];
                 $driver = $configuration['driver'] ?? null;
 
                 if (! is_string($driver) || trim($driver) === '') {

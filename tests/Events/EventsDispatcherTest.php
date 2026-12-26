@@ -27,6 +27,7 @@ use Hypervel\Tests\Events\Fixtures\StringDispatchedInterfaceEvent;
 use Hypervel\Tests\Events\Fixtures\UnlistenedEvent;
 use Hypervel\Tests\Events\Fixtures\UnlistenedStringEvent;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use RuntimeException;
@@ -1762,6 +1763,14 @@ class EventsDispatcherTest extends TestCase
         $this->expectExceptionMessageIs('The first parameter of the given Closure is missing a type hint.');
 
         (new Dispatcher)->listen(function ($untyped, ExampleEvent $event): void {});
+    }
+
+    public function testListeningForAnEventNameWithoutAListenerThrows(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('A listener is required when listening for events by name.');
+
+        (new Dispatcher)->listen('foo');
     }
 
     public function testClosureListenerRegistersEveryTypeFromAFirstParameterUnion(): void

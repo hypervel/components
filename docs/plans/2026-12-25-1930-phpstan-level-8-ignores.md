@@ -588,3 +588,155 @@ No class in `src/` uses `InteractsWithTwoFactorState`, so only a run with a temp
 | File | Site | Identifier | Reason |
 |---|---|---|---|
 | `socialite/src/AbstractUser.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a user attribute is not appended to |
+
+## Framework tooling
+
+This path is relative to the repository root.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `bin/sync-skeleton-config/sync.php` | `transform()` ×4 | `argument.type` ×3, `offsetAccess.notFound` (same line as one of them), `foreach.nonIterable` | the parser throws on a syntax error instead of returning null |
+
+## Broadcasting
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `broadcasting/src/Broadcasters/MercureBroadcaster.php` | `broadcast()` | `method.nonObject` | an encrypted channel is accepted only with an encrypter |
+
+## Concurrency
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `concurrency/src/ProcessDriver.php` | `run()` ×3 | `method.nonObject` (twice on one line) | the pool returns a result for every process it started |
+
+## Connection Pool
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `connection-pool/src/BorrowRateTracker.php` | `prune()` | add `offsetAccess.invalidOffset` to the existing ignore | sampling starts before samples are pruned |
+
+## Coroutine
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `coroutine/src/Waiter.php` | `wait()` | `return.type` | a child that finished set the result |
+
+## DI
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `di/src/Aop/ProxyCallVisitor.php` | `rewriteMethod()` | `argument.type` | a rewritten method has a body |
+| `di/src/Aop/ProxyCallVisitor.php` | `rewriteFunctionMagicConstant()`, `reserveArgumentVariables()` | `argument.type` | the visitor is rewriting a method |
+| `di/src/Aop/ProxyCallVisitor.php` | `buildArgumentFunctionReplacement()`, `buildCurrentFixedArguments()` | `property.nonObject` | the visitor is rewriting a method |
+
+## Events
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `events/src/CallQueuedListener.php` | `handle()` | `argument.type` | the queue worker sets the job before it calls `handle()` |
+| `events/src/Dispatcher.php` | `createCallbackForListenerRunningAfterCommits()` | `method.nonObject` | the database service provider sets the transaction manager resolver |
+
+## Filesystem
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `filesystem/src/FilesystemAdapter.php` | `putFileAs()` | `method.nonObject` | a file is given with its name |
+| `filesystem/src/GoogleCloudStorageAdapter.php` | `readStreamWithOptions()` | `throw.notThrowable` | the cancellation error wraps the cancellation |
+| `filesystem/src/LocalFilesystemAdapter.php` | `temporaryUrl()`, `temporaryUploadUrl()` | `argument.type` | without a temporary URL callback, the check above requires the URL generator resolver |
+
+## Notifications
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `notifications/src/Channels/MailChannel.php` | `buildMarkdownHtml()`, `buildMarkdownText()` | `argument.type` | a message without a view has a Markdown template |
+| `notifications/src/Messages/MailMessage.php` | `render()` | `argument.type` | a message without a view has a Markdown template |
+| `notifications/src/DatabaseNotification.php` | `newQuery()` | `argument.type` | the base notification model declares its table |
+
+## OpenTelemetry
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `opentelemetry/src/Context/HeaderBagGetter.php` | `getAll()` | `return.type` | a received header has a string value |
+| `opentelemetry/src/Deferred/Metrics/DeferredMeter.php` | `weakenCallback()` | `property.nonObject` | a method closure has its class |
+| `opentelemetry/src/Instrumentation/HttpServerInstrumentation.php` | `requestTraceAttributes()` | `argument.type` | a received header has a string value |
+| `opentelemetry/src/Instrumentation/HttpServerInstrumentation.php` | `responseTraceAttributes()` | `argument.type` | an allowlisted response header has string values |
+| `opentelemetry/src/Support/ProcessIdentity.php` | `resourceAttributes()` | `return.type` | a custom process identity has its class, name and index |
+
+## Pagination
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `pagination/src/AbstractCursorPaginator.php` | `encodedUrl()` | `argument.type` | a paginator's path is a string |
+| `pagination/src/AbstractPaginator.php` | `urlPrefix()` | `argument.type` | a paginator's path is a string |
+| `pagination/src/AbstractPaginator.php` | `viewFactory()` | `argument.type` | the pagination service provider sets the view factory resolver |
+| `pagination/src/LengthAwarePaginator.php` | `pageLinks()` | `return.type` | the reserved first slot is filled with the previous link |
+
+## Process
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `process/src/PendingProcess.php` | `resolveAsynchronousFake()` | `argument.type` | a finished process result has an exit code |
+| `process/src/Pipe.php` | `run()` | `return.type` | a pipe with at least one process returns its last result |
+| `process/src/ProcessPoolResults.php` | `offsetSet()` | `offsetAccess.invalidOffset` | a pool result is not appended to |
+
+## Rate Limiter
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `rate-limiter/src/CalendarWindow.php` | `localDate()` | `return.type` | Carbon throws for a date that does not match the format unless strict mode is off |
+
+## Reverb
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `reverb/src/Protocols/Pusher/Server.php` | `message()` | `offsetAccess.notFound` | rate limiting is configured when its limit is exceeded |
+| `reverb/src/Protocols/Pusher/Server.php` | `messageLimit()` | `offsetAccess.notFound` ×2 (same line) | callers check that rate limiting is configured |
+| `reverb/src/Servers/Hypervel/WebSocketHandler.php` | `onOpen()` | `method.nonObject` | the handshake matched a route |
+
+## Schema Parser
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `schema-parser/src/Parsing/ParseState.php` | `indexTables()` | `return.type` | initialized above |
+
+## Sentinel
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `sentinel/src/Drivers/Driver.php` | `authorizeAccessingViaReverseProxies()` | `argument.type` | a served request has a client address |
+| `sentinel/src/Drivers/Hypervel.php` | `authorize()` | `argument.type` | a served request has a client address |
+
+## Server
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `server/src/Server.php` | `initServers()` | `argument.type` | a created server has its primary port |
+
+## Server Process
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `server-process/src/AbstractProcess.php` | `getListenSocket()` | `method.nonObject` | the listener runs inside the started process |
+
+## Tinker
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `tinker/src/Console/TinkerCommand.php` | `getCommands()` ×2 | `method.nonObject` | a command runs inside a console application |
+
+## Translation
+
+Reported only for the Validation rules that use the trait.
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `translation/src/CreatesPotentiallyTranslatedStrings.php` | `pendingPotentiallyTranslatedString()` | `method.nonObject` | the validator sets itself on the rule before validating |
+
+## WebSocket Server
+
+| File | Site | Identifier | Reason |
+|---|---|---|---|
+| `websocket-server/src/HandshakeHandler.php` | `handleHandshake()` | `method.nonObject` | the handshake matched a route |
+| `websocket-server/src/HandshakeHandler.php` | `handleHandshake()` | `argument.type` | the server validated the key before routing |
+| `websocket-server/src/Middleware/ValidateOrigin.php` | `handle()` | `argument.type` | a received header has a string value |
+| `websocket-server/src/Server.php` | `onHandshake()` | `method.nonObject` | the handshake matched a route |
