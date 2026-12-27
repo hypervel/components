@@ -20,7 +20,8 @@ permissions:
 
 jobs:
   config:
-    if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["refs/heads/0.4", "refs/heads/next"]'), github.ref)
+    # Do not split next while Composer treats it as the same version as 0.4.
+    if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["refs/heads/0.4"]'), github.ref)
     name: Check generated configuration
     runs-on: ubuntu-latest
     timeout-minutes: 10

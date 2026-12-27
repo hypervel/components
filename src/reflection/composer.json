@@ -39,7 +39,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.4-dev"
+            "dev-main": "0.4-dev",
+            "dev-next": "0.4-dev"
         }
     }
 }

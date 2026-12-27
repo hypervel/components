@@ -102,6 +102,11 @@
     "config": {
         "sort-packages": true
     },
+    "extra": {
+        "branch-alias": {
+            "dev-next": "0.4-dev"
+        }
+    },
     "minimum-stability": "dev",
     "prefer-stable": true
 }
