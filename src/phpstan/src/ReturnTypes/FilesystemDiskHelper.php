@@ -9,7 +9,6 @@ use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Support\InstanceNames;
 use Hypervel\PHPStan\Support\RuntimeInputs;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use PhpParser\Node\Arg;
 use PHPStan\Analyser\DependencyTracker;
@@ -203,17 +202,20 @@ class FilesystemDiskHelper
                 $this->overrides($managerReflection, 'callCustomCreator') => $this->getReturnType($managerReflection, 'callCustomCreator'),
                 default => $this->closureTypeFactory->fromClosureObject($facts['creator'])->getReturnType(),
             };
-        } elseif ($facts['poolable'] && in_array($driver, ['s3', 'gcs'], true)) {
-            $type = $this->getReturnType($managerReflection, 'createClientPooledDisk');
         } else {
-            $method = 'create' . Str::studly($driver) . 'Driver';
+            $method = match ($driver) {
+                's3', 'gcs' => 'createClientPooledDisk',
+                'ftp', 'sftp' => 'createDriverPooledDisk',
+                'local' => $facts['poolable'] ? 'createDriverPooledDisk' : 'createLocalDriver',
+                'read-through' => $facts['poolable'] ? 'createDriverPooledDisk' : 'createReadThroughDriver',
+                default => null,
+            };
 
-            if (! $managerReflection->hasNativeMethod($method)) {
-                // The manager does not support the driver.
+            if ($method === null) {
                 return null;
             }
 
-            $type = $this->getReturnType($managerReflection, $facts['poolable'] ? 'createDriverPooledDisk' : $method);
+            $type = $this->getReturnType($managerReflection, $method);
         }
 
         // disk() keeps returning a disk it already resolved or was given through set() or a fake.

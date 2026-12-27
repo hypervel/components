@@ -1188,7 +1188,7 @@ In order to define a custom filesystem you will need a Flysystem adapter. Let's 
 composer require spatie/flysystem-dropbox
 ```
 
-Next, you can register the driver within the `boot` method of one of your application's [service providers](/docs/{{version}}/providers). To accomplish this, you should use the `extend` method of the `Storage` facade:
+Register the driver with `Storage::extend()` in the `boot` method of a [service provider](/docs/{{version}}/providers). Use the exact driver name in disk configuration. Built-in and custom driver names are case-sensitive.
 
 ```php
 <?php
