@@ -38,20 +38,20 @@ class DatabaseMariaDbProcessorTest extends TestCase
 
     #[TestWith(["'pending'", 'pending'])]
     #[TestWith(["'it''s'", "it's"])]
-    #[TestWith(["'a\\\\b'", 'a\b'])]
+    #[TestWith(["'a\\\\b'", null])]
     #[TestWith(["''", ''])]
-    #[TestWith(['5', '5'])]
-    #[TestWith(['-1.50', '-1.50'])]
-    // Any other backslash sequence is not unescaped, so the default is left as an expression.
-    #[TestWith(["'a\\nb'", null])]
+    #[TestWith(['5', '5', 'int'])]
+    #[TestWith(['-1.50', '-1.50', 'decimal'])]
+    #[TestWith(["'a?b'", null])]
+    #[TestWith(["'abc'", null, 'varbinary'])]
     #[TestWith(['uuid()', null])]
     #[TestWith(['current_timestamp()', null])]
     #[TestWith(['(1 + 1)', null])]
     #[TestWith(["concat('a','b')", null])]
-    public function testALiteralDefaultIsToldFromAnExpression(string $default, ?string $literal): void
+    public function testColumnDefaultLiteral(string $default, ?string $literal, string $typeName = 'varchar'): void
     {
         $columns = (new MariaDbProcessor)->processColumns([
-            ['name' => 'value', 'type_name' => 'varchar', 'type' => 'varchar(255)', 'collation' => null, 'nullable' => 'NO', 'default' => $default, 'extra' => '', 'comment' => '', 'expression' => null],
+            ['name' => 'value', 'type_name' => $typeName, 'type' => $typeName, 'collation' => null, 'nullable' => 'NO', 'default' => $default, 'extra' => '', 'comment' => '', 'expression' => null],
         ]);
 
         $this->assertSame($literal, $columns[0]['default_literal']);

@@ -205,6 +205,11 @@ class SchemaBuilderTest extends DatabaseTestCase
             $table->string('bar')->default('value');
             $table->string('literal_null')->default('NULL');
             $table->string('literal_timestamp')->default('CURRENT_TIMESTAMP');
+            $table->string('label')->default("L'été");
+            $table->string('path')->default('a\b');
+            $table->string('symbol')->default('🎈');
+            $table->float('single_precision', 24)->default(1.500001);
+            $table->double('double_precision')->default(1.5);
             $table->string('nullable_value')->nullable()->default(null);
             $table->integer('zero')->default(0);
             $table->dateTime('fractional_timestamp', 3)->useCurrent();
@@ -215,12 +220,19 @@ class SchemaBuilderTest extends DatabaseTestCase
         $defaultBar = collect($columns)->firstWhere('name', 'bar')['default'];
         $defaults = collect($columns)->pluck('default', 'name');
 
+        $mysqlFamily = in_array($this->driver, ['mysql', 'mariadb'], true);
+
         $this->assertNull($defaults['nullable_value']);
         $this->assertSame([
             'foo' => null,
             'bar' => 'value',
             'literal_null' => 'NULL',
             'literal_timestamp' => 'CURRENT_TIMESTAMP',
+            'label' => "L'été",
+            'path' => $this->driver === 'mysql' ? 'a\b' : null,
+            'symbol' => $mysqlFamily ? null : '🎈',
+            'single_precision' => null,
+            'double_precision' => $mysqlFamily ? '1.5' : null,
             'nullable_value' => null,
             'zero' => '0',
             'fractional_timestamp' => null,
@@ -249,6 +261,9 @@ class SchemaBuilderTest extends DatabaseTestCase
 
         $this->assertSame('NULL', $row->new_literal_null);
         $this->assertSame('CURRENT_TIMESTAMP', $row->new_literal_timestamp);
+        $this->assertSame("L'été", $row->label);
+        $this->assertSame('a\b', $row->path);
+        $this->assertSame('🎈', $row->symbol);
         $this->assertNull($row->new_nullable_value);
         $this->assertEquals(0, $row->new_zero);
         $this->assertNotNull($row->new_foo);

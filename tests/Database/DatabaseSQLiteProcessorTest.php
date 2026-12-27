@@ -47,18 +47,24 @@ class DatabaseSQLiteProcessorTest extends TestCase
     #[TestWith(["'0'", '0'])]
     #[TestWith(["'pending'", 'pending'])]
     #[TestWith(["'it''s'", "it's"])]
-    #[TestWith(["'a\\b'", 'a\b'])]
-    #[TestWith(['0', '0'])]
-    #[TestWith(['-1.5', '-1.5'])]
+    #[TestWith(["'a\\b'", null])]
+    #[TestWith(['0', '0', 'integer'])]
+    #[TestWith(['8.5510808650544190', null, 'real'])]
+    #[TestWith(["'1.50'", '1.50', 'numeric'])]
+    #[TestWith(['1.50', null, 'TEXT'])]
+    #[TestWith(['0007', null])]
+    #[TestWith(["'0007'", '0007'])]
+    #[TestWith(['1', null, 'ANY'])]
+    #[TestWith(["'value'", null, ''])]
     #[TestWith(['CURRENT_TIMESTAMP', null])]
     #[TestWith(['1 + 1', null])]
     #[TestWith(["lower('ABC')", null])]
     #[TestWith(["'a' || 'b'", null])]
     #[TestWith(['"pending"', null])]
-    public function testALiteralDefaultIsToldFromAnExpression(string $default, ?string $literal): void
+    public function testColumnDefaultLiteral(string $default, ?string $literal, string $type = 'varchar'): void
     {
         $columns = (new SQLiteProcessor)->processColumns([
-            ['name' => 'value', 'type' => 'varchar', 'nullable' => '0', 'default' => $default, 'primary' => '0', 'extra' => 1, 'auto_increment' => 0],
+            ['name' => 'value', 'type' => $type, 'nullable' => '0', 'default' => $default, 'primary' => '0', 'extra' => 1, 'auto_increment' => 0],
         ]);
 
         $this->assertSame($literal, $columns[0]['default_literal']);

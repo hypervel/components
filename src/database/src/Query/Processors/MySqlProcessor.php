@@ -10,8 +10,8 @@ use Override;
 use function array_map;
 use function array_values;
 use function in_array;
+use function is_numeric;
 use function str_contains;
-use function str_starts_with;
 use function strtolower;
 
 class MySqlProcessor extends Processor
@@ -65,17 +65,29 @@ class MySqlProcessor extends Processor
      *
      * @return array{default: null|string, default_literal: null|string}
      */
-    protected function columnDefaults(?string $default, string $type, string $extra): array
+    protected function columnDefaults(?string $default, string $typeName, string $extra): array
     {
-        // Before MySQL 8.0.13 only temporal columns could have an expression and it had no marker.
-        // Bit and binary defaults use SQL notation such as b'1' or 0x6162.
-        $expression = str_contains($extra, 'DEFAULT_GENERATED')
-            || (in_array($type, ['timestamp', 'datetime'], true) && str_starts_with((string) $default, 'CURRENT_TIMESTAMP'));
+        $literal = null;
 
-        return [
-            'default' => $default,
-            'default_literal' => $expression || in_array($type, ['bit', 'binary', 'varbinary'], true) ? null : $default,
-        ];
+        // MySQL returns decoded text, but its catalog can replace a character with '?'.
+        if ($default !== null && ! str_contains($extra, 'DEFAULT_GENERATED') && ! str_contains($default, '?')) {
+            $literal = in_array($typeName, self::TEXT_TYPES, true)
+                ? $default
+                : $this->numericDefault($default, $typeName);
+        }
+
+        return ['default' => $default, 'default_literal' => $literal];
+    }
+
+    #[Override]
+    protected function numericDefault(string $default, string $typeName): ?string
+    {
+        // MySQL and MariaDB preserve DOUBLE precision but round FLOAT defaults.
+        if ($typeName === 'double' && is_numeric($default)) {
+            return $default;
+        }
+
+        return parent::numericDefault($default, $typeName);
     }
 
     #[Override]

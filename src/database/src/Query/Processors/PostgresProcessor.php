@@ -11,9 +11,11 @@ use function array_map;
 use function array_values;
 use function in_array;
 use function is_object;
-use function preg_replace;
+use function str_ends_with;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
+use function substr;
 
 class PostgresProcessor extends Processor
 {
@@ -97,8 +99,7 @@ class PostgresProcessor extends Processor
                 'collation' => $result->collation,
                 'nullable' => (bool) $result->nullable,
                 'default' => $result->generated ? null : $result->default,
-                // A bytea default is reported in hex notation, '\x0102', which is not its value.
-                'default_literal' => $result->generated || $result->type_name === 'bytea' ? null : $this->literalDefault($result->default),
+                'default_literal' => $result->generated ? null : $this->literalDefault($result->default, $result->type_name),
                 'auto_increment' => $autoincrement,
                 'comment' => $result->comment,
                 'generation' => $result->generated ? [
@@ -113,22 +114,36 @@ class PostgresProcessor extends Processor
         }, $results);
     }
 
-    /**
-     * Get the text of a column default written as a plain number, a boolean or a quoted string.
-     *
-     * PostgreSQL follows a quoted default with the type it is cast to, as in 'pending'::character varying.
-     * A string written with backslash escapes, E'...', is left as an expression.
-     */
     #[Override]
-    protected function literalDefault(?string $default): ?string
+    protected function literalDefault(?string $default, string $typeName): ?string
     {
-        if ($default === 'true' || $default === 'false') {
-            return $default;
+        if ($default === null) {
+            return null;
         }
 
-        return parent::literalDefault(
-            $default === null ? null : preg_replace('/^(\'(?:[^\']|\'\')*\')::[\w ."]+(?:\(\d+(?:,\d+)?\))?(?:\[\])?$/D', '$1', $default)
-        );
+        if ($typeName === 'bool') {
+            return $default === 'true' || $default === 'false' ? $default : null;
+        }
+
+        // A cast to another type, length or precision can change the value before assignment.
+        if (str_starts_with($default, "'")) {
+            $cast = match ($typeName) {
+                'int2' => '::smallint',
+                'int4' => '::integer',
+                'int8' => '::bigint',
+                'varchar' => '::character varying',
+                'bpchar', 'text', 'numeric' => '::' . $typeName,
+                default => null,
+            };
+
+            if ($cast === null || ! str_ends_with($default, $cast)) {
+                return null;
+            }
+
+            $default = substr($default, 0, -strlen($cast));
+        }
+
+        return parent::literalDefault($default, $typeName);
     }
 
     #[Override]

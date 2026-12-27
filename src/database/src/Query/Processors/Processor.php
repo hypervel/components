@@ -7,12 +7,18 @@ namespace Hypervel\Database\Query\Processors;
 use Hypervel\Database\Query\Builder;
 
 use function array_map;
+use function in_array;
 use function is_int;
 use function preg_match;
 use function str_replace;
+use function str_starts_with;
 
 class Processor
 {
+    protected const array TEXT_TYPES = [
+        'char', 'varchar', 'bpchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'enum',
+    ];
+
     /**
      * Process the results of a "select" query.
      *
@@ -134,33 +140,45 @@ class Processor
      * Process the results of a columns query.
      *
      * @param list<mixed> $results
-     * @return list<array{name: string, type: string, type_name: string, collation: null|string, nullable: bool, default: mixed, default_literal: null|string, auto_increment: bool, comment: null|string, generation: null|array{type: null|string, expression: null|string}}>
+     * @return list<array{name: string, type: string, type_name: string, collation: null|string, nullable: bool, default: null|string, default_literal: null|string, auto_increment: bool, comment: null|string, generation: null|array{type: null|string, expression: null|string}}>
      */
     public function processColumns(array $results, string $sql = ''): array
     {
         return $results;
     }
 
-    /**
-     * Get the text of a column default written as a plain number or a quoted string.
-     *
-     * Null means the default is anything else, such as an expression. Each database writes a default
-     * in its own way: this reads the form SQLite and PostgreSQL use, a bare number or a string in
-     * single quotes with a quote inside it doubled.
-     */
-    protected function literalDefault(?string $default): ?string
+    protected function literalDefault(?string $default, string $typeName): ?string
     {
         if ($default === null) {
             return null;
         }
 
-        if (preg_match('/^-?\d+(?:\.\d+)?$/D', $default) === 1) {
-            return $default;
+        $quoted = str_starts_with($default, "'");
+        if ($quoted) {
+            // Only doubled apostrophes have the same meaning across the SQL-quoted catalogs.
+            if (preg_match("/^'((?:[^'\\\\]|'')*)'$/D", $default, $matches) !== 1) {
+                return null;
+            }
+
+            $default = str_replace("''", "'", $matches[1]);
         }
 
-        return preg_match("/^'((?:[^']|'')*)'$/D", $default, $matches) === 1
-            ? str_replace("''", "'", $matches[1])
-            : null;
+        // A bare number in a text column can change spelling on insert, e.g. 0007 becomes '7'.
+        if (in_array($typeName, self::TEXT_TYPES, true)) {
+            return $quoted ? $default : null;
+        }
+
+        return $this->numericDefault($default, $typeName);
+    }
+
+    protected function numericDefault(string $default, string $typeName): ?string
+    {
+        return match ($typeName) {
+            'tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint', 'int2', 'int4', 'int8', 'year' => preg_match('/^-?\d+$/D', $default) === 1 ? $default : null,
+            'decimal', 'numeric' => preg_match('/^-?\d+(?:\.\d+)?$/D', $default) === 1 ? $default : null,
+            'bool', 'boolean' => in_array($default, ['0', '1'], true) ? $default : null,
+            default => null,
+        };
     }
 
     /**

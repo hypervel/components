@@ -43,27 +43,31 @@ class DatabasePostgresProcessorTest extends TestCase
         $this->assertEquals($expected, $processor->processColumns($listing));
     }
 
-    #[TestWith(['0', '0'])]
-    #[TestWith(['1.50', '1.50'])]
-    #[TestWith(["'-1'::integer", '-1'])]
-    #[TestWith(['true', 'true'])]
+    #[TestWith(['0', '0', 'int4'])]
+    #[TestWith(['1.50', '1.50', 'numeric'])]
+    #[TestWith(["'-1'::integer", '-1', 'int4'])]
+    #[TestWith(['2.6', null, 'int4'])]
+    #[TestWith(["'-1.5'::numeric", '-1.5', 'numeric'])]
+    #[TestWith(["'1.2345678'::real", null, 'numeric'])]
+    #[TestWith(['true', 'true', 'bool'])]
     #[TestWith(["'pending'::character varying", 'pending'])]
     #[TestWith(["'it''s'::character varying", "it's"])]
-    #[TestWith(["'a\\b'::text", 'a\b'])]
-    #[TestWith(["'0.5'::double precision", '0.5'])]
-    #[TestWith(["'x'::bpchar", 'x'])]
-    #[TestWith(["'{}'::text[]", '{}'])]
-    #[TestWith(["'active'::public.status", 'active'])]
-    // A string with backslash escapes is not unescaped, so the default is left as an expression.
+    #[TestWith(["'a\\b'::text", null, 'text'])]
+    #[TestWith(["'0.5'::double precision", null, 'float8'])]
+    #[TestWith(["'abc  '::bpchar", null, 'text'])]
+    #[TestWith(["'x'::bpchar", 'x', 'bpchar'])]
+    #[TestWith(["'{}'::text[]", null, '_text'])]
+    #[TestWith(["'active'::public.status", null, 'status'])]
+    #[TestWith(["'thing'::character varying(3)", null, 'text'])]
     #[TestWith(["E'a\\nb'::text", null])]
     #[TestWith(['CURRENT_TIMESTAMP', null])]
     #[TestWith(["nextval('flights_id_seq'::regclass)", null])]
     #[TestWith(["('a'::text || 'b'::text)", null])]
-    #[TestWith(["'a'::text || 'b'::text", null])]
+    #[TestWith(["'a'::text || 'b'::text", null, 'text'])]
     #[TestWith(["lower('ABC'::text)", null])]
     // A bytea default is reported in hex notation, not as its value.
     #[TestWith(["'\\x0102'::bytea", null, 'bytea'])]
-    public function testALiteralDefaultIsToldFromAnExpression(string $default, ?string $literal, string $typeName = 'varchar'): void
+    public function testColumnDefaultLiteral(string $default, ?string $literal, string $typeName = 'varchar'): void
     {
         $columns = (new PostgresProcessor)->processColumns([
             ['name' => 'value', 'type_name' => $typeName, 'type' => $typeName, 'collation' => null, 'nullable' => false, 'default' => $default, 'comment' => null, 'generated' => ''],
