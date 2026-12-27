@@ -23,7 +23,6 @@ use function preg_match;
 use function reset;
 use function str_replace;
 use function strtolower;
-use function version_compare;
 
 class SQLiteGrammar extends Grammar
 {
@@ -316,7 +315,7 @@ class SQLiteGrammar extends Grammar
     #[Override]
     public function supportsInsertReturning(): bool
     {
-        return version_compare($this->connection->getServerVersion(), '3.35.0', '>=');
+        return true;
     }
 
     /**

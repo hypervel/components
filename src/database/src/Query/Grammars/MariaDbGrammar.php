@@ -106,14 +106,6 @@ class MariaDbGrammar extends MySqlGrammar
     }
 
     /**
-     * Determine whether to use a legacy group limit clause for MySQL < 8.0.
-     */
-    public function useLegacyGroupLimit(Builder $query): bool
-    {
-        return false;
-    }
-
-    /**
      * Compile one JSON boolean membership comparison.
      */
     protected function compileJsonBooleanInValue(string $column, bool $value): string

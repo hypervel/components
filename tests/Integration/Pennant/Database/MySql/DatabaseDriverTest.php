@@ -24,7 +24,6 @@ class DatabaseDriverTest extends DatabaseDriverTestCase
     }
 
     #[DefineEnvironment('usingTheUpsertAlias')]
-    #[RequiresDatabase('mysql', '>=8.0.19')]
     public function testConcurrentWinnerIsReturnedWithTheUpsertAlias(): void
     {
         Feature::define('foo', fn () => 'candidate');

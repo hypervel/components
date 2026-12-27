@@ -111,6 +111,10 @@ class WriteIndexHintTest extends DatabaseTestCase
     {
         try {
             $query = DB::table('hinted_posts')->forceIndex('hinted_posts_missing_index')->where('id', 1);
+            if ($operation === 'delete' && $this->driver === 'mariadb') {
+                $query->from('hinted_posts', 'target')->orderBy('target.id')->limit(1);
+            }
+
             $operation === 'update' ? $query->update(['votes' => 1]) : $query->delete();
 
             $this->fail('The write ran without its index hint.');

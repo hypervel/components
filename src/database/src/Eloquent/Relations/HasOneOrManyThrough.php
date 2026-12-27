@@ -16,7 +16,6 @@ use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Hypervel\Database\MultipleRecordsFoundException;
 use Hypervel\Database\Query\Builder as QueryBuilder;
-use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\LengthAwarePaginator;
@@ -981,15 +980,7 @@ abstract class HasOneOrManyThrough extends Relation
         if ($this->farParent->exists) {
             $this->query->limit($value);
         } else {
-            $column = $this->getQualifiedFirstKeyName();
-
-            $grammar = $this->query->getQuery()->getGrammar();
-
-            if ($grammar instanceof MySqlGrammar && $grammar->useLegacyGroupLimit($this->query->getQuery())) {
-                $column = 'hypervel_through_key';
-            }
-
-            $this->query->groupLimit($value, $column);
+            $this->query->groupLimit($value, $this->getQualifiedFirstKeyName());
         }
 
         return $this;

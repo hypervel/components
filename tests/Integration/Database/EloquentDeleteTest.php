@@ -55,7 +55,7 @@ class EloquentDeleteTest extends DatabaseTestCase
         $this->assertEquals($totalPosts - $deleteLimit, Post::query()->count());
     }
 
-    #[RequiresDatabase(['mariadb' => '>=11.8.1', 'pgsql', 'sqlite'])]
+    #[RequiresDatabase(['mariadb', 'pgsql', 'sqlite'])]
     public function testDeleteUseLimitWithJoins(): void
     {
         $totalPosts = 10;
@@ -79,7 +79,7 @@ class EloquentDeleteTest extends DatabaseTestCase
         $this->assertEquals($totalPosts - $deleteLimit, Post::query()->count());
     }
 
-    #[RequiresDatabase(['mysql', 'mariadb' => '<11.8.1'])]
+    #[RequiresDatabase('mysql')]
     public function testDeleteWithLimitAndJoinThrowsExceptionOnMySql(): void
     {
         $this->expectException(QueryException::class);

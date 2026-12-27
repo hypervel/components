@@ -20,7 +20,6 @@ use Stringable;
 
 use function array_key_first;
 use function array_map;
-use function array_unshift;
 use function array_values;
 use function explode;
 use function Hypervel\Support\enum_value;
@@ -39,7 +38,6 @@ use function reset;
 use function str_contains;
 use function str_replace;
 use function trim;
-use function version_compare;
 
 /**
  * @property MySqlConnection $connection
@@ -275,87 +273,6 @@ class MySqlGrammar extends Grammar
     }
 
     /**
-     * Compile a group limit clause.
-     */
-    protected function compileGroupLimit(Builder $query): string
-    {
-        return $this->useLegacyGroupLimit($query)
-            ? $this->compileLegacyGroupLimit($query)
-            : parent::compileGroupLimit($query);
-    }
-
-    /**
-     * Arrange select bindings while retaining legacy group-limit ordering.
-     *
-     * @return array<string, array<int, mixed>>
-     */
-    public function prepareBindingsForSelect(Builder $query): array
-    {
-        // The legacy form keeps ORDER BY after WHERE instead of in a window projection.
-        return isset($query->groupLimit) && $this->useLegacyGroupLimit($query)
-            ? $query->getRawBindings()
-            : parent::prepareBindingsForSelect($query);
-    }
-
-    /**
-     * Determine whether to use a legacy group limit clause for MySQL < 8.0.
-     */
-    public function useLegacyGroupLimit(Builder $query): bool
-    {
-        return version_compare($query->getConnection()->getServerVersion(), '8.0.11', '<');
-    }
-
-    /**
-     * Compile a group limit clause for MySQL < 8.0.
-     *
-     * Derived from https://softonsofa.com/tweaking-eloquent-relations-how-to-get-n-related-models-per-parent/.
-     */
-    protected function compileLegacyGroupLimit(Builder $query): string
-    {
-        // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
-        $limit = $query->groupLimit['value'];
-        $offset = $query->offset;
-
-        if (isset($offset)) {
-            $offset = (int) $offset;
-            $limit += $offset;
-
-            $query->offset = null;
-        }
-
-        // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
-        $column = last(explode('.', $query->groupLimit['column']));
-        $column = $this->wrap($column);
-
-        $partition = ', @hypervel_row := if(@hypervel_group = ' . $column . ', @hypervel_row + 1, 1) as `hypervel_row`';
-        $partition .= ', @hypervel_group := ' . $column;
-
-        $orders = (array) $query->orders;
-
-        array_unshift($orders, [
-            // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
-            'column' => $query->groupLimit['column'],
-            'direction' => 'asc',
-        ]);
-
-        $query->orders = $orders;
-
-        $components = $this->compileComponents($query);
-
-        $sql = $this->concatenate($components);
-
-        $from = '(select @hypervel_row := 0, @hypervel_group := 0) as `hypervel_vars`, (' . $sql . ') as `hypervel_table`';
-
-        $sql = 'select `hypervel_table`.*' . $partition . ' from ' . $from . ' having `hypervel_row` <= ' . $limit;
-
-        if (isset($offset)) {
-            $sql .= ' and `hypervel_row` > ' . $offset;
-        }
-
-        return $sql . ' order by `hypervel_row`';
-    }
-
-    /**
      * Compile an insert ignore statement into SQL.
      *
      * @param array<array-key, mixed> $values
@@ -465,27 +382,6 @@ class MySqlGrammar extends Grammar
     }
 
     /**
-     * Compile nested union members using the syntax supported by the server.
-     *
-     * @param array{query: Builder, all: bool} $union
-     */
-    protected function compileUnion(array $union): string
-    {
-        $query = $union['query'];
-
-        if (! $query->unions || $this instanceof MariaDbGrammar
-            || version_compare($this->connection->getServerVersion(), '8.0.31', '>=')) {
-            return parent::compileUnion($union);
-        }
-
-        // Older MySQL servers cannot parse a union as a union member. Supported
-        // MariaDB and newer MySQL servers retain their native nesting and plans.
-        return ($union['all'] ? ' union all ' : ' union ')
-            . '(select * from (' . $query->getGrammar()->compileSelectQuery($query)
-            . ') as ' . $this->wrap('union_table') . ')';
-    }
-
-    /**
      * Compile a union offset independently of the first select's limit.
      */
     protected function compileUnionOffset(Builder $query, int $offset): string
@@ -500,7 +396,7 @@ class MySqlGrammar extends Grammar
     protected function compileLock(Builder $query, bool|string $value): string
     {
         if (! is_string($value)) {
-            if ($query->skipLocked && $this->connection->supportsSkipLocked()) {
+            if ($query->skipLocked) {
                 // MySQL's legacy shared-lock syntax cannot take SKIP LOCKED; MariaDB requires it.
                 return match (true) {
                     $value => 'for update skip locked',
@@ -768,18 +664,15 @@ class MySqlGrammar extends Grammar
      */
     protected function compileDeleteWithoutJoins(Builder $query, string $table, string $where): string
     {
-        // Older servers require the multi-table form for aliases and index hints.
-        // That form cannot preserve single-table ORDER BY or LIMIT.
-        if (empty($query->orders) && ! isset($query->limit)
-            && ($query->indexHint !== null || (str_contains($table, ' as ') && $query->getFromAlias() !== null))) {
+        if ($this instanceof MariaDbGrammar) {
+            $table = $this->compileTableWithIndexHint($query, $table);
+        } elseif ($query->indexHint !== null && empty($query->orders) && ! isset($query->limit)) {
+            // MySQL requires multi-table syntax for index hints, which rules out ORDER BY and LIMIT.
             return $this->compileMultiTableDelete($query, $table, $where);
         }
 
         $sql = parent::compileDeleteWithoutJoins($query, $table, $where);
 
-        // When using MySQL, delete statements may contain order by statements and limits
-        // so we will compile both of those here. Once we have finished compiling this
-        // we will return the completed SQL statement so it will be executed for us.
         if (! empty($query->orders)) {
             $sql .= ' ' . $this->compileOrders($query, $query->orders);
         }

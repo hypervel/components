@@ -426,7 +426,7 @@ class PostgresGrammar extends Grammar
 
         $lock = is_string($value) ? $value : ($value ? 'for update' : 'for share');
 
-        return $query->skipLocked && $this->connection->supportsSkipLocked()
+        return $query->skipLocked
             ? $lock . ' skip locked'
             : $lock;
     }

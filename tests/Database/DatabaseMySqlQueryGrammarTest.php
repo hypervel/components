@@ -18,6 +18,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function substr_count;
 
@@ -158,11 +159,11 @@ SQL],
         );
     }
 
-    #[DataProvider('nestedUnionVersions')]
-    public function testNestedUnionMembersUseTheSupportedServerSyntax(string $connectionClass, string $version, bool $wrapped): void
+    #[TestWith([MySqlConnection::class])]
+    #[TestWith([MariaDbConnection::class])]
+    public function testNestedUnionMembersKeepTheirOrderAndLimit(string $connectionClass): void
     {
         $pdo = Double::for(PDO::class)->strict();
-        $pdo->allows('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns($version);
         $connection = new $connectionClass($pdo, 'database');
         $member = $connection->table('posts')->select('id')->where('id', '<=', 3)
             ->unionAll($connection->table('posts')->select('id')->whereBetween('id', [4, 6]))
@@ -173,24 +174,13 @@ SQL],
 
         $this->assertSame(
             '(select `id` from `posts` where `id` = ?) union all ('
-                . ($wrapped ? 'select * from (' . $memberSql . ') as `union_table`' : $memberSql)
+                . $memberSql
                 . ') order by `id` desc limit 2',
             $query->toSql()
         );
         $this->assertSame([7, 3, 4, 6], $query->getBindings());
         $this->assertSame(3, $member->unionLimit);
         $this->assertSame(1, $member->unionOffset);
-    }
-
-    /**
-     * Cover native nesting and older syntax through both MySQL-compatible drivers.
-     */
-    public static function nestedUnionVersions(): iterable
-    {
-        yield 'MySQL 5.7' => [MySqlConnection::class, '5.7.44', true];
-        yield 'MySQL 8.0.30' => [MySqlConnection::class, '8.0.30', true];
-        yield 'MySQL 8.0.31' => [MySqlConnection::class, '8.0.31', false];
-        yield 'MariaDB 10.11' => [MariaDbConnection::class, '10.11.19-MariaDB', false];
     }
 
     public function testOrdinaryUnionMembersDoNotInspectTheServerVersion(): void
