@@ -1276,7 +1276,6 @@ class DatabaseSQLiteSchemaGrammarTest extends TestCase
         $connection->allows('getConfig')->returns(null);
         $connection->allows('getSchemaGrammar')->returns($grammar);
         $connection->allows('getSchemaBuilder')->returns($builder);
-        $connection->allows('getServerVersion')->returns('3.35');
         $connection->allows('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
 
         return $connection;

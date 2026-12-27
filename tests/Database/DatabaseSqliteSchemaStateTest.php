@@ -130,10 +130,10 @@ class DatabaseSqliteSchemaStateTest extends TestCase
 
         $files = Double::for(Filesystem::class)->strict();
 
-        // Literals that look like removed statements are kept, and a quoted table name gets IF NOT EXISTS, as in .schema.
+        // Literals that look like removed statements are kept.
         $files->expects('put')->with('schema.sql', <<<'SQL'
             CREATE VIRTUAL TABLE posts using fts5(body);
-            CREATE TABLE IF NOT EXISTS "logs_data" ("id" integer primary key autoincrement);
+            CREATE TABLE "logs_data" ("id" integer primary key autoincrement);
             CREATE TABLE examples (body text default 'CREATE TABLE sqlite_bad(x);
             kept', other text default "before
             CREATE TABLE IF NOT EXISTS 'posts_data'(id INTEGER PRIMARY KEY, block BLOB);
@@ -147,10 +147,8 @@ class DatabaseSqliteSchemaStateTest extends TestCase
             ->dump($connection, 'schema.sql');
     }
 
-    public function testDumpRemovesShadowTablesPrintedWithoutIfNotExists(): void
+    public function testDumpKeepsMainTablesThatShareNamesWithTemporaryShadowTables(): void
     {
-        // Hypervel reads sqlite_master instead of .schema output, so shadow tables are removed by name
-        // however a newer sqlite3 shell would print them.
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['database' => ':memory:']);
         $connection->statement('create virtual table posts using fts5(body)');
         $connection->statement('create table "logs_data" ("id" integer primary key)');
@@ -161,7 +159,7 @@ class DatabaseSqliteSchemaStateTest extends TestCase
         $files = Double::for(Filesystem::class)->strict();
         $files->expects('put')->with('schema.sql', <<<'SQL'
             CREATE VIRTUAL TABLE posts using fts5(body);
-            CREATE TABLE IF NOT EXISTS "logs_data" ("id" integer primary key);
+            CREATE TABLE "logs_data" ("id" integer primary key);
 
             SQL . PHP_EOL);
 

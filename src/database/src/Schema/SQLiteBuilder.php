@@ -13,7 +13,6 @@ use Hypervel\Support\Facades\File;
 use InvalidArgumentException;
 use Override;
 use RuntimeException;
-use Throwable;
 
 use function array_column;
 use function array_filter;
@@ -22,7 +21,6 @@ use function array_values;
 use function count;
 use function is_null;
 use function is_string;
-use function version_compare;
 
 /**
  * @property SQLiteGrammar $grammar
@@ -125,20 +123,6 @@ class SQLiteBuilder extends Builder
             $withSize = (bool) $this->connection->scalar($this->grammar->compileDbstatExists());
         } catch (QueryException) {
             $withSize = false;
-        }
-
-        if (version_compare($this->connection->getServerVersion(), '3.37.0', '<')) {
-            $schema ??= array_column($this->getSchemas(), 'name');
-
-            $tables = [];
-
-            foreach (Arr::wrap($schema) as $name) {
-                $tables = array_merge($tables, $this->selectMetadata(
-                    $this->grammar->compileLegacyTables($name, $withSize)
-                ));
-            }
-
-            return $this->connection->getPostProcessor()->processTables($tables);
         }
 
         return $this->connection->getPostProcessor()->processTables(
@@ -268,7 +252,6 @@ class SQLiteBuilder extends Builder
     protected function dropSchemaObjects(string $schema, string $statement): void
     {
         $writableSchemaEnabled = (bool) $this->pragma('writable_schema');
-        $supportsReset = version_compare($this->connection->getServerVersion(), '3.37.0', '>=');
 
         try {
             if (! $writableSchemaEnabled) {
@@ -278,21 +261,10 @@ class SQLiteBuilder extends Builder
             try {
                 $this->executeStatements([$statement]);
             } finally {
-                $this->executeSessionStatement($this->grammar->pragma(
-                    'writable_schema',
-                    $supportsReset ? 'RESET' : 0
-                ));
+                $this->executeSessionStatement($this->grammar->pragma('writable_schema', 'RESET'));
             }
 
-            try {
-                $this->executeStatements([$this->grammar->compileRebuild($schema)]);
-            } catch (Throwable $exception) {
-                if (! $supportsReset) {
-                    $this->connection->markCurrentSessionStateUnknown();
-                }
-
-                throw $exception;
-            }
+            $this->executeStatements([$this->grammar->compileRebuild($schema)]);
         } finally {
             if ($writableSchemaEnabled) {
                 $this->executeSessionStatement($this->grammar->pragma('writable_schema', 1));

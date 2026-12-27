@@ -134,7 +134,6 @@ class BlueprintState
                 'descending' => $index['descending'],
                 'renamed' => false,
                 'columnRenamed' => false,
-                'columnDropped' => false,
             ])
         )->partition(fn ($index) => $index->name === 'primary');
 
@@ -269,10 +268,6 @@ class BlueprintState
 
                 break;
             case 'dropColumn':
-                foreach ($this->indexes as $index) {
-                    $index->columnDropped = true;
-                }
-
                 $dropped = array_fill_keys(array_map('strtolower', $command->columns), true);
                 $this->columns = array_values(array_filter(
                     $this->columns,
@@ -298,7 +293,6 @@ class BlueprintState
                 $command->descending = null;
                 $command->renamed = false;
                 $command->columnRenamed = false;
-                $command->columnDropped = false;
 
                 /** @var IndexDefinition $command */
                 $this->indexes[] = $command;
