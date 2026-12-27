@@ -114,10 +114,9 @@ class HasPoolProxyTest extends TestCase
         $this->assertSame($definition, $proxy->getDefinition());
     }
 
-    public function testPoolableDriverMutatorsKeepAListShape(): void
+    public function testAddingPoolableDriversKeepsAUniqueList(): void
     {
-        $this->manager->setPoolableDrivers(['first', 'second']);
-        $this->manager->removePoolableDriver('first');
+        $this->manager->addPoolableDriver('second');
         $this->manager->addPoolableDriver('second');
         $this->manager->addPoolableDriver('third');
 

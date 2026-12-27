@@ -261,7 +261,7 @@ public function boot(BroadcastManager $broadcasts): void
 }
 ```
 
-The filesystem, mail, queue, and broadcasting managers also expose `getPoolableDrivers()`, `removePoolableDriver($driver)`, and `setPoolableDrivers($drivers)`. Configure the list during worker boot; changing it does not replace drivers that have already been resolved.
+Use `getPoolableDrivers()` to inspect the list. Register additions during worker boot, before the manager resolves any drivers. Built-in pooling requirements protect concurrent calls and cannot be disabled.
 
 Filesystem client pools and whole-driver pools use different construction input. S3 and Google Cloud Storage pools contain only the SDK client, so the logical disk name does not affect their fingerprint. Whole-driver pools contain the complete disk, so their fingerprints include the complete normalized disk configuration, the nullable logical name, and any serving-route owner or prefix that changes the constructed adapter.
 
