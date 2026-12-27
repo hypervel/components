@@ -124,7 +124,9 @@ VOYAGEAI_API_KEY=
 XAI_API_KEY=
 ```
 
-The default models used for text, images, audio, transcription, and embeddings may also be configured in your application's `config/ai.php` configuration file.
+For a built-in provider, set `driver` to a `Hypervel\Ai\Enums\Lab` case or its exact string value, such as `Lab::OpenAI` or `'openai'`. You can choose the provider name separately.
+
+You can also configure the default models for text, images, audio, transcription, and embeddings in `config/ai.php`.
 
 <a name="http-connections"></a>
 #### HTTP Connections

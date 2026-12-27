@@ -14,6 +14,7 @@ use Hypervel\Support\MultipleInstanceManager;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
+use SensitiveParameter;
 use UnitEnum;
 
 use function get_debug_type;
@@ -206,6 +207,17 @@ class RateLimiter extends MultipleInstanceManager
         }
 
         return $scopes;
+    }
+
+    protected function createDriver(string $driver, #[SensitiveParameter] array $config): Store
+    {
+        return match ($driver) {
+            'worker-array' => $this->createWorkerArrayDriver(),
+            'database' => $this->createDatabaseDriver($config),
+            'redis' => $this->createRedisDriver($config),
+            'swoole' => $this->createSwooleDriver($config),
+            default => throw new InvalidArgumentException("Rate limiter driver [{$driver}] is not supported. Use worker-array, database, redis or swoole, or register a custom driver."),
+        };
     }
 
     /**

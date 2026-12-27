@@ -16,8 +16,6 @@ use RuntimeException;
 use SensitiveParameter;
 
 use function array_key_exists;
-use function method_exists;
-use function ucfirst;
 
 abstract class MultipleInstanceManager
 {
@@ -117,20 +115,11 @@ abstract class MultipleInstanceManager
             return $this->callCustomCreator($config);
         }
 
-        $createMethod = 'create' . ucfirst($driverName) . ucfirst($this->driverKey);
-
-        if (method_exists($this, $createMethod)) {
-            return $this->{$createMethod}($config);
-        }
-
-        $createMethod = 'create' . Str::studly($driverName) . ucfirst($this->driverKey);
-
-        if (method_exists($this, $createMethod)) {
-            return $this->{$createMethod}($config);
-        }
-
-        throw new InvalidArgumentException("Instance {$this->driverKey} [{$config[$this->driverKey]}] is not supported.");
+        return $this->createDriver($driverName, $config);
     }
+
+    /** @param array<string, mixed> $config */
+    abstract protected function createDriver(string $driver, #[SensitiveParameter] array $config): mixed;
 
     /**
      * Call a custom instance creator.

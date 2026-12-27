@@ -5,35 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Support\Fixtures;
 
 use Hypervel\Support\MultipleInstanceManager as BaseMultipleInstanceManager;
+use InvalidArgumentException;
+use SensitiveParameter;
 
 class MultipleInstanceManager extends BaseMultipleInstanceManager
 {
     protected string $defaultInstance = 'foo';
 
-    protected function createFooDriver(array $config): object
+    protected function createDriver(string $driver, #[SensitiveParameter] array $config): object
     {
-        return new class($config) {
-            public function __construct(public array $config)
-            {
-            }
-        };
-    }
-
-    protected function createBarDriver(array $config): object
-    {
-        return new class($config) {
-            public function __construct(public array $config)
-            {
-            }
-        };
-    }
-
-    protected function createMysqlDatabaseConnectionDriver(array $config): object
-    {
-        return new class($config) {
-            public function __construct(public array $config)
-            {
-            }
+        return match ($driver) {
+            'foo', 'bar', 'mysql_database-connection' => (object) ['config' => $config],
+            default => throw new InvalidArgumentException("Unknown driver [{$driver}]."),
         };
     }
 

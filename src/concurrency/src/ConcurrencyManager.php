@@ -10,6 +10,8 @@ use Hypervel\Contracts\Concurrency\Driver;
 use Hypervel\Process\Factory as ProcessFactory;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\MultipleInstanceManager;
+use InvalidArgumentException;
+use SensitiveParameter;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
@@ -33,6 +35,16 @@ class ConcurrencyManager extends MultipleInstanceManager
         }
 
         return $this->instance($name);
+    }
+
+    protected function createDriver(string $driver, #[SensitiveParameter] array $config): Driver
+    {
+        return match ($driver) {
+            'coroutine' => $this->createCoroutineDriver(),
+            'process' => $this->createProcessDriver(),
+            'sync' => $this->createSyncDriver(),
+            default => throw new InvalidArgumentException("Concurrency driver [{$driver}] is not supported. Use coroutine, process or sync, or register a custom driver."),
+        };
     }
 
     /**

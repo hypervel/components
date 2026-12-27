@@ -455,6 +455,32 @@ class AiManager extends MultipleInstanceManager
             : $provider;
     }
 
+    protected function createDriver(string $driver, #[SensitiveParameter] array $config): Provider
+    {
+        return match (Lab::tryFrom($driver)) {
+            Lab::Anthropic => $this->createAnthropicDriver($config),
+            Lab::Azure => $this->createAzureDriver($config),
+            Lab::Bedrock => $this->createBedrockDriver($config),
+            Lab::Cohere => $this->createCohereDriver($config),
+            Lab::DeepSeek => $this->createDeepseekDriver($config),
+            Lab::ElevenLabs => $this->createElevenDriver($config),
+            Lab::Gemini => $this->createGeminiDriver($config),
+            Lab::Groq => $this->createGroqDriver($config),
+            Lab::Jina => $this->createJinaDriver($config),
+            Lab::LaravelCloud => $this->createLaravelCloudDriver($config),
+            Lab::Mistral => $this->createMistralDriver($config),
+            Lab::Ollama => $this->createOllamaDriver($config),
+            Lab::OpenAI => $this->createOpenaiDriver($config),
+            Lab::OpenAICompatible => $this->createOpenaiCompatibleDriver($config),
+            Lab::OpenResponses => $this->createOpenResponsesDriver($config),
+            Lab::OpenRouter => $this->createOpenrouterDriver($config),
+            Lab::TypeSafe => $this->createTypesafeDriver($config),
+            Lab::VoyageAI => $this->createVoyageaiDriver($config),
+            Lab::xAI => $this->createXaiDriver($config),
+            null => throw new InvalidArgumentException("AI driver [{$driver}] is not supported. Use a Lab value or register a custom driver."),
+        };
+    }
+
     /**
      * Create an Anthropic powered instance.
      *

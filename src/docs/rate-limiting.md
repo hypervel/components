@@ -50,7 +50,7 @@ After consuming capacity, Hypervel returns the decision, remaining capacity, and
 <a name="configuration"></a>
 ## Configuration
 
-The default rate limiter configuration is stored in your application's `config/rate-limiter.php` file:
+Define stores in `config/rate-limiter.php`. You choose the store names. Each `driver` must match its registered name exactly, including case and hyphens.
 
 ```php
 return [
