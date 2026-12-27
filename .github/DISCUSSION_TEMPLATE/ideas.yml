@@ -3,21 +3,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please read the [contribution guide](https://hypervel.org/docs/contributions) in full before submitting. Incomplete or ineligible submissions will be closed without a detailed review.
+        Please read the [contribution guide](https://github.com/hypervel/components/blob/next/src/docs/contributions.md) and search existing discussions before submitting.
 
-        Use this category to propose new Hypervel-specific features. Please wait for explicit maintainer approval before opening a pull request; opening a discussion is not approval.
-
-        General changes to Laravel or another upstream package belong in that upstream project first. The Hypervel team handles ports and synchronization. Report potentially [missing upstream functionality](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml) through the issue form after checking the guide; use [Q&A](https://github.com/hypervel/components/discussions/categories/q-a) if the sync record is absent or null. Bug fixes and performance improvements can be submitted directly.
+        We welcome all feature suggestions, including ideas from other frameworks. We don't accept pull requests for new features.
   - type: checkboxes
     id: requirements
     attributes:
       label: Before submitting
       options:
         - label: I have read the contribution guide in full and searched existing discussions, issues, and documentation.
-          required: true
-        - label: This proposal is specific to Hypervel, rather than a general upstream feature or a request to port existing functionality.
-          required: true
-        - label: I will not open a feature pull request unless a maintainer explicitly approves this proposal.
           required: true
   - type: textarea
     id: problem
@@ -34,16 +28,9 @@ body:
     validations:
       required: true
   - type: textarea
-    id: hypervel-specific
-    attributes:
-      label: Why this belongs in Hypervel
-      description: Explain why the feature is specific to Hypervel and cannot be addressed by a general change to an upstream project.
-    validations:
-      required: true
-  - type: textarea
     id: existing-options
     attributes:
       label: Existing options and tradeoffs
-      description: Describe the existing APIs or packages you considered, why they are insufficient, and the proposed feature's maintenance or performance costs.
+      description: Which existing options have you tried? What would the proposed change improve?
     validations:
       required: true

@@ -3,7 +3,6 @@
 - [Accepted Contributions](#accepted-contributions)
 - [Bug Reports](#bug-reports)
 - [Support Questions](#support-questions)
-- [Missing Upstream Functionality](#missing-upstream-functionality)
 - [Pull Request Requirements](#pull-request-requirements)
 - [Automated Reviews](#automated-reviews)
 - [Which Branch?](#which-branch)
@@ -19,17 +18,9 @@
 <a name="accepted-contributions"></a>
 ## Accepted Contributions
 
-Hypervel closely tracks Laravel's public APIs and behavior. To keep the project maintainable, contributions must follow these rules:
+We welcome pull requests for bug fixes, performance improvements, and documentation corrections.
 
-<div class="content-list" markdown="1">
-
-- **Upstream features and API changes:** Except for bug fixes and performance improvements, new features or changes to APIs and behavior inherited from Laravel or another upstream package must come from that upstream project. Submit a pull request to the owning project first. If accepted upstream, the Hypervel team will assess it for inclusion through the upstream sync process. The team handles [ports and upstream synchronization](#missing-upstream-functionality); do not submit pull requests for this work.
-- **Bug fixes and performance improvements:** These can be submitted directly to Hypervel, even when the same issue exists in Laravel or another upstream package. You do not need to wait for upstream to accept or fix it.
-- **New Hypervel-specific features:** These must first be proposed in [GitHub Discussions](https://github.com/hypervel/components/discussions). Please wait for a maintainer to approve the proposal before opening a pull request.
-
-</div>
-
-Documentation corrections can also be submitted directly.
+We don't accept pull requests for new features. Share suggestions in [GitHub Discussions → Ideas](https://github.com/hypervel/components/discussions/categories/ideas), including features you've used in other frameworks. Describe what you're trying to do and how the proposed change would help.
 
 Pull requests must address one clearly defined problem or change. Include all source changes, tests, and documentation needed to complete the contribution.
 
@@ -75,19 +66,7 @@ The Hypervel source code is managed on GitHub in the [hypervel/components](https
 <a name="support-questions"></a>
 ## Support Questions
 
-Use GitHub issues for [bug reports](#bug-reports) and [potentially missed upstream functionality](#missing-upstream-functionality). Use [GitHub Discussions](https://github.com/hypervel/components/discussions) for support questions, ideas, and Hypervel-specific feature proposals. Before proposing a feature, read the [accepted contribution rules](#accepted-contributions).
-
-<a name="porting-laravel-functionality"></a>
-<a name="missing-upstream-functionality"></a>
-## Missing Upstream Functionality
-
-The Hypervel team handles ports and upstream synchronization for Laravel and third-party packages, including Saloon and Spatie's Data and Permission packages. Do not submit pull requests to port upstream functionality or synchronize upstream changes. This restriction does not prevent direct contributions that fix bugs or improve performance, including defects shared with upstream.
-
-If you believe Hypervel has missed existing upstream functionality, first check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences. For Laravel functionality, also check the [Laravel porting guide](/docs/{{version}}/porting-from-laravel). Recent upstream changes may be awaiting the next sync. Intentionally omitted deprecated or legacy APIs, architectural incompatibilities, and features intentionally excluded from Hypervel's direction are not missing functionality.
-
-If you are unsure whether the functionality belongs in Hypervel, ask in [GitHub Discussions](https://github.com/hypervel/components/discussions/categories/q-a) before opening a missing-functionality issue.
-
-If the functionality exists upstream and is not an intentional omission, use the [missing upstream functionality form](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml). Include the affected Hypervel package and version, links to the upstream implementation and relevant documentation, the upstream branch and full commit SHA you compared against, and a minimal example demonstrating the missing behavior. Search existing issues and [tracked deferred work](https://github.com/hypervel/components/blob/0.4/docs/todo.md) first. The team will assess whether the functionality was missed and handle any required port.
+Use [GitHub Discussions → Q&A](https://github.com/hypervel/components/discussions/categories/q-a) for help using Hypervel. If you can reproduce a failure in supported behavior, open a [bug report](#bug-reports).
 
 <a name="pull-request-requirements"></a>
 ## Pull Request Requirements
@@ -98,7 +77,6 @@ Every pull request must:
 
 - Explain the problem, why the change is needed, and the resulting behavior or documentation correction.
 - Identify which [accepted contribution category](#accepted-contributions) it belongs to. Documentation-only corrections must identify the incorrect or missing guidance.
-- Link the approved discussion when adding a Hypervel-specific feature.
 - Include tests for new or changed behavior, including relevant failure cases and coroutine isolation.
 - Update the documentation when public APIs, configuration, or documented behavior change.
 - Describe the verification performed and its results.
@@ -124,9 +102,7 @@ Before requesting maintainer review, resolve each finding with a correction or a
 <a name="which-branch"></a>
 ## Which Branch?
 
-Bug fixes and backward-compatible improvements for the current release must be sent to the current version branch (currently `0.4`).
-
-Breaking changes or work intended for the next minor release must be sent to the `main` branch. Hypervel is pre-1.0, so minor releases may include breaking changes, but those changes must be intentional and documented. Choosing a target branch does not replace the [contribution requirements](#accepted-contributions) or approval for new Hypervel-specific features.
+Target the branch where you verified the problem. Use `next` for the new framework and `0.4` for the legacy version.
 
 <a name="quality-checks"></a>
 ## Quality Checks
@@ -170,7 +146,7 @@ composer analyse:skeletons
 
 Use `composer check:skeleton-config` to verify generated configuration in both the base skeleton and the React starter kit.
 
-The framework and skeleton installation workflows test fresh installations separately in CI. Pull requests, pushes to `0.4`, and manual runs use the checked-out packages; nightly runs use the published packages. The skeleton workflow also builds frontend assets, runs application checks, and verifies HTTP startup.
+The framework and skeleton installation workflows test fresh installations separately in CI. Pull requests, pushes to `0.4` or `next`, and manual runs use the checked-out packages; nightly runs use the published packages. The skeleton workflow also builds frontend assets, runs application checks, and verifies HTTP startup.
 
 Framework JavaScript uses a shared Vite+ and pnpm workspace. After [installing the frontend dependencies](#compiled-assets), check source and run its tests from the repository root:
 
@@ -260,41 +236,11 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 <a name="phpdoc"></a>
 ### PHPDoc
 
-Below is an example of a valid Hypervel documentation block:
+Use PHPDoc when it adds information the declaration can't express, such as the element type of an array. Omit annotations that repeat native types.
 
 ```php
 /**
- * Register a binding with the container.
- *
- * @throws \Exception
- */
-public function bind(string|array $abstract, Closure|string|null $concrete = null, bool $shared = false): void
-{
-    // ...
-}
-```
-
-When the `@param` or `@return` attributes are redundant due to the use of native types, they can be removed:
-
-```php
-/**
- * Execute the job.
- * [tl! remove]
- * @return void [tl! remove]
- */
-public function handle(AudioProcessor $processor): void
-{
-    // ...
-}
-```
-
-Use `@param` and `@return` annotations to describe types that native declarations cannot express, such as array element types:
-
-```php
-/**
- * Get the attachments for the message.
- * [tl! add]
- * @return array<int, \Hypervel\Mail\Mailables\Attachment> [tl! add]
+ * @return array<int, Attachment>
  */
 public function attachments(): array
 {

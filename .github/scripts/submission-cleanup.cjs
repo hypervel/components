@@ -1,5 +1,5 @@
 const DAY = 24 * 60 * 60 * 1000;
-const GUIDE = 'https://hypervel.org/docs/contributions';
+const GUIDE = 'https://github.com/hypervel/components/blob/next/src/docs/contributions.md';
 const EXEMPT_LABEL = 'maintainer-directed';
 const INFO_LABEL = 'not enough info';
 const ACTIVITY_MARKER = /<!-- hypervel-draft-activity (\{[^\n]+\}) -->/;

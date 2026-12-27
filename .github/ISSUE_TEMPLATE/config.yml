@@ -1,17 +1,17 @@
 blank_issues_enabled: false
 contact_links:
   - name: Contribution guide — read before submitting
-    url: https://hypervel.org/docs/contributions
+    url: https://github.com/hypervel/components/blob/next/src/docs/contributions.md
     about: Please read the full guide and follow its eligibility, evidence, testing, and review requirements.
-  - name: Hypervel-specific feature proposal
+  - name: Feature suggestion
     url: https://github.com/hypervel/components/discussions/categories/ideas
-    about: Propose the feature in a discussion and obtain explicit maintainer approval before opening a pull request.
-  - name: Support or unclear upstream sync status
+    about: Share your idea in Discussions. We don't accept pull requests for new features.
+  - name: Support
     url: https://github.com/hypervel/components/discussions/categories/q-a
-    about: Ask for help here, including whether upstream functionality belongs in Hypervel or is awaiting synchronization.
+    about: Ask the community for help using Hypervel.
   - name: Documentation correction
-    url: https://hypervel.org/docs/contributions#pull-request-requirements
+    url: https://github.com/hypervel/components/blob/next/src/docs/contributions.md#pull-request-requirements
     about: Submit a pull request to this repository for incorrect or missing guidance in src/docs.
   - name: Security vulnerability
-    url: https://hypervel.org/docs/contributions#security-vulnerabilities
+    url: https://github.com/hypervel/components/blob/next/src/docs/contributions.md#security-vulnerabilities
     about: Report vulnerabilities privately to albert@hypervel.org. Do not open a public issue.

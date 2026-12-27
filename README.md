@@ -8,13 +8,9 @@
 </p>
 
 > [!WARNING]
-> This branch contains the ongoing, unreleased work for the Hypervel 0.4 rewrite.
+> This branch contains the unreleased redesign of Hypervel. APIs, configuration and behavior can change without notice. Please wait for a beta release before using it in a project.
 >
-> Hypervel 0.4 is not ready for use yet. APIs, behavior, configuration, and package internals may change unexpectedly while the rewrite is still in progress.
->
-> If you are experimenting with this branch, see the [0.4 documentation](https://hypervel.org/docs). If you are coming from Laravel, begin with the [porting guide](https://hypervel.org/docs/porting-from-laravel).
->
-> Please do not use this branch for projects until a beta release is tagged. If you are experimenting or testing the rewrite, bug reports and feedback are very welcome.
+> For experiments, use the [documentation in this checkout](src/docs). The published documentation covers a different version. We welcome bug reports and feedback.
 
 ## About Hypervel
 
@@ -45,15 +41,13 @@ Hypervel includes the features expected from a modern full-stack framework:
 - Coroutine-aware [testing](https://hypervel.org/docs/testing), with [Testbench](https://hypervel.org/docs/testbench) for package development.
 - [gRPC](https://hypervel.org/docs/grpc) and [custom server processes](https://hypervel.org/docs/server-processes).
 
-## Laravel Compatibility
-
-Hypervel aims for Laravel API compatibility wherever it fits, while having its own architecture, features, supported integrations, and direction. Many Hypervel components are adapted from Laravel packages for Hypervel's asynchronous runtime, performance requirements, and coroutine safety.
-
-Moving an existing Laravel application or package to Hypervel is a deliberate port, not a namespace replacement. The [porting guide](https://hypervel.org/docs/porting-from-laravel) explains what needs to change and why.
-
 ## Project Direction
 
-Hypervel will continue to track and port Laravel features where they fit, while building features designed for Hypervel's runtime. Examples include:
+We're designing Hypervel for long-lived Swoole workers and for coding agents. Explicit types, visible dependencies and one clear way to perform each task help agents write consistent code and catch mistakes before deployment.
+
+Many components draw on Laravel, but API compatibility is not a goal. If you're moving an application or package, start with the [porting guide](src/docs/porting-from-laravel.md).
+
+Examples of features built for Hypervel's runtime include the following.
 
 - First-class [modular monolith support](https://hypervel.org/docs/modules) with self-contained Composer path-package modules wired by convention.
 - Integrated [framework-level multi-tenancy](https://hypervel.org/docs/tenancy) with coroutine-scoped isolation across Eloquent, queues, sessions, authentication, cache, broadcasting, and rate limiters.
@@ -81,29 +75,29 @@ Built-in integration with [SonicStack](https://sonicstack.io) is also planned. S
 
 ## Requirements
 
-Hypervel 0.4 requires PHP 8.5 or later and the official Swoole extension 6.3.2 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
+Hypervel requires PHP 8.5 or later and the official Swoole extension 6.3.2 or later. Redis integrations use PhpRedis 6.1 or later.
 
-See the [installation documentation](https://hypervel.org/docs/installation#requirements) for the complete list of required PHP extensions and setup instructions.
+See the [installation documentation](src/docs/installation.md#requirements) for the complete list of required PHP extensions and setup instructions.
 
 ## This Repository
 
-This monorepo contains Hypervel's core framework components and first-party packages. Components are developed and tested together here, then published as separate Composer packages. Framework changes and pull requests should be submitted to this repository rather than the split package repositories.
+This monorepo contains Hypervel's core framework components and first-party packages. Develop, test and submit changes here. The split package repositories are read-only.
 
 ## Documentation
 
-Documentation for Hypervel is available at [hypervel.org/docs](https://hypervel.org/docs).
+For the APIs on this branch, see [src/docs](src/docs). Published documentation is available at [hypervel.org/docs](https://hypervel.org/docs).
 
 Hypervel's documentation follows the structure and style of Laravel's documentation, and portions are adapted from it. Our thanks to the Laravel community.
 
 ## Contributing
 
-Thank you for considering contributing to Hypervel. The [contribution guide](https://hypervel.org/docs/contributions) explains which changes are accepted, how to run the required checks, and how to prepare a pull request.
+We welcome pull requests for bug fixes, performance improvements and documentation corrections. See the [contribution guide](src/docs/contributions.md) for the required checks.
 
-For support questions, ideas, and feature requests, please use [GitHub Discussions](https://github.com/hypervel/components/discussions).
+Please share feature proposals in [GitHub Discussions → Ideas](https://github.com/hypervel/components/discussions/categories/ideas). We don't accept pull requests for new features.
 
 ## Code of Conduct
 
-Please review and follow Hypervel's [Code of Conduct](https://hypervel.org/docs/contributions#code-of-conduct) when participating in the community.
+Please review and follow Hypervel's [Code of Conduct](src/docs/contributions.md#code-of-conduct) when participating in the community.
 
 ## Security Vulnerabilities
 
@@ -113,7 +107,7 @@ Please do not report security vulnerabilities through public GitHub issues or di
 
 ## License
 
-The Hypervel framework is open-sourced software licensed under the [MIT license](https://github.com/hypervel/components/blob/0.4/LICENSE.md).
+The Hypervel framework is open-sourced software licensed under the [MIT license](LICENSE.md).
 
 ## Created by
 

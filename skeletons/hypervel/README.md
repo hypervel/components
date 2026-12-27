@@ -1,7 +1,7 @@
 <p align="center"><a href="https://hypervel.org" target="_blank"><img src="https://hypervel.org/logo.png" width="400" alt="Hypervel Logo"></a></p>
 
 <p align="center">
-<a href="https://github.com/hypervel/components/actions/workflows/skeletons.yml?query=branch%3A0.4"><img src="https://github.com/hypervel/components/actions/workflows/skeletons.yml/badge.svg?branch=0.4" alt="Build Status"></a>
+<a href="https://github.com/hypervel/components/actions/workflows/skeletons.yml?query=branch%3Anext"><img src="https://github.com/hypervel/components/actions/workflows/skeletons.yml/badge.svg?branch=next" alt="Build Status"></a>
 <a href="https://packagist.org/packages/hypervel/hypervel"><img src="https://img.shields.io/packagist/dt/hypervel/hypervel" alt="Total Downloads"></a>
 <a href="https://packagist.org/packages/hypervel/hypervel"><img src="https://img.shields.io/packagist/v/hypervel/hypervel" alt="Latest Stable Version"></a>
 <a href="https://packagist.org/packages/hypervel/hypervel"><img src="https://img.shields.io/packagist/l/hypervel/hypervel" alt="License"></a>
@@ -13,28 +13,13 @@
 ## Getting Started
 
 > [!WARNING]
-> This branch contains the ongoing, unreleased work for the Hypervel 0.4 rewrite.
->
-> Hypervel 0.4 is not ready for use yet. APIs, behavior, configuration, and package internals may change unexpectedly while the rewrite is still in progress.
->
-> If you are experimenting with this branch, see the [0.4 documentation](https://hypervel.org/docs). If you are coming from Laravel, begin with the [porting guide](https://hypervel.org/docs/porting-from-laravel).
->
-> Please do not use this branch for projects until a beta release is tagged. If you are experimenting or testing the rewrite, bug reports and feedback are very welcome.
+> The `next` framework isn't available on Packagist yet. Installing this skeleton's dependencies from Packagist gives you the legacy `0.4` framework. To try `next` from a checkout, follow the [skeleton workflow](https://github.com/hypervel/components/blob/next/.github/workflows/skeletons.yml) to install local packages.
 
-Create a new Hypervel application using Composer's `create-project` command:
-
-```bash
-composer create-project hypervel/hypervel example-app "0.4.x-dev"
-
-cd example-app
-php artisan serve
-```
+If you're coming from Laravel, start with the [porting guide](https://github.com/hypervel/components/blob/next/src/docs/porting-from-laravel.md). Once you've installed the application dependencies, run `php artisan serve` to start the server.
 
 Once the development server has started, the application will be available at [http://localhost:8000](http://localhost:8000).
 
-For applications with a React frontend, see the official [React starter kit](https://github.com/hypervel/react-starter-kit).
-
-See the [installation documentation](https://hypervel.org/docs/installation) and [starter kit documentation](https://hypervel.org/docs/starter-kits) for complete setup instructions.
+For applications with a React frontend, see the official [React starter kit](https://github.com/hypervel/components/tree/next/skeletons/react-starter-kit).
 
 ## AI-Assisted Development
 
@@ -50,12 +35,12 @@ Boost can search version-specific documentation, inspect your application, query
 
 ## Resources
 
-- [Documentation](https://hypervel.org/docs)
+- [Documentation](https://github.com/hypervel/components/tree/next/src/docs)
 - [Framework Repository & Issues](https://github.com/hypervel/components)
 - [GitHub Discussions](https://github.com/hypervel/components/discussions)
-- [Contribution Guide](https://hypervel.org/docs/contributions)
+- [Contribution Guide](https://github.com/hypervel/components/blob/next/src/docs/contributions.md)
 - Security vulnerabilities: report privately by emailing Albert Chen at [albert@hypervel.org](mailto:albert@hypervel.org) instead of opening a public issue or discussion.
 
 ## License
 
-The Hypervel framework is open-sourced software licensed under the [MIT license](https://github.com/hypervel/hypervel/blob/0.4/LICENSE).
+The Hypervel framework is open-sourced software licensed under the [MIT license](LICENSE).
