@@ -383,7 +383,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushDataState();
         $this->flushDoctorState();
         $this->callIfLoaded(\Hypervel\DomainParser\Resources\DomainResources::class);
-        $this->flushFortifyState();
         $this->flushHorizonState();
         $this->flushImageState();
         $this->flushJwtState();
@@ -440,14 +439,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushDoctorState(): void
     {
         $this->callIfLoaded(\Hypervel\Doctor\DiagnosticSource::class);
-    }
-
-    /**
-     * Flush Fortify state.
-     */
-    protected function flushFortifyState(): void
-    {
-        $this->callIfLoaded(\Hypervel\Fortify\Fortify::class);
     }
 
     /**

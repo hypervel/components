@@ -124,7 +124,7 @@ $authentication->recordAuthentication(
 );
 ```
 
-Inject `AuthenticationContext` into the class performing this work. Fortify and Passkeys confirmation-response bindings run after the session confirmation and can record the assurance established by their flow. Use assurance values that your authentication process actually proves; a client's request is not evidence.
+Inject `AuthenticationContext` into the class performing this work. For [passkey confirmation](/docs/{{version}}/passkeys#confirming-password-with-passkeys), you can record the assurance in a custom `PasskeyConfirmationResponse` after the session has been confirmed. Only record what your authentication process proves, regardless of what the client requested.
 
 `authenticationTime($guard)` returns the recorded Unix timestamp or `null` when no evidence matches the current user and provider. `requestedAcrValues()` and `loginHint()` expose validated authorization-request preferences to your login UI across redirects. Browser authorization replaces these session values, and approval clears them; PAR submission does not write them. With multiple tabs, the most recent preferences may be displayed, but the package enforces each interaction's own saved authorization and assurance requirements. A login hint may help display or route the request, but never authenticates the user.
 

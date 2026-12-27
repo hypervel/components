@@ -44,7 +44,7 @@
     - [Authentication](/docs/{{version}}/authentication)
     - [Authorization](/docs/{{version}}/authorization)
     - [Roles & Permissions](/docs/{{version}}/permission)
-    - [Headless Auth (Fortify)](/docs/{{version}}/fortify)
+    - [Passkeys](/docs/{{version}}/passkeys)
     - [SPA & API Auth (Sanctum)](/docs/{{version}}/sanctum)
     - [JWT Authentication](/docs/{{version}}/jwt)
     - [OAuth2 Server (Passport)](/docs/{{version}}/passport)

@@ -112,7 +112,6 @@ jobs:
           composer require --prefer-dist --no-interaction --no-progress \
             hypervel/activity-log:0.4.x-dev \
             hypervel/ai:0.4.x-dev \
-            hypervel/fortify:0.4.x-dev \
             hypervel/horizon:0.4.x-dev \
             hypervel/jwt:0.4.x-dev \
             hypervel/mcp:0.4.x-dev \

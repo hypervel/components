@@ -605,7 +605,7 @@ During this request, Hypervel will set an `XSRF-TOKEN` cookie containing the cur
 <a name="logging-in"></a>
 #### Logging In
 
-Once CSRF protection has been initialized, you should make a `POST` request to your Hypervel application's `/login` route. This `/login` route may be [implemented manually](/docs/{{version}}/authentication#authenticating-users) or using a headless authentication package like [Hypervel Fortify](/docs/{{version}}/fortify).
+Once CSRF protection has been initialized, send a `POST` request to your application's [login route](/docs/{{version}}/authentication#authenticating-users).
 
 If the login request is successful, you will be authenticated and subsequent requests to your application's routes will automatically be authenticated via the session cookie that the Hypervel application issued to your client. In addition, since your application already made a request to the `/sanctum/csrf-cookie` route, subsequent requests should automatically receive CSRF protection as long as your JavaScript HTTP client sends the value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header.
 

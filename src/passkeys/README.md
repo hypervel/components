@@ -2,7 +2,7 @@
 
 Passwordless authentication using WebAuthn passkeys for Hypervel.
 
-- Documentation: https://hypervel.org/docs/fortify#passkeys
+- Documentation: https://hypervel.org/docs/passkeys
 - Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
 - Upstream: https://github.com/laravel/passkeys-server
 

@@ -61,11 +61,11 @@ The tool parses PHP without executing it, preserving environment expressions, co
 
 Both sync and check reject unexpected skeleton config files before writing anything. When removing or renaming a framework config, remove its old skeleton copies too; the error lists any that remain.
 
-For a config owned by a skeleton, such as an optional package's `fortify.php`, add its filename to that skeleton's `preserve` list. The file must already exist and must not also be a framework config. Its contents remain untouched by sync:
+For a config owned by a skeleton, such as an optional package's `passkeys.php`, add its filename to that skeleton's `preserve` list. The file must already exist and must not also be a framework config. Its contents remain untouched by sync:
 
 ```php
 'hypervel' => [
-    'preserve' => ['fortify.php'],
+    'preserve' => ['passkeys.php'],
 ],
 ```
 

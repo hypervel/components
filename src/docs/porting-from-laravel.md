@@ -36,7 +36,7 @@
     - [Eloquent Resources](#eloquent-resources)
     - [JSON:API Resources](#jsonapi-resources)
     - [CSRF Protection](#csrf-protection)
-    - [Fortify](#fortify)
+    - [Passkeys](#passkeys)
     - [Passport](#passport)
     - [Pennant](#pennant)
     - [Permission](#permission)
@@ -664,14 +664,10 @@ Included resources and relationship identifiers are unique by type and ID. Move 
 
 Replace references to Laravel's deprecated `VerifyCsrfToken` and `ValidateCsrfToken` middleware with `Hypervel\Foundation\Http\Middleware\PreventRequestForgery`. If your application extends either class, extend `PreventRequestForgery` instead and declare any overridden exclusions as `protected array $except`. Replace `validateCsrfTokens()` configuration calls with `preventRequestForgery()`. See the [CSRF protection documentation](/docs/{{version}}/csrf).
 
-<a name="fortify"></a>
-### Fortify
+<a name="passkeys"></a>
+### Passkeys
 
-Replace `fortify.home` and `passkeys.redirect` with `Auth::redirectUsersTo()` for the shared signed-in destination. See [authentication redirects](/docs/{{version}}/authentication#redirecting-authenticated-users).
-
-User models that use Fortify's `TwoFactorAuthenticatable` trait must also implement `Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser`, or two-factor challenges will fail. See [two-factor authentication](/docs/{{version}}/fortify#two-factor-authentication).
-
-Fortify ignores Laravel's `fortify.passwords` setting. Declare the password reset broker with the guard's `passwords` key in `config/auth.php` instead. See [password resets](/docs/{{version}}/fortify#password-resets). Laravel's deprecated `Laravel\Fortify\Rules\Password` rule is not available; use `Hypervel\Validation\Rules\Password`.
+Replace `passkeys.redirect` with `Auth::redirectUsersTo()` for the [shared signed-in destination](/docs/{{version}}/authentication#redirecting-authenticated-users). To change only the [passkey login redirect](/docs/{{version}}/passkeys#authenticating-with-passkeys), use `Passkeys::redirectUsing()`.
 
 <a name="passport"></a>
 ### Passport
@@ -688,7 +684,7 @@ Remembered approvals use the `oauth_consents` table instead of being inferred fr
 
 Consent forms still use the named `passport.authorizations.approve` and `passport.authorizations.deny` routes, but their URL is `/oauth/authorize/consent`. Update hardcoded URLs and submit `auth_token` with a CSRF token; protocol parameters are retained in the session. POST `/oauth/authorize` now accepts protocol authorization requests. Use server-side sessions with a shared session blocking store for one-time decisions and independent browser tabs.
 
-`prompt=login` requests fresh confirmation without logging the user out. Provide a `password.confirm` route, such as Fortify's confirmation flow, or bind `Hypervel\Passport\Contracts\ReauthenticationResponse` for your application's confirmation UI. Custom flows record successful confirmation with `$request->session()->passwordConfirmed($guard)`. Account switching is a separate explicit interaction. See [authorization interactions](/docs/{{version}}/passport#requesting-tokens-redirecting-for-authorization).
+`prompt=login` requests fresh confirmation without logging the user out. Provide a `password.confirm` route or bind `Hypervel\Passport\Contracts\ReauthenticationResponse` for your application's confirmation UI. Custom flows record successful confirmation with `$request->session()->passwordConfirmed($guard)`. Account switching is a separate explicit interaction. See [authorization interactions](/docs/{{version}}/passport#requesting-tokens-redirecting-for-authorization).
 
 Exchange each authorization code once: authenticated reuse revokes its issued access token and refresh family. If the exchange outcome is unknown, start a new authorization rather than retrying the code. Clients must also serialize refresh requests: reusing a refresh token revokes its grant. Rotation can only be disabled for confidential clients or public clients using [DPoP-bound refresh tokens](/docs/{{version}}/passport#proof-bound-tokens). Keep the token endpoint outside application transactions, including transaction-per-request middleware. Credential, consent, pushed-authorization-request and database signing-key models must share a connection; clients and users may use separate connections.
 

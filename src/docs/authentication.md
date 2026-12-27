@@ -102,7 +102,7 @@ In summary, if your application will be accessed using a browser and you are bui
 
 Next, if your application offers an API that will be consumed by third parties, you will choose between [Passport](/docs/{{version}}/passport), [Sanctum](/docs/{{version}}/sanctum), or [JWT authentication](/docs/{{version}}/jwt) to provide API token authentication for your application. In general, Sanctum should be preferred when possible since it is a simple, complete solution for API authentication, SPA authentication, and mobile authentication, including support for "scopes" or "abilities".
 
-If you are building a single-page application (SPA) that will be powered by a Hypervel backend, you should use [Hypervel Sanctum](/docs/{{version}}/sanctum). When using Sanctum, you will need to [manually implement your own backend authentication routes](#authenticating-users) or use [Hypervel Fortify](/docs/{{version}}/fortify) as a headless authentication backend service that provides routes and controllers for features such as registration, password reset, email verification, and more.
+If you are building a single-page application (SPA) with a Hypervel backend, use [Hypervel Sanctum](/docs/{{version}}/sanctum) and [define your application's authentication routes](#authenticating-users).
 
 Choose Passport when your application needs an OAuth2 server, such as when third-party applications need access to your users' data.
 
@@ -447,7 +447,7 @@ Under the hood, the `auth` middleware throws a `Hypervel\Auth\AuthenticationExce
 <a name="redirecting-authenticated-users"></a>
 #### Redirecting Authenticated Users
 
-When the `guest` middleware detects an authenticated user, it tries the `dashboard` and `home` named routes, then the corresponding registered GET paths, then `/`. Named routes that need a missing parameter are skipped. Fortify and standalone Passkeys also use this signed-in destination after login when there is no intended URL or flow-specific redirect. You may modify this behavior using the `redirectUsersTo` method within your application's `bootstrap/app.php` file:
+When the `guest` middleware detects an authenticated user, it tries the `dashboard` and `home` named routes, then the corresponding registered GET paths, then `/`. Named routes that need a missing parameter are skipped. [Hypervel Passkeys](/docs/{{version}}/passkeys) also uses this signed-in destination after login when there is no intended URL or flow-specific redirect. You may modify this behavior using the `redirectUsersTo` method within your application's `bootstrap/app.php` file:
 
 ```php
 use Hypervel\Foundation\Configuration\Middleware;

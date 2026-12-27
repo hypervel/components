@@ -64,7 +64,7 @@ class RedirectIfAuthenticated
             : AuthenticationRedirects::userDestination($request);
     }
 
-    // AuthenticationRedirects owns the fallback shared with Fortify and Passkeys in place of defaultRedirectUri().
+    // AuthenticationRedirects owns the fallback shared with Passkeys in place of defaultRedirectUri().
 
     /**
      * Specify the callback that should be used to generate the redirect path.
