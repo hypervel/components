@@ -847,8 +847,7 @@ class QueueDatabaseQueueUnitTest extends TestCase
     public function testGetLockForPoppingIsCached(): void
     {
         $pdo = Double::for(PDO::class)->strict();
-        // Initial resolution reads the version and identifies MariaDB; later calls reuse the lock.
-        $pdo->expects('getAttribute')->times(2)->with(PDO::ATTR_SERVER_VERSION)->returns('8.0.36');
+        $pdo->expects('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('8.0.36');
         $database = new MySqlConnection($pdo, 'test');
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->expects('connection')->times(2)->with(null)->returns($database);
