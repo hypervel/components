@@ -156,6 +156,11 @@ class FilesystemTest extends TestCase
             (new Filesystem)->replace($path, 'replaced');
 
             $this->assertSame(0640, $this->getFilePermissions($path));
+
+            chmod($path, 0600);
+            (new Filesystem)->replace($path, 'private');
+
+            $this->assertSame(0600, $this->getFilePermissions($path));
         } finally {
             umask($originalUmask);
         }

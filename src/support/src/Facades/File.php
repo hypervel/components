@@ -55,6 +55,7 @@ use SensitiveParameter;
  * @method static int|false put(string $path, resource|string $contents, bool $lock = false)
  * @method static void relativeLink(string $target, string $link)
  * @method static void replaceInFile(array<int, string>|string $search, array<int, string>|string $replace, string $path)
+ * @method static void replaceUsing(string $path, (\Closure(string): void) $writer, int|null $mode = null)
  * @method static mixed requireOnce(string $path, array<string, mixed> $data = [])
  * @method static string sharedGet(string $path)
  * @method static int|false size(string $path)

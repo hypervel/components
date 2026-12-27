@@ -312,9 +312,19 @@ class Filesystem
 
             $writer($tempPath);
 
+            if ($mode === null) {
+                // A replacement may narrow permissions under the current umask, but must not widen them.
+                clearstatcache();
+                $mode = 0666 & ~umask();
+
+                if (is_file($path)) {
+                    $mode &= fileperms($path);
+                }
+            }
+
             // Apply permissions after writing so incomplete contents stay private and a restrictive
             // mode cannot block the write. Some filesystems, such as SMB mounts, do not support chmod.
-            @chmod($tempPath, $mode ?? 0666 & ~umask());
+            @chmod($tempPath, $mode);
 
             if (! @rename($tempPath, $path)) {
                 throw new RuntimeException("Unable to replace [{$path}] with temporary file [{$tempPath}].");
