@@ -107,6 +107,8 @@ DB_CONNECTION=sqlite
 DB_DATABASE=/absolute/path/to/database.sqlite
 ```
 
+If Hypervel needs to compare two SQLite database locations, for example to check that tenant data lives in the same database, omit the `vfs` option from file URIs. A custom virtual filesystem can change which names refer to the same database.
+
 By default, foreign key constraints are enabled for SQLite connections. If you would like to disable them, you should set the `DB_FOREIGN_KEYS` environment variable to `false`:
 
 ```ini
@@ -1235,13 +1237,13 @@ If needed, you may specify a database connection name to connect to a database c
 php artisan db mysql
 ```
 
-If the connection has separate read and write hosts, you may connect to either host using the `--read` or `--write` options:
+For a built-in connection with separate read and write settings, specify exactly one of `--read` or `--write`. The base host may be different from both. For example, to connect to the reader, run the following command.
 
 ```shell
 php artisan db mysql --read
 ```
 
-The `--read` and `--write` options understand list-style read / write configuration and host arrays. The command selects the first record for the requested side, applies that record's URL if present, and selects its first host. URL values override matching connection options, while omitted values remain inherited. A base connection with a host array also uses its first host when neither option is given.
+Hypervel validates both lists of endpoints and uses the first record and first host for the selected role. The record's URL overrides matching connection settings. On a connection without a split, the command uses the first host.
 
 For MySQL and MariaDB, the command passes the password through the `MYSQL_PWD` environment variable, so a password in a client option file such as `~/.my.cnf` takes precedence.
 

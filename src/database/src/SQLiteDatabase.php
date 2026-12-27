@@ -47,6 +47,10 @@ class SQLiteDatabase
         }
 
         $uri = self::parseUri($database);
+        if ($uri['hasVfs']) {
+            throw new InvalidArgumentException("Remove the [vfs] option from the SQLite URI on connection [{$connection}] to compare database locations.");
+        }
+
         $path = $uri['path'];
 
         if ($path === '' || $uri['memory']) {
@@ -57,7 +61,7 @@ class SQLiteDatabase
     }
 
     /**
-     * @return array{path: string, memory: bool, shared: bool}
+     * @return array{path: string, memory: bool, shared: bool, hasVfs: bool}
      */
     private static function parseUri(string $database): array
     {
@@ -67,7 +71,8 @@ class SQLiteDatabase
 
         return [
             'path' => $path,
-            'memory' => $path === ':memory:' || ($parameters['mode'] ?? null) === 'memory',
+            'memory' => $path === ':memory:' || ($parameters['mode'] ?? null) === 'memory' || ($parameters['vfs'] ?? null) === 'memdb',
+            'hasVfs' => isset($parameters['vfs']),
             'shared' => ($parameters['cache'] ?? null) === 'shared',
         ];
     }
