@@ -594,6 +594,8 @@ PHP's native request functions act on the worker process, not the request being 
 <a name="ai-sdk"></a>
 ### AI SDK
 
+If you use Laravel Cloud's AI gateway, switch to a [supported provider](/docs/{{version}}/ai-sdk#provider-support). Update the provider name, credentials and model IDs in your configuration and prompts.
+
 Agent and stream-event `broadcast` calls send immediately by default; pass `now: false` where you relied on queued delivery. See [broadcasting](/docs/{{version}}/ai-sdk#broadcasting).
 
 Agent broadcasts also batch adjacent text, reasoning, and tool input deltas by default. Each batch retains the first delta's ID and timestamp; the response's original events remain unchanged. Clients that depend on individual provider chunks, match broadcasts one-for-one against response events, or order their own broadcasts against those deltas should set `ai.broadcasting.batching.enabled` to `false` or adapt to [batched delivery](/docs/{{version}}/ai-sdk#broadcast-batching).

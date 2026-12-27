@@ -37,7 +37,6 @@ use Hypervel\Ai\Providers\ElevenLabsProvider;
 use Hypervel\Ai\Providers\GeminiProvider;
 use Hypervel\Ai\Providers\GroqProvider;
 use Hypervel\Ai\Providers\JinaProvider;
-use Hypervel\Ai\Providers\LaravelCloudProvider;
 use Hypervel\Ai\Providers\MistralProvider;
 use Hypervel\Ai\Providers\OllamaProvider;
 use Hypervel\Ai\Providers\OpenAiCompatibleProvider;
@@ -570,18 +569,7 @@ class AiManager extends MultipleInstanceManager
         );
     }
 
-    /**
-     * Create a Laravel Cloud AI gateway powered instance.
-     *
-     * @param array<string, mixed> $config
-     */
-    public function createLaravelCloudDriver(#[SensitiveParameter] array $config): LaravelCloudProvider
-    {
-        return new LaravelCloudProvider(
-            $config,
-            $this->app->make(Dispatcher::class)
-        );
-    }
+    // The Laravel Cloud gateway is specific to Laravel's hosted service. Use a direct provider instead.
 
     /**
      * Create an Ollama powered instance.

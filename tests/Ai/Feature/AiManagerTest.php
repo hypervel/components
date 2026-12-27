@@ -57,6 +57,8 @@ class AiManagerTest extends TestCase
         $this->assertInstanceOf(OpenAiProvider::class, Ai::textProvider('openai'));
     }
 
+    // REMOVED: Laravel Cloud gateway tests. Hypervel supports direct providers and compatible endpoints.
+
     public function testProviderTypeIsEnsured(): void
     {
         $this->expectException(LogicException::class);
