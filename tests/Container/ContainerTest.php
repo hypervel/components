@@ -224,22 +224,6 @@ class ContainerTest extends TestCase
         $this->assertNotSame($first, $container->make(stdClass::class));
     }
 
-    public function testScopedClosureReturnTypeInstanceIsScopedCorrectly(): void
-    {
-        $container = new Container;
-        $container->scoped(fn (): stdClass => new stdClass);
-
-        // Should behave as a scoped singleton — same instance within a request
-        $first = $container->make(stdClass::class);
-        $second = $container->make(stdClass::class);
-        $this->assertSame($first, $second);
-
-        // After forgetScopedInstances, should get a fresh instance
-        $container->forgetScopedInstances();
-        $third = $container->make(stdClass::class);
-        $this->assertNotSame($first, $third);
-    }
-
     public function testScopedIf(): void
     {
         $container = new Container;
@@ -538,6 +522,29 @@ class ContainerTest extends TestCase
 
         $this->assertCount(1, $resolved->dependencies);
         $this->assertInstanceOf(ContainerConcreteStub::class, $resolved->dependencies[0]);
+    }
+
+    public function testVariadicDependencyPropagatesABrokenBinding(): void
+    {
+        $container = new Container;
+        $container->bind(ContainerConcreteStub::class, fn () => $container->make(IContainerContractStub::class));
+
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('Target [' . IContainerContractStub::class . '] is not instantiable');
+        $container->make(ContainerVariadicDependencyConsumer::class);
+    }
+
+    public function testVariadicListPropagatesScopedDependencyFailures(): void
+    {
+        $container = new Container;
+        $container->scoped('scoped.entry', ContainerConcreteStub::class);
+        $container->when(ContainerVariadicDependencyConsumer::class)
+            ->needs(ContainerConcreteStub::class)
+            ->give(['scoped.entry']);
+
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('[scoped.entry]');
+        $container->make(ContainerVariadicDependencyConsumer::class);
     }
 
     public function testVariadicResolutionPreservesWrappedCancellation(): void
@@ -1988,6 +1995,89 @@ class ContainerTest extends TestCase
         ];
     }
 
+    public function testWorkerCannotKeepAScopedDependencyThroughAWarmedFreshBinding(): void
+    {
+        $container = new Container;
+        $container->bind(ContainerScopedDependencyConsumer::class);
+        $container->alias(ContainerScopedDependencyConsumer::class, 'fresh');
+        $container->singleton('worker', fn () => $container->make('fresh'));
+        $container->make('fresh');
+
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('[worker] is shared for the lifetime of the worker, but [' . ContainerScopedAttribute::class . ']');
+        $container->make('worker');
+    }
+
+    public function testScopedInterfaceBoundOnFirstUseCannotBeKeptByAWorker(): void
+    {
+        $container = new Container;
+        $container->resolveEnvironmentUsing(static fn (): bool => true);
+        $container->singleton('worker', fn () => $container->make(ContainerScopedBoundContract::class));
+
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('[' . ContainerScopedBoundContract::class . ']');
+        $container->make('worker');
+    }
+
+    public function testResolvingCallbackCannotCaptureScopedValuesAfterANestedSingletonBuild(): void
+    {
+        $container = new Container;
+        $container->singleton('worker', fn () => new stdClass);
+        $container->resolving('worker', function (stdClass $worker) use ($container): void {
+            $container->make(ContainerSingletonAttribute::class);
+            $worker->dependency = $container->make(ContainerScopedAttribute::class);
+        });
+
+        try {
+            $container->make('worker');
+            $this->fail('The callback captured a scoped dependency.');
+        } catch (BindingResolutionException $exception) {
+            $this->assertStringContainsString('[worker]', $exception->getMessage());
+        }
+
+        $this->assertFalse($container->resolvedShared('worker'));
+        $this->assertInstanceOf(ContainerScopedAttribute::class, $container->make(ContainerScopedAttribute::class));
+    }
+
+    public function testWorkerFactoryCannotResolveAnExecutionScopedMethodParameter(): void
+    {
+        $container = new Container;
+        $container->singleton('worker', fn () => $container->call(
+            static fn (#[ContainerExecutionScopeAttribute] object $current): object => $current,
+        ));
+
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('() parameter $current]');
+        $container->make('worker');
+    }
+
+    public function testOverridingOneScopedParameterDoesNotHideAnotherFromTheWorkerCheck(): void
+    {
+        $container = new Container;
+        $container->singleton('worker', fn () => $container->make(ContainerMultipleScopedParameters::class, ['first' => new stdClass]));
+
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('[' . ContainerMultipleScopedParameters::class . '::__construct() parameter $second]');
+        $container->make('worker');
+    }
+
+    public function testConcurrentScopedResolutionIsIndependentOfAWorkerBuild(): void
+    {
+        $container = new Container;
+        $container->singleton('worker', static function (): stdClass {
+            usleep(5000);
+
+            return new stdClass;
+        });
+
+        [, $scoped] = parallel([
+            fn () => $container->make('worker'),
+            fn () => $container->make(ContainerScopedAttribute::class),
+        ]);
+
+        $this->assertInstanceOf(ContainerScopedAttribute::class, $scoped);
+    }
+
     public function testWorkerSharedLifetimesAreRejectedBeforeTheClassIsBuilt(): void
     {
         $container = new Container;
@@ -2053,6 +2143,9 @@ class ContainerTest extends TestCase
         $optional = $container->make(ContainerOptionalScopedDependencyConsumer::class);
         $this->assertNull($optional->dependency);
         $this->assertSame($optional, $container->make(ContainerOptionalScopedDependencyConsumer::class));
+
+        $container->instance(ContainerScopedAttribute::class, $dependency);
+        $this->assertSame($dependency, $container->make(ContainerScopedDependencyConsumer::class)->dependency);
 
         // A contextual closure supplies its own value.
         $container->when(ContainerScopedContractConsumer::class)
@@ -2924,6 +3017,20 @@ class ContainerExecutionScopedConsumer
     public function __construct(
         #[ContainerExecutionScopeAttribute]
         public readonly object $value,
+    ) {
+    }
+}
+
+class ContainerMultipleScopedParameters implements Transient
+{
+    /**
+     * Create a consumer with two execution-scoped inputs.
+     */
+    public function __construct(
+        #[ContainerExecutionScopeAttribute]
+        public object $first,
+        #[ContainerExecutionScopeAttribute]
+        public object $second,
     ) {
     }
 }

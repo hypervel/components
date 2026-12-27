@@ -476,7 +476,6 @@ In addition to the `Storage` attribute, Hypervel offers `Auth`, `Authenticated`,
 namespace App\Http\Controllers;
 
 use App\Contracts\UserRepository;
-use App\Models\Photo;
 use App\Repositories\DatabaseRepository;
 use Hypervel\Container\Attributes\Auth;
 use Hypervel\Container\Attributes\Cache;
@@ -505,7 +504,7 @@ class PhotoController extends Controller
         #[Give(DatabaseRepository::class)] protected UserRepository $users,
         #[Log('daily', name: 'photos')] protected LoggerInterface $log,
         #[RequestAttribute('tenant')] protected string $tenant,
-        #[RouteParameter] protected Photo $photo,
+        #[RouteParameter] protected string $photo,
         #[Tag('reports')] protected iterable $reports,
     ) {
         // ...
@@ -515,13 +514,13 @@ class PhotoController extends Controller
 
 The `RequestAttribute` attribute resolves a value from the current request's attributes bag. The `RouteParameter` attribute resolves the route parameter matching the variable name. If needed, you may specify the route parameter name explicitly: `#[RouteParameter('photo')]`.
 
-`Give`, `RouteParameter`, and the user attributes may also extract a dot-notated property path from the resolved value. For example, `#[RouteParameter('photo', 'id')] int $photoId` resolves the route model's ID, `#[CurrentUser(property: 'id')] int $userId` resolves the current user's ID, and `#[Give(Settings::class, property: 'currency')] string $currency` resolves a property of the given service. Property access uses `data_get`, so object accessors and Eloquent relationships may execute while the path is traversed.
+`Give`, `RouteParameter`, and the user attributes can extract a property from the resolved value using dot notation. For example, `#[CurrentUser(property: 'id')] int $userId` resolves the current user's ID, and `#[Give(Settings::class, property: 'currency')] string $currency` resolves the currency from the settings service. Property access uses `data_get` and may invoke object accessors or lazy-load Eloquent relationships.
 
 Pass `memo: true` to `Cache` to inject a request-scoped memoized repository. The optional `name` argument on `Log` creates a named logger and is supported by Monolog-backed channels. Driver identifiers accepted by `Auth`, `Authenticated`, `Cache`, `Log`, and `Storage` may also be unit or backed enum cases; Hypervel uses the unit case name or backed value as the identifier.
 
-When an unbound class directly injects execution-specific state through `Authenticated`, `CurrentUser`, `Context`, `Database`, `RouteParameter`, or a memoized `Cache`, the container keeps that class scoped to the current request or job. Classes that implement `SelfBuilding` or `Transient` retain their own construction semantics instead. Explicit bindings and `#[Singleton]` or `#[Scoped]` attributes still control the class's lifetime.
+When an unbound class directly injects execution-specific state through `Authenticated`, `CurrentUser`, `Context`, `Database`, `RequestAttribute`, `RouteParameter`, or a memoized `Cache`, the container keeps that class scoped to the current request or job. Classes that implement `SelfBuilding` or `Transient` retain their own construction semantics instead. Explicit bindings and `#[Singleton]` or `#[Scoped]` attributes still control the class's lifetime.
 
-This scope belongs to the class that declares the contextual attribute; it is not copied through the dependency graph. A class the container shares for the lifetime of the worker may not inject a scoped dependency through its constructor, since it would keep the first request's copy for every later request. The container throws a `BindingResolutionException` when it builds such a class, whether the class is an unbound class, a `singleton` binding, or marked `#[Singleton]`. Make the class scoped as well, or resolve the dependency when the operation runs:
+A class that depends on a scoped service does not automatically become scoped itself. If the container resolves a scoped service or execution-specific attribute while building or extending a worker singleton, it throws a `BindingResolutionException`. This includes dependencies resolved through a fresh object, a factory or a resolving callback. Otherwise the singleton could keep the first request's values for every later request. Make the consumer scoped too, or resolve the dependency when the operation runs:
 
 ```php
 use Hypervel\Container\Attributes\Scoped;
@@ -537,19 +536,18 @@ class ReportBuilder
 }
 ```
 
-Furthermore, Hypervel provides `CurrentUser` and `Authenticated` attributes for injecting the currently authenticated user into a given route or class. `CurrentUser` requires that a user is authenticated; `Authenticated` returns `null` when no user is authenticated, which is useful for optional auth:
+`CurrentUser` and `Authenticated` both inject the current user and return `null` for a guest. Use the `auth` middleware when the route requires a user. If guests are welcome, declare the parameter as nullable.
 
 ```php
 use App\Models\User;
 use Hypervel\Container\Attributes\Authenticated;
 use Hypervel\Container\Attributes\CurrentUser;
-use Hypervel\Contracts\Auth\Authenticatable;
 
 Route::get('/user', function (#[CurrentUser] User $user) {
     return $user;
 })->middleware('auth');
 
-Route::get('/profile', function (#[Authenticated('web')] ?Authenticatable $user) {
+Route::get('/profile', function (#[Authenticated('web')] ?User $user) {
     return $user?->name ?? 'guest';
 });
 ```
@@ -692,6 +690,8 @@ $this->app->when(Firewall::class)
         TooLongFilter::class,
     ]);
 ```
+
+An unbound interface or abstract class supplies no variadic arguments. If a binding or a dependency fails to resolve, the exception propagates.
 
 <a name="variadic-tag-dependencies"></a>
 #### Variadic Tag Dependencies

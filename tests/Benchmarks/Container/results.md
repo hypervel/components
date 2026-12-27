@@ -316,3 +316,26 @@ Five alternating pairs of whole requests had overlapping ranges. The plain reque
 ## Checking for a resolved scoped service
 
 `resolvedScoped()` reads the context key that resolving the service already cached instead of building the key again. A check for a service resolved earlier in the worker took 200 → 145 ns across three alternating runs. The check never writes the cache.
+
+## Scoped dependencies of worker services
+
+The baseline used the same container logic as `f7534a20cf` on PHP 8.5.14 with CLI OPcache on and JIT off. Each value is the median of five alternating process pairs, seven 120 ms samples per process. The first two rows time `forgetInstance()` and `make()` together on a registered closure with class metadata already warm.
+
+| Scenario | Before (ns) | After (ns) |
+| --- | ---: | ---: |
+| Rebuild singleton | 1875 (1847–1890) | 1953 (1920–1979) |
+| Rebuild scoped service | 1654 (1628–1690) | 1647 (1623–1666) |
+| `make-singleton` | 29 (29–29) | 30 (30–30) |
+| `make-scoped` | 285 (279–286) | 276 (273–276) |
+| `make-scoped-with-contextual` | 323 (321–323) | 331 (328–332) |
+| `make-before-resolving` | 277 (275–277) | 295 (292–297) |
+| `make-bound` | 648 (644–665) | 662 (653–676) |
+| `make-bound-three` | 1473 (1472–1506) | 1485 (1479–1551) |
+| `make-transient` | 987 (973–1003) | 967 (956–984) |
+| `make-with-dependency` | 952 (942–959) | 977 (974–990) |
+| `build-attributes` | 1221 (1196–1232) | 1280 (1271–1296) |
+| `build-attributes-listener` | 1483 (1475–1490) | 1544 (1528–1556) |
+
+The lifetime check alone took a warm scoped lookup from 282 to 305 ns, or 321 to 356 ns with an unrelated contextual binding. Skipping empty callback dispatch and singleton lookups for known scoped services recovered most of that cost. The global before-resolving callback case still takes the dispatch path. It resolves a singleton and never reads the scoped slot.
+
+The shared build marker added 56 bytes of peak heap when rebuilding a singleton. Peak heap was unchanged on the warm paths. A worker-wide counter added bookkeeping and left scoped reads about 7 ns slower than the baseline. Deciding whether to check attributes before every parameter loop added work to builds without attributes and gave no consistent gain over restoring the marker only on builds that set it.

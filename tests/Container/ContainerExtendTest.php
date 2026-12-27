@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Container;
 
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Tests\TestCase;
 use stdClass;
 
@@ -36,6 +37,24 @@ class ContainerExtendTest extends TestCase
         $this->assertSame('taylor', $result->name);
         $this->assertSame(26, $result->age);
         $this->assertSame($result, $container->make('foo'));
+    }
+
+    public function testImmediateExtensionCannotCaptureAScopedInstance(): void
+    {
+        $container = new Container;
+        $container->scoped('current', static fn () => new stdClass);
+        $container->singleton('worker', static fn () => new stdClass);
+        $worker = $container->make('worker');
+
+        try {
+            $container->extend('worker', fn () => $container->make('current'));
+            $this->fail('An extender replaced the worker with a scoped instance.');
+        } catch (BindingResolutionException $exception) {
+            $this->assertStringContainsString('[worker]', $exception->getMessage());
+        }
+
+        $this->assertSame($worker, $container->make('worker'));
+        $this->assertNotSame($worker, $container->make('current'));
     }
 
     public function testExtendInstancesArePreserved(): void

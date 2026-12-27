@@ -45,6 +45,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_values;
+use function assert;
 use function call_user_func;
 use function class_exists;
 use function count;
@@ -78,6 +79,11 @@ class Container implements ContainerContract
      * the direct in_array check insufficient.
      */
     protected const int MAX_RESOLUTION_DEPTH = 500;
+
+    /**
+     * @var array<string, string> guidance for targets the application deliberately leaves unbound
+     */
+    protected const array RESOLUTION_HINTS = [];
 
     /**
      * The current globally available container (if any).
@@ -749,7 +755,7 @@ class Container implements ContainerContract
      */
     protected function ensureSingletonConcreteIsWorkerShared(string $abstract, string $concrete): void
     {
-        if ($abstract !== $concrete && $this->isScoped($concrete)) {
+        if ($abstract !== $concrete && $this->resolvesScopedInstance($concrete)) {
             throw new BindingResolutionException(
                 "[{$abstract}] is registered as a singleton, but its concrete [{$concrete}] is scoped to one request or job. "
                 . "Register [{$abstract}] with scoped() instead."
@@ -823,10 +829,12 @@ class Container implements ContainerContract
 
         // A contextual class is resolved by name. A closure or an array supplies its own values.
         if ($given !== null) {
-            return is_string($given) && $this->isScoped($given);
+            return is_string($given) && $this->resolvesScopedInstance($given);
         }
 
-        if ($parameter->hasDefault && ! $this->bound($parameter->className)) {
+        if (array_key_exists($abstract, $this->instances)
+            || ($parameter->hasDefault && ! $this->bound($parameter->className))
+        ) {
             return false;
         }
 
@@ -835,10 +843,31 @@ class Container implements ContainerContract
         return $this->isScoped($abstract)
             || (isset($this->boundConcretes[$abstract])
                 && ! $this->bindings[$abstract]['shared']
-                && $this->isScoped($this->boundConcretes[$abstract]))
+                && $this->resolvesScopedInstance($this->boundConcretes[$abstract]))
             || (! isset($this->bindings[$abstract])
                 && interface_exists($abstract)
                 && $this->getScopedType($abstract) === 'scoped');
+    }
+
+    /**
+     * Check a concrete's lifetime after accounting for an explicit instance replacement.
+     */
+    private function resolvesScopedInstance(string $concrete): bool
+    {
+        $abstract = $this->getAlias($concrete);
+
+        return ! array_key_exists($abstract, $this->instances) && $this->isScoped($abstract);
+    }
+
+    /**
+     * Reject a scoped dependency reached indirectly during construction.
+     */
+    private function rejectScopedDependency(string $service, string $dependency): never
+    {
+        throw new BindingResolutionException(
+            "[{$service}] is shared for the lifetime of the worker, but [{$dependency}] is scoped to one request or job. "
+            . "Register [{$service}] with scoped() or resolve the dependency when it is used."
+        );
     }
 
     /**
@@ -1028,16 +1057,24 @@ class Container implements ContainerContract
     {
         $abstract = $this->getAlias($abstract);
 
-        if (array_key_exists($abstract, $this->instances)) {
-            $this->instances[$abstract] = $closure($this->instances[$abstract], $this);
+        if (array_key_exists($abstract, $this->instances) || isset($this->autoSingletons[$abstract])) {
+            $state = $this->getOrCreateResolutionState();
+            $previous = $state->workerBuild;
+            $state->workerBuild = new WorkerServiceBuild($abstract);
+
+            try {
+                if (array_key_exists($abstract, $this->instances)) {
+                    $this->instances[$abstract] = $closure($this->instances[$abstract], $this);
+                } else {
+                    $this->autoSingletons[$abstract] = $closure($this->autoSingletons[$abstract], $this);
+                }
+            } finally {
+                $state->workerBuild->service = null;
+                $state->workerBuild = $previous;
+            }
+
             // Forgotten once the extender has run: it may have looked the service up.
             $this->forgetRememberedResolutions();
-
-            $this->rebound($abstract);
-        } elseif (isset($this->autoSingletons[$abstract])) {
-            $this->autoSingletons[$abstract] = $closure($this->autoSingletons[$abstract], $this);
-            $this->forgetRememberedResolutions();
-
             $this->rebound($abstract);
         } elseif ($this->isScoped($abstract)
             && ($instance = CoroutineContext::get($this->contextKey('scoped.' . $abstract))) !== null
@@ -1438,7 +1475,10 @@ class Container implements ContainerContract
             // First we'll fire any event handlers which handle the "before" resolving of
             // specific types. This gives some hooks the chance to add various extends
             // calls to change the resolution of objects that they're interested in.
-            if ($raiseEvents) {
+            if ($raiseEvents && ($this->globalBeforeResolvingCallbacks !== []
+                || $this->beforeResolvingCallbacks !== []
+                || $this->usesDefaultResolution !== true)
+            ) {
                 $this->fireBeforeResolvingCallbacks($abstract, $parameters);
             }
 
@@ -1459,7 +1499,9 @@ class Container implements ContainerContract
                     || array_key_exists($abstract, $this->instances)
                     || (class_exists($abstract) && $this->getScopedType($abstract) !== null);
 
-                if ($applyImplicitLifetime) {
+                $knownScoped = isset($this->scopedInstances[$abstract]) && $this->usesDefaultResolution === true;
+
+                if ($applyImplicitLifetime && ! $knownScoped) {
                     // The owner may publish its provisional instance before resolving callbacks
                     // finish so same-coroutine callbacks can re-resolve it. Other coroutines must
                     // wait for the complete resolution instead of observing that partial state.
@@ -1492,17 +1534,28 @@ class Container implements ContainerContract
                 // either, unless the container class has its own.
                 if ($applyImplicitLifetime
                     && ! $transientResolution
-                    && (isset($this->scopedInstances[$abstract])
-                        ? ($this->usesDefaultResolution === true || $this->isScoped($abstract))
-                        : (! isset($this->instances[$abstract]) && $this->isScoped($abstract)))
+                    && ($knownScoped
+                        || ((! isset($this->instances[$abstract]) || isset($this->scopedInstances[$abstract]))
+                            && $this->isScoped($abstract)))
                 ) {
-                    $instance = CoroutineContext::get(
-                        $this->scopedContextKeys[$abstract] ??= $this->contextKey('scoped.' . $abstract)
-                    );
+                    $context = CoroutineContext::getContainer();
+                    $key = $this->scopedContextKeys[$abstract] ??= $this->contextKey('scoped.' . $abstract);
+                    $instance = $context[$key] ?? null;
 
                     if ($instance !== null) {
+                        $service = $knownScoped
+                            ? ($context[$this->resolutionStateContextKey ??= $this->contextKey('resolution_state')]->workerBuild->service ?? null)
+                            : $this->getResolutionState()?->workerBuild?->service;
+
+                        if ($service !== null) {
+                            $this->rejectScopedDependency($service, $abstract);
+                        }
+
                         return $instance;
                     }
+
+                    // Outside a coroutine, holding the context array would force a copy on the next write.
+                    unset($context);
                 }
 
                 // If an instance of the type is currently being managed as a singleton we'll
@@ -1557,6 +1610,7 @@ class Container implements ContainerContract
 
         $resolutionState->parameterOverrides[] = $parameters;
         $resolutionState->depth = $depth + 1;
+        $previousBuild = null;
         $sharedResolution = null;
         $publishedCache = null;
         $publishedValue = null;
@@ -1586,6 +1640,13 @@ class Container implements ContainerContract
                     && ! $transientResolution
                     && $this->publishesWorkerSharedInstance($abstract, $concrete, $raiseEvents);
 
+                // A binding attribute may have established the scope on this very resolution.
+                if (! $publishesWorkerShared && $applyImplicitLifetime && ! $transientResolution
+                    && ($service = $resolutionState->workerBuild?->service) !== null && $this->isScoped($abstract)
+                ) {
+                    $this->rejectScopedDependency($service, $abstract);
+                }
+
                 // A binding's class is checked by its own closure, which knows the class it builds.
                 if ($publishesWorkerShared && is_string($concrete)) {
                     $this->ensureNoExecutionScopedDependencies($concrete);
@@ -1609,6 +1670,11 @@ class Container implements ContainerContract
 
                     $sharedResolution = new SharedResolution(SwooleCoroutine::getCid());
                     $this->sharedResolutions[$abstract] = $sharedResolution;
+                }
+
+                if ($publishesWorkerShared) {
+                    $previousBuild = $resolutionState->workerBuild;
+                    $resolutionState->workerBuild = $workerBuild = new WorkerServiceBuild($abstract);
                 }
 
                 // We're ready to instantiate an instance of the concrete type registered for
@@ -1754,6 +1820,11 @@ class Container implements ContainerContract
 
             throw $e;
         } finally {
+            if (isset($workerBuild)) {
+                $workerBuild->service = null;
+                $resolutionState->workerBuild = $previousBuild;
+            }
+
             if ($pushedToResolvingStack) {
                 array_pop($resolutionState->resolvingStack);
             }
@@ -1850,7 +1921,7 @@ class Container implements ContainerContract
                 'resolve', 'getAlias', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray',
                 'getContextualConcrete', 'findInContextualBindings', 'currentBuildStack', 'getResolutionState',
                 'getScopedType', 'isExplicitlyShared', 'isScoped', 'isShared', 'getConcrete',
-                'publishesWorkerSharedInstance', 'isBuildable', 'build', 'getExtenders',
+                'publishesWorkerSharedInstance', 'isBuildable', 'build', 'getExtenders', 'resolveFromAttribute',
                 'fireCallbackArray', 'fireCallbacksForType', 'fireAfterResolvingCallbacks',
             ],
             fn (string $method): bool => (new ReflectionMethod($this, $method))->class === self::class,
@@ -2139,7 +2210,7 @@ class Container implements ContainerContract
     protected function computeBuildRecipe(string $concrete): BuildRecipe
     {
         if (! self::isReflectable($concrete)) {
-            throw new BindingResolutionException("Target class [{$concrete}] does not exist.");
+            throw new BindingResolutionException("Target class [{$concrete}] does not exist." . (static::RESOLUTION_HINTS[$concrete] ?? ''));
         }
 
         $reflector = ClassMetadataCache::reflectClass($concrete);
@@ -2248,9 +2319,11 @@ class Container implements ContainerContract
                     continue;
                 }
 
-                $value = $this->resolveFromAttribute(
+                $value = $this->resolveAttributeValue(
                     $paramRecipe->contextualAttribute,
                     $paramRecipe->getReflectionParameter(),
+                    $recipe,
+                    $resolutionState,
                 );
 
                 if ($paramRecipe->attributes !== []) {
@@ -2451,9 +2524,11 @@ class Container implements ContainerContract
             if ($paramRecipe->contextualAttribute !== null) {
                 // A contextual result is authoritative even when it is null, matching
                 // method injection and preventing fallback dependency construction.
-                $result = $this->resolveFromAttribute(
+                $result = $this->resolveAttributeValue(
                     $paramRecipe->contextualAttribute,
                     $paramRecipe->getReflectionParameter(),
+                    $recipe,
+                    $resolutionState,
                 );
             } else {
                 // If the class is null, it means the dependency is a string or some other
@@ -2514,32 +2589,20 @@ class Container implements ContainerContract
     protected function resolveClass(ParameterRecipe $param): mixed
     {
         $className = $param->className;
+        assert($className !== null);
 
         // First we will check if a default value has been defined for the parameter.
         // If it has, and no explicit binding exists, we should return it to avoid
         // overriding any of the developer specified defaults for the parameters.
-        // @phpstan-ignore argument.type (called only for parameters with a class)
         if ($param->hasDefault && ! $this->hasBindingFor($className)) {
             return $param->getDefaultValue();
         }
 
         if (! $param->isVariadic) {
-            // @phpstan-ignore argument.type (called only for parameters with a class)
             return $this->make($className);
         }
 
-        // If we can not resolve the class instance, we will check to see if the value
-        // is variadic. If it is, we will return an empty array as the value of the
-        // dependency similarly to how we handle scalar values in this situation.
-        try {
-            return $this->resolveVariadicClass($param);
-        } catch (BindingResolutionException $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            return [];
-        }
+        return $this->resolveVariadicClass($param);
     }
 
     /**
@@ -2549,15 +2612,23 @@ class Container implements ContainerContract
     {
         $className = $param->className;
 
-        // @phpstan-ignore argument.type (called only for parameters with a class)
+        assert($className !== null);
         $abstract = $this->getAlias($className);
 
-        if (! is_array($concrete = $this->getContextualConcrete($abstract))) {
-            // @phpstan-ignore argument.type (called only for parameters with a class)
-            return $this->make($className);
+        if (is_array($concrete = $this->getContextualConcrete($abstract))) {
+            return array_map(fn ($abstract) => $this->resolve($abstract), $concrete);
         }
 
-        return array_map(fn ($abstract) => $this->resolve($abstract), $concrete);
+        try {
+            return $this->make($className);
+        } catch (NotInstantiableException $exception) {
+            // Only an unbound variadic type means no arguments. A broken binding must fail.
+            if ($exception->concrete !== $className || $this->hasBindingFor($className)) {
+                throw $exception;
+            }
+
+            return [];
+        }
     }
 
     /**
@@ -2569,9 +2640,39 @@ class Container implements ContainerContract
      */
     public function resolveFromAttribute(ReflectionAttribute $attribute, ReflectionParameter $parameter): mixed
     {
-        $handler = $this->contextualAttributes[$attribute->getName()] ?? null;
+        return $this->resolveAttributeValue($attribute, $parameter);
+    }
+
+    /**
+     * Resolve a contextual attribute, reusing the constructor's lifetime analysis when available.
+     *
+     * @param ReflectionAttribute<object> $attribute
+     */
+    private function resolveAttributeValue(
+        ReflectionAttribute $attribute,
+        ReflectionParameter $parameter,
+        ?BuildRecipe $recipe = null,
+        ?ContainerResolutionState $state = null,
+    ): mixed {
+        if ($recipe !== null && ! ($this->usesDefaultResolution ??= $this->inheritsResolutionMethods())) {
+            return $this->resolveFromAttribute($attribute, $parameter);
+        }
 
         $instance = $attribute->newInstance();
+
+        // A recipe stops at the first scoped parameter. An override can skip that one but leave another.
+        if ($instance instanceof ExecutionScopedAttribute
+            && ($recipe === null || $recipe->selfBuilding || $recipe->executionScopedParameter !== null)
+            && ($service = ($state ?? $this->getResolutionState())?->workerBuild?->service) !== null
+            && $instance->isExecutionScoped()
+        ) {
+            $function = $parameter->getDeclaringFunction();
+            $callable = $function instanceof ReflectionMethod ? "{$function->class}::{$function->name}" : $function->getName();
+
+            $this->rejectScopedDependency($service, "{$callable}() parameter \${$parameter->name}");
+        }
+
+        $handler = $this->contextualAttributes[$attribute->getName()] ?? null;
 
         if ($handler !== null) {
             return $handler($instance, $this, $parameter);
@@ -2601,7 +2702,7 @@ class Container implements ContainerContract
             $message = "Target [{$concrete}] is not instantiable.";
         }
 
-        throw new BindingResolutionException($message);
+        throw new NotInstantiableException($concrete, $message . (static::RESOLUTION_HINTS[$concrete] ?? ''));
     }
 
     /**
@@ -2706,11 +2807,9 @@ class Container implements ContainerContract
      */
     protected function fireBeforeResolvingCallbacks(string $abstract, array $parameters = []): void
     {
-        if (empty($this->globalBeforeResolvingCallbacks) && empty($this->beforeResolvingCallbacks)) {
-            return;
+        if ($this->globalBeforeResolvingCallbacks !== []) {
+            $this->fireBeforeCallbackArray($abstract, $parameters, $this->globalBeforeResolvingCallbacks);
         }
-
-        $this->fireBeforeCallbackArray($abstract, $parameters, $this->globalBeforeResolvingCallbacks);
 
         if ($this->beforeResolvingCallbacks === []) {
             return;
