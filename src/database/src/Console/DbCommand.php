@@ -110,19 +110,18 @@ class DbCommand extends Command
             $connection = (new ConfigurationUrlParser)->parseConfiguration($connection);
         }
 
-        if (isset($connection['read']) || isset($connection['write'])) {
+        $read = $this->option('read');
+        $write = $this->option('write');
+        $split = isset($connection['read']) || isset($connection['write']);
+
+        if (($read && $write) || ($split && ! $read && ! $write)) {
+            throw new UnexpectedValueException("Specify exactly one of --read or --write for database connection [{$connectionName}].");
+        }
+
+        if ($split) {
             /** @var ConnectionFactory $factory */
             $factory = $this->hypervel->make('db.factory');
-            $read = $this->option('read');
-            $write = $this->option('write');
-
-            if ($read === $write && $factory->getExtension($connection, $connectionName) === null) {
-                throw new UnexpectedValueException("Specify exactly one of --read or --write for database connection [{$connectionName}].");
-            }
-
-            if ($read || $write) {
-                $connection = $factory->endpoints($connection, $connectionName)[$read ? 'read' : 'write'][0];
-            }
+            $connection = $factory->endpoints($connection, $connectionName)[$read ? 'read' : 'write'][0];
         }
 
         if (is_array($connection['host'] ?? null)) {

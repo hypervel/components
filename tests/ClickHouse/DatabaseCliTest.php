@@ -7,13 +7,16 @@ namespace Hypervel\Tests\ClickHouse;
 use Hypervel\ClickHouse\Cli\ConfigurationFactory;
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
+use UnexpectedValueException;
 
 use function array_map;
 use function array_merge;
@@ -163,17 +166,11 @@ class DatabaseCliTest extends TestCase
                 ['host' => 'unused.test'],
             ],
         ]);
-        $application = Double::for(Application::class, override: true)->strict();
-        $application->expects('make')->with('config')->returns(new Repository([
-            'database' => ['default' => 'clickhouse', 'connections' => ['clickhouse' => $config]],
-        ]));
+        if ($role === null) {
+            unset($config['read'], $config['write']);
+        }
 
-        $command = new DbCommand;
-        $command->setHypervel($application->instance());
-        $input = new ArrayInput($role === null ? [] : ['--' . $role => true]);
-        $input->bind($command->getDefinition());
-        $command->setInput($input);
-        $configuration = (new ConfigurationFactory)->make($command->getConnection());
+        $configuration = (new ConfigurationFactory)->make($this->selectedConnection($config, $role));
 
         $this->assertSame('--host=' . $host, $configuration->arguments[1]);
         $this->assertSame($role === 'read' ? '--port=9440' : '--port=9000', $configuration->arguments[2]);
@@ -191,6 +188,34 @@ class DatabaseCliTest extends TestCase
     public static function roles(): array
     {
         return [[null, 'base.test', 'base'], ['read', 'read.test', 'reader'], ['write', 'write.test', 'writer']];
+    }
+
+    public function testSplitCannotLaunchTheBaseClientWithoutARole(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('Specify exactly one of --read or --write');
+
+        $this->selectedConnection($this->configuration(['read' => ['host' => 'replica.test']]), null);
+    }
+
+    private function selectedConnection(array $config, ?string $role): array
+    {
+        $application = Double::for(Application::class, override: true)->strict();
+        $application->expects('make')->with('config')->returns(new Repository([
+            'database' => ['default' => 'clickhouse', 'connections' => ['clickhouse' => $config]],
+        ]));
+
+        $factory = new ConnectionFactory($application->instance());
+        $factory->extend('clickhouse', static fn () => throw new LogicException('The CLI must not open a connection.'));
+        $application->allows('make')->with('db.factory')->returns($factory);
+
+        $command = new DbCommand;
+        $command->setHypervel($application->instance());
+        $input = new ArrayInput($role === null ? [] : ['--' . $role => true]);
+        $input->bind($command->getDefinition());
+        $command->setInput($input);
+
+        return $command->getConnection();
     }
 
     #[DataProvider('invalidConfigurations')]

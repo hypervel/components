@@ -1237,13 +1237,13 @@ If needed, you may specify a database connection name to connect to a database c
 php artisan db mysql
 ```
 
-For a built-in connection with separate read and write settings, specify exactly one of `--read` or `--write`. The base host may be different from both. For example, to connect to the reader, run the following command.
+If the connection defines `read` or `write`, specify exactly one of `--read` or `--write`, even for a custom driver. The base host may be different from both. To connect to the reader, run the following command.
 
 ```shell
 php artisan db mysql --read
 ```
 
-Hypervel validates both lists of endpoints and uses the first record and first host for the selected role. The record's URL overrides matching connection settings. On a connection without a split, the command uses the first host.
+Hypervel validates both lists of endpoints and uses the first record and first host for the selected role. The record's URL overrides matching settings but cannot change the connection's declared driver. On a connection without a split, the command uses the first host. You can omit the role or select either one, but you cannot pass both flags.
 
 For MySQL and MariaDB, the command passes the password through the `MYSQL_PWD` environment variable, so a password in a client option file such as `~/.my.cnf` takes precedence.
 

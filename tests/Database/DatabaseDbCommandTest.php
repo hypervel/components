@@ -293,6 +293,14 @@ class DatabaseDbCommandTest extends TestCase
         $this->getConnection(['mysql' => $this->mysqlConfig(['host' => 'third-host'])], $options);
     }
 
+    public function testReadAndWriteAreMutuallyExclusiveEvenWithoutASplit(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('--read or --write');
+
+        $this->getConnection(['mysql' => ['driver' => 'mysql', 'host' => 'primary']], ['--read' => true, '--write' => true]);
+    }
+
     #[DataProvider('mysqlDrivers')]
     public function testMysqlClientsUseTheExistingArguments(string $driver): void
     {
