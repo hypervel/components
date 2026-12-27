@@ -218,7 +218,6 @@ class ConnectionFactory
      */
     public function configForRead(#[SensitiveParameter] array $config): array
     {
-        $config = $this->parseConfig($config, $config['name'] ?? null);
         $readConfig = $this->selectEndpoint($this->endpoints($config), 'read');
 
         $readConfig[Connection::READ_WRITE_TYPE_CONFIG_KEY] ??= ConnectionName::READ;
@@ -236,8 +235,6 @@ class ConnectionFactory
      */
     public function configForWrite(#[SensitiveParameter] array $config): array
     {
-        $config = $this->parseConfig($config, $config['name'] ?? null);
-
         return $this->selectEndpoint($this->endpoints($config), 'write');
     }
 
@@ -288,20 +285,20 @@ class ConnectionFactory
     }
 
     /**
-     * Resolve every endpoint of a parsed connection before picking a server.
+     * Resolve all candidates before selecting a server. An unsplit connection serves both roles.
      *
      * @param array<string, mixed> $config
-     * @return array<'read'|'write', list<array<string, mixed>>>
-     *
-     * @internal
+     * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
      */
-    public function endpoints(#[SensitiveParameter] array $config): array
+    public function endpoints(#[SensitiveParameter] array $config, ?string $name = null): array
     {
+        $config = $this->parseConfig($config, $name);
+
         if (! isset($config['read']) && ! isset($config['write'])) {
-            return [];
+            return ['read' => [$config], 'write' => [$config]];
         }
 
-        $name = $config['name'] ?? null;
+        $name = $config['name'];
         $driver = $this->getExtension($config, $name) === null ? $this->requiredDriver($config) : null;
 
         if ($driver !== null && ! isset($config['read'], $config['write'])) {
@@ -310,10 +307,12 @@ class ConnectionFactory
 
         $base = $config;
         unset($base['read'], $base['write']);
-        $endpoints = [];
+        $endpoints = ['read' => [], 'write' => []];
 
-        foreach (['read', 'write'] as $role) {
+        foreach (['write', 'read'] as $role) {
             if (! isset($config[$role])) {
+                $endpoints[$role] = $role === 'read' ? $endpoints['write'] : [$base];
+
                 continue;
             }
 

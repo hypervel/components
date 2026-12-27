@@ -125,7 +125,7 @@ class DatabaseConnectionIsReachable extends Diagnostic
         $extension = $factory->getExtension($configuration, $name->base);
         $endpoints = $extension === null ? $factory->endpoints($configuration) : [];
 
-        if ($endpoints === []) {
+        if ($extension !== null || ! $factory->hasReadConfig($configuration)) {
             if ($name->role !== null) {
                 $configuration[Connection::READ_WRITE_TYPE_CONFIG_KEY] = $name->role;
             }

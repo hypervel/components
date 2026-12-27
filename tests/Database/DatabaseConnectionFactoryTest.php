@@ -27,6 +27,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use stdClass;
 
+use function array_column;
 use function count;
 
 class DatabaseConnectionFactoryTest extends TestCase
@@ -126,6 +127,39 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertSame('', $config['prefix']);
         $this->assertTrue($config['strict']);
         $this->assertTrue($config['prefix_indexes']);
+    }
+
+    public function testEndpointsResolveEveryCandidateIncludingInheritedSettingsAndUrlOverrides(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $config = ['url' => 'mysql://writer/app'];
+        $endpoints = $factory->endpoints($config, 'primary');
+
+        $this->assertSame($endpoints['read'], $endpoints['write']);
+        $this->assertSame('primary', $endpoints['write'][0]['name']);
+        $this->assertSame('writer', $endpoints['write'][0]['host']);
+
+        $split = $factory->endpoints($config + [
+            'write' => [],
+            'read' => [['host' => 'first'], ['url' => 'mysql://second/app']],
+        ], 'primary');
+
+        $this->assertSame($endpoints['write'], $split['write']);
+        $this->assertSame(['first', 'second'], array_column($split['read'], 'host'));
+    }
+
+    public function testExtensionEndpointsInheritWritersForReadsAndBaseSettingsForWrites(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $factory->extend('analytics', static fn () => throw new LogicException('Inspecting endpoints must not open a connection.'));
+        $config = ['driver' => 'http', 'host' => 'primary'];
+        $replicas = [['host' => 'first'], ['host' => 'second']];
+
+        $writers = $factory->endpoints($config + ['write' => $replicas], 'analytics');
+        $this->assertSame(['first', 'second'], array_column($writers['read'], 'host'));
+
+        $readers = $factory->endpoints($config + ['read' => $replicas], 'analytics');
+        $this->assertSame([$factory->parseConfig($config, 'analytics')], $readers['write']);
     }
 
     public function testHasReadConfigRequiresNonNullReadConfig(): void

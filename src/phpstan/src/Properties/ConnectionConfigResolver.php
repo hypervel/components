@@ -442,9 +442,10 @@ class ConnectionConfigResolver
         }
 
         $records = match (true) {
-            $endpoints === [] => [$config],
-            $connectionName->role !== null => $endpoints[$connectionName->role] ?? [$config],
-            default => array_merge(...array_values($endpoints)),
+            $connectionName->role !== null => $endpoints[$connectionName->role],
+            ! $factory->hasReadConfig($config) => $endpoints['write'],
+            ! isset($config['write']) => $endpoints['read'],
+            default => array_merge($endpoints['read'], $endpoints['write']),
         };
 
         $identities = array_unique(array_map(static fn (array $record): string => serialize([
