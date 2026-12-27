@@ -650,6 +650,8 @@ For Distributed tables, use synchronous insertion and foreground forwarding as s
 
 Ordinary `insert()`, bound SQL inserts, INSERT SELECT, DDL, mutations, sessions, timeouts, and no-wait uploads never retry. `insertUsing()` executes synchronously and returns the reported written-row count. For deliberate manual INSERT SELECT retries, a stable `insert_deduplication_token` can be supplied through `settings()`; the application owns identical input/settings and destination retention.
 
+When both tables use the `Distributed` engine on the same cluster, ClickHouse can run the entire INSERT SELECT separately on each shard. If a group spans shards, call `settings(['parallel_distributed_insert_select' => 0])` on the destination builder before `insertUsing()` so ClickHouse combines the group's results before writing.
+
 When executing an INSERT as SQL, use `insertResult($sql, $bindings, options: ..., insertOptions: ...)` to receive a rich `Result` with the package's insert acknowledgement settings. General `statementResult()` and `unprepared()` execute SQL without applying those insert settings.
 
 <a name="sessions"></a>
