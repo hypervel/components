@@ -71,9 +71,9 @@ class Redirector
 
         $intended = $request->isMethod('GET') && $request->route() && ! $request->expectsJson()
             ? $this->generator->full()
-            : $this->generator->previous();
+            : $this->generator->inferredPreviousUrl(enforceSameOrigin: true);
 
-        if ($intended) {
+        if ($intended !== null) {
             $this->setIntendedUrl($intended);
         }
 

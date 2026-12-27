@@ -8,6 +8,7 @@ use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
+use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\Store;
@@ -16,6 +17,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
 class RoutingRedirectorTest extends TestCase
@@ -99,15 +101,42 @@ class RoutingRedirectorTest extends TestCase
         $this->assertSame('http://foo.com/bar', $this->session->get('url.intended'));
     }
 
-    public function testGuestPutPreviousUrlInSession(): void
+    #[DataProvider('guestPreviousUrls')]
+    public function testGuestPutPreviousUrlInSession(?string $referrer, ?string $previous, ?string $expected): void
     {
-        $this->request->setMethod('POST');
-        $this->url->expects('previous')->returns('http://foo.com/bar');
+        $request = Request::create('http://foo.com/submit', 'POST');
+        if ($referrer !== null) {
+            $request->headers->set('referer', $referrer);
+        }
+        if ($previous !== null) {
+            $this->session->setPreviousUrl($previous);
+        }
 
-        $response = $this->redirect->guest('login');
+        $url = new UrlGenerator(new RouteCollection, $request);
+        $url->setSessionResolver(fn () => $this->session);
+        $redirect = new Redirector($url);
+        $redirect->setSession($this->session);
+
+        $response = $redirect->guest('login');
 
         $this->assertSame('http://foo.com/login', $response->getTargetUrl());
-        $this->assertSame('http://foo.com/bar', $this->session->get('url.intended'));
+        $this->assertSame($expected, $this->session->get('url.intended'));
+        $this->assertSame($expected ?? 'http://foo.com/home', $redirect->intended(static fn () => '/home')->getTargetUrl());
+    }
+
+    /**
+     * Provide inferred return destinations for guest redirects.
+     */
+    public static function guestPreviousUrls(): array
+    {
+        return [
+            'referrer first' => ['http://foo.com/bar', 'http://foo.com/other', 'http://foo.com/bar'],
+            'relative referrer' => ['/bar', null, 'http://foo.com/bar'],
+            'other origin' => ['http://other.test/', 'http://foo.com/bar', 'http://foo.com/bar'],
+            'session only' => [null, 'http://foo.com/bar', 'http://foo.com/bar'],
+            'other session origin' => [null, 'https://foo.com/bar', null],
+            'no previous URL' => [null, null, null],
+        ];
     }
 
     public function testIntendedRedirectToIntendedUrlInSession(): void

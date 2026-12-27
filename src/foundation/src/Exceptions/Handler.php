@@ -1108,7 +1108,7 @@ class Handler implements ExceptionHandlerContract
      */
     protected function invalid(Request $request, ValidationException $exception): RedirectResponse
     {
-        $redirect = redirect($exception->redirectTo ?? url()->previous());
+        $redirect = $exception->redirectTo === null ? back() : redirect($exception->redirectTo);
 
         if (CoroutineContext::get(Store::CONTEXT_KEY)) {
             $errorBag = $request->input('_error_bag');

@@ -193,18 +193,34 @@ class UrlGenerator implements UrlGeneratorContract
      */
     public function previous(false|string $fallback = false): string
     {
-        $referrer = $this->getRequest()->headers->get('referer');
+        return $this->inferredPreviousUrl(enforceSameOrigin: false) ?: $this->to($fallback ?: '/');
+    }
 
-        $url = $referrer ? $this->to($referrer) : $this->getPreviousUrlFromSession();
+    /**
+     * Get the previous URL without supplying a default destination.
+     *
+     * @internal
+     */
+    public function inferredPreviousUrl(bool $enforceSameOrigin): ?string
+    {
+        $request = $this->getRequest();
+        $referrer = $request->headers->get('referer');
 
-        if ($url) {
-            return $url;
+        if ($referrer) {
+            $url = $this->to($referrer);
+            if (! $enforceSameOrigin) {
+                return $url;
+            }
+
+            $sameOriginUrl = $request->sameOriginUrl($url);
+            if ($sameOriginUrl !== null) {
+                return $sameOriginUrl;
+            }
         }
-        if ($fallback) {
-            return $this->to($fallback);
-        }
 
-        return $this->to('/');
+        $previous = $this->getPreviousUrlFromSession();
+
+        return $enforceSameOrigin && $previous !== null ? $request->sameOriginUrl($previous) : $previous;
     }
 
     /**

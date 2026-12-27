@@ -135,6 +135,7 @@ class RequestTest extends TestCase
         try {
             SimpleData::from(new Request);
         } catch (ValidationException $exception) {
+            $this->assertNull($exception->redirectTo);
             $this->assertSame([
                 'string' => [__('validation.required', ['attribute' => 'string'])],
             ], $exception->errors());
