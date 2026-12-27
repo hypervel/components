@@ -20,8 +20,6 @@ use Hypervel\Passkeys\Passkeys;
 use Hypervel\Passport\Passport;
 use Hypervel\Pennant\Feature;
 use Hypervel\Permission\PermissionRegistrar;
-use Hypervel\Saloon\OAuthAccount;
-use Hypervel\Saloon\OAuthAccounts;
 use Hypervel\Sanctum\PersonalAccessToken;
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Support\Facades\Broadcast;
@@ -60,7 +58,6 @@ class OptionalPackagesTest extends TestCase
         $this->assertNull($this->app->make(PermissionRegistrar::class)->resolvePartition());
         $this->assertSame(PersonalAccessToken::class, Sanctum::$personalAccessTokenModel);
         $this->assertSame(OidcClient::class, Passport::clientModel());
-        $this->assertSame(OAuthAccount::class, OAuthAccounts::accountModel());
 
         $token = auth('jwt')->fromUser($user);
         $claims = $this->app->make(JwtManager::class)->decode($token);

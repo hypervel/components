@@ -31,7 +31,6 @@
     - [Native Request Functions](#native-request-functions)
     - [AI SDK](#ai-sdk)
     - [MCP](#mcp)
-    - [Saloon](#saloon)
     - [Broadcasting](#broadcasting)
     - [Notifications](#notifications)
     - [Eloquent Resources](#eloquent-resources)
@@ -574,7 +573,7 @@ For concurrent HTTP requests, replace Laravel's `Http::pool` and `Http::batch` p
 
 Hypervel installs `hypervel/guzzle`, a Guzzle 8 fork that replaces `guzzlehttp/guzzle`, and `hypervel/guzzle-promises`, which replaces `guzzlehttp/promises`. Widen or remove direct `guzzlehttp/guzzle ^7`, `guzzlehttp/promises ^2` and `guzzlehttp/psr7 ^2` requirements; SDKs must support Guzzle 8, promises 3 and PSR-7 3. Create and finish pending Guzzle operations within one coroutine, then share completed results. See [Guzzle promises](/docs/{{version}}/http-client#guzzle-promises).
 
-`withNtlmAuth()` and Saloon's NTLM authenticator are not provided. Integrations requiring NTLM must supply their own authentication implementation.
+`withNtlmAuth()` is not provided. Integrations requiring NTLM must supply their own authentication implementation.
 
 Hypervel's `Concurrency` facade provides `coroutine`, `process`, and `sync` drivers. Laravel's `fork` driver is not available because coroutines are Hypervel's native lightweight execution model. Use the default `coroutine` driver for normal concurrent application work and reserve `process` for work that requires operating system process isolation. See the [concurrency documentation](/docs/{{version}}/concurrency#choosing-a-driver).
 
@@ -636,15 +635,6 @@ Reformat `LastModified` attribute values as complete date-times with seconds and
 If subclasses redeclare protected properties, use `mixed` for `JsonRpcException::$data` and `?Hypervel\Mcp\Client\Transport\StdioInput` for the client `StdioTransport::$input`. Error data preserves all JSON values, and stdio uses a live input queue so notifications can be sent without waiting for the next request.
 
 `SKILL.md` frontmatter is parsed and emitted with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so unquoted dates and timestamps remain verbatim strings instead of being normalized through `DateTime`, and `InlineSkill` omits unnecessary quotes on plain descriptions, which changes rendered `SKILL.md` SHA-256 digests compared to Laravel MCP. See [skills](/docs/{{version}}/mcp#skills).
-
-<a name="saloon"></a>
-### Saloon
-
-Integrations built with `saloonphp/saloon`, its Laravel plugin, and its cache, pagination, and rate limit plugins use the single `hypervel/saloon` package. Replace the `Saloon\` and `Saloon\Laravel\` namespaces with `Hypervel\Saloon\`, and the plugins' `Saloon\CachePlugin\`, `Saloon\PaginationPlugin\`, and `Saloon\RateLimitPlugin\` namespaces with `Hypervel\Saloon\Cache\`, `Hypervel\Saloon\Pagination\`, and `Hypervel\Saloon\RateLimit\`.
-
-Connectors may be shared by concurrent requests, so they are read-only. Move code that changes a connector's headers, query parameters, options, authenticator, delay, middleware, or mock client at runtime to the request, the `send` call, or the connector's `boot` method. Requests use fluent methods such as `withHeaders` and `withQueryParameters` instead of `headers()->add()` and `query()->add()`. Replace `sendAsync` and promises with pools, retry properties with `retry` or `defaultRetryPolicy`, custom senders with HTTP connections, and the rate limit plugin's limits and stores with rate limiter policies. Request exceptions extend the HTTP client's `RequestException`, so `catch (SaloonException $e)` no longer catches failed responses. See [Differences From Saloon](/docs/{{version}}/saloon#differences-from-saloon).
-
-Custom OAuth authenticators must implement `getScopes(): ?array`. Overrides of either grant's `createOAuthAuthenticator()` factory append `?array $scopes = null` and pass it to the authenticator. Return `null` for unreported scopes and `[]` for an explicitly empty set. See [customizing OAuth requests](/docs/{{version}}/saloon#customizing-oauth-requests).
 
 <a name="broadcasting"></a>
 ### Broadcasting

@@ -21,7 +21,6 @@ enum TelescopeTag: string
     case Meilisearch = 'meilisearch';
     case Passport = 'passport';
     case ReverbWebhook = 'reverb-webhook';
-    case Saloon = 'saloon';
     case SchedulePing = 'schedule-ping';
     case Scout = 'scout';
     case SlackNotification = 'slack-notification';
@@ -48,7 +47,6 @@ enum TelescopeTag: string
             self::Meilisearch => 'Scout Meilisearch driver.',
             self::Passport => 'Remote OAuth documents fetched by Passport.',
             self::ReverbWebhook => 'Outgoing Reverb webhooks.',
-            self::Saloon => 'Hypervel Saloon — API integration package.',
             self::SchedulePing => 'Scheduled task pings.',
             self::Scout => 'Hypervel Scout — full-text search package.',
             self::SlackNotification => 'Slack notifications sent through the API or a webhook.',

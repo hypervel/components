@@ -50,7 +50,6 @@
     - [Abstract Classes](#eloquent-abstract-classes)
 - [Contextual Constructor Values](#contextual-constructor-values)
 - [Inertia](#inertia)
-- [Saloon](#saloon)
 - [Lightweight Data Objects](#lightweight-data-objects)
     - [Mapping Lightweight Keys](#mapping-lightweight-keys)
 - [Worker Lifetime](#worker-lifetime)
@@ -1823,36 +1822,6 @@ return Inertia::render('Dashboard', $data);
 `Lazy::inertia()` omits the property on the initial visit and evaluates it when requested in a partial reload. `Lazy::closure()` is included on the initial visit and evaluated only when needed on partial reloads. `Lazy::inertiaDeferred()` loads the property after the initial render; properties with the same group load together.
 
 `#[AutoInertiaLazy]`, `#[AutoClosureLazy]`, and `#[AutoInertiaDeferred('activity')]` provide automatic variants. Existing `DeferProp` instances retain their merge, caching, grouping, and rescue settings. See the [frontend documentation](/docs/{{version}}/frontend) for more on Inertia.
-
-<a name="saloon"></a>
-## Saloon
-
-Hypervel Saloon may return a Data object directly from `createDtoFromResponse`:
-
-```php
-use Hypervel\Data\Data;
-use Hypervel\Saloon\Contracts\DataObjects\WithResponse;
-use Hypervel\Saloon\Http\Response;
-use Hypervel\Saloon\Traits\Responses\HasResponse;
-
-class GitHubUserData extends Data implements WithResponse
-{
-    use HasResponse;
-
-    public function __construct(
-        public int $id,
-        public string $login,
-    ) {
-    }
-}
-
-public function createDtoFromResponse(Response $response): GitHubUserData
-{
-    return GitHubUserData::from($response->json());
-}
-```
-
-Saloon attaches the response to the data object through its existing `WithResponse` contract.
 
 <a name="lightweight-data-objects"></a>
 ## Lightweight Data Objects

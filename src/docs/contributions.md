@@ -81,7 +81,7 @@ Use GitHub issues for [bug reports](#bug-reports) and [potentially missed upstre
 <a name="missing-upstream-functionality"></a>
 ## Missing Upstream Functionality
 
-The Hypervel team handles ports and upstream synchronization for Laravel and third-party packages, including Saloon and Spatie's Data and Permission packages. Do not submit pull requests to port upstream functionality or synchronize upstream changes. This restriction does not prevent direct contributions that fix bugs or improve performance, including defects shared with upstream.
+The Hypervel team handles ports and upstream synchronization for Laravel and third-party packages, including Spatie's Data and Permission packages. Do not submit pull requests to port upstream functionality or synchronize upstream changes. This restriction does not prevent direct contributions that fix bugs or improve performance, including defects shared with upstream.
 
 If you believe Hypervel has missed existing upstream functionality, first check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences. For Laravel functionality, also check the [Laravel porting guide](/docs/{{version}}/porting-from-laravel). Recent upstream changes may be awaiting the next sync. Intentionally omitted deprecated or legacy APIs, architectural incompatibilities, and features intentionally excluded from Hypervel's direction are not missing functionality.
 

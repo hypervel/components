@@ -130,7 +130,6 @@ jobs:
             hypervel/passport:0.4.x-dev \
             hypervel/pennant:0.4.x-dev \
             hypervel/permission:0.4.x-dev \
-            hypervel/saloon:0.4.x-dev \
             hypervel/sanctum:0.4.x-dev \
             hypervel/scout:0.4.x-dev \
             hypervel/sentry:0.4.x-dev \

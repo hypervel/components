@@ -460,7 +460,6 @@ Each entry is tagged with the destination host. You can also filter by the frame
 | `mcp` | MCP client HTTP requests, including OAuth discovery and authorization server requests |
 | `passport` | Remote OAuth documents fetched by Passport |
 | `reverb-webhook` | Webhooks delivered by Reverb |
-| `saloon` | Requests sent by Saloon connectors |
 | `schedule-ping` | HTTP pings before or after scheduled tasks |
 | `scout` | Scout search service requests, also tagged with `algolia`, `meilisearch`, `turbopuffer`, or `typesense` |
 | `slack-notification` | Slack notifications sent through the Slack API or an incoming webhook |

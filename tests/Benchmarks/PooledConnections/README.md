@@ -27,10 +27,7 @@ For before/after comparisons, use independently installed worktrees with the sam
 | `database-lock` | Real database lock with a one-second TTL and 100 ms retries. Expiry rounds to whole seconds, so waits can approach two seconds. |
 | `redis-funnel`, `redis-throttle` | Real Redis contention with the same 20 ms hold; requires `--redis-port`. |
 | `http-retry` | HTTP fake fails once, with a 20 ms retry delay. Response listeners and the delay callback query the database. |
-| `saloon-delay`, `saloon-retry` | Actual Saloon delay/retry orchestration with an HTTP fake and a 20 ms wait. |
-| `saloon-rate-limit` | Actual worker-array rate-limit wait, one request per second. |
 | `concurrency` | Two independent 20 ms child tasks. |
-| `saloon-pool`, `saloon-generator` | Three controlled 20 ms requests at concurrency two. The generator queries before each yield and after its final yield. |
 | `process-run`, `process-wait`, `process-stop` | Real local processes. Graceful stop waits for child readiness before borrowing the database session; this case requires a POSIX shell. |
 | `mail` | Real SMTP delivery through the pooled mail transport; requires `--smtp-port`. |
 | `filesystem-client`, `filesystem-driver` | Real S3 SDK read, or a custom whole-driver pool whose reads use HTTPS. The latter does not measure native FTP/SFTP. |

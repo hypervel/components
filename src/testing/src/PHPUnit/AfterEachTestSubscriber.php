@@ -397,7 +397,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushPennantState();
         $this->flushPermissionState();
         $this->flushReverbState();
-        $this->flushSaloonState();
         $this->flushSanctumState();
         $this->flushScoutState();
         $this->flushSentryState();
@@ -586,18 +585,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     {
         $this->callIfLoaded(\Hypervel\Reverb\Loggers\Log::class);
         $this->callIfLoaded(\Hypervel\Reverb\Servers\Hypervel\WebSocketHandler::class);
-    }
-
-    /**
-     * Flush Saloon state.
-     */
-    protected function flushSaloonState(): void
-    {
-        $this->callIfLoaded(\Hypervel\Saloon\OAuthAccounts::class);
-        $this->callIfLoaded(\Hypervel\Saloon\Http\Connector::class);
-        $this->callIfLoaded(\Hypervel\Saloon\Http\PendingRequest::class);
-        $this->callIfLoaded(\Hypervel\Saloon\Http\PendingRequest\BootPlugins::class);
-        $this->callIfLoaded(\Hypervel\Saloon\Http\Request::class);
     }
 
     /**

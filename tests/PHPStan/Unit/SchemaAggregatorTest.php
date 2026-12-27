@@ -2392,14 +2392,9 @@ class SchemaAggregatorTest extends PHPStanTestCase
     }
 
     #[Test]
-    public function itEvaluatesPennantConnectionsAndTheSaloonMigration(): void
+    public function itEvaluatesPennantConnections(): void
     {
         $pennantSource = (string) file_get_contents(dirname(__DIR__, 3) . '/src/pennant/database/migrations/2022_11_01_000001_create_features_table.php');
-        $saloonSource = str_replace(
-            '{{table}}',
-            'oauth_accounts',
-            (string) file_get_contents(dirname(__DIR__, 3) . '/src/saloon/src/Console/Commands/stubs/oauth-accounts.stub'),
-        );
 
         $defaultConnection = config('database.default');
         $driver = (new ConnectionConfigResolver([]))->connection($defaultConnection)?->driver;
@@ -2419,11 +2414,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
             $this->assertNotNull($sqliteColumns);
             $this->assertSame(['int', false], $sqliteColumns['id']);
         });
-
-        $saloon = $this->aggregateSources([$saloonSource]);
-        $saloonColumns = $this->columns($saloon, 'oauth_accounts', $defaultConnection);
-        $this->assertNotNull($saloonColumns);
-        $this->assertSame(['string', false], $saloonColumns['owner_type']);
     }
 
     #[Test]

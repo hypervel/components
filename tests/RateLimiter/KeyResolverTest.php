@@ -56,8 +56,8 @@ class KeyResolverTest extends TestCase
             )->by('login')),
         );
         $this->assertSame(
-            '8f9003c4feb9a6b13029a2fbe5e6cf63',
-            $resolver->resolve(Cooldown::for('provider:account'), 'saloon:resource'),
+            'f10e76aaf2d1c48fee1ba23c19cffaa0',
+            $resolver->resolve(Cooldown::for('provider:account'), 'api:resource'),
         );
     }
 

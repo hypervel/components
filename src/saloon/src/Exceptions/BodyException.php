@@ -1,9 +1,0 @@
-<?php
-
-declare(strict_types=1);
-
-namespace Hypervel\Saloon\Exceptions;
-
-class BodyException extends SaloonException
-{
-}

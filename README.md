@@ -61,7 +61,6 @@ Hypervel will continue to track and port Laravel features where they fit, while 
 - [gRPC client and server support](https://hypervel.org/docs/grpc).
 - [OpenTelemetry integration](https://hypervel.org/docs/opentelemetry) for metrics, traces, and logs.
 - First-party [ClickHouse database support](https://hypervel.org/docs/clickhouse) with pooled HTTP connections, streaming queries and ingestion, analytical query builder clauses, Eloquent models, migrations, and cluster-aware schema management.
-- [API integrations and SDKs](https://hypervel.org/docs/saloon), built on Hypervel's HTTP client with coroutine concurrency, caching, rate limiting, and Telescope support.
 - [Typed data objects](https://hypervel.org/docs/data-objects) integrated with request validation, Eloquent, HTTP responses, and contextual dependency injection.
 - [Role and permission management](https://hypervel.org/docs/permission) integrated with Hypervel's authorization system, with explicit allow and deny permissions and tenant partitioning.
 - Authentication caching for [user lookups](https://hypervel.org/docs/authentication#user-lookup-cache), [Sanctum tokens](https://hypervel.org/docs/sanctum#token-caching), and [Passport tokens and clients](https://hypervel.org/docs/passport#token-and-client-caching).

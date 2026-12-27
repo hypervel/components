@@ -97,7 +97,6 @@
 - ## Clients & Protocols
     - [HTTP Client](/docs/{{version}}/http-client)
     - [API Client](/docs/{{version}}/api-client)
-    - [Saloon](/docs/{{version}}/saloon)
     - [gRPC](/docs/{{version}}/grpc)
     - [SSH](/docs/{{version}}/ssh)
 - ## CLI & Processes

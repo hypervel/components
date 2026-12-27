@@ -24,7 +24,6 @@ class TelescopeTagTest extends TestCase
             'Meilisearch' => 'meilisearch',
             'Passport' => 'passport',
             'ReverbWebhook' => 'reverb-webhook',
-            'Saloon' => 'saloon',
             'SchedulePing' => 'schedule-ping',
             'Scout' => 'scout',
             'SlackNotification' => 'slack-notification',
