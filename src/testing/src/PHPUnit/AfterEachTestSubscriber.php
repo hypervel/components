@@ -381,7 +381,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushAiState();
         $this->flushDataState();
         $this->flushDoctorState();
-        $this->callIfLoaded(\Hypervel\DomainParser\Resources\DomainResources::class);
         $this->flushHorizonState();
         $this->flushImageState();
         $this->flushJwtState();

@@ -123,7 +123,6 @@
     - [Helpers](/docs/{{version}}/helpers)
     - [JSON Schema](/docs/{{version}}/json-schema)
     - [JMESPath](/docs/{{version}}/jmespath)
-    - [Domain Parser](/docs/{{version}}/domain-parser)
 - ## Releases & Project
     - [Release Notes](/docs/{{version}}/releases)
     - [Upgrade Guide](/docs/{{version}}/upgrade)
