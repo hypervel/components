@@ -124,9 +124,9 @@ Before requesting maintainer review, resolve each finding with a correction or a
 <a name="which-branch"></a>
 ## Which Branch?
 
-Bug fixes and backward-compatible improvements for the current release must be sent to the current version branch (currently `0.4`).
+Send bug fixes, backward-compatible improvements, and documentation corrections for Hypervel 0.4 to the `0.4` branch. Follow the [contribution requirements](#accepted-contributions), including maintainer approval for new Hypervel-specific features.
 
-Breaking changes or work intended for the next minor release must be sent to the `main` branch. Hypervel is pre-1.0, so minor releases may include breaking changes, but those changes must be intentional and documented. Choosing a target branch does not replace the [contribution requirements](#accepted-contributions) or approval for new Hypervel-specific features.
+For breaking changes or other work intended for the release after 0.4, use the `next` branch and follow [its contribution guide](https://github.com/hypervel/components/blob/next/src/docs/contributions.md#accepted-contributions). Hypervel is pre-1.0, so minor releases may include breaking changes. Any breaking change must be intentional and documented.
 
 <a name="quality-checks"></a>
 ## Quality Checks
