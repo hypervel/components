@@ -20,6 +20,7 @@ permissions:
 
 jobs:
   config:
+    if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["refs/heads/0.4", "refs/heads/next"]'), github.ref)
     name: Check generated configuration
     runs-on: ubuntu-latest
     timeout-minutes: 10
