@@ -16,7 +16,7 @@
     - [Guzzle Options](#guzzle-options)
         - [Proxies](#proxies)
     - [Telescope Recording](#telescope-recording)
-    - [OpenTelemetry Tracing](#opentelemetry-tracing)
+    - [Trace Propagation](#trace-propagation)
 - [Concurrent Requests](#concurrent-requests)
     - [Dispatching Concurrent Requests](#dispatching-concurrent-requests)
     - [Limiting Concurrency](#limiting-concurrency)
@@ -773,18 +773,14 @@ Tags from global options, the selected connection, and the request accumulate. C
 
 These methods only set options that the Telescope watcher reads, so they are safe to call when Telescope is disabled or not installed.
 
-<a name="opentelemetry-tracing"></a>
-### OpenTelemetry Tracing
+<a name="trace-propagation"></a>
+### Trace Propagation
 
-When [OpenTelemetry](/docs/{{version}}/opentelemetry#http) tracing is enabled, outgoing requests are traced automatically and send the current trace context to the server they call. You may skip OpenTelemetry tracing for a request using the `withoutTrace` method.
-
-To keep local traces while preventing OpenTelemetry and [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers, use `withoutTracePropagation`. This leaves headers you supplied yourself unchanged. For example, you may wish to keep internal trace identifiers off requests to customer-supplied URLs:
+When sending a request to a customer-supplied URL, you may want to keep internal trace identifiers private. Use `withoutTracePropagation` to prevent [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers. This preserves local tracing and any headers you set yourself.
 
 ```php
 $response = Http::withoutTracePropagation()->post($webhookUrl, $payload);
 ```
-
-Like the Telescope methods, these methods are safe to call whether or not OpenTelemetry is installed or enabled.
 
 <a name="concurrent-requests"></a>
 ## Concurrent Requests

@@ -108,13 +108,7 @@ jobs:
       - name: Install optional packages
         if: ${{ !inputs.published }}
         working-directory: ${{ env.HYPERVEL_APP_DIR }}
-        env:
-          OTEL_TRACES_EXPORTER: none
-          OTEL_METRICS_EXPORTER: none
-          OTEL_LOGS_EXPORTER: none
         run: |
-          composer config allow-plugins.php-http/discovery true
-          composer config allow-plugins.tbachert/spi true
           composer require --prefer-dist --no-interaction --no-progress \
             hypervel/activity-log:0.4.x-dev \
             hypervel/ai:0.4.x-dev \
@@ -125,7 +119,6 @@ jobs:
             hypervel/mcp:0.4.x-dev \
             hypervel/nested-set:0.4.x-dev \
             hypervel/oidc:0.4.x-dev \
-            hypervel/opentelemetry:0.4.x-dev \
             hypervel/passkeys:0.4.x-dev \
             hypervel/passport:0.4.x-dev \
             hypervel/pennant:0.4.x-dev \
@@ -140,10 +133,6 @@ jobs:
       - name: Verify optional packages
         if: ${{ !inputs.published }}
         working-directory: ${{ env.HYPERVEL_APP_DIR }}
-        env:
-          OTEL_TRACES_EXPORTER: none
-          OTEL_METRICS_EXPORTER: none
-          OTEL_LOGS_EXPORTER: none
         run: |
           cp "$GITHUB_WORKSPACE/.github/scripts/OptionalPackagesTest.php" tests/Feature/OptionalPackagesTest.php
           php artisan config:cache

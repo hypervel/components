@@ -116,8 +116,6 @@ class PendingRequest implements Transient
 
     public const string DESTINATION_POLICY_OPTION = 'hypervel_destination_policy';
 
-    public const string TRACE_OPTION = 'hypervel_trace';
-
     public const string TRACE_PROPAGATION_OPTION = 'hypervel_trace_propagation';
 
     public const float DEFAULT_DESTINATION_RESOLUTION_TIMEOUT = 10.0;
@@ -919,26 +917,6 @@ class PendingRequest implements Transient
     public function withTelescopeTags(array $tags): static
     {
         return $this->withOptions(['telescope_tags' => $tags]);
-    }
-
-    /**
-     * Indicate that OpenTelemetry should trace this request.
-     *
-     * @return $this
-     */
-    public function withTrace(): static
-    {
-        return $this->withOptions([self::TRACE_OPTION => true]);
-    }
-
-    /**
-     * Indicate that OpenTelemetry should not trace this request.
-     *
-     * @return $this
-     */
-    public function withoutTrace(): static
-    {
-        return $this->withOptions([self::TRACE_OPTION => false]);
     }
 
     /**

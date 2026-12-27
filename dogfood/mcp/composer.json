@@ -27,10 +27,6 @@
         }
     }],
     "config": {
-        "allow-plugins": {
-            "php-http/discovery": true,
-            "tbachert/spi": true
-        },
         "policy": {
             "cooldown": {
                 "period": "1 day",

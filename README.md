@@ -59,7 +59,6 @@ Hypervel will continue to track and port Laravel features where they fit, while 
 - [Reverb powered by Swoole's built-in WebSocket server](https://hypervel.org/docs/reverb), running alongside your application with no separate deployment and scaling across multiple workers.
 - Coroutine-aware [PHPStan static analysis](https://hypervel.org/docs/static-analysis), combining framework model and container analysis with checks for coroutine and long-running worker safety.
 - [gRPC client and server support](https://hypervel.org/docs/grpc).
-- [OpenTelemetry integration](https://hypervel.org/docs/opentelemetry) for metrics, traces, and logs.
 - First-party [ClickHouse database support](https://hypervel.org/docs/clickhouse) with pooled HTTP connections, streaming queries and ingestion, analytical query builder clauses, Eloquent models, migrations, and cluster-aware schema management.
 - [Typed data objects](https://hypervel.org/docs/data-objects) integrated with request validation, Eloquent, HTTP responses, and contextual dependency injection.
 - [Role and permission management](https://hypervel.org/docs/permission) integrated with Hypervel's authorization system, with explicit allow and deny permissions and tenant partitioning.

@@ -42,10 +42,6 @@
         "symfony/yaml": "^8.2.2"
     },
     "config": {
-        "allow-plugins": {
-            "php-http/discovery": true,
-            "tbachert/spi": true
-        },
         "policy": {
             "cooldown": {
                 "period": "1 day",
@@ -66,7 +62,7 @@
         }
     },
     "scripts": {
-        "test": "env OTEL_SDK_DISABLED=true testbench package:test --parallel"
+        "test": "testbench package:test --parallel"
     },
     "minimum-stability": "dev",
     "prefer-stable": true

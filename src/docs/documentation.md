@@ -111,7 +111,6 @@
     - [Error Handling](/docs/{{version}}/errors)
     - [Logging](/docs/{{version}}/logging)
     - [Log & Job Context](/docs/{{version}}/context)
-    - [OpenTelemetry](/docs/{{version}}/opentelemetry)
     - [Sentry](/docs/{{version}}/sentry)
     - [Telescope](/docs/{{version}}/telescope)
     - [Activity Log](/docs/{{version}}/activity-log)

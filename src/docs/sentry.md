@@ -18,7 +18,6 @@
     - [AI Monitoring](#ai-monitoring)
     - [Metrics](#metrics)
     - [Scheduled Tasks](#scheduled-tasks)
-    - [OpenTelemetry](#opentelemetry)
 - [Filesystem Monitoring](#filesystem-monitoring)
 - [Sensitive Data](#sensitive-data)
 - [Spotlight](#spotlight)
@@ -288,7 +287,7 @@ By default, Sentry adds trace headers to outgoing HTTP requests to any host. You
 
 Hypervel checks each redirect destination. A redirect to an unlisted host drops the trace information Sentry added. Headers you supplied yourself can still travel with the request. An empty list disables automatic propagation for all hosts.
 
-To keep local spans and breadcrumbs while omitting automatic trace headers for a particular request, use `Http::withoutTracePropagation()`. This also disables OpenTelemetry propagation for the request.
+To keep local spans and breadcrumbs while omitting automatic trace headers for a particular request, use `Http::withoutTracePropagation()`.
 
 To connect a page's frontend telemetry to the request that rendered it, add the Sentry meta tags to the `<head>` of your Blade layout. Sentry's JavaScript SDK reads these tags to continue the trace:
 
@@ -405,36 +404,6 @@ Tasks are only monitored automatically when Sentry can expect every run, so clos
 Sentry expects a check-in for every run of the task's schedule. Tasks limited by `between`, `unlessBetween`, `when`, or `skip` do not check in when they are skipped, so their skipped runs are reported as missed. Prefer expressing the schedule with the `cron` method.
 
 Failed runs check in as errors, including failures before completion callbacks run. When coroutine cancellation interrupts a run without a known failure, any unfinished check-in is left open because Sentry has no canceled status. Sentry later reports it as timed out. An earlier task failure, or a cleanup failure before the task's outcome is known, still produces an error check-in.
-
-<a name="opentelemetry"></a>
-### OpenTelemetry
-
-If your application traces requests using [Hypervel's OpenTelemetry integration](/docs/{{version}}/opentelemetry), you may send those traces to Sentry instead of using Sentry's own performance monitoring. Point the OTLP trace exporter at your Sentry project's OTLP traces endpoint, authenticating with your DSN's public key:
-
-```ini
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://o0.ingest.sentry.io/api/0/integration/otlp/v1/traces/
-OTEL_EXPORTER_OTLP_TRACES_HEADERS="x-sentry-auth=sentry sentry_key=examplePublicKey"
-```
-
-Metrics and logs are exported separately, so send them to another destination or [disable them](/docs/{{version}}/opentelemetry#signals). See Sentry's [OTLP documentation](https://docs.sentry.io/concepts/otlp/direct/traces/) for the endpoint details.
-
-To link Sentry errors and logs to the active OpenTelemetry trace, add Sentry's `OTLPIntegration` with its automatic exporter setup disabled, since Hypervel already exports the traces. Bind the integration in the `register` method of a service provider:
-
-```php
-use Sentry\Integration\OTLPIntegration;
-
-$this->app->bind(OTLPIntegration::class, fn (): OTLPIntegration => new OTLPIntegration(setupOtlpTracesExporter: false));
-```
-
-Then add it to the `integrations` list in `config/sentry.php`:
-
-```php
-'integrations' => [
-    Sentry\Integration\OTLPIntegration::class,
-],
-```
-
-The integration is skipped while Sentry's own tracing is enabled, so leave `traces_sample_rate` and `traces_sampler` unset.
 
 <a name="filesystem-monitoring"></a>
 ## Filesystem Monitoring

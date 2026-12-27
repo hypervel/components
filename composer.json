@@ -78,11 +78,6 @@
         "nikic/php-parser": "^5.7",
         "nunomaduro/termwind": "^2.0",
         "nyholm/psr7": "^1.0",
-        "open-telemetry/api": "^1.10",
-        "open-telemetry/context": "^1.5",
-        "open-telemetry/exporter-otlp": "^1.4",
-        "open-telemetry/sdk": "^1.16",
-        "open-telemetry/sem-conv": "^1.45",
         "paragonie/constant_time_encoding": "^3.1",
         "phpoption/phpoption": "^1.9",
         "phpseclib/phpseclib": "^3.0.60",
@@ -213,7 +208,6 @@
         "hypervel/notifications": "self.version",
         "hypervel/object-pool": "self.version",
         "hypervel/oidc": "self.version",
-        "hypervel/opentelemetry": "self.version",
         "hypervel/pagination": "self.version",
         "hypervel/passkeys": "self.version",
         "hypervel/passport": "self.version",
@@ -323,7 +317,6 @@
             "Hypervel\\ObjectPool\\": "src/object-pool/src/",
             "Hypervel\\Oidc\\": "src/oidc/src/",
             "Hypervel\\Oidc\\Database\\Factories\\": "src/oidc/database/factories/",
-            "Hypervel\\OpenTelemetry\\": "src/opentelemetry/src/",
             "Hypervel\\Pagination\\": "src/pagination/src/",
             "Hypervel\\Passkeys\\": "src/passkeys/src/",
             "Hypervel\\Passport\\": "src/passport/src/",
@@ -428,7 +421,6 @@
     "config": {
         "allow-plugins": {
             "php-http/discovery": true,
-            "tbachert/spi": true,
             "phpstan/extension-installer": false
         },
         "sort-packages": true,
@@ -488,7 +480,6 @@
                 "Hypervel\\Notifications\\NotificationServiceProvider",
                 "Hypervel\\Notifications\\SlackChannelServiceProvider",
                 "Hypervel\\ObjectPool\\ObjectPoolServiceProvider",
-                "Hypervel\\OpenTelemetry\\OpenTelemetryServiceProvider",
                 "Hypervel\\Pagination\\PaginationServiceProvider",
                 "Hypervel\\Passkeys\\PasskeysServiceProvider",
                 "Hypervel\\Fortify\\FortifyServiceProvider",
