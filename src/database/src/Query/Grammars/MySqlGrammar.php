@@ -666,8 +666,11 @@ class MySqlGrammar extends Grammar
     {
         if ($this instanceof MariaDbGrammar) {
             $table = $this->compileTableWithIndexHint($query, $table);
-        } elseif ($query->indexHint !== null && empty($query->orders) && ! isset($query->limit)) {
-            // MySQL requires multi-table syntax for index hints, which rules out ORDER BY and LIMIT.
+        } elseif ($query->indexHint !== null) {
+            if (! empty($query->orders) || isset($query->limit)) {
+                throw new InvalidArgumentException('MySQL cannot combine index hints with ORDER BY or LIMIT on a single-table delete. Remove the hint or select the keys first.');
+            }
+
             return $this->compileMultiTableDelete($query, $table, $where);
         }
 

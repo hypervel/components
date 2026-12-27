@@ -3676,7 +3676,8 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Skip rows locked by another transaction when supported by the server.
+     * Skip rows locked by another transaction on MySQL, MariaDB and PostgreSQL.
+     * For code that also runs on other drivers, check the connection's supportsSkipLocked().
      *
      * @return $this
      */

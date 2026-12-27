@@ -417,7 +417,7 @@ $users = DB::table('users')
     ->get();
 ```
 
-Because SQLite's `indexed by` clause takes a single named index, SQLite ignores a `forceIndex` hint that names `primary` or several indexes. This lets queries written with MariaDB or MySQL hints run unchanged on SQLite.
+SQLite ignores `useIndex` and `ignoreIndex`. Its `indexed by` clause accepts one named index, so SQLite also ignores `forceIndex` when it names `primary` or multiple indexes. PostgreSQL ignores all three hints.
 
 Index hints apply to update statements as well. For example, MariaDB and MySQL may read a small table in full when an update names many of its rows, locking every row they read inside a transaction. Forcing the primary key keeps such an update to the rows it names:
 
@@ -428,7 +428,7 @@ DB::table('orders')
     ->update(['status' => 'shipped']);
 ```
 
-MariaDB applies index hints to all deletes. On MySQL, Hypervel applies them to joined deletes and to single-table deletes without `orderBy` or `limit`. It omits the hint on ordered or limited single-table deletes because MySQL syntax cannot combine them. SQLite applies `forceIndex` directly to plain deletes and to the selection subquery for joined writes or writes with a limit or offset.
+MariaDB applies index hints to all deletes. MySQL cannot combine a hint with `orderBy` or `limit` on a single-table delete. Hypervel throws for that combination because silently dropping the hint can widen the lock. Remove the hint or select the keys first. SQLite applies `forceIndex` directly to plain deletes and to the selection subquery for joined writes or writes with a limit or offset.
 
 For example, to delete expired orders on MySQL or MariaDB:
 

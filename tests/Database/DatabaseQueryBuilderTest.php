@@ -10107,17 +10107,20 @@ SQL, ['"John"'])->returns(1);
             $join->on('u.id', '=', 'orders.user_id')->where('orders.status', 'paid');
         })->where('u.id', 1)->delete());
 
-        $builder = $this->getMySqlBuilder();
-        $builder->getConnection()->expects('delete')->with('delete from `users` where `id` = ? order by `id` asc', [1])->returns(1);
-        $this->assertSame(1, $builder->from('users')->forceIndex('primary')->where('id', 1)->orderBy('id')->delete());
-
-        $builder = $this->getMySqlBuilder();
-        $builder->getConnection()->expects('delete')->with('delete from `users` where `id` = ? limit 1', [1])->returns(1);
-        $this->assertSame(1, $builder->from('users')->forceIndex('primary')->where('id', 1)->limit(1)->delete());
-
         $builder = $this->getMariaDbBuilder();
         $builder->getConnection()->expects('delete')->with('delete from `users` as `u` force index (primary) where `u`.`id` = ? order by `u`.`id` asc limit 1', [1])->returns(1);
         $this->assertSame(1, $builder->from('users as u')->forceIndex('primary')->where('u.id', 1)->orderBy('u.id')->limit(1)->delete());
+    }
+
+    #[TestWith(['forceIndex', 'orderBy', 'id'])]
+    #[TestWith(['useIndex', 'limit', 1])]
+    #[TestWith(['ignoreIndex', 'limit', 1])]
+    public function testMySqlRejectsHintsOnOrderedOrLimitedDeletes(string $hint, string $modifier, int|string $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('MySQL cannot combine index hints with ORDER BY or LIMIT');
+
+        $this->getMySqlBuilder()->from('users')->{$hint}('primary')->{$modifier}($value)->delete();
     }
 
     public function testUseIndexSqlite(): void

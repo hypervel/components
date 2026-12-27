@@ -93,6 +93,14 @@ class WriteIndexHintTest extends DatabaseTestCase
 
         $this->assertSame(30 - count($hints) * 2, DB::table('hinted_posts')->count());
 
+        if ($this->driver === 'mariadb') {
+            $deleted = DB::table('hinted_posts as target')->forceIndex('hinted_posts_title_index')
+                ->orderByDesc('target.id')->limit(1)->delete();
+
+            $this->assertSame(1, $deleted);
+            $this->assertFalse(DB::table('hinted_posts')->where('id', 30)->exists());
+        }
+
         DB::table('hinted_posts')->where('id', 28)->update(['votes' => 1]);
         $joined = DB::table('hinted_posts as target')
             ->join('hinted_posts as matches', 'target.id', '=', 'matches.id')
@@ -119,7 +127,11 @@ class WriteIndexHintTest extends DatabaseTestCase
 
             $this->fail('The write ran without its index hint.');
         } catch (QueryException $exception) {
-            $this->assertStringContainsString('hinted_posts_missing_index', $exception->getMessage());
+            if ($this->driver === 'sqlite') {
+                $this->assertStringContainsString('no such index: hinted_posts_missing_index', $exception->errorInfo[2]);
+            } else {
+                $this->assertSame(1176, $exception->errorInfo[1]);
+            }
         }
 
         $this->assertSame(0, (int) DB::table('hinted_posts')->sum('votes'));
