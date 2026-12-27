@@ -15,11 +15,12 @@ use function implode;
 use function sprintf;
 use function str_contains;
 use function str_replace;
-use function version_compare;
 
 class MySqlConnector extends Connector implements ConnectorInterface
 {
     protected const string DRIVER = 'mysql';
+
+    protected const string MINIMUM_VERSION = '8.4';
 
     /**
      * The default PDO connection options.
@@ -61,6 +62,8 @@ class MySqlConnector extends Connector implements ConnectorInterface
             );
         }
 
+        $this->ensureSupportedVersion($driver, $serverVersion, static::MINIMUM_VERSION);
+
         if (! empty($config['database'])
             && (! isset($config['use_db_after_connecting'])
              || $config['use_db_after_connecting'])) {
@@ -69,7 +72,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
             $connection->exec("use `{$database}`;");
         }
 
-        $this->configureConnection($connection, $config, $serverVersion);
+        $this->configureConnection($connection, $config);
 
         return $connection;
     }
@@ -156,7 +159,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureConnection(PDO $connection, #[SensitiveParameter] array $config, string $serverVersion): void
+    protected function configureConnection(PDO $connection, #[SensitiveParameter] array $config): void
     {
         if (isset($config['isolation_level'])) {
             $connection->exec(sprintf('SET SESSION TRANSACTION ISOLATION LEVEL %s;', $config['isolation_level']));
@@ -183,7 +186,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
             $statements[] = sprintf('SESSION lock_wait_timeout=%d', $lockTimeout);
         }
 
-        $sqlMode = $this->getSqlMode($serverVersion, $config);
+        $sqlMode = $this->getSqlMode($config);
 
         $statements[] = sprintf("SESSION sql_mode='%s'", $sqlMode);
 
@@ -197,7 +200,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @throws InvalidArgumentException
      */
-    protected function getSqlMode(string $serverVersion, #[SensitiveParameter] array $config): string
+    protected function getSqlMode(#[SensitiveParameter] array $config): string
     {
         if (isset($config['modes'])) {
             return implode(',', $config['modes']);
@@ -213,10 +216,6 @@ class MySqlConnector extends Connector implements ConnectorInterface
             return 'NO_ENGINE_SUBSTITUTION';
         }
 
-        if (static::DRIVER === 'mariadb' || version_compare($config['version'] ?? $serverVersion, '8.0.11', '>=')) {
-            return 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
-        }
-
-        return 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION';
+        return 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
     }
 }

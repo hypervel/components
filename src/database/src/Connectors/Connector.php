@@ -15,6 +15,8 @@ use Throwable;
 
 use function array_diff_key;
 use function is_int;
+use function preg_match;
+use function version_compare;
 
 class Connector
 {
@@ -43,6 +45,10 @@ class Connector
      */
     public function createConnection(string $dsn, #[SensitiveParameter] array $config, array $options): PDO
     {
+        if (isset($config['version'])) {
+            throw new InvalidArgumentException('Remove [version] from the database configuration. The driver uses the version reported by PDO.');
+        }
+
         if (($options[PDO::ATTR_ERRMODE] ?? PDO::ERRMODE_EXCEPTION) !== PDO::ERRMODE_EXCEPTION) {
             throw new InvalidArgumentException('Database connection [options] must use PDO::ERRMODE_EXCEPTION.');
         }
@@ -66,6 +72,14 @@ class Connector
                 $password,
                 $options
             );
+        }
+    }
+
+    protected function ensureSupportedVersion(string $driver, string $version, string $minimum): void
+    {
+        // Vendor suffixes such as "-Vitess" compare below the same release in version_compare().
+        if (! preg_match('/^\d+(?:\.\d+)*/', $version, $matches) || version_compare($matches[0], $minimum, '<')) {
+            throw new InvalidArgumentException("The [{$driver}] driver requires version {$minimum} or later. PDO reported [{$version}].");
         }
     }
 

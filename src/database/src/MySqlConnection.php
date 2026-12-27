@@ -24,7 +24,6 @@ use function is_null;
 use function preg_match;
 use function str_contains;
 use function strtoupper;
-use function version_compare;
 
 class MySqlConnection extends PdoConnection
 {
@@ -267,21 +266,10 @@ class MySqlConnection extends PdoConnection
         return Str::contains($this->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION), ['Vitess', 'PlanetScale'], ignoreCase: true);
     }
 
-    /**
-     * Resolve whether the server supports skipping locked rows.
-     */
-    protected function resolveSupportsSkipLocked(): bool
+    #[Override]
+    public function supportsSkipLocked(): bool
     {
-        $version = (string) ($this->getConfig('version') ?? $this->getServerVersion());
-
-        // Keep this case-sensitive: default Vitess reports a MySQL version with a "-Vitess"
-        // suffix and must use the MySQL comparison below. Overrides such as "19.0.0-vitess"
-        // carry the Vitess release number required by this branch.
-        if (Str::contains($version, ['vitess', 'PlanetScale'])) {
-            return version_compare(Str::before($version, '-'), '19.0', '>=');
-        }
-
-        return version_compare($version, '8.0.1', '>=');
+        return true;
     }
 
     /**

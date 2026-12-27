@@ -462,20 +462,11 @@ class DatabasePdoConnectionTest extends TestCase
     #[DataProvider('databaseCapabilityProvider')]
     public function testDatabaseCapabilities(
         string $connectionClass,
-        string $serverVersion,
-        ?string $configuredVersion,
         bool $supportsSkipLocked,
         int $expectedMaxBindings,
     ): void {
-        $pdo = new VersionedPDOStub($serverVersion);
-        $config = ['name' => 'test'];
-
-        if ($configuredVersion !== null) {
-            $config['version'] = $configuredVersion;
-        }
-
         /** @var class-string<PdoConnection> $connectionClass */
-        $connection = new $connectionClass($pdo, 'test_db', '', $config);
+        $connection = new $connectionClass(new PDOStub, 'test_db');
 
         $this->assertSame($supportsSkipLocked, $connection->supportsSkipLocked());
         $this->assertSame($expectedMaxBindings, $connection->maxBindings());
@@ -484,33 +475,18 @@ class DatabasePdoConnectionTest extends TestCase
     public static function databaseCapabilityProvider(): array
     {
         return [
-            'unknown PDO connection' => [PdoConnection::class, '1.0', null, false, 999],
-            'MySQL before SKIP LOCKED' => [MySqlConnection::class, '8.0.0', null, false, 65_535],
-            'MySQL with SKIP LOCKED' => [MySqlConnection::class, '8.0.1', null, true, 65_535],
-            'MariaDB connection' => [MariaDbConnection::class, '10.11.0-MariaDB', null, true, 65_535],
-            'configured MySQL override' => [MySqlConnection::class, '8.0.0', '8.0.1', true, 65_535],
-            'version override cannot change driver' => [MySqlConnection::class, '8.0.0', '5.5.5-10.11.0-MariaDB', false, 65_535],
-            'Vitess before SKIP LOCKED' => [MySqlConnection::class, '8.0.0', '18.0.0-vitess', false, 65_535],
-            'Vitess with SKIP LOCKED' => [MySqlConnection::class, '8.0.0', '19.0.0-vitess', true, 65_535],
-            'PlanetScale with SKIP LOCKED' => [MySqlConnection::class, '8.0.0', '19.0.0-PlanetScale', true, 65_535],
-            'PostgreSQL before SKIP LOCKED' => [PostgresConnection::class, '9.4', null, false, 65_535],
-            'PostgreSQL with SKIP LOCKED' => [PostgresConnection::class, '9.5', null, true, 65_535],
-            'configured PostgreSQL override' => [PostgresConnection::class, '9.4', '9.5', true, 65_535],
-            'SQLite' => [SQLiteConnection::class, '', null, false, 32_766],
+            'unknown PDO connection' => [PdoConnection::class, false, 999],
+            'MySQL' => [MySqlConnection::class, true, 65_535],
+            'MariaDB' => [MariaDbConnection::class, true, 65_535],
+            'PostgreSQL' => [PostgresConnection::class, true, 65_535],
+            'SQLite' => [SQLiteConnection::class, false, 32_766],
         ];
     }
 
-    public function testDatabaseCapabilitiesAreCachedUntilThePdoIsReplaced(): void
+    public function testMaximumBindingsAreCachedUntilThePdoIsReplaced(): void
     {
         $connection = new class(new PDOStub, 'test_db') extends PdoConnection {
-            public int $lockResolutionCount = 0;
-
             public int $bindingResolutionCount = 0;
-
-            protected function resolveSupportsSkipLocked(): bool
-            {
-                return ++$this->lockResolutionCount > 1;
-            }
 
             protected function resolveMaxBindings(): int
             {
@@ -518,25 +494,18 @@ class DatabasePdoConnectionTest extends TestCase
             }
         };
 
-        $this->assertFalse($connection->supportsSkipLocked());
-        $this->assertFalse($connection->supportsSkipLocked());
         $this->assertSame(999, $connection->maxBindings());
         $this->assertSame(999, $connection->maxBindings());
-        $this->assertSame(1, $connection->lockResolutionCount);
         $this->assertSame(1, $connection->bindingResolutionCount);
 
         $connection->setPdo(new PDOStub);
 
-        $this->assertTrue($connection->supportsSkipLocked());
         $this->assertSame(65_535, $connection->maxBindings());
-        $this->assertSame(2, $connection->lockResolutionCount);
         $this->assertSame(2, $connection->bindingResolutionCount);
 
         $connection->detachPdoResources(fn () => new PDOStub, null);
 
-        $this->assertTrue($connection->supportsSkipLocked());
         $this->assertSame(65_535, $connection->maxBindings());
-        $this->assertSame(3, $connection->lockResolutionCount);
         $this->assertSame(3, $connection->bindingResolutionCount);
     }
 
@@ -2166,18 +2135,6 @@ class PdoThatWarnsWhenReleased extends PDO
         }
 
         return parent::commit();
-    }
-}
-
-class VersionedPDOStub extends PDOStub
-{
-    public function __construct(private readonly string $serverVersion)
-    {
-    }
-
-    public function getAttribute(int $attribute): mixed
-    {
-        return $this->serverVersion;
     }
 }
 

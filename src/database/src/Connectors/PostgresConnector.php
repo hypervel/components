@@ -21,6 +21,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 {
     use ParsesSearchPath;
 
+    protected const string MINIMUM_VERSION = '17';
+
     /**
      * The value of Pdo\Pgsql::ATTR_DISABLE_PREPARES.
      *
@@ -65,11 +67,15 @@ class PostgresConnector extends Connector implements ConnectorInterface
             throw new RuntimeException('PostgreSQL connections require Swoole built with PostgreSQL support. Rebuild it with --enable-swoole-pgsql.');
         }
 
-        return $this->createConnection(
+        $connection = $this->createConnection(
             $this->getDsn($config),
             $config,
             $this->getOptions($config)
         );
+
+        $this->ensureSupportedVersion('pgsql', $connection->getAttribute(PDO::ATTR_SERVER_VERSION), self::MINIMUM_VERSION);
+
+        return $connection;
     }
 
     /**

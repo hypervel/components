@@ -20,61 +20,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  mysql_57:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    services:
-      mysql:
-        image: mysql:5.7
-        volumes:
-          - database-socket:/var/run/mysqld
-        env:
-          MYSQL_ROOT_PASSWORD: password
-          MYSQL_DATABASE: testing
-        options: >-
-          --health-cmd "mysqladmin ping -h localhost"
-          --health-start-period 30s
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
-      volumes:
-        - database-socket:/var/run/mysqld
-
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ["8.5"]
-
-    name: MySQL 5.7 (PHP ${{ matrix.php }})
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Log trigger context
-        uses: ./.github/actions/log-trigger-context
-
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Execute integration tests
-        env:
-          DB_HOST: mysql
-          DB_SOCKET: /var/run/mysqld/mysqld.sock
-          DB_PORT: 3306
-          DB_DATABASE: testing
-          DB_USERNAME: root
-          DB_PASSWORD: password
-        run: |
-          bin/run-database-tests.sh mysql
-          vendor/bin/phpunit --no-progress tests/Integration/Auth/ApiAuthenticationWithEloquentTest.php
-
   # Keep TCP coverage for coroutine transport and password authentication.
   mysql_84:
     runs-on: ubuntu-latest
@@ -197,13 +142,13 @@ jobs:
           bin/run-database-tests.sh mysql
           vendor/bin/phpunit --no-progress tests/Integration/Auth/ApiAuthenticationWithEloquentTest.php
 
-  mariadb_1011:
+  mariadb_118:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     services:
       mariadb:
-        image: mariadb:10.11
+        image: mariadb:11.8
         volumes:
           - database-socket:/var/run/mysqld
         command: --log-bin --server-id=1
@@ -226,60 +171,7 @@ jobs:
       matrix:
         php: ["8.5"]
 
-    name: MariaDB 10.11 (PHP ${{ matrix.php }})
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Log trigger context
-        uses: ./.github/actions/log-trigger-context
-
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Execute integration tests
-        env:
-          DB_HOST: mariadb
-          DB_SOCKET: /var/run/mysqld/mysqld.sock
-          DB_PORT: 3306
-          DB_DATABASE: testing
-          DB_USERNAME: root
-          DB_PASSWORD: password
-        run: bin/run-database-tests.sh mariadb
-
-  mariadb_11:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    services:
-      mariadb:
-        image: mariadb:11
-        volumes:
-          - database-socket:/var/run/mysqld
-        command: --log-bin --server-id=1
-        env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: testing
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
-      volumes:
-        - database-socket:/var/run/mysqld
-
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ["8.5"]
-
-    name: MariaDB 11 (PHP ${{ matrix.php }})
+    name: MariaDB 11.8 (PHP ${{ matrix.php }})
 
     steps:
       - name: Checkout code
@@ -551,7 +443,7 @@ jobs:
           --health-cmd "mysqladmin ping -h localhost"
           --health-interval 5s --health-timeout 5s --health-retries 12
       mariadb:
-        image: mariadb:11
+        image: mariadb:11.8
         env:
           MARIADB_ROOT_PASSWORD: password
           MARIADB_DATABASE: testing
