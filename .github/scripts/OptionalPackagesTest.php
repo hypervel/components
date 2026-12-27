@@ -9,7 +9,6 @@ use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\Ai\Contracts\ConversationStore;
 use Hypervel\Ai\Storage\DatabaseConversationStore;
 use Hypervel\Foundation\Testing\RefreshDatabase;
-use Hypervel\Head\Tags\Canonical;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Http\Request;
 use Hypervel\Jwt\JwtManager;
@@ -41,11 +40,6 @@ class OptionalPackagesTest extends TestCase
         );
         $this->assertFalse(
             Validator::make(['email' => 'bob@example.test'], ['email' => 'unique:users,email'])->fails(),
-        );
-
-        $this->assertSame(
-            'https://example.test/docs',
-            Canonical::make()->render(Request::create('https://example.test/docs')),
         );
 
         Broadcast::channel('orders.{id}', static fn (): bool => true);

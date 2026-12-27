@@ -42,7 +42,6 @@
     - [Inertia](/docs/{{version}}/inertia)
     - [Asset Bundling](/docs/{{version}}/vite)
     - [Typed Routes (Wayfinder)](/docs/{{version}}/wayfinder)
-    - [Document Head](/docs/{{version}}/head)
     - [Live Validation (Precognition)](/docs/{{version}}/precognition)
 - ## Auth & Security
     - [Authentication](/docs/{{version}}/authentication)

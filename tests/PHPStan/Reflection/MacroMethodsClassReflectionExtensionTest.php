@@ -11,7 +11,6 @@ use Hypervel\Container\Container;
 use Hypervel\Http\Request;
 use Hypervel\PHPStan\Methods\MacroClosureBodyResolver;
 use Hypervel\PHPStan\Methods\MacroMethodsClassReflectionExtension;
-use Hypervel\PHPStan\Methods\WithHeadExtension;
 use Hypervel\PHPStan\ReturnTypes\AuthGuardHelper;
 use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\Support\Collection;
@@ -45,7 +44,6 @@ class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
             $this->reflectionProvider,
             self::getContainer()->getByType(ClosureTypeFactory::class),
             self::getContainer()->getByType(MacroClosureBodyResolver::class),
-            self::getContainer()->getByType(WithHeadExtension::class),
             self::getContainer()->getByType(AuthGuardHelper::class),
             self::getContainer()->getByType(RuntimeInputs::class),
         );
@@ -164,7 +162,6 @@ class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
             $this->reflectionProvider,
             $closureTypeFactory,
             self::getContainer()->getByType(MacroClosureBodyResolver::class),
-            self::getContainer()->getByType(WithHeadExtension::class),
             $guards,
             $runtimeInputs,
         );

@@ -71,7 +71,6 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
         private ReflectionProvider $reflectionProvider,
         private ClosureTypeFactory $closureTypeFactory,
         private MacroClosureBodyResolver $closureBodyResolver,
-        private WithHeadExtension $withHeadExtension,
         private AuthGuardHelper $authGuardHelper,
         private RuntimeInputs $runtimeInputs,
     ) {
@@ -86,12 +85,11 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
             return false;
         }
 
-        // Hypervel: Head's withHead() signature and an @method tag on the class or the macro's host declare
-        // the macro's type, such as Request::validate()'s array and the Eloquent builder's $this returns, and
-        // take precedence over the type its callable gives. MacroThrowTypeExtension adds the macro's exceptions.
-        // A mixin does not count, because the macro runs before a call reaches the mixin.
-        return ! $this->withHeadExtension->hasMethod($classReflection, $methodName)
-            && ! $this->hasMethodTag($classReflection, $methodName);
+        // Hypervel: An @method tag on the class or the macro's host takes precedence over the callable's
+        // type, as in Request::validate()'s array and the Eloquent builder's $this returns.
+        // MacroThrowTypeExtension adds the macro's exceptions. A mixin does not count, because
+        // the macro runs before a call reaches the mixin.
+        return ! $this->hasMethodTag($classReflection, $methodName);
     }
 
     /**

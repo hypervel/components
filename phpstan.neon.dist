@@ -41,7 +41,6 @@ parameters:
   excludePaths:
     analyseAndScan:
       - %currentWorkingDirectory%/src/helper/*
-      - %currentWorkingDirectory%/src/head/_ide_helper.php
       - %currentWorkingDirectory%/tests/*
       - %currentWorkingDirectory%/src/testbench/hypervel/*
       - %currentWorkingDirectory%/src/testbench/workbench/*
