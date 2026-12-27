@@ -548,6 +548,8 @@ Once you have configured your supervisors and workers in your application's `con
 php artisan horizon
 ```
 
+Horizon reserves the next job in the same Redis operation that moves due jobs onto the queue. If a `JobsMigrated` listener throws, a job reserved by that operation stays reserved until its reservation expires.
+
 You may pause the Horizon process and instruct it to continue processing jobs using the `horizon:pause` and `horizon:continue` Artisan commands:
 
 ```shell

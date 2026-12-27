@@ -277,7 +277,9 @@ If you are using [named error bags](#named-error-bags), you may pass the name of
 <a name="repopulating-forms"></a>
 ### Repopulating Forms
 
-When Hypervel generates a redirect response due to a validation error, the framework will automatically [flash all of the request's input to the session](/docs/{{version}}/session#flash-data). This is done so that you may conveniently access the input during the next request and repopulate the form that the user attempted to submit.
+On a validation redirect, Hypervel [flashes input to the session](/docs/{{version}}/session#flash-data) so the next request can repopulate the form. It excludes `current_password`, `password`, and `password_confirmation` at every depth.
+
+To exclude other sensitive fields, call `$exceptions->dontFlash(['token', 'billing.card'])` inside `withExceptions` in `bootstrap/app.php`. This excludes any field named `token`, but only the `card` field under `billing`.
 
 To retrieve flashed input from the previous request, invoke the `old` method on an instance of `Hypervel\Http\Request`. The `old` method will pull the previously flashed input data from the [session](/docs/{{version}}/session):
 

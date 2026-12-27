@@ -109,6 +109,8 @@ The `cache.bytes` configuration option sets roughly how much memory the cache ma
 
 Expressions accept JSON values: `null`, booleans, numbers, strings, lists, and objects. By default, JSON objects use the `stdClass` instances returned by `json_decode`. Objects created by an expression also use `stdClass`, preserving the distinction between an empty object (`{}`) and an empty array (`[]`), as well as objects with integer-like property names.
 
+Convert collections, `Stringable` and `JsonSerializable` objects to JSON values before searching. Hypervel does not invoke application code to convert them. For example, iterating a lazy collection could run queries outside the expression’s evaluation budget.
+
 You may also provide PHP lists with consecutive keys starting at `0`, or associative arrays whose keys are all strings. An object with integer-like property names, such as `{"200": "ok"}`, must use `stdClass`, since PHP converts these names to integer array keys. Sparse arrays and arrays that mix integer and string keys are not supported.
 
 PHP objects cannot hold a property whose name starts with a null byte, so an expression that would build one, such as the multi-select `{"\u0000a": @}`, is rejected when it is compiled, and `merge()` fails for an array with such a key.

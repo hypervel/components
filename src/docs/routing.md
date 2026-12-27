@@ -128,7 +128,7 @@ Route::any('/', function () {
 ```
 
 > [!NOTE]
-> When defining multiple routes that share the same URI, routes using the `get`, `post`, `put`, `patch`, `delete`, `options`, and `query` methods should be defined before routes using the `any`, `match`, and `redirect` methods. This ensures the incoming request is matched with the correct route.
+> For the same domain and URI, define single-verb routes before broader routes such as `any`, `match` and `redirect`. When the verb lists differ, Hypervel tries matching routes in registration order, even with the route cache enabled. Registering the same verb list again replaces the earlier route.
 
 <a name="dependency-injection"></a>
 #### Dependency Injection

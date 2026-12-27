@@ -58,6 +58,8 @@ First, install Scout via the Composer package manager:
 composer require hypervel/scout
 ```
 
+On supported engines, `scout:delete-all-indexes` deletes indexes with the configured `scout.prefix`. With an empty prefix, the command refuses to run unless you pass `--force`, which can delete other applications' indexes on a shared server.
+
 After installing Scout, you should publish the Scout configuration file using the `vendor:publish` Artisan command. This command will publish the `scout.php` configuration file to your application's `config` directory:
 
 ```shell

@@ -1064,6 +1064,8 @@ class RoleUser extends Pivot
 }
 ```
 
+When overriding `newPivot`, pass database rows to `parent::newPivot` or `fromRawAttributes`. Filling a pivot with stored values can reformat timestamp keys and lose fractional seconds.
+
 > [!WARNING]
 > Pivot models may not use the `SoftDeletes` trait. If you need to soft delete pivot records consider converting your pivot model to an actual Eloquent model.
 

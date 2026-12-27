@@ -102,7 +102,7 @@ php artisan vendor:publish --provider="Hypervel\Tinker\TinkerServiceProvider"
 > The `dispatch` helper function and `dispatch` method on the `Dispatchable` class depend on garbage collection to place the job on the queue. In Tinker, import `Hypervel\Support\Facades\Bus` and call `Bus::dispatch`, or import `Hypervel\Support\Facades\Queue` and call `Queue::push`.
 
 > [!NOTE]
-> Hypervel Tinker disables PsySH's process forking because `pcntl_fork` is incompatible with Swoole's coroutine scheduler.
+> Tinker runs without PsySH's process forking because `pcntl_fork` is incompatible with Swoole's coroutine scheduler. A fatal error ends the session.
 
 <a name="command-allow-list"></a>
 #### Command Allow List

@@ -214,6 +214,8 @@ php artisan migrate
 
 The `connection` setting may be omitted or null to use the default database connection. Omitting `retry_after` uses 60 seconds.
 
+Queue migration commands look for a `create_{table}_table` migration for each configured table. If one migration creates several queue tables, check which ones it creates before generating another.
+
 <a name="redis"></a>
 #### Redis
 
@@ -839,7 +841,7 @@ By default, the middleware adds three seconds to the rate limiter's calculated r
 return [(new RateLimited('backups'))->releasePadding(0)];
 ```
 
-Padding must be non-negative. A delay set with `releaseAfter` takes precedence over the calculated delay and padding.
+Padding must be non-negative. A delay set with `releaseAfter` takes precedence over the calculated delay and padding. Use `releaseAfter(0)` for an immediate retry.
 
 If you do not want a job to be retried when it is rate limited, you may use the `dontRelease` method:
 
@@ -2750,6 +2752,10 @@ The batch counts each job's success once, even if the queue delivers it again. O
 When you retrieve a [Redis-backed batch](#storing-batch-results-in-redis) with `Bus::findBatch()`, its counts and finish time are loaded together the first time you read one of them. If the batch was deleted in the meantime, reading its progress throws a `RuntimeException`. Use `fresh()` to check for changes, including cancellation.
 
 `$batch->failedJobIds` lists the queue ID of the latest failed delivery for each job that hasn't succeeded. The IDs have no guaranteed order. Use `$batch->fresh()->failedJobIds` to read the current list.
+
+If you customize batch storage, bind `Hypervel\Bus\DatabaseBatchRepository` or `Hypervel\Bus\RedisBatchRepository` to change how that driver builds batches and records results. The default `Hypervel\Bus\BatchRepository` reads each batch before selecting its driver. To change the lookup itself, replace that binding and handle both drivers in your implementation.
+
+Count failures by logical job ID. Use `hasFailedJob` to check that ID and `getFailedJobIds` to return the delivery IDs needed for retries.
 
 <a name="returning-batches-from-routes"></a>
 #### Returning Batches From Routes

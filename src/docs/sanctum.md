@@ -315,7 +315,7 @@ Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $accessToke
 <a name="issuing-api-tokens"></a>
 ### Issuing API Tokens
 
-Sanctum allows you to issue API tokens / personal access tokens that may be used to authenticate API requests to your application. When making requests using API tokens, the token should be included in the `Authorization` header as a `Bearer` token.
+Send the complete `id|token` value returned by `createToken` as a `Bearer` token in the `Authorization` header. Sanctum uses the ID to look up the token.
 
 To begin issuing tokens for users, your User model should use the `Hypervel\Sanctum\HasApiTokens` trait:
 

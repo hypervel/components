@@ -1217,7 +1217,7 @@ $numbers = Str::numbers('(555) 123-4567');
 <a name="method-str-ordered-uuid"></a>
 #### `Str::orderedUuid()` {.collection-method}
 
-The `Str::orderedUuid` method generates a "timestamp first" UUID that may be efficiently stored in an indexed database column. Each UUID that is generated using this method will be sorted after UUIDs previously generated using the method:
+By default, `Str::orderedUuid` generates a UUIDv7. Its leading timestamp makes it suitable for indexed database columns.
 
 ```php
 use Hypervel\Support\Str;
@@ -2006,7 +2006,7 @@ return (string) Str::ulid();
 // 01gd6r360bp37zj17nxb55yv40
 ```
 
-If you would like to retrieve a `Hypervel\Support\CarbonImmutable` date instance representing the date and time that a given ULID was created, you may use the `createFromId` method provided by Hypervel's Carbon integration:
+Use `CarbonImmutable::createFromId` to read the creation time from a ULID or a version 1, 6 or 7 UUID.
 
 ```php
 use Hypervel\Support\CarbonImmutable;

@@ -550,7 +550,7 @@ $ancestors = $category->ancestors()->get();
 $descendants = $category->descendants()->get();
 ```
 
-The `getAncestors` and `getDescendants` methods return the corresponding collections directly:
+The `getAncestors`, `getDescendants` and `getSiblings` methods always run a query. Use the relation property, such as `$category->ancestors`, to reuse an eager-loaded collection.
 
 ```php
 $ancestors = $category->getAncestors();
@@ -828,6 +828,8 @@ $categories = Category::orderBy('name')->get()->toFlatTree();
 ```
 
 When selecting specific columns for collection tree methods, include the model's primary key and configured parent column. The `toTree` and `toFlatTree` methods also require `_lft` when you do not pass a root; a root model passed to either method must include its primary key.
+
+All three methods throw a `LogicException` if a key appears twice or a node is its own ancestor. Pass `null` to `toTree` or `toFlatTree` to start with nodes whose parent is `null`. Both `0` and `''` are ordinary parent keys.
 
 You may build a tree for a specific root node by passing the root model or key to `toTree`:
 

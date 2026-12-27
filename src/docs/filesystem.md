@@ -423,6 +423,8 @@ Read-through disks allow you to migrate files between disks without downtime. Wh
 
 New files and directory listings use the primary disk. URLs, file existence checks, and metadata use the disk containing the file without copying it. Deletions remove files or directories from both disks, and visibility changes apply to the disk containing the file. The `primary` and `fallback` options may also contain inline disk configurations.
 
+When the primary disk is pooled or uses S3 or Google Cloud Storage, `listContents` loads the entire listing into memory before returning it. For large directories, limit the listing to the prefix you need.
+
 Both disks must be Flysystem-backed: any built-in driver, a custom driver extending `Hypervel\Filesystem\FilesystemAdapter`, or an unpooled custom disk implementing `Hypervel\Filesystem\Contracts\FlysystemFilesystem`. To scope a read-through disk per request or tenant, wrap it in `ScopedCloudFilesystemProxy`. Dynamic scoped proxies cannot be used as its primary or fallback disk.
 
 Fallback reads promote files by default. Set `copy` to `false` to read fallback files without copying them. With promotion enabled, fallback stream reads finish copying the file before returning the stream. Stream promotion and fallback copy/move operations buffer up to 2 MB in memory, then use PHP's system temporary directory; allow enough temporary disk space for large files and concurrent operations.

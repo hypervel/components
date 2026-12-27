@@ -250,7 +250,7 @@ To see how read / write connections should be configured, let's look at this exa
 
 To split reads and writes, define both `read` and `write`. Each side inherits the main connection settings. For example, use `'write' => []` to keep the main host as the writer and set only the replica hosts under `read`. If you use a single server, omit both keys.
 
-In this example, Hypervel chooses one of the two read hosts at random when it opens a connection. Writes go to `192.168.1.3`. Both sides share credentials, the database name and other settings. Each side may also define a `url`. Values from that URL take precedence over the other endpoint settings.
+In this example, Hypervel tries the two read hosts in random order when opening a connection. Writes go to `192.168.1.3`. Both sides share credentials, the database name and other settings. Each side may also define a `url`. Values from that URL take precedence over the other endpoint settings.
 
 Set the driver or URL on the main connection. All readers and writers must use that driver, even when you request a specific side. Server versions may differ. To query both MySQL and MariaDB, configure separate named connections.
 
@@ -264,6 +264,8 @@ $count = DB::connection('mysql::write')->table('users')->count();
 Use these suffixes when you need to explicitly inspect a replica or force reads through the write connection. Normal application queries do not need them; Hypervel routes reads, writes, transactions, and sticky reads automatically.
 
 Eloquent models created or retrieved through `::write` retain that connection for later saves and relation queries, including its current transaction. Models retrieved through `::read` use the base connection name for subsequent operations, so saves reach the primary.
+
+When matching transaction records to a connection, use `$connection->getNameWithReadWriteType()`. The base name alone cannot distinguish `mysql` from `mysql::write`, which can own separate transactions.
 
 <a name="the-sticky-option"></a>
 #### The `sticky` Option

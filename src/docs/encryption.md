@@ -16,6 +16,8 @@ Hypervel's encryption services provide a simple, convenient interface for encryp
 
 Before using Hypervel's encrypter, you must set the `key` configuration option in your `config/app.php` configuration file. This configuration value is driven by the `APP_KEY` environment variable. You should use the `php artisan key:generate` command to generate this variable's value since the `key:generate` command will use PHP's secure random bytes generator to build a cryptographically secure key for your application. Typically, the value of the `APP_KEY` environment variable will be generated for you during [Hypervel's installation](/docs/{{version}}/installation).
 
+The `key:generate` command replaces the `.env` file in a single rename. If you mount `.env` as a file in a container, run the command before mounting it or mount the containing directory instead.
+
 Hypervel supports `AES-128-CBC`, `AES-256-CBC`, `AES-128-GCM`, and `AES-256-GCM`. By default, Hypervel uses the `AES-256-CBC` cipher.
 
 To prevent `key:generate` from running in production, call the command's `prohibit` method from your `AppServiceProvider`'s `boot` method. This also prevents using `--force` or `--show`:

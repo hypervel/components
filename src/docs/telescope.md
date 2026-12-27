@@ -268,6 +268,8 @@ Ordinary child coroutines inherit the parent's recording state and batch. [Detac
 
 By default, Telescope defers storage until the current coroutine finishes. This keeps storage work out of the request, command, or job handler, but it does not move that work to a background process. You may disable this behavior using the `defer` option in your `config/telescope.php` file.
 
+In a `Telescope::afterStoring` callback, read each entry's `content` as an array. Custom repositories should encode the value only in the row they write.
+
 <a name="filtering"></a>
 ## Filtering
 

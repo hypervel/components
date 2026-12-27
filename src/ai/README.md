@@ -3,7 +3,6 @@
 Official AI SDK for building agents, tools, embeddings, and streaming workflows in Hypervel.
 
 - Documentation: https://hypervel.org/docs/ai-sdk
-- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
 - Upstream: https://github.com/laravel/ai
 
 This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).

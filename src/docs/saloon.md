@@ -83,7 +83,6 @@
     - [Assertions](#assertions)
     - [Fixtures](#fixtures)
 - [Publishing Configuration and Stubs](#publishing-configuration-and-stubs)
-- [Differences From Saloon](#differences-from-saloon)
 - [Credits](#credits)
 
 <a name="introduction"></a>
@@ -1252,6 +1251,8 @@ $name = $xml === false ? null : (string) $xml->user->name;
 $title = $response->dom()->filter('title')->text();
 ```
 
+If your XML reader accepts a PSR-7 response, pass it `$response->toPsrResponse()`.
+
 <a name="saving-response-bodies"></a>
 ### Saving Response Bodies
 
@@ -1381,7 +1382,7 @@ Common statuses throw an exception named after them from the `Hypervel\Saloon\Ex
 | 503 | `ServiceUnavailableException` |
 | 504 | `GatewayTimeoutException` |
 
-These extend `ClientException` for 4xx responses and `ServerException` for 5xx responses, which other 4xx and 5xx responses throw directly. All of them extend `RequestException`, which other integration-defined failures throw.
+These extend `ClientException` for 4xx responses and `ServerException` for 5xx responses, which other 4xx and 5xx responses throw directly. All of them extend `RequestException`, which other integration-defined failures throw. Saloon's `RequestException` extends `Hypervel\Http\Client\RequestException`, so you can catch failed responses from either client in one place.
 
 A request that could not complete throws `FatalRequestException`. This includes failed connections and transfers that break while the response is being received, whatever status the partial response has.
 
@@ -2922,30 +2923,6 @@ php artisan vendor:publish --tag=saloon-stubs
 ```
 
 Set `saloon.integrations_path` to change where generated files are written. When the path is inside your application directory, generated classes follow it beneath your application's namespace, so `app_path('Integrations')` produces classes in `App\Integrations`. For a path outside the application directory, also set `saloon.integrations_namespace` to the namespace Composer loads from that path.
-
-<a name="differences-from-saloon"></a>
-## Differences From Saloon
-
-Hypervel Saloon keeps the connector, request, middleware, authentication, response, testing, OAuth 2, caching, pagination, and rate-limit concepts of Saloon while using Hypervel's framework services directly. When porting an existing integration, note the following differences:
-
-<div class="content-list" markdown="1">
-
-- The Laravel plugin and the cache, pagination, and rate-limit plugins are built in, using Hypervel's cache, collections, coroutine, and rate-limiter services.
-- Hypervel HTTP is the only transport. Requests are sent through a named [HTTP connection](#http-connections) instead of a sender, and there is no process-global `Config` class; register global middleware through `Saloon::middleware()`.
-- Requests and pending requests use the HTTP client's method names, such as `withHeader`, `withQueryParameters`, `withOptions`, `timeout`, and `withToken`, and their getters return plain values instead of upstream's repositories.
-- Connectors are read-only, since one connector may be shared by concurrent requests. Operation-specific authentication, middleware, debugging, mocks, and retries belong to requests, the `send` call, or the connector's `boot` method.
-- Retries use `retry` and `defaultRetryPolicy` instead of the `$tries`, `$retryInterval`, `$useExponentialBackoff`, and `$throwOnMaxTries` properties.
-- Coroutine-native [pools](#concurrent-requests) replace `sendAsync` and promises. Paginator concurrency uses the same bounded pool.
-- Responses extend Hypervel HTTP responses. Request exceptions extend the HTTP client's `RequestException` rather than `SaloonException`, so catch `RequestException` for failed responses.
-- Mock clients are matched when the request is sent, after request middleware has run. Fixture settings are configured through the `Saloon` facade and configuration file, and application-wide stray-request protection uses `Http::preventStrayRequests()`, which also applies to fixture recording.
-- OAuth 2 configuration is immutable, and authorization URLs return their paired state.
-- NTLM authentication is not included.
-- Rate limits use Hypervel `AdmissionPolicy` instances instead of Saloon's mutable limit and store abstractions.
-- The `xmlReader` response method is not included. Use the `xml` or `dom` methods, or install [XML Wrangler](https://github.com/saloonphp/xml-wrangler) and pass `$response->toPsrResponse()` to `XmlReader::fromPsrResponse()`.
-
-</div>
-
-The package's [DIFFERENCES.md](https://github.com/hypervel/components/blob/0.4/src/saloon/DIFFERENCES.md) documents API differences and their Hypervel equivalents.
 
 <a name="credits"></a>
 ## Credits

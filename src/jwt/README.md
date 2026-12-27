@@ -3,7 +3,6 @@
 Coroutine-safe JWT authentication guard, token manager, and blacklist support for Hypervel.
 
 - Documentation: https://hypervel.org/docs/jwt
-- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
 - Upstream:
   - https://github.com/PHP-Open-Source-Saver/jwt-auth
   - https://github.com/tymondesigns/jwt-auth

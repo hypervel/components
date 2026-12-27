@@ -42,6 +42,8 @@
 
 Hypervel Prompts is perfect for accepting user input in your [Artisan console commands](/docs/{{version}}/artisan#writing-commands), but it may also be used in any command-line PHP project.
 
+On terminals with decorated output, prompts preserve colors and hyperlinks but strip controls that could move the cursor, clear the screen or change the clipboard.
+
 > [!NOTE]
 > Hypervel Prompts supports macOS, Linux, and Windows with WSL. For more information, please see our documentation on [unsupported environments & fallbacks](#fallbacks).
 
@@ -1720,6 +1722,8 @@ Hypervel Prompts supports macOS, Linux, and Windows with WSL. If your terminal d
 
 > [!NOTE]
 > When using Hypervel Prompts with the Hypervel framework, fallbacks for each prompt have been configured for you and are enabled during tests or if terminal setup fails.
+
+Inside a coroutine, `interactive`, `fallbackWhen`, `fallbackUsing`, `setOutput` and `validateUsing` only affect that coroutine. Use `Coroutine::fork()` to pass its settings to a child. Set worker-wide defaults outside a coroutine.
 
 <a name="fallback-conditions"></a>
 #### Fallback Conditions

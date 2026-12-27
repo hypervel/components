@@ -41,7 +41,7 @@
 <a name="introduction"></a>
 ## Introduction
 
-Hypervel provides an expressive, minimal API around the [Guzzle HTTP client](http://docs.guzzlephp.org/en/stable/), allowing you to quickly make outgoing HTTP requests to communicate with other web applications. Hypervel's wrapper around Guzzle is focused on its most common use cases and a wonderful developer experience.
+Use Hypervel's HTTP client to send requests to other services, inspect their responses and [fake requests in tests](#testing).
 
 Before sending a real request, Hypervel returns the current execution's idle database sessions to their pools. Transactions and explicitly pinned sessions remain held. Code that needs the same database session across an HTTP call may use `DB::withPinnedSession()`. See [releasing and pinning database connections](/docs/{{version}}/database#releasing-and-pinning-connections).
 
@@ -1003,7 +1003,9 @@ $responses = parallel([
 
 Guzzle throws a `LogicException` if another coroutine tries to use a pending promise or drive a cURL multi-handler with active work. Completed results may be shared. When a coroutine exits, Hypervel cancels its unfinished native transfers and runs its queued callbacks in that same coroutine, allowing cancellation to reach dependent promises. Finish any work you need before returning from the coroutine.
 
-Hypervel installs `hypervel/guzzle` in place of `guzzlehttp/guzzle` and `hypervel/guzzle-promises` in place of `guzzlehttp/promises`, so these checks also cover third-party SDKs using Guzzle. Custom transports and other promise implementations remain responsible for their own coroutine safety. When supplying a custom handler, keep each active multi-handler within one coroutine. Once all its transfers finish, it may be reused by another coroutine.
+Hypervel installs `hypervel/guzzle` in place of `guzzlehttp/guzzle` and `hypervel/guzzle-promises` in place of `guzzlehttp/promises`, so these checks also cover third-party SDKs using Guzzle. When choosing an SDK, check that its Composer requirements allow `guzzlehttp/guzzle` 8, `guzzlehttp/promises` 3, and `guzzlehttp/psr7` 3.
+
+Custom transports and other promise implementations remain responsible for their own coroutine safety. When supplying a custom handler, keep each active multi-handler within one coroutine. Once all its transfers finish, it may be reused by another coroutine.
 
 <a name="connections"></a>
 ## Connections

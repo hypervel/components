@@ -3,7 +3,6 @@
 Build API integrations and SDKs on Hypervel's HTTP client with caching, pagination, and rate limiting.
 
 - Documentation: https://hypervel.org/docs/saloon
-- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
 - Upstream:
   - https://github.com/saloonphp/saloon
   - https://github.com/saloonphp/laravel-plugin

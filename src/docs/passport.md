@@ -250,7 +250,9 @@ Key management uses the default cache store for atomic locks. The store must be 
 <a name="porting-from-laravel"></a>
 ### Porting From Laravel
 
-Consult the [Passport porting guide](/docs/{{version}}/porting-from-laravel#passport) before moving an existing Laravel installation. Hypervel omits the implicit and password grants and deprecated management APIs, and changes credential storage and encryption. Use authorization code with PKCE or device authorization for user authentication.
+Start with Hypervel's [Passport migrations](#installation) and import your client registrations. Mark externally registered clients as `third_party = true` so Passport doesn't treat them as [first-party clients](#approving-the-request). Regenerate confidential client secrets and have users authorize again. Use authorization code with PKCE or device authorization for user authentication.
+
+Reissue access tokens, including personal access tokens. Check that resource servers read the client identifier from `client_id` and validate the [audience](#resource-indicators) separately.
 
 <a name="configuration"></a>
 ## Configuration
@@ -909,7 +911,7 @@ class Client extends BaseClient
 }
 ```
 
-The `firstParty()` method returns `true` only for ownerless clients whose `third_party` flag is `false`. Passport and MCP dynamic registration set that flag to `true`, keeping externally registered clients subject to consent. Import Laravel Passport data into Hypervel's schema using its migrations; adding only the trust flag or scope column is insufficient. Mark imported externally registered clients as `third_party=true`.
+The `firstParty()` method returns `true` only for ownerless clients whose `third_party` flag is `false`. Passport and MCP dynamic registration set that flag to `true`, keeping externally registered clients subject to consent.
 
 <a name="requesting-tokens-converting-authorization-codes-to-access-tokens"></a>
 #### Converting Authorization Codes to Access Tokens

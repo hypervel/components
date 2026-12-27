@@ -1447,7 +1447,7 @@ $users = DB::table('users')
     ->get();
 ```
 
-When searching several PostgreSQL columns, a row with a null column can still match the others. Multi-column full text indexes use the same expression, so these searches can use the index.
+When searching several PostgreSQL columns, Hypervel uses `coalesce` to treat each null search vector as empty. A row can still match on its other columns. If an existing multi-column full text index uses a different expression, recreate it with `fullText` so PostgreSQL can use it for these searches.
 
 <a name="vector-similarity-clauses"></a>
 ### Vector Similarity Clauses

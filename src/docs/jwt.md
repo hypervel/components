@@ -438,6 +438,8 @@ The JWT blacklist lets the package invalidate tokens before they naturally expir
 
 Blacklisting is enabled by default, so logging out or refreshing revokes the old token. Newly issued tokens include a `jti` claim, and each authenticated request checks the blacklist in the cache. While the blacklist is enabled, tokens must include a `jti` claim so they can be revoked. Enabling it rejects existing or externally issued tokens that lack this claim. If your application doesn't need to revoke tokens before they expire, you may set `JWT_BLACKLIST_ENABLED` to `false`; tokens then remain valid until they expire, even after logout.
 
+If you switch from another JWT implementation, rotate `JWT_SECRET` or your signing key pair and have clients sign in again. Otherwise, tokens revoked in the old store may still verify without a matching revocation in the new one.
+
 Blacklist entries are kept in your default cache store. You may choose another store using the `blacklist_store` option:
 
 ```php

@@ -40,7 +40,7 @@ Or, translation strings may be defined within JSON files that are placed within 
     es.json
 ```
 
-We'll discuss each approach to managing translation strings within this documentation.
+Restart workers after adding translation files. The default loader reads each language directory once per worker.
 
 <a name="publishing-the-language-files"></a>
 ### Publishing the Language Files
@@ -169,6 +169,8 @@ For this reason, Hypervel also provides support for defining translation strings
     "I love programming.": "Me encanta programar."
 }
 ```
+
+Each top-level value must be a string, an array or `null`. A `null` value leaves the key untranslated.
 
 #### Key / File Conflicts
 

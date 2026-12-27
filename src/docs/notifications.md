@@ -1548,6 +1548,8 @@ public function toSlack(object $notifiable): SlackMessage
 }
 ```
 
+Match the selected value against the second argument to `addOption` as a string. Hypervel preserves its case and punctuation.
+
 <a name="slack-confirmation-modals"></a>
 #### Confirmation Modals
 
