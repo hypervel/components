@@ -8,8 +8,10 @@ use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function basename;
+use function file_get_contents;
 use function file_put_contents;
 use function str_repeat;
+use function unlink;
 
 class MakeSkillCommandTest extends TestCase
 {

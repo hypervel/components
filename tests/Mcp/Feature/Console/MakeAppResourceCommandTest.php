@@ -8,6 +8,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function file_get_contents;
+
 class MakeAppResourceCommandTest extends TestCase
 {
     public function testCanCreateAnAppResourceClass(): void

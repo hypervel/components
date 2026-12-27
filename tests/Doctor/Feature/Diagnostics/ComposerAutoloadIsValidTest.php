@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
 use function file_put_contents;
+use function mkdir;
 
 class ComposerAutoloadIsValidTest extends TestCase
 {

@@ -33,13 +33,16 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
 use function hash;
 use function json_decode;
+use function mkdir;
 use function serialize;
 use function strlen;
 use function substr;
 use function time;
+use function unlink;
 
 class CacheFileStoreTest extends TestCase
 {

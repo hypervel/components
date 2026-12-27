@@ -56,6 +56,7 @@ use function token_get_all;
 use function touch;
 use function trim;
 use function ucfirst;
+use function unlink;
 
 class BladeCompiler extends Compiler
 {

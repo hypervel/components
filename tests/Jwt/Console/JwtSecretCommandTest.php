@@ -14,7 +14,9 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
+use function unlink;
 
 class JwtSecretCommandTest extends TestCase
 {

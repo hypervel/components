@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Symfony\Component\Process\Process;
 
 use function hrtime;
+use function mkdir;
 use function sprintf;
 use function str_contains;
 use function touch;

@@ -10,6 +10,7 @@ use RecursiveIteratorIterator;
 
 use function array_filter;
 use function array_values;
+use function file_get_contents;
 use function in_array;
 use function is_array;
 use function ltrim;

@@ -16,6 +16,7 @@ use Hypervel\Validation\Validator;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function file_get_contents;
 use function is_object;
 
 class ValidationFileRuleTest extends TestCase

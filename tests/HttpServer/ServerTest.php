@@ -45,6 +45,7 @@ use function array_keys;
 use function file_put_contents;
 use function Hypervel\Coroutine\wait;
 use function in_array;
+use function mkdir;
 
 class ServerTest extends TestCase
 {

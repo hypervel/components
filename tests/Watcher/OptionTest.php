@@ -15,6 +15,7 @@ use Hypervel\Watcher\WatchPathType;
 use InvalidArgumentException;
 
 use function dirname;
+use function mkdir;
 
 class OptionTest extends TestCase
 {

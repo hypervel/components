@@ -8,6 +8,7 @@ use Hypervel\Support\Env;
 use RuntimeException;
 use Throwable;
 
+use function fclose;
 use function fsockopen;
 use function sprintf;
 

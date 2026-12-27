@@ -18,6 +18,7 @@ use ReflectionClass;
 
 use function array_column;
 use function dirname;
+use function mkdir;
 use function touch;
 
 class FoundationDevCommandsTest extends TestCase

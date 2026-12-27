@@ -18,8 +18,11 @@ use Throwable;
 
 use function base64_decode;
 use function base64_encode;
+use function chmod;
 use function clearstatcache;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function preg_match;
 use function str_repeat;
 use function strlen;

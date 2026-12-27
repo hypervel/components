@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\HttpServer;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
 use Hypervel\Tests\TestCase;
 
+use function fclose;
 use function fwrite;
 use function is_resource;
 use function is_string;

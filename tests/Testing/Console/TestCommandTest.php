@@ -33,7 +33,9 @@ use function array_key_exists;
 use function array_values;
 use function basename;
 use function bin2hex;
+use function chmod;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function getenv;
@@ -43,16 +45,19 @@ use function implode;
 use function is_dir;
 use function is_file;
 use function is_string;
+use function mkdir;
 use function posix_geteuid;
 use function preg_match;
 use function putenv;
 use function random_bytes;
 use function realpath;
+use function rmdir;
 use function str_starts_with;
 use function strlen;
 use function substr;
 use function symlink;
 use function sys_get_temp_dir;
+use function unlink;
 
 class TestCommandTest extends TestCase
 {

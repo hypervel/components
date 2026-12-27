@@ -18,6 +18,7 @@ use Throwable;
 use function clearstatcache;
 use function getcwd;
 use function is_file;
+use function unlink;
 
 class ComposerScripts
 {

@@ -16,6 +16,7 @@ use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionProperty;
 
 use function dirname;
+use function file_get_contents;
 use function serialize;
 
 class RouteCachingTest extends TestCase

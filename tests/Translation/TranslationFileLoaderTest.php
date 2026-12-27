@@ -17,6 +17,7 @@ use RuntimeException;
 use function array_slice;
 use function dirname;
 use function file_put_contents;
+use function mkdir;
 
 class TranslationFileLoaderTest extends TestCase
 {

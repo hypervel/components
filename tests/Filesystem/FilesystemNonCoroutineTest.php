@@ -9,10 +9,13 @@ use Hypervel\Tests\TestCase;
 use Symfony\Component\Process\Process;
 
 use function dirname;
+use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function fwrite;
 use function getmypid;
 use function is_dir;
+use function mkdir;
 use function rewind;
 use function str_repeat;
 use function strlen;

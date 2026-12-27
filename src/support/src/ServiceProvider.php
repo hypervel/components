@@ -27,6 +27,7 @@ use function array_replace_recursive;
 use function array_unique;
 use function clearstatcache;
 use function file_exists;
+use function fileperms;
 use function func_get_args;
 use function function_exists;
 use function is_array;

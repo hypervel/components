@@ -12,8 +12,11 @@ use Symfony\Component\Yaml\Yaml;
 
 use function array_column;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function glob;
+use function mkdir;
 use function publishAaguids;
 
 require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';

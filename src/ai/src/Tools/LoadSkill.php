@@ -24,6 +24,7 @@ use Symfony\Component\Finder\SplFileInfo;
 use function array_key_exists;
 use function array_keys;
 use function dirname;
+use function file_get_contents;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
 use function implode;

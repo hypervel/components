@@ -12,6 +12,7 @@ use Psr\Http\Message\StreamInterface;
 
 use function array_shift;
 use function count;
+use function file_get_contents;
 
 class ResponseSequence
 {

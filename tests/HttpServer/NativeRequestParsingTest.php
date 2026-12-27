@@ -11,6 +11,7 @@ use Hypervel\Tests\TestCase;
 use Swoole\Http\Request;
 
 use function array_keys;
+use function file_get_contents;
 use function file_put_contents;
 use function implode;
 use function is_uploaded_file;

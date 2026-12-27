@@ -16,6 +16,8 @@ use function curl_init;
 use function curl_setopt_array;
 use function defined;
 use function explode;
+use function fclose;
+use function file_get_contents;
 use function fwrite;
 use function gzdecode;
 use function gzencode;

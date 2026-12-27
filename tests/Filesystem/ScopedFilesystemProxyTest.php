@@ -35,6 +35,7 @@ use TypeError;
 
 use function basename;
 use function dirname;
+use function fclose;
 use function file_put_contents;
 use function fwrite;
 use function Hypervel\Coroutine\parallel;

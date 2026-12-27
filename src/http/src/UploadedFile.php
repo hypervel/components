@@ -13,6 +13,7 @@ use Hypervel\Support\Traits\Macroable;
 use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
+use function file_get_contents;
 use function is_array;
 use function is_null;
 use function is_string;

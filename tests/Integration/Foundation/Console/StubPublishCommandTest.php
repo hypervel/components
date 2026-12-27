@@ -18,7 +18,9 @@ use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function chmod;
 use function dirname;
+use function fileperms;
 
 class StubPublishCommandTest extends TestCase
 {

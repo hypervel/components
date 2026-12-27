@@ -18,6 +18,7 @@ use function dirname;
 use function file_put_contents;
 use function getenv;
 use function is_dir;
+use function mkdir;
 use function putenv;
 
 class LoadEnvironmentVariablesTest extends TestCase

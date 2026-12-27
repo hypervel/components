@@ -16,7 +16,9 @@ use ReflectionMethod;
 use RuntimeException;
 use Throwable;
 
+use function fclose;
 use function fflush;
+use function file_get_contents;
 use function file_put_contents;
 use function ftruncate;
 use function fwrite;
@@ -26,6 +28,7 @@ use function is_file;
 use function json_decode;
 use function json_encode;
 use function max;
+use function mkdir;
 use function pcntl_fork;
 use function pcntl_waitpid;
 use function pcntl_wexitstatus;

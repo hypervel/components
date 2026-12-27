@@ -38,6 +38,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
 use function array_keys;
 use function count;
+use function fclose;
 use function get_object_vars;
 use function reset;
 use function str_repeat;

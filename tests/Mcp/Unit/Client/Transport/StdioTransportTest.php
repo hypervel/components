@@ -23,6 +23,7 @@ use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function file_get_contents;
 use function Hypervel\Coroutine\parallel;
 use function is_file;
 use function json_decode;

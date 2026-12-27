@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
 use function base64_decode;
 use function base64_encode;
+use function file_get_contents;
 use function getimagesizefromstring;
 use function imagecolorallocate;
 use function imagecreatetruecolor;

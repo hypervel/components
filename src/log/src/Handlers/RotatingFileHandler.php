@@ -25,10 +25,13 @@ use function is_file;
 use function is_link;
 use function is_writable;
 use function preg_match;
+use function rmdir;
+use function scandir;
 use function strcmp;
 use function strrpos;
 use function strtr;
 use function substr;
+use function unlink;
 use function usort;
 
 class RotatingFileHandler extends MonologRotatingFileHandler

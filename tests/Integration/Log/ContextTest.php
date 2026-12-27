@@ -22,10 +22,12 @@ use Override;
 use RuntimeException;
 
 use function array_merge;
+use function file_get_contents;
 use function file_put_contents;
 use function is_file;
 use function serialize;
 use function trim;
+use function unlink;
 
 class ContextTest extends TestCase
 {

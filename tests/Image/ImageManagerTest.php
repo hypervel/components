@@ -33,6 +33,8 @@ use TypeError;
 use WeakReference;
 
 use function base64_encode;
+use function fclose;
+use function file_get_contents;
 use function ftell;
 use function fwrite;
 use function gc_disable;

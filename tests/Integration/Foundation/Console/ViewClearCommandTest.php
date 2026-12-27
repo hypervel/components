@@ -16,6 +16,8 @@ use RuntimeException;
 
 use function file_put_contents;
 use function hash;
+use function mkdir;
+use function scandir;
 
 class ViewClearCommandTest extends TestCase
 {

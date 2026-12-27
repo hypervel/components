@@ -39,6 +39,7 @@ use Throwable;
 use function abs;
 use function array_merge;
 use function base64_encode;
+use function fclose;
 use function fwrite;
 use function hash;
 use function in_array;

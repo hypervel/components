@@ -13,6 +13,7 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
+use function file_get_contents;
 use function strpos;
 use function substr;
 

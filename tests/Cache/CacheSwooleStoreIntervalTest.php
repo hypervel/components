@@ -30,6 +30,7 @@ use function array_map;
 use function count;
 use function dirname;
 use function file_put_contents;
+use function mkdir;
 use function serialize;
 use function unserialize;
 

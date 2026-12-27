@@ -9,6 +9,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function fclose;
 use function fwrite;
 use function Hypervel\Coroutine\parallel;
 use function implode;

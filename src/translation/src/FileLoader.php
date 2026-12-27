@@ -21,6 +21,7 @@ use function is_dir;
 use function is_null;
 use function is_string;
 use function json_decode;
+use function scandir;
 
 class FileLoader implements Loader
 {

@@ -10,6 +10,8 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use RuntimeException;
 
+use function file_get_contents;
+use function fileperms;
 use function is_file;
 use function str_replace;
 

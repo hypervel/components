@@ -34,6 +34,7 @@ use function Hypervel\Filesystem\join_paths;
 use function ob_get_clean;
 use function ob_start;
 use function realpath;
+use function scandir;
 use function str_contains;
 use function str_repeat;
 use function trim;

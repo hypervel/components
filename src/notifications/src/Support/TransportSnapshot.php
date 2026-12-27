@@ -25,6 +25,7 @@ use Throwable;
 
 use function count;
 use function explode;
+use function fclose;
 use function fwrite;
 use function get_mangled_object_vars;
 use function in_array;

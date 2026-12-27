@@ -14,9 +14,12 @@ use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\Exception\PartialFileException;
 use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 
+use function chmod;
+use function file_get_contents;
 use function file_put_contents;
 use function get_error_handler;
 use function hex2bin;
+use function mkdir;
 use function restore_error_handler;
 use function set_error_handler;
 use function stream_wrapper_unregister;

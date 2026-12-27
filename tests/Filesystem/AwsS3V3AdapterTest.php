@@ -39,6 +39,7 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function fclose;
 use function fread;
 use function fwrite;
 use function gzencode;

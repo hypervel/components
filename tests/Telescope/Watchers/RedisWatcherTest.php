@@ -18,6 +18,8 @@ use JsonSerializable;
 use ReflectionClass;
 use RuntimeException;
 
+use function fclose;
+
 #[WithConfig('telescope.watchers', [
     RedisWatcher::class => true,
 ])]

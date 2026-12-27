@@ -114,7 +114,7 @@ class ValidationPlanExecutorTest extends TestCase
             $this->assertTrue($validator->publicExecuteInline($check, $stringable, 'field'));
             $this->assertFalse($validator->publicExecuteInline($check, $resource, 'field'));
         } finally {
-            fclose($resource);
+            \fclose($resource);
         }
     }
 
@@ -219,7 +219,7 @@ class ValidationPlanExecutorTest extends TestCase
             $this->assertSame(0, $stringable->casts);
             $this->assertSame(0, $file->reads);
         } finally {
-            fclose($resource);
+            \fclose($resource);
         }
     }
 

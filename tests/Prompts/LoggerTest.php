@@ -11,6 +11,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use RuntimeException;
 
+use function fclose;
 use function feof;
 use function fread;
 use function hrtime;

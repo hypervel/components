@@ -20,6 +20,7 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
 use Throwable;
 
+use function file_get_contents;
 use function get_error_handler;
 
 class DnsValidationTest extends TestCase

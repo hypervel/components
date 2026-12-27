@@ -25,6 +25,7 @@ use Webauthn\PublicKeyCredentialUserEntity;
 use Webauthn\TrustPath\EmptyTrustPath;
 
 use function dirname;
+use function file_get_contents;
 use function random_bytes;
 
 class WebAuthnTest extends TestCase

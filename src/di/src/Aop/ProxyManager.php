@@ -14,6 +14,7 @@ use Throwable;
 use function array_keys;
 use function basename;
 use function explode;
+use function fclose;
 use function fgets;
 use function glob;
 use function hash;

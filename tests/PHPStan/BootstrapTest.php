@@ -24,6 +24,7 @@ use function implode;
 use function in_array;
 use function json_decode;
 use function json_encode;
+use function mkdir;
 use function sort;
 use function str_replace;
 

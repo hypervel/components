@@ -15,6 +15,7 @@ use SplFileInfo;
 
 use function class_exists;
 use function dirname;
+use function file_get_contents;
 use function method_exists;
 use function str_replace;
 use function strlen;

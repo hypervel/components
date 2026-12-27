@@ -10,6 +10,7 @@ use JsonException;
 
 use function array_merge;
 use function dirname;
+use function file_get_contents;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
 use function json_decode;

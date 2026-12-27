@@ -23,6 +23,7 @@ use ReflectionProperty;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
+use function file_get_contents;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\testbench_path;

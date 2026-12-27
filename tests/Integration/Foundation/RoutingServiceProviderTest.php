@@ -9,6 +9,7 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 
+use function file_get_contents;
 use function gzdecode;
 use function http_build_query;
 

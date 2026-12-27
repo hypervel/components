@@ -9,6 +9,8 @@ use Override;
 use RuntimeException;
 use Symfony\Component\Finder\SplFileInfo;
 
+use function file_get_contents;
+
 /**
  * @TODO: Remove once the minimum symfony/finder version no longer captures
  * other coroutines' warnings during getContents().

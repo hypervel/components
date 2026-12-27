@@ -15,6 +15,7 @@ use Sentry\Frame;
 use Sentry\Options;
 use Sentry\Serializer\RepresentationSerializer;
 
+use function fclose;
 use function stream_socket_server;
 use function symlink;
 

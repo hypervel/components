@@ -37,6 +37,7 @@ use function array_values;
 use function base64_decode;
 use function base64_encode;
 use function explode;
+use function file_get_contents;
 use function hash_hmac;
 use function implode;
 use function ini_set;

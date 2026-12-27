@@ -27,6 +27,7 @@ use function array_map;
 use function basename;
 use function count;
 use function explode;
+use function file_get_contents;
 use function filesize;
 use function hash;
 use function implode;

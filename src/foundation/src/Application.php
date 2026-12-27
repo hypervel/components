@@ -53,6 +53,7 @@ use function class_exists;
 use function count;
 use function dirname;
 use function extension_loaded;
+use function file_get_contents;
 use function filter_var;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Support\enum_value;

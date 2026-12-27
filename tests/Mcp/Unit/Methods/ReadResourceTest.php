@@ -24,6 +24,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 use function base64_encode;
+use function file_get_contents;
 use function json_decode;
 
 class ReadResourceTest extends TestCase

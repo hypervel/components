@@ -20,6 +20,7 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Process\Process;
 
 use function dirname;
+use function file_get_contents;
 use function str_contains;
 use function substr;
 use function trim;

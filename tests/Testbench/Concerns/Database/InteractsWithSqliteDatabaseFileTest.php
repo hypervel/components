@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
+use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_string;

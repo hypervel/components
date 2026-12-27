@@ -24,6 +24,7 @@ use function array_unique;
 use function array_values;
 use function class_exists;
 use function dirname;
+use function file_get_contents;
 use function json_decode;
 use function preg_match;
 use function preg_quote;

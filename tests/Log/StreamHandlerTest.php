@@ -26,8 +26,11 @@ use Throwable;
 use UnexpectedValueException;
 
 use function closedir;
+use function fclose;
+use function file_get_contents;
 use function Hypervel\Coroutine\parallel;
 use function is_resource;
+use function mkdir;
 use function opendir;
 use function readdir;
 use function realpath;

@@ -80,6 +80,7 @@ use function file_put_contents;
 use function is_file;
 use function json_decode;
 use function json_encode;
+use function mkdir;
 use function putenv;
 use function substr_count;
 use function trim;

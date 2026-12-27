@@ -11,6 +11,7 @@ use Hypervel\Testbench\TestCase;
 use Monolog\LogRecord;
 
 use function is_file;
+use function unlink;
 
 class ContextLoggingIntegrationTest extends TestCase
 {

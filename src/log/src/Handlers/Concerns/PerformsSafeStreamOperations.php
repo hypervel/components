@@ -12,14 +12,17 @@ use Monolog\LogRecord;
 use Monolog\Utils;
 use UnexpectedValueException;
 
+use function chmod;
 use function clearstatcache;
 use function dirname;
+use function fclose;
 use function fileinode;
 use function fstat;
 use function fwrite;
 use function is_array;
 use function is_dir;
 use function is_resource;
+use function mkdir;
 use function sprintf;
 use function str_starts_with;
 use function stream_set_chunk_size;

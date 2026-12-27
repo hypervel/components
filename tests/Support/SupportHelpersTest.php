@@ -40,6 +40,7 @@ use function class_alias;
 use function implode;
 use function is_object;
 use function mb_convert_encoding;
+use function mkdir;
 use function next;
 use function strtolower;
 

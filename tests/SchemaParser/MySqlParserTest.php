@@ -21,6 +21,7 @@ use function array_column;
 use function array_fill;
 use function array_keys;
 use function array_map;
+use function file_get_contents;
 
 class MySqlParserTest extends TestCase
 {

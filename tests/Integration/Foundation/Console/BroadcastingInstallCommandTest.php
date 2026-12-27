@@ -27,11 +27,15 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Exception\ProcessFailedException as SymfonyProcessFailedException;
 
 use function base64_decode;
+use function chmod;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function is_dir;
 use function is_file;
 use function json_encode;
+use function mkdir;
 use function str_repeat;
 use function strlen;
 use function substr;

@@ -8,6 +8,7 @@ use Hypervel\Engine\Channel;
 use RuntimeException;
 use Throwable;
 
+use function fclose;
 use function fread;
 use function Hypervel\Coroutine\go;
 use function is_int;

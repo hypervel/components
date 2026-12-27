@@ -85,6 +85,8 @@ use WeakReference;
 use function array_key_exists;
 use function count;
 use function explode;
+use function fclose;
+use function file_get_contents;
 use function fread;
 use function ftell;
 use function fwrite;

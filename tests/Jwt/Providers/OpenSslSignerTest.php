@@ -13,6 +13,7 @@ use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Signer\Rsa;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_get_contents;
 use function openssl_pkey_export;
 use function openssl_pkey_get_details;
 use function openssl_pkey_get_private;

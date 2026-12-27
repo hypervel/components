@@ -39,11 +39,13 @@ use function array_merge;
 use function base64_encode;
 use function date_default_timezone_get;
 use function date_default_timezone_set;
+use function file_get_contents;
 use function file_put_contents;
 use function json_decode;
 use function json_encode;
 use function time;
 use function trim;
+use function unlink;
 
 class MaintenanceModeTest extends TestCase
 {

@@ -10,6 +10,7 @@ use Sentry\FrameBuilder;
 use Sentry\Options;
 use Sentry\Serializer\RepresentationSerializerInterface;
 
+use function file_get_contents;
 use function mb_strlen;
 use function mb_substr;
 use function preg_match;

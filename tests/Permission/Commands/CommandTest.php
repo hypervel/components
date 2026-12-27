@@ -25,6 +25,7 @@ use function array_values;
 use function file_put_contents;
 use function glob;
 use function str_replace;
+use function unlink;
 
 class CommandTest extends TestCase
 {

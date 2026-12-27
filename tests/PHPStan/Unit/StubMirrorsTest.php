@@ -23,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function file_get_contents;
 use function in_array;
 use function is_array;
 use function preg_replace;

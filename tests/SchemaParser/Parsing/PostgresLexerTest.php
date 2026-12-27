@@ -16,6 +16,7 @@ use function array_column;
 use function array_fill;
 use function array_filter;
 use function explode;
+use function file_get_contents;
 use function implode;
 use function str_contains;
 use function str_repeat;

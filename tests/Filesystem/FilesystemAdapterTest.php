@@ -65,7 +65,10 @@ use Swoole\Runtime;
 use Throwable;
 
 use function basename;
+use function chmod;
 use function dirname;
+use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function fwrite;
 use function get_class;
@@ -73,6 +76,7 @@ use function implode;
 use function is_resource;
 use function is_writable;
 use function json_encode;
+use function mkdir;
 use function rewind;
 use function str_contains;
 use function str_repeat;

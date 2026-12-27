@@ -17,6 +17,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
+use function fclose;
+use function file_get_contents;
 use function fsockopen;
 use function hrtime;
 use function parse_url;

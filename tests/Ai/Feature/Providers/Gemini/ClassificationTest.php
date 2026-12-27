@@ -25,6 +25,7 @@ use JsonException;
 
 use function array_key_exists;
 use function base64_encode;
+use function file_get_contents;
 use function is_object;
 use function json_decode;
 

@@ -13,9 +13,14 @@ use JsonException;
 use RuntimeException;
 use stdClass;
 
+use function chmod;
+use function fclose;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function json_decode;
 use function json_encode;
+use function mkdir;
 
 class ComposerFileTest extends TestCase
 {

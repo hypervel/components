@@ -27,7 +27,9 @@ use function getcwd;
 use function interface_exists;
 use function is_dir;
 use function iterator_to_array;
+use function mkdir;
 use function touch;
+use function unlink;
 use function var_export;
 
 class EventServiceProviderTest extends TestCase

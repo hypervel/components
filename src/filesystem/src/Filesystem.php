@@ -26,14 +26,18 @@ use Throwable;
 use UnexpectedValueException;
 
 use function basename;
+use function chmod;
 use function class_exists;
 use function clearstatcache;
 use function copy;
 use function dirname;
 use function extract;
+use function fclose;
 use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
+use function fileperms;
 use function filesize;
 use function filetype;
 use function finfo_file;
@@ -42,6 +46,7 @@ use function func_get_args;
 use function function_exists;
 use function glob;
 use function hash_equals;
+use function hash_file;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -50,8 +55,11 @@ use function is_readable;
 use function is_writable;
 use function iterator_to_array;
 use function json_decode;
+use function mkdir;
 use function pathinfo;
 use function realpath;
+use function rename;
+use function rmdir;
 use function rtrim;
 use function sprintf;
 use function str_replace;
@@ -61,7 +69,9 @@ use function strlen;
 use function strncasecmp;
 use function substr;
 use function symlink;
+use function tempnam;
 use function umask;
+use function unlink;
 
 class Filesystem
 {

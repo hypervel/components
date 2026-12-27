@@ -38,7 +38,9 @@ use Swoole\Server as SwooleServer;
 use Swoole\Server\Port as SwoolePort;
 
 use function array_map;
+use function file_get_contents;
 use function ini_set;
+use function mkdir;
 
 class ServerTest extends TestCase
 {

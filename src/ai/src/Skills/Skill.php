@@ -9,6 +9,7 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 use function basename;
+use function file_get_contents;
 use function is_file;
 use function is_scalar;
 use function is_string;

@@ -19,6 +19,7 @@ use UnexpectedValueException;
 use function array_combine;
 use function array_keys;
 use function array_map;
+use function file_get_contents;
 use function getenv;
 use function putenv;
 use function str_contains;

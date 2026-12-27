@@ -31,11 +31,13 @@ use Swoole\Coroutine\CanceledException;
 use Swoole\Event;
 use Throwable;
 
+use function file_get_contents;
 use function hrtime;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\wait;
 use function ini_set;
+use function mkdir;
 use function usleep;
 
 class CoroutineTest extends TestCase

@@ -36,6 +36,7 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_merge;
+use function file_get_contents;
 use function http_build_query;
 use function json_encode;
 use function str_repeat;

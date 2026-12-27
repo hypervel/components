@@ -8,6 +8,7 @@ use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 
 use function basename;
+use function file_get_contents;
 
 trait HasLocalContent
 {

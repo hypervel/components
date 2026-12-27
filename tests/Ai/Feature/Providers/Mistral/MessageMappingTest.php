@@ -30,6 +30,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function base64_encode;
+use function file_get_contents;
 use function Hypervel\Ai\agent;
 use function is_array;
 use function json_decode;

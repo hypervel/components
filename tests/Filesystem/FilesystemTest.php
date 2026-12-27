@@ -22,13 +22,16 @@ use Symfony\Component\Process\Process;
 
 use function base_convert;
 use function basename;
+use function chmod;
 use function copy;
 use function dirname;
 use function escapeshellarg;
 use function exec;
 use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
+use function fileperms;
 use function ftruncate;
 use function function_exists;
 use function get_error_handler;
@@ -44,11 +47,13 @@ use function is_writable;
 use function json_encode;
 use function mb_strlen;
 use function min;
+use function mkdir;
 use function posix_geteuid;
 use function publishAaguids;
 use function readlink;
 use function realpath;
 use function restore_error_handler;
+use function scandir;
 use function set_error_handler;
 use function sort;
 use function sprintf;
@@ -64,6 +69,7 @@ use function symlink;
 use function sys_get_temp_dir;
 use function touch;
 use function umask;
+use function unlink;
 use function var_export;
 
 class FilesystemTest extends TestCase

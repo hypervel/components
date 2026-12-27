@@ -25,6 +25,7 @@ use function basename;
 use function dirname;
 use function file_put_contents;
 use function glob;
+use function mkdir;
 use function sort;
 
 class VendorPublishCommandTest extends TestCase

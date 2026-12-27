@@ -8,6 +8,7 @@ use Hypervel\Engine\Http\V2\Client as Http2Client;
 use Hypervel\Engine\Http\V2\Request as Http2Request;
 use RuntimeException;
 
+use function fclose;
 use function fgets;
 use function fwrite;
 use function is_resource;

@@ -33,6 +33,7 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function call_user_func;
+use function file_get_contents;
 use function in_array;
 
 class Telescope

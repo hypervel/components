@@ -16,10 +16,13 @@ use function getmypid;
 use function Hypervel\Support\php_binary;
 use function Hypervel\Testbench\package_path;
 use function is_dir;
+use function mkdir;
 use function realpath;
+use function rmdir;
 use function str_replace;
 use function sys_get_temp_dir;
 use function uniqid;
+use function unlink;
 use function var_export;
 
 class CommanderPathResolutionTest extends TestCase

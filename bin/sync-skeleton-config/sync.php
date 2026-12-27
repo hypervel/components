@@ -36,6 +36,7 @@ use function basename;
 use function count;
 use function dirname;
 use function explode;
+use function file_get_contents;
 use function file_put_contents;
 use function fwrite;
 use function glob;
@@ -44,6 +45,7 @@ use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
+use function mkdir;
 use function preg_match;
 use function preg_quote;
 use function rtrim;
@@ -53,6 +55,7 @@ use function strlen;
 use function strtolower;
 use function substr;
 use function substr_replace;
+use function unlink;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 

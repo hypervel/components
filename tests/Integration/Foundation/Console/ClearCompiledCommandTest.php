@@ -11,7 +11,9 @@ use RuntimeException;
 use function dirname;
 use function file_put_contents;
 use function is_dir;
+use function mkdir;
 use function stream_wrapper_unregister;
+use function unlink;
 
 class ClearCompiledCommandTest extends TestCase
 {

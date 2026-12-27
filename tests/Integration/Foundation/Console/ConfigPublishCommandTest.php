@@ -19,10 +19,14 @@ use Symfony\Component\Finder\Finder;
 
 use function array_diff_key;
 use function basename;
+use function chmod;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function is_file;
 use function sort;
+use function unlink;
 
 class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 {

@@ -9,6 +9,7 @@ use Hypervel\Support\Str;
 use Throwable;
 
 use function explode;
+use function file_get_contents;
 use function max;
 
 class ExceptionContext

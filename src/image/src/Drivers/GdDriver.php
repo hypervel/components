@@ -12,6 +12,7 @@ use Intervention\Image\Interfaces\ImageManagerInterface;
 use Swoole\Process;
 
 use function array_all;
+use function file_get_contents;
 use function hexdec;
 use function imagecreatetruecolor;
 use function imagegif;

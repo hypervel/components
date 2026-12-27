@@ -20,6 +20,7 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 use function dirname;
+use function file_get_contents;
 use function touch;
 
 class ArtisanCommandTest extends TestCase

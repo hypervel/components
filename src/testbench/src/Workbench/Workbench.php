@@ -28,6 +28,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_merge;
 use function class_exists;
+use function file_get_contents;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\workbench_path;

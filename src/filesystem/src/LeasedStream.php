@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
+use function fclose;
 use function feof;
 use function fread;
 use function fseek;

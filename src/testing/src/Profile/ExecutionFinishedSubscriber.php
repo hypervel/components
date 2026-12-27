@@ -13,6 +13,7 @@ use function file_put_contents;
 use function getmypid;
 use function is_dir;
 use function json_encode;
+use function mkdir;
 use function sprintf;
 use function strlen;
 

@@ -16,6 +16,9 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function chmod;
+use function fileperms;
+
 class GeneratorCommandTest extends TestCase
 {
     use VerifiesDoubles;

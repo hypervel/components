@@ -12,6 +12,7 @@ use Symfony\Component\Process\Process;
 
 use function chr;
 use function dirname;
+use function fclose;
 use function feof;
 use function fgets;
 use function fwrite;

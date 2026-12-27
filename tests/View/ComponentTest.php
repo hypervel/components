@@ -24,6 +24,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
+use function file_get_contents;
 use function file_put_contents;
 use function filesize;
 use function hash;

@@ -18,7 +18,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
+use function file_get_contents;
 use function file_put_contents;
+use function mkdir;
 use function readlink;
 use function symlink;
 use function touch;

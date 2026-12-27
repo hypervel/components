@@ -15,6 +15,7 @@ use function getmypid;
 use function is_file;
 use function random_bytes;
 use function sys_get_temp_dir;
+use function unlink;
 
 class Coverage
 {

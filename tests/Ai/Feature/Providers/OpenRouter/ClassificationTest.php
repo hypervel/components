@@ -23,6 +23,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function base64_encode;
+use function file_get_contents;
 use function json_decode;
 
 class ClassificationTest extends TestCase

@@ -11,6 +11,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 
 use function copy;
+use function mkdir;
 
 #[WithConfig('database.default', 'sqlite')]
 #[WithConfig('database.connections.sqlite.database', ':memory:')]

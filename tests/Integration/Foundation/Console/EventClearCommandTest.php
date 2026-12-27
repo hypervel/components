@@ -13,6 +13,8 @@ use RuntimeException;
 use function dirname;
 use function file_put_contents;
 use function is_dir;
+use function mkdir;
+use function unlink;
 
 class EventClearCommandTest extends TestCase
 {

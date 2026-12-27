@@ -14,6 +14,7 @@ use function array_column;
 use function array_map;
 use function dirname;
 use function file_exists;
+use function file_get_contents;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
 use function in_array;

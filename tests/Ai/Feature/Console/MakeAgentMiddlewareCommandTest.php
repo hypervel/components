@@ -7,6 +7,8 @@ namespace Hypervel\Tests\Ai\Feature\Console;
 use Hypervel\Support\Facades\File;
 use Hypervel\Tests\Ai\TestCase;
 
+use function file_get_contents;
+
 class MakeAgentMiddlewareCommandTest extends TestCase
 {
     /**

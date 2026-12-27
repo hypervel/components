@@ -41,6 +41,7 @@ use ReflectionProperty;
 use function array_keys;
 use function array_map;
 use function dirname;
+use function file_get_contents;
 use function in_array;
 use function sprintf;
 use function str_replace;

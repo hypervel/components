@@ -32,6 +32,7 @@ use UnitEnum;
 use function array_any;
 use function array_filter;
 use function dirname;
+use function file_get_contents;
 use function str_contains;
 use function str_starts_with;
 use function strtolower;

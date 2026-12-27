@@ -31,6 +31,7 @@ use function file_put_contents;
 use function is_dir;
 use function json_decode;
 use function json_encode;
+use function mkdir;
 
 class ResponseTest extends TestCase
 {

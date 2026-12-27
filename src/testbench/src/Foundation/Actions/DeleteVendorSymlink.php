@@ -11,6 +11,7 @@ use function clearstatcache;
 use function dirname;
 use function file_exists;
 use function Hypervel\Testbench\is_symlink;
+use function unlink;
 
 /**
  * @internal

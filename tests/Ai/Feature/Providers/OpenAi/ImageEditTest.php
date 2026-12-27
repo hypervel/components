@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function base64_encode;
+use function file_get_contents;
 use function str_ends_with;
 
 class ImageEditTest extends TestCase

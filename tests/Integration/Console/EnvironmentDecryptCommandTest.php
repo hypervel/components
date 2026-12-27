@@ -17,6 +17,8 @@ use Swoole\Coroutine\CanceledException;
 
 use function array_key_exists;
 use function base64_encode;
+use function chmod;
+use function fileperms;
 use function strlen;
 use function substr;
 

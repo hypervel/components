@@ -11,6 +11,7 @@ use Hypervel\Http\Request;
 use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
 use Throwable;
 
+use function file_get_contents;
 use function is_file;
 
 class Renderer

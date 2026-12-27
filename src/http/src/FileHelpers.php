@@ -9,7 +9,9 @@ use Hypervel\Support\Str;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\File as SymfonyFile;
 
+use function chmod;
 use function getimagesize;
+use function rename;
 use function rtrim;
 use function sprintf;
 use function strip_tags;

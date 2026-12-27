@@ -25,6 +25,7 @@ use function array_push;
 use function compact;
 use function count;
 use function explode;
+use function fclose;
 use function feof;
 use function fread;
 use function fseek;
@@ -43,6 +44,7 @@ use function str_contains;
 use function strlen;
 use function strtolower;
 use function trim;
+use function unlink;
 
 class ResponseBridge
 {

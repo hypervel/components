@@ -17,9 +17,12 @@ use Swoole\Coroutine\CanceledException;
 
 use function file_put_contents;
 use function min;
+use function mkdir;
+use function rename;
 use function stream_wrapper_unregister;
 use function strlen;
 use function substr;
+use function unlink;
 use function usleep;
 
 class LockableFileTest extends TestCase

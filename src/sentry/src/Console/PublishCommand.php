@@ -14,6 +14,7 @@ use Sentry\Dsn;
 use Throwable;
 
 use function array_keys;
+use function file_get_contents;
 
 class PublishCommand extends Command
 {

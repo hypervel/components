@@ -22,6 +22,7 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 
 use function file_exists;
+use function file_get_contents;
 
 class McpServiceProvider extends ServiceProvider
 {

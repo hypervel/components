@@ -12,9 +12,14 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function chmod;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function is_dir;
+use function mkdir;
+use function unlink;
 
 class EventCacheCommandTest extends TestCase
 {

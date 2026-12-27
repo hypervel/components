@@ -28,6 +28,7 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_slice;
+use function file_get_contents;
 use function getimagesizefromstring;
 use function imagecolorallocate;
 use function imagecolorallocatealpha;
