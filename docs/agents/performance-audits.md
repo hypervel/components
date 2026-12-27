@@ -1,6 +1,6 @@
 # Performance Engineering for Persistent Workers
 
-For profiling, benchmarking and performance audits, start with [Performance](../../AGENTS.md#performance) and [Coroutine and Worker-Lifetime State](../../AGENTS.md#coroutine-and-worker-lifetime-state). Follow the repository’s approval rules. This guide grants no additional authority.
+For profiling, benchmarking and performance audits, start with [Performance](../../AGENTS.md#performance) and [Coroutine and Worker-Lifetime State](runtime.md#coroutine-and-worker-lifetime-state). Follow the repository’s approval rules. This guide grants no additional authority.
 
 Choose the measure that describes the problem. A busy worker can improve even when the median time of one isolated call barely moves. Consider CPU, allocations, round trips, time holding scarce resources, pauses and memory under sustained load.
 

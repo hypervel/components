@@ -1,8 +1,8 @@
 # Porting Hyperf Code to Hypervel
 
-Read this guide only when porting a Hyperf package or update. It covers the Hyperf side of the conversion: container calls, ConfigProviders, listeners/events, and tests. Hypervel's own container semantics, binding patterns, and alias rules live in the Container section of `AGENTS.md` — this doc assumes you have read them.
+Read this guide only when porting a Hyperf package or update. It covers the Hyperf side of the conversion: container calls, ConfigProviders, listeners/events, and tests. Hypervel's own container semantics, binding patterns, and alias rules live in the [Container section](runtime.md#container) — this doc assumes you have read them.
 
-Hyperf ports do not aim for upstream fidelity. The preserve-upstream rules under Porting Packages in `AGENTS.md` exist for upstreams we keep merging from — Laravel first-party and Laravel-ecosystem packages — and Hyperf is neither: it's a historical reference. Adapt ported code fully to Hypervel structure, style, and naming, including cleaning up variable and method names, following this guide.
+Hyperf ports do not aim for upstream fidelity. The preserve-upstream rules under [Porting Packages](porting.md#porting-packages) exist for upstreams we keep merging from — Laravel first-party and Laravel-ecosystem packages — and Hyperf is neither: it's a historical reference. Adapt ported code fully to Hypervel structure, style, and naming, including cleaning up variable and method names, following this guide.
 
 ## Container Conversion
 
@@ -97,7 +97,7 @@ Once the entries have been migrated, delete the ConfigProvider. Do not keep Hype
 
 ### Translate bindings into Hypervel container patterns
 
-Do not copy Hyperf dependency registrations mechanically. Hyperf dependency entries often rely on Hyperf container behavior, while Hypervel has `bind()`, `singleton()`, `scoped()`, aliases, and auto-singletoning. Choose binding types and keys per the Container section in `AGENTS.md` (binding-type choice, binding patterns, alias rules). Additionally:
+Do not copy Hyperf dependency registrations mechanically. Hyperf dependency entries often rely on Hyperf container behavior, while Hypervel has `bind()`, `singleton()`, `scoped()`, aliases, and auto-singletoning. Choose binding types and keys per the [Container section](runtime.md#container) (binding-type choice, binding patterns, alias rules). Additionally:
 
 - If a Hyperf factory class only wraps simple construction logic, replace it with an inline closure and delete the factory.
 - If a Hyperf resolver class only wraps a one-line callback, replace it with an inline closure and delete the resolver.
@@ -106,7 +106,7 @@ Do not add new core aliases just because Hyperf had a dependency key. Only add a
 
 ### Register the provider
 
-Register providers through the package Composer metadata and the root Composer metadata, following the "Provider registration" section in `AGENTS.md` (DefaultProviders vs package discovery, `registerBaseServiceProviders()` rules).
+Register providers through the package Composer metadata and the root Composer metadata, following the [Provider registration](runtime.md#provider-registration) section (DefaultProviders vs package discovery, `registerBaseServiceProviders()` rules).
 
 ### Quick checklist
 
@@ -182,7 +182,7 @@ The service provider registers separate `$events->listen()` calls for each event
 
 ### Registering listeners in service providers
 
-Hyperf auto-discovered listeners via the ConfigProvider `listeners` array. In Hypervel, register them in the service provider's `boot()` method using closures that resolve the listener from the container — see "Listener registration" in `AGENTS.md` for the pattern.
+Hyperf auto-discovered listeners via the ConfigProvider `listeners` array. In Hypervel, register them in the service provider's `boot()` method using closures that resolve the listener from the container — see [Listener registration](runtime.md#listener-registration) for the pattern.
 
 ### `BootApplication` listeners
 
@@ -224,7 +224,7 @@ Event classes are just data carriers. Their structure is fundamentally the same 
 ### Boilerplate removal
 
 - Remove the Hyperf license header block (`@link`, `@document`, `@contact`, `@license`)
-- Remove `#[CoversNothing]` and `#[CoversClass(…)]` attributes entirely — we don't use them (see "Docblocks and types" under Writing Tests in `AGENTS.md`)
+- Remove `#[CoversNothing]` and `#[CoversClass(…)]` attributes entirely — we don't use them (see [Docblocks and types](testing.md#docblocks-and-types))
 
 ### Container mocking
 
@@ -242,7 +242,7 @@ use Hypervel\Contracts\Container\Container as ContainerContract;
 use JMac\Testing\Double;
 
 // The container's instance() method collides with Double's control API.
-$containerDouble = Double::for(ContainerContract::class, override: true);
+$containerDouble = Double::for(ContainerContract::class, override: true)->strict();
 $containerDouble->allows('make')->with(Foo::class)->returns(new Foo);
 $container = $containerDouble->instance();
 $result = $container->make(Foo::class);  // test setup call
@@ -263,7 +263,7 @@ $formatter->shouldReceive('format')->with($exception)->twice()->andReturn('unit'
 // Hypervel
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 
-$handler = Double::for(ExceptionHandlerContract::class);
+$handler = Double::for(ExceptionHandlerContract::class)->strict();
 $containerDouble->allows('has')->with(ExceptionHandlerContract::class)->returns(true);
 $containerDouble->allows('make')->with(ExceptionHandlerContract::class)->returns($handler);
 $handler->expects('report')->with($exception)->times(2);
@@ -280,7 +280,7 @@ Hyperf uses `#[Group('NonCoroutine')]` on individual test methods to mark tests 
 3. Change `Hyperf\` imports to `Hypervel\`
 4. Remove Hyperf license header; remove `#[CoversNothing]` and `#[CoversClass(…)]` attributes
 5. Extend `Hypervel\Tests\TestCase` (not `PHPUnit\Framework\TestCase`)
-6. Convert Mockery doubles to Double per the [test double conventions](../../AGENTS.md#test-doubles); use `Hypervel\Contracts\Container\Container` and change all `->get()` to `->make()` (expectations and direct calls)
+6. Convert Mockery doubles to Double per the [test double conventions](testing.md#test-doubles); use `Hypervel\Contracts\Container\Container` and change all `->get()` to `->make()` (expectations and direct calls)
 7. Change error handler mock to `Hypervel\Contracts\Debug\ExceptionHandler`
 8. Extract `#[Group('NonCoroutine')]` methods to separate class with `$runTestsInCoroutine = false`
 9. Ensure `parent::setUp()` is called
