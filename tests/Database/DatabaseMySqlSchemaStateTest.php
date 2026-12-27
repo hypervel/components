@@ -8,7 +8,7 @@ use Generator;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Schema\MySqlBuilder;
 use Hypervel\Database\Schema\MySqlSchemaState;
-use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,25 +46,19 @@ class DatabaseMySqlSchemaStateTest extends TestCase
             ') ENGINE=InnoDB',
             ') /*!50100 TABLESPACE `example` */ ENGINE=InnoDB',
         ], $sql);
-        $files = $this->createMock(Filesystem::class);
-        $files->expects($this->once())->method('get')->with('/schema.sql')->willReturn($sql);
-        $files->expects($this->once())->method('put')->with('/schema.sql', $expected);
-        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class), $files);
+        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class));
 
-        (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, '/schema.sql');
+        $this->assertSame($expected, (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, $sql));
     }
 
     public function testCounterCleanupRejectsAnUnterminatedAuthoredSection(): void
     {
-        $files = $this->createMock(Filesystem::class);
-        $files->method('get')->willReturn("DELIMITER ;;\nCREATE PROCEDURE example() SELECT 'unfinished");
-        $files->expects($this->never())->method('put');
-        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class), $files);
+        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The schema dump has an unterminated DELIMITER section.');
 
-        (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, '/schema.sql');
+        (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, "DELIMITER ;;\nCREATE PROCEDURE example() SELECT 'unfinished");
     }
 
     public function testDumpOutputFailureStopsTheProcess(): void
@@ -420,11 +414,9 @@ class DatabaseMySqlSchemaStateTest extends TestCase
         $dump->expects($this->once())->method('mustRun')->with(null, $this->callback(
             static fn (array $variables): bool => ($variables['HYPERVEL_LOAD_MIGRATION_TABLE'] ?? null) === 'prefix_' . $migrationTable,
         ))->willReturnSelf();
-        $files = $this->createMock(Filesystem::class);
-        $files->expects($this->once())->method('append')->with('/schema.sql', 'migration rows');
 
         $commands = [];
-        $state = new MySqlSchemaState($connection, $files, static function (string $command) use (&$commands, $version, $schema, $dump): Process {
+        $state = new MySqlSchemaState($connection, processFactory: static function (string $command) use (&$commands, $version, $schema, $dump): Process {
             $commands[] = $command;
 
             return match (count($commands)) {
@@ -435,7 +427,13 @@ class DatabaseMySqlSchemaStateTest extends TestCase
         });
         $state->withMigrationTable($migrationTable);
 
-        $state->dump($connection, '/schema.sql');
+        $path = ParallelTesting::tempDir('mysql-schema.sql');
+        try {
+            $state->dump($connection, $path);
+            $this->assertStringEqualsFile($path, 'migration rows');
+        } finally {
+            @unlink($path);
+        }
 
         $this->assertSame('mysqldump --version', $commands[0]);
         $this->assertSame(! $mariaDb, str_contains($commands[1], ' --column-statistics=0'));

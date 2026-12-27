@@ -53,25 +53,27 @@ class MySqlSchemaState extends SchemaState
     {
         $command = $this->baseDumpCommand();
 
-        $this->executeDumpProcess($this->makeProcess(
-            $command . ' --routines --result-file="${:HYPERVEL_LOAD_PATH}" --no-data'
-        ), $this->output, array_merge($this->baseVariables($this->connection->getConfig()), [
-            'HYPERVEL_LOAD_PATH' => $path,
-        ]));
+        $this->files->replaceUsing($path, function (string $temporaryPath) use ($command, $path): void {
+            $this->executeDumpProcess($this->makeProcess(
+                $command . ' --routines --result-file="${:HYPERVEL_LOAD_PATH}" --no-data'
+            ), $this->output, array_merge($this->baseVariables($this->connection->getConfig()), [
+                'HYPERVEL_LOAD_PATH' => $temporaryPath,
+            ]));
 
-        $this->removeAutoIncrementingState($path);
+            $sql = $this->removeAutoIncrementingState($this->files->get($temporaryPath));
 
-        if ($this->hasMigrationTable()) {
-            $this->appendMigrationData($path, $command);
-        }
+            if ($this->hasMigrationTable()) {
+                $sql .= $this->migrationData($command);
+            }
+
+            if ($this->files->put($temporaryPath, $sql) !== strlen($sql)) {
+                throw new RuntimeException("Unable to write the complete schema dump to [{$path}].");
+            }
+        });
     }
 
-    /**
-     * Remove the auto-incrementing state from the given schema dump.
-     */
-    protected function removeAutoIncrementingState(string $path): void
+    protected function removeAutoIncrementingState(string $sql): string
     {
-        $sql = $this->files->get($path);
         $length = strlen($sql);
         $offset = 0;
         $result = '';
@@ -97,7 +99,7 @@ class MySqlSchemaState extends SchemaState
             $offset = $end;
         }
 
-        $this->files->put($path, $result);
+        return $result;
     }
 
     /**
@@ -203,10 +205,7 @@ class MySqlSchemaState extends SchemaState
         throw new RuntimeException('The schema dump has an unterminated DELIMITER section.');
     }
 
-    /**
-     * Append the migration data to the schema dump.
-     */
-    protected function appendMigrationData(string $path, string $command): void
+    protected function migrationData(string $command): string
     {
         $process = $this->executeDumpProcess($this->makeProcess(
             $command . ' "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --no-create-info --skip-extended-insert --skip-routines --compact --complete-insert'
@@ -214,7 +213,7 @@ class MySqlSchemaState extends SchemaState
             'HYPERVEL_LOAD_MIGRATION_TABLE' => $this->getMigrationTable(),
         ]));
 
-        $this->files->append($path, $process->getOutput());
+        return $process->getOutput();
     }
 
     /**

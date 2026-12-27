@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
+use Closure;
 use ErrorException;
 use FilesystemIterator;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
@@ -276,6 +277,20 @@ class Filesystem
      */
     public function replace(string $path, #[SensitiveParameter] string $content, ?int $mode = null): void
     {
+        $this->replaceUsing($path, static function (string $tempPath) use ($content, $path): void {
+            if (@file_put_contents($tempPath, $content) !== strlen($content)) {
+                throw new RuntimeException("Unable to write the complete replacement contents for [{$path}].");
+            }
+        }, $mode);
+    }
+
+    /**
+     * Give the writer a temporary path and publish the file only if it returns successfully.
+     *
+     * @param Closure(string): void $writer
+     */
+    public function replaceUsing(string $path, Closure $writer, ?int $mode = null): void
+    {
         // If the path already exists and is a symlink, get the real path...
         clearstatcache(true, $path);
 
@@ -295,9 +310,7 @@ class Filesystem
                 throw new RuntimeException("Unable to create a temporary file in [{$directory}].");
             }
 
-            if (@file_put_contents($tempPath, $content) !== strlen($content)) {
-                throw new RuntimeException("Unable to write the complete replacement contents for [{$path}].");
-            }
+            $writer($tempPath);
 
             // Apply permissions after writing so incomplete contents stay private and a restrictive
             // mode cannot block the write. Some filesystems, such as SMB mounts, do not support chmod.

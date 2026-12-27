@@ -8,6 +8,8 @@ use Hypervel\Database\PostgresConnection;
 use Hypervel\Database\Schema\Grammars\PostgresGrammar;
 use Hypervel\Database\Schema\PostgresBuilder;
 use Hypervel\Database\Schema\PostgresSchemaState;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -17,13 +19,38 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function dirname;
+use function file_put_contents;
+
 class DatabasePostgresSchemaStateTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testDumpOutputFailureStopsTheProcess(): void
+    private string $directory;
+
+    protected function setUp(): void
     {
-        $process = new Process([PHP_BINARY, '-r', 'echo "progress"; usleep(5000000);']);
+        parent::setUp();
+        $this->directory = ParallelTesting::tempDir('PostgresSchemaStateTest');
+        $files = new Filesystem;
+        $files->deleteDirectory($this->directory);
+        $files->ensureDirectoryExists($this->directory);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            (new Filesystem)->deleteDirectory($this->directory);
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    public function testDumpOutputFailureStopsTheProcessAndPreservesThePreviousDump(): void
+    {
+        $path = $this->directory . '/schema.sql';
+        file_put_contents($path, 'previous');
+        $process = new Process([PHP_BINARY, '-r', 'file_put_contents(getenv("HYPERVEL_LOAD_PATH"), "partial"); echo "progress"; usleep(5000000);']);
         $connection = $this->createStub(PostgresConnection::class);
         $connection->method('getConfig')->willReturn([
             'host' => 'localhost', 'port' => 5432, 'username' => 'root', 'password' => '', 'database' => 'hypervel',
@@ -35,13 +62,15 @@ class DatabasePostgresSchemaStateTest extends TestCase
 
         try {
             try {
-                $state->dump($connection, '/unused-schema.sql');
+                $state->dump($connection, $path);
             } catch (Throwable $exception) {
                 $caught = $exception;
             }
 
             $this->assertSame($failure, $caught);
             $this->assertFalse($process->isRunning());
+            $this->assertStringEqualsFile($path, 'previous');
+            $this->assertCount(1, (new Filesystem)->files($this->directory));
         } finally {
             $process->stop(0);
         }
@@ -106,7 +135,7 @@ class DatabasePostgresSchemaStateTest extends TestCase
 
     public function testDumpPassesSchemaPathToProcessEnvironment(): void
     {
-        $path = 'database/schema/pg $name "quoted".sql';
+        $path = $this->directory . '/pg $name "quoted".sql';
         $config = [
             'host' => '127.0.0.1',
             'port' => 5432,
@@ -124,14 +153,7 @@ class DatabasePostgresSchemaStateTest extends TestCase
 
         $process = Double::for(Process::class)->strict();
         $process->allows('stop')->with(0.0)->returns(0); // Symfony stops the process in its destructor.
-        $process->expects('mustRun')->with(Argument::type('callable'), [
-            'HYPERVEL_LOAD_HOST' => '127.0.0.1',
-            'HYPERVEL_LOAD_PORT' => '5432',
-            'HYPERVEL_LOAD_USER' => 'forge',
-            'PGPASSWORD' => 'secret',
-            'HYPERVEL_LOAD_DATABASE' => 'hypervel',
-            'HYPERVEL_LOAD_PATH' => $path,
-        ]);
+        $process->expects('mustRun')->with(Argument::type('callable'), Argument::capture($environment));
 
         $factoryCalledWith = null;
         $schemaState = new PostgresSchemaState(
@@ -144,6 +166,16 @@ class DatabasePostgresSchemaStateTest extends TestCase
         );
 
         $schemaState->dump($connection, $path);
+
+        $this->assertSame($this->directory, dirname($environment['HYPERVEL_LOAD_PATH']));
+        unset($environment['HYPERVEL_LOAD_PATH']);
+        $this->assertSame([
+            'HYPERVEL_LOAD_HOST' => '127.0.0.1',
+            'HYPERVEL_LOAD_PORT' => '5432',
+            'HYPERVEL_LOAD_USER' => 'forge',
+            'PGPASSWORD' => 'secret',
+            'HYPERVEL_LOAD_DATABASE' => 'hypervel',
+        ], $environment);
 
         $this->assertSame(
             'pg_dump --no-owner --no-acl --host="${:HYPERVEL_LOAD_HOST}" --port="${:HYPERVEL_LOAD_PORT}" --username="${:HYPERVEL_LOAD_USER}" --dbname="${:HYPERVEL_LOAD_DATABASE}" --schema-only > "${:HYPERVEL_LOAD_PATH}"',
@@ -176,15 +208,18 @@ class DatabasePostgresSchemaStateTest extends TestCase
 
             return $process;
         });
-        $path = 'schema $name "quoted".sql';
+        $path = $this->directory . '/schema $name "quoted".sql';
 
         $state->withMigrationTable('archive.Migration"History')->dump($connection, $path);
 
         $this->assertCount(2, $calls);
         $this->assertStringEndsWith(' --schema-only > "${:HYPERVEL_LOAD_PATH}"', $calls[0][0]);
         $this->assertStringEndsWith(' -t "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --data-only >> "${:HYPERVEL_LOAD_PATH}"', $calls[1][0]);
-        $this->assertSame($path, $calls[0][1]['HYPERVEL_LOAD_PATH']);
-        $this->assertSame($path, $calls[1][1]['HYPERVEL_LOAD_PATH']);
+        $temporary = $calls[0][1]['HYPERVEL_LOAD_PATH'];
+        $this->assertSame($temporary, $calls[1][1]['HYPERVEL_LOAD_PATH']);
+        $this->assertSame($this->directory, dirname($temporary));
+        $this->assertFileDoesNotExist($temporary);
+        $this->assertFileExists($path);
         $this->assertSame('"archive"."pre.Migration""History"', $calls[1][1]['HYPERVEL_LOAD_MIGRATION_TABLE']);
     }
 
