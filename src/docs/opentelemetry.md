@@ -375,8 +375,6 @@ When `hypervel/grpc` is installed, one span covers a complete logical RPC across
 
 WebSocket instrumentation covers each application message and active connection counts without creating connection-lifetime spans. It also covers Reverb's WebSocket handler through the shared Hypervel message boundary.
 
-When `hypervel/tenancy` is enabled, recorded single-tenant HTTP, gRPC, queue, and console spans receive the `hypervel.tenant.id` attribute without emitting tenant resource attributes or per-tenant metrics; see [Tenancy OpenTelemetry](/docs/{{version}}/tenancy#opentelemetry).
-
 <a name="runtime-pool-metrics"></a>
 ### Runtime and Pool Metrics
 
@@ -427,14 +425,12 @@ use Throwable;
 
 OpenTelemetry::enrichExceptionsUsing(
     function (LogRecordBuilderInterface $record, Throwable $exception): void {
-        if ($tenant = tenant()) {
-            $record->setAttribute('app.tenant.id', (string) $tenant->getKey());
-        }
+        $record->setAttribute('app.exception.code', (string) $exception->getCode());
     },
 );
 ```
 
-Enrichment runs in the originating worker before export or relay serialization, while request, user, tenant, and exception objects are still available. A failing enricher is reported through OpenTelemetry diagnostics and does not prevent later enrichers from running.
+Enrichment runs in the originating worker before export or relay serialization, while request, user, and exception objects are still available. A failing enricher is reported through OpenTelemetry diagnostics and does not prevent later enrichers from running.
 
 Enable `user_context` on HTTP server instrumentation to include the authenticated user ID on recording request spans and request-origin exception records. Hypervel calls `hasUser()` before reading the user, so telemetry never starts authentication or a database lookup solely to collect context. You may replace the default mapping:
 

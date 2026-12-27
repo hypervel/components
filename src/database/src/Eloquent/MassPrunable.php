@@ -31,7 +31,7 @@ trait MassPrunable
 
             if ($query->getQuery()->getGrammar() instanceof MySqlGrammar) {
                 $batch = $softDeletable
-                    ? $query->applyForceDeleteScopes()
+                    ? $query
                     : $query->applyScopes()->withoutGlobalScopes();
                 $base = $batch->getQuery();
 

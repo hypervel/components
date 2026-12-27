@@ -10,7 +10,6 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Engines\Engine;
-use Hypervel\Scout\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Scout\Jobs\MakeSearchable;
 use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Support\Attributes\BootOnly;
@@ -104,11 +103,6 @@ class Scout
     protected static ?Closure $guardModelFlushCallback = null;
 
     /**
-     * The internal tenancy integration, when enabled.
-     */
-    protected static ?TenancyIntegration $tenancyIntegration = null;
-
-    /**
      * Get a Scout engine instance by name.
      */
     public static function engine(?string $name = null): Engine
@@ -132,20 +126,6 @@ class Scout
     }
 
     /**
-     * Register the internal tenancy integration.
-     *
-     * The integration persists for the worker lifetime, so registering it per
-     * request would leak captured application state into later requests.
-     *
-     * @internal
-     */
-    #[BootOnly]
-    public static function useTenancyIntegration(?TenancyIntegration $integration): void
-    {
-        static::$tenancyIntegration = $integration;
-    }
-
-    /**
      * Specify the callback that prepares a Builder before terminal execution.
      *
      * The callback persists for the worker lifetime, so registering it per
@@ -166,11 +146,9 @@ class Scout
      */
     public static function prepareBuilder(Builder $builder, Engine $engine): void
     {
-        if (static::$prepareBuilderCallback !== null && ! $builder->explicitFiltersOnly) {
+        if (static::$prepareBuilderCallback !== null) {
             (static::$prepareBuilderCallback)($builder, $engine);
         }
-
-        static::$tenancyIntegration?->prepareBuilder($builder, $engine);
     }
 
     /**
@@ -196,12 +174,8 @@ class Scout
      */
     public static function prepareSearchableDocument(array $document, Model $model, Engine $engine): array
     {
-        if (static::$prepareSearchableDocumentCallback !== null) {
-            $document = (static::$prepareSearchableDocumentCallback)($document, $model, $engine);
-        }
-
-        return static::$tenancyIntegration !== null
-            ? static::$tenancyIntegration->prepareDocument($document, $model, $engine)
+        return static::$prepareSearchableDocumentCallback !== null
+            ? (static::$prepareSearchableDocumentCallback)($document, $model, $engine)
             : $document;
     }
 
@@ -228,32 +202,8 @@ class Scout
      */
     public static function prepareIndexSettings(array $settings, ?Model $model, Engine $engine, string $index): array
     {
-        $owner = $model ?? static::$tenancyIntegration?->ownerOf($index, $engine);
-
-        return static::prepareIndexSettingsForOwner($settings, $model, $owner, $engine, $index);
-    }
-
-    /**
-     * Prepare final index settings with a pre-resolved index owner.
-     *
-     * @internal
-     * @param array<string, mixed> $settings
-     *
-     * @return array<string, mixed>
-     */
-    public static function prepareIndexSettingsForOwner(
-        array $settings,
-        ?Model $model,
-        ?Model $owner,
-        Engine $engine,
-        string $index,
-    ): array {
-        if (static::$prepareIndexSettingsCallback !== null) {
-            $settings = (static::$prepareIndexSettingsCallback)($settings, $model, $engine, $index);
-        }
-
-        return static::$tenancyIntegration !== null
-            ? static::$tenancyIntegration->prepareSettings($settings, $owner, $engine)
+        return static::$prepareIndexSettingsCallback !== null
+            ? (static::$prepareIndexSettingsCallback)($settings, $model, $engine, $index)
             : $settings;
     }
 
@@ -279,46 +229,6 @@ class Scout
         if (static::$guardModelFlushCallback !== null) {
             (static::$guardModelFlushCallback)($model, $engine, $force);
         }
-
-        static::$tenancyIntegration?->guardFlush($model, $engine, $force);
-    }
-
-    /**
-     * Guard a tenant-scoped model operation before entering the engine.
-     *
-     * @internal
-     */
-    public static function guardEngine(Model $model, Engine $engine): void
-    {
-        static::$tenancyIntegration?->guardEngine($model, $engine);
-    }
-
-    /**
-     * Guard index creation before entering the engine and return the resolved owner model, if any.
-     *
-     * @internal
-     */
-    public static function guardIndexCreation(?Model $model, Engine $engine, string $index): ?Model
-    {
-        if (static::$tenancyIntegration === null) {
-            return $model;
-        }
-
-        return static::$tenancyIntegration->guardIndexCreation($model, $engine, $index);
-    }
-
-    /**
-     * Compose any missing framework-managed index settings targets and resolved index owners for sync.
-     *
-     * @internal
-     * @param array<int|string, mixed> $indexes
-     * @return array{0: array<int|string, mixed>, 1: array<string, Model>}
-     */
-    public static function prepareSyncIndexSettings(array $indexes, Engine $engine): array
-    {
-        return static::$tenancyIntegration !== null
-            ? static::$tenancyIntegration->prepareSyncIndexSettings($indexes, $engine)
-            : [$indexes, []];
     }
 
     /**
@@ -430,6 +340,5 @@ class Scout
         static::$prepareSearchableDocumentCallback = null;
         static::$prepareIndexSettingsCallback = null;
         static::$guardModelFlushCallback = null;
-        static::$tenancyIntegration = null;
     }
 }

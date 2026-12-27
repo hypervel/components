@@ -152,7 +152,7 @@ return [
     |
     | These settings connect Fortify to Hypervel's passkey support. When
     | relying_party_id or allowed_origins is null, Passkeys falls back to
-    | explicit passkeys.* configuration, Tenancy domain resolution, or app.url.
+    | explicit passkeys.* configuration or app.url.
     |
     */
 

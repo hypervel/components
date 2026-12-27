@@ -67,13 +67,6 @@ class Repository implements ReplicableContext
     protected static ?Closure $handleUnserializeExceptionsUsing = null;
 
     /**
-     * The callback that reconciles hydrated context with framework-owned state.
-     *
-     * @var null|(Closure(self): void)
-     */
-    protected static ?Closure $reconcileHydratedUsing = null;
-
-    /**
      * Create a new context repository instance.
      */
     public function __construct(
@@ -621,22 +614,6 @@ class Repository implements ReplicableContext
         return $this;
     }
 
-    /**
-     * Set the framework callback that reconciles hydrated context before ContextHydrated fires.
-     *
-     * The callback persists in a static property for the worker lifetime and
-     * runs on every subsequent context hydration.
-     *
-     * @internal
-     *
-     * @param null|(Closure(self): void) $callback
-     */
-    #[BootOnly]
-    public static function reconcileHydratedUsing(?Closure $callback): void
-    {
-        static::$reconcileHydratedUsing = $callback;
-    }
-
     // --- Internal transport ---
 
     /**
@@ -731,10 +708,6 @@ class Repository implements ReplicableContext
             $this->flush()->add($data)->addHidden($hidden);
         }
 
-        if (static::$reconcileHydratedUsing !== null) {
-            (static::$reconcileHydratedUsing)($this);
-        }
-
         if ($this->events->hasListeners(ContextHydrated::class)) {
             $this->events->dispatch(new ContextHydrated($this));
         }
@@ -768,7 +741,6 @@ class Repository implements ReplicableContext
     public static function flushState(): void
     {
         static::$handleUnserializeExceptionsUsing = null;
-        static::$reconcileHydratedUsing = null;
         static::flushMacros();
     }
 }

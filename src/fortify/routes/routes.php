@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Hypervel\Container\Container;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use Hypervel\Fortify\Http\Controllers\ConfirmablePasswordController;
@@ -26,25 +25,17 @@ use Hypervel\Passkeys\Http\Controllers\PasskeyConfirmationController;
 use Hypervel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Hypervel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tenancy\TenancyManager;
 
-$usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 $middleware = config()->array('fortify.middleware');
 $guard = config()->nullableString('fortify.guard');
-
-if ($usesTenancy) {
-    $middleware[] = 'tenancy.resolve-domain:optional';
-    $middleware[] = ($guard !== null && $guard !== '') ? 'tenancy.session:' . $guard : 'tenancy.session';
-}
 
 if ($guard !== null && $guard !== '') {
     $middleware[] = 'auth.guard:' . $guard;
 }
 
-Route::group(['middleware' => $middleware], function () use ($usesTenancy) {
+Route::group(['middleware' => $middleware], function () {
     $enableViews = config()->boolean('fortify.views');
-    $authMiddleware = config()->string('fortify.auth_middleware');
-    $authenticatedMiddleware = $usesTenancy ? [$authMiddleware, 'tenancy.access:optional'] : [$authMiddleware];
+    $authenticatedMiddleware = [config()->string('fortify.auth_middleware')];
 
     // Authentication...
     if ($enableViews) {
@@ -66,7 +57,7 @@ Route::group(['middleware' => $middleware], function () use ($usesTenancy) {
         ]))->name('login.store');
 
     Route::post(RoutePath::for('logout', '/logout'), [AuthenticatedSessionController::class, 'destroy'])
-        ->middleware([$authMiddleware])
+        ->middleware($authenticatedMiddleware)
         ->name('logout');
 
     // Password Reset...
@@ -200,14 +191,12 @@ Route::group(['middleware' => $middleware], function () use ($usesTenancy) {
     if (Features::enabled(Features::passkeys())) {
         $throttle = $passkeyLimiter ? ['throttle:' . $passkeyLimiter] : [];
 
-        $passkeyAuthMiddleware = $authenticatedMiddleware;
-
         $passkeyMiddleware = (bool) Features::option(Features::passkeys(), 'confirmPassword', true)
-            ? [...$passkeyAuthMiddleware, 'password.confirm']
-            : $passkeyAuthMiddleware;
+            ? [...$authenticatedMiddleware, 'password.confirm']
+            : $authenticatedMiddleware;
 
         $passkeyGuestMiddleware = ['guest', ...$throttle];
-        $passkeyConfirmMiddleware = [...$passkeyAuthMiddleware, ...$throttle];
+        $passkeyConfirmMiddleware = [...$authenticatedMiddleware, ...$throttle];
         $passkeyManageMiddleware = [...$passkeyMiddleware, ...$throttle];
 
         Route::get(RoutePath::for('passkey.login-options', '/passkeys/login/options'), [PasskeyLoginController::class, 'index'])

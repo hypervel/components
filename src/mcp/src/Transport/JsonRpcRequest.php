@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Transport;
 
-use Closure;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Mcp\Enums\ErrorCode;
@@ -14,7 +13,6 @@ use Hypervel\Mcp\Exceptions\JsonRpcException;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Server\Elicitations\ElicitResponse;
 use Hypervel\Mcp\Support\ValidationMessages;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Validator;
 use Hypervel\Validation\ValidationException;
 use JsonException;
@@ -40,13 +38,6 @@ use function property_exists;
 class JsonRpcRequest
 {
     protected const int REQUEST_STATE_TTL = 3600;
-
-    /**
-     * The callback used to resolve an additional scope for sealed request state.
-     *
-     * @var null|Closure(): ?string
-     */
-    protected static ?Closure $stateScopeResolver = null;
 
     private ?string $scope = null;
 
@@ -460,7 +451,6 @@ class JsonRpcRequest
             self::canonicalize($arguments),
             $user?->getAuthIdentifier(),
             $user instanceof Authenticatable && method_exists($user, 'token') ? data_get($user->token(), 'client_id') : null,
-            static::$stateScopeResolver !== null ? (static::$stateScopeResolver)() : null,
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -504,29 +494,5 @@ class JsonRpcRequest
     public function toJson(int $options = 0): string
     {
         return json_encode($this->toArray(), $options | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-    }
-
-    /**
-     * Register the callback that resolves an additional scope for sealed request state.
-     *
-     * The callback persists in shared static state for the worker lifetime and
-     * runs on every request state scope calculation across all coroutines.
-     *
-     * @internal
-     *
-     * @param null|Closure(): ?string $resolver
-     */
-    #[BootOnly]
-    public static function resolveStateScopeUsing(?Closure $resolver): void
-    {
-        static::$stateScopeResolver = $resolver;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$stateScopeResolver = null;
     }
 }

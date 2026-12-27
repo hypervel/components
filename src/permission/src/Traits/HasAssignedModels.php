@@ -40,7 +40,7 @@ trait HasAssignedModels
 
         $registrar = Container::getInstance()->make(PermissionRegistrar::class);
         $context = $this->assignedModelRelationContext($registrar);
-        $registrar->ensureMutationAllowed($context, Config::modelHasRolesTable());
+        $registrar->ensureTeamIsSelectedForMutation($context);
         $groupedModels = $this->groupModelsByMorphClass($models, $modelClass, $registrar, $context->partition);
 
         if ($groupedModels !== []) {
@@ -90,7 +90,7 @@ trait HasAssignedModels
 
         $registrar = Container::getInstance()->make(PermissionRegistrar::class);
         $context = $this->assignedModelRelationContext($registrar);
-        $registrar->ensureMutationAllowed($context, Config::modelHasRolesTable());
+        $registrar->ensureTeamIsSelectedForMutation($context);
         $groupedModels = $this->groupModelsByMorphClass($models, $modelClass, $registrar, $context->partition);
 
         if ($groupedModels !== []) {
@@ -131,7 +131,7 @@ trait HasAssignedModels
 
         $registrar = Container::getInstance()->make(PermissionRegistrar::class);
         $context = $this->assignedModelRelationContext($registrar);
-        $registrar->ensureMutationAllowed($context, Config::modelHasRolesTable());
+        $registrar->ensureTeamIsSelectedForMutation($context);
         $groupedModels = $this->groupModelsByMorphClass($models, $modelClass, $registrar, $context->partition);
 
         $registrar->getPermissionConnection()->transaction(function () use ($context, $groupedModels, $registrar): void {

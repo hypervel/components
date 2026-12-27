@@ -24,7 +24,6 @@ class ConfigFileTest extends TestCase
             'TELESCOPE_REDIS_WATCHER' => '0',
             'TELESCOPE_SCHEDULE_WATCHER' => '0',
             'TELESCOPE_VIEW_WATCHER' => '0',
-            'TELESCOPE_TENANCY_TAG_ENTRIES' => '0',
         ], function (): array {
             return require dirname(__DIR__, 2) . '/src/telescope/config/telescope.php';
         });
@@ -39,7 +38,6 @@ class ConfigFileTest extends TestCase
         $this->assertFalse($config['watchers'][Watchers\RedisWatcher::class]);
         $this->assertFalse($config['watchers'][Watchers\ScheduleWatcher::class]);
         $this->assertFalse($config['watchers'][Watchers\ViewWatcher::class]);
-        $this->assertFalse($config['tenancy']['tag_entries']);
     }
 
     public function testEnvironmentIntegerValuesAreNormalized(): void

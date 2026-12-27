@@ -1001,7 +1001,7 @@ public function middleware(): array
 }
 ```
 
-When a package such as Tenancy scopes job locks automatically, you may call the `globally` method to share the overlap lock across all scopes without changing the job's own execution context:
+If you have configured a job lock scope, you may call the `globally` method to share the overlap lock across all scopes without changing the job's own execution context:
 
 ```php
 use Hypervel\Queue\Middleware\WithoutOverlapping;

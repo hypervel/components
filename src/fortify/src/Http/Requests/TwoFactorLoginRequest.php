@@ -70,7 +70,7 @@ class TwoFactorLoginRequest extends FormRequest
         );
 
         if ($result) {
-            $this->session()->forget(['login.id', 'login.guard', 'login.tenant']);
+            $this->session()->forget(['login.id', 'login.guard']);
         }
 
         return $result;
@@ -106,7 +106,7 @@ class TwoFactorLoginRequest extends FormRequest
             return true;
         }
 
-        if (! $this->challengeGuardMatchesCurrentGuard() || ! $this->challengeTenantMatchesCurrentTenant()) {
+        if (! $this->challengeGuardMatchesCurrentGuard()) {
             return false;
         }
 
@@ -125,7 +125,7 @@ class TwoFactorLoginRequest extends FormRequest
             return $this->challengedUser;
         }
 
-        if (! $this->challengeGuardMatchesCurrentGuard() || ! $this->challengeTenantMatchesCurrentTenant()) {
+        if (! $this->challengeGuardMatchesCurrentGuard()) {
             throw new HttpResponseException(
                 $this->container()->make(FailedTwoFactorLoginResponse::class)->toResponse($this)
             );
@@ -142,12 +142,6 @@ class TwoFactorLoginRequest extends FormRequest
 
         if (! $user instanceof Authenticatable) {
             throw new RuntimeException('Fortify two-factor login requires an authenticatable Eloquent model.');
-        }
-
-        if (! Fortify::allowsLogin($user)) {
-            throw new HttpResponseException(
-                $this->container()->make(FailedTwoFactorLoginResponse::class)->toResponse($this)
-            );
         }
 
         return $this->challengedUser = $user;
@@ -189,14 +183,6 @@ class TwoFactorLoginRequest extends FormRequest
         $guard = $this->session()->get('login.guard');
 
         return is_string($guard) && $guard === Fortify::guardName();
-    }
-
-    /**
-     * Determine if the challenged tenant matches the current request tenant.
-     */
-    private function challengeTenantMatchesCurrentTenant(): bool
-    {
-        return $this->session()->get('login.tenant') === Fortify::currentTenantKey();
     }
 
     /**

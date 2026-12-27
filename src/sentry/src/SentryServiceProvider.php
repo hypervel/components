@@ -33,7 +33,6 @@ use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Hypervel\Sentry\Http\SetRequestIpMiddleware;
 use Hypervel\Sentry\Integration\ExceptionContextIntegration;
 use Hypervel\Sentry\Integration\HypervelContextIntegration;
-use Hypervel\Sentry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Sentry\Profiling\TransactionSampler;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
 use Hypervel\Sentry\State\RuntimeContextBoundary;
@@ -47,7 +46,6 @@ use Hypervel\Sentry\Transport\HttpPoolTransport;
 use Hypervel\Sentry\Transport\HttpTransportPool;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tenancy\TenancyManager;
 use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\Factory as ViewFactory;
 use Hypervel\WebSocketServer\Events\ConnectionClosing;
@@ -97,7 +95,6 @@ class SentryServiceProvider extends ServiceProvider
         'crons',
         'features',
         'pool',
-        'tenancy',
         // We resolve the integrations through the container later, so we initially do not pass it to the SDK yet
         'integrations',
         // We have this setting to allow us to capture the .env LOG_LEVEL for the sentry_logs channel
@@ -172,10 +169,6 @@ class SentryServiceProvider extends ServiceProvider
         }
 
         $this->bootFeatures($active);
-
-        if ($this->app->bound(TenancyManager::class)) {
-            $this->app->make(TenancyIntegration::class)->boot();
-        }
 
         // Only register event/middleware/tracing if a DSN is set or Spotlight is enabled.
         // No events can be sent without a DSN or Spotlight.

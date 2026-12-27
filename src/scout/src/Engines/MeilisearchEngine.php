@@ -14,7 +14,6 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
 use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
-use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
@@ -63,7 +62,7 @@ use function trim;
  *
  * Provides full-text, semantic, and hybrid search using Meilisearch as the backend.
  */
-class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch, UpdatesIndexSettings
+class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, SupportsSemanticSearch, UpdatesIndexSettings
 {
     /**
      * The maximum time to wait for a filtered deletion task.

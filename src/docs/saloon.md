@@ -1742,7 +1742,7 @@ php artisan make:oauth-accounts-table
 php artisan migrate
 ```
 
-The `oauth-accounts:table` alias is also available. The migration creates `oauth_accounts` with a UUID key and a polymorphic owner. When [Tenancy](/docs/{{version}}/tenancy#saloon) is enabled, the generated migration automatically adds `tenant_id` and tenant-prefixed indexes using your application's configured morph key type, and Saloon selects its tenant-aware account model automatically. Add `HasOAuthAccounts` to the owning model:
+The `oauth-accounts:table` alias is also available. The migration creates `oauth_accounts` with a UUID key and a polymorphic owner. Add `HasOAuthAccounts` to the owning model:
 
 ```php
 use Hypervel\Saloon\Traits\HasOAuthAccounts;
@@ -1854,11 +1854,12 @@ Applications that divide accounts by tenant or another ownership boundary may re
 
 ```php
 use Hypervel\Saloon\OAuthAccounts;
+use Hypervel\Support\Facades\Context;
 
-OAuthAccounts::resolvePartitionUsing('tenant_id', fn () => $tenancy->currentKey());
+OAuthAccounts::resolvePartitionUsing('tenant_id', fn () => Context::get('tenant_id'));
 ```
 
-Add the partition column and suitable indexes to your published migration. The callback should capture a worker-safe context service and resolve the current key when called. Missing context fails explicitly. New accounts receive that partition and cannot move to another partition. Normal saves and deletes are rejected outside the account's partition. Retained authenticators are checked against it on every use, including warm cache reads and after provider calls.
+Add the partition column and suitable indexes to your published migration. The callback should resolve the current key when called. Missing context fails explicitly. New accounts receive that partition and cannot move to another partition. Normal saves and deletes are rejected outside the account's partition. Retained authenticators are checked against it on every use, including warm cache reads and after provider calls.
 
 Your model or integration still owns application-wide query scoping; Saloon does not install a global Eloquent scope. Platform-owned accounts use an explicit platform partition. Cached client-credentials tokens use grant identity instead, allowing identical platform credentials to share a token. Keep merchant-specific headers on the request or connector.
 
@@ -2136,39 +2137,6 @@ The callback runs when a cacheable operation resolves its key. It must resolve t
 
 Authentication state already separates tenant-owned credentials, and the final URI separates tenant-specific endpoints. A cache scope expresses an additional application policy, such as preventing tenants with shared platform credentials from sharing provider responses. It is applied to reads, writes, invalidation, clearing, and custom keys.
 
-When [Tenancy](/docs/{{version}}/tenancy#saloon) is enabled, Saloon automatically includes the active tenant in cached response keys alongside any callback registered with `Saloon::resolveCacheScopeUsing()`. To share a genuinely common response across tenants, override `sharesCacheAcrossTenants()` on the cacheable request or connector:
-
-```php
-use Hypervel\Saloon\Cache\Contracts\Cacheable;
-use Hypervel\Saloon\Cache\Traits\HasCaching;
-use Hypervel\Saloon\Enums\Method;
-use Hypervel\Saloon\Http\Request;
-
-class FetchPublicCatalog extends Request implements Cacheable
-{
-    use HasCaching;
-
-    protected Method $method = Method::GET;
-
-    public function resolveEndpoint(): string
-    {
-        return '/catalog';
-    }
-
-    public function cacheFor(): int
-    {
-        return 300;
-    }
-
-    protected function sharesCacheAcrossTenants(): bool
-    {
-        return true;
-    }
-}
-```
-
-Returning `true` suppresses only the automatic tenant scope while preserving any application cache scope.
-
 <a name="api-pagination"></a>
 ## API Pagination
 
@@ -2421,12 +2389,14 @@ Saloon [consumes each resource's policies together](/docs/{{version}}/rate-limit
 The pending request allows policies to use operation and tenant context. A single operation may consume a tenant-plan policy and a service-wide provider policy:
 
 ```php
+use Hypervel\Support\Facades\Context;
+
 protected function resolveRateLimits(PendingRequest $pendingRequest): array
 {
-    $tenant = tenant();
+    $limit = Context::get('api_requests_per_minute');
 
     return [
-        Limit::perMinute($tenant->plan->apiRequestsPerMinute)
+        Limit::perMinute($limit)
             ->by('github'),
         Limit::perMinute(5_000)
             ->by('github-service')
@@ -2642,7 +2612,7 @@ $response = $crm->send(new ListContacts);
 
 Do not mutate application config or a worker-shared connector during request handling. The connector's authentication and final URI become part of the default cache identity, so different BYO credentials and tenant endpoints are isolated without extra cache configuration.
 
-For shared credentials, decide whether provider responses may be shared. When `hypervel/tenancy` is enabled, cached responses are tenant-scoped by default and may opt into sharing via `sharesCacheAcrossTenants()`; otherwise, register a [cache scope](#cache-scopes) when your application requires a tenant boundary. Likewise, use a [rate-limiter key scope](#tenant-and-service-limits) for tenant-plan limits and a `globally` policy for provider-wide capacity.
+For shared credentials, decide whether provider responses may be shared. Register a [cache scope](#cache-scopes) when your application requires a tenant boundary. Likewise, use a [rate-limiter key scope](#tenant-and-service-limits) for tenant-plan limits and a `globally` policy for provider-wide capacity.
 
 <a name="telescope"></a>
 ## Telescope

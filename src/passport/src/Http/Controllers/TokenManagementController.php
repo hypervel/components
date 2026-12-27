@@ -156,9 +156,7 @@ class TokenManagementController
     protected function metadata(Client $client, Token|RefreshToken $token, array $claims): array
     {
         if ($token instanceof RefreshToken) {
-            if ($token->revoked
-                || $client->getKey() !== $claims['client_id']
-                || Passport::tenancyIntegration()?->allowsIntrospection($client, $token) === false) {
+            if ($token->revoked || $client->getKey() !== $claims['client_id']) {
                 return ['active' => false];
             }
 
@@ -175,9 +173,8 @@ class TokenManagementController
 
         if ($this->tokens->isAccessTokenRevoked($token->getKey())
             || ($client->getKey() !== $token->client_id
-                && (! (Passport::$introspectionAuthorizationCallback !== null
-                    && (Passport::$introspectionAuthorizationCallback)($client, $token))
-                    || Passport::tenancyIntegration()?->allowsIntrospection($client, $token) === false))) {
+                && (Passport::$introspectionAuthorizationCallback === null
+                    || ! (Passport::$introspectionAuthorizationCallback)($client, $token)))) {
             return ['active' => false];
         }
 

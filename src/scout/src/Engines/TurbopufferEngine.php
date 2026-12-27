@@ -14,7 +14,6 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
-use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Exceptions\NotSupportedException;
@@ -60,7 +59,7 @@ use function trim;
  *
  * Provides full-text, semantic, and hybrid search using Turbopuffer as the backend.
  */
-class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, PreparesPartitionedSearch, SupportsSemanticSearch
+class TurbopufferEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, SupportsSemanticSearch
 {
     /**
      * Create a new Turbopuffer engine instance.

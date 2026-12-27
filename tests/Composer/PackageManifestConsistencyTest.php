@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Composer;
 use Composer\Semver\Intervals;
 use Composer\Semver\VersionParser;
 use Hypervel\Support\DefaultProviders;
-use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
@@ -93,11 +92,6 @@ class PackageManifestConsistencyTest extends TestCase
             $composer = $this->decodeManifest($manifest);
 
             foreach ($composer['extra']['hypervel']['providers'] ?? [] as $provider) {
-                // The development app boots root providers with single-tenant models. See Tenancy's PackageMetadataTest and docs/todo.md.
-                if ($composer['name'] === 'hypervel/tenancy' && $provider === TenancyServiceProvider::class) {
-                    continue;
-                }
-
                 $this->assertTrue(
                     in_array($provider, $rootProviders, true)
                         || in_array($provider, $defaultProviders, true),

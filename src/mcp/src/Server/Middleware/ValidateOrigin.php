@@ -10,7 +10,6 @@ use Hypervel\Http\Origin;
 use Hypervel\Http\Request;
 use Hypervel\Mcp\Enums\ErrorCode;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Attributes\BootOnly;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_any;
@@ -19,13 +18,6 @@ use function is_string;
 
 class ValidateOrigin
 {
-    /**
-     * The callback used to resolve the proved serving origin for the current request.
-     *
-     * @var null|Closure(): ?string
-     */
-    protected static ?Closure $servingOriginResolver = null;
-
     /**
      * Create the origin middleware.
      */
@@ -67,14 +59,6 @@ class ValidateOrigin
             return false;
         }
 
-        $servingOrigin = static::$servingOriginResolver !== null
-            ? (static::$servingOriginResolver)()
-            : null;
-
-        if ($servingOrigin !== null && $normalized === Origin::normalize($servingOrigin)) {
-            return true;
-        }
-
         // Trust configured origins, never the incoming request's Host header.
         if ($normalized === Origin::normalize($this->config->string('app.url'))) {
             return true;
@@ -87,29 +71,5 @@ class ValidateOrigin
             Arr::wrap($this->config->get('mcp.allowed_origins')),
             static fn (mixed $allowed): bool => is_string($allowed) && Origin::matches($normalized, $allowed),
         );
-    }
-
-    /**
-     * Register the callback that resolves the proved serving origin.
-     *
-     * The callback persists in shared static state for the worker lifetime and
-     * runs on every browser origin check across all coroutines.
-     *
-     * @internal
-     *
-     * @param null|Closure(): ?string $resolver
-     */
-    #[BootOnly]
-    public static function resolveServingOriginUsing(?Closure $resolver): void
-    {
-        static::$servingOriginResolver = $resolver;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$servingOriginResolver = null;
     }
 }

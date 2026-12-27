@@ -856,16 +856,6 @@ class PendingRequest
     }
 
     /**
-     * Determine whether cached responses for this operation may be shared across tenants.
-     *
-     * @internal
-     */
-    public function sharesCacheAcrossTenants(): bool
-    {
-        return $this->cacheableResource()?->resolveSharesCacheAcrossTenants() ?? false;
-    }
-
-    /**
      * Resolve the request or connector that owns cache duration and storage.
      *
      * @return null|(Cacheable&Connector<mixed>)|(Cacheable&Request<TDto>)

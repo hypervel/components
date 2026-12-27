@@ -14,7 +14,6 @@
     - [Contracts](/docs/{{version}}/contracts)
     - [AOP](/docs/{{version}}/aop)
     - [Modules](/docs/{{version}}/modules)
-    - [Multi-Tenancy](/docs/{{version}}/tenancy)
     - [Feature Flags (Pennant)](/docs/{{version}}/pennant)
     - [Package Development](/docs/{{version}}/packages)
 - ## Runtime & Concurrency

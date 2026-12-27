@@ -13,7 +13,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Instrumentation\ConsoleInstrumentation;
-use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
@@ -370,9 +369,7 @@ class ConsoleInstrumentationTest extends TestCase
         $this->tracerProvider = TracerProvider::builder()
             ->setSampler($sampler)
             ->build();
-        $tenancy = Double::for(TenancyIntegration::class)->strict();
-        $tenancy->expects('attachToConsoleSpan')->never();
-        $this->instrumentation($tenancy)->register($this->options(duration: false));
+        $this->instrumentation()->register($this->options(duration: false));
         $command = new ConsoleInstrumentationCommand('reports:daily');
 
         $input = $this->startCommand($command);
@@ -413,7 +410,7 @@ class ConsoleInstrumentationTest extends TestCase
     /**
      * Create console instrumentation.
      */
-    private function instrumentation(?TenancyIntegration $tenancy = null): ConsoleInstrumentation
+    private function instrumentation(): ConsoleInstrumentation
     {
         $logContextScopes = Double::for(LogContextScopeFactory::class)->strict();
         $logContextScopes->allows('activate')->returns(null);
@@ -427,7 +424,6 @@ class ConsoleInstrumentationTest extends TestCase
             $this->origins,
             ProcessIdentity::eventWorker(0),
             $logContextScopes,
-            $tenancy,
         );
     }
 

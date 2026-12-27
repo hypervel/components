@@ -1,7 +1,6 @@
 includes:
-    - tests/Tenancy/Fixtures/PHPStan/bootstrap.neon
+    - tests/PHPStan/Fixtures/PackageMigrations/bootstrap.neon
     - src/phpstan/extension.neon
-    - src/tenancy/extension.neon
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 
 parameters:

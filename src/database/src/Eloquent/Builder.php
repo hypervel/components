@@ -2058,16 +2058,6 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Return a builder carrying any scopes that forceDelete() retains.
-     *
-     * @internal
-     */
-    public function applyForceDeleteScopes(): static
-    {
-        return $this;
-    }
-
-    /**
      * Register a replacement for the default delete function.
      */
     public function onDelete(Closure $callback): void

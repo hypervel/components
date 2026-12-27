@@ -97,8 +97,8 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
         return (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable {
             $user = $callback($request);
 
-            if (! $user instanceof Authenticatable || ! Fortify::allowsLogin($user)) {
-                $this->fireFailedEvent($request, $user instanceof Authenticatable ? $user : null);
+            if (! $user instanceof Authenticatable) {
+                $this->fireFailedEvent($request);
 
                 $this->throwFailedAuthenticationException($request);
             }
@@ -122,7 +122,7 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
         (new Timebox)->call(function (Timebox $timebox) use ($request, $provider, $user): void {
             $password = $request->input('password');
 
-            if (! $provider->validateCredentials($user, ['password' => $password]) || ! Fortify::allowsLogin($user)) {
+            if (! $provider->validateCredentials($user, ['password' => $password])) {
                 $this->fireFailedEvent($request, $user);
 
                 $this->throwFailedAuthenticationException($request);
@@ -188,7 +188,6 @@ class RedirectIfTwoFactorAuthenticatable implements RedirectsIfTwoFactorAuthenti
             'login.id' => $user->getKey(),
             'login.remember' => $request->boolean('remember'),
             'login.guard' => Fortify::guardName(),
-            'login.tenant' => Fortify::currentTenantKey(),
         ]);
 
         $this->dispatchIfListening(

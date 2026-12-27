@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Foundation\Queue\Queueable;
 use Hypervel\Scout\Contracts\SearchableInterface;
-use Hypervel\Scout\Scout;
 use Hypervel\Scout\Traits\ConfiguresJobOptions;
 
 use function in_array;
@@ -56,11 +55,7 @@ class MakeSearchable implements ShouldQueue
 
         /** @var Model&SearchableInterface $searchableModel */
         $searchableModel = $models->first();
-        $engine = $searchableModel->searchableUsing();
-
-        Scout::guardEngine($searchableModel, $engine);
-
-        $engine->runUpdate($models);
+        $searchableModel->searchableUsing()->runUpdate($models);
     }
 
     /**

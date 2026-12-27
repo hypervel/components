@@ -521,14 +521,14 @@ class AppServiceProvider extends ServiceProvider
     {
         StartSession::configureSessionCookieUsing(function (Request $request, array $cookie): array {
             return array_replace($cookie, [
-                'domain' => tenant()->sessionCookieDomain(),
+                'domain' => $request->attributes->get('cookie_domain', $cookie['domain']),
             ]);
         });
     }
 }
 ```
 
-The callback receives the current request and the session cookie configuration, and should return the modified cookie configuration. This is useful when cookie attributes, such as the cookie domain, depend on the current request. In this example, `tenant()` represents an application-specific helper that returns the current tenant.
+The callback receives the current request and the session cookie configuration, and should return the modified cookie configuration. This is useful when cookie attributes, such as the cookie domain, depend on the current request. Here, an earlier middleware may set the `cookie_domain` request attribute.
 
 If multiple callbacks are registered, they will be executed in the order they were registered. Each callback receives the cookie configuration returned by the previous callback.
 

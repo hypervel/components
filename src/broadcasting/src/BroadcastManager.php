@@ -66,8 +66,6 @@ use Throwable;
 use UnitEnum;
 
 use function array_merge;
-use function array_unique;
-use function array_values;
 use function class_exists;
 use function Hypervel\Support\enum_value;
 use function in_array;
@@ -109,34 +107,11 @@ class BroadcastManager implements BroadcastingFactoryContract
     protected array $poolableDrivers = [];
 
     /**
-     * Extra middleware appended to the default broadcast auth routes.
-     *
-     * @var list<string>
-     */
-    protected static array $defaultRouteMiddleware = [];
-
-    /**
      * Create a new manager instance.
      */
     public function __construct(
         protected Container $app,
     ) {
-    }
-
-    /**
-     * Append middleware to the default broadcast authentication routes.
-     *
-     * The middleware list persists in shared static state for the worker
-     * lifetime and applies whenever routes() or userRoutes() uses its default
-     * attributes.
-     */
-    #[BootOnly]
-    public static function appendDefaultRouteMiddleware(string ...$middleware): void
-    {
-        static::$defaultRouteMiddleware = array_values(array_unique([
-            ...static::$defaultRouteMiddleware,
-            ...$middleware,
-        ]));
     }
 
     /**
@@ -151,7 +126,7 @@ class BroadcastManager implements BroadcastingFactoryContract
         }
 
         $attributes = $attributes ?: [
-            'middleware' => ['web', ...static::$defaultRouteMiddleware],
+            'middleware' => ['web'],
         ];
 
         /** @var Registrar $router */
@@ -178,7 +153,7 @@ class BroadcastManager implements BroadcastingFactoryContract
         }
 
         $attributes = $attributes ?: [
-            'middleware' => ['web', ...static::$defaultRouteMiddleware],
+            'middleware' => ['web'],
         ];
 
         /** @var Registrar $router */
@@ -803,15 +778,6 @@ class BroadcastManager implements BroadcastingFactoryContract
         $this->drivers = [];
 
         return $this;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$defaultRouteMiddleware = [];
-        BaseBroadcaster::flushState();
     }
 
     /**

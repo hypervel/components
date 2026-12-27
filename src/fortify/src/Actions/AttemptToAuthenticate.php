@@ -44,18 +44,10 @@ class AttemptToAuthenticate
             return $this->handleUsingCustomCallback($request, $next);
         }
 
-        $credentials = $request->only(Fortify::username(), 'password');
-        $remember = $request->boolean('remember');
-
-        $authenticated = Fortify::hasLoginRestriction()
-            ? Fortify::guard()->attemptWhen(
-                $credentials,
-                static fn (Authenticatable $user): bool => Fortify::allowsLogin($user),
-                $remember,
-            )
-            : Fortify::guard()->attempt($credentials, $remember);
-
-        if ($authenticated) {
+        if (Fortify::guard()->attempt(
+            $request->only(Fortify::username(), 'password'),
+            $request->boolean('remember'),
+        )) {
             return $next($request);
         }
 
@@ -77,8 +69,8 @@ class AttemptToAuthenticate
         $user ??= (new Timebox)->call(function (Timebox $timebox) use ($request, $callback): Authenticatable {
             $user = $callback instanceof Closure ? $callback($request) : null;
 
-            if (! $user instanceof Authenticatable || ! Fortify::allowsLogin($user)) {
-                $this->fireFailedEvent($request, $user instanceof Authenticatable ? $user : null);
+            if (! $user instanceof Authenticatable) {
+                $this->fireFailedEvent($request);
 
                 $this->throwFailedAuthenticationException($request);
             }
@@ -111,11 +103,11 @@ class AttemptToAuthenticate
     /**
      * Fire the failed authentication attempt event with the given arguments.
      */
-    protected function fireFailedEvent(Request $request, ?Authenticatable $user = null): void
+    protected function fireFailedEvent(Request $request): void
     {
         $this->dispatchIfListening(
             Failed::class,
-            static fn (): Failed => new Failed(Fortify::guardName(), $user, [
+            static fn (): Failed => new Failed(Fortify::guardName(), null, [
                 Fortify::username() => $request->{Fortify::username()},
                 'password' => $request->input('password'),
             ]),

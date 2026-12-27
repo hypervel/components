@@ -56,8 +56,6 @@ class IndexCommand extends Command
 
         $name = $this->indexName($modelName, $config);
 
-        $owner = Scout::guardIndexCreation($model, $engine, $name);
-
         $this->createIndex($engine, $name, $options);
 
         if ($engine instanceof UpdatesIndexSettings) {
@@ -67,13 +65,13 @@ class IndexCommand extends Command
                 ?? $config->nullableArray("scout.{$driver}.index-settings.{$name}", null)
                 ?? [];
 
-            if ($owner instanceof Model
+            if ($model instanceof Model
                 && $config->boolean('scout.soft_delete')
-                && in_array(SoftDeletes::class, class_uses_recursive($owner), true)) {
+                && in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
                 $settings = $engine->configureSoftDeleteFilter($settings);
             }
 
-            $settings = Scout::prepareIndexSettingsForOwner($settings, $model, $owner, $engine, $name);
+            $settings = Scout::prepareIndexSettings($settings, $model, $engine, $name);
 
             if ($settings) {
                 $engine->updateIndexSettings($name, $settings);

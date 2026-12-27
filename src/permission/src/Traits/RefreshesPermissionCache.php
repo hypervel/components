@@ -26,7 +26,6 @@ trait RefreshesPermissionCache
             $registrar = Container::getInstance()->make(PermissionRegistrar::class);
             $registrar->ensureModelUsesPermissionConnection($model);
             $partition = static::permissionPartitionForLifecycle($model, $registrar);
-            $registrar->ensurePartitionWriteAllowed($partition, $model::class);
 
             // Catalog invalidation includes transactional soft deletes; assignment rotation is hard-delete only.
             $registrar->invalidatePermissionCatalogAfterMutation($partition);

@@ -9,13 +9,11 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
 /**
  * @method static \Ably\AblyRest|\Ably\PubSub\PubSubHttpClient ably(array<string, mixed> $config)
  * @method static \Hypervel\Broadcasting\BroadcastManager addPoolableDriver(string $driver)
- * @method static void appendDefaultRouteMiddleware(string ...$middleware)
  * @method static void channelRoutes(null|array<string, mixed> $attributes = null)
  * @method static \Hypervel\Contracts\Broadcasting\Broadcaster connection(\UnitEnum|string|null $name = null)
  * @method static \Hypervel\Contracts\Broadcasting\Broadcaster driver(\UnitEnum|string|null $name = null)
  * @method static \Hypervel\Broadcasting\PendingBroadcast event(mixed $event = null)
  * @method static \Hypervel\Broadcasting\BroadcastManager extend(string $driver, \Closure $callback)
- * @method static void flushState()
  * @method static \Hypervel\Broadcasting\BroadcastManager forgetDrivers()
  * @method static \Hypervel\Contracts\Container\Container getApplication()
  * @method static string getDefaultDriver()

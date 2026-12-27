@@ -54,13 +54,12 @@ class CacheKey
      * Create the bounded cache key for a pending request.
      *
      * @param array<string, mixed> $transportOptions
-     * @param null|array<string, string>|string $scope
      */
     public function make(
         PendingRequest $pendingRequest,
         array $transportOptions,
         ?string $customKey = null,
-        array|string|null $scope = null,
+        ?string $scope = null,
     ): string {
         if (array_key_exists('sink', $transportOptions)) {
             throw new CachingException('Cached Saloon requests cannot use the [sink] option. Export the returned response explicitly instead.');

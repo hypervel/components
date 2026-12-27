@@ -96,7 +96,7 @@ class TwoFactorAuthenticatedSessionController extends Controller
             && $user->consumeRecoveryCode($code);
 
         if ($valid) {
-            $request->session()->forget(['login.id', 'login.guard', 'login.tenant']);
+            $request->session()->forget(['login.id', 'login.guard']);
         }
 
         return $valid;

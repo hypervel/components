@@ -25,7 +25,6 @@ use function array_keys;
 use function array_map;
 use function array_reduce;
 use function array_reverse;
-use function array_slice;
 use function array_unique;
 use function array_values;
 use function compact;
@@ -298,28 +297,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     }
 
     /**
-     * Determine whether a caller accepting short-lived local copies can coordinate fills at the bottom layer.
-     *
-     * @internal
-     */
-    public function supportsCoordinatedFills(): bool
-    {
-        foreach (array_slice($this->stores, 0, -1) as $layer) {
-            $store = $layer->getStore();
-            if (($layer->getTtl() ?? 0) <= 0 || $store instanceof MemoizedStore
-                || ($store instanceof self && $store->containsMemoizedStore())) {
-                return false;
-            }
-        }
-
-        $bottom = $this->bottomStore();
-
-        return $bottom instanceof self
-            ? $bottom->supportsCoordinatedFills()
-            : ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
-    }
-
-    /**
      * Determine whether any layer in this stack contains a failover store.
      *
      * @internal
@@ -334,21 +311,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
             }
 
             if ($store instanceof FailoverStore || ($store instanceof self && $store->containsFailoverStore())) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Determine whether a nested stack can retain reads past its TTL.
-     */
-    protected function containsMemoizedStore(): bool
-    {
-        foreach ($this->stores as $layer) {
-            $store = $layer->getStore();
-            if ($store instanceof MemoizedStore || ($store instanceof self && $store->containsMemoizedStore())) {
                 return true;
             }
         }

@@ -11,10 +11,6 @@ use App\MemberWithNonIncrementingStringKey;
 use App\MemberWithoutTimestamps;
 use App\UuidModel;
 use Hypervel\Database\Migrations\Migration;
-use Hypervel\Permission\Integrations\Tenancy\TenancyIntegration;
-use Hypervel\Permission\Models\Permission;
-use Hypervel\Permission\Models\Role;
-use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
 use Hypervel\PHPStan\Properties\MigrationCache;
 use Hypervel\PHPStan\Properties\MigrationHelper;
@@ -122,23 +118,6 @@ class ModelPropertyHelperTest extends PHPStanTestCase
             StringType::class,
             $modelPropertyHelper->getDatabaseProperty($classReflection, 'id')->getReadableType(),
         );
-    }
-
-    #[Test]
-    public function itInitializesTenantKeysWithoutConstructingPermissionModels(): void
-    {
-        PermissionRegistrar::useTenancyIntegration(Double::for(TenancyIntegration::class)->strict());
-
-        try {
-            foreach ([Role::class, Permission::class] as $class) {
-                $model = ModelHelper::newInstanceWithoutConstructor($this->reflectionProvider->getClass($class));
-
-                self::assertSame('string', $model->getKeyType());
-                self::assertFalse($model->getIncrementing());
-            }
-        } finally {
-            PermissionRegistrar::useTenancyIntegration(null);
-        }
     }
 
     #[Test]

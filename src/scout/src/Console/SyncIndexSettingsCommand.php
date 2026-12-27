@@ -49,10 +49,7 @@ class SyncIndexSettingsCommand extends Command
             return self::FAILURE;
         }
 
-        [$indexes, $owners] = Scout::prepareSyncIndexSettings(
-            $config->array("scout.{$driver}.index-settings", []),
-            $engine,
-        );
+        $indexes = $config->array("scout.{$driver}.index-settings", []);
 
         if (count($indexes) === 0) {
             $this->info("No index settings found for the \"{$driver}\" engine.");
@@ -72,15 +69,14 @@ class SyncIndexSettingsCommand extends Command
             $model = class_exists($name) ? new $name : null;
 
             $indexName = $this->indexName($name, $config);
-            $owner = $model ?? ($owners[$indexName] ?? null);
 
-            if ($owner instanceof Model
+            if ($model instanceof Model
                 && $config->boolean('scout.soft_delete')
-                && in_array(SoftDeletes::class, class_uses_recursive($owner), true)) {
+                && in_array(SoftDeletes::class, class_uses_recursive($model), true)) {
                 $settings = $engine->configureSoftDeleteFilter($settings);
             }
 
-            $settings = Scout::prepareIndexSettingsForOwner($settings, $model, $owner, $engine, $indexName);
+            $settings = Scout::prepareIndexSettings($settings, $model, $engine, $indexName);
             $engine->updateIndexSettings($indexName, $settings);
 
             $this->info("Settings for the [{$indexName}] index synced successfully.");

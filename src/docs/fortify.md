@@ -534,9 +534,9 @@ return [
 
 The `relying_party_id` should match your application's domain. The `allowed_origins` array lists the browser origins that may complete passkey registration and authentication. The `user_handle_secret` is used to derive opaque user identifiers, ensuring the same user is recognized across passkey registrations. The `timeout` option controls how long passkey registration and authentication operations may remain active.
 
-When `relying_party_id` or `allowed_origins` is `null` (the default when `PASSKEYS_RELYING_PARTY_ID` / `PASSKEYS_ALLOWED_ORIGINS` are unset), Passkeys falls back to `app.url` at runtime — or to the active tenant's serving domain and origin when [`hypervel/tenancy`](/docs/{{version}}/tenancy#passkeys) is enabled. Leaving those keys `null` in `config/fortify.php` also preserves any explicit value set in `config/passkeys.php`. Explicit empty values (`''` or `[]`) remain explicit and are rejected when a WebAuthn operation first needs them; a configured timeout must be a positive integer.
+When `relying_party_id` or `allowed_origins` is `null` (the default when `PASSKEYS_RELYING_PARTY_ID` / `PASSKEYS_ALLOWED_ORIGINS` are unset), Passkeys falls back to `app.url` at runtime. Leaving those keys `null` in `config/fortify.php` also preserves any explicit value set in `config/passkeys.php`. Explicit empty values (`''` or `[]`) remain explicit and are rejected when a WebAuthn operation first needs them; a configured timeout must be a positive integer.
 
-When your application sets `app.url` to `null` because it has no canonical URL, and neither Tenancy's tenant-domain resolution nor custom resolver callbacks supply relying party settings, configure `PASSKEYS_RELYING_PARTY_ID` and `PASSKEYS_ALLOWED_ORIGINS` explicitly. Fortify will still boot without them, but a WebAuthn operation will reject the missing values when it first needs them.
+When your application sets `app.url` to `null` because it has no canonical URL and no custom resolver callbacks supply relying party settings, configure `PASSKEYS_RELYING_PARTY_ID` and `PASSKEYS_ALLOWED_ORIGINS` explicitly. Fortify will still boot without them, but a WebAuthn operation will reject the missing values when it first needs them.
 
 Set `PASSKEYS_ALLOWED_ORIGINS` to a comma-separated list when WebAuthn ceremonies should be accepted from more than one origin, such as `https://example.com,https://www.example.com`.
 
@@ -903,7 +903,7 @@ php artisan passkeys:prune-orphans --chunk=500
 
 Applications that delete owners outside Eloquent instance deletes should run this command on a schedule or delete passkeys explicitly in the same maintenance job.
 
-If your application stores morph aliases in `user_type`, register the morph map before pruning. The command reads owners from each model's write connection to avoid replica lag, and skips any owner type it cannot resolve to an Eloquent model, whether that is an unregistered alias, a renamed or deleted class, or a class that is not a model. It reports each skipped type as a warning and never deletes credentials whose owner it cannot verify. In multi-tenant applications, run this command centrally; see [Tenancy passkeys](/docs/{{version}}/tenancy#passkeys).
+If your application stores morph aliases in `user_type`, register the morph map before pruning. The command reads owners from each model's write connection to avoid replica lag, and skips any owner type it cannot resolve to an Eloquent model, whether that is an unregistered alias, a renamed or deleted class, or a class that is not a model. It reports each skipped type as a warning and never deletes credentials whose owner it cannot verify.
 
 <a name="standalone-passkeys"></a>
 ### Standalone Passkeys

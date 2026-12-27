@@ -19,7 +19,6 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
 use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
-use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\Exceptions\NotSupportedException;
@@ -70,7 +69,7 @@ use function trim;
  * cannot work correctly under a persistent-worker model where the engine
  * instance is cached across requests.
  */
-class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, UpdatesIndexSettings
+class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, UpdatesIndexSettings
 {
     /**
      * Create a new AlgoliaEngine instance.

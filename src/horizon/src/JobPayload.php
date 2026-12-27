@@ -188,16 +188,10 @@ class JobPayload implements ArrayAccess
      */
     protected function determineTags(mixed $job): array
     {
-        $tags = array_merge(
+        return array_merge(
             $this->decoded['tags'] ?? [],
             ! $job || is_string($job) ? [] : Tags::for($job)
         );
-
-        if (($tenancy = Horizon::tenancyIntegration()) !== null) {
-            return $tenancy->appendTag($tags, $this->decoded);
-        }
-
-        return $tags;
     }
 
     /**

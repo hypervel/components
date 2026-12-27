@@ -6,10 +6,7 @@ namespace Hypervel\Tests\Passport\Feature;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Passport\Console\InstallCommand;
-use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Command\Command;
@@ -21,8 +18,6 @@ use function array_values;
 
 class InstallCommandTest extends TestCase
 {
-    use VerifiesDoubles;
-
     /**
      * Supply the package configuration without invoking child installers.
      */
@@ -116,65 +111,6 @@ class InstallCommandTest extends TestCase
         $tester->assertCommandIsSuccessful();
 
         $this->assertSame($expectedCalls, array_column($command->calls, 'command'));
-    }
-
-    #[TestWith(['shared', 'tenant', 'files', ['passport:keys', 'vendor:publish', 'vendor:publish', 'migrate'], ['yes']])]
-    #[TestWith(['shared', 'tenant', 'database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys'], ['yes']])]
-    #[TestWith(['shared', 'shared', 'database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:keys', 'passport:client'], ['yes', 'yes']])]
-    #[TestWith(['tenant', 'tenant', 'database', ['vendor:publish', 'vendor:publish', 'migrate'], ['yes']])]
-    #[TestWith(['tenant', 'shared', 'database', ['vendor:publish', 'vendor:publish', 'migrate', 'passport:client'], ['yes', 'yes']])]
-    public function testTenancyModesControlGlobalKeyAndPersonalClientInstallation(
-        string $servers,
-        string $clients,
-        string $store,
-        array $expectedCalls,
-        array $inputs,
-    ): void {
-        $this->app->instance(TenancyManager::class, Double::for(TenancyManager::class)->strict());
-        config([
-            'passport.key_store' => $store,
-            'passport.tenancy.servers' => $servers,
-            'passport.tenancy.clients' => $clients,
-        ]);
-
-        $command = new RecordingPassportInstallCommand;
-        $tester = $this->tester($command);
-        $tester->setInputs($inputs);
-        $tester->execute([]);
-        $tester->assertCommandIsSuccessful();
-
-        $this->assertSame($expectedCalls, array_column($command->calls, 'command'));
-
-        if ($servers === 'tenant') {
-            $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:keys', $tester->getDisplay());
-        } else {
-            $this->assertStringNotContainsString('-- passport:keys', $tester->getDisplay());
-        }
-
-        if ($clients === 'tenant') {
-            $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:client --personal', $tester->getDisplay());
-        } else {
-            $this->assertStringNotContainsString('-- passport:client --personal', $tester->getDisplay());
-        }
-    }
-
-    public function testWithoutMigrationPromptExplainsTenantCommandsWhenTenancyUsesTenantServersAndClients(): void
-    {
-        $this->app->instance(TenancyManager::class, Double::for(TenancyManager::class)->strict());
-        config([
-            'passport.key_store' => 'files',
-            'passport.tenancy.servers' => 'tenant',
-            'passport.tenancy.clients' => 'tenant',
-        ]);
-
-        $command = new RecordingPassportInstallCommand;
-        $tester = $this->tester($command);
-        $tester->execute(['--without-migration-prompt' => true], ['interactive' => false]);
-        $tester->assertCommandIsSuccessful();
-
-        $this->assertSame(['vendor:publish', 'vendor:publish'], array_column($command->calls, 'command'));
-        $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:keys', $tester->getDisplay());
-        $this->assertStringContainsString('tenants:run --tenant=<key-or-slug> -- passport:client --personal', $tester->getDisplay());
     }
 
     /**

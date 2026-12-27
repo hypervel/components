@@ -1733,17 +1733,12 @@ class TypesenseEngineTest extends TestCase
         $engine->buildSearchParameters($builder, 1, 10);
     }
 
-    public function testDeleteByFilterKeepsModelDefaultsNormallyAndOmitsThemWithExplicitFiltersOnly(): void
+    public function testDeleteByFilterKeepsModelDefaults(): void
     {
-        $sentFilters = [];
         $documents = Double::for(Documents::class)->strict();
         $documents->expects('delete')
-            ->times(2)
-            ->resolves(static function (array $params) use (&$sentFilters): array {
-                $sentFilters[] = $params['filter_by'];
-
-                return ['num_deleted' => 1];
-            });
+            ->with(['filter_by' => '(published:=true) && (account_id:=42)'])
+            ->returns(['num_deleted' => 1]);
 
         $collection = Double::for(TypesenseCollection::class)->strict();
         $collection->allows('getDocuments')->returns($documents);
@@ -1760,17 +1755,7 @@ class TypesenseEngineTest extends TestCase
         $model = new TypesenseLifecycleModel;
         $model->searchParameters = ['filter_by' => 'published:=true'];
 
-        $ordinaryBuilder = (new Builder($model, ''))->where('account_id', 42);
-        $engine->deleteByFilter($ordinaryBuilder);
-
-        $explicitBuilder = (new Builder($model, ''))->where('account_id', 42);
-        $explicitBuilder->explicitFiltersOnly = true;
-        $engine->deleteByFilter($explicitBuilder);
-
-        $this->assertSame([
-            '(published:=true) && (account_id:=42)',
-            'account_id:=42',
-        ], $sentFilters);
+        $engine->deleteByFilter((new Builder($model, ''))->where('account_id', 42));
     }
 
     #[DataProvider('scopedSearchKeyLiteralValues')]

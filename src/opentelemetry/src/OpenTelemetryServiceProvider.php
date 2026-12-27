@@ -16,7 +16,6 @@ use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
 use Hypervel\OpenTelemetry\Deferred\Logs\DeferredLoggerProvider;
 use Hypervel\OpenTelemetry\Deferred\Metrics\DeferredMeterProvider;
 use Hypervel\OpenTelemetry\Deferred\Trace\DeferredTracerProvider;
-use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Logging\LogChannel;
 use Hypervel\OpenTelemetry\Support\ConfigurationNormalizer;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
@@ -25,7 +24,6 @@ use Hypervel\OpenTelemetry\Support\PropagatorFactory;
 use Hypervel\ServerProcess\Events\AfterProcessHandle;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tenancy\TenancyManager;
 use OpenTelemetry\API\Common\Time\Clock;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Instrumentation\Configurator;
@@ -132,11 +130,6 @@ class OpenTelemetryServiceProvider extends ServiceProvider
 
         if (! $this->app->make(Repository::class)->boolean('opentelemetry.enabled')) {
             return;
-        }
-
-        if ($this->app->bound(TenancyManager::class)) {
-            $this->app->singleton(TenancyIntegration::class);
-            $this->app->make(TenancyIntegration::class)->boot();
         }
 
         $events = $this->app->make('events');

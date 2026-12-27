@@ -8,7 +8,6 @@ use BackedEnum;
 use Carbon\CarbonInterface;
 use Hypervel\ActivityLog\Contracts\Activity as ActivityContract;
 use Hypervel\ActivityLog\Enums\ActivityEvent;
-use Hypervel\ActivityLog\Models\Concerns\HasActivityTenancy;
 use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Attributes\Scope;
@@ -39,8 +38,6 @@ use function is_array;
  */
 class Activity extends Model implements ActivityContract
 {
-    use HasActivityTenancy;
-
     protected ?string $table = 'activity_log';
 
     protected array $guarded = [];

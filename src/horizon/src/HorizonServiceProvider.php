@@ -9,12 +9,10 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Horizon\Connectors\RedisConnector;
-use Hypervel\Horizon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tenancy\TenancyManager;
 
 use function define;
 use function defined;
@@ -51,10 +49,6 @@ class HorizonServiceProvider extends ServiceProvider
         $this->registerResources();
         $this->offerPublishing();
         $this->registerCommands();
-
-        if ($this->app->bound(TenancyManager::class)) {
-            $this->app->make(TenancyIntegration::class)->boot();
-        }
     }
 
     /**

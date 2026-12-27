@@ -25,10 +25,8 @@ use Hypervel\Saloon\Data\CachedToken;
 use Hypervel\Saloon\Http\Auth\AccessTokenAuthenticator;
 use Hypervel\Saloon\Http\RequestOptionValidator;
 use Hypervel\Saloon\Http\Sender;
-use Hypervel\Saloon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tenancy\TenancyManager;
 
 class SaloonServiceProvider extends ServiceProvider
 {
@@ -48,28 +46,6 @@ class SaloonServiceProvider extends ServiceProvider
         ));
 
         $this->app->alias('saloon', SaloonManager::class);
-
-        $configured = false;
-        $configureTenancy = function () use (&$configured): void {
-            if ($configured || ! $this->app->bound(TenancyManager::class)) {
-                return;
-            }
-
-            $configured = true;
-            $integration = $this->app->make(TenancyIntegration::class);
-            $integration->register();
-
-            $this->callAfterResolving('saloon', static function (SaloonManager $manager) use ($integration): void {
-                $manager->useTenancyIntegration($integration);
-            });
-        };
-
-        if ($this->app->isBooted()) {
-            $configureTenancy();
-        } else {
-            $this->app->registered($configureTenancy);
-            $this->app->booting($configureTenancy);
-        }
 
         // Event fakes replace the dispatcher after the manager may already hold the original.
         $this->app->rebinding('events', function (Container $container, Dispatcher $events): void {
@@ -108,10 +84,6 @@ class SaloonServiceProvider extends ServiceProvider
         // HTTP client, which Telescope's watcher records, and Hypervel has no Pulse or Nightwatch package.
 
         $this->registerConsoleResources();
-
-        if ($this->app->bound(TenancyManager::class)) {
-            $this->app->make(TenancyIntegration::class)->boot();
-        }
     }
 
     /**

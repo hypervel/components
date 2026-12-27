@@ -505,13 +505,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $defaultCollectionSerialization = [];
 
     /**
-     * Whether each class declares its own key type or incrementing setting.
-     *
-     * @var array<class-string<self>, bool>
-     */
-    protected static array $explicitPrimaryKeySettings = [];
-
-    /**
      * Cache of whether methods are attributed local scopes.
      *
      * @var array<string, bool>
@@ -916,7 +909,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         self::$supportsArrayBatches = [];
         self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
-        static::$explicitPrimaryKeySettings = [];
         self::flushScopeCaches();
 
         static::$globalScopes = [];
@@ -3400,15 +3392,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Determine whether this model explicitly declares a primary key type or incrementing setting.
-     */
-    protected static function hasExplicitPrimaryKeySettings(): bool
-    {
-        return static::$explicitPrimaryKeySettings[static::class] ??= (new ReflectionProperty(static::class, 'keyType'))->class !== self::class
-            || (new ReflectionProperty(static::class, 'incrementing'))->class !== self::class;
-    }
-
-    /**
      * Get the table associated with the model.
      */
     public function getTable(): string
@@ -4069,7 +4052,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultRelationSerialization = [];
         static::$defaultCollectionSerialization = [];
         static::$classAttributes = [];
-        static::$explicitPrimaryKeySettings = [];
         static::$guessedResources = [];
         static::$resourceAttributes = [];
         self::flushScopeCaches();

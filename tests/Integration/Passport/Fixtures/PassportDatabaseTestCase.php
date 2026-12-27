@@ -9,16 +9,13 @@ use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Passport\PassportServiceProvider;
-use Hypervel\Tests\Tenancy\TestCase;
+use Hypervel\Testbench\TestCase;
 
 use function array_reverse;
-use function array_values;
-use function basename;
 use function bin2hex;
 use function dirname;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
-use function ksort;
 use function random_bytes;
 
 abstract class PassportDatabaseTestCase extends TestCase
@@ -27,7 +24,7 @@ abstract class PassportDatabaseTestCase extends TestCase
     protected array $migrations = [];
 
     /**
-     * Register Passport for replacement migration selection.
+     * Register Passport to publish its migrations.
      */
     protected function getPackageProviders(Application $app): array
     {
@@ -40,7 +37,6 @@ abstract class PassportDatabaseTestCase extends TestCase
     protected function defineEnvironment(Application $app): void
     {
         parent::defineEnvironment($app);
-        $shared = $this->providedData()[0] ?? false;
         $config = $app->make('config');
         $connection = $config->string('database.default');
         $configuration = (new ConfigurationUrlParser)->parseConfiguration(
@@ -52,8 +48,6 @@ abstract class PassportDatabaseTestCase extends TestCase
         $config->set([
             'database.default' => 'passport-test',
             'database.connections.passport-test' => $configuration,
-            'passport.tenancy.clients' => $shared ? 'shared' : 'tenant',
-            'passport.tenancy.servers' => $shared ? 'shared' : 'tenant',
             'passport.key_store' => 'database',
             'cache.default' => 'file',
         ]);
@@ -61,24 +55,13 @@ abstract class PassportDatabaseTestCase extends TestCase
     }
 
     /**
-     * Create only the tenant root and selected OAuth migration set.
+     * Create only the OAuth tables.
      */
     protected function setUpInCoroutine(): void
     {
-        $paths = [dirname(__DIR__, 4) . '/src/tenancy/database/migrations/0000_00_00_000000_create_tenants_table.php'];
-        $passportPaths = [];
         foreach (glob(glob_quote(dirname(__DIR__, 4) . '/src/passport/database/migrations') . '/*.php') as $path) {
-            $passportPaths[basename($path)] = $path;
-        }
-        ksort($passportPaths);
-        foreach ([...$paths, ...array_values($passportPaths)] as $path) {
             /** @var Migration $migration */
             $migration = require $path;
-
-            if (! $migration->shouldRun()) {
-                continue;
-            }
-
             $this->migrations[] = $migration;
             $migration->up();
         }

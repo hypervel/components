@@ -9,7 +9,6 @@ use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\OpenTelemetry\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\OpenTelemetry\Support\ConsoleTelemetryState;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
@@ -77,7 +76,6 @@ class ConsoleInstrumentation extends AbstractInstrumentation
         protected OperationOrigin $origins,
         protected ProcessIdentity $identity,
         protected LogContextScopeFactory $logContextScopes,
-        protected ?TenancyIntegration $tenancy = null,
     ) {
     }
 
@@ -198,10 +196,6 @@ class ConsoleInstrumentation extends AbstractInstrumentation
             // Hydrating child-process context runs on BeforeHandle before this listener,
             // so activating log correlation here preserves trace and span IDs.
             $state->logContextScope = $this->logContextScopes->activate($state->span->getContext());
-
-            if ($state->span->isRecording()) {
-                $this->tenancy?->attachToConsoleSpan($state->span, $event->command, $event->input);
-            }
         }
     }
 

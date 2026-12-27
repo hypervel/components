@@ -9,7 +9,6 @@ use Hypervel\Coordinator\Timer;
 use Hypervel\Grpc\Console\InstallCommand;
 use Hypervel\Grpc\Health\HealthStatusProvider;
 use Hypervel\Grpc\Health\ServingHealthStatusProvider;
-use Hypervel\Grpc\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Grpc\Server\CallContextStore;
 use Hypervel\Grpc\Server\ExceptionMapper;
 use Hypervel\Grpc\Server\GrpcRouter;
@@ -21,7 +20,6 @@ use Hypervel\Server\Event;
 use Hypervel\Server\ServerInterface;
 use Hypervel\Server\TlsOptions;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -107,10 +105,6 @@ class GrpcServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__ . '/../stubs/grpc.php' => base_path('routes/grpc.php'),
             ], ['grpc', 'grpc-routes']);
-        }
-
-        if ($this->app->bound(TenancyManager::class)) {
-            $this->app->make(TenancyIntegration::class)->boot();
         }
     }
 

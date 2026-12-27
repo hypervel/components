@@ -442,7 +442,7 @@ trait HasRoles
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureMutationAllowed($context, $this->roleAssignmentTable());
+        $registrar->ensureTeamIsSelectedForMutation($context);
         $roles = $this->collectRoles($roles, $context->partition);
 
         if ($roles === []) {
@@ -577,17 +577,15 @@ trait HasRoles
 
         $registrar = $this->permissionRegistrar();
 
-        $registrar->getPermissionConnection()->transaction(function () use ($registrar, $roleAssignments, $permissionAssignments): void {
+        $registrar->getPermissionConnection()->transaction(function () use ($roleAssignments, $permissionAssignments): void {
             foreach ($roleAssignments as $assignment) {
-                $registrar->withPartitionWriteContext($assignment['context']->partition, function () use ($assignment): void {
-                    $relation = $this->roleAssignmentRelation($assignment['context']);
+                $relation = $this->roleAssignmentRelation($assignment['context']);
 
-                    if ($assignment['pivotClass'] !== Pivot::class) {
-                        $relation->using($assignment['pivotClass']);
-                    }
+                if ($assignment['pivotClass'] !== Pivot::class) {
+                    $relation->using($assignment['pivotClass']);
+                }
 
-                    $relation->attach($assignment['roles'], $this->roleAssignmentPivot($assignment['context']));
-                });
+                $relation->attach($assignment['roles'], $this->roleAssignmentPivot($assignment['context']));
             }
 
             $this->attachQueuedPermissionAssignments($permissionAssignments);
@@ -662,7 +660,7 @@ trait HasRoles
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureMutationAllowed($context, $this->roleAssignmentTable());
+        $registrar->ensureTeamIsSelectedForMutation($context);
         $roles = $this->collectRoles($role, $context->partition);
 
         if ($roles === []) {
@@ -725,7 +723,7 @@ trait HasRoles
     {
         $registrar = $this->permissionRegistrar();
         $context = $this->assignmentContext($registrar);
-        $registrar->ensureMutationAllowed($context, $this->roleAssignmentTable());
+        $registrar->ensureTeamIsSelectedForMutation($context);
         $roles = $this->collectRoles($roles, $context->partition);
 
         if (! $this->exists) {
@@ -1000,16 +998,6 @@ trait HasRoles
     public function getRoleNames(): Collection
     {
         return $this->getCachedRoles()->pluck('name');
-    }
-
-    /**
-     * Get the assignment table targeted by role mutations on this model.
-     */
-    private function roleAssignmentTable(): string
-    {
-        return $this instanceof Permission
-            ? Config::roleHasPermissionsTable()
-            : Config::modelHasRolesTable();
     }
 
     /**

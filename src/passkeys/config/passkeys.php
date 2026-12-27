@@ -11,8 +11,7 @@ return [
     | The relying party ID represents your application in the WebAuthn protocol.
     | This is typically your domain (e.g., "example.com"). Passkeys are bound
     | to this ID and can only be verified on matching domains. When null,
-    | Passkeys falls back to the host parsed from `app.url` (or the current
-    | tenant domain when Tenancy is enabled).
+    | Passkeys falls back to the host parsed from `app.url`.
     |
     */
 
@@ -26,7 +25,7 @@ return [
     | The origins permitted to complete WebAuthn ceremonies. Passkeys bound
     | to the relying party ID above will only verify when the browser
     | reports one of these origins. When null, Passkeys falls back to
-    | `app.url` (or the current tenant origin when Tenancy is enabled).
+    | `app.url`.
     |
     | To override this list, pass a callback to Passkeys::allowedOriginsUsing()
     | that returns an array or collection of trusted origin strings.

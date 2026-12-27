@@ -15,7 +15,7 @@ trait HasDatabaseNotifications
      */
     public function notifications(): MorphMany
     {
-        return $this->morphMany(DatabaseNotification::model(), 'notifiable')
+        return $this->morphMany(DatabaseNotification::class, 'notifiable')
             ->latest();
     }
 

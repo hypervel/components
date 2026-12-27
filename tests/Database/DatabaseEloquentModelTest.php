@@ -4291,7 +4291,6 @@ class DatabaseEloquentModelTest extends TestCase
         $reflection->setStaticPropertyValue('relationResolvers', [ModelStub::class => ['foo' => fn () => null]]);
         $reflection->setStaticPropertyValue('defaultRelationResolvers', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('guardableColumns', [ModelStub::class => ['id']]);
-        $reflection->setStaticPropertyValue('explicitPrimaryKeySettings', [ModelStub::class => true]);
         $reflection->setStaticPropertyValue('mutatorCache', [ModelStub::class => ['foo']]);
         $reflection->setStaticPropertyValue('attributeMutatorCache', [ModelStub::class => ['foo' => true]]);
         $reflection->setStaticPropertyValue('getAttributeMutatorCache', [ModelStub::class => ['foo' => true]]);
@@ -4323,7 +4322,6 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame([], $reflection->getStaticPropertyValue('relationResolvers'));
         $this->assertSame([], $reflection->getStaticPropertyValue('defaultRelationResolvers'));
         $this->assertSame([], $reflection->getStaticPropertyValue('guardableColumns'));
-        $this->assertSame([], $reflection->getStaticPropertyValue('explicitPrimaryKeySettings'));
         $this->assertTrue(Model::$snakeAttributes);
         $this->assertSame([], $reflection->getStaticPropertyValue('mutatorCache'));
         $this->assertSame([], $reflection->getStaticPropertyValue('attributeMutatorCache'));
