@@ -39,7 +39,6 @@
     - [Views](/docs/{{version}}/views)
     - [Blade Templates](/docs/{{version}}/blade)
     - [Asset Bundling](/docs/{{version}}/vite)
-    - [Typed Routes (Wayfinder)](/docs/{{version}}/wayfinder)
     - [Live Validation (Precognition)](/docs/{{version}}/precognition)
 - ## Auth & Security
     - [Authentication](/docs/{{version}}/authentication)

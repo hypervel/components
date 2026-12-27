@@ -238,7 +238,6 @@
         "hypervel/validation": "self.version",
         "hypervel/view": "self.version",
         "hypervel/watcher": "self.version",
-        "hypervel/wayfinder": "self.version",
         "hypervel/websocket-server": "self.version",
         "hypervel/workbench": "self.version"
     },
@@ -349,7 +348,6 @@
             "Hypervel\\Validation\\": "src/validation/src/",
             "Hypervel\\View\\": "src/view/src/",
             "Hypervel\\Watcher\\": "src/watcher/src/",
-            "Hypervel\\Wayfinder\\": "src/wayfinder/src/",
             "Hypervel\\WebSocketServer\\": "src/websocket-server/src/",
             "Hypervel\\Workbench\\": "src/workbench/src/"
         },
@@ -489,7 +487,6 @@
                 "Hypervel\\Tinker\\TinkerServiceProvider",
                 "Hypervel\\Translation\\TranslationServiceProvider",
                 "Hypervel\\Validation\\ValidationServiceProvider",
-                "Hypervel\\Wayfinder\\WayfinderServiceProvider",
                 "Hypervel\\WebSocketServer\\WebSocketServerServiceProvider",
                 "Hypervel\\Scout\\ScoutServiceProvider",
                 "Hypervel\\Telescope\\TelescopeServiceProvider",

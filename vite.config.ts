@@ -10,7 +10,6 @@ const ignoredFiles = [
     '_archive/**',
     'skeletons/**',
     'tests/**/Fixtures/**',
-    'src/wayfinder/tests/.generated/**',
     'src/telescope/resources/js/screens/dumps/sfdump.js',
 ];
 
@@ -25,10 +24,6 @@ export default defineConfig({
             { files: ['src/horizon/**/*.vue'], options: { vueIndentScriptAndStyle: true } },
             { files: ['src/telescope/**/*.vue'], options: { vueIndentScriptAndStyle: false } },
             { files: ['src/mcp/**', 'tests/Mcp/**'], options: { singleQuote: false } },
-            {
-                files: ['src/wayfinder/**'],
-                options: { singleQuote: false, trailingComma: 'all', printWidth: 80 },
-            },
         ],
     },
     lint: {
@@ -46,7 +41,7 @@ export default defineConfig({
         },
         overrides: [
             {
-                files: ['**/*.config.*', '**/*.test.*', 'src/wayfinder/tests/**', '.github/scripts/**'],
+                files: ['**/*.config.*', '**/*.test.*', '.github/scripts/**'],
                 env: { node: true },
             },
             {
@@ -60,7 +55,6 @@ export default defineConfig({
     },
     test: {
         projects: [
-            'src/wayfinder',
             'src/horizon',
             'src/telescope',
             {

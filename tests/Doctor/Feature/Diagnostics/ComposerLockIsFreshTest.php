@@ -101,7 +101,7 @@ class ComposerLockIsFreshTest extends TestCase
                 '# Lock file errors',
                 '- The lock file is not up to date with the latest changes in composer.json, it is recommended that you run `composer update` or `composer update <package name>`.',
                 '- Required package "hypervel/passkeys" is in the lock file as "v0.2.1" but that does not satisfy your constraint "^1.27".',
-                '- Required package "hypervel/wayfinder" is not present in the lock file.',
+                '- Required package "hypervel/pennant" is not present in the lock file.',
                 'This usually happens when composer files are incorrectly merged or the composer.json file is manually edited.',
                 'Read more about correctly resolving merge conflicts https://getcomposer.org/doc/articles/resolving-merge-conflicts.md',
                 'and prefer using the "require" command over editing the composer.json file directly https://getcomposer.org/doc/03-cli.md#require-r',
@@ -113,14 +113,14 @@ class ComposerLockIsFreshTest extends TestCase
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('composer-lock-is-fresh.constraint-mismatch', $result->code);
         $this->assertSame('composer.lock does not satisfy the package constraints in composer.json.', $result->summary);
-        $this->assertSame('Run `composer update hypervel/passkeys hypervel/wayfinder` to lock versions that satisfy composer.json.', $result->remediation);
-        $this->assertSame('Update hypervel/passkeys hypervel/wayfinder using `composer update hypervel/passkeys hypervel/wayfinder`?', $result->confirmation);
+        $this->assertSame('Run `composer update hypervel/passkeys hypervel/pennant` to lock versions that satisfy composer.json.', $result->remediation);
+        $this->assertSame('Update hypervel/passkeys hypervel/pennant using `composer update hypervel/passkeys hypervel/pennant`?', $result->confirmation);
         $this->assertSame([EnvironmentMode::Local], $result->fixableEnvironments);
-        $this->assertSame(['hypervel/passkeys', 'hypervel/wayfinder'], $result->context['packages']);
+        $this->assertSame(['hypervel/passkeys', 'hypervel/pennant'], $result->context['packages']);
         $this->assertSame(implode(PHP_EOL, [
             '- The lock file is not up to date with the latest changes in composer.json.',
             '- Required package "hypervel/passkeys" is in the lock file as "v0.2.1" but that does not satisfy your constraint "^1.27".',
-            '- Required package "hypervel/wayfinder" is not present in the lock file.',
+            '- Required package "hypervel/pennant" is not present in the lock file.',
         ]), $result->details);
     }
 
@@ -180,8 +180,8 @@ class ComposerLockIsFreshTest extends TestCase
             ],
             'constraint mismatch' => [
                 fn (): DiagnosticResult => DiagnosticResult::fail('mismatch', 'composer-lock-is-fresh.constraint-mismatch')
-                    ->withContext('packages', ['hypervel/passkeys', 'hypervel/wayfinder']),
-                ['composer', 'update', 'hypervel/passkeys', 'hypervel/wayfinder', '--no-interaction'],
+                    ->withContext('packages', ['hypervel/passkeys', 'hypervel/pennant']),
+                ['composer', 'update', 'hypervel/passkeys', 'hypervel/pennant', '--no-interaction'],
             ],
         ];
     }

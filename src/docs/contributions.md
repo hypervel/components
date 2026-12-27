@@ -179,15 +179,7 @@ pnpm check
 pnpm test
 ```
 
-Use `pnpm check:fix` to apply formatting and supported lint fixes. You can select a test project with `pnpm test:horizon`, `pnpm test:telescope`, `pnpm test:mcp`, or `pnpm test:wayfinder`.
-
-If your change affects Wayfinder's generated TypeScript, also run:
-
-```shell
-pnpm test:wayfinder
-pnpm test:wayfinder:cached
-pnpm typecheck:wayfinder
-```
+Use `pnpm check:fix` to apply formatting and supported lint fixes. You can select a test project with `pnpm test:horizon`, `pnpm test:telescope`, or `pnpm test:mcp`.
 
 To run the database integration tests, pass the connection name to the database test runner:
 
@@ -209,7 +201,7 @@ Do not disable checks, skip affected tests, or weaken assertions to make a pull 
 
 Hypervel packages such as Horizon and Telescope include JavaScript and CSS assets for their dashboards. If you are submitting a change that affects dashboard source files, do not commit the generated `dist` files unless a maintainer asks you to do so. Due to their size, compiled assets cannot realistically be reviewed with the same care as source files. This could be exploited as a way to inject malicious code into Hypervel. In order to defensively prevent this, compiled assets will be generated and committed by Hypervel maintainers when needed.
 
-Framework frontend source lives in the components repository. Horizon, Telescope, the exception renderer, Workbench, Wayfinder, and the AI demo share the root dependency catalog and lockfile. Their split repositories ship compiled assets for Composer consumers; frontend development takes place in a fork of components.
+Framework frontend source lives in the components repository. Horizon, Telescope, the exception renderer, Workbench, and the AI demo share the root dependency catalog and lockfile. Their split repositories ship compiled assets for Composer consumers; frontend development takes place in a fork of components.
 
 Install [Vite+](https://viteplus.dev/guide/getting-started), then run from the repository root:
 

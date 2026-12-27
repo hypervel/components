@@ -23,7 +23,6 @@
 node_modules/
 .vite/
 .vite-plus/
-/src/wayfinder/tests/.generated
 /coverage
 *.tsbuildinfo
 /phpunit.xml

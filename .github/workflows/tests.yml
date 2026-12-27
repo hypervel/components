@@ -150,23 +150,14 @@ jobs:
     if: "!contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[ci skip]')"
     name: JavaScript
 
-    container:
-      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.2' }}
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - name: Trust checkout directory
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
       - name: Log trigger context
         uses: ./.github/actions/log-trigger-context
-
-      - name: Install Composer dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
       - name: Setup Vite+ and install dependencies
         uses: voidzero-dev/setup-vp@v1.22.0
@@ -197,9 +188,3 @@ jobs:
 
       - name: Run JavaScript tests
         run: vp test
-
-      - name: Run Wayfinder tests against cached routes
-        run: vp run test:wayfinder:cached
-
-      - name: Type-check generated Wayfinder output
-        run: vp run typecheck:wayfinder
