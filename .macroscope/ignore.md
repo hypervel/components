@@ -7,7 +7,6 @@ tests/Yaml/Fixtures/Conformance/**
 tests/Yaml/Fixtures/Json/**
 tests/Yaml/Fixtures/Workflows/**
 src/grpc/src/Health/V1/**
-types/SdkGenerator/AnalysedSdk/generated/**
 src/horizon/dist/**
 src/telescope/dist/**
 src/foundation/resources/exceptions/renderer/dist/**

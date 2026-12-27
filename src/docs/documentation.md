@@ -98,7 +98,6 @@
     - [HTTP Client](/docs/{{version}}/http-client)
     - [API Client](/docs/{{version}}/api-client)
     - [Saloon](/docs/{{version}}/saloon)
-    - [SDK Generator](/docs/{{version}}/sdk-generator)
     - [gRPC](/docs/{{version}}/grpc)
     - [SSH](/docs/{{version}}/ssh)
 - ## CLI & Processes
