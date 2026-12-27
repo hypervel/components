@@ -3306,10 +3306,9 @@ trait HasAttributes
     /**
      * Prepare the model's insert attributes for database binding.
      *
-     * @internal
      * @return array<array-key, mixed>
      */
-    public function getDatabaseAttributesForInsert(): array
+    protected function getDatabaseAttributesForInsert(): array
     {
         return $this->prepareBinaryAttributesForDatabase($this->getAttributesForInsert());
     }

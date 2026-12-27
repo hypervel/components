@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\User;
-use Hypervel\ActivityLog\Models\Activity;
 use Hypervel\Ai\Contracts\ConversationStore;
 use Hypervel\Ai\Storage\DatabaseConversationStore;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -62,7 +61,6 @@ class OptionalPackagesTest extends TestCase
         $this->assertSame([$appUrl], Passkeys::allowedOrigins());
         $this->assertFalse(Passkeys::hasDynamicAllowedOrigins());
 
-        $this->assertTrue((new Activity)->getIncrementing());
         $this->assertInstanceOf(DatabaseConversationStore::class, $this->app->make(ConversationStore::class));
 
         $payload = (new JobPayload(json_encode([

@@ -390,21 +390,7 @@ public function boot(): void
 }
 ```
 
-An application can also listen to the interface to receive every dispatched security event, including events from third-party packages. For example, an application using [Activity Log](/docs/{{version}}/activity-log) can record the event class alongside its properties:
-
-```php
-use Hypervel\Contracts\Security\SecurityEvent;
-use Hypervel\Support\Facades\Event;
-
-Event::listen(SecurityEvent::class, function (SecurityEvent $event): void {
-    activity('security')
-        ->event($event::class)
-        ->withProperties($event->logContext())
-        ->log($event->message());
-});
-```
-
-Each matching registration of `LogSecurityEvent` writes a log record. Register it once per concrete event class, taking any registrations supplied by packages into account. Registering it for the interface as well would write a second record.
+To receive every dispatched security event, including events from third-party packages, listen to the `Hypervel\Contracts\Security\SecurityEvent` interface. Each matching registration of `LogSecurityEvent` writes a log record. If you register the listener for both the interface and a concrete event class, that event will be logged twice. Check which listeners your packages already register.
 
 <a name="defining-listeners"></a>
 ## Defining Listeners

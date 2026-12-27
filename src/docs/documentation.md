@@ -107,7 +107,6 @@
     - [Log & Job Context](/docs/{{version}}/context)
     - [Sentry](/docs/{{version}}/sentry)
     - [Telescope](/docs/{{version}}/telescope)
-    - [Activity Log](/docs/{{version}}/activity-log)
     - [Doctor](/docs/{{version}}/doctor)
 - ## Testing & Quality
     - [Getting Started](/docs/{{version}}/testing)

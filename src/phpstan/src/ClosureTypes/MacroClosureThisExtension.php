@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\ClosureTypes;
 
-use Hypervel\ActivityLog\ActivityLogManager;
-use Hypervel\ActivityLog\Support\ActivityLogger;
 use Hypervel\ClickHouse\ClickHouseManager;
 use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
@@ -131,7 +129,6 @@ class MacroClosureThisExtension implements MethodParameterClosureThisExtension, 
     {
         $target = match (true) {
             $class->getName() === RedisProxy::class => RedisConnection::class,
-            $class->getName() === ActivityLogManager::class => ActivityLogger::class,
             $class->getName() === SchemaProxy::class => SchemaBuilder::class,
             // The ClickHouse connection inherits macro() from the base database connection.
             $receiver->getObjectClassNames() === [ClickHouseManager::class] => ClickHouseConnection::class,

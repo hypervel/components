@@ -2717,28 +2717,23 @@ class SchemaAggregatorTest extends PHPStanTestCase
     }
 
     #[Test]
-    public function itAggregatesNotificationsAndActivityLogMigrations(): void
+    public function itAggregatesTheNotificationsMigration(): void
     {
         $notificationsSource = str_replace(
             '{{table}}',
             'notifications',
             (string) file_get_contents(dirname(__DIR__, 3) . '/src/notifications/src/Console/stubs/notifications.stub'),
         );
-        $activityLogSource = (string) file_get_contents(dirname(__DIR__, 3) . '/src/activity-log/database/publish/2026_08_04_000000_create_activity_log_table.php');
 
         $defaultConnection = config()->string('database.default');
         $driver = (new ConnectionConfigResolver([]))->connection($defaultConnection)?->driver;
         $intId = in_array($driver, ['mysql', 'mariadb'], true) ? 'int<0, max>|numeric-string' : 'int';
 
-        $aggregator = $this->aggregateSources([$notificationsSource, $activityLogSource]);
+        $aggregator = $this->aggregateSources([$notificationsSource]);
         $notifications = $this->columns($aggregator, 'notifications', $defaultConnection);
-        $activity = $this->columns($aggregator, 'activity_log', $defaultConnection);
         $this->assertNotNull($notifications);
-        $this->assertNotNull($activity);
         $this->assertTrue($this->table($aggregator, 'notifications', $defaultConnection)->complete);
-        $this->assertTrue($this->table($aggregator, 'activity_log', $defaultConnection)->complete);
         $this->assertSame([$intId, false], $notifications['notifiable_id']);
-        $this->assertSame([$intId, false], $activity['id']);
     }
 
     /**

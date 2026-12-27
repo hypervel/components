@@ -8,8 +8,6 @@ use App\MacroableWithOwnCall;
 use App\Post;
 use App\PostBuilder;
 use App\User;
-use Hypervel\ActivityLog\Facades\ActivityLog;
-use Hypervel\ActivityLog\Support\ActivityLogger;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\ClickHouse\ClickHouseManager;
@@ -138,10 +136,6 @@ function test(CacheManager $cache, ClickHouseManager $clickHouse): void
 
     Redis::macro('getMany', function () {
         assertType(RedisConnection::class, $this);
-    });
-
-    ActivityLog::macro('marked', function () {
-        assertType(ActivityLogger::class, $this);
     });
 
     $cache->macro('cached', function () {
