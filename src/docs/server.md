@@ -106,7 +106,7 @@ By default, Hypervel runs in `SWOOLE_PROCESS` mode:
 
 In `SWOOLE_PROCESS` mode, Swoole runs a master process, a manager process, and forked worker processes. The master process holds client connections and forwards requests to workers, so a worker crash does not drop active client connections while the manager restarts the worker. Most applications should leave this at the default `SWOOLE_PROCESS` mode.
 
-Alternatively, you may set `mode` to `SWOOLE_BASE`. In base mode, workers accept and hold client connections directly without a separate master process, avoiding inter-process communication overhead. Base mode suits stateless HTTP or gRPC services behind a load balancer. Keep `SWOOLE_PROCESS` for WebSocket servers and other long-lived connections, since a base-mode worker crash drops every connection it holds, and pushes to connections held by other workers go through [pipe messages](/docs/{{version}}/websockets#sending-messages).
+Alternatively, you may set `mode` to `SWOOLE_BASE`. In base mode, workers accept and hold client connections directly without a separate master process, avoiding inter-process communication overhead. Base mode suits stateless HTTP services behind a load balancer. Keep `SWOOLE_PROCESS` for WebSocket servers and other long-lived connections, since a base-mode worker crash drops every connection it holds, and pushes to connections held by other workers go through [pipe messages](/docs/{{version}}/websockets#sending-messages).
 
 <a name="environment-variables"></a>
 ### Environment Variables
@@ -186,7 +186,7 @@ Swoole chooses an encoding from the client's `Accept-Encoding` header and adds `
 
 The `SERVER_HTTP_COMPRESSION_LEVEL` setting ranges from `1` to `9`. Higher levels can reduce response size at the cost of more worker CPU. Start with the default of `1`.
 
-By default, responses of at least 20 bytes are eligible for compression. To raise the minimum size or limit compression to certain content types, add these options to the global `settings` array in `config/server.php`. These settings apply across HTTP listeners. [gRPC](/docs/{{version}}/grpc#compression) handles compression separately for each message.
+By default, responses of at least 20 bytes are eligible for compression. To raise the minimum size or limit compression to certain content types, add these options to the global `settings` array in `config/server.php`. These settings apply across HTTP listeners.
 
 ```php
 Constant::OPTION_HTTP_COMPRESSION_MIN_LENGTH => 1024,
@@ -207,7 +207,7 @@ A single Hypervel server process can listen on multiple ports and protocols simu
 
 | Server Type | Constant                   | Use Case                                                                                       |
 | ----------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
-| HTTP        | `Server::SERVER_HTTP`      | Standard HTTP / HTTP/2 and gRPC listeners.                                                     |
+| HTTP        | `Server::SERVER_HTTP`      | HTTP/1.1 and HTTP/2 listeners.                                                                 |
 | WebSocket   | `Server::SERVER_WEBSOCKET` | Native Swoole [WebSocket](/docs/{{version}}/websockets) and [Reverb](/docs/{{version}}/reverb) listeners. |
 | Base        | `Server::SERVER_BASE`      | Raw TCP or UDP listeners.                                                                      |
 
@@ -293,13 +293,13 @@ HTTP/2 is enabled by default via `SERVER_HTTP2=true` (`Constant::OPTION_OPEN_HTT
 
 When a client cancels a request by resetting its HTTP/2 stream, Hypervel can stop handling that request while other streams on the same connection continue. This behavior is off by default, and most web applications should leave it off. Cancellation can interrupt a handler waiting for a database query or an HTTP response. For example, your application might save an order and then stop before sending the confirmation email.
 
-For a [gRPC](/docs/{{version}}/grpc) or streaming service, you may want to stop producing a response as soon as the client resets its stream. If all your HTTP/2 handlers can safely stop this way, enable the option and restart the server:
+For a streaming service, you may want to stop producing a response as soon as the client resets its stream. If all your HTTP/2 handlers can safely stop this way, enable the option and restart the server:
 
 ```ini
 SERVER_HTTP2_CANCEL_ON_STREAM_RESET=true
 ```
 
-The default `config/server.php` reads this variable in its global `settings`. Adding the option to an individual listener's settings, including a gRPC listener, has no effect. Clients must reach Hypervel over HTTP/2, either directly or through a proxy that forwards stream resets, such as Envoy. An Nginx `proxy_pass` connection using HTTP/1.1 cannot forward them.
+The default `config/server.php` reads this variable in its global `settings`. Adding the option to an individual listener's settings has no effect. Clients must reach Hypervel over HTTP/2, either directly or through a proxy that forwards stream resets, such as Envoy. An Nginx `proxy_pass` connection using HTTP/1.1 cannot forward them.
 
 If you want opt-in cancellation on streamed responses when an HTTP/1.1 or HTTP/2 connection closes, consult the [streamed response documentation](/docs/{{version}}/responses#canceling-disconnected-streams).
 

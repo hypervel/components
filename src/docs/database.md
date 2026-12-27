@@ -446,7 +446,6 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before requests from [Socialite's](/docs/{{version}}/socialite) default HTTP client and the default [Slack webhook](/docs/{{version}}/notifications#slack-notifications) client.
 - Before borrowing a pooled SQS or Beanstalkd queue connection.
 - Before each command from the S3, SQS and SES clients Hypervel creates, including commands sent inside a pooled disk's or queue's borrow callback. This happens before credentials are fetched.
-- Before starting a [gRPC](/docs/{{version}}/grpc) call or retry attempt, and before waiting for a retry delay.
 - Before a [streamed response](/docs/{{version}}/responses#streamed-responses) starts sending its content and before each chunk it writes to the client, including event streams and streamed downloads. A file sent in chunks releases once, before its first chunk.
 
 The next database operation borrows a session automatically. Existing connection objects, builders, query logs and sticky reads remain valid. No database connection is opened merely to release it.
@@ -475,7 +474,7 @@ Faked HTTP requests do not release connections. If you provide your own Guzzle c
 
 Process waits release idle sessions when the wait begins. If an output callback performs database work, it may call `DB::releaseIdleConnections()` before returning to wait for more output.
 
-The same applies to filesystem and gRPC streams: opening a stream releases idle sessions, but reading each chunk or message does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
+Opening a stream on a pooled disk releases idle sessions. Reading individual chunks does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
 
 A streamed response releases idle sessions before its callback or generator runs and before each chunk is written to the client. If a callback queries the database and then waits on something else before writing a chunk, such as sleeping between the events of an event stream, it may call `DB::releaseIdleConnections()` before that wait.
 

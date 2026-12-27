@@ -38,7 +38,6 @@ use function glob;
 use function hex2bin;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
-use function Hypervel\Grpc\Resources\Proto\publishGrpcHealthProtocolFile;
 use function is_dir;
 use function is_link;
 use function is_writable;
@@ -217,7 +216,6 @@ class FilesystemTest extends TestCase
     }
 
     #[TestWith(['filesystem'])]
-    #[TestWith(['grpc'])]
     #[TestWith(['passkeys'])]
     public function testAtomicPublicationRejectsFallbackToAnotherFilesystem(string $publisher): void
     {
@@ -225,7 +223,6 @@ class FilesystemTest extends TestCase
             $this->markTestSkipped('A second writable filesystem is required.');
         }
 
-        require_once dirname(__DIR__, 2) . '/src/grpc/resources/proto/sync-health-protocol.php';
         require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';
 
         $directory = '/dev/shm/' . basename($this->tempDir);
@@ -234,7 +231,6 @@ class FilesystemTest extends TestCase
         $files = new Filesystem;
         [$publish, $prefix] = match ($publisher) {
             'filesystem' => [$files->replace(...), $name],
-            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-'],
             'passkeys' => [publishAaguids(...), '.aaguids-'],
         };
 

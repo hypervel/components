@@ -3,7 +3,6 @@ _archive/**
 docs/plans/**
 docs/todo.md
 tests/Benchmarks/**
-src/grpc/src/Health/V1/**
 src/horizon/dist/**
 src/telescope/dist/**
 src/foundation/resources/exceptions/renderer/dist/**

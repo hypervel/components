@@ -55,8 +55,6 @@
         "egulias/email-validator": "^4.0",
         "firebase/php-jwt": "^7.0",
         "fruitcake/php-cors": "^1.3",
-        "google/common-protos": "^4.14",
-        "google/protobuf": "^5.35",
         "guzzlehttp/psr7": "^3.6.2",
         "guzzlehttp/uri-template": "^1.0 || ^2.0",
         "hypervel/guzzle": "^8.8.1.2",
@@ -188,7 +186,6 @@
         "hypervel/filesystem": "self.version",
         "hypervel/fortify": "self.version",
         "hypervel/foundation": "self.version",
-        "hypervel/grpc": "self.version",
         "hypervel/hashing": "self.version",
         "hypervel/head": "self.version",
         "hypervel/horizon": "self.version",
@@ -293,7 +290,6 @@
             "Hypervel\\Filesystem\\": "src/filesystem/src/",
             "Hypervel\\Fortify\\": "src/fortify/src/",
             "Hypervel\\Foundation\\": "src/foundation/src/",
-            "Hypervel\\Grpc\\": "src/grpc/src/",
             "Hypervel\\Hashing\\": "src/hashing/src/",
             "Hypervel\\Head\\": "src/head/src/",
             "Hypervel\\Horizon\\": "src/horizon/src/",
@@ -481,7 +477,6 @@
                 "Hypervel\\Pagination\\PaginationServiceProvider",
                 "Hypervel\\Passkeys\\PasskeysServiceProvider",
                 "Hypervel\\Fortify\\FortifyServiceProvider",
-                "Hypervel\\Grpc\\GrpcServiceProvider",
                 "Hypervel\\Passport\\PassportServiceProvider",
                 "Hypervel\\Oidc\\OidcServiceProvider",
                 "Hypervel\\Pennant\\PennantServiceProvider",
@@ -550,7 +545,6 @@
             "@test:testbench",
             "@test:dogfood"
         ],
-        "generate:grpc-health": "bash bin/generate-grpc-health.sh",
         "lint": [
             "Composer\\Config::disableProcessTimeout",
             "php-cs-fixer fix --diff --dry-run",
@@ -563,7 +557,6 @@
         ],
         "lint:skeletons": "@composer --working-dir=skeletons/hypervel lint",
         "lint:skeletons:fix": "@composer --working-dir=skeletons/hypervel lint:fix",
-        "sync:grpc-health": "php src/grpc/resources/proto/sync-health-protocol.php",
         "sync:native-functions": "@php bin/native-functions/sync.php",
         "sync:skeleton-config": "@php bin/sync-skeleton-config/sync.php",
         "test": [

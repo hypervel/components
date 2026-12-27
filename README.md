@@ -43,7 +43,7 @@ Hypervel includes the features expected from a modern full-stack framework:
 - First-class [coroutines](https://hypervel.org/docs/coroutines) and [concurrent HTTP requests](https://hypervel.org/docs/http-client#concurrent-requests).
 - Persistent [database](https://hypervel.org/docs/database#connection-pooling) and [Redis](https://hypervel.org/docs/redis#connection-pooling) connection pools.
 - Coroutine-aware [testing](https://hypervel.org/docs/testing), with [Testbench](https://hypervel.org/docs/testbench) for package development.
-- [gRPC](https://hypervel.org/docs/grpc) and [custom server processes](https://hypervel.org/docs/server-processes).
+- [Custom server processes](https://hypervel.org/docs/server-processes).
 
 ## Laravel Compatibility
 
@@ -58,7 +58,6 @@ Hypervel will continue to track and port Laravel features where they fit, while 
 - [Native WebSocket support](https://hypervel.org/docs/websockets), integrated with Hypervel's routing, middleware, dependency injection, and events.
 - [Reverb powered by Swoole's built-in WebSocket server](https://hypervel.org/docs/reverb), running alongside your application with no separate deployment and scaling across multiple workers.
 - Coroutine-aware [PHPStan static analysis](https://hypervel.org/docs/static-analysis), combining framework model and container analysis with checks for coroutine and long-running worker safety.
-- [gRPC client and server support](https://hypervel.org/docs/grpc).
 - First-party [ClickHouse database support](https://hypervel.org/docs/clickhouse) with pooled HTTP connections, streaming queries and ingestion, analytical query builder clauses, Eloquent models, migrations, and cluster-aware schema management.
 - [Typed data objects](https://hypervel.org/docs/data-objects) integrated with request validation, Eloquent, HTTP responses, and contextual dependency injection.
 - [Role and permission management](https://hypervel.org/docs/permission) integrated with Hypervel's authorization system, with explicit allow and deny permissions and tenant partitioning.

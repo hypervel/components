@@ -71,7 +71,7 @@ class ConfigFixtureServiceProvider extends ServiceProvider
     }
 
     /**
-     * Write through a repository parameter, as the gRPC provider appends its server.
+     * Write through a repository parameter.
      */
     protected function writeThroughParameter(Repository $config): void
     {

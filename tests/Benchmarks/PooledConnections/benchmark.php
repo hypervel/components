@@ -19,7 +19,6 @@ use Hypervel\Cache\Limiters\ConcurrencyLimiter as CacheLimiter;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Concurrency\CoroutineDriver;
 use Hypervel\Contracts\ConnectionPool\Connection as PoolConnection;
-use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Routing\UrlGenerator;
@@ -30,14 +29,12 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PoolManager;
-use Hypervel\Engine\Http\V2\ClientFactory;
 use Hypervel\Filesystem\AwsS3V3Adapter;
 use Hypervel\Filesystem\ClientPooledFilesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
-use Hypervel\Grpc\Client\RetryPolicy;
 use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Request;
 use Hypervel\Mail\MailManager;
@@ -62,8 +59,6 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
-use Hypervel\Tests\Grpc\Fixtures\TestRequest;
-use Hypervel\Tests\Grpc\Fixtures\TestServiceClient;
 use Hypervel\Tests\Socialite\Fixtures\GenericTestProviderStub;
 use JMac\Testing\Double;
 use League\Flysystem\Filesystem;
@@ -83,13 +78,13 @@ use function Hypervel\Coroutine\run;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
-$options = getopt('', ['case:', 'requests:', 'concurrency:', 'pool:', 'samples:', 'after-query', 'transaction', 'endpoint:', 'ca:', 'grpc:', 'redis-port:', 'smtp-port:', 'help']);
-$cases = ['cache-lock', 'cache-funnel', 'database-lock', 'redis-funnel', 'redis-throttle', 'http-retry', 'concurrency', 'process-run', 'process-wait', 'process-stop', 'mail', 'filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'grpc', 'grpc-retry', 'scout-algolia', 'scout-meilisearch', 'scout-typesense', 'pusher-release', 'ably-release', 'mercure-release', 'scout-join'];
+$options = getopt('', ['case:', 'requests:', 'concurrency:', 'pool:', 'samples:', 'after-query', 'transaction', 'endpoint:', 'ca:', 'redis-port:', 'smtp-port:', 'help']);
+$cases = ['cache-lock', 'cache-funnel', 'database-lock', 'redis-funnel', 'redis-throttle', 'http-retry', 'concurrency', 'process-run', 'process-wait', 'process-stop', 'mail', 'filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'scout-algolia', 'scout-meilisearch', 'scout-typesense', 'pusher-release', 'ably-release', 'mercure-release', 'scout-join'];
 
 if (isset($options['help'])) {
     echo "Usage: php benchmark.php --case=CASE [--requests=16 --concurrency=8 --pool=2 --samples=2 --after-query --transaction]\n"
         . "HTTPS cases: --endpoint=https://127.0.0.1:PORT --ca=/path/to/ca.pem\n"
-        . "Other services: --smtp-port=PORT --redis-port=PORT --grpc=127.0.0.1:PORT\n"
+        . "Other services: --smtp-port=PORT --redis-port=PORT\n"
         . 'Cases: ' . implode(', ', $cases) . "\n";
     exit(0);
 }
@@ -364,27 +359,6 @@ function createOperation(string $case, ApplicationContract $app, array $settings
                 }
             }, null];
 
-        case 'grpc':
-        case 'grpc-retry':
-            $app->instance(ClientFactoryInterface::class, new ClientFactory);
-            $client = new TestServiceClient($options['grpc'], ['timeout' => 3]);
-            $database = $app->make(DatabaseManager::class);
-
-            return [static function (?Connection $connection) use ($client, $case, $database): void {
-                if ($case === 'grpc-retry') {
-                    $call = $client->unary((new TestRequest)->setValue('retry:pre'), options: ['retry' => new RetryPolicy(2, initialBackoff: 0.02, maxBackoff: 0.02)]);
-                    $connection ??= $database->connection('benchmark');
-                    $connection->selectOne('select 1');
-                    $expected = 'retried:1';
-                } else {
-                    $call = $client->unary((new TestRequest)->setValue('delay:0.02'));
-                    $expected = 'delayed';
-                }
-                if ($call->wait()->getValue() !== $expected) {
-                    throw new RuntimeException('Unexpected gRPC response.');
-                }
-            }, $client->close(...)];
-
         case 'mail':
             $app->make('config')->set('mail.mailers.benchmark', [
                 'transport' => 'smtp', 'host' => '127.0.0.1', 'port' => (int) $options['smtp-port'],
@@ -585,7 +559,6 @@ if ($https && (! str_starts_with($endpoint, 'https://127.0.0.1:') || ! is_file($
 $serviceOption = match ($case) {
     'mail' => 'smtp-port',
     'redis-funnel', 'redis-throttle' => 'redis-port',
-    'grpc', 'grpc-retry' => 'grpc',
     default => null,
 };
 if ($serviceOption !== null && ! isset($options[$serviceOption])) {
@@ -650,7 +623,7 @@ try {
                     Coroutine::defer(static function () use ($started, &$latencies): void {
                         $latencies[] = (hrtime(true) - $started) / 1e6;
                     });
-                    $deferConnection = in_array($case, ['grpc-retry', 'process-stop'], true);
+                    $deferConnection = $case === 'process-stop';
                     $connection = $deferConnection && ! isset($options['transaction'])
                         ? null
                         : $database->connection('benchmark');

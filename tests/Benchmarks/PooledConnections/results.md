@@ -143,19 +143,6 @@ Pooled queue dispatch releases idle database sessions before borrowing a backend
 
 This measures publication through the queue proxy, not worker job throughput. Spare-capacity CPU is 1210 → 1211 µs per publication.
 
-## gRPC calls and retries
-
-Native gRPC releases before initial and retry transport startup, and before positive retry delays. It doesn't add a release call to every streamed message.
-
-| Local native HTTP/2 call under database pool pressure | Operations/s, before | After | Database hold per operation, before | After |
-| --- | ---: | ---: | ---: | ---: |
-| Unary call | 90.73 | 329.04 | 21.97 ms | 0.41 ms |
-| Retry after an intervening database query | 91.86 | 306.57 | 21.17 ms | 0.74 ms |
-
-With spare capacity and another query, CPU changes from 483 → 484 µs for unary calls and 708 → 714 µs for retries; throughput remains effectively unchanged.
-
-The recorded retry case includes initial call creation with an already resolved database connection. The retained harness now defers that resolution until the intervening query. These numbers describe complete call/retry operations before that harness correction; they are not replacement measurements of the corrected case.
-
 ## Behavior, coverage and reproduction
 
 Releasing an idle session doesn't add SQL. A later query borrows again, using the existing session configuration and sticky-read behavior. Transactions, active operations and explicit pins keep their sessions. Applications relying on raw session state should use the documented pinning APIs.

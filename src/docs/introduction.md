@@ -42,7 +42,7 @@ Coroutines are especially useful for applications that make frequent database, R
 
 Hypervel provides the features expected from a modern full-stack framework, including [routing](/docs/{{version}}/routing), [middleware](/docs/{{version}}/middleware), [dependency injection](/docs/{{version}}/container), [Eloquent](/docs/{{version}}/eloquent), [database migrations](/docs/{{version}}/migrations), [sessions](/docs/{{version}}/session), [caching](/docs/{{version}}/cache), [queues](/docs/{{version}}/queues), [scheduling](/docs/{{version}}/scheduling), [broadcasting](/docs/{{version}}/broadcasting), [authentication](/docs/{{version}}/authentication), [validation](/docs/{{version}}/validation), [Blade templates](/docs/{{version}}/blade), and [testing](/docs/{{version}}/testing).
 
-Hypervel also includes [coroutine APIs](/docs/{{version}}/coroutines), the [Concurrency facade](/docs/{{version}}/concurrency), persistent [database](/docs/{{version}}/database#connection-pooling) and [Redis](/docs/{{version}}/redis#connection-pooling) connection pools, [WebSocket servers](/docs/{{version}}/websockets), [gRPC services](/docs/{{version}}/grpc), and [custom server processes](/docs/{{version}}/server-processes).
+Hypervel also includes [coroutine APIs](/docs/{{version}}/coroutines), the [Concurrency facade](/docs/{{version}}/concurrency), persistent [database](/docs/{{version}}/database#connection-pooling) and [Redis](/docs/{{version}}/redis#connection-pooling) connection pools, [WebSocket servers](/docs/{{version}}/websockets), and [custom server processes](/docs/{{version}}/server-processes).
 
 <a name="long-running-applications"></a>
 ## Long-Running Applications

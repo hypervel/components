@@ -32,7 +32,6 @@ For before/after comparisons, use independently installed worktrees with the sam
 | `mail` | Real SMTP delivery through the pooled mail transport; requires `--smtp-port`. |
 | `filesystem-client`, `filesystem-driver` | Real S3 SDK read, or a custom whole-driver pool whose reads use HTTPS. The latter does not measure native FTP/SFTP. |
 | `socialite`, `slack`, `sqs` | Default Socialite client, default Slack webhook, or real SQS SDK publication through a queue proxy against local HTTPS. |
-| `grpc`, `grpc-retry` | Native HTTP/2 unary call, or retry after querying between call creation and consumption; requires `--grpc`. |
 | `scout-algolia`, `scout-meilisearch`, `scout-typesense` | Requests through the actual Guzzle clients configured by Scout, extracted from each SDK. Measures transport wiring and reuse, not provider serialization or indexing. |
 | `pusher-release`, `ably-release`, `mercure-release` | Actual framework dispatch with a controlled 20 ms transport wait. These isolate database release; they do not measure provider/network throughput or connection reuse. |
 | `scout-join` | Actual import runner joining two 20 ms tasks after the parent queries. Measures the parent join boundary, not full indexing or vector generation. |
@@ -69,17 +68,9 @@ For Redis, start a disposable local instance and supply its port. The harness us
 redis-server --bind 127.0.0.1 --port 19752 --save '' --appendonly no
 ```
 
-For gRPC, reuse the integration fixture:
-
-```shell
-GRPC_TEST_SERVER_PORT=19751 php tests/Integration/Grpc/Fixtures/server.php
-```
-
-Pass `--grpc=127.0.0.1:19751`. Keep that port free and run without the optional gRPC TLS fixture settings for this plaintext local comparison.
-
 ## Reading results
 
-Elapsed time includes coroutine cleanup. CPU measures the calling PHP process, excluding Redis, HTTPS/SMTP/gRPC servers and child processes. Holding fewer database sessions can allow more simultaneous external work; compare equal-capacity runs before attributing a CPU change to the release call itself. With the default 16 operations per sample, `request_ms.p95` is the slowest operation; use larger samples when comparing latency distributions.
+Elapsed time includes coroutine cleanup. CPU measures the calling PHP process, excluding Redis, HTTPS/SMTP servers and child processes. Holding fewer database sessions can allow more simultaneous external work; compare equal-capacity runs before attributing a CPU change to the release call itself. With the default 16 operations per sample, `request_ms.p95` is the slowest operation; use larger samples when comparing latency distributions.
 
 `hold_ms_per_operation` sums physical session hold time, including any later checkout. `checkouts_per_operation` counts borrows, not SQL queries. Pool instrumentation, latency arrays and HTTP connection-ID bookkeeping add common overhead; heap usage is not a transport-only memory measurement.
 

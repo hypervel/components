@@ -5,7 +5,6 @@ FROM php:${PHP_VERSION}-cli-trixie
 ARG PHP_VERSION
 ARG PIE_VERSION=1.4.9
 ARG PIE_CHECKSUM=19a31ddd4bfd08b9eb5eaad2e5f63e76e7919cae7683852da41c80da704ad6c0
-ARG PROTOBUF_VERSION=5.36.1
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -103,13 +102,6 @@ RUN set -eux; \
         docker-php-ext-install -j"$(nproc)" "${bundled_extensions_to_install[@]}"; \
     fi
 
-# PECL refuses to replace an older installed release unless forced.
-RUN set -eux; \
-    if ! php -r "exit(extension_loaded('protobuf') && version_compare((string) phpversion('protobuf'), '${PROTOBUF_VERSION}', '>=') ? 0 : 1);"; then \
-        MAKEFLAGS="-j$(nproc)" pecl install --force "protobuf-${PROTOBUF_VERSION}"; \
-        docker-php-ext-enable protobuf; \
-    fi
-
 RUN set -eux; \
     curl \
         --connect-timeout 15 \
@@ -196,9 +188,8 @@ RUN set -eux; \
     else \
         php -r 'exit(version_compare((string) phpversion("swoole"), $argv[1], ">=") ? 0 : 1);' "${SWOOLE_VERSION}"; \
     fi; \
-    php -r '$extensions = ["bcmath", "ctype", "curl", "dom", "excimer", "fast_uuid", "fastjson", "fileinfo", "filter", "gd", "gmp", "igbinary", "imagick", "intl", "mbstring", "openssl", "pcntl", "pdo", "pdo_mysql", "pdo_sqlite", "phpser", "posix", "protobuf", "redis", "session", "sockets", "sqlite3", "swoole", "tokenizer", "zlib"]; foreach ($extensions as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing required extension: {$extension}\n"); exit(1); } } foreach (["imagewebp", "imageavif", "ssh2_connect"] as $function) { if (! function_exists($function)) { fwrite(STDERR, "Missing required function: {$function}()\n"); exit(1); } } if ((SWOOLE_HOOK_ALL & SWOOLE_HOOK_NATIVE_CURL) === 0) { fwrite(STDERR, "Swoole native cURL support is required.\n"); exit(1); } if (! defined("SWOOLE_HOOK_PDO_SQLITE")) { fwrite(STDERR, "Swoole SQLite support is required.\n"); exit(1); } if (version_compare((string) phpversion("redis"), "6.3.0", "<")) { fwrite(STDERR, "Redis extension 6.3.0 or newer is required for full integration coverage.\n"); exit(1); } foreach (["Redis::SERIALIZER_IGBINARY", "Redis::COMPRESSION_LZF", "Redis::COMPRESSION_ZSTD", "Redis::COMPRESSION_LZ4"] as $constant) { if (! defined($constant)) { fwrite(STDERR, "Missing required Redis capability: {$constant}\n"); exit(1); } } if ((bool) ini_get("swoole.use_shortname")) { fwrite(STDERR, "Swoole short names must be disabled.\n"); exit(1); }'; \
+    php -r '$extensions = ["bcmath", "ctype", "curl", "dom", "excimer", "fast_uuid", "fastjson", "fileinfo", "filter", "gd", "gmp", "igbinary", "imagick", "intl", "mbstring", "openssl", "pcntl", "pdo", "pdo_mysql", "pdo_sqlite", "phpser", "posix", "redis", "session", "sockets", "sqlite3", "swoole", "tokenizer", "zlib"]; foreach ($extensions as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing required extension: {$extension}\n"); exit(1); } } foreach (["imagewebp", "imageavif", "ssh2_connect"] as $function) { if (! function_exists($function)) { fwrite(STDERR, "Missing required function: {$function}()\n"); exit(1); } } if ((SWOOLE_HOOK_ALL & SWOOLE_HOOK_NATIVE_CURL) === 0) { fwrite(STDERR, "Swoole native cURL support is required.\n"); exit(1); } if (! defined("SWOOLE_HOOK_PDO_SQLITE")) { fwrite(STDERR, "Swoole SQLite support is required.\n"); exit(1); } if (version_compare((string) phpversion("redis"), "6.3.0", "<")) { fwrite(STDERR, "Redis extension 6.3.0 or newer is required for full integration coverage.\n"); exit(1); } foreach (["Redis::SERIALIZER_IGBINARY", "Redis::COMPRESSION_LZF", "Redis::COMPRESSION_ZSTD", "Redis::COMPRESSION_LZ4"] as $constant) { if (! defined($constant)) { fwrite(STDERR, "Missing required Redis capability: {$constant}\n"); exit(1); } } if ((bool) ini_get("swoole.use_shortname")) { fwrite(STDERR, "Swoole short names must be disabled.\n"); exit(1); }'; \
     php -r '$ok = false; Swoole\Coroutine\run(function () use (&$ok): void { $channel = new Swoole\Coroutine\Channel(1); Swoole\Coroutine::create(function () use ($channel): void { Swoole\Coroutine::sleep(0.01); $channel->push(igbinary_unserialize(igbinary_serialize(["swoole" => 1]))); }); $ok = $channel->pop(10) === ["swoole" => 1]; }); if (! $ok) { fwrite(STDERR, "Swoole coroutine smoke test failed.\n"); exit(1); }'; \
-    php -r "if (version_compare((string) phpversion('protobuf'), '${PROTOBUF_VERSION}', '<')) { fwrite(STDERR, 'protobuf extension ${PROTOBUF_VERSION} or newer is required.' . PHP_EOL); exit(1); }"; \
     php -r 'foreach (["avif", "heic"] as $format) { $image = new Imagick; try { $image->newImage(1, 1, "white"); $image->setImageFormat($format); if ($image->getImageBlob() === "") { fwrite(STDERR, "Imagick produced an empty {$format} image.\n"); exit(1); } } finally { $image->clear(); $image->destroy(); } }'; \
     composer --version --no-ansi; \
     fswatch --version; \

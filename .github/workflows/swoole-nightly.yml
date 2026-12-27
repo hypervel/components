@@ -28,12 +28,6 @@ jobs:
     with:
       swoole: swoole-nightly
 
-  grpc:
-    needs: images
-    uses: ./.github/workflows/grpc.yml
-    with:
-      swoole: swoole-nightly
-
   databases:
     needs: images
     uses: ./.github/workflows/databases.yml
