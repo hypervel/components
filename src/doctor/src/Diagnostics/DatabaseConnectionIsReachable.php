@@ -8,7 +8,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
-use Hypervel\Database\PdoConnection;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -17,8 +16,6 @@ use Hypervel\Doctor\Support\Configured;
 use PDO;
 use Throwable;
 
-use function array_replace;
-use function array_values;
 use function implode;
 use function is_array;
 
@@ -63,7 +60,7 @@ class DatabaseConnectionIsReachable extends Diagnostic
         }
 
         $name = ConnectionName::parse($connection);
-        $configuration = $this->configuration($name->base);
+        $configuration = Configured::array("database.connections.{$name->base}");
 
         if ($configuration === null) {
             // The database manager rejects an undefined default connection.
@@ -101,9 +98,9 @@ class DatabaseConnectionIsReachable extends Diagnostic
         $factory = app('db.factory');
         $failures = [];
 
-        foreach ($this->probeConfigurations($factory, $name, $configuration) as $label => [$selected, $read]) {
+        foreach ($this->probeConfigurations($factory, $name, $configuration) as $label => $selected) {
             try {
-                $this->probeConnection($factory, $name->base, $selected, $read);
+                $this->probeConnection($factory, $name->base, $selected);
             } catch (Throwable $exception) {
                 if (Coroutine::causedByCancellation($exception)) {
                     throw $exception;
@@ -120,45 +117,31 @@ class DatabaseConnectionIsReachable extends Diagnostic
      * Select records without changing the factory's extension resolution path.
      *
      * @param array<string, mixed> $configuration
-     * @return iterable<string, array{array<string, mixed>, bool}>
+     * @return iterable<string, array<string, mixed>>
      */
     private function probeConfigurations(ConnectionFactory $factory, ConnectionName $name, array $configuration): iterable
     {
+        $configuration = $factory->parseConfig($configuration, $name->base);
         $extension = $factory->getExtension($configuration, $name->base);
+        $endpoints = $extension === null ? $factory->endpoints($configuration) : [];
 
-        if ($extension !== null || ! $factory->hasReadConfig($configuration)) {
+        if ($endpoints === []) {
             if ($name->role !== null) {
                 $configuration[Connection::READ_WRITE_TYPE_CONFIG_KEY] = $name->role;
             }
 
-            yield '' => [$extension !== null ? $configuration : $this->withConnectionTimeout($configuration), false];
+            yield '' => $extension !== null ? $configuration : $this->withConnectionTimeout($configuration);
 
             return;
         }
 
         foreach ($name->role !== null ? [$name->role] : [ConnectionName::WRITE, ConnectionName::READ] as $role) {
-            $records = isset($configuration[$role][0]) ? $configuration[$role] : [$configuration[$role]];
-
-            foreach (array_values($records) as $index => $record) {
-                $selected = array_replace($configuration, [$role => $record]);
-                $effective = $role === ConnectionName::READ
-                    ? $factory->configForRead($selected)
-                    : $factory->configForWrite($selected);
-
-                if ($name->isRead()) {
-                    $selected = $factory->getExtension($effective, $name->base) !== null
-                        ? $effective
-                        : $this->withConnectionTimeout($effective);
-                } else {
-                    // Base split connections resolve read connectors without another extension lookup.
-                    $selected[$role]['options'] = $this->withConnectionTimeout($effective)['options'];
-                }
-
+            foreach ($endpoints[$role] as $index => $selected) {
                 if ($name->role !== null) {
                     $selected[Connection::READ_WRITE_TYPE_CONFIG_KEY] = $name->role;
                 }
 
-                yield $role . ' record ' . ($index + 1) => [$selected, $name->role === null && $role === ConnectionName::READ];
+                yield $role . ' record ' . ($index + 1) => $this->withConnectionTimeout($selected);
             }
         }
     }
@@ -168,19 +151,14 @@ class DatabaseConnectionIsReachable extends Diagnostic
      *
      * @param array<string, mixed> $configuration
      */
-    private function probeConnection(ConnectionFactory $factory, string $name, array $configuration, bool $read): void
+    private function probeConnection(ConnectionFactory $factory, string $name, array $configuration): void
     {
         $database = $factory->make($configuration, $name);
 
         $failure = null;
 
         try {
-            if ($read) {
-                /** @var PdoConnection $database */
-                $database->getReadPdo();
-            } else {
-                $database->getServerVersion();
-            }
+            $database->getServerVersion();
         } catch (Throwable $exception) {
             $failure = $exception;
         } finally {
@@ -194,22 +172,6 @@ class DatabaseConnectionIsReachable extends Diagnostic
         if ($failure !== null) {
             throw $failure;
         }
-    }
-
-    /**
-     * Get the default database connection configuration.
-     *
-     * @return null|array<string, mixed>
-     */
-    private function configuration(string $connection): ?array
-    {
-        $configuration = Configured::array("database.connections.{$connection}");
-
-        if ($configuration === null) {
-            return null;
-        }
-
-        return app('db.factory')->parseConfig($configuration, $connection);
     }
 
     /**

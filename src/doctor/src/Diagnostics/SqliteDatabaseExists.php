@@ -15,6 +15,7 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Support\Facades\File;
+use InvalidArgumentException;
 
 use function dirname;
 use function is_file;
@@ -37,6 +38,7 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
     {
         return [
             'not-sqlite' => 'The default database connection is not SQLite.',
+            'invalid' => 'Correct the database connection settings before checking the SQLite file.',
             'not-file' => 'The SQLite connection does not use a database file.',
             'uri' => 'The SQLite connection uses a URI; the connector manages its database path and creation mode.',
             'exists' => 'The SQLite database file exists.',
@@ -66,16 +68,21 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
 
         /** @var ConnectionFactory $factory */
         $factory = app('db.factory');
-        $configuration = $factory->parseConfig($configuration, $name->base);
 
-        if ($factory->hasReadConfig($configuration) && $factory->getExtension($configuration, $name->base) === null) {
-            $configuration = $name->isRead()
-                ? $factory->configForRead($configuration)
-                : $factory->configForWrite($configuration);
-        }
+        try {
+            $configuration = $factory->parseConfig($configuration, $name->base);
 
-        if (($configuration['driver'] ?? null) !== 'sqlite') {
-            return $this->skip('not-sqlite');
+            if (($configuration['driver'] ?? null) !== 'sqlite') {
+                return $this->skip('not-sqlite');
+            }
+
+            if ((isset($configuration['read']) || isset($configuration['write'])) && $factory->getExtension($configuration, $name->base) === null) {
+                $configuration = $name->isRead()
+                    ? $factory->configForRead($configuration)
+                    : $factory->configForWrite($configuration);
+            }
+        } catch (InvalidArgumentException) {
+            return $this->skip('invalid');
         }
 
         $database = $configuration['database'] ?? null;

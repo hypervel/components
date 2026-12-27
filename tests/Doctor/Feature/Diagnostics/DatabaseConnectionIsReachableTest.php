@@ -14,6 +14,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 
@@ -270,42 +271,24 @@ class DatabaseConnectionIsReachableTest extends TestCase
         ];
     }
 
-    #[DataProvider('readExtensionSelections')]
-    public function testReadRecordExtensionsFollowTheRequestedConnectionRole(string $suffix): void
+    #[TestWith([''])]
+    #[TestWith(['::read'])]
+    #[TestWith(['::write'])]
+    public function testRejectsReadRecordExtensionsOnceForEveryRole(string $suffix): void
     {
         config([
             'database.default' => 'testing' . $suffix,
             'database.connections.testing' => [
                 'driver' => 'sqlite', 'database' => ':memory:',
                 'write' => [],
-                'read' => ['driver' => 'replica', 'options' => 'transport-owned'],
+                'read' => ['driver' => 'replica'],
             ],
         ]);
-        $custom = Double::for(Connection::class)->strict();
-        if ($suffix === '::read') {
-            $custom->expects('getServerVersion')->returns('1.0');
-            $custom->expects('disconnect');
-        }
-        DB::extend('replica', function (array $configuration) use ($custom, $suffix): Connection {
-            $this->assertSame('::read', $suffix);
-            $this->assertSame('transport-owned', $configuration['options']);
-
-            return $custom;
-        });
+        DB::extend('replica', static fn () => throw new RuntimeException('Unexpected extension resolution.'));
 
         $result = (new DatabaseConnectionIsReachable)->check();
 
-        $this->assertSame($suffix === '::read' ? 'pass' : 'fail', $result->status->value);
-        if ($suffix === '') {
-            $this->assertSame('[read record 1] Unsupported driver [replica].', $result->details);
-        }
-    }
-
-    /**
-     * Provide the paths that resolve read-record extensions differently.
-     */
-    public static function readExtensionSelections(): array
-    {
-        return [[''], ['::read']];
+        $this->assertSame('fail', $result->status->value);
+        $this->assertSame('The [read] driver [replica] must match the connection driver [sqlite]. Use a separate named connection for a different driver.', $result->details);
     }
 }
