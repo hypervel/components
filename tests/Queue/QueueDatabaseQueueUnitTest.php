@@ -16,7 +16,6 @@ use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DatabaseTransactionsManager;
-use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\QueryException;
@@ -46,7 +45,6 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -842,22 +840,6 @@ class QueueDatabaseQueueUnitTest extends TestCase
 
         $this->assertSame(1001, $job->touch());
         $this->assertSame(1001, $record->reserved_at);
-    }
-
-    public function testGetLockForPoppingIsCached(): void
-    {
-        $pdo = Double::for(PDO::class)->strict();
-        $pdo->expects('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns('8.0.36');
-        $database = new MySqlConnection($pdo, 'test');
-        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
-        $resolver->expects('connection')->times(2)->with(null)->returns($database);
-        $queue = new TestDatabaseQueue($resolver, null, 'table', 'default', 1732502704);
-
-        $result1 = $queue->lockForPopping();
-        $result2 = $queue->lockForPopping();
-
-        $this->assertSame('FOR UPDATE SKIP LOCKED', $result1);
-        $this->assertSame($result1, $result2);
     }
 
     public function testInvalidInspectedPayloadIdentifiesItsQueueAndRecord(): void

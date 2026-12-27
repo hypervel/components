@@ -295,11 +295,22 @@ class DatabaseConnectorTest extends TestCase
         $connector->connect(['host' => 'localhost', 'database' => 'app', 'strict' => true]);
     }
 
+    #[RequiresPhpExtension('pdo_mysql')]
     #[TestWith([MySqlConnector::class, '8.0.34-PlanetScale', '8.4'])]
     #[TestWith([MariaDbConnector::class, '11.8.1-MariaDB', '11.8.2'])]
+    public function testRejectsUnsupportedMySqlFamilyVersions(string $connectorClass, string $server, string $minimum): void
+    {
+        $this->assertRejectsUnsupportedVersion($connectorClass, $server, $minimum);
+    }
+
     #[TestWith([PostgresConnector::class, '16.8 (Debian)', '17'])]
     #[TestWith([SQLiteConnector::class, '3.40.0', '3.40.1'])]
-    public function testRejectsUnsupportedVersionsBeforeConfiguringTheSession(string $connectorClass, string $server, string $minimum): void
+    public function testRejectsUnsupportedPostgresAndSqliteVersions(string $connectorClass, string $server, string $minimum): void
+    {
+        $this->assertRejectsUnsupportedVersion($connectorClass, $server, $minimum);
+    }
+
+    private function assertRejectsUnsupportedVersion(string $connectorClass, string $server, string $minimum): void
     {
         $connector = $this->getMockBuilder($connectorClass)->onlyMethods(['createConnection'])->getMock();
         $connector->expects($this->once())->method('createConnection')->willReturn($this->versionedPdo($server));

@@ -52,6 +52,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
         $options = $this->getOptions($config);
 
         $connection = $this->createConnection($dsn, $config, $options);
+        // mysqlnd strips MariaDB's legacy 5.5.5- prefix from the greeting before PDO sees it.
         $serverVersion = $connection->getAttribute(PDO::ATTR_SERVER_VERSION);
         $driver = str_contains($serverVersion, 'MariaDB') ? 'mariadb' : 'mysql';
 
