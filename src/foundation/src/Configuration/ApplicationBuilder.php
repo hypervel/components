@@ -185,11 +185,9 @@ class ApplicationBuilder
         ?string $commands = null,
         ?string $channels = null,
         ?string $health = null,
-        string $apiPrefix = AppRouteServiceProvider::DEFAULT_API_PREFIX,
+        string $apiPrefix = 'api',
         ?callable $then = null,
     ): static {
-        AppRouteServiceProvider::setApiPrefix($apiPrefix);
-
         if (is_null($using) && (is_string($web) || is_array($web) || is_string($api) || is_array($api) || is_string($health)) || is_callable($then)) {
             $using = $this->buildRoutingCallback($web, $api, $health, $apiPrefix, $then);
 

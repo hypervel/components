@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console\Seeds;
 
 use Hypervel\Console\Command;
-use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Context\CoroutineContext;
@@ -22,7 +21,6 @@ use function str_contains;
 class SeedCommand extends Command
 {
     use ConfirmableTrait;
-    use InteractsWithModules;
     use Prohibitable;
 
     /**
@@ -32,7 +30,6 @@ class SeedCommand extends Command
                     {class? : The class name of the root seeder}
                     {--class=Database\Seeders\DatabaseSeeder : The class name of the root seeder}
                     {--database= : The database connection to seed}
-                    {--M|module= : The module whose seeders should be run}
                     {--force : Force the operation to run when in production}';
 
     /**
@@ -78,7 +75,7 @@ class SeedCommand extends Command
             // Construct root seeders unguarded, matching children resolved by Seeder::call().
             $seeder = Model::unguarded(fn (): Seeder => $this->getSeeder());
 
-            $shouldReportProgress = $this->seederClass() !== $this->seederNamespace() . 'DatabaseSeeder';
+            $shouldReportProgress = $this->seederClass() !== 'Database\Seeders\DatabaseSeeder';
 
             if ($shouldReportProgress) {
                 $this->components->twoColumnDetail(
@@ -133,30 +130,12 @@ class SeedCommand extends Command
 
     /**
      * Get the class name of the requested seeder.
-     *
-     * The root seeder and class names given without a namespace belong to the
-     * selected module's seeders, or to the application's when no module is selected.
      */
     protected function seederClass(): string
     {
         $class = $this->input->getArgument('class') ?? $this->input->getOption('class');
 
-        if (! str_contains($class, '\\')) {
-            return $this->seederNamespace() . $class;
-        }
-
-        // The class option defaults to the application's root seeder.
-        return $class === 'Database\Seeders\DatabaseSeeder'
-            ? $this->seederNamespace() . 'DatabaseSeeder'
-            : $class;
-    }
-
-    /**
-     * Get the namespace of the seeders that the command runs by default.
-     */
-    protected function seederNamespace(): string
-    {
-        return ($this->module()?->namespace() ?? '') . 'Database\Seeders\\';
+        return str_contains($class, '\\') ? $class : 'Database\Seeders\\' . $class;
     }
 
     /**

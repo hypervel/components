@@ -6,12 +6,9 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
-use Hypervel\Support\Composer;
-use Hypervel\Support\Modules\Module;
 use Hypervel\Support\ServiceProvider;
 
 use function file_exists;
-use function in_array;
 use function trim;
 
 class ProviderMakeCommand extends GeneratorCommand
@@ -46,38 +43,12 @@ class ProviderMakeCommand extends GeneratorCommand
             return $result;
         }
 
-        $provider = $this->qualifyClass($this->getNameInput());
-
-        if ($module = $this->localModule()) {
-            return $this->registerModuleProvider($module, $provider);
-        }
-
         ServiceProvider::addProviderToBootstrapFile(
-            $provider,
+            $this->qualifyClass($this->getNameInput()),
             $this->hypervel->getBootstrapProvidersPath(),
         );
 
         return $result;
-    }
-
-    /**
-     * Add the provider to the module's composer.json and sync Composer metadata.
-     */
-    protected function registerModuleProvider(Module $module, string $provider): int
-    {
-        (new Composer($this->files, $module->path()))->modify(function (array $composer) use ($provider): array {
-            $providers = $composer['extra']['hypervel']['providers'] ?? [];
-
-            if (! in_array($provider, $providers, true)) {
-                $providers[] = $provider;
-            }
-
-            $composer['extra']['hypervel']['providers'] = $providers;
-
-            return $composer;
-        });
-
-        return $this->call('module:sync');
     }
 
     /**

@@ -31,13 +31,21 @@ class RouteServiceProviderHealthTest extends TestCase
         return Application::configure(static::applicationBasePath())
             ->withRouting(
                 web: __DIR__ . '/Fixtures/web.php',
+                api: __DIR__ . '/Fixtures/api.php',
                 health: '/up',
+                apiPrefix: 'v1',
             )->create();
     }
 
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set('app.key', Str::random(32));
+    }
+
+    public function testCustomApiPrefixAppliesOnlyToApiRoutes(): void
+    {
+        $this->getJson('/v1/posts')->assertOk()->assertExactJson(['posts' => []]);
+        $this->getJson('/up')->assertOk()->assertExactJson(['status' => 'up']);
     }
 
     public function testItCanLoadHealthPage(): void

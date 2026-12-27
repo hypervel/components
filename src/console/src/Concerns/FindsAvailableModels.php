@@ -16,9 +16,9 @@ trait FindsAvailableModels
      *
      * @return array<int, string>
      */
-    protected function findAvailableModels(?string $sourcePath = null): array
+    protected function findAvailableModels(): array
     {
-        $sourcePath ??= app_path();
+        $sourcePath = app_path();
         $modelPath = is_dir($sourcePath . '/Models') ? $sourcePath . '/Models' : $sourcePath;
 
         if (! is_dir($modelPath)) {

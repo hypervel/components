@@ -20,7 +20,6 @@ use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Events\Terminating;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Console\Fixtures\CachedCommands\App\Console\Commands\DiscoveredCommand;
@@ -658,7 +657,6 @@ PHP);
 
         $app = new Application($basePath);
         $app->useAppPath($basePath . '/App');
-        $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
         $app->bootstrapWith([]);
         $events = new Dispatcher($app);
         $app->instance('events', $events);

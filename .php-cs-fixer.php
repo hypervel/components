@@ -126,8 +126,6 @@ return (new Config)
             // Skeletons are checked with their own formatter configuration in CI.
             ->exclude('skeletons')
             ->exclude('dogfood/ai/workbench/storage')
-            ->exclude('dogfood/modules/bootstrap/cache')
-            ->exclude('dogfood/modules/storage')
             ->exclude('src/testbench/workbench/bootstrap/cache')
             ->exclude('src/testbench/workbench/runtime')
             ->exclude('src/testbench/workbench/storage')

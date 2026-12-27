@@ -6,11 +6,7 @@ namespace Hypervel\Tests\Testing\Console;
 
 use FilesystemIterator;
 use Hypervel\Console\Application as HypervelConsoleApplication;
-use Hypervel\Filesystem\Filesystem;
-use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Env;
-use Hypervel\Support\Modules\Module;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Foundation\Console\TestCommand as PackageTestCommand;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\Console\TestCommand;
@@ -18,8 +14,6 @@ use Hypervel\Testing\Coverage;
 use Hypervel\Testing\ParallelRunner;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Testing\Profile\ProfileExtension;
-use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
-use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -40,7 +34,6 @@ use function array_values;
 use function basename;
 use function bin2hex;
 use function dirname;
-use function end;
 use function file_put_contents;
 use function function_exists;
 use function getenv;
@@ -50,19 +43,16 @@ use function implode;
 use function is_dir;
 use function is_file;
 use function is_string;
-use function json_encode;
 use function posix_geteuid;
 use function preg_match;
 use function putenv;
 use function random_bytes;
 use function realpath;
-use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function substr;
 use function symlink;
 use function sys_get_temp_dir;
-use function ucwords;
 
 class TestCommandTest extends TestCase
 {
@@ -866,124 +856,20 @@ PHP
     }
 
     #[Test]
-    public function itAppendsModuleTestsPathAndStripsModuleOptionsForPhpunitAndParatest(): void
+    public function itBindsCommandOptionsAfterPhpunitFlags(): void
     {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'billing', 'reports']));
-        $expectedPath = ModuleFixtures::path('blog', 'tests');
+        $arguments = ['--filter=InvoiceTest', '--parallel', '--min=80', '--no-ansi'];
+        $command = $this->makeBoundTestCommand($arguments);
 
-        foreach ([
-            ['--module=blog', '--filter=PostTest'],
-            ['--filter=PostTest', '--module=blog'],
-            ['--module', 'blog', '--filter=PostTest'],
-            ['--filter=PostTest', '--module', 'blog'],
-            ['-M', 'blog', '--filter=PostTest'],
-            ['--filter=PostTest', '-M', 'blog'],
-            ['-Mblog', '--filter=PostTest'],
-            ['--filter=PostTest', '-Mblog'],
-            ['--module=blog', '--without-unrelated-modules', '--filter=PostTest'],
-            ['--filter=PostTest', '--module=blog', '--without-unrelated-modules'],
-        ] as $rawArguments) {
-            $command = $this->makeBoundTestCommand($rawArguments);
-
-            $phpunitArguments = $command->phpunitArgumentsPublic($rawArguments);
-            $this->assertSame($expectedPath, end($phpunitArguments));
-            $this->assertContains('--filter=PostTest', $phpunitArguments);
-            $this->assertNotContains('--module=blog', $phpunitArguments);
-            $this->assertNotContains('--module', $phpunitArguments);
-            $this->assertNotContains('blog', $phpunitArguments);
-            $this->assertNotContains('-M', $phpunitArguments);
-            $this->assertNotContains('-Mblog', $phpunitArguments);
-            $this->assertNotContains('--without-unrelated-modules', $phpunitArguments);
-
-            $paratestArguments = $command->paratestArgumentsPublic($rawArguments);
-            $this->assertSame($expectedPath, end($paratestArguments));
-            $this->assertContains('--filter=PostTest', $paratestArguments);
-            $this->assertNotContains('--module=blog', $paratestArguments);
-            $this->assertNotContains('-Mblog', $paratestArguments);
-            $this->assertNotContains('--without-unrelated-modules', $paratestArguments);
-        }
-
-        // Package test command does not expose application module options.
-        $packageDefinition = (new PackageTestCommand)->getDefinition();
-        $this->assertFalse($packageDefinition->hasOption('module'));
-        $this->assertFalse($packageDefinition->hasOption('without-unrelated-modules'));
+        $this->assertTrue($command->option('parallel'));
+        $this->assertSame('80', $command->option('min'));
+        $this->assertTrue($command->option('no-ansi'));
+        $this->assertContains('--colors=never', $command->phpunitArgumentsPublic($arguments));
     }
 
     #[Test]
-    public function itSetsModulesDisabledToExcludeSelectedModuleItsRequiresDevRequiresAndTheirDependencies(): void
+    public function itUsesTheLastAnsiFlagAroundPhpunitOptions(): void
     {
-        $files = new Filesystem;
-        $basePath = ParallelTesting::tempDir('TestCommandIsolatedModules');
-        $files->deleteDirectory($basePath);
-        $files->ensureDirectoryExists("{$basePath}/vendor/composer");
-        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($basePath));
-
-        $definitions = [
-            'core' => ['requires' => [], 'devRequires' => []],
-            'blog' => ['requires' => ['modules/core' => '*'], 'devRequires' => []],
-            'test-base' => ['requires' => [], 'devRequires' => []],
-            'test-helpers' => ['requires' => ['modules/test-base' => '*'], 'devRequires' => []],
-            'billing' => ['requires' => ['modules/blog' => '*'], 'devRequires' => ['modules/test-helpers' => '*']],
-            'reports' => ['requires' => [], 'devRequires' => []],
-            'analytics' => ['requires' => [], 'devRequires' => []],
-        ];
-
-        $manifest = [];
-
-        foreach ($definitions as $name => $deps) {
-            $files->ensureDirectoryExists("{$basePath}/modules/{$name}");
-            $studly = str_replace(' ', '', ucwords(str_replace('-', ' ', $name)));
-            $package = [
-                'name' => "modules/{$name}",
-                'type' => Module::PACKAGE_TYPE,
-                'version' => '1.0.0',
-                'require' => $deps['requires'],
-                'require-dev' => $deps['devRequires'],
-                'autoload' => ['psr-4' => ["Modules\\{$studly}\\" => 'src/']],
-                'install-path' => "../../modules/{$name}",
-                'dist' => ['type' => 'path'],
-            ];
-            $files->put("{$basePath}/modules/{$name}/composer.json", json_encode($package, JSON_THROW_ON_ERROR));
-            $manifest["modules/{$name}"] = [
-                'version' => '1.0.0',
-                'module' => PackageManifest::moduleMetadata($package),
-            ];
-        }
-
-        $this->app->instance(ModuleRegistry::class, new ModuleRegistry($manifest, "{$basePath}/vendor"));
-
-        $command = $this->makeBoundTestCommand(['--module=billing', '--without-unrelated-modules']);
-        $variables = $command->phpunitEnvironmentVariablesPublic();
-
-        $this->assertSame('analytics,reports', $variables['MODULES_DISABLED']);
-
-        // Options placed after unknown PHPUnit flags still bind for both module and base options.
-        $reorderedCommand = $this->makeBoundTestCommand([
-            '--filter=InvoiceTest',
-            '--module=billing',
-            '--without-unrelated-modules',
-            '--parallel',
-            '--min=80',
-            '--no-ansi',
-        ]);
-        $this->assertTrue($reorderedCommand->option('parallel'));
-        $this->assertSame('80', $reorderedCommand->option('min'));
-        $this->assertTrue($reorderedCommand->option('no-ansi'));
-        $this->assertContains('--colors=never', $reorderedCommand->phpunitArgumentsPublic([
-            '--filter=InvoiceTest',
-            '--module=billing',
-            '--without-unrelated-modules',
-            '--parallel',
-            '--min=80',
-            '--no-ansi',
-        ]));
-        $this->assertSame('analytics,reports', $reorderedCommand->phpunitEnvironmentVariablesPublic()['MODULES_DISABLED']);
-
-        // Without --without-unrelated-modules, MODULES_DISABLED is not injected.
-        $plainCommand = $this->makeBoundTestCommand(['--module=billing']);
-        $this->assertArrayNotHasKey('MODULES_DISABLED', $plainCommand->phpunitEnvironmentVariablesPublic());
-
-        // Negatable flags follow the last occurrence, even around unknown PHPUnit flags.
         foreach ([['--ansi', '--no-ansi'], ['--ansi', '--filter=InvoiceTest', '--no-ansi']] as $colorArguments) {
             $colorCommand = $this->makeBoundTestCommand($colorArguments);
             $this->assertFalse($colorCommand->option('ansi'));
@@ -991,84 +877,6 @@ PHP
             $this->assertContains('--colors=never', $colorCommand->phpunitArgumentsPublic($colorArguments));
             $this->assertNotContains('--colors=always', $colorCommand->phpunitArgumentsPublic($colorArguments));
         }
-    }
-
-    #[Test]
-    public function itFailsWhenWithoutUnrelatedModulesIsUsedWithoutModule(): void
-    {
-        $command = new TestCommand;
-        $command->setHypervel($this->app);
-        $application = new ConsoleApplication;
-        $application->addCommand($command);
-
-        $tester = new CommandTester($command);
-        $exitCode = $tester->execute(['--without-unrelated-modules' => true]);
-
-        $this->assertSame(1, $exitCode);
-        $this->assertStringContainsString('--module', $tester->getDisplay());
-    }
-
-    #[Test]
-    #[DataProvider('cachedBootstrapFiles')]
-    public function itFailsWhenWithoutUnrelatedModulesIsUsedWithCachedBootstrapFiles(
-        string $pathMethod,
-        string $expectedMessage,
-        string $expectedClearCommand,
-    ): void {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
-        $cachedPath = $this->app->{$pathMethod}();
-        $files = new Filesystem;
-        $files->ensureDirectoryExists(dirname($cachedPath));
-        $files->put($cachedPath, "<?php return [];\n");
-
-        try {
-            $command = new TestCommand;
-            $command->setHypervel($this->app);
-            $application = new ConsoleApplication;
-            $application->addCommand($command);
-
-            $tester = new CommandTester($command);
-            $exitCode = $tester->execute([
-                '--module' => 'blog',
-                '--without-unrelated-modules' => true,
-            ]);
-
-            $this->assertSame(1, $exitCode);
-            $this->assertStringContainsString($expectedMessage, $tester->getDisplay());
-            $this->assertStringContainsString($expectedClearCommand, $tester->getDisplay());
-        } finally {
-            $files->delete($cachedPath);
-        }
-    }
-
-    /**
-     * Provide bootstrap cache paths that break module isolation.
-     */
-    public static function cachedBootstrapFiles(): array
-    {
-        return [
-            'configuration' => ['getCachedConfigPath', 'configuration is cached', 'config:clear'],
-            'routes' => ['getCachedRoutesPath', 'routes are cached', 'route:clear'],
-            'events' => ['getCachedEventsPath', 'events are cached', 'event:clear'],
-        ];
-    }
-
-    #[Test]
-    public function itFailsWhenTargetingAVendorInstalledModule(): void
-    {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog'], vendor: ['blog']));
-
-        $command = new TestCommand;
-        $command->setHypervel($this->app);
-        $application = new ConsoleApplication;
-        $application->addCommand($command);
-
-        $tester = new CommandTester($command);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("Module [blog] is installed as a vendor package. This command only works with the application's own modules.");
-
-        $tester->execute(['--module' => 'blog']);
     }
 
     /**
@@ -1422,26 +1230,5 @@ class BoundTestCommandHarness extends TestCommand
     public function phpunitArgumentsPublic(array $options): array
     {
         return $this->phpunitArguments($options);
-    }
-
-    /**
-     * Expose ParaTest arguments using the real bound input.
-     *
-     * @param array<int, string> $options
-     * @return array<int, string>
-     */
-    public function paratestArgumentsPublic(array $options): array
-    {
-        return $this->paratestArguments($options);
-    }
-
-    /**
-     * Expose PHPUnit environment variables using the real bound input.
-     *
-     * @return array<string, null|bool|int|string>
-     */
-    public function phpunitEnvironmentVariablesPublic(): array
-    {
-        return $this->phpunitEnvironmentVariables();
     }
 }

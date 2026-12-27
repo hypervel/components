@@ -11,7 +11,6 @@ use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Testing\CachedState;
 use Hypervel\Foundation\Testing\WithCachedCommands;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Tests\Foundation\Console\Fixtures\CachedCommands\App\Console\Commands\DiscoveredCommand;
 use Hypervel\Tests\TestCase;
 
@@ -80,7 +79,6 @@ class WithCachedCommandsTest extends TestCase
 
         $app = new Application($basePath);
         $app->useAppPath($basePath . '/App');
-        $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
         $app->bootstrapWith([]);
         $events = new Dispatcher($app);
         $app->instance('events', $events);

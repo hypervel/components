@@ -290,9 +290,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi', '--without-unrelated-modules'],
+            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration', '--module', '-M'],
+            valueOptions: ['--env', '--min', '--configuration'],
         );
 
         return array_merge($this->commonArguments(), ["--configuration={$file}"], $filteredOptions);
@@ -310,9 +310,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi', '--without-unrelated-modules'],
+            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration', '--runner', '--module', '-M'],
+            valueOptions: ['--env', '--min', '--configuration', '--runner'],
         );
 
         $arguments = array_merge(

@@ -48,8 +48,6 @@ return [
     'watch' => [
         'app/**/*.php',
         'config/**/*.php',
-        'modules/*/src/**/*.php',
-        'modules/*/config/**/*.php',
         'resources/skills/**',
         '.env',
     ],

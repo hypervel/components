@@ -10,12 +10,8 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Support\Providers\EventServiceProvider;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
-use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
-use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Events\PostPublished;
-use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Listeners\SendPostPublishedNotification;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Events\EventOne;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener;
@@ -237,42 +233,6 @@ class EventServiceProviderTest extends TestCase
         $paths = $reflection->invoke($provider);
 
         $this->assertSame([$this->app->path('Listeners')], $paths);
-    }
-
-    public function testModuleListenersAreDiscovered(): void
-    {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
-
-        $events = (new EventServiceProvider($this->app))->discoverEvents();
-
-        $this->assertSame([SendPostPublishedNotification::class . '@handle'], $events[PostPublished::class]);
-    }
-
-    public function testModuleListenersAreDiscoveredAlongsideCustomDiscoveryPaths(): void
-    {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        EventServiceProvider::setEventDiscoveryPaths(['/custom/path']);
-
-        $events = (new EventServiceProvider($this->app))->discoverEvents();
-
-        $this->assertArrayHasKey(PostPublished::class, $events);
-    }
-
-    public function testListenersOfDisabledModulesAreNotDiscovered(): void
-    {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(disabled: ['blog', 'billing']));
-
-        $events = (new EventServiceProvider($this->app))->discoverEvents();
-
-        $this->assertArrayNotHasKey(PostPublished::class, $events);
-    }
-
-    public function testModuleListenersAreNotDiscoveredWhenDiscoveryIsDisabled(): void
-    {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        EventServiceProvider::disableEventDiscovery();
-
-        $this->assertSame([], (new EventServiceProvider($this->app))->getEvents());
     }
 
     public function testFlushStateResetsStaticProperties(): void

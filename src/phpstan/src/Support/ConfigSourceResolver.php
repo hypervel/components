@@ -8,11 +8,9 @@ use Hypervel\Contracts\Config\Repository as RepositoryContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
-use Hypervel\Foundation\Providers\ModulesServiceProvider;
 use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Internal\RecursionGuard;
 use Hypervel\Support\Facades\Config;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Bootstrap\LoadConfigurationWithWorkbench;
 use PhpParser\ConstExprEvaluationException;
@@ -71,13 +69,10 @@ use function array_merge;
 use function array_slice;
 use function array_unique;
 use function array_values;
-use function basename;
 use function count;
 use function dirname;
 use function explode;
 use function function_exists;
-use function glob;
-use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Testbench\workbench_path;
 use function implode;
 use function in_array;
@@ -425,7 +420,7 @@ class ConfigSourceResolver
         $unknownWrites = false;
 
         foreach ($app->getProviders(ServiceProvider::class) as $provider) {
-            $unknownWrites = $this->discoverProvider($provider, $merges, $writtenKeys, $mergedFiles, $packageDirectories) || $unknownWrites;
+            $unknownWrites = $this->discoverProvider($provider, $merges, $writtenKeys, $mergedFiles) || $unknownWrites;
         }
 
         // Providers run in an order this analysis does not follow, so merges of the same
@@ -483,36 +478,9 @@ class ConfigSourceResolver
      * @param list<array{key: string, path: null|string, recursive: bool, definite: bool, options: list<string>, provider: string}> $merges
      * @param list<string> $writtenKeys
      * @param list<string> $mergedFiles the files merged, including those whose key is unknown
-     * @param list<string> $packageDirectories
      */
-    private function discoverProvider(ServiceProvider $provider, array &$merges, array &$writtenKeys, array &$mergedFiles, array &$packageDirectories): bool
+    private function discoverProvider(ServiceProvider $provider, array &$merges, array &$writtenKeys, array &$mergedFiles): bool
     {
-        // The modules provider merges each module's config files in a loop, whose
-        // arguments cannot be read statically. Record every installed module's
-        // config files directly (including disabled ones) so their keys are typed
-        // and env() stays allowed inside module config files.
-        if ($provider::class === ModulesServiceProvider::class) {
-            foreach ($this->getApplication()->make(ModuleRegistry::class)->all() as $module) {
-                $configPath = $module->path('config');
-                $packageDirectories[] = $this->fileHelper->normalizePath($configPath);
-
-                foreach (glob(glob_quote($configPath) . '/*.php') ?: [] as $file) {
-                    $normalized = $this->fileHelper->normalizePath($file);
-                    $mergedFiles[] = $normalized;
-                    $merges[] = [
-                        'key' => basename($file, '.php'),
-                        'path' => $normalized,
-                        'recursive' => false,
-                        'definite' => true,
-                        'options' => [],
-                        'provider' => ModulesServiceProvider::class . ':' . $module->name,
-                    ];
-                }
-            }
-
-            return false;
-        }
-
         // An anonymous provider cannot be reflected by name. Neither can any provider when PHPStan
         // validates stub files that are not in the vendor directory, against the stubs alone.
         if (! $this->reflectionProvider->hasClass($provider::class)) {

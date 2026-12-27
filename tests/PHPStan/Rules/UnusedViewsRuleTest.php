@@ -21,9 +21,7 @@ use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\PHPStan\Support\ViewFileHelper;
 use Hypervel\PHPStan\Support\ViewParser;
 use Hypervel\Support\Facades\Blade;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testing\ParallelTesting;
-use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Error;
@@ -37,7 +35,6 @@ use PHPStan\Testing\RuleTestCase;
 use function array_map;
 use function dirname;
 use function file_put_contents;
-use function iterator_to_array;
 use function mkdir;
 use function resource_path;
 use function sort;
@@ -132,8 +129,7 @@ class UnusedViewsRuleTest extends RuleTestCase
 
     public function testDiscoveredViewDirectories(): void
     {
-        // The booted finder's package namespace hints, such as pagination's, are scanned for usages
-        // but not reported. Local module views are reported as unused unless referenced.
+        // Package namespace hints are scanned for usages but excluded from unused view reports.
         $this->viewDirectories = [];
 
         $reports = array_map(
@@ -151,69 +147,11 @@ class UnusedViewsRuleTest extends RuleTestCase
             $viewsPath . 'components/orphan.blade.php',
             $viewsPath . 'translation-lookups.blade.php',
             $viewsPath . 'unused.blade.php',
-            ModuleFixtures::path('blog', 'resources/views/posts/index.blade.php'),
-            ModuleFixtures::path('reports', 'resources/views/summary.blade.php'),
         ];
 
         sort($expected);
 
         $this->assertSame($expected, $reports);
-    }
-
-    public function testModuleViewsAreNamedWithModuleNamespaceAndRespectUsages(): void
-    {
-        $this->viewDirectories = [];
-        $viewFileHelper = new ViewFileHelper([], $this->getFileHelper(), self::getContainer()->getByType(RuntimeInputs::class));
-        $viewNames = iterator_to_array($viewFileHelper->getAllViewNames(), false);
-
-        $this->assertContains('blog::posts.index', $viewNames);
-        $this->assertContains('blog::components.alert', $viewNames);
-        $this->assertContains('reports::summary', $viewNames);
-
-        $root = ParallelTesting::tempDir('PHPStanUnusedModuleViews');
-        (new Filesystem)->deleteDirectory($root);
-        mkdir($root, 0777, true);
-
-        $source = $root . '/UsesModuleView.php';
-        file_put_contents($source, <<<'PHP'
-            <?php
-
-            declare(strict_types=1);
-
-            function renderModuleView(): void
-            {
-                view('blog::posts.index');
-            }
-            PHP);
-
-        $container = Container::getInstance();
-        $originalRegistry = $container->make(ModuleRegistry::class);
-
-        try {
-            $reports = array_map(
-                static fn (Error $error): string => $error->getFile(),
-                $this->gatherAnalyserErrors([__DIR__ . '/data/FooController.php', $source]),
-            );
-
-            // blog::posts.index is rendered in PHP and blog::components.alert / badge are rendered via <x-blog::...>.
-            $this->assertNotContains(ModuleFixtures::path('blog', 'resources/views/posts/index.blade.php'), $reports);
-            $this->assertNotContains(ModuleFixtures::path('blog', 'resources/views/components/alert.blade.php'), $reports);
-            $this->assertNotContains(ModuleFixtures::path('blog', 'resources/views/components/badge.blade.php'), $reports);
-            $this->assertContains(ModuleFixtures::path('reports', 'resources/views/summary.blade.php'), $reports);
-
-            // Vendor-installed modules stay scan-only, like other packages.
-            $container->instance(ModuleRegistry::class, ModuleFixtures::registry(vendor: ['reports']));
-
-            $vendorReports = array_map(
-                static fn (Error $error): string => $error->getFile(),
-                $this->gatherAnalyserErrors([__DIR__ . '/data/FooController.php', $source]),
-            );
-
-            $this->assertNotContains(ModuleFixtures::path('reports', 'resources/views/summary.blade.php'), $vendorReports);
-        } finally {
-            $container->instance(ModuleRegistry::class, $originalRegistry);
-            (new Filesystem)->deleteDirectory($root);
-        }
     }
 
     public function testRelativeViewDirectories(): void

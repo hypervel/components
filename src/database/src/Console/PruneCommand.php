@@ -11,17 +11,13 @@ use Hypervel\Database\Events\ModelPruningFinished;
 use Hypervel\Database\Events\ModelPruningStarting;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Modules\ModuleRegistry;
 use InvalidArgumentException;
 use ReflectionClass;
 use Symfony\Component\Finder\Finder;
 
-use function array_unique;
-use function array_values;
 use function class_exists;
 use function in_array;
 use function is_a;
-use function is_dir;
 use function is_string;
 use function property_exists;
 use function realpath;
@@ -149,13 +145,11 @@ class PruneCommand extends Command
             return new Collection($prunable);
         }
 
-        $modules = $this->hypervel->make(ModuleRegistry::class);
-
         return (new Collection(Finder::create()->in($this->getPath())->files()->name('*.php')))
-            ->map(function ($file) use ($modules): ?string {
+            ->map(function ($file): ?string {
                 $realPath = $file->getRealPath();
 
-                return is_string($realPath) ? $this->classFromFile($realPath, $modules) : null;
+                return is_string($realPath) ? $this->classFromFile($realPath) : null;
             })
             ->filter(static fn (?string $class): bool => $class !== null)
             ->when(! empty($except), fn ($models) => $models->reject(fn ($model) => in_array($model, $except)))
@@ -165,9 +159,6 @@ class PruneCommand extends Command
 
     /**
      * Get the path where models are located.
-     *
-     * Without the path option, these are the application's Models directory and
-     * the Models directory of every enabled module.
      *
      * @return string|string[]
      */
@@ -179,31 +170,14 @@ class PruneCommand extends Command
                 ->all();
         }
 
-        $paths = [];
-
-        if (is_dir($appModels = $this->hypervel->path('Models')) && ($realPath = realpath($appModels)) !== false) {
-            $paths[] = $realPath;
-        }
-
-        foreach ($this->hypervel->make(ModuleRegistry::class)->enabled() as $module) {
-            if (is_dir($moduleModels = $module->sourcePath('Models')) && ($realPath = realpath($moduleModels)) !== false) {
-                $paths[] = $realPath;
-            }
-        }
-
-        // Preserve Symfony Finder's missing-directory failure when neither app/Models nor a module Models directory exists.
-        return $paths === [] ? [$this->hypervel->path('Models')] : array_values(array_unique($paths));
+        return $this->hypervel->path('Models');
     }
 
     /**
      * Resolve the conventional class name for a file's real path.
      */
-    protected function classFromFile(string $realPath, ModuleRegistry $modules): ?string
+    protected function classFromFile(string $realPath): ?string
     {
-        if (($moduleClass = $modules->classFromFile($realPath)) !== null) {
-            return $moduleClass;
-        }
-
         if (! str_ends_with($realPath, '.php')) {
             return null;
         }

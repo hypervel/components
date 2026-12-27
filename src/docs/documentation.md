@@ -13,7 +13,6 @@
     - [Facades](/docs/{{version}}/facades)
     - [Contracts](/docs/{{version}}/contracts)
     - [AOP](/docs/{{version}}/aop)
-    - [Modules](/docs/{{version}}/modules)
     - [Feature Flags (Pennant)](/docs/{{version}}/pennant)
     - [Package Development](/docs/{{version}}/packages)
 - ## Runtime & Concurrency

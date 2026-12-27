@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Generators;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\MailMakeCommand;
-use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -20,7 +19,6 @@ use function dirname;
 
 class MailMakeCommandTest extends TestCase
 {
-    use CreatesTemporaryModules;
     use VerifiesDoubles;
 
     protected array $files = [
@@ -238,24 +236,6 @@ class MailMakeCommandTest extends TestCase
 
         $this->assertStringNotContainsString("Markdown view [{$viewPath}] created successfully.", $tester->getDisplay());
         $this->assertFileDoesNotExist($viewPath);
-    }
-
-    public function testItCanGenerateMailAndMarkdownViewForAModule(): void
-    {
-        $module = $this->createTemporaryModule();
-
-        $this->artisan('make:mail', [
-            'name' => 'OrderShipped',
-            '--markdown' => 'mail.orders.shipped',
-            '--module' => $module->name,
-        ])->assertExitCode(0);
-
-        $classPath = $module->sourcePath('Mail/OrderShipped.php');
-        $this->assertFileExists($classPath);
-        $contents = file_get_contents($classPath);
-        $this->assertStringContainsString('namespace Modules\Shop\Mail;', $contents);
-        $this->assertStringContainsString("markdown: 'shop::mail.orders.shipped',", $contents);
-        $this->assertFileExists($module->path('resources/views/mail/orders/shipped.blade.php'));
     }
 
     /**

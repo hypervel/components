@@ -24,6 +24,6 @@
 - Laravel Mix and the `mix()` helper are not ported; use Vite instead.
 - Laravel's `docs` command is not ported because it searches and opens the Laravel documentation. The Hypervel documentation is available at https://hypervel.org/docs.
 - `FailOnUnknownFields` accepts the contents of an `array` field without child rules. Define child rules or allowed array keys to restrict those contents.
-- Service providers register in four tiers: framework, discovered packages, [modules](https://hypervel.org/docs/modules) (ordered by module requirements), and application. `EventServiceProvider` discovers enabled modules' `Listeners` directories even when custom discovery paths are configured, and `EventServiceProvider::addEventDiscoveryPaths()` appends to the default `app/Listeners` path rather than replacing it.
+- Calling `EventServiceProvider::addEventDiscoveryPaths()` keeps the default `app/Listeners` directory in the discovery paths.
 - `RouteCacheCommand` compiles routes in a fresh subprocess and passes the compiled route array to `protected function buildRouteCacheFile(array $compiled): string` instead of Laravel's `RouteCollection` parameter and `getFreshApplicationRoutes()` hook.
 - A test case's `$app` property is typed without a default instead of starting as `null`. It is set while the test runs. Reading it before `setUp()` or after `tearDown()` throws PHP's uninitialized-property error. A test class that redeclares it as nullable must drop the redeclaration, and code that compares it against `null` should use `isset()`.

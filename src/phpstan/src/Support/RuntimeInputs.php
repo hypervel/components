@@ -12,7 +12,6 @@ use Hypervel\Foundation\PackageManifest;
 use Hypervel\PHPStan\Reflection\SourceFiles;
 use Hypervel\PHPStan\RuntimeInputsResultCacheValueExtension;
 use Hypervel\Support\Composer;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Config as TestbenchConfig;
@@ -432,31 +431,11 @@ class RuntimeInputs
             $directories[$this->sourceDirectory($directory, ConfigSourceResolver::CONFIG_FILE_PATTERN)] = ConfigSourceResolver::CONFIG_FILE_PATTERN;
         }
 
-        $presenceFiles = $this->presenceFiles($app);
-
-        // Keep these convention paths in sync with ModulesServiceProvider,
-        // EventServiceProvider (Listeners), and InertiaServiceProvider (resources/js/pages).
-        foreach ($app->make(ModuleRegistry::class)->all() as $module) {
-            $directories[$this->sourceDirectory($module->path('config'), ConfigSourceResolver::CONFIG_FILE_PATTERN)] = ConfigSourceResolver::CONFIG_FILE_PATTERN;
-
-            foreach (['routes/web.php', 'routes/api.php', 'routes/console.php', 'routes/channels.php'] as $file) {
-                $presenceFiles[] = $this->sourcePath($module->path($file));
-            }
-
-            foreach (['resources/views', 'lang', 'database/migrations', 'resources/js/pages'] as $directory) {
-                $presenceDirectories[] = $this->sourceDirectory($module->path($directory));
-            }
-
-            foreach (['View/Components', 'Console/Commands', 'Listeners'] as $directory) {
-                $presenceDirectories[] = $this->sourceDirectory($module->sourcePath($directory));
-            }
-        }
-
         $variables = $this->environmentVariableScanner->scan($scannedFiles, static::$classes);
 
         return $this->valueExtension->createKey(
             files: $trackedFiles,
-            presenceFiles: $presenceFiles,
+            presenceFiles: $this->presenceFiles($app),
             presenceDirectories: $presenceDirectories,
             directories: $directories,
             variables: [...$variables['names'], ...$this->interpolatedVariables($app)],
