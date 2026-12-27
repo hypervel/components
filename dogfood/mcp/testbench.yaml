@@ -1,7 +1,6 @@
 hypervel: '@testbench'
 
 env:
-  REVERB_ENABLED: false
   SESSION_DRIVER: array
 
 providers:

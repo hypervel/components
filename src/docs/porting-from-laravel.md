@@ -636,6 +636,8 @@ If subclasses redeclare protected properties, use `mixed` for `JsonRpcException:
 <a name="broadcasting"></a>
 ### Broadcasting
 
+If your application runs Reverb, host it separately and [configure the `reverb` connection](/docs/{{version}}/broadcasting#reverb) in Hypervel.
+
 For Pusher and Reverb, replace Guzzle's `max_host_connections` and `max_total_connections` client options with bounded coroutine concurrency or rate limiting. The default client rejects these options because their shared transport cannot be driven safely by concurrent coroutines. See [Pusher broadcasting](/docs/{{version}}/broadcasting#pusher-manual-installation).
 
 Mercure applications must configure a standalone HTTP hub. Hypervel runs on Swoole and does not use FrankenPHP's in-process `mercure_publish()` integration. Hypervel's topic prefix defaults to `https://hypervel.alt/echo/`. Set `topic_prefix` explicitly if other publishers or hub permissions depend on a particular prefix. See [Mercure broadcasting](/docs/{{version}}/broadcasting#mercure).

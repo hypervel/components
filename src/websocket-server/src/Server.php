@@ -551,7 +551,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
      * Get the router instance for WebSocket handshake route matching.
      *
      * Override in subclasses to use an isolated router for packages
-     * that register their own server entry (e.g. Reverb).
+     * that register their own server entry.
      */
     protected function getRouter(): Router
     {
@@ -562,7 +562,7 @@ class Server implements BootstrapsForServer, OnHandshakeInterface, OnCloseInterf
      * Get the global middleware that handshakes pass through.
      *
      * Override in subclasses that serve their own port without the
-     * application's global middleware (e.g. Reverb).
+     * application's global middleware.
      *
      * @return list<string>
      */

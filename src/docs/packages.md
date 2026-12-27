@@ -246,7 +246,7 @@ public function register(): void
 {
     $manifest = $this->app->make(PackageManifest::class);
 
-    if ($manifest->hasPackage('hypervel/reverb')) {
+    if ($manifest->hasPackage('hypervel/telescope')) {
         // ...
     }
 }
@@ -255,9 +255,9 @@ public function register(): void
 You may also retrieve the installed version of a package or determine if it satisfies a Composer version constraint:
 
 ```php
-$version = $manifest->version('hypervel/reverb');
+$version = $manifest->version('hypervel/telescope');
 
-if ($manifest->satisfies('hypervel/reverb', '^1.0')) {
+if ($manifest->satisfies('hypervel/telescope', '^0.4')) {
     // ...
 }
 ```

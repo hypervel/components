@@ -32,8 +32,6 @@ class EntryType
 
     public const string REDIS = 'redis';
 
-    public const string REVERB = 'reverb';
-
     public const string REQUEST = 'request';
 
     public const string SCHEDULED_TASK = 'schedule';
@@ -68,7 +66,6 @@ class EntryType
             self::QUERY,
             self::REDIS,
             self::REQUEST,
-            self::REVERB,
             self::SCHEDULED_TASK,
             self::VIEW,
         ];

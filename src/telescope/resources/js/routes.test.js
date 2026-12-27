@@ -32,7 +32,6 @@ const sections = [
     ['gates', 'gate-preview'],
     ['views', 'view-preview'],
     ['client-requests', 'client-request-preview'],
-    ['reverb', 'reverb-preview'],
 ];
 
 function makeRouter() {

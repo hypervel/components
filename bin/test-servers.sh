@@ -2,21 +2,19 @@
 
 # Start test servers for integration testing.
 #
-# Usage:
-#   ./bin/test-servers.sh              # Start all servers
-#   ./bin/test-servers.sh engine       # Start engine servers only
-#   ./bin/test-servers.sh reverb       # Start Reverb servers only
+# Usage: ./bin/test-servers.sh [engine]
 #
-# Groups:
-#   engine  — HTTP (19501), TCP (19502), WebSocket (19503), HTTP v2 (19505),
-#             Hypervel HTTP Server (19506), mTLS (19507), SNI-only TLS (19508)
-#   reverb  — Single-worker (19510), Redis scaling (19511), multi-worker (19512),
-#             cross-server A (19513), cross-server B (19514),
-#             scaling+multi-worker (19515)
+# Starts HTTP (19501), TCP (19502), WebSocket (19503), HTTP v2 (19505),
+# Hypervel HTTP Server (19506), mTLS (19507), and SNI-only TLS (19508).
 #
 # Press Ctrl+C to stop all servers.
 
 set -e
+
+if (( $# > 1 )) || [[ $# == 1 && $1 != engine ]]; then
+    echo "Usage: $0 [engine]" >&2
+    exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -135,57 +133,7 @@ start_engine() {
     wait_for_tcp 19508 "SNI-only TLS"
 }
 
-start_reverb() {
-    echo "Starting Reverb test servers..."
-
-    # Reverb servers are started serially with readiness checks.
-    # They share Bootstrapper temp paths and race if started concurrently.
-
-    setsid sh -c "REVERB_SERVER_PORT=19510 exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb server starting on port 19510 (PID: $!)..."
-    wait_for_server 19510 "Reverb"
-
-    setsid sh -c "REVERB_SERVER_PORT=19511 REVERB_SCALING_ENABLED=true exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb Redis server starting on port 19511 (PID: $!)..."
-    wait_for_server 19511 "Reverb Redis"
-
-    setsid sh -c "REVERB_SERVER_PORT=19512 REVERB_TEST_WORKER_NUM=2 exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb multi-worker server starting on port 19512 (PID: $!)..."
-    wait_for_server 19512 "Reverb multi-worker"
-
-    setsid sh -c "REVERB_SERVER_PORT=19513 REVERB_SCALING_ENABLED=true exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb scaling server A starting on port 19513 (PID: $!)..."
-    wait_for_server 19513 "Reverb scaling A"
-
-    setsid sh -c "REVERB_SERVER_PORT=19514 REVERB_SCALING_ENABLED=true exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb scaling server B starting on port 19514 (PID: $!)..."
-    wait_for_server 19514 "Reverb scaling B"
-
-    setsid sh -c "REVERB_SERVER_PORT=19515 REVERB_SCALING_ENABLED=true REVERB_TEST_WORKER_NUM=2 exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb scaling+multi-worker server starting on port 19515 (PID: $!)..."
-    wait_for_server 19515 "Reverb scaling+multi-worker"
-}
-
-# Parse arguments — no args means start everything
-SERVER_GROUPS=("$@")
-
-if [ ${#SERVER_GROUPS[@]} -eq 0 ]; then
-    SERVER_GROUPS=("engine" "reverb")
-fi
-
-for group in "${SERVER_GROUPS[@]}"; do
-    case "$group" in
-        engine) start_engine ;;
-        reverb) start_reverb ;;
-        *) echo "Unknown group: $group (available: engine, reverb)"; exit 1 ;;
-    esac
-done
+start_engine
 
 # Signal readiness for CI — the sentinel file tells callers all servers are up
 touch /tmp/test-servers-ready

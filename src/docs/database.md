@@ -438,7 +438,6 @@ Hypervel automatically returns the current execution's idle database sessions to
 - During `scout:import`, after each chunk finishes and before the command waits for the remaining chunks.
 - Before sleeping while waiting for a cache lock, a cache or Redis funnel, or a Redis throttle.
 - Before a Redis [`subscribe` or `psubscribe`](/docs/{{version}}/redis#pubsub) call connects, and each time it waits for its next message.
-- Before [Reverb](/docs/{{version}}/reverb) waits for a new Redis message or a reconnect delay. Messages already queued for delivery can reuse the same session.
 - Before the `retry` helper sleeps between attempts, including HTTP client retry delays.
 - Before the [Concurrency](/docs/{{version}}/concurrency) coroutine driver starts its tasks.
 - Before running or waiting for a [process](/docs/{{version}}/processes), and before stopping one with a positive grace period.

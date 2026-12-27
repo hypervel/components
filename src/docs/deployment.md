@@ -124,7 +124,7 @@ When using a web server such as Nginx, you should let the web server serve your 
 <a name="nginx-and-websockets"></a>
 ### Nginx and WebSockets
 
-If you are proxying WebSocket connections, your Nginx configuration should include the WebSocket upgrade headers. For example, Hypervel Reverb listens on port `8080` by default:
+When proxying WebSocket connections, include the WebSocket upgrade headers in your Nginx configuration. This example forwards connections to a WebSocket server listening on port `8080`.
 
 ```nginx
 server {

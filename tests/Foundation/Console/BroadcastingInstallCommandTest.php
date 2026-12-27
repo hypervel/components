@@ -56,7 +56,7 @@ class BroadcastingInstallCommandTest extends TestCase
 
         $command = new BroadcastingInstallCommandTestStub;
         $command->setHypervel($app);
-        $command->injectEchoConfiguration('reverb');
+        $command->injectEchoConfiguration('pusher');
 
         $this->assertStringContainsString(
             "import { configureEcho } from '@laravel/echo-{$package}';",

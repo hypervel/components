@@ -87,7 +87,6 @@
     - [Task Scheduling](/docs/{{version}}/scheduling)
 - ## Realtime & Messaging
     - [Broadcasting](/docs/{{version}}/broadcasting)
-    - [Reverb](/docs/{{version}}/reverb)
     - [Custom WebSockets](/docs/{{version}}/websockets)
     - [Mail](/docs/{{version}}/mail)
     - [Notifications](/docs/{{version}}/notifications)

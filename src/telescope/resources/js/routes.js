@@ -34,8 +34,6 @@ import views from './screens/views/index.vue';
 import viewsPreview from './screens/views/preview.vue';
 import clientRequests from './screens/client-requests/index.vue';
 import clientRequestsPreview from './screens/client-requests/preview.vue';
-import reverb from './screens/reverb/index.vue';
-import reverbPreview from './screens/reverb/preview.vue';
 
 export default [
     { path: '/', redirect: '/requests' },
@@ -185,14 +183,6 @@ export default [
         children: [
             { path: '', name: 'client-requests', component: clientRequests },
             { path: ':id', name: 'client-request-preview', component: clientRequestsPreview },
-        ],
-    },
-
-    {
-        path: '/reverb',
-        children: [
-            { path: '', name: 'reverb', component: reverb },
-            { path: ':id', name: 'reverb-preview', component: reverbPreview },
         ],
     },
 ];

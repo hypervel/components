@@ -32,7 +32,7 @@ class EntryModelFactory extends Factory
             'type' => $this->faker->randomElement([
                 EntryType::CACHE, EntryType::CLIENT_REQUEST, EntryType::COMMAND, EntryType::DUMP, EntryType::EVENT,
                 EntryType::EXCEPTION, EntryType::JOB, EntryType::LOG, EntryType::MAIL, EntryType::MODEL,
-                EntryType::NOTIFICATION, EntryType::QUERY, EntryType::REDIS, EntryType::REVERB,
+                EntryType::NOTIFICATION, EntryType::QUERY, EntryType::REDIS,
                 EntryType::REQUEST, EntryType::SCHEDULED_TASK,
             ]),
             // @phpstan-ignore method.nonObject (the package's factories need Faker), method.nonObject (the package's factories need Faker)

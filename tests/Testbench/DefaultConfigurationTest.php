@@ -197,7 +197,6 @@ class DefaultConfigurationTest extends TestCase
         $this->assertArrayHasKey('cache', $connections);
         $this->assertArrayHasKey('session', $connections);
         $this->assertArrayHasKey('queue', $connections);
-        $this->assertArrayHasKey('reverb', $connections);
     }
 
     #[Test]

@@ -53,12 +53,6 @@ jobs:
       swoole: swoole-nightly
     secrets: inherit
 
-  reverb:
-    needs: images
-    uses: ./.github/workflows/reverb.yml
-    with:
-      swoole: swoole-nightly
-
   mercure:
     needs: images
     uses: ./.github/workflows/mercure.yml

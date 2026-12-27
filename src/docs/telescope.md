@@ -31,7 +31,6 @@
     - [Notification Watcher](#notification-watcher)
     - [Query Watcher](#query-watcher)
     - [Redis Watcher](#redis-watcher)
-    - [Reverb Watcher](#reverb-watcher)
     - [Request Watcher](#request-watcher)
     - [Schedule Watcher](#schedule-watcher)
     - [View Watcher](#view-watcher)
@@ -458,7 +457,6 @@ Each entry is tagged with the destination host. You can also filter by the frame
 | `image` | Remote images fetched by `Image::fromUrl()` |
 | `mcp` | MCP client HTTP requests, including OAuth discovery and authorization server requests |
 | `passport` | Remote OAuth documents fetched by Passport |
-| `reverb-webhook` | Webhooks delivered by Reverb |
 | `schedule-ping` | HTTP pings before or after scheduled tasks |
 | `scout` | Scout search service requests, also tagged with `algolia`, `meilisearch`, `turbopuffer`, or `typesense` |
 | `slack-notification` | Slack notifications sent through the Slack API or an incoming webhook |
@@ -581,33 +579,6 @@ The query watcher records the raw SQL, bindings, and execution time for all quer
 ### Redis Watcher
 
 The Redis watcher records all [Redis](/docs/{{version}}/redis) commands executed by your application. If you are using Redis for caching, cache commands will also be recorded by the Redis watcher.
-
-<a name="reverb-watcher"></a>
-### Reverb Watcher
-
-The Reverb watcher records [Reverb](/docs/{{version}}/reverb) WebSocket events such as established and closed connections, created and removed channels, and pruned connections:
-
-```php
-'watchers' => [
-    Watchers\ReverbWatcher::class => [
-        'enabled' => (bool) env('TELESCOPE_REVERB_WATCHER', true),
-        'events' => [
-            'connection_established',
-            'connection_closed',
-            'channel_created',
-            'channel_removed',
-            'connection_pruned',
-        ],
-        'message_size_limit' => (int) env('TELESCOPE_REVERB_MESSAGE_SIZE_LIMIT', 64),
-    ],
-
-    // ...
-],
-```
-
-You may also add `message_received` or `message_sent` to the `events` array to record WebSocket message payloads. These events can create a large number of Telescope entries, so they should only be enabled for targeted debugging.
-
-The `message_size_limit` option is measured in kilobytes and limits the payload recorded for each message event. Lower this value when observing high-volume message traffic to reduce Telescope's storage usage.
 
 <a name="request-watcher"></a>
 ### Request Watcher

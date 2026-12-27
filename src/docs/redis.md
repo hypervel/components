@@ -80,7 +80,7 @@ You may configure your application's Redis settings via the `config/database.php
 ],
 ```
 
-Hypervel's default configuration also includes `cache`, `session`, `queue`, and `reverb` Redis connections. Each connection follows the same standalone shape as the `default` connection shown above.
+Hypervel's default configuration also includes `cache`, `session`, and `queue` Redis connections. Each connection follows the same standalone shape as the `default` connection shown above.
 
 Each named connection selects a standalone, Sentinel, or Cluster topology. Every topology may omit `scheme`, `username`, `password`, `timeout`, `read_timeout`, `context`, `options`, `prefix`, `events`, `max_retries`, `backoff_algorithm`, `backoff_base`, `backoff_cap`, `tcp_keepalive`, and `pool`. An omitted `read_timeout` uses `0.0`, an omitted `tcp_keepalive` uses `0`, `context` and per-connection `options` use empty arrays, and `events` is disabled. Standalone and Sentinel connections may also omit `database` to use database `0`, or omit `name`.
 
@@ -100,7 +100,7 @@ URLs may also use the `redis` or `valkey` scheme for TCP connections and the `re
 
 Hypervel prefixes every key it stores in Redis using the `prefix` option of your Redis configuration. By default, this prefix is derived from your [application ID](/docs/{{version}}/configuration#application-id). If several instances of the same application share a Redis server, such as a production and a staging environment hosted on the same machine, they will use the same prefix and read each other's data. For example, the queue worker of one instance may process jobs that were dispatched by another instance.
 
-To avoid this, give each instance a unique prefix using the `REDIS_PREFIX` environment variable, or point each instance to its own Redis database using the `REDIS_DB` environment variable. The `cache`, `session`, `queue`, and `reverb` connections use the same database unless you set `REDIS_CACHE_DB`, `REDIS_SESSION_DB`, `REDIS_QUEUE_DB`, or `REDIS_REVERB_DB`:
+To avoid this, give each instance a unique prefix using the `REDIS_PREFIX` environment variable, or point each instance to its own Redis database using the `REDIS_DB` environment variable. The `cache`, `session`, and `queue` connections use the same database unless you set `REDIS_CACHE_DB`, `REDIS_SESSION_DB`, or `REDIS_QUEUE_DB`.
 
 ```ini
 REDIS_PREFIX=my_application_staging:

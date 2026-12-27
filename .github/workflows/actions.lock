@@ -34,8 +34,6 @@ workflows:
         - 'actions/github-script@v9.0.0'
         - 'softprops/action-gh-release@v3.0.4'
         - 'stefanzweifel/git-auto-commit-action@v7.2.1'
-    '.github/workflows/reverb.yml':
-        - 'actions/checkout@v7.0.1'
     '.github/workflows/scout.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/skeletons.yml':

@@ -158,7 +158,7 @@ You may add any other valid Swoole server option to the `settings` array, or ove
 > [!WARNING]
 > Swoole's `event_object` setting is not supported in global or per-listener settings because Hypervel dispatches its own event objects from the native callbacks. Leave this setting disabled and listen to Hypervel's [lifecycle events](#lifecycle-events) instead.
 
-When `SERVER_MAX_REQUESTS` is non-zero, Swoole recycles each worker once it has processed that many requests to help keep long-lived memory usage bounded. Swoole counts incoming WebSocket messages toward the same limit, so dedicated [Reverb](/docs/{{version}}/reverb#worker-recycling) or WebSocket deployments should typically set `SERVER_MAX_REQUESTS=0`.
+When `SERVER_MAX_REQUESTS` is non-zero, Swoole recycles each worker once it has processed that many requests to help keep long-lived memory usage bounded. Swoole counts incoming WebSocket messages toward the same limit, so dedicated WebSocket deployments should typically set `SERVER_MAX_REQUESTS=0`.
 
 <a name="static-files"></a>
 ### Static Files
@@ -208,7 +208,7 @@ A single Hypervel server process can listen on multiple ports and protocols simu
 | Server Type | Constant                   | Use Case                                                                                       |
 | ----------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | HTTP        | `Server::SERVER_HTTP`      | HTTP/1.1 and HTTP/2 listeners.                                                                 |
-| WebSocket   | `Server::SERVER_WEBSOCKET` | Native Swoole [WebSocket](/docs/{{version}}/websockets) and [Reverb](/docs/{{version}}/reverb) listeners. |
+| WebSocket   | `Server::SERVER_WEBSOCKET` | Native Swoole [WebSocket](/docs/{{version}}/websockets) listeners. |
 | Base        | `Server::SERVER_BASE`      | Raw TCP or UDP listeners.                                                                      |
 
 </div>

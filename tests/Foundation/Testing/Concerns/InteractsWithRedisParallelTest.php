@@ -355,7 +355,6 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->assertSame(6, $config->integer('database.redis.cache.database'));
         $this->assertSame(6, $config->integer('database.redis.session.database'));
         $this->assertSame(6, $config->integer('database.redis.queue.database'));
-        $this->assertSame(6, $config->integer('database.redis.reverb.database'));
     }
 
     public function testClusterSetupBuildsCompleteClusterRecordsFromEveryNamedConnection(): void
@@ -375,7 +374,7 @@ class InteractsWithRedisParallelTest extends TestCase
         $harness = $this->harness();
         $harness->runSetUp();
 
-        foreach (['default', 'cache', 'session', 'queue', 'reverb'] as $connectionName) {
+        foreach (['default', 'cache', 'session', 'queue'] as $connectionName) {
             $connection = $config->array("database.redis.{$connectionName}");
 
             foreach (['url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {

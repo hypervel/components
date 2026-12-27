@@ -394,7 +394,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushPassportState();
         $this->flushPennantState();
         $this->flushPermissionState();
-        $this->flushReverbState();
         $this->flushSanctumState();
         $this->flushScoutState();
         $this->flushSentryState();
@@ -551,15 +550,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     {
         $this->callIfLoaded(\Hypervel\Permission\Guard::class);
         $this->callIfLoaded(\Hypervel\Permission\PermissionRegistrar::class);
-    }
-
-    /**
-     * Flush Reverb state.
-     */
-    protected function flushReverbState(): void
-    {
-        $this->callIfLoaded(\Hypervel\Reverb\Loggers\Log::class);
-        $this->callIfLoaded(\Hypervel\Reverb\Servers\Hypervel\WebSocketHandler::class);
     }
 
     /**

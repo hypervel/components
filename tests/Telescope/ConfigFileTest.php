@@ -46,7 +46,6 @@ class ConfigFileTest extends TestCase
             'TELESCOPE_QUEUE_DELAY' => '20',
             'TELESCOPE_HTTP_CLIENT_REQUEST_SIZE_LIMIT' => '128',
             'TELESCOPE_HTTP_CLIENT_RESPONSE_SIZE_LIMIT' => '256',
-            'TELESCOPE_REVERB_MESSAGE_SIZE_LIMIT' => '96',
             'TELESCOPE_RESPONSE_SIZE_LIMIT' => '192',
         ], function (): array {
             return require dirname(__DIR__, 2) . '/src/telescope/config/telescope.php';
@@ -55,7 +54,6 @@ class ConfigFileTest extends TestCase
         $this->assertSame(20, $config['queue']['delay']);
         $this->assertSame(128, $config['watchers'][Watchers\ClientRequestWatcher::class]['request_size_limit']);
         $this->assertSame(256, $config['watchers'][Watchers\ClientRequestWatcher::class]['response_size_limit']);
-        $this->assertSame(96, $config['watchers'][Watchers\ReverbWatcher::class]['message_size_limit']);
         $this->assertSame(192, $config['watchers'][Watchers\RequestWatcher::class]['size_limit']);
     }
 

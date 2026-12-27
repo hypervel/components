@@ -3,12 +3,12 @@
 - [Introduction](#introduction)
 - [Quickstart](#quickstart)
 - [Server Side Installation](#server-side-installation)
-    - [Reverb](#reverb)
+    - [External Reverb Server](#reverb)
     - [Pusher Channels](#pusher-channels)
     - [Ably](#ably)
     - [Mercure](#mercure)
 - [Client Side Installation](#client-side-installation)
-    - [Reverb](#client-reverb)
+    - [External Reverb Server](#client-reverb)
     - [Pusher Channels](#client-pusher-channels)
     - [Ably](#client-ably)
     - [Mercure](#client-mercure)
@@ -65,7 +65,7 @@ The core concepts behind broadcasting are simple: clients connect to named chann
 <a name="supported-drivers"></a>
 #### Supported Drivers
 
-By default, Hypervel includes four server-side broadcasting drivers for you to choose from: [Hypervel Reverb](/docs/{{version}}/reverb), [Pusher Channels](https://pusher.com/channels), [Ably](https://ably.com), and [Mercure](https://mercure.rocks).
+Hypervel can broadcast events through [Pusher Channels](https://pusher.com/channels), [Ably](https://ably.com), [Mercure](https://mercure.rocks), Redis, or an [external Reverb server](#reverb).
 
 > [!NOTE]
 > Before diving into event broadcasting, make sure you have read Hypervel's documentation on [events and listeners](/docs/{{version}}/events).
@@ -79,13 +79,11 @@ By default, broadcasting is not enabled in new Hypervel applications. You may en
 php artisan install:broadcasting
 ```
 
-The `install:broadcasting` command will prompt you for which event broadcasting service you would like to use. In addition, it will create the `config/broadcasting.php` configuration file and the `routes/channels.php` file where you may register your application's broadcast authorization routes and callbacks.
+Choose Pusher, Ably, or Mercure when prompted. The command publishes `config/broadcasting.php` and creates `routes/channels.php`, where you can register your channel authorization callbacks. If you already run a Reverb server, [configure the connection manually](#reverb) instead of running this command.
 
 Use `--pretend` to preview dependency installation commands. Routes, environment configuration, and JavaScript scaffolding are still written.
 
-Hypervel supports several broadcast drivers out of the box: [Hypervel Reverb](/docs/{{version}}/reverb), [Pusher Channels](https://pusher.com/channels), [Ably](https://ably.com), [Mercure](https://mercure.rocks), and a `log` driver for local development and debugging. Additionally, a `null` driver is included which allows you to disable broadcasting during testing. A configuration example is included for each of these drivers in the `config/broadcasting.php` configuration file.
-
-All of your application's event broadcasting configuration is stored in the `config/broadcasting.php` configuration file. Don't worry if this file does not exist in your application; it will be created when you run the `install:broadcasting` Artisan command.
+The `config/broadcasting.php` file also includes a `log` driver for local development and debugging and a `null` driver to disable broadcasting during testing.
 
 <a name="quickstart-next-steps"></a>
 #### Next Steps
@@ -103,30 +101,29 @@ To get started using Hypervel's event broadcasting, we need to do some configura
 Event broadcasting is accomplished by a server-side broadcasting driver that broadcasts your Hypervel events so that Laravel Echo (a JavaScript library) can receive them within the browser client. Don't worry - we'll walk through each part of the installation process step-by-step.
 
 <a name="reverb"></a>
-### Reverb
+### External Reverb Server
 
-To quickly enable support for Hypervel's broadcasting features while using Reverb as your event broadcaster, invoke the `install:broadcasting` Artisan command with the `--reverb` option. This Artisan command will install Reverb's required Composer and NPM packages and update your application's `.env` file with the appropriate variables:
-
-```shell
-php artisan install:broadcasting --reverb
-```
-
-<a name="reverb-manual-installation"></a>
-#### Manual Installation
-
-When running the `install:broadcasting` command, you will be prompted to install [Hypervel Reverb](/docs/{{version}}/reverb). Of course, you may also install Reverb manually using the Composer package manager:
+To publish events to an existing Reverb server, install the Pusher PHP SDK. The `reverb` connection uses the Pusher protocol.
 
 ```shell
-composer require hypervel/reverb
+composer require pusher/pusher-php-server
 ```
 
-Once the package is installed, you may run Reverb's installation command to publish the configuration, add Reverb's required environment variables, and enable event broadcasting in your application:
+Set the server address and your application's credentials in your `.env` file.
 
-```shell
-php artisan reverb:install
+```ini
+BROADCAST_CONNECTION=reverb
+REVERB_APP_ID=your-app-id
+REVERB_APP_KEY=your-app-key
+REVERB_APP_SECRET=your-app-secret
+REVERB_HOST=ws.example.com
+REVERB_PORT=443
+REVERB_SCHEME=https
 ```
 
-You can find detailed Reverb installation and usage instructions in the [Reverb documentation](/docs/{{version}}/reverb).
+If the server's HTTP API uses a path prefix, set `REVERB_SERVER_PATH` to that prefix.
+
+For private or presence channels, create `routes/channels.php` and [register it in `bootstrap/app.php`](#defining-authorization-routes). Then [configure Echo](#client-reverb) to subscribe to your channels.
 
 <a name="pusher-channels"></a>
 ### Pusher Channels
@@ -305,14 +302,18 @@ MERCURE_ASYNC=true
 [Laravel Echo](https://github.com/laravel/echo) is the client-side library used by Hypervel broadcasting. Echo is backend-agnostic and supports the Pusher and Mercure protocols, so the `laravel-echo`, `@laravel/echo-react`, `@laravel/echo-vue`, and `@laravel/echo-svelte` packages work with Hypervel as-is.
 
 <a name="client-reverb"></a>
-### Reverb
+### External Reverb Server
 
-When installing Hypervel Reverb via the `install:broadcasting` Artisan command, Reverb and Echo's scaffolding and configuration will be injected into your React application's `app.tsx` or `app.jsx` file automatically. However, if you wish to manually configure Laravel Echo, you may do so by following the instructions below.
+To connect Echo to your [Reverb server](#reverb), add the public connection settings to your application's `.env` file. If the browser connects to a different address, use that address for the `VITE_REVERB_*` settings. Keep `REVERB_APP_SECRET` on the server.
 
-<a name="reverb-client-manual-installation"></a>
-#### Manual Installation
+```ini
+VITE_REVERB_APP_KEY="${REVERB_APP_KEY}"
+VITE_REVERB_HOST="${REVERB_HOST}"
+VITE_REVERB_PORT="${REVERB_PORT}"
+VITE_REVERB_SCHEME="${REVERB_SCHEME}"
+```
 
-To manually configure Laravel Echo for your application's frontend, first install the `pusher-js` package since Reverb utilizes the Pusher protocol for WebSocket subscriptions, channels, and messages:
+Install Echo and the `pusher-js` client for WebSocket subscriptions.
 
 ```shell
 npm install --save-dev laravel-echo pusher-js
@@ -651,7 +652,7 @@ VITE_MERCURE_HUB_URL="${MERCURE_PUBLIC_URL}"
 <a name="concept-overview"></a>
 ## Concept Overview
 
-Hypervel's event broadcasting allows you to broadcast your server-side Hypervel events to your client-side JavaScript application using a driver-based approach. Currently, Hypervel ships with [Hypervel Reverb](/docs/{{version}}/reverb), [Pusher Channels](https://pusher.com/channels), [Ably](https://ably.com), and [Mercure](https://mercure.rocks) drivers. The events may be easily consumed on the client-side using the [Laravel Echo](#client-side-installation) JavaScript package.
+Hypervel sends events to your [broadcast driver](#supported-drivers). Your JavaScript application can listen for those events using [Laravel Echo](#client-side-installation).
 
 Events are broadcast over "channels", which may be specified as public or private. Any visitor to your application may subscribe to a public channel without any authentication or authorization; however, in order to subscribe to a private channel, a user must be authenticated and authorized to listen on that channel.
 
