@@ -48,7 +48,7 @@ class MailRoundRobinTransportTest extends TestCase
         ]]);
 
         $transport = $this->app->make('mail.manager')
-            ->removePoolableDriver('roundrobin')
+            ->build(config()->array('mail.mailers.roundrobin'))
             ->getSymfonyTransport();
         $this->assertInstanceOf(RoundRobinTransport::class, $transport);
     }

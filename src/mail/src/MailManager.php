@@ -64,9 +64,7 @@ use function is_callable;
 use function is_null;
 use function is_scalar;
 use function is_string;
-use function method_exists;
 use function trim;
-use function ucfirst;
 
 /**
  * @mixin Mailer
@@ -174,7 +172,7 @@ class MailManager implements FactoryContract
         $mailer = new Mailer(
             $name,
             $views,
-            $this->createMailerTransport($config, [$name], poolByDefault: true),
+            $this->createMailerTransport($config, $name),
             $events
         );
 
@@ -209,7 +207,7 @@ class MailManager implements FactoryContract
         $mailer = new Mailer(
             $config['name'] ?? 'ondemand',
             $views,
-            $this->createMailerTransport($config),
+            $this->createMailerTransport($this->resolveTransportUrl($config)),
             $events
         );
 
@@ -232,7 +230,7 @@ class MailManager implements FactoryContract
     public function createSymfonyTransport(#[SensitiveParameter] array $config): TransportInterface
     {
         return $this->createSymfonyTransportFromConstructionConfig(
-            $this->transportConstructionConfig($config)
+            $this->transportConstructionConfig($this->resolveTransportUrl($config))
         );
     }
 
@@ -240,17 +238,15 @@ class MailManager implements FactoryContract
      * Create a pooled or direct transport for a mailer.
      *
      * @param array<string, mixed> $config
-     * @param list<string> $mailerStack
      */
     protected function createMailerTransport(
         #[SensitiveParameter]
         array $config,
-        array $mailerStack = [],
-        bool $poolByDefault = false,
+        ?string $name = null,
     ): TransportInterface {
-        $constructionConfig = $this->transportConstructionConfig($config, $mailerStack);
+        $constructionConfig = $this->transportConstructionConfig($config, $name === null ? [] : [$name]);
         $transport = $constructionConfig['transport'];
-        $poolConfig = $this->transportPoolConfig($transport, $config, $poolByDefault);
+        $poolConfig = $this->transportPoolConfig($transport, $config, named: $name !== null);
 
         if ($poolConfig === null) {
             return $this->createSymfonyTransportFromConstructionConfig($constructionConfig);
@@ -270,15 +266,23 @@ class MailManager implements FactoryContract
      * @param array<string, mixed> $config
      * @return null|array<string, mixed>
      */
-    protected function transportPoolConfig(string $transport, #[SensitiveParameter] array $config, bool $poolByDefault): ?array
+    protected function transportPoolConfig(string $transport, #[SensitiveParameter] array $config, bool $named): ?array
     {
+        $poolable = in_array($transport, $this->poolableDrivers, true);
+
         if (! array_key_exists('pool', $config)) {
-            return $poolByDefault && in_array($transport, $this->poolableDrivers, true) ? [] : null;
+            return $named && $poolable ? [] : null;
         }
 
         $pool = $config['pool'];
 
         if ($pool === false) {
+            if ($named && $poolable) {
+                throw new InvalidArgumentException(
+                    "Named mailers using [{$transport}] require pooling. Remove 'pool' or use Mail::build() for a direct transport."
+                );
+            }
+
             return null;
         }
 
@@ -290,7 +294,7 @@ class MailManager implements FactoryContract
             );
         }
 
-        if (! in_array($transport, $this->poolableDrivers, true)) {
+        if (! $poolable) {
             throw new InvalidArgumentException("Mail transport [{$transport}] is not registered as poolable.");
         }
 
@@ -311,8 +315,21 @@ class MailManager implements FactoryContract
         if ($creator !== null) {
             $instance = $creator($config);
         } else {
-            $method = 'create' . ucfirst(Str::camel($transport)) . 'Transport';
-            $instance = $this->{$method}($config);
+            $instance = match ($transport) {
+                'smtp' => $this->createSmtpTransport($config),
+                'sendmail' => $this->createSendmailTransport($config),
+                'ses-v2' => $this->createSesV2Transport($config),
+                'resend' => $this->createResendTransport($config),
+                'cloudflare' => $this->createCloudflareTransport($config),
+                'mail' => $this->createMailTransport(),
+                'mailgun' => $this->createMailgunTransport($config),
+                'postmark' => $this->createPostmarkTransport($config),
+                'failover' => $this->createFailoverTransport($config),
+                'roundrobin' => $this->createRoundrobinTransport($config),
+                'log' => $this->createLogTransport($config),
+                'array' => $this->createArrayTransport(),
+                default => $this->unsupportedTransport($transport),
+            };
         }
 
         if ($instance instanceof SmtpTransport || $instance instanceof SendmailTransport
@@ -336,12 +353,8 @@ class MailManager implements FactoryContract
     {
         $transport = $config['transport'] ?? null;
 
-        if (! is_string($transport)
-            || trim($transport) === ''
-            || (! isset($this->customCreators[$transport])
-                && ! method_exists($this, 'create' . ucfirst(Str::camel($transport)) . 'Transport'))
-        ) {
-            throw new InvalidArgumentException('Unsupported mail transport [' . (is_scalar($transport) ? $transport : '') . '].');
+        if (! is_string($transport) || trim($transport) === '') {
+            $this->unsupportedTransport($transport);
         }
 
         if (isset($this->customCreators[$transport])) {
@@ -392,8 +405,16 @@ class MailManager implements FactoryContract
                 'channel' => $config['channel'] ?? null,
             ],
             'mail', 'array' => ['transport' => $transport],
-            default => $config,
+            'smtp' => $config,
+            default => $this->unsupportedTransport($transport),
         };
+    }
+
+    private function unsupportedTransport(mixed $transport): never
+    {
+        $name = is_scalar($transport) ? $transport : '';
+
+        throw new InvalidArgumentException("Unsupported mail transport [{$name}]. Use the exact transport name or register it with Mail::extend().");
     }
 
     /**
@@ -485,10 +506,11 @@ class MailManager implements FactoryContract
     {
         $factory = new EsmtpTransportFactory;
 
+        $port = isset($config['port']) ? (int) $config['port'] : null;
         $scheme = $config['scheme'] ?? null;
 
         if (! $scheme) {
-            $scheme = ((int) $config['port'] === 465) ? 'smtps' : 'smtp';
+            $scheme = $port === 465 ? 'smtps' : 'smtp';
         }
 
         /** @var EsmtpTransport $transport */
@@ -497,7 +519,7 @@ class MailManager implements FactoryContract
             $config['host'],
             $config['username'] ?? null,
             $config['password'] ?? null,
-            isset($config['port']) ? (int) $config['port'] : null,
+            $port,
             $config
         ));
 
@@ -765,9 +787,17 @@ class MailManager implements FactoryContract
     {
         $config = $this->config->nullableArray("mail.mailers.{$name}", null);
 
-        if (isset($config['url'])) {
-            $config = array_merge($config, (new ConfigurationUrlParser)->parseConfiguration($config));
+        return $config === null ? null : $this->resolveTransportUrl($config);
+    }
 
+    /**
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    private function resolveTransportUrl(#[SensitiveParameter] array $config): array
+    {
+        if (isset($config['url'])) {
+            $config = (new ConfigurationUrlParser)->parseConfiguration($config);
             $config['transport'] = Arr::pull($config, 'driver');
         }
 
@@ -844,7 +874,7 @@ class MailManager implements FactoryContract
         $constructionConfig = $this->transportConstructionConfig($config, [$name]);
         $transport = $constructionConfig['transport'];
 
-        if (($poolConfig = $this->transportPoolConfig($transport, $config, poolByDefault: true)) !== null) {
+        if (($poolConfig = $this->transportPoolConfig($transport, $config, named: true)) !== null) {
             $definition = $this->poolDefinition(
                 $transport,
                 $poolConfig,

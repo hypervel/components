@@ -12,7 +12,6 @@ use Aws\Result;
 use Aws\SesV2\SesV2Client;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
-use Hypervel\Mail\Mailer;
 use Hypervel\Mail\MailManager;
 use Hypervel\Mail\Transport\SesV2Transport;
 use Hypervel\Testbench\TestCase;
@@ -253,8 +252,7 @@ class MailSesV2TransportTest extends TestCase
 
         $manager = new MailManager($this->app);
 
-        /** @var Mailer $mailer */
-        $mailer = $manager->removePoolableDriver('ses-v2')->mailer('ses');
+        $mailer = $manager->build(config()->array('mail.mailers.ses'));
 
         /** @var SesV2Transport $transport */
         $transport = $mailer->getSymfonyTransport();

@@ -50,7 +50,7 @@ class MailFailoverTransportTest extends TestCase
         ]]);
 
         $transport = $this->app->make('mail.manager')
-            ->removePoolableDriver('failover')
+            ->build(config()->array('mail.mailers.failover'))
             ->getSymfonyTransport();
         $this->assertInstanceOf(FailoverTransport::class, $transport);
     }
@@ -76,7 +76,7 @@ class MailFailoverTransportTest extends TestCase
         ]]);
 
         $transport = $this->app->make('mail.manager')
-            ->removePoolableDriver('failover')
+            ->build(config()->array('mail.mailers.failover'))
             ->getSymfonyTransport();
 
         $this->assertSame(5, (new ReflectionProperty(RoundRobinTransport::class, 'retryPeriod'))->getValue($transport));
