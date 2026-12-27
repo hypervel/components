@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Tenancy;
 use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Connection;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Tenancy\Database\TenantConnectionCompatibility;
@@ -400,6 +401,7 @@ class TenantConnectionCompatibilityTest extends TestCase
         return new TenantConnectionCompatibility(
             $database ?? Double::for(DatabaseManager::class)->strict(),
             $this->app->make(Repository::class),
+            $this->app->make(ConnectionFactory::class),
         );
     }
 

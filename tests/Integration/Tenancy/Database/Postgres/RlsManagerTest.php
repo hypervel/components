@@ -12,6 +12,7 @@ use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\PdoConnection;
@@ -466,6 +467,7 @@ class RlsManagerTest extends TestCase
             $this->database,
             $this->app->make(ConfigRepository::class),
             $graph,
+            $this->app->make(ConnectionFactory::class),
         );
 
         $this->assertSame([], $manager->reconcile());
@@ -579,7 +581,7 @@ class RlsManagerTest extends TestCase
         $policies = new TenantTablePolicyRegistrar($config);
         $policies->register('test', new TenantTablePolicy(table: 'tenants', rlsExempt: true));
         $graph = new TenantTableGraph($this->database, $config, $policies, $this->app, new FrameworkGlobalTables($config));
-        $rls = new RlsManager($this->database, $config, $graph);
+        $rls = new RlsManager($this->database, $config, $graph, $this->app->make(ConnectionFactory::class));
 
         $this->assertSame([], $rls->reconcile());
         $this->assertRuntimeSequencePrivileges((int) $this->relation('integer_records')->oid);
@@ -769,7 +771,7 @@ class RlsManagerTest extends TestCase
         $policies = new TenantTablePolicyRegistrar($config);
         $policies->register('test', new TenantTablePolicy(table: 'tenants', rlsExempt: true));
         $graph = new TenantTableGraph($this->database, $config, $policies, $this->app, new FrameworkGlobalTables($config));
-        $rls = new RlsManager($this->database, $config, $graph);
+        $rls = new RlsManager($this->database, $config, $graph, $this->app->make(ConnectionFactory::class));
 
         $this->assertSame([], $rls->reconcile());
 
@@ -2182,6 +2184,7 @@ class RlsManagerTest extends TestCase
             $this->database,
             $this->app->make(ConfigRepository::class),
             $graph,
+            $this->app->make(ConnectionFactory::class),
         );
     }
 
