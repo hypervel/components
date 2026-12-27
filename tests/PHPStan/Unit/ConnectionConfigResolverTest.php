@@ -60,11 +60,13 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
     {
         $this->withConfig([
             'database.connections.pooled' => ['driver' => 'mysql', 'database' => 'app', 'read' => ['host' => 'replica'], 'write' => ['host' => 'primary']],
+            'database.connections.incomplete' => ['driver' => 'mysql', 'database' => 'app', 'write' => []],
             'database.connections.diverging' => ['driver' => 'mysql', 'database' => 'app', 'read' => ['database' => 'reporting'], 'write' => ['host' => 'primary', 'prefix' => 'app_']],
         ], function (): void {
             $resolver = new ConnectionConfigResolver([]);
 
             $this->assertSame('app', $this->connection($resolver, 'pooled')->defaultSchema);
+            $this->assertNull($resolver->connection('incomplete'));
             $this->assertNull($resolver->connection('diverging'));
             $this->assertSame('reporting', $this->connection($resolver, 'diverging::read')->defaultSchema);
             $this->assertSame('app_', $this->connection($resolver, 'diverging::write')->prefix);
