@@ -543,12 +543,9 @@ class DatabasePostgresSchemaGrammarTest extends TestCase
         );
     }
 
-    #[TestWith(['10.23', 'true'])]
-    #[TestWith(['11.22', 'indseq.ord <= i.indnkeyatts'])]
-    public function testCompileIndexesIncludesOnlyKeysAndPartialMetadata(string $version, string $keyCondition): void
+    public function testCompileIndexesIncludesOnlyKeysAndPartialMetadata(): void
     {
         $connection = $this->getConnection();
-        $connection->expects('getServerVersion')->returns($version);
         $this->assertSame(
             'select ic.relname as name, a.attname as column_name, '
             . 'am.amname as "type", i.indisunique as "unique", i.indisprimary as "primary", '
@@ -558,7 +555,7 @@ class DatabasePostgresSchemaGrammarTest extends TestCase
             . 'join pg_namespace tn on tn.oid = tc.relnamespace '
             . 'join pg_class ic on ic.oid = i.indexrelid '
             . 'join pg_am am on am.oid = ic.relam '
-            . 'join lateral unnest(i.indkey) with ordinality as indseq(num, ord) on ' . $keyCondition . ' '
+            . 'join lateral unnest(i.indkey) with ordinality as indseq(num, ord) on indseq.ord <= i.indnkeyatts '
             . 'left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = indseq.num '
             . 'where tc.relname = \'users\' and tn.nspname = \'public\' '
             . 'order by ic.relname, indseq.ord',
@@ -1653,7 +1650,6 @@ class DatabasePostgresSchemaGrammarTest extends TestCase
     public function testCompileColumns(): void
     {
         $connection = $this->getConnection();
-        $connection->expects('getServerVersion')->returns('12.0.0');
 
         $statement = $connection->getSchemaGrammar()->compileColumns('public', 'table');
 
@@ -1663,24 +1659,9 @@ class DatabasePostgresSchemaGrammarTest extends TestCase
         $this->assertStringContainsString('a.attidentity as identity', $statement);
     }
 
-    public function testCompileColumnsOnPostgresTen(): void
-    {
-        $connection = $this->getConnection();
-        $connection->expects('getServerVersion')->returns('10.23');
-
-        $statement = $connection->getSchemaGrammar()->compileColumns('public', 'table');
-
-        $this->assertStringContainsString("where c.relname = 'table' and n.nspname = 'public'", $statement);
-        $this->assertStringContainsString('pg_catalog.pg_collation', $statement);
-        $this->assertStringContainsString('a.attidentity as identity', $statement);
-        $this->assertStringContainsString("'' as generated", $statement);
-        $this->assertStringNotContainsString('a.attgenerated', $statement);
-    }
-
     public function testCompileMetadataQueriesForSchemaNamedZero(): void
     {
         $connection = $this->getConnection();
-        $connection->expects('getServerVersion')->times(2)->returns('12.0.0');
         $grammar = $connection->getSchemaGrammar();
 
         $this->assertStringContainsString("n.nspname = '0' and", $grammar->compileTableExists('0', 'users'));

@@ -99,10 +99,8 @@ trait ParsesMySqlDumps
             $this->assertSame(ReferentialAction::Cascade, $table->foreignKeys[0]->onUpdate);
             $this->assertSame(ReferentialAction::SetNull, $table->foreignKeys[0]->onDelete);
 
-            if ($mariaDb || version_compare($connection->getServerVersion(), '8.0.16', '>=')) {
-                $this->assertSame('parser_amount', $table->checks[0]->name);
-                $this->assertTrue($table->checks[0]->enforced);
-            }
+            $this->assertSame('parser_amount', $table->checks[0]->name);
+            $this->assertTrue($table->checks[0]->enforced);
 
             $this->assertNotNull($schema->view('parser_report'));
             $this->assertStringNotContainsString('CHECK OPTION', $schema->view('parser_report')->definition);
