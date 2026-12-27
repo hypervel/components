@@ -23,6 +23,7 @@ use JMac\Testing\Matching\Argument;
 use LogicException;
 use PDO;
 use PDOException;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use stdClass;
 
@@ -203,7 +204,7 @@ class DatabaseConnectionFactoryTest extends TestCase
 
     public function testReadAndWriteConfigsParseTheirNestedUrls(): void
     {
-        $factory = new FactoryTestConnectionFactory(new Container);
+        $factory = new ConnectionFactory(new Container);
         $config = [
             'driver' => 'mysql',
             'name' => 'mysql',
@@ -213,15 +214,16 @@ class DatabaseConnectionFactoryTest extends TestCase
             'password' => '',
             'prefix' => 'app_',
             'read' => [
-                'url' => 'mysql://reader:read-secret@read-host/read_database?strict=true',
+                'url' => 'mysql2://reader:read-secret@read-host/read_database?strict=true',
             ],
             'write' => [
                 'url' => 'mysql://writer:write-secret@write-host/write_database?charset=utf8mb4',
             ],
         ];
 
-        $readConfig = $factory->readConfig($config);
-        $writeConfig = $factory->writeConfig($config);
+        $connection = $factory->make($config);
+        $readConfig = (new ReflectionProperty(Connection::class, 'readConnectionConfig'))->getValue($connection);
+        $writeConfig = $connection->getConfig();
 
         $this->assertSame('read_database', $readConfig['database']);
         $this->assertSame('read-host', $readConfig['host']);
@@ -245,7 +247,7 @@ class DatabaseConnectionFactoryTest extends TestCase
 
     public function testEndpointConfigsPreserveInheritedValuesForPartialOverrides(): void
     {
-        $factory = new FactoryTestConnectionFactory(new Container);
+        $factory = new ConnectionFactory(new Container);
         $config = [
             'driver' => 'mysql',
             'name' => 'mysql',
@@ -258,8 +260,8 @@ class DatabaseConnectionFactoryTest extends TestCase
             'write' => ['host' => 'write-host'],
         ];
 
-        $readConfig = $factory->readConfig($config);
-        $writeConfig = $factory->writeConfig($config);
+        $readConfig = $factory->configForRead($config);
+        $writeConfig = $factory->configForWrite($config);
 
         $this->assertSame('read-host', $readConfig['host']);
         $this->assertSame('write-host', $writeConfig['host']);
@@ -323,6 +325,23 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertNotEmpty($config);
         $this->assertArrayHasKey('database', $config);
         $this->assertSame(':memory:', $config['database']);
+    }
+
+    #[TestWith(['read', [['host' => 'first-reader'], ['url' => 'mariadb://second-reader/app']]])]
+    #[TestWith(['write', ['driver' => 'mariadb']])]
+    public function testReadWriteConnectionsRejectMixedDriversBeforeEndpointSelection(string $role, array $endpoints): void
+    {
+        $factory = new AlternatingReadConnectionFactory(new Container);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains("The [{$role}] driver [mariadb] must match the connection driver [mysql]");
+
+        $factory->make([
+            'url' => 'mysql2://primary/app',
+            'read' => ['host' => 'replica'],
+            'write' => ['host' => 'primary'],
+            $role => $endpoints,
+        ]);
     }
 
     public function testQueryExceptionReportsTheReplicaUsedByTheReadConnection(): void
@@ -712,31 +731,6 @@ class AlternatingReadConnectionFactory extends ConnectionFactory
         return $type === 'read' && isset($config[$type][0])
             ? $config[$type][$this->readSelection++ % count($config[$type])]
             : parent::getReadWriteConfig($config, $type);
-    }
-}
-
-class FactoryTestConnectionFactory extends ConnectionFactory
-{
-    /**
-     * Get the read connection configuration.
-     *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
-     */
-    public function readConfig(array $config): array
-    {
-        return $this->getReadConfig($config);
-    }
-
-    /**
-     * Get the write connection configuration.
-     *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
-     */
-    public function writeConfig(array $config): array
-    {
-        return $this->getWriteConfig($config);
     }
 }
 

@@ -791,7 +791,6 @@ class DatabaseConnectionLeaseTest extends TestCase
             'read prefixes' => ['identity_leases::read', 'read', $prefixes],
             'write prefixes' => ['identity_leases', 'write', $prefixes],
             'read drivers' => ['identity_leases::read', 'read', $drivers],
-            'write drivers' => ['identity_leases', 'write', $drivers],
             'read databases' => ['identity_leases::read', 'read', $databases],
             'write databases' => ['identity_leases', 'write', $databases],
         ];

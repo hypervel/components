@@ -140,21 +140,13 @@ class ConnectionFactory
      * must share the same PDO instance to see the same data. Without this,
      * each pooled connection would get its own empty in-memory database.
      *
-     * Laravel-compatible PDO resolvers may return a custom PdoConnection subclass.
-     *
      * @param array<string, mixed> $config
      */
     public function makeSqliteFromSharedPdo(PDO $pdo, #[SensitiveParameter] array $config, ?string $name = null): PdoConnection
     {
-        $config = $this->parseConfig($config, $name);
-        $this->ensureNoSharedInMemorySqliteExtension($config);
+        $connectionConfig = $this->sharedSqliteConfig($config, $name);
 
-        // Use write config if read/write is configured, matching normal factory behavior
-        $connectionConfig = isset($config['read'])
-            ? $this->getWriteConfig($config)
-            : $config;
-
-        // Go through createConnection() to respect custom resolvers
+        // Use createConnection() so a custom SQLite resolver still applies to the shared PDO.
         return $this->createConnection(
             'sqlite',
             $pdo,
@@ -171,14 +163,23 @@ class ConnectionFactory
      */
     public function makeSharedInMemorySqliteConnection(#[SensitiveParameter] array $config, ?string $name = null): PdoConnection
     {
+        return $this->createSingleConnection($this->sharedSqliteConfig($config, $name));
+    }
+
+    /**
+     * Shared in-memory SQLite uses the writer's PDO for both roles.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    private function sharedSqliteConfig(#[SensitiveParameter] array $config, ?string $name): array
+    {
         $config = $this->parseConfig($config, $name);
         $this->ensureNoSharedInMemorySqliteExtension($config);
 
-        $connectionConfig = isset($config['read'])
-            ? $this->getWriteConfig($config)
+        return isset($config['read'])
+            ? $this->selectEndpoint($this->parseReadWriteConfig($config), 'write')
             : $config;
-
-        return $this->createPdoConnectionFromConfig($connectionConfig);
     }
 
     /**
@@ -212,9 +213,8 @@ class ConnectionFactory
      */
     public function configForRead(#[SensitiveParameter] array $config): array
     {
-        $name = $config['name'] ?? null;
-        $config = $this->parseConfig($config, $name);
-        $readConfig = $this->getReadConfig($config);
+        $config = $this->parseConfig($config, $config['name'] ?? null);
+        $readConfig = $this->parseConfig($this->selectEndpoint($config, 'read'), $config['name']);
 
         return Arr::add(
             $readConfig,
@@ -233,7 +233,9 @@ class ConnectionFactory
      */
     public function configForWrite(#[SensitiveParameter] array $config): array
     {
-        return $this->getWriteConfig($this->parseConfig($config, $config['name'] ?? null));
+        $config = $this->parseConfig($config, $config['name'] ?? null);
+
+        return $this->parseConfig($this->selectEndpoint($config, 'write'), $config['name']);
     }
 
     /**
@@ -275,58 +277,44 @@ class ConnectionFactory
      */
     protected function createReadWriteConnection(#[SensitiveParameter] array $config): PdoConnection
     {
-        $connection = $this->createSingleConnection($this->getWriteConfig($config));
-
-        // The PDO resolver and its metadata must describe the same selected endpoint.
-        $config['read'] = $this->getReadWriteConfig($config, 'read');
+        $config = $this->parseReadWriteConfig($config);
+        $connection = $this->createSingleConnection($this->selectEndpoint($config, 'write'));
+        $read = $this->selectEndpoint($config, 'read');
 
         return $connection
-            ->setReadPdo($this->createReadPdo($config))
-            ->setReadPdoConfig($this->getReadConfig($config));
+            ->setReadPdo($this->createPdoResolver($read))
+            ->setReadPdoConfig($read);
     }
 
     /**
-     * Create a new PDO instance for reading.
-     *
-     * @param array<string, mixed> $config
-     */
-    protected function createReadPdo(#[SensitiveParameter] array $config): Closure
-    {
-        return $this->createPdoResolver($this->getReadConfig($config));
-    }
-
-    /**
-     * Get the read configuration for a read / write connection.
+     * Both roles share one SQL grammar. Check every candidate before choosing an endpoint.
      *
      * @param array<string, mixed> $config
      * @return array<string, mixed>
      */
-    protected function getReadConfig(#[SensitiveParameter] array $config): array
+    private function parseReadWriteConfig(#[SensitiveParameter] array $config): array
     {
-        return $this->parseConfig(
-            $this->mergeReadWriteConfig(
-                $config,
-                $this->getReadWriteConfig($config, 'read')
-            ),
-            $config['name'] ?? null,
-        );
-    }
+        foreach (['read', 'write'] as $role) {
+            $multiple = isset($config[$role][0]);
+            $endpoints = $multiple ? $config[$role] : [$config[$role]];
 
-    /**
-     * Get the write configuration for a read / write connection.
-     *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
-     */
-    protected function getWriteConfig(#[SensitiveParameter] array $config): array
-    {
-        return $this->parseConfig(
-            $this->mergeReadWriteConfig(
-                $config,
-                $this->getReadWriteConfig($config, 'write')
-            ),
-            $config['name'] ?? null,
-        );
+            foreach ($endpoints as $index => $endpoint) {
+                if (array_key_exists('url', $endpoint)) {
+                    $endpoint = (new ConfigurationUrlParser)->parseConfiguration($endpoint);
+                    $endpoints[$index] = $endpoint;
+                }
+
+                if (isset($endpoint['driver']) && $endpoint['driver'] !== $config['driver']) {
+                    throw new InvalidArgumentException(
+                        "The [{$role}] driver [{$endpoint['driver']}] must match the connection driver [{$config['driver']}]. Use a separate named connection for a different driver."
+                    );
+                }
+            }
+
+            $config[$role] = $multiple ? $endpoints : $endpoints[0];
+        }
+
+        return $config;
     }
 
     /**
@@ -346,15 +334,12 @@ class ConnectionFactory
     }
 
     /**
-     * Merge a configuration for a read / write connection.
-     *
      * @param array<string, mixed> $config
-     * @param array<string, mixed> $merge
      * @return array<string, mixed>
      */
-    protected function mergeReadWriteConfig(#[SensitiveParameter] array $config, #[SensitiveParameter] array $merge): array
+    private function selectEndpoint(#[SensitiveParameter] array $config, string $role): array
     {
-        return Arr::except(array_merge($config, $merge), ['read', 'write']);
+        return Arr::except(array_merge($config, $this->getReadWriteConfig($config, $role)), ['read', 'write']);
     }
 
     /**
