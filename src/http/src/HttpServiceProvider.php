@@ -6,6 +6,7 @@ namespace Hypervel\Http;
 
 use Http\Discovery\ClassDiscovery;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Core\Events\BeforeServerFork;
@@ -86,10 +87,19 @@ class HttpServiceProvider extends ServiceProvider
      */
     protected function registerRequestFactory(): void
     {
-        $this->app->bind('request', function ($app) {
-            return RequestContext::getOrNull()
-                ?? Request::create($app->make('config')->nullableString('app.url', null) ?? 'http://localhost');
+        $this->app->bind('request', static function (Container $app): Request {
+            return RequestContext::getOrNull() ?? self::createFallbackRequest($app->make('config'));
         });
+    }
+
+    /**
+     * Create a request for use outside an HTTP request.
+     *
+     * @internal
+     */
+    public static function createFallbackRequest(Repository $config): Request
+    {
+        return Request::create($config->nullableString('app.url', null) ?? 'http://localhost');
     }
 
     /**
