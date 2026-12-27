@@ -210,7 +210,7 @@ To see how read / write connections should be configured, let's look at this exa
     'read' => [
         'host' => [
             '192.168.1.1',
-            '196.168.1.2',
+            '192.168.1.2',
         ],
     ],
     'write' => [
@@ -248,13 +248,11 @@ To see how read / write connections should be configured, let's look at this exa
 ],
 ```
 
-Note that three keys have been added to the configuration array: `read`, `write` and `sticky`. The `read` and `write` keys have array values containing a single key: `host`. The rest of the database options for the `read` and `write` connections will be merged from the main `mysql` configuration array.
+To split reads and writes, define both `read` and `write`. Each side inherits the main connection settings. For example, use `'write' => []` to keep the main host as the writer and set only the replica hosts under `read`. If you use a single server, omit both keys.
 
-You only need to place items in the `read` and `write` arrays if you wish to override the values from the main `mysql` array. So, in this case, `192.168.1.1` will be used as the host for the "read" connection, while `192.168.1.3` will be used for the "write" connection. The database credentials, prefix, character set, pool configuration, and all other options in the main `mysql` array will be shared across both connections. When multiple values exist in the `host` configuration array, a database host will be randomly chosen when a new connection is established.
+In this example, Hypervel chooses one of the two read hosts at random when it opens a connection. Writes go to `192.168.1.3`. Both sides share credentials, the database name and other settings. Each side may also define a `url`. Values from that URL take precedence over the other endpoint settings.
 
-The `read` and `write` arrays may also define their own `url`. Values from the URL take precedence over the other endpoint settings.
-
-Automatic routing uses one SQL dialect for the whole connection. Every reader and writer must use the connection's driver, including endpoints selected at random. Server versions may differ. If you need to query both MySQL and MariaDB, configure separate named connections.
+Set the driver or URL on the main connection. All readers and writers must use that driver, even when you request a specific side. Server versions may differ. To query both MySQL and MariaDB, configure separate named connections.
 
 You may also resolve a specific side of a configured read / write connection by appending `::read` or `::write` to the connection name:
 
@@ -418,7 +416,7 @@ For the full option reference and custom maintenance behavior, see the [pool doc
 
 For a connection with separate read and write hosts, each base pool slot may lazily open one write PDO and one read PDO. It does not open one PDO per configured host. If `max_connections` is `10`, a worker may therefore hold up to roughly 20 server-side database connections for that configured connection once both sides have been used. Size your database server, PgBouncer, PgDog, or other pooler capacity with that in mind. Increase `max_connections` for more concurrent database work per worker, not simply because you configured more read hosts.
 
-When a read side is configured, explicit `::read` connections use a separate read-side pool built from the merged read configuration, including the base `pool` settings unless the read configuration overrides them. Extensions registered through `DB::extend` for the connection name or its top-level driver receive the complete connection configuration so they can select their own endpoints. An extension selected by a read record receives that record's merged configuration. The pool's options come from the merged read configuration. Without a read side, `::read` uses the base pool. Explicit `::write` connections do not create a separate pool, but a coroutine that uses both `mysql` and `mysql::write` at the same time may borrow two slots from the base pool. Most applications do not need these suffixes in normal query paths because Hypervel already routes reads, writes, transactions, and sticky reads automatically.
+When a read side is configured, explicit `::read` connections use a separate read-side pool built from the merged read configuration, including the base `pool` settings unless the read configuration overrides them. Extensions registered through `DB::extend` for the connection name or its top-level driver receive the complete connection configuration so they can select their own endpoints. Without a read side, `::read` uses the base pool. Explicit `::write` connections do not create a separate pool, but a coroutine that uses both `mysql` and `mysql::write` at the same time may borrow two slots from the base pool. Most applications do not need these suffixes in normal query paths because Hypervel already routes reads, writes, transactions, and sticky reads automatically.
 
 If your `read` configuration contains a list of connection records, Hypervel chooses a record for each new physical connection and chooses again when reconnecting. All records in an explicit `::read` pool must have the same effective `pool` options, including inherited defaults. Conflicting options throw an exception when the pool is created, since the records share one pool capacity and lifecycle policy. Derived read pools cannot use in-memory SQLite databases.
 
@@ -523,7 +521,7 @@ $response = $connection->withPinnedSession(function () use ($connection, $accoun
 
 Pinning is also needed for temporary tables, retained raw PDOs or statements, and manual session changes spanning a release boundary. It applies to a manual `disableForeignKeyConstraints` / `enableForeignKeyConstraints` pair; prefer the scoped `withoutForeignKeyConstraints` method. Each pin protects its connection until the callback returns or throws, and pins may be nested. Complete any lazy work inside the callback rather than returning it for later execution. By default, a lost connection may reconnect. Pass `reconnect: false` when the rest of the operation depends on the original session. A lost connection then raises an exception. The scoped `withoutForeignKeyConstraints` method also stops if the session that disabled the checks is lost.
 
-Connections registered through `DB::extend` retain their complete driver object until execution ends; early release leaves them alone unless the driver [opts in](#early-release-for-custom-drivers). This includes extensions selected by read records in an explicit `::read` pool. All drivers retain their complete connection when selectable write records (or read records in an explicit `::read` pool) specify different drivers, database names or table prefixes. PDO drivers registered through `Connection::resolverFor` participate in early release when those values agree.
+Connections registered through `DB::extend` retain their complete driver object until execution ends; early release leaves them alone unless the driver [opts in](#early-release-for-custom-drivers). All drivers retain their complete connection when selectable write records (or read records in an explicit `::read` pool) specify different database names or table prefixes. PDO drivers registered through `Connection::resolverFor` participate in early release when those values agree.
 
 <a name="configuring-database-session-state"></a>
 ### Configuring Database Session State

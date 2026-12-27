@@ -25,6 +25,7 @@ class DatabaseReadPoolTest extends TestCase
         config(['database.connections.read_pool' => [
             'driver' => 'pgsql',
             'database' => 'app',
+            'write' => [],
             'read' => [['host' => 'first-reader'], ['host' => 'second-reader']],
             'pool' => ['min_retained_connections' => 0, 'max_connections' => 2],
         ]]);
@@ -66,6 +67,7 @@ class DatabaseReadPoolTest extends TestCase
             'driver' => 'pgsql',
             'database' => 'app',
             'pool' => ['max_connections' => 5],
+            'write' => [],
             'read' => [
                 ['host' => 'first-reader', 'pool' => ['max_connections' => 2, 'connect_timeout' => 1]],
                 ['host' => 'second-reader', 'pool' => $secondOptions],
@@ -108,6 +110,7 @@ class DatabaseReadPoolTest extends TestCase
         config(['database.connections.read_pool_memory' => [
             'driver' => 'sqlite',
             'database' => '/unused/write.sqlite',
+            'write' => [],
             'read' => [
                 ['database' => '/unused/read.sqlite'],
                 ['url' => 'sqlite:///:memory:'],
@@ -128,10 +131,10 @@ class ReadPoolConnectionFactory extends ConnectionFactory
     /**
      * Select consecutive replicas whenever a new read record is needed.
      */
-    protected function getReadWriteConfig(array $config, string $type): array
+    protected function selectEndpoint(array $endpoints, string $role): array
     {
-        return $type === 'read' && isset($config[$type][0])
-            ? $config[$type][$this->readSelection++ % count($config[$type])]
-            : parent::getReadWriteConfig($config, $type);
+        return $role === 'read' && isset($endpoints[$role][0])
+            ? $endpoints[$role][$this->readSelection++ % count($endpoints[$role])]
+            : parent::selectEndpoint($endpoints, $role);
     }
 }

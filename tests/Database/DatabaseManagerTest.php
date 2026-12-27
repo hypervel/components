@@ -530,6 +530,7 @@ class DatabaseManagerTest extends TestCase
             'read' => [
                 'database' => ':memory:',
             ],
+            'write' => [],
         ], 'split');
 
         $connection = $this->db->getDatabaseManager()->connection('split::read');

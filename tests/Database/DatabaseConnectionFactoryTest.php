@@ -283,6 +283,7 @@ class DatabaseConnectionFactoryTest extends TestCase
             'name' => 'default',
             'database' => 'database.sqlite',
             'read' => [],
+            'write' => [],
         ]);
 
         $this->assertSame('default', $config['name']);
@@ -327,14 +328,56 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertSame(':memory:', $config['database']);
     }
 
-    #[TestWith(['read', [['host' => 'first-reader'], ['url' => 'mariadb://second-reader/app']]])]
-    #[TestWith(['write', ['driver' => 'mariadb']])]
-    public function testReadWriteConnectionsRejectMixedDriversBeforeEndpointSelection(string $role, array $endpoints): void
+    public function testEndpointDefaultsApplyAfterMergingAndParsingUrls(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $connection = $factory->make([
+            'driver' => 'mysql',
+            'database' => 'app',
+            'prefix' => 'app_',
+            'read' => ['url' => 'mysql://replica/app?prefix=null'],
+            'write' => ['prefix' => null, 'name' => null],
+        ], 'primary');
+
+        $this->assertSame('primary', $connection->getName());
+        $this->assertSame('', $connection->getTablePrefix());
+        $this->assertSame('', (new ReflectionProperty(Connection::class, 'readConnectionConfig'))->getValue($connection)['prefix']);
+    }
+
+    #[TestWith(['read'])]
+    #[TestWith(['write'])]
+    public function testSplitRequiresBothRoles(string $role): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('both [read] and [write]');
+
+        (new ConnectionFactory(new Container))->make([
+            'driver' => 'sqlite',
+            'database' => 'base.sqlite',
+            $role => ['database' => 'other.sqlite'],
+        ]);
+    }
+
+    public function testEndpointUrlsCannotSupplyTheBaseDriver(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('driver or URL');
+
+        (new ConnectionFactory(new Container))->make([
+            'read' => ['url' => 'mysql://replica/app'],
+            'write' => ['url' => 'mysql://primary/app'],
+        ]);
+    }
+
+    #[TestWith(['read', [['host' => 'first-reader'], ['url' => 'mariadb://second-reader/app']], 'mariadb'])]
+    #[TestWith(['write', ['driver' => 'mariadb'], 'mariadb'])]
+    #[TestWith(['read', ['driver' => null], 'null'])]
+    public function testReadWriteConnectionsRejectMixedDriversBeforeEndpointSelection(string $role, array $endpoints, string $driver): void
     {
         $factory = new AlternatingReadConnectionFactory(new Container);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains("The [{$role}] driver [mariadb] must match the connection driver [mysql]");
+        $this->expectExceptionMessageIsOrContains("The [{$role}] driver [{$driver}] must match the connection driver [mysql]");
 
         $factory->make([
             'url' => 'mysql2://primary/app',
@@ -370,7 +413,7 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertSame('first-reader', $connectedConfig['host']);
         $this->assertTrue($connectedConfig['options'][PDO::ATTR_EMULATE_PREPARES]);
         $this->assertSame(['true', 'false'], $connection->prepareBindings([true, false]));
-        $factory->received('getReadWriteConfig')->with(Argument::contains($replicas), 'read')->times(1);
+        $factory->received('selectEndpoint')->with(Argument::any(), 'read')->times(1);
 
         try {
             $connection->select($query);
@@ -387,7 +430,7 @@ class DatabaseConnectionFactoryTest extends TestCase
 
     public function testIfDriverIsntSetExceptionIsThrown(): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException('A driver must be specified.'));
+        $this->expectExceptionObject(new InvalidArgumentException('Specify a driver or URL on the database connection.'));
 
         $container = new Container;
         $factory = new ConnectionFactory($container);
@@ -726,11 +769,11 @@ class AlternatingReadConnectionFactory extends ConnectionFactory
     /**
      * Select consecutive read records to expose repeated endpoint selection.
      */
-    protected function getReadWriteConfig(array $config, string $type): array
+    protected function selectEndpoint(array $endpoints, string $role): array
     {
-        return $type === 'read' && isset($config[$type][0])
-            ? $config[$type][$this->readSelection++ % count($config[$type])]
-            : parent::getReadWriteConfig($config, $type);
+        return $role === 'read' && isset($endpoints[$role][0])
+            ? $endpoints[$role][$this->readSelection++ % count($endpoints[$role])]
+            : parent::selectEndpoint($endpoints, $role);
     }
 }
 

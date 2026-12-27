@@ -26,9 +26,6 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_key_exists;
-use function array_map;
-use function array_replace;
-use function array_values;
 use function count;
 use function hrtime;
 use function in_array;
@@ -96,15 +93,20 @@ class DatabasePool extends ConnectionPool
         /** @var ConnectionFactory $factory */
         $factory = $container->make('db.factory');
         $config = $factory->parseConfig($config, $connectionName->base);
+        $extension = $factory->getExtension($config, $connectionName->base);
+        $read = $connectionName->isRead() && $factory->hasReadConfig($config);
         $poolConfig = $config;
 
-        if ($connectionName->isRead() && $factory->hasReadConfig($config)) {
-            $poolConfig = $this->readPoolConfig($factory, $connectionName, $config);
+        // Only inspect a custom driver's endpoints for a read pool or when it opts into leases.
+        $endpoints = $read || $extension === null ? $this->roleEndpoints($factory, $connectionName, $config) : [];
+
+        if ($read) {
+            $poolConfig = $this->readPoolConfig($connectionName, $endpoints);
             $config[Connection::READ_WRITE_TYPE_CONFIG_KEY] = ConnectionName::READ;
         }
 
         $this->config = $config;
-        $this->usesSessionLeases = $this->supportsSessionLeases($factory, $connectionName, $config);
+        $this->usesSessionLeases = $extension === null && $this->supportsSessionLeases($endpoints);
 
         $poolOptions = Arr::except(
             Arr::get($poolConfig, 'pool', []),
@@ -217,12 +219,8 @@ class DatabasePool extends ConnectionPool
      */
     public function supportsDriverSessionLeases(): bool
     {
-        // Drivers that retain whole connections may use their own configuration shapes.
         return $this->supportsDriverSessionLeases ??= $this->supportsSessionLeases(
-            $this->container->make('db.factory'),
-            ConnectionName::parse($this->name),
-            $this->config,
-            allowExtensions: true,
+            $this->roleEndpoints($this->container->make('db.factory'), ConnectionName::parse($this->name), $this->config),
         );
     }
 
@@ -243,29 +241,19 @@ class DatabasePool extends ConnectionPool
     }
 
     /**
-     * Determine whether endpoints can share a logical connection without bypassing extensions.
+     * Determine whether every candidate has the same logical identity.
      *
-     * @param array<string, mixed> $config
+     * @param list<array<string, mixed>> $endpoints
      */
-    protected function supportsSessionLeases(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config, bool $allowExtensions = false): bool
+    protected function supportsSessionLeases(#[SensitiveParameter] array $endpoints): bool
     {
-        if (! $allowExtensions && $factory->getExtension($config, $name->base) !== null) {
-            return false;
-        }
-
-        $role = $this->connectionRole($factory, $name, $config);
-
-        if (! isset($config[$role])) {
+        if (! isset($endpoints[1])) {
             return true;
         }
 
         $identity = null;
 
-        foreach ($this->roleEndpoints($factory, $role, $config) as $endpoint) {
-            if (! $allowExtensions && $role === 'read' && $factory->getExtension($endpoint, $name->base) !== null) {
-                return false;
-            }
-
+        foreach ($endpoints as $endpoint) {
             $candidateIdentity = [$endpoint['driver'] ?? null, $endpoint['database'] ?? null, $endpoint['prefix']];
 
             if ($identity !== null && $identity !== $candidateIdentity) {
@@ -285,10 +273,9 @@ class DatabasePool extends ConnectionPool
      */
     protected function writesReachDifferentServers(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): bool
     {
-        $role = $this->connectionRole($factory, $name, $config);
         $servers = [];
 
-        foreach (isset($config[$role]) ? $this->roleEndpoints($factory, $role, $config) : [$config] as $endpoint) {
+        foreach ($this->roleEndpoints($factory, $name, $config) as $endpoint) {
             $driver = $endpoint['driver'] ?? null;
 
             // A MySQL socket identifies the server on its own, with or without a host, which it then ignores.
@@ -314,33 +301,16 @@ class DatabasePool extends ConnectionPool
     }
 
     /**
-     * Get the role used by every operation on this pool's connections.
+     * Get the endpoints this pool's connections can select.
      *
-     * @param array<string, mixed> $config
-     * @return 'read'|'write'
-     */
-    protected function connectionRole(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): string
-    {
-        return $name->isRead() && $factory->hasReadConfig($config) ? 'read' : 'write';
-    }
-
-    /**
-     * Get the merged endpoint configuration of each record a role may select.
-     *
-     * @param 'read'|'write' $role
      * @param array<string, mixed> $config
      * @return list<array<string, mixed>>
      */
-    protected function roleEndpoints(ConnectionFactory $factory, string $role, #[SensitiveParameter] array $config): array
+    protected function roleEndpoints(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): array
     {
-        $records = isset($config[$role][0]) ? $config[$role] : [$config[$role]];
+        $role = $name->isRead() && $factory->hasReadConfig($config) ? 'read' : 'write';
 
-        return array_map(
-            static fn (array $record): array => $role === 'read'
-                ? $factory->configForRead(array_replace($config, [$role => $record]))
-                : $factory->configForWrite(array_replace($config, [$role => $record])),
-            array_values($records),
-        );
+        return $factory->endpoints($config)[$role] ?? [$config];
     }
 
     /**
@@ -405,17 +375,14 @@ class DatabasePool extends ConnectionPool
     /**
      * Resolve consistent pool settings without choosing a physical read endpoint.
      *
-     * @param array<string, mixed> $config
+     * @param list<array<string, mixed>> $endpoints
      * @return array<string, mixed>
      */
-    protected function readPoolConfig(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): array
+    protected function readPoolConfig(ConnectionName $name, #[SensitiveParameter] array $endpoints): array
     {
-        $records = isset($config['read'][0]) ? $config['read'] : [$config['read']];
-        $poolConfig = null;
         $poolOptions = null;
 
-        foreach ($records as $record) {
-            $readConfig = $factory->configForRead(array_replace($config, ['read' => $record]));
+        foreach ($endpoints as $readConfig) {
             $this->ensureNotDerivedInMemorySqlitePool($name, $readConfig);
             $options = PoolOptions::fromArray(Arr::except($readConfig['pool'] ?? [], ['testing_enabled']));
 
@@ -425,12 +392,10 @@ class DatabasePool extends ConnectionPool
                 );
             }
 
-            $poolConfig ??= $readConfig;
             $poolOptions ??= $options;
         }
 
-        // @phpstan-ignore return.type (a read configuration always has at least one record)
-        return $poolConfig;
+        return $endpoints[0];
     }
 
     /**

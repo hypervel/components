@@ -193,6 +193,7 @@ class PooledConnectionTest extends DatabaseTestCase
         $this->app->make('config')->set('database.connections.memory_read_pool_test', [
             'driver' => 'sqlite',
             'database' => ':memory:',
+            'write' => [],
             'read' => [
                 'database' => ':memory:',
             ],
@@ -225,6 +226,7 @@ class PooledConnectionTest extends DatabaseTestCase
             $this->app->make('config')->set('database.connections.memory_read_url_pool_test', [
                 'driver' => 'sqlite',
                 'database' => $writePath,
+                'write' => [],
                 'read' => [
                     'url' => 'sqlite:///:memory:',
                 ],

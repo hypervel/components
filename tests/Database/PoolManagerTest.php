@@ -66,7 +66,7 @@ class PoolManagerTest extends TestCase
     public function testDirectlyClosedPoolIsReplaced(string $requested, string $physical, bool $hasReadConfig): void
     {
         $container = $this->mockContainerWithPools([
-            'default' => $this->connectionConfig(['read' => $hasReadConfig ? ['host' => '127.0.0.2'] : null]),
+            'default' => $this->connectionConfig($hasReadConfig ? ['read' => ['host' => '127.0.0.2'], 'write' => []] : []),
         ]);
         $manager = new PoolManager($container);
 
@@ -623,6 +623,7 @@ class PoolManagerTest extends TestCase
                 'read' => [
                     'host' => '127.0.0.2',
                 ],
+                'write' => [],
             ]),
         ]);
 
@@ -710,6 +711,7 @@ class PoolManagerTest extends TestCase
                 'read' => [
                     'host' => '127.0.0.2',
                 ],
+                'write' => [],
             ]),
             'cache' => $this->connectionConfig(),
         ]);
