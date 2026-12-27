@@ -894,8 +894,6 @@ $isBroken = Category::isBroken();
 
 The total is useful as a broken-or-healthy signal. Since one damaged node may violate more than one invariant, it is not a unique count of damaged nodes.
 
-The `countErrors`, `getTotalErrors`, and `isBroken` methods use a SQL window function. When using MySQL, these methods require MySQL 8.0 or newer. Every other database supported by Hypervel meets this requirement at its minimum supported version.
-
 <a name="fixing-existing-trees"></a>
 ### Fixing Existing Trees
 

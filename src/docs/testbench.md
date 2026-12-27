@@ -831,16 +831,16 @@ class SqlCourierTest extends TestCase
     //
 }
 
-#[RequiresDatabase(['mysql' => '>=8.0.13', 'pgsql', 'sqlite'])]
-class ExpressionIndexTest extends TestCase
+#[RequiresDatabase(['mysql', 'pgsql' => '>=18', 'sqlite'])]
+class VirtualColumnTest extends TestCase
 {
     //
 }
 ```
 
-When passing an array, omit the second argument and list each driver once. Use the driver name as the key for any version requirement. For example, `ExpressionIndexTest` runs on MySQL 8.0.13 or later and on any supported version of PostgreSQL or SQLite.
+When passing an array, omit the second argument and list each driver once. Use the driver name as the key for any version requirement. For example, `VirtualColumnTest` runs on PostgreSQL 18 or later and on any supported version of MySQL or SQLite.
 
-Each database version requirement accepts a single comparison such as `>=8.0.13` or `<18`. A bare version sets a minimum. To check a named connection, pass `connection: 'reporting'`.
+Each database version requirement accepts a single comparison such as `>=18` or `<18`. A bare version sets a minimum. To check a named connection, pass `connection: 'reporting'`.
 
 Testbench resets the refresh state before and after each class that uses a refresh or truncation trait. To reset this state for another test class, use `#[ResetRefreshDatabaseState]`:
 

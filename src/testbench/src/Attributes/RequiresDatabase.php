@@ -41,7 +41,7 @@ final class RequiresDatabase implements Actionable
      * Construct a new attribute.
      *
      * @param array<array-key, string>|string $driver Driver names or driver => version requirement pairs
-     * @param null|string $versionRequirement Optional version requirement (e.g., ">=8.0")
+     * @param null|string $versionRequirement Optional version requirement (e.g., ">=18")
      * @param null|string $connection Optional connection name to check
      * @param null|bool $default Whether to check the default connection
      */

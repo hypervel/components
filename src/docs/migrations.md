@@ -88,7 +88,7 @@ DumpCommand::prohibit($this->app->isProduction());
 When prohibited, `schema:dump` exits without dumping the schema or pruning migrations.
 
 > [!WARNING]
-> Migration squashing is only available for the MariaDB, MySQL, PostgreSQL, and SQLite databases and utilizes the database's command-line client.
+> Install command-line tools that match your database server for schema dumps and loads. For the `mysql` driver, Hypervel detects whether `mysqldump` and `mysql` come from MySQL or MariaDB and selects the flags for each tool.
 
 For MySQL 26 or later, use MySQL's own command-line tools for schema dumps. MariaDB's dump client currently sends unsupported statements to these servers.
 
@@ -99,7 +99,7 @@ On MySQL and MariaDB, the password is passed to the command-line client through 
 
 Schema dumping and loading use the TLS options from your database connection. For verified TLS, configure a trusted certificate authority using `Pdo\Mysql::ATTR_SSL_CA` or `Pdo\Mysql::ATTR_SSL_CAPATH`. Each omitted trust setting falls back to its corresponding PHP `openssl.cafile` or `openssl.capath` setting. When neither is configured, Hypervel uses PHP's system trust paths.
 
-The MySQL command-line client requires version 5.7.11 or later for TLS connections. If certificate verification is disabled, Hypervel still requires an encrypted connection.
+The MySQL client still requires encryption when certificate verification is disabled.
 
 When using MariaDB command-line tools, TLS connections require certificate verification. Leave `Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT` unset or set it to `true`, and configure a trusted CA. Hypervel rejects TLS with verification disabled because the MariaDB client can otherwise fall back to an unencrypted connection.
 
@@ -229,7 +229,7 @@ If you would like to see the SQL statements that will be executed by the migrati
 php artisan migrate --pretend
 ```
 
-SQLite table rebuilds and index renames, and MySQL 5.7 column renames, read the current schema during `--pretend`. If the required table, index, or column does not exist yet, the preview includes a SQL comment explaining why it cannot show that operation. During `--pretend`, each migration's `shouldRun` method is also evaluated against the current state before pretend mode begins—keep `shouldRun` read-only—and migrations returning `false` are marked as skipped without printing SQL or dispatching `MigrationSkipped`.
+SQLite table rebuilds and index renames read the current schema during `--pretend`. If the required table or index does not exist yet, the preview includes a SQL comment explaining why it cannot show that operation. During `--pretend`, each migration's `shouldRun` method is also evaluated against the current state before pretend mode begins—keep `shouldRun` read-only—and migrations returning `false` are marked as skipped without printing SQL or dispatching `MigrationSkipped`.
 
 If you would like Hypervel to load a schema dump from a custom path before running outstanding migrations, you may provide the `--schema-path` option:
 
@@ -1380,7 +1380,7 @@ The `vector` method creates a `vector` equivalent column:
 $table->vector('embedding', dimensions: 1536);
 ```
 
-Vector columns are supported on PostgreSQL connections using the `pgvector` extension and MariaDB 11.7 or later. When utilizing PostgreSQL, `pgvector` must be loaded before `vector` columns can be created:
+Vector columns are supported on PostgreSQL connections using the `pgvector` extension and MariaDB. When utilizing PostgreSQL, `pgvector` must be loaded before `vector` columns can be created:
 
 ```php
 Schema::ensureVectorExtensionExists();
@@ -1455,7 +1455,7 @@ The following table contains all of the available column modifiers. This list do
 
 </div>
 
-On MariaDB, `virtualAsJson` and `storedAsJson` compile to `coalesce(json_value(...), json_query(...))`, matching query-builder JSON selectors so objects and arrays are returned as JSON strings and MariaDB 11.8+ can match generated-column indexes. If you need scalar-only extraction that coerces objects and arrays to `NULL` (for example, on a numeric generated column under strict mode), pass an explicit `json_value(...)` expression to `virtualAs` or `storedAs` instead.
+On MariaDB, `virtualAsJson` and `storedAsJson` compile to `coalesce(json_value(...), json_query(...))`, matching query-builder JSON selectors so objects and arrays are returned as JSON strings and MariaDB can match generated-column indexes. If you need scalar-only extraction that coerces objects and arrays to `NULL` (for example, on a numeric generated column under strict mode), pass an explicit `json_value(...)` expression to `virtualAs` or `storedAs` instead.
 
 <a name="default-expressions"></a>
 #### Default Expressions
@@ -1573,7 +1573,7 @@ On PostgreSQL 17 and later, you may change a stored generated expression using `
 > [!WARNING]
 > A [PostgreSQL bug](https://www.postgresql.org/message-id/CACJufxHZsgn3zM5g-x7YmtFGzNDnRwR07S%2BGYfiUs%2BtZ45MDDw@mail.gmail.com) can make these expression changes fail on columns with CHECK constraints, or NOT NULL constraints on PostgreSQL 18. For affected columns, issue `ALTER TABLE ... ALTER COLUMN ... SET EXPRESSION AS (...)` separately through `DB::statement()` instead of `change()`.
 
-To turn a stored generated column into an ordinary column on PostgreSQL 13 and later, use `storedAs(null)->change()`. Existing values are preserved, and you may specify a new default in the same definition. PostgreSQL does not support removing a virtual column's expression.
+To turn a stored generated column into an ordinary column on PostgreSQL, use `storedAs(null)->change()`. Existing values are preserved, and you may specify a new default in the same definition. PostgreSQL does not support removing a virtual column's expression.
 
 <a name="renaming-columns"></a>
 ### Renaming Columns
