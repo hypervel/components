@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - 0.4
+      - next
   pull_request:
 
 permissions:
