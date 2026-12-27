@@ -8,12 +8,10 @@ use Hypervel\Database\Connectors\MySqlConnector;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\TestCase;
-use PDO;
 
 use function array_replace;
 use function bin2hex;
 use function random_bytes;
-use function version_compare;
 
 #[RequiresDatabase('mysql')]
 class UnixSocketAuthenticationTest extends TestCase
@@ -29,10 +27,6 @@ class UnixSocketAuthenticationTest extends TestCase
         $connector = new MySqlConnector;
         // Create a separate account over TCP without authenticating it or warming its cache.
         $administrator = $connector->connect(array_replace($configuration, ['unix_socket' => '']));
-
-        if (version_compare($administrator->getAttribute(PDO::ATTR_SERVER_VERSION), '8.0', '<')) {
-            $this->markTestSkipped('caching_sha2_password requires MySQL 8 or later.');
-        }
 
         $username = 'hypervel_socket_' . bin2hex(random_bytes(6));
         $password = bin2hex(random_bytes(16));
