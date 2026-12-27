@@ -201,10 +201,10 @@ class GridTest extends TestCase
     {
         Prompt::fake();
 
-        (new Grid(['@laravel', '#boost', '$100', '%progress'], maxWidth: 80))->display();
+        (new Grid(['@hypervel', '#cache', '$100', '%progress'], maxWidth: 80))->display();
 
-        Prompt::assertStrippedOutputContains('@laravel');
-        Prompt::assertStrippedOutputContains('#boost');
+        Prompt::assertStrippedOutputContains('@hypervel');
+        Prompt::assertStrippedOutputContains('#cache');
         Prompt::assertStrippedOutputContains('$100');
         Prompt::assertStrippedOutputContains('%progress');
     }

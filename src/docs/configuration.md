@@ -390,7 +390,7 @@ This replacement behavior applies to named application configuration. Public met
 <a name="configuration-caching"></a>
 ## Configuration Caching
 
-To give your application a speed boost, you should cache all of your configuration files into a single file using the `config:cache` Artisan command. This will combine all of the configuration options for your application into a single file which can be quickly loaded by the framework.
+The `config:cache` Artisan command combines your application's configuration into a single file so Hypervel can load it faster at startup.
 
 You should typically run the `php artisan config:cache` command as part of your production deployment process. The command should not be run during local development as configuration options will frequently need to be changed during the course of your application's development.
 

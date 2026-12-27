@@ -118,7 +118,7 @@ php artisan event:list
 <a name="event-discovery-in-production"></a>
 #### Event Discovery in Production
 
-To give your application a speed boost, you should cache a manifest of all of your application's listeners using the `optimize` or `event:cache` Artisan commands. Typically, this command should be run as part of your application's [deployment process](/docs/{{version}}/deployment#optimization). This manifest will be used by the framework to speed up the event registration process. The `event:clear` command may be used to destroy the event cache.
+Run `php artisan optimize` or `php artisan event:cache` during [deployment](/docs/{{version}}/deployment#optimization) to cache your application's event listeners. Hypervel loads the cached manifest at startup instead of scanning for listeners. Run `php artisan event:clear` to clear the cache.
 
 <a name="dynamic-event-discovery"></a>
 #### Dynamic Event Discovery

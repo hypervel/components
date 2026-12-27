@@ -1738,7 +1738,7 @@ Hypervel MCP supports serving [Agent Skills](https://agentskills.io/specificatio
 <a name="creating-skills"></a>
 ### Creating Skills
 
-To generate a skill class and starter `SKILL.md` file, run the `make:mcp-skill` Artisan command:
+Run the `make:mcp-skill` Artisan command to generate a skill class and its `SKILL.md` file.
 
 ```shell
 php artisan make:mcp-skill ReleaseChecklist
