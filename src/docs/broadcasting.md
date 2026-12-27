@@ -79,7 +79,7 @@ By default, broadcasting is not enabled in new Hypervel applications. You may en
 php artisan install:broadcasting
 ```
 
-Choose Pusher, Ably, or Mercure when prompted. The command publishes `config/broadcasting.php` and creates `routes/channels.php`, where you can register your channel authorization callbacks. If you already run a Reverb server, [configure the connection manually](#reverb) instead of running this command.
+Choose Pusher, Ably, or Mercure when prompted. The command publishes `config/broadcasting.php` if it's missing and creates `routes/channels.php`, where you can register your channel authorization callbacks. If you already run a Reverb server, [configure the connection manually](#reverb) instead of running this command.
 
 Use `--pretend` to preview dependency installation commands. Routes, environment configuration, and JavaScript scaffolding are still written.
 

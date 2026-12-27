@@ -90,11 +90,13 @@ class BroadcastingInstallCommand extends Command
      */
     public function handle(): void
     {
-        if ($this->call('config:publish', ['name' => 'broadcasting']) !== self::SUCCESS) {
+        $files = $this->hypervel->make(Filesystem::class);
+
+        if (! $files->exists($this->hypervel->configPath('broadcasting.php'))
+            && $this->call('config:publish', ['name' => 'broadcasting']) !== self::SUCCESS) {
             throw new RuntimeException('Unable to publish the broadcasting configuration file.');
         }
 
-        $files = $this->hypervel->make(Filesystem::class);
         $broadcastingRoutesPath = $this->hypervel->basePath('routes/channels.php');
 
         // Install channel routes file...

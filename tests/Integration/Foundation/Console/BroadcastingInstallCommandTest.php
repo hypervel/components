@@ -75,8 +75,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         TestableBroadcastingInstallCommand::$composerRequireCalls = [];
 
-        $this->app->singleton(BroadcastingInstallCommand::class, TestableBroadcastingInstallCommand::class);
-
         $this->createdFiles = [
             $this->app->configPath('broadcasting.php'),
             $this->app->basePath('routes/channels.php'),
@@ -154,6 +152,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             ->expectsOutputToContain("Published 'channels' route file.")
             ->assertSuccessful();
 
+        $this->assertFileExists($this->app->configPath('broadcasting.php'));
         $this->assertFileExists($channelsPath);
 
         $contents = file_get_contents($channelsPath);
@@ -181,15 +180,21 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
+        $configPath = $this->app->configPath('broadcasting.php');
+        $config = "<?php return ['default' => 'log'];";
         $channelsPath = $this->app->basePath('routes/channels.php');
 
+        file_put_contents($configPath, $config);
         file_put_contents($channelsPath, '<?php // existing');
         chmod($channelsPath, 0640);
 
         $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true, '--force' => true])
             ->expectsQuestion('Ably Key', 'test-key:test-public')
             ->expectsOutputToContain("Published 'channels' route file.")
+            ->doesntExpectOutputToContain("The 'broadcasting' configuration file already exists.")
             ->assertSuccessful();
+
+        $this->assertSame($config, file_get_contents($configPath));
 
         $contents = file_get_contents($channelsPath);
         $this->assertStringContainsString('Hypervel\Support\Facades\Broadcast', $contents);
