@@ -14,8 +14,6 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Container\ContextualAttribute;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Data\Attributes\AutoClosureLazy;
-use Hypervel\Data\Attributes\AutoInertiaDeferred;
-use Hypervel\Data\Attributes\AutoInertiaLazy;
 use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\AutoWhenLoadedLazy;
 use Hypervel\Data\Attributes\Computed;
@@ -920,23 +918,15 @@ class DataCreatorTest extends TestCase
         $this->assertInstanceOf(Optional::class, $supplied->optional);
     }
 
-    public function testAutomaticLazyVariantsDeferTheSameCastPath(): void
+    public function testAutoClosureLazyCastsNestedData(): void
     {
-        $data = AutoLazyVariantsCreationData::from([
+        $data = AutoClosureCreationData::from([
             'closure' => ['id' => '1'],
-            'inertia' => ['id' => '2'],
-            'deferred' => ['id' => '3'],
         ]);
 
         $closure = $data->closure->resolve();
-        $inertia = $data->inertia->resolve();
-        $deferred = $data->deferred->resolve();
 
         $this->assertSame(1, $closure()->id);
-        $this->assertSame(2, $inertia()->id);
-        $this->assertSame('analytics', $deferred->group());
-        $this->assertTrue($deferred->shouldRescue());
-        $this->assertSame(3, $deferred()->id);
     }
 
     public function testUnresolvedAutomaticLazyStateCanBeSerialized(): void
@@ -2727,15 +2717,11 @@ class AutoLazyDefaultCreationData extends Data
     }
 }
 
-class AutoLazyVariantsCreationData extends Data
+class AutoClosureCreationData extends Data
 {
     public function __construct(
         #[AutoClosureLazy]
         public Lazy|ChildCreationData $closure,
-        #[AutoInertiaLazy]
-        public Lazy|ChildCreationData $inertia,
-        #[AutoInertiaDeferred('analytics', rescue: true)]
-        public Lazy|ChildCreationData $deferred,
     ) {
     }
 }

@@ -49,7 +49,6 @@
     - [Defaults and Encryption](#eloquent-defaults-and-encryption)
     - [Abstract Classes](#eloquent-abstract-classes)
 - [Contextual Constructor Values](#contextual-constructor-values)
-- [Inertia](#inertia)
 - [Lightweight Data Objects](#lightweight-data-objects)
     - [Mapping Lightweight Keys](#mapping-lightweight-keys)
 - [Worker Lifetime](#worker-lifetime)
@@ -1436,7 +1435,7 @@ class UserData extends Data
 
 The relation defaults to the property name. Pass a name such as `#[AutoWhenLoadedLazy('userProfile')]` when it differs.
 
-`Lazy::closure` and `#[AutoClosureLazy]` return a closure for consumers that understand callback values, such as [Inertia](#inertia).
+When you transform a data object, properties defined with `Lazy::closure` or `#[AutoClosureLazy]` resolve to closures. You can call them later to get their values.
 
 Automatic lazy values postpone creating their nested values until they are included, unless validation needs them first.
 
@@ -1721,7 +1720,7 @@ A data collection attribute may be assigned a data collection, or an array, coll
 
 Eloquent stores all values needed to recreate the data object using its PHP property names. Hidden properties are stored, while computed, virtual, appended, and response-only values are omitted. Partial selections do not change the stored value and are not consumed. Output transformers still run, so a one-way transformer needs a matching input cast or `WithCastAndTransformer` to recreate the original value.
 
-Conditional and relation lazy values must already be included when the model is saved, and saving never loads a relation. Closure and Inertia lazy values cannot be stored because they do not resolve to ordinary data values.
+Conditional and relation lazy values must already be included when the model is saved, and saving never loads a relation. Closure lazy values cannot be stored because they do not resolve to ordinary data values.
 
 <a name="eloquent-defaults-and-encryption"></a>
 ### Defaults and Encryption
@@ -1792,36 +1791,6 @@ When validating a promoted property, Hypervel resolves its contextual value befo
 A non-promoted contextual parameter is passed only to the constructor. When input should take precedence, omit the contextual attribute and use a named factory or creation hook.
 
 `CurrentUser`, `RouteParameter`, and `Give` accept an optional `property` path and use `data_get()` semantics. Accessors and Eloquent relations may run while traversing that path. `RequestAttribute` selects an exact request attribute key. The `Config`, `Context`, and `Give` attributes are also supported, as are custom contextual attributes.
-
-<a name="inertia"></a>
-## Inertia
-
-When `hypervel/inertia` is installed, Data lazy values can produce Inertia props:
-
-```php
-use Hypervel\Data\Lazy;
-use Hypervel\Inertia\Inertia;
-
-class DashboardData extends Data
-{
-    public function __construct(
-        public Lazy|ProfileData $profile,
-        public Lazy|ActivityData $activity,
-    ) {
-    }
-}
-
-$data = new DashboardData(
-    Lazy::inertia(fn () => ProfileData::from($profile)),
-    Lazy::inertiaDeferred(fn () => ActivityData::from($activity), group: 'activity'),
-);
-
-return Inertia::render('Dashboard', $data);
-```
-
-`Lazy::inertia()` omits the property on the initial visit and evaluates it when requested in a partial reload. `Lazy::closure()` is included on the initial visit and evaluated only when needed on partial reloads. `Lazy::inertiaDeferred()` loads the property after the initial render; properties with the same group load together.
-
-`#[AutoInertiaLazy]`, `#[AutoClosureLazy]`, and `#[AutoInertiaDeferred('activity')]` provide automatic variants. Existing `DeferProp` instances retain their merge, caching, grouping, and rescue settings. See the [frontend documentation](/docs/{{version}}/frontend) for more on Inertia.
 
 <a name="lightweight-data-objects"></a>
 ## Lightweight Data Objects

@@ -191,7 +191,6 @@
         "hypervel/http": "self.version",
         "hypervel/http-server": "self.version",
         "hypervel/image": "self.version",
-        "hypervel/inertia": "self.version",
         "hypervel/jmespath": "self.version",
         "hypervel/json-schema": "self.version",
         "hypervel/jwt": "self.version",
@@ -294,7 +293,6 @@
             "Hypervel\\HttpServer\\": "src/http-server/src/",
             "Hypervel\\Http\\": "src/http/src/",
             "Hypervel\\Image\\": "src/image/src/",
-            "Hypervel\\Inertia\\": "src/inertia/src/",
             "Hypervel\\JmesPath\\": "src/jmespath/src/",
             "Hypervel\\JsonSchema\\": "src/json-schema/src/",
             "Hypervel\\Jwt\\": "src/jwt/src/",
@@ -376,7 +374,6 @@
             "src/collections/src/helpers.php",
             "src/support/src/functions.php",
             "src/support/src/helpers.php",
-            "src/inertia/src/helpers.php",
             "src/testbench/src/functions.php"
         ]
     },
@@ -459,7 +456,6 @@
                 "Hypervel\\Horizon\\HorizonServiceProvider",
                 "Hypervel\\Http\\HttpServiceProvider",
                 "Hypervel\\Image\\ImageServiceProvider",
-                "Hypervel\\Inertia\\InertiaServiceProvider",
                 "Hypervel\\JmesPath\\JmesPathServiceProvider",
                 "Hypervel\\Jwt\\JwtServiceProvider",
                 "Hypervel\\LaravelBridge\\LaravelBridgeServiceProvider",

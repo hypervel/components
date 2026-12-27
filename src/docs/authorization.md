@@ -26,7 +26,7 @@
     - [Via Middleware](#via-middleware)
     - [Via Blade Templates](#via-blade-templates)
     - [Supplying Additional Context](#supplying-additional-context)
-- [Authorization & Inertia](#authorization-and-inertia)
+- [Sharing Permissions with Your Frontend](#sharing-permissions-with-your-frontend)
 - [Events](#events)
 
 <a name="introduction"></a>
@@ -1142,47 +1142,21 @@ public function update(Request $request, Post $post): RedirectResponse
 }
 ```
 
-<a name="authorization-and-inertia"></a>
-## Authorization & Inertia
+<a name="sharing-permissions-with-your-frontend"></a>
+## Sharing Permissions with Your Frontend
 
-Although authorization must always be handled on the server, it can often be convenient to provide your frontend application with authorization data in order to properly render your application's UI. Hypervel does not define a required convention for exposing authorization information to an Inertia powered frontend.
-
-However, if you are using one of Hypervel's Inertia-based [starter kits](/docs/{{version}}/starter-kits), your application already contains a `HandleInertiaRequests` middleware. Within this middleware's `share` method, you may return shared data that will be provided to all Inertia pages in your application. This shared data can serve as a convenient location to define authorization information for the user:
+You may include the result of an authorization check in a JSON response so your frontend can decide whether to show a button or link. For example, you can tell the frontend whether to show a "Create Post" button.
 
 ```php
-<?php
-
-namespace App\Http\Middleware;
-
 use App\Models\Post;
-use Hypervel\Http\Request;
-use Hypervel\Inertia\Middleware;
+use Hypervel\Support\Facades\Gate;
 
-class HandleInertiaRequests extends Middleware
-{
-    // ...
-
-    /**
-     * Define the props that are shared by default.
-     *
-     * @return array<string, mixed>
-     */
-    public function share(Request $request): array
-    {
-        return [
-            ...parent::share($request),
-            'auth' => [
-                'user' => $request->user(),
-                'permissions' => [
-                    'post' => [
-                        'create' => $request->user()->can('create', Post::class),
-                    ],
-                ],
-            ],
-        ];
-    }
-}
+return response()->json([
+    'canCreatePost' => Gate::allows('create', Post::class),
+]);
 ```
+
+Always authorize the action on the server when the user submits the request. Hiding a button does not prevent a user from calling the route directly.
 
 <a name="events"></a>
 ## Events

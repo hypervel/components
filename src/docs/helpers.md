@@ -737,15 +737,15 @@ The `Arr::join` method joins array elements with a string. Using this method's t
 ```php
 use Hypervel\Support\Arr;
 
-$array = ['Tailwind', 'Alpine', 'Hypervel', 'Inertia'];
+$array = ['Tailwind', 'Alpine', 'Hypervel', 'Vite'];
 
 $joined = Arr::join($array, ', ');
 
-// Tailwind, Alpine, Hypervel, Inertia
+// Tailwind, Alpine, Hypervel, Vite
 
 $joined = Arr::join($array, ', ', ', and ');
 
-// Tailwind, Alpine, Hypervel, and Inertia
+// Tailwind, Alpine, Hypervel, and Vite
 ```
 
 <a name="method-array-keyby"></a>

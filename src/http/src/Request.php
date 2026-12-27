@@ -80,7 +80,6 @@ use function trim;
  * @method bool hasValidRelativeSignature()
  * @method bool hasValidSignatureWhileIgnoring(array<int, string>|Closure $ignoreQuery = [], bool $absolute = true)
  * @method bool hasValidRelativeSignatureWhileIgnoring(array<int, string>|Closure $ignoreQuery = [])
- * @method bool inertia() Registered as a macro by Hypervel\Inertia\InertiaServiceProvider.
  *
  * @implements ArrayAccess<array-key, mixed>
  */

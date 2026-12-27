@@ -323,7 +323,7 @@ $request->session()->flush();
 
 Regenerating the session ID is often done in order to prevent malicious users from exploiting a [session fixation](https://owasp.org/www-community/attacks/Session_fixation) attack on your application.
 
-Hypervel automatically regenerates the session ID during authentication if you are using one of the Hypervel [application starter kits](/docs/{{version}}/starter-kits) or [Hypervel Fortify](/docs/{{version}}/fortify); however, if you need to manually regenerate the session ID, you may use the `regenerate` method:
+The session guard automatically regenerates the session ID when a user logs in. You may also regenerate it manually using the `regenerate` method.
 
 ```php
 $request->session()->regenerate();

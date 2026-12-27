@@ -456,7 +456,6 @@ Each entry is tagged with the destination host. You can also filter by the frame
 | `api-client` | Requests made through Hypervel's API Client |
 | `broadcasting` | Pusher and Reverb broadcast API calls |
 | `image` | Remote images fetched by `Image::fromUrl()` |
-| `inertia-ssr` | Inertia server-side rendering, health checks, and shutdown |
 | `mcp` | MCP client HTTP requests, including OAuth discovery and authorization server requests |
 | `passport` | Remote OAuth documents fetched by Passport |
 | `reverb-webhook` | Webhooks delivered by Reverb |

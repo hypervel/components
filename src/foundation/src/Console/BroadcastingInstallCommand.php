@@ -396,8 +396,8 @@ class BroadcastingInstallCommand extends Command
     {
         $files = $this->hypervel->make(Filesystem::class);
 
-        // Laravel also configures @laravel/echo-vue in app.ts or app.js. Hypervel only ships
-        // a React starter kit, so Vue apps use the standard echo.js setup instead.
+        // Laravel also configures @laravel/echo-vue in app.ts or app.js.
+        // Vue apps use the standard echo.js setup in Hypervel.
         $filePaths = [
             $this->hypervel->resourcePath('js/app.tsx'),
             $this->hypervel->resourcePath('js/app.jsx'),

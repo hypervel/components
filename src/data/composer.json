@@ -52,9 +52,6 @@
         "symfony/console": "^8.2.2",
         "symfony/var-dumper": "^8.2.1"
     },
-    "suggest": {
-        "hypervel/inertia": "Provides lazy and deferred Inertia properties."
-    },
     "config": {
         "sort-packages": true
     },

@@ -4,7 +4,6 @@
     - [Requirements](#requirements)
     - [Creating an Application](#creating-an-application)
     - [Watching for Changes](#watching-for-changes)
-    - [Starter Kits](#starter-kits)
 - [Initial Configuration](#initial-configuration)
     - [Environment Based Configuration](#environment-based-configuration)
     - [Databases and Migrations](#databases-and-migrations)
@@ -152,26 +151,6 @@ npm run build
 
 Of course, you may also want to [configure a database](#databases-and-migrations).
 
-<a name="starter-kits"></a>
-### Starter Kits
-
-If you would like a head start when developing your Hypervel application, consider using one of our [starter kits](/docs/{{version}}/starter-kits). Hypervel starter kits provide backend and frontend authentication scaffolding for your new application.
-
-For a minimal Blade application, start with the standard Hypervel application skeleton:
-
-```shell
-composer create-project hypervel/hypervel example-app 0.4.x-dev
-```
-
-> [!NOTE]
-> The React starter kit is still in development and isn't available to install yet.
-
-If you would like to build your frontend using Inertia and React, use the React application starter kit:
-
-```shell
-composer create-project hypervel/react-starter-kit example-app
-```
-
 <a name="initial-configuration"></a>
 ## Initial Configuration
 
@@ -255,14 +234,11 @@ How you want to use Hypervel will also dictate the next steps on your journey. T
 <a name="hypervel-the-fullstack-framework"></a>
 ### Hypervel the Full Stack Framework
 
-Hypervel may serve as a full stack framework. By "full stack" framework we mean that you are going to use Hypervel to route requests to your application and render your frontend via [Blade templates](/docs/{{version}}/blade) or a single-page application hybrid technology like [Inertia](/docs/{{version}}/inertia). This is the most common way to use the Hypervel framework, and, in our opinion, the most productive way to use Hypervel.
+You can use Hypervel to route requests, retrieve data, and render HTML using [Blade templates](/docs/{{version}}/blade).
 
-If this is how you plan to use Hypervel, you may want to check out our documentation on [frontend development](/docs/{{version}}/frontend), [routing](/docs/{{version}}/routing), [views](/docs/{{version}}/views), or the [Eloquent ORM](/docs/{{version}}/eloquent). Hypervel includes first-class support for Blade and Inertia, and our React starter kit provides a fast path to a full-stack Inertia application.
+If this is how you plan to use Hypervel, you may want to check out our documentation on [frontend development](/docs/{{version}}/frontend), [routing](/docs/{{version}}/routing), [views](/docs/{{version}}/views), or the [Eloquent ORM](/docs/{{version}}/eloquent).
 
 If you are using Hypervel as a full stack framework, we also strongly encourage you to learn how to compile your application's CSS and JavaScript using [Vite](/docs/{{version}}/vite).
-
-> [!NOTE]
-> If you want to get a head start building your application, check out one of our official [application starter kits](/docs/{{version}}/starter-kits).
 
 <a name="hypervel-the-api-backend"></a>
 ### Hypervel the API Backend

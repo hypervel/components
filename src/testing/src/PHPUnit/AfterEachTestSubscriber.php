@@ -386,7 +386,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->flushFortifyState();
         $this->flushHorizonState();
         $this->flushImageState();
-        $this->flushInertiaState();
         $this->flushJwtState();
         $this->flushMcpState();
         $this->flushNestedSetState();
@@ -471,19 +470,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
     protected function flushImageState(): void
     {
         $this->callIfLoaded(\Hypervel\Image\Image::class);
-    }
-
-    /**
-     * Flush Inertia state.
-     */
-    protected function flushInertiaState(): void
-    {
-        $this->callIfLoaded(\Hypervel\Inertia\DevTools\EntryStore::class);
-        $this->callIfLoaded(\Hypervel\Inertia\Middleware::class);
-        $this->callIfLoaded(\Hypervel\Inertia\Response::class);
-        $this->callIfLoaded(\Hypervel\Inertia\ResponseFactory::class);
-        $this->callIfLoaded(\Hypervel\Inertia\Ssr\BundleDetector::class);
-        $this->callIfLoaded(\Hypervel\Inertia\Ssr\HttpGateway::class);
     }
 
     /**

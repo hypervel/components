@@ -21,7 +21,7 @@ Write Hypervel apps like Laravel apps, except for these differences. Most stem f
 
 ## Namespaces
 
-- `Hypervel\` everywhere `Illuminate\` would appear in Laravel (e.g. `Hypervel\Support\Facades\Cache`, `Hypervel\Database\Eloquent\Model`, `Hypervel\Http\Request`). Ported third-party packages (e.g. Inertia) also live under `Hypervel\`.
+- `Hypervel\` everywhere `Illuminate\` would appear in Laravel (e.g. `Hypervel\Support\Facades\Cache`, `Hypervel\Database\Eloquent\Model`, `Hypervel\Http\Request`). Ported third-party packages also live under `Hypervel\`.
 
 ## Runtime model
 

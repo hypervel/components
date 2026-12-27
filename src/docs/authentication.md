@@ -1,11 +1,9 @@
 # Authentication
 
 - [Introduction](#introduction)
-    - [Starter Kits](#starter-kits)
     - [Database Considerations](#introduction-database-considerations)
     - [Ecosystem Overview](#ecosystem-overview)
 - [Authentication Quickstart](#authentication-quickstart)
-    - [Install a Starter Kit](#install-a-starter-kit)
     - [Retrieving the Authenticated User](#retrieving-the-authenticated-user)
     - [User Lookup Cache](#user-lookup-cache)
         - [Configuration](#user-lookup-cache-configuration)
@@ -51,13 +49,6 @@ Your application's authentication configuration file is located at `config/auth.
 > [!NOTE]
 > Guards and providers should not be confused with "roles" and "permissions". To learn more about authorizing user actions via permissions, please refer to the [authorization](/docs/{{version}}/authorization) documentation.
 
-<a name="starter-kits"></a>
-### Starter Kits
-
-Want to get started fast? Install a [Hypervel application starter kit](/docs/{{version}}/starter-kits) in a fresh Hypervel application. After migrating your database, navigate your browser to `/register` or any other URL that is assigned to your application. The starter kits will take care of scaffolding your entire authentication system!
-
-**Even if you choose not to use a starter kit in your final Hypervel application, installing a [starter kit](/docs/{{version}}/starter-kits) can be a wonderful opportunity to learn how to implement all of Hypervel's authentication functionality in an actual Hypervel project.** Since the Hypervel starter kits contain authentication controllers, routes, and views for you, you can examine the code within these files to learn how Hypervel's authentication features may be implemented.
-
 <a name="introduction-database-considerations"></a>
 ### Database Considerations
 
@@ -84,10 +75,6 @@ When a remote service needs to authenticate to access an API, cookies are not ty
 #### Hypervel's Built-in Browser Authentication Services
 
 Hypervel includes built-in authentication and session services which are typically accessed via the `Auth` and `Session` facades. These features provide cookie-based authentication for requests that are initiated from web browsers. They provide methods that allow you to verify a user's credentials and authenticate the user. In addition, these services will automatically store the proper authentication data in the user's session and issue the user's session cookie. A discussion of how to use these services is contained within this documentation.
-
-**Application Starter Kits**
-
-As discussed in this documentation, you can interact with these authentication services manually to build your application's own authentication layer. However, to help you get started more quickly, we have released [free starter kits](/docs/{{version}}/starter-kits) that provide robust, modern scaffolding of the entire authentication layer.
 
 <a name="hypervels-api-authentication-services"></a>
 #### Hypervel's API Authentication Services
@@ -121,23 +108,13 @@ Choose Passport when your application needs an OAuth2 server, such as when third
 
 JWT authentication may be chosen when your application wants stateless signed bearer tokens without storing each issued token in the database.
 
-And, if you would like to get started quickly, we are pleased to recommend [our application starter kits](/docs/{{version}}/starter-kits) as a quick way to start a new Hypervel application that already uses our preferred authentication stack of Hypervel's built-in authentication services.
-
 <a name="authentication-quickstart"></a>
 ## Authentication Quickstart
-
-> [!NOTE]
-> This portion of the documentation discusses authenticating users via the [Hypervel application starter kits](/docs/{{version}}/starter-kits), which includes UI scaffolding to help you get started quickly. If you would like to integrate with Hypervel's authentication systems directly, check out the documentation on [manually authenticating users](#authenticating-users).
-
-<a name="install-a-starter-kit"></a>
-### Install a Starter Kit
-
-First, you should [install a Hypervel application starter kit](/docs/{{version}}/starter-kits). Our starter kits offer beautifully designed starting points for incorporating authentication into your fresh Hypervel application.
 
 <a name="retrieving-the-authenticated-user"></a>
 ### Retrieving the Authenticated User
 
-After creating an application from a starter kit and allowing users to register and authenticate with your application, you will often need to interact with the currently authenticated user. While handling an incoming request, you may access the authenticated user via the `Auth` facade's `user` method:
+While handling an incoming request, you may access the authenticated user via the `Auth` facade's `user` method:
 
 ```php
 use Hypervel\Support\Facades\Auth;
@@ -562,15 +539,10 @@ Guards that send password reset links declare their password broker with the `pa
 <a name="login-throttling"></a>
 ### Login Throttling
 
-If you are using one of our [application starter kits](/docs/{{version}}/starter-kits), rate limiting will automatically be applied to login attempts. By default, the user will not be able to login for one minute if they fail to provide the correct credentials after several attempts. The throttling is unique to the current guard, the user's username / email address, and their IP address.
-
-> [!NOTE]
-> If you would like to rate limit other routes in your application, check out the [rate limiting documentation](/docs/{{version}}/routing#rate-limiting).
+To limit repeated login attempts, [define a rate limiter](/docs/{{version}}/routing#defining-rate-limiters) and [attach it to your login route](/docs/{{version}}/routing#attaching-rate-limiters-to-routes). You can [combine limits](/docs/{{version}}/routing#multiple-rate-limits) to restrict attempts by both email address and IP address.
 
 <a name="authenticating-users"></a>
 ## Manually Authenticating Users
-
-You are not required to use the authentication scaffolding included with Hypervel's [application starter kits](/docs/{{version}}/starter-kits). If you choose not to use this scaffolding, you will need to manage user authentication using the Hypervel authentication classes directly. Don't worry, it's a cinch!
 
 We will access Hypervel's authentication services via the `Auth` [facade](/docs/{{version}}/facades), so we'll need to make sure to import the `Auth` facade at the top of the class. Next, let's check out the `attempt` method. The `attempt` method is normally used to handle authentication attempts from your application's "login" form. If authentication is successful, you should regenerate the user's [session](/docs/{{version}}/session) to prevent [session fixation](https://en.wikipedia.org/wiki/Session_fixation):
 
@@ -878,9 +850,6 @@ When the `logoutOtherDevices` method is invoked, the user's other sessions will 
 ## Password Confirmation
 
 While building your application, you may occasionally have actions that should require the user to confirm their password before the action is performed or before the user is redirected to a sensitive area of the application. Hypervel includes built-in middleware to make this process a breeze. Implementing this feature will require you to define two routes: one route to display a view asking the user to confirm their password and another route to confirm that the password is valid and redirect the user to their intended destination.
-
-> [!NOTE]
-> The following documentation discusses how to integrate with Hypervel's password confirmation features directly; however, if you would like to get started more quickly, the [Hypervel application starter kits](/docs/{{version}}/starter-kits) include support for this feature!
 
 <a name="password-confirmation-configuration"></a>
 ### Configuration
@@ -1220,7 +1189,7 @@ This interface allows the authentication system to work with any "user" class, r
 
 Hypervel's default password hashing algorithm is bcrypt. The "work factor" for bcrypt hashes can be adjusted via your application's `config/hashing.php` configuration file or the `BCRYPT_ROUNDS` environment variable.
 
-Typically, the bcrypt work factor should be increased over time as CPU / GPU processing power increases. If you increase the bcrypt work factor for your application, Hypervel will gracefully and automatically rehash user passwords as users authenticate with your application via Hypervel's starter kits or when you [manually authenticate users](#authenticating-users) via the `attempt` method.
+As processing power increases, you may wish to increase the bcrypt work factor. By default, the session guard rehashes passwords when users successfully [authenticate](#authenticating-users) using the `attempt` method.
 
 Typically, automatic password rehashing should not disrupt your application; however, you may disable this behavior by publishing the `hashing` configuration file:
 

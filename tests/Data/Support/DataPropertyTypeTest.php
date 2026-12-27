@@ -40,7 +40,6 @@ use Hypervel\Data\Support\Factories\DataPropertyFactory;
 use Hypervel\Data\Support\Factories\DataTypeFactory;
 use Hypervel\Data\Support\Lazy\ClosureLazy;
 use Hypervel\Data\Support\Lazy\ConditionalLazy;
-use Hypervel\Data\Support\Lazy\InertiaLazy;
 use Hypervel\Data\Support\Lazy\RelationalLazy;
 use Hypervel\Data\Support\NameMapperResolver;
 use Hypervel\Data\Support\Types\IntersectionType;
@@ -891,12 +890,6 @@ class DataPropertyTypeTest extends TestCase
         });
 
         $this->assertSame(ClosureLazy::class, $type->lazyType);
-
-        $type = $this->resolveDataType(new class {
-            public SimpleData|InertiaLazy $property;
-        });
-
-        $this->assertSame(InertiaLazy::class, $type->lazyType);
 
         $type = $this->resolveDataType(new class {
             public SimpleData|ConditionalLazy $property;

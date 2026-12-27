@@ -12,7 +12,6 @@
   - [Vue](#vue)
   - [React](#react)
   - [Svelte](#svelte)
-  - [Inertia](#inertia)
   - [URL Processing](#url-processing)
 - [Working With Stylesheets](#working-with-stylesheets)
 - [Working With Fonts](#working-with-fonts)
@@ -28,7 +27,6 @@
 - [Environment Variables](#environment-variables)
 - [Disabling Vite in Tests](#disabling-vite-in-tests)
 - [Server-Side Rendering (SSR)](#ssr)
-  - [Configuring Inertia SSR](#configuring-inertia-ssr)
 - [Script and Style Tag Attributes](#script-and-style-attributes)
   - [Content Security Policy (CSP) Nonce](#content-security-policy-csp-nonce)
   - [Subresource Integrity (SRI)](#subresource-integrity-sri)
@@ -47,9 +45,6 @@ Hypervel integrates seamlessly with Vite by providing a Blade directive to load 
 
 <a name="installation"></a>
 ## Installation & Setup
-
-> [!NOTE]
-> The following documentation discusses how to manually install and configure the Laravel Vite plugin. However, Hypervel's [starter kits](/docs/{{version}}/starter-kits) already include all of this scaffolding and are the fastest way to get started with Hypervel and Vite.
 
 <a name="installing-node"></a>
 ### Installing Node
@@ -93,7 +88,7 @@ export default defineConfig({
 });
 ```
 
-If you are building an SPA, including applications built using Inertia, Vite works best without CSS entry points:
+If you are building an SPA, Vite works best without CSS entry points:
 
 ```js
 import { defineConfig } from 'vite';
@@ -334,9 +329,6 @@ You will also need to include the additional `@viteReactRefresh` Blade directive
 
 The `@viteReactRefresh` directive must be called before the `@vite` directive.
 
-> [!NOTE]
-> Hypervel's [starter kits](/docs/{{version}}/starter-kits) already include the proper Hypervel, React, and Vite configuration. These starter kits offer the fastest way to get started with Hypervel, React, and Vite.
-
 <a name="svelte"></a>
 ### Svelte
 
@@ -370,31 +362,6 @@ export default defineConfig({
   ],
 });
 ```
-
-<a name="inertia"></a>
-### Inertia
-
-The Laravel Vite plugin provides a convenient `resolvePageComponent` function to help you resolve your Inertia page components. Below is an example of the helper in use with Vue 3; however, you may also utilize the function in other frameworks such as React or Svelte:
-
-```js
-import { createApp, h } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
-import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
-
-createInertiaApp({
-  resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
-  setup({ el, App, props, plugin }) {
-    createApp({ render: () => h(App, props) })
-      .use(plugin)
-      .mount(el)
-  },
-});
-```
-
-If you are using Vite's code splitting feature with Inertia, we recommend configuring [asset prefetching](#asset-prefetching).
-
-> [!NOTE]
-> Hypervel's [starter kits](/docs/{{version}}/starter-kits) already include the proper Hypervel, Inertia, and Vite configuration. These starter kits offer the fastest way to get started with Hypervel, Inertia, and Vite.
 
 <a name="url-processing"></a>
 ### URL Processing
@@ -430,7 +397,7 @@ The following example demonstrates how Vite will treat relative and absolute URL
 ## Working With Stylesheets
 
 > [!NOTE]
-> Hypervel's application skeleton and [starter kits](/docs/{{version}}/starter-kits) already include the proper Tailwind and Vite configuration. Or, if you would like to use Tailwind and Hypervel without using one of our starter kits, check out [Tailwind's installation guide for Vite](https://tailwindcss.com/docs/installation/using-vite).
+> To add Tailwind to an existing application, see [Tailwind's installation guide for Vite](https://tailwindcss.com/docs/installation/using-vite).
 
 Hypervel's application skeleton already includes Tailwind and a properly configured `vite.config.js` file. So, you only need to start the Vite development server or run the `dev` Composer command, which will start both the Hypervel and Vite development servers:
 
@@ -866,20 +833,6 @@ Then, to build and start the SSR server, you may run the following commands:
 npm run build
 node bootstrap/ssr/ssr.js
 ```
-
-If you are using [SSR with Inertia](/docs/{{version}}/inertia#server-side-rendering), you may instead use the `inertia:start-ssr` Artisan command to start the SSR server:
-
-```shell
-php artisan inertia:start-ssr
-```
-
-> [!NOTE]
-> Hypervel's [starter kits](/docs/{{version}}/starter-kits) already include the proper Hypervel, Inertia SSR, and Vite configuration. These starter kits offer the fastest way to get started with Hypervel, Inertia SSR, and Vite.
-
-<a name="configuring-inertia-ssr"></a>
-### Configuring Inertia SSR
-
-For Inertia's Vite plugin setup, client-side hydration, runtime selection, timeouts, error handling, and deployment commands, see the [Inertia SSR documentation](/docs/{{version}}/inertia#server-side-rendering).
 
 <a name="script-and-style-attributes"></a>
 ## Script and Style Tag Attributes

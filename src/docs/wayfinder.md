@@ -14,7 +14,6 @@
 - [Query Parameters](#query-parameters)
 - [URL Defaults](#url-defaults)
     - [Server-Side Rendering](#server-side-rendering)
-- [Wayfinder and Inertia](#wayfinder-and-inertia)
 - [URL Origins](#url-origins)
 - [Credits](#credits)
 
@@ -335,29 +334,6 @@ Pass request-specific SSR values directly to each generated function so concurre
 
 ```ts
 show({ post: 1, locale: requestLocale });
-```
-
-<a name="wayfinder-and-inertia"></a>
-## Wayfinder and Inertia
-
-Inertia accepts a Wayfinder result anywhere it accepts a URL and HTTP method. For example, a Wayfinder function may be passed directly to `useForm`:
-
-```ts
-import { useForm } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/PostController';
-
-const form = useForm({ title: 'My First Post' });
-
-form.submit(store());
-```
-
-Wayfinder results may also be passed to Inertia links:
-
-```tsx
-import { Link } from '@inertiajs/react';
-import { show } from '@/actions/App/Http/Controllers/PostController';
-
-const Navigation = () => <Link href={show(1)}>View post</Link>;
 ```
 
 <a name="url-origins"></a>

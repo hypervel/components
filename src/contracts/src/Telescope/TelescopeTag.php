@@ -16,7 +16,6 @@ enum TelescopeTag: string
     case ApiClient = 'api-client';
     case Broadcasting = 'broadcasting';
     case Image = 'image';
-    case InertiaSsr = 'inertia-ssr';
     case Mcp = 'mcp';
     case Meilisearch = 'meilisearch';
     case Passport = 'passport';
@@ -42,7 +41,6 @@ enum TelescopeTag: string
             self::ApiClient => 'Requests sent through the API Client.',
             self::Broadcasting => 'Pusher and Reverb broadcast API requests.',
             self::Image => 'Remote image downloads.',
-            self::InertiaSsr => 'Requests to the Inertia server-side renderer.',
             self::Mcp => 'MCP client requests and OAuth exchanges.',
             self::Meilisearch => 'Scout Meilisearch driver.',
             self::Passport => 'Remote OAuth documents fetched by Passport.',

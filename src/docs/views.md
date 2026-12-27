@@ -1,7 +1,6 @@
 # Views
 
 - [Introduction](#introduction)
-    - [Writing Views in React / Svelte / Vue](#writing-views-in-react-svelte-or-vue)
 - [Creating and Rendering Views](#creating-and-rendering-views)
     - [Nested View Directories](#nested-view-directories)
     - [Creating the First Available View](#creating-the-first-available-view)
@@ -44,13 +43,6 @@ Route::get('/', function () {
 
 > [!NOTE]
 > Looking for more information on how to write Blade templates? Check out the full [Blade documentation](/docs/{{version}}/blade) to get started.
-
-<a name="writing-views-in-react-svelte-or-vue"></a>
-### Writing Views in React / Svelte / Vue
-
-Instead of writing their frontend templates in PHP via Blade, many developers have begun to prefer to write their templates using React, Svelte, or Vue. Hypervel makes this painless thanks to [Inertia](/docs/{{version}}/inertia), a library that makes it a cinch to tie your React / Svelte / Vue frontend to your Hypervel backend without the typical complexities of building an SPA.
-
-Our [React application starter kit](/docs/{{version}}/starter-kits) gives you a great starting point for your next Hypervel application powered by Inertia.
 
 <a name="creating-and-rendering-views"></a>
 ## Creating and Rendering Views

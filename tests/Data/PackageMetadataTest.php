@@ -54,6 +54,5 @@ class PackageMetadataTest extends TestCase
             $rootComposer['extra']['hypervel']['providers'],
         );
         $this->assertSame('src/data/src/', $rootComposer['autoload']['psr-4']['Hypervel\Data\\']);
-        $this->assertArrayHasKey('hypervel/inertia', $composer['suggest']);
     }
 }

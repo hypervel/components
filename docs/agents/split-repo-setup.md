@@ -18,7 +18,7 @@ For an organization-wide pass, also check unarchived read-only splits outside th
 
 ## Prepare each repository
 
-Set `package_path` to the directory from the listing or the pending PR. Substitute `framework metapackage`, `Hypervel application skeleton`, or `React starter kit` for `$name component` where applicable. Check organization access before treating a 404 as a missing repo.
+Set `package_path` to the directory from the listing or the pending PR. Substitute `framework metapackage` or `Hypervel application skeleton` for `$name component` where applicable. Check organization access before treating a 404 as a missing repo.
 
 ```bash
 package_path=src/example

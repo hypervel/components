@@ -10,10 +10,6 @@
 
 - Bump `symfony/console` from `^8.2.2` to the first tagged release containing [symfony/console@799981a8](https://github.com/symfony/console/commit/799981a8eb491fa8dda3ba1c72394ec03ec2675b) (handling failed `pcntl_signal()` registration in `TerminalInputHelper`) across the root and split manifests.
 
-## Authentication
-
-- Create hypervel/react-starter-kit. Include the standard skeleton pieces that currently only exist as follow-ups: a `composer dev` script for running the Hypervel development server and frontend asset watcher together, plus explicit Hypervel Vite refresh paths instead of the Laravel plugin's `refresh: true` shortcut.
-
 ## Framework-wide
 
 - After all performance PRs merge, audit coroutine cancellation across the framework on `0.4`. Check for cancellation raised during error reporting or logging, masked by cleanup failures, or lost when a callback wraps the exception. Verify that cancellation stops retries, fallbacks, normal lifecycle events and termination. Required cleanup must still release owned resources and return pooled connections. Reproduce each defect on a supported path and add focused regression coverage.
@@ -48,7 +44,7 @@
 
 ## Database
 
-- Investigate Eloquent strictness defaults across `Model` and the application skeletons (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide whether to make either check mandatory. For configurable checks, consider framework defaults, enabling strict mode in development in the skeletons and starter kits, and logging violations in production. Weigh Laravel API parity, ported packages, `$fillable` as a whitelist, automatic eager loading, and production failure modes.
+- Investigate Eloquent strictness defaults across `Model` and the application skeleton (`Model::shouldBeStrict()`, `preventLazyLoading()`, `preventSilentlyDiscardingAttributes()`, and `automaticallyEagerLoadRelationships()`). Decide whether to make either check mandatory. For configurable checks, consider framework defaults, enabling strict mode in development in the skeleton, and logging violations in production. Weigh Laravel API parity, ported packages, `$fillable` as a whitelist, automatic eager loading, and production failure modes.
 
 ## Performance audit
 

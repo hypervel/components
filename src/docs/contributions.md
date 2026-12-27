@@ -168,7 +168,7 @@ composer lint:skeletons:fix
 composer analyse:skeletons
 ```
 
-Use `composer check:skeleton-config` to verify generated configuration in both the base skeleton and the React starter kit.
+Use `composer check:skeleton-config` to verify generated configuration in the application skeleton.
 
 The framework and skeleton installation workflows test fresh installations separately in CI. Pull requests, pushes to `0.4`, and manual runs use the checked-out packages; nightly runs use the published packages. The skeleton workflow also builds frontend assets, runs application checks, and verifies HTTP startup.
 

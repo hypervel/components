@@ -656,12 +656,9 @@ Deleting a user row does not revoke OAuth credentials. When deleting an account,
 
 Using OAuth2 via authorization codes is how most developers are familiar with OAuth2. When using authorization codes, a client application will redirect a user to your server where they will either approve or deny the request to issue an access token to the client.
 
-To get started, we need to instruct Passport how to return our "authorization" view.
-
-All the authorization view's rendering logic may be customized using the appropriate methods available via the `Hypervel\Passport\Passport` class. Typically, you should call this method from the `boot` method of your application's `App\Providers\AppServiceProvider` class:
+In the `boot` method of your application's `App\Providers\AppServiceProvider`, tell Passport which view to render when a user is asked to authorize a client.
 
 ```php
-use Hypervel\Inertia\Inertia;
 use Hypervel\Passport\Passport;
 
 /**
@@ -669,25 +666,19 @@ use Hypervel\Passport\Passport;
  */
 public function boot(): void
 {
-    // By providing a view name...
     Passport::authorizationView('auth.oauth.authorize');
-
-    // By providing a closure...
-    Passport::authorizationView(
-        fn ($parameters) => Inertia::render('Auth/OAuth/Authorize', [
-            'request' => $parameters['request'],
-            'authToken' => $parameters['authToken'],
-            'client' => $parameters['client'],
-            'redirectUri' => $parameters['redirectUri'],
-            'user' => $parameters['user'],
-            'scopes' => $parameters['scopes'],
-            'permissions' => $parameters['permissions'],
-        ])
-    );
 }
 ```
 
-Passport automatically defines the `/oauth/authorize` route that returns this view. Your `auth.oauth.authorize` template should include a form that makes a POST request to the `passport.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.authorizations.deny` route to deny it. Both routes use `/oauth/authorize/consent` and require the `auth_token` supplied to the view and the application's CSRF token. Passport retains the client, callback and protocol parameters in the session; the forms do not need to submit them again.
+If you need to customize the response, you may pass a closure instead of a view name. The closure receives the view parameters for the current request.
+
+```php
+Passport::authorizationView(
+    fn (array $parameters) => response()->view('auth.oauth.authorize', $parameters)
+);
+```
+
+Passport automatically defines the `/oauth/authorize` route that returns this view. Your `auth.oauth.authorize` template should include a form that makes a POST request to the `passport.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.authorizations.deny` route to deny it. Both routes use `/oauth/authorize/consent` and require the `auth_token` field set to the view's `$authToken` value and the application's CSRF token. Passport retains the client, callback and protocol parameters in the session; the forms do not need to submit them again.
 
 The `redirectUri` view parameter contains the saved, validated callback, including when the client omitted it from the authorization request or used a pushed request. For HTTP and HTTPS callbacks, display its host on third-party consent screens so users can recognize the destination; client names and logos are supplied by the client itself. For other callback schemes, display the complete URI so users can identify the receiving application by its scheme. Escape these values as you would any other client-supplied text.
 
@@ -1183,12 +1174,9 @@ Route::get('/callback', function (Request $request) {
 
 The OAuth2 device authorization grant allows browserless or limited input devices, such as TVs and game consoles, to obtain an access token by exchanging a "device code". When using device flow, the device client will instruct the user to use a secondary device, such as a computer or a smartphone and connect to your server where they will enter the provided "user code" and either approve or deny the access request.
 
-To get started, we need to instruct Passport how to return our "user code" and "authorization" views.
-
-All the authorization view's rendering logic may be customized using the appropriate methods available via the `Hypervel\Passport\Passport` class. Typically, you should call this method from the `boot` method of your application's `App\Providers\AppServiceProvider` class.
+In the `boot` method of your application's `App\Providers\AppServiceProvider`, tell Passport which views to render when the user enters a code and authorizes the device.
 
 ```php
-use Hypervel\Inertia\Inertia;
 use Hypervel\Passport\Passport;
 
 /**
@@ -1196,32 +1184,26 @@ use Hypervel\Passport\Passport;
  */
 public function boot(): void
 {
-    // By providing a view name...
     Passport::deviceUserCodeView('auth.oauth.device.user-code');
     Passport::deviceAuthorizationView('auth.oauth.device.authorize');
-
-    // By providing a closure...
-    Passport::deviceUserCodeView(
-        fn ($parameters) => Inertia::render('Auth/OAuth/Device/UserCode')
-    );
-
-    Passport::deviceAuthorizationView(
-        fn ($parameters) => Inertia::render('Auth/OAuth/Device/Authorize', [
-            'request' => $parameters['request'],
-            'authToken' => $parameters['authToken'],
-            'client' => $parameters['client'],
-            'user' => $parameters['user'],
-            'scopes' => $parameters['scopes'],
-        ])
-    );
-
-    // ...
 }
+```
+
+Both methods also accept a closure that receives the view parameters.
+
+```php
+Passport::deviceUserCodeView(
+    fn (array $parameters) => response()->view('auth.oauth.device.user-code', $parameters)
+);
+
+Passport::deviceAuthorizationView(
+    fn (array $parameters) => response()->view('auth.oauth.device.authorize', $parameters)
+);
 ```
 
 Passport will automatically define routes that return these views. Your `auth.oauth.device.user-code` template should include a form that makes a GET request to the `passport.device.authorizations.authorize` route. The `passport.device.authorizations.authorize` route expects a `user_code` query parameter.
 
-Your `auth.oauth.device.authorize` template should include a form that makes a POST request to the `passport.device.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.device.authorizations.deny` route to deny the authorization. Submit the supplied `auth_token` and the application's CSRF token. Passport retains the device request and client information; forms may also submit the [selected scopes and remember choice](#remembering-consent).
+Your `auth.oauth.device.authorize` template should include a form that makes a POST request to the `passport.device.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.device.authorizations.deny` route to deny the authorization. Submit the view's `$authToken` value as `auth_token` along with the application's CSRF token. Passport retains the device request and client information; forms may also submit the [selected scopes and remember choice](#remembering-consent).
 
 <a name="creating-a-device-authorization-grant-client"></a>
 ### Creating a Device Authorization Grant Client

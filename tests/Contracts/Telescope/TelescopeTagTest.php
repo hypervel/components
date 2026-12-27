@@ -19,7 +19,6 @@ class TelescopeTagTest extends TestCase
             'ApiClient' => 'api-client',
             'Broadcasting' => 'broadcasting',
             'Image' => 'image',
-            'InertiaSsr' => 'inertia-ssr',
             'Mcp' => 'mcp',
             'Meilisearch' => 'meilisearch',
             'Passport' => 'passport',

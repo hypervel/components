@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Data\Support;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Data\Attributes\AutoClosureLazy;
-use Hypervel\Data\Attributes\AutoInertiaLazy;
 use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\AutoWhenLoadedLazy;
 use Hypervel\Data\Attributes\Computed;
@@ -228,11 +227,6 @@ class DataPropertyTest extends TestCase
         $this->assertInstanceOf(AutoLazy::class, $this->resolveHelper(new class {
             #[AutoLazy]
             public string $property;
-        })->autoLazy?->newInstance());
-
-        $this->assertInstanceOf(AutoInertiaLazy::class, $this->resolveHelper(new class {
-            #[AutoInertiaLazy]
-            public string|Lazy $property;
         })->autoLazy?->newInstance());
 
         $this->assertInstanceOf(AutoWhenLoadedLazy::class, $this->resolveHelper(new class {

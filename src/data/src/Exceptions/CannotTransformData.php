@@ -16,7 +16,7 @@ class CannotTransformData extends Exception
     {
         return new self(
             "Lazy property [{$property->className}::\${$property->name}] does not resolve to constructable data. "
-            . 'Conditional and relational lazy values must be included before persistence; callback and Inertia lazy values cannot be persisted.'
+            . 'Conditional and relational lazy values must be included before persistence. Closure lazy values cannot be persisted.'
         );
     }
 }
