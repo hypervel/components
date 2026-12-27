@@ -26,7 +26,7 @@ use function is_null;
  * @method static void mixin(object $mixin, bool $replace = true)
  * @method static void queue(mixed ...$parameters)
  * @method static ($default is null ? null|\Symfony\Component\HttpFoundation\Cookie : \Symfony\Component\HttpFoundation\Cookie|TQueuedDefault) queued<TQueuedDefault>(UnitEnum|string $key, \Closure(): TQueuedDefault|TQueuedDefault $default = null, string|null $path = null)
- * @method static \Hypervel\Cookie\CookieJar setDefaultPathAndDomain(string $path, string|null $domain, bool|null $secure = false, null|string $sameSite = null)
+ * @method static \Hypervel\Cookie\CookieJar setDefaultPathAndDomain(string $path, string|null $domain, bool|null $secure = null, null|string $sameSite = 'lax')
  * @method static void unqueue(UnitEnum|string $name, string|null $path = null)
  *
  * @see \Hypervel\Cookie\CookieJar

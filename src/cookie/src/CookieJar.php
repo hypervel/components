@@ -15,8 +15,8 @@ use Hypervel\Support\Traits\Macroable;
 use Symfony\Component\HttpFoundation\Cookie;
 use UnitEnum;
 
+use function array_last;
 use function Hypervel\Support\enum_value;
-use function is_bool;
 use function is_null;
 use function is_string;
 
@@ -50,7 +50,7 @@ class CookieJar implements JarContract
      *
      * @var null|''|'lax'|'none'|'strict'
      */
-    protected ?string $sameSite = 'lax';
+    protected ?string $sameSite = Cookie::SAMESITE_LAX;
 
     /**
      * Determine if a cookie exists in the current request.
@@ -133,22 +133,15 @@ class CookieJar implements JarContract
     }
 
     /**
-     * Get a queued cookie instance.
+     * Get the last cookie queued for the given name and optional path.
      */
     public function queued(UnitEnum|string $key, mixed $default = null, ?string $path = null): mixed
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-        $queued = $this->getQueuedCookiesRaw()[$key] ?? null;
+        $paths = $this->getQueuedCookiesRaw()[$key] ?? [];
+        $domains = $path === null ? array_last($paths) : ($paths[$path] ?? null);
 
-        if ($queued === null) {
-            return value($default);
-        }
-
-        if ($path === null) {
-            return Arr::last($queued, null, $default);
-        }
-
-        return $queued[$path] ?? value($default);
+        return $domains === null ? value($default) : array_last($domains);
     }
 
     /**
@@ -162,13 +155,16 @@ class CookieJar implements JarContract
             $cookie = $this->make(...$parameters);
         }
 
+        $name = $cookie->getName();
+        $path = $cookie->getPath();
+        $domain = $cookie->getDomain() ?? '';
         $cookies = $this->getQueuedCookiesRaw();
+        $domains = $cookies[$name][$path] ?? [];
 
-        if (! isset($cookies[$cookie->getName()])) {
-            $cookies[$cookie->getName()] = [];
-        }
-
-        $cookies[$cookie->getName()][$cookie->getPath()] = $cookie;
+        // Move replacements to the end for both forms of queued().
+        unset($cookies[$name][$path], $domains[$domain]);
+        $domains[$domain] = $cookie;
+        $cookies[$name][$path] = $domains;
 
         $this->setQueuedCookies($cookies);
     }
@@ -214,7 +210,8 @@ class CookieJar implements JarContract
      */
     protected function getPathAndDomain(?string $path, ?string $domain, ?bool $secure = null, ?string $sameSite = null): array
     {
-        return [$path ?: $this->path, $domain ?: $this->domain, is_bool($secure) ? $secure : $this->secure, $sameSite ?: $this->sameSite];
+        // An empty domain or SameSite omits that attribute. Only null inherits the jar's default.
+        return [$path ?: $this->path, $domain ?? $this->domain, $secure ?? $this->secure, $sameSite ?? $this->sameSite];
     }
 
     /**
@@ -228,7 +225,7 @@ class CookieJar implements JarContract
      * @return $this
      */
     #[BootOnly(whenShared: true)]
-    public function setDefaultPathAndDomain(string $path, ?string $domain, ?bool $secure = false, ?string $sameSite = null): static
+    public function setDefaultPathAndDomain(string $path, ?string $domain, ?bool $secure = null, ?string $sameSite = Cookie::SAMESITE_LAX): static
     {
         [$this->path, $this->domain, $this->secure, $this->sameSite] = [$path, $domain, $secure, $sameSite];
 
@@ -256,9 +253,9 @@ class CookieJar implements JarContract
     }
 
     /**
-     * Get the raw queued cookies array (keyed by name and path).
+     * Get queued cookies keyed by name, path and domain.
      *
-     * @return array<array-key, array<string, Cookie>>
+     * @return array<array-key, array<array-key, non-empty-array<array-key, Cookie>>>
      */
     protected function getQueuedCookiesRaw(): array
     {
@@ -268,7 +265,7 @@ class CookieJar implements JarContract
     /**
      * Set the queued cookies in the coroutine context.
      *
-     * @param array<array-key, array<string, Cookie>> $cookies
+     * @param array<array-key, array<array-key, non-empty-array<array-key, Cookie>>> $cookies
      */
     protected function setQueuedCookies(array $cookies): void
     {
