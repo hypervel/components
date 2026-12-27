@@ -264,20 +264,6 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
     }
 
     /**
-     * Get the ID for the currently authenticated user.
-     */
-    public function id(): int|string|null
-    {
-        if (CoroutineContext::get($this->loggedOutContextKey, false)) {
-            return null;
-        }
-
-        return ($user = $this->user())
-            ? $user->getAuthIdentifier()
-            : $this->session->get($this->getName());
-    }
-
-    /**
      * Log a user into the application without sessions or cookies.
      */
     public function once(#[SensitiveParameter] array $credentials = []): bool

@@ -486,6 +486,16 @@ class AuthGuardTest extends TestCase
         ];
     }
 
+    public function testIdIsNullWhenTheSessionUserNoLongerExists(): void
+    {
+        [$guard, $provider, $session] = $this->getRealGuard();
+        $session->put($guard->getName(), 42);
+        $provider->expects('retrieveById')->with(42)->returns(null);
+
+        $this->assertNull($guard->user());
+        $this->assertNull($guard->id());
+    }
+
     public function testUserIsSetToRetrievedUser(): void
     {
         [$guard, $provider, $session] = $this->getRealGuard();
@@ -994,7 +1004,7 @@ class AuthGuardTest extends TestCase
         $provider->expects('retrieveByToken')->with('id', 'recaller')->returns($user);
         $provider->expects('retrieveById')->never();
         $user->expects('getAuthPassword')->returns('baz');
-        $user->expects('getAuthIdentifier')->returns('id');
+        $user->expects('getAuthIdentifier')->times(2)->returns('id');
         $session->expects('put')->with($guard->getName(), 'id');
         $session->expects('regenerate')->with(true)
             ->resolves(function () use ($guard, $user, &$sessionId): bool {
@@ -1020,6 +1030,7 @@ class AuthGuardTest extends TestCase
         $this->assertTrue($guard->hasUser());
         $this->assertSame($user, $guard->getUser());
         $this->assertSame($user, $guard->user());
+        $this->assertSame('id', $guard->id());
     }
 
     public function testLoginListenersSeeTheNewUserBeforeAuthenticatedIsFired(): void
