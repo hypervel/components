@@ -66,8 +66,6 @@ Components enables `noUntypedConfigReads` in production analysis. When no typed 
 
 The main PHPStan configuration excludes `tests/`. Use `composer analyse:tests` for test-only rules.
 
-Run full PHPStan checks with `composer analyse`. During implementation, use targeted PHPStan only when investigating or validating a specific type issue.
-
 `phpstan.types.neon.dist` validates only the committed `types/` fixtures. Never pass source or test paths to it.
 
 **When fixing phpstan errors:**

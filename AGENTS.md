@@ -104,7 +104,6 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 5. Fix the underlying defect — never add a workaround for incorrect framework code.
 6. Ensure the regression suite catches the bug. Reuse the reproducing test or extend existing coverage where practical.
 7. Check types, the public API contract, coroutine isolation, and worker-lifetime state around the changed code.
-8. Complete the verification workflow below.
 
 ### Framework enhancements
 
@@ -112,21 +111,6 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 2. Decide which state is local, coroutine-scoped, or worker-scoped before writing code — see [Coroutine and Worker-Lifetime State](docs/agents/runtime.md#coroutine-and-worker-lifetime-state).
 3. Choose the clearest checkable API for the task. Apply the [design principles](#background) even when the feature comes from upstream.
 4. Test the public behavior, failure paths, coroutine isolation, and cleanup the feature needs.
-5. Complete the verification workflow below.
-
-### Verification
-
-**Run verification commands sequentially** — Never overlap formatting, static analysis or tests. Wait for each command to finish before starting another. A tool’s built-in parallelism, such as ParaTest workers, is fine.
-
-Do not routinely run formatting or PHPStan during edits. Run targeted PHPStan earlier only when investigating a typing issue or when its feedback is needed to guide implementation.
-
-At the end of a coherent implementation slice, run `composer analyse` and any outstanding tests needed to verify the changed behavior and affected callers. Use PHPUnit for one test file or `composer test:parallel -- --processes=4` for multiple files, selecting the relevant files or using `--filter`. Reuse passing results unless subsequent changes invalidate them.
-
-Run `composer lint:fix` before a scheduled code review or commit checkpoint, not after individual changes within a batch.
-
-Run only the local tests needed to give strong confidence in the change. Leave full suites and CI matrices to CI, unless a specific unresolved issue requires broader local testing.
-
-After a failure or review correction, fix the cause, repeat only checks affected by the correction, and finish any outstanding verification. Do not restart the entire sequence merely because another review round occurred.
 
 ## Development Conventions
 

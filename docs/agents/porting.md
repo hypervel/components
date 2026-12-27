@@ -58,14 +58,6 @@ Use `cp` to copy files you port. Read each copy in full, update namespaces and a
 
 Search **both `src/` and `tests/`** for any `use` statements or references to the old namespace (e.g., `Illuminate\Database\`) and update them to the new Hypervel namespace. Verify zero remaining references before proceeding.
 
-#### 4. Run phpstan
-
-After porting is complete, run phpstan on the newly ported package and fix errors. Investigate each error properly — don't reach for ignores without thinking it through. See [Static Analysis](code-conventions.md#static-analysis).
-
-#### 5. Complete verification
-
-Follow [Verification](../../AGENTS.md#verification) and [Handling failing tests](../../AGENTS.md#handling-failing-tests).
-
 ### Porting rules
 
 - Preserve license notices and attribution.
@@ -107,10 +99,6 @@ One entry per test file. Note the strategy:
 3. Update namespaces, types, docblocks, etc.
 
 **For stub/helper files:** Copy `Stub/` directory files the same way.
-
-#### 5. Complete verification
-
-After porting the tests, follow [Verification](../../AGENTS.md#verification) and [Handling failing tests](../../AGENTS.md#handling-failing-tests). If a failure exposes a source bug or missing behavior in a supported API, follow [Framework bug fixes](../../AGENTS.md#framework-bug-fixes). If support is unclear, reach agreement with your peer before proceeding.
 
 ## Porting Laravel Tests
 
