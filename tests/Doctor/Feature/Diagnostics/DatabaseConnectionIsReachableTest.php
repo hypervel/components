@@ -13,6 +13,7 @@ use Hypervel\Tests\Doctor\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -151,6 +152,31 @@ class DatabaseConnectionIsReachableTest extends TestCase
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Database unavailable.', $result->details);
         $this->assertEquals([Link::docs('database', 'configuration')], $result->links);
+    }
+
+    #[TestWith([['host' => ['offline', 'healthy']], '[host 1]'])]
+    #[TestWith([['write' => [], 'read' => ['host' => ['healthy', 'offline']]], '[read record 1 host 2]'])]
+    public function testHealthyHostCannotHideAnUnavailableHost(array $settings, string $label): void
+    {
+        config([
+            'database.default' => 'testing',
+            'database.connections.testing' => $settings + ['driver' => 'pgsql', 'database' => 'app', 'host' => 'primary'],
+        ]);
+
+        $connector = Double::for(ConnectorInterface::class)->strict();
+        $connector->allows('connect')->resolves(static function (array $config): PDO {
+            if ($config['host'] === 'offline') {
+                throw new PDOException('Host unavailable.');
+            }
+
+            return new PDO('sqlite::memory:');
+        });
+        $this->app->instance('db.connector.pgsql', $connector->instance());
+
+        $result = (new DatabaseConnectionIsReachable)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertSame("{$label} Host unavailable.", $result->details);
     }
 
     #[DataProvider('customConnectionOutcomes')]
