@@ -56,6 +56,10 @@ The configuration for Hypervel's database services is located in your applicatio
 
 By default, Hypervel's sample [environment configuration](/docs/{{version}}/configuration#environment-configuration) uses SQLite. However, you are free to modify your database configuration as needed for your local database.
 
+Use the `mysql` driver for MySQL and `mariadb` for MariaDB. When opening a PDO connection, Hypervel checks the driver against the server greeting, even if you set a `version` override.
+
+If you connect through a proxy, configure it to advertise the backend database type. For MariaDB, the version string must contain `MariaDB`. Hypervel sees only the greeting and cannot verify which database is behind the proxy.
+
 <a name="pdo-error-mode"></a>
 #### PDO Error Mode
 
@@ -248,7 +252,9 @@ Note that three keys have been added to the configuration array: `read`, `write`
 
 You only need to place items in the `read` and `write` arrays if you wish to override the values from the main `mysql` array. So, in this case, `192.168.1.1` will be used as the host for the "read" connection, while `192.168.1.3` will be used for the "write" connection. The database credentials, prefix, character set, pool configuration, and all other options in the main `mysql` array will be shared across both connections. When multiple values exist in the `host` configuration array, a database host will be randomly chosen when a new connection is established.
 
-The `read` and `write` arrays may also define their own `url`. The URL is parsed after the main connection options are merged and overrides the matching values for that connection.
+The `read` and `write` arrays may also define their own `url`. Values from the URL take precedence over the other endpoint settings.
+
+Automatic routing uses one SQL dialect for the whole connection. Every reader and writer must use the connection's driver, including endpoints selected at random. Server versions may differ. If you need to query both MySQL and MariaDB, configure separate named connections.
 
 You may also resolve a specific side of a configured read / write connection by appending `::read` or `::write` to the connection name:
 
@@ -673,7 +679,7 @@ Schema builders may override the protected `selectMetadata(string $query): array
 
 The native `DatabaseTruncation` testing trait delegates to `Schema\Builder::truncateTables` after applying its table filters. It passes the complete list of selected schema-qualified names with the connection's table prefix temporarily disabled. The default implementation checks for rows on the write connection and truncates non-empty tables through the query builder, so replica lag cannot skip cleanup. Drivers with engine-specific reset behavior may override this bulk method while keeping `getTables` accurate and using the native testing traits. If a selected table cannot be safely reset, throw an exception instead of silently leaving test data behind.
 
-Custom `processColumns()` implementations must include [`default_literal`](#inspecting-your-databases) in each column. Return the literal value as a string if the driver can identify it reliably. Otherwise, return `null`.
+Custom `processColumns()` implementations must include [`default` and `default_literal`](#inspecting-your-databases) in each column. Return each as a string or `null`. Only supply a literal when binding it to the column reproduces the database default.
 
 When overriding schema metadata queries, keep the grammar and processor formats together. MySQL, MariaDB and PostgreSQL return one row per index key, ordered by index name and key position. Each row contains `name`, `column_name` (null for an expression), `type` and `unique`; PostgreSQL also supplies `primary` and `partial`. Foreign-key queries return one row per column pair, ordered by constraint name and position, with `name`, `column_name`, `foreign_schema`, `foreign_table`, `foreign_column_name`, `on_update` and `on_delete`. PostgreSQL action values are native catalog codes; MySQL and MariaDB use action names. These formats preserve identifiers containing commas and avoid MySQL's aggregation length limit.
 
@@ -1303,7 +1309,9 @@ $foreignKeys = Schema::getForeignKeys('users');
 
 Each index includes `columns`, containing its complete list of plain column names, and `key_columns`, preserving every key position with null for an expression. For an index on `(tenant_id, lower(email))`, `columns` is empty and `key_columns` is `['tenant_id', null]`. PostgreSQL `INCLUDE` columns are payloads and appear in neither list. The `partial` flag identifies indexes that cover only rows matching a predicate. Check it before treating a unique index as a guarantee for every row.
 
-Each column includes its `default` in the database's own format. When Hypervel recognizes a literal, `default_literal` gives you its value as a string without SQL quotes or escapes. For example, a string column that defaults to the text `CURRENT_TIMESTAMP` reports `'CURRENT_TIMESTAMP'`, while a timestamp column that uses the current time reports `null`. You also get `null` when the column has no default or the driver cannot extract a literal. ClickHouse always reports `null` for `default_literal`.
+Each column includes `default`, the database's own text for the default or `null`. When `default_literal` is a string, binding it to the column stores the same value as letting the database supply the default. For example, a string column that defaults to the text `CURRENT_TIMESTAMP` reports `'CURRENT_TIMESTAMP'`, while a timestamp column that uses the current time reports `null`.
+
+A `null` literal can also mean the column has no default or the database cannot reliably describe the value. For example, MySQL and MariaDB can round a `FLOAT` default or replace a character with `?` in the schema information. ClickHouse always reports `null` for `default_literal`.
 
 To inspect a single column, use the `getColumn` method. An exact column name takes precedence over a case-insensitive match, and an empty array is returned if the column does not exist:
 
