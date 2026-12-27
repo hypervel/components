@@ -714,19 +714,24 @@ Passkeys::authorizeLoginUsing(function (Request $request, PasskeyUser $user, Pas
 });
 ```
 
-For confirmation or another user-bound flow, generate options for the authenticated user and pass that same user to the verifier. This limits the browser options and enforces ownership again during verification:
+The built-in `GET /passkeys/confirm/options` endpoint saves the signed-in user's verification options in the session. If you generate fresh options when the browser submits the credential, the challenge will change and verification will fail.
+
+In a custom POST handler, inject `Hypervel\Passkeys\Http\Requests\PasskeyVerificationRequest $request` and `Hypervel\Passkeys\Actions\VerifyPasskey $verify`. Use the saved options and pass the signed-in user to the verifier so it checks ownership before you confirm the session.
 
 ```php
-use Hypervel\Passkeys\Actions\GenerateVerificationOptions;
-use Hypervel\Passkeys\Actions\VerifyPasskey;
+use Hypervel\Passkeys\Contracts\PasskeyUser;
+use Hypervel\Passkeys\Passkeys;
 
-$options = app(GenerateVerificationOptions::class)($request->user());
+$guardName = Passkeys::guardName();
+$user = Passkeys::guard()->user();
 
-$passkey = app(VerifyPasskey::class)(
-    $request->credential(),
-    $options,
-    $request->user(),
-);
+if (! $user instanceof PasskeyUser) {
+    abort(403);
+}
+
+$verify($request->credential(), $request->verificationOptions(), $user);
+
+$request->session()->passwordConfirmed($guardName);
 ```
 
 The five core actions may be extended and rebound in your service provider: `GenerateRegistrationOptions`, `StorePasskey`, `GenerateVerificationOptions`, `VerifyPasskey`, and `DeletePasskey`. Extending `GenerateRegistrationOptions::authenticatorSelection()` lets an application restrict registration to platform or roaming authenticators:
