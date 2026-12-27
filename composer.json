@@ -434,6 +434,7 @@
         ],
         "exclude-from-classmap": [
             "tests/PHPStan/**/*-fixed.php",
+            "tests/PHPStan/Rules/Coroutine/data/worker-state-enum-cache-store.php",
             "tests/PHPStan/Rules/data/request-dependent-bindings.php",
             "tests/PHPStan/Rules/data/request-dependent-bindings-local-request.php"
         ],

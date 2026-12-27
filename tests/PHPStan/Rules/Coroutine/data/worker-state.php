@@ -972,3 +972,19 @@ class RememberingInboundCast implements \Hypervel\Contracts\Database\Eloquent\Ca
         return $value;
     }
 }
+
+class FreshScopedConsumer implements Transient
+{
+    public function __construct(public ScopedBoundService $scoped)
+    {
+    }
+}
+
+class IndirectScopedConsumer
+{
+    public function __construct(
+        FreshScopedConsumer $fresh,
+        Transient ...$entries,
+    ) {
+    }
+}
