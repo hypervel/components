@@ -94,10 +94,9 @@ class TenantConnectionCompatibilityTest extends TestCase
      */
     public function testItAcceptsSharedMemorySqliteDatabases(): void
     {
-        $database = 'file:workflow-check?mode=memory&cache=shared';
         $this->configureConnections(
-            ['driver' => 'sqlite', 'database' => $database, 'prefix' => ''],
-            ['driver' => 'sqlite', 'database' => $database, 'prefix' => ''],
+            ['driver' => 'sqlite', 'database' => 'file:workflow-check?mode=memory&cache=shared'],
+            ['driver' => 'sqlite', 'database' => 'file:workflow%2Dcheck?cache=shared&mode=memory'],
         );
 
         $this->assertSame([], $this->checker()->errors('Workflow', 'workflow-check'));
@@ -402,6 +401,7 @@ class TenantConnectionCompatibilityTest extends TestCase
             $database ?? Double::for(DatabaseManager::class)->strict(),
             $this->app->make(Repository::class),
             $this->app->make(ConnectionFactory::class),
+            $this->app,
         );
     }
 

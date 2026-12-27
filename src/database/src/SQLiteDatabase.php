@@ -7,13 +7,12 @@ namespace Hypervel\Database;
 use InvalidArgumentException;
 use SensitiveParameter;
 
-use function explode;
 use function is_string;
 use function parse_str;
+use function parse_url;
 use function rawurldecode;
+use function realpath;
 use function str_starts_with;
-use function strlen;
-use function substr;
 
 class SQLiteDatabase
 {
@@ -30,23 +29,47 @@ class SQLiteDatabase
      */
     public static function isInMemory(string $database): bool
     {
+        return $database === ':memory:' || (static::isUri($database) && self::parseUri($database)['memory']);
+    }
+
+    /**
+     * Compare configured databases without opening them. Only ordinary paths
+     * get the connector's application directory fallback.
+     */
+    public static function identity(string $database, string $connection, string $basePath): string
+    {
         if ($database === ':memory:') {
-            return true;
+            return "private-memory:{$connection}";
         }
 
         if (! static::isUri($database)) {
-            return false;
+            return 'file:' . (realpath($database) ?: realpath($basePath . '/' . $database) ?: $database);
         }
 
-        $parts = explode('?', substr($database, strlen('file:')), 2);
+        $uri = self::parseUri($database);
+        $path = $uri['path'];
 
-        if (rawurldecode($parts[0]) === ':memory:') {
-            return true;
+        if ($path === '' || $uri['memory']) {
+            return $path !== '' && $uri['shared'] ? "shared-memory:{$path}" : "private-memory:{$connection}";
         }
 
-        parse_str($parts[1] ?? '', $parameters);
+        return 'file:' . (realpath($path) ?: $path);
+    }
 
-        return ($parameters['mode'] ?? null) === 'memory';
+    /**
+     * @return array{path: string, memory: bool, shared: bool}
+     */
+    private static function parseUri(string $database): array
+    {
+        $uri = parse_url($database);
+        $path = rawurldecode($uri['path'] ?? '');
+        parse_str($uri['query'] ?? '', $parameters);
+
+        return [
+            'path' => $path,
+            'memory' => $path === ':memory:' || ($parameters['mode'] ?? null) === 'memory',
+            'shared' => ($parameters['cache'] ?? null) === 'shared',
+        ];
     }
 
     /**

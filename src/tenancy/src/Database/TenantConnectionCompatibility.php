@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Database;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Tenancy\Models\Tenant;
 use Throwable;
 use UnexpectedValueException;
@@ -19,9 +21,6 @@ use function array_filter;
 use function array_merge;
 use function in_array;
 use function is_array;
-use function realpath;
-use function str_contains;
-use function str_starts_with;
 use function strtolower;
 
 class TenantConnectionCompatibility
@@ -33,6 +32,7 @@ class TenantConnectionCompatibility
         protected DatabaseManager $database,
         protected Repository $config,
         protected ConnectionFactory $factory,
+        protected Application $app,
     ) {
     }
 
@@ -159,9 +159,7 @@ class TenantConnectionCompatibility
      */
     protected function writeCandidates(string $connection): array
     {
-        $config = $this->factory->parseConfig($this->config->array("database.connections.{$connection}"), $connection);
-
-        return $this->factory->endpoints($config)['write'] ?? [$config];
+        return $this->factory->endpoints($this->config->array("database.connections.{$connection}"), $connection)['write'];
     }
 
     /**
@@ -183,10 +181,7 @@ class TenantConnectionCompatibility
             if ($driver === 'sqlite') {
                 $group = [[
                     'driver' => 'sqlite',
-                    'endpoint' => $this->sqliteDatabaseIdentity(
-                        $connection,
-                        (string) ($candidate['database'] ?? ''),
-                    ),
+                    'endpoint' => SQLiteDatabase::identity((string) ($candidate['database'] ?? ''), $connection, $this->app->basePath()),
                     'database' => '',
                     'prefix' => $prefix,
                 ]];
@@ -313,26 +308,6 @@ class TenantConnectionCompatibility
         }
 
         return null;
-    }
-
-    /**
-     * Return one portable SQLite database identity.
-     */
-    protected function sqliteDatabaseIdentity(
-        string $connection,
-        string $database,
-    ): string {
-        if ($database === ':memory:') {
-            return "private-memory:{$connection}";
-        }
-
-        if (str_starts_with($database, 'file:')
-            && str_contains($database, 'mode=memory')
-            && str_contains($database, 'cache=shared')) {
-            return 'shared-memory:' . $database;
-        }
-
-        return 'file:' . (realpath($database) ?: $database);
     }
 
     /**
