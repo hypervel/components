@@ -62,7 +62,6 @@
     - [Seeding](/docs/{{version}}/seeding)
     - [Schema Parser](/docs/{{version}}/schema-parser)
     - [Redis](/docs/{{version}}/redis)
-    - [ClickHouse](/docs/{{version}}/clickhouse)
 - ## Eloquent ORM
     - [Getting Started](/docs/{{version}}/eloquent)
     - [Relationships](/docs/{{version}}/eloquent-relationships)

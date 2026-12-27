@@ -623,12 +623,12 @@ For a custom PDO driver name, also bind `db.connector.{driver}` in your service 
 If your driver uses an HTTP client, native extension, or another non-PDO transport, extend the driver-neutral `Connection` class and register it during application boot using the `DB::extend` method:
 
 ```php
-use App\Database\ClickHouseConnection;
+use App\Database\AnalyticsConnection;
 use Hypervel\Database\Connection;
 use Hypervel\Support\Facades\DB;
 
-DB::extend('clickhouse', function (array $config, ?string $name): Connection {
-    return new ClickHouseConnection(
+DB::extend('analytics', function (array $config, ?string $name): Connection {
+    return new AnalyticsConnection(
         database: $config['database'] ?? '',
         tablePrefix: $config['prefix'],
         config: $config,
@@ -638,7 +638,7 @@ DB::extend('clickhouse', function (array $config, ?string $name): Connection {
 
 The extension name may be a driver name or a configured connection name. A connection-specific extension takes precedence over a driver extension. The resolver receives the complete connection configuration with its base URL parsed and any `read` and `write` records retained. The driver owns endpoint selection and parsing of role-specific URLs. Pooled connections also include the normalized `connect_timeout` value, allowing the driver to apply the pool's connection deadline to its client.
 
-Custom connections implement their own query execution, transactions, escaping, health check, reconnection, and cleanup behavior. They must also return their driver key, such as `clickhouse`, from the protected `getDefaultDriverName` method. Hypervel uses this value when the connection has no configured driver name; an explicitly configured driver name still takes precedence.
+Custom connections implement their own query execution, transactions, escaping, health check, reconnection, and cleanup behavior. They must also return their driver key, such as `analytics`, from the protected `getDefaultDriverName` method. Hypervel uses this value when the connection has no configured driver name; an explicitly configured driver name still takes precedence.
 
 Hypervel's database pool calls these connection methods without assuming PDO, so a native or HTTP driver does not need to create a fake PDO instance.
 
@@ -727,7 +727,7 @@ use Closure;
 use Hypervel\Database\Connection;
 use Hypervel\Database\LeasableConnection;
 
-class ClickHouseConnection extends Connection implements LeasableConnection
+class AnalyticsConnection extends Connection implements LeasableConnection
 {
     protected ?Closure $physical = null;
 

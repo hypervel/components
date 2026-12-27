@@ -57,7 +57,6 @@ Hypervel will continue to track and port Laravel features where they fit, while 
 
 - [Native WebSocket support](https://hypervel.org/docs/websockets), integrated with Hypervel's routing, middleware, dependency injection, and events.
 - Coroutine-aware [PHPStan static analysis](https://hypervel.org/docs/static-analysis), combining framework model and container analysis with checks for coroutine and long-running worker safety.
-- First-party [ClickHouse database support](https://hypervel.org/docs/clickhouse) with pooled HTTP connections, streaming queries and ingestion, analytical query builder clauses, Eloquent models, migrations, and cluster-aware schema management.
 - [Typed data objects](https://hypervel.org/docs/data-objects) integrated with request validation, Eloquent, HTTP responses, and contextual dependency injection.
 - [Role and permission management](https://hypervel.org/docs/permission) integrated with Hypervel's authorization system, with explicit allow and deny permissions and tenant partitioning.
 - Authentication caching for [user lookups](https://hypervel.org/docs/authentication#user-lookup-cache), [Sanctum tokens](https://hypervel.org/docs/sanctum#token-caching), and [Passport tokens and clients](https://hypervel.org/docs/passport#token-and-client-caching).

@@ -6,8 +6,6 @@ namespace Hypervel\PHPStan\Methods;
 
 use Closure;
 use Hypervel\Auth\AuthManager;
-use Hypervel\ClickHouse\ClickHouseManager;
-use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Mail\Mailer;
@@ -405,7 +403,6 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
 
                 // These roots forward calls to another macro registry. Process checks its own first.
                 $classNames = match ($concrete::class) {
-                    ClickHouseManager::class => [ClickHouseConnection::class],
                     FeatureManager::class => [Decorator::class],
                     MailManager::class => [Mailer::class],
                     ProcessFactory::class => [ProcessFactory::class, PendingProcess::class],

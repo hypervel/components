@@ -3596,8 +3596,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * Text keys are compared as the database returns them. Reading them all as dates would spread date rules
      * through every relationship, so both models need the cast, and columns without it need the same type.
-     * SQLite compares dates as text, so there they need the default date format. Except on ClickHouse, dates
-     * match without their UTC offset, so both passes of an hour that a clock change repeats match each other.
+     * SQLite compares dates as text, so it needs the default date format. The built-in drivers match dates
+     * without their UTC offset, so both occurrences of a repeated hour match each other.
      *
      * @internal
      *

@@ -381,7 +381,6 @@ Integration tests that use an external service must use that service's test trai
 | Trait | Service | Key Environment Variables |
 |-------|---------|---------------------------|
 | `InteractsWithRedis` | Redis / Redis Cluster / Valkey | `REDIS_HOST`, `REDIS_PORT`, `REDIS_CLUSTER_HOSTS_AND_PORTS` |
-| `InteractsWithClickHouse` | ClickHouse | `CLICKHOUSE_HOSTS` or `CLICKHOUSE_URL`, `CLICKHOUSE_PORT`, `CLICKHOUSE_USERNAME`, `CLICKHOUSE_PASSWORD` |
 | `InteractsWithMeilisearch` | Meilisearch | `MEILISEARCH_HOST`, `MEILISEARCH_PORT`, `MEILISEARCH_KEY` |
 | `InteractsWithTypesense` | Typesense | `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_API_KEY`, `TYPESENSE_PROTOCOL` |
 | `InteractsWithAlgolia` | Algolia | `ALGOLIA_APP_ID`, `ALGOLIA_SECRET` |
@@ -390,7 +389,7 @@ Integration tests that use an external service must use that service's test trai
 | `InteractsWithSshServer` | OpenSSH | `SSH_TEST_HOST`, `SSH_TEST_USERNAME`, `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. See [SSH integration tests](/docs/{{version}}/ssh#integration-tests). |
 | `InteractsWithServer` | Engine test servers | `TEST_SERVER_HOST` |
 
-These traits are in the `Hypervel\Foundation\Testing\Concerns` namespace, except `InteractsWithClickHouse` and `InteractsWithSshServer`. Those two belong to the framework's own test suite and are not installed with its packages.
+These traits are in the `Hypervel\Foundation\Testing\Concerns` namespace, except `InteractsWithSshServer`. This trait belongs to the framework's own test suite and is not installed with its packages.
 
 The Meilisearch, Typesense, and Algolia traits require their corresponding client package: `meilisearch/meilisearch-php`, `typesense/typesense-php`, or `algolia/algoliasearch-client-php`.
 
