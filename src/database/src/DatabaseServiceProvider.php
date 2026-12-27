@@ -122,12 +122,9 @@ class DatabaseServiceProvider extends ServiceProvider
             return new ConnectionFactory($app);
         });
 
+        // Bind the resolver alone. A shared service that receives a connection keeps the first caller's session.
         $this->app->singleton('db', function ($app) {
             return new DatabaseManager($app, $app->make('db.factory'));
-        });
-
-        $this->app->bind('db.connection', function ($app) {
-            return $app->make('db')->connection();
         });
 
         $this->app->singleton('db.schema', function ($app) {

@@ -581,7 +581,7 @@ use App\Database\ApplicationNameConfigurator;
 use Hypervel\Database\PdoConnection;
 
 PdoConnection::configureSessionUsing(
-    $this->app->make(ApplicationNameConfigurator::class)
+    new ApplicationNameConfigurator($this->app->make('config')->string('app.name'))
 );
 ```
 
@@ -996,6 +996,8 @@ Please refer to the MySQL manual for [a list of all statements](https://dev.mysq
 
 <a name="using-multiple-database-connections"></a>
 ### Using Multiple Database Connections
+
+To use a connection in a service, inject `Hypervel\Database\ConnectionResolverInterface` and call `$this->resolver->connection()` when you run the query. The default connection can change during a request. The container does not inject `Connection` or `ConnectionInterface` automatically, since a shared service would keep the first caller's connection.
 
 If your application defines multiple connections in your `config/database.php` configuration file, you may access each connection via the `connection` method provided by the `DB` facade. The connection name passed to the `connection` method should correspond to one of the connections listed in your `config/database.php` configuration file:
 

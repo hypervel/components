@@ -16,6 +16,8 @@ use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Contracts\Translation\Translator as TranslatorContract;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Events\EventServiceProvider;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
@@ -83,6 +85,14 @@ class Application extends Container implements ApplicationContract
      * The Hypervel framework version.
      */
     public const string VERSION = '0.4';
+
+    private const string CONNECTION_HINT = ' Inject Hypervel\Database\ConnectionResolverInterface and call connection() when the operation runs.';
+
+    protected const array RESOLUTION_HINTS = [
+        'db.connection' => self::CONNECTION_HINT,
+        Connection::class => self::CONNECTION_HINT,
+        ConnectionInterface::class => self::CONNECTION_HINT,
+    ];
 
     /**
      * The base path for the Hypervel installation.
@@ -1521,10 +1531,6 @@ class Application extends Container implements ApplicationContract
             'db' => [
                 \Hypervel\Database\DatabaseManager::class,
                 \Hypervel\Database\ConnectionResolverInterface::class,
-            ],
-            'db.connection' => [
-                \Hypervel\Database\Connection::class,
-                \Hypervel\Database\ConnectionInterface::class,
             ],
             'db.factory' => [\Hypervel\Database\Connectors\ConnectionFactory::class],
             'db.schema' => [\Hypervel\Database\Schema\SchemaProxy::class],
