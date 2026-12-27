@@ -6,6 +6,8 @@ includes:
 
 parameters:
     level: max
+    featureToggles:
+        checkTemplateTypeBounds: true
     tmpDir: .cache/phpstan-types
     scanDirectories:
         - src/phpstan/src

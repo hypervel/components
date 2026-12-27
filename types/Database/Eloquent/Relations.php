@@ -130,6 +130,10 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{pivot: Hypervel\Types\Relations\Tenant}>', $user->tenantRoles()->get());
 
     assertType('Hypervel\Database\Eloquent\Relations\HasOneThrough<Hypervel\Types\Relations\Car, Hypervel\Types\Relations\Mechanic, Hypervel\Types\Relations\User>', $user->car());
+    assertType(
+        'Hypervel\Database\Eloquent\Relations\HasManyThrough<Hypervel\Types\Relations\Car, Hypervel\Types\Relations\Mechanic, Hypervel\Types\Relations\User>',
+        $user->through($child->mechanics())->has(fn ($mechanic) => $mechanic->car()),
+    );
     assertType('Hypervel\Types\Relations\Car|null', $user->car()->getResults());
     assertType('Hypervel\Types\Relations\Mechanic', $user->car()->getParent());
     assertType("array<'owner', Hypervel\\Types\\Relations\\User>", $user->car()->initRelation(['owner' => $user], 'car'));

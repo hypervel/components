@@ -533,7 +533,7 @@ trait HasRelationships
      * Create a pending has-many-through or has-one-through relationship.
      *
      * @template TIntermediateModel of Model
-     * @template TLocalRelationship of HasOneOrMany<TIntermediateModel, $this, *>
+     * @template TLocalRelationship of HasOneOrMany<TIntermediateModel, covariant $this, *>
      *
      * @param string|TLocalRelationship $relationship
      * @return (

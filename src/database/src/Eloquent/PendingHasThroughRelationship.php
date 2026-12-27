@@ -21,7 +21,7 @@ use function sprintf;
 /**
  * @template TIntermediateModel of Model
  * @template TDeclaringModel of Model
- * @template TLocalRelationship of HasOneOrMany<TIntermediateModel, TDeclaringModel, *>
+ * @template TLocalRelationship of HasOneOrMany<TIntermediateModel, covariant TDeclaringModel, *>
  */
 class PendingHasThroughRelationship
 {
@@ -47,7 +47,7 @@ class PendingHasThroughRelationship
      *     $callback is string
      *     ? HasManyThrough<Model, TIntermediateModel, TDeclaringModel>|HasOneThrough<Model, TIntermediateModel, TDeclaringModel>
      *     : (
-     *         TLocalRelationship is HasMany<TIntermediateModel, TDeclaringModel>|MorphMany<TIntermediateModel, TDeclaringModel>
+     *         TLocalRelationship is HasMany<TIntermediateModel, covariant TDeclaringModel>|MorphMany<TIntermediateModel, covariant TDeclaringModel>
      *         ? HasManyThrough<TRelatedModel, TIntermediateModel, TDeclaringModel>
      *         : (
      *              $callback is callable(TIntermediateModel): (HasMany<TRelatedModel, TIntermediateModel>|MorphMany<TRelatedModel, TIntermediateModel>)
