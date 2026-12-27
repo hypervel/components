@@ -21,8 +21,12 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpFoundation\Response;
+
+use function count;
 
 class StartSessionTest extends TestCase
 {
@@ -163,20 +167,18 @@ class StartSessionTest extends TestCase
     {
         $request = Request::create('/');
         $failure = new RuntimeException('read failure');
-        $manager = Double::for(SessionManager::class)->strict();
         $cache = Double::for(CacheFactoryContract::class)->strict();
         $exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
         $session = Double::for(Session::class)->strict();
-        $middleware = new StartSession($manager, $cache, $exceptionHandler);
+        $middleware = new StartSession($this->sessionManager($session), $cache, $exceptionHandler);
 
         $session->expects('setRequestOnHandler')->with(Argument::same($request));
         $session->expects('start')->throws($failure);
         $exceptionHandler->expects('afterResponse')->never();
 
         try {
-            (new ClassInvoker($middleware))->handleStatefulRequest(
+            $middleware->handle(
                 $request,
-                $session,
                 fn () => $this->fail('The request pipeline should not run after session startup fails.'),
             );
 
@@ -188,32 +190,29 @@ class StartSessionTest extends TestCase
         $this->assertFalse($request->hasSession());
     }
 
-    public function testFailureAfterSuccessfulStartupRegistersPersistenceRetry(): void
+    #[TestWith([false], 'unlocked')]
+    #[TestWith([true], 'blocking enabled without a route')]
+    public function testFailureAfterSuccessfulStartupRegistersPersistenceRetry(bool $block): void
     {
         $request = Request::create('/');
         $failure = new RuntimeException('route failure');
-        $manager = Double::for(SessionManager::class)->strict();
         $cache = Double::for(CacheFactoryContract::class)->strict();
         $exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
         $session = Double::for(Session::class)->strict();
-        $middleware = new StartSession($manager, $cache, $exceptionHandler);
+        $middleware = new StartSession($this->sessionManager($session, $block), $cache, $exceptionHandler);
         $afterResponse = null;
+        $saves = 0;
 
         $session->expects('setRequestOnHandler')->with(Argument::same($request));
         $session->expects('start')->returns(true);
         $session->expects('isReadOnly')->returns(false);
-        $manager->expects('getSessionConfig')->returns([
-            'lottery' => [0, 1],
-        ]);
         $exceptionHandler->expects('afterResponse')->with(Argument::capture($afterResponse));
-        $session->expects('save');
+        $session->expects('save')->resolves(static function () use (&$saves): void {
+            ++$saves;
+        });
 
         try {
-            (new ClassInvoker($middleware))->handleStatefulRequest(
-                $request,
-                $session,
-                fn () => throw $failure,
-            );
+            $middleware->handle($request, fn () => throw $failure);
 
             $this->fail('Expected the route failure to be rethrown.');
         } catch (RuntimeException $exception) {
@@ -223,36 +222,37 @@ class StartSessionTest extends TestCase
         $this->assertTrue($request->hasSession());
         $this->assertIsCallable($afterResponse);
 
-        $afterResponse();
+        $afterResponse(new Response, $failure, Request::create('/other'));
+        $this->assertSame(0, $saves);
+        $afterResponse(new Response, $failure, $request);
+        $afterResponse(new Response, $failure, $request);
+        $this->assertSame(1, $saves);
     }
 
-    public function testPersistenceRetryFailureDoesNotReplacePrimaryFailure(): void
+    #[TestWith([false], 'retry failed')]
+    #[TestWith([true], 'retry canceled')]
+    public function testPersistenceRetryPreservesThePrimaryFailureUnlessCanceled(bool $canceled): void
     {
         $request = Request::create('/');
         $failure = new RuntimeException('write failure');
-        $manager = Double::for(SessionManager::class)->strict();
+        $retryFailure = new RuntimeException('retry failure', 0, $canceled ? new CanceledException : null);
         $cache = Double::for(CacheFactoryContract::class)->strict();
         $exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
         $session = Double::for(Session::class)->strict();
-        $middleware = new StartSession($manager, $cache, $exceptionHandler);
+        $middleware = new StartSession($this->sessionManager($session), $cache, $exceptionHandler);
         $afterResponse = null;
 
         $session->expects('setRequestOnHandler')->with(Argument::same($request));
         $session->expects('start')->returns(true);
         $session->expects('isReadOnly')->times(2)->returns(false);
-        $manager->expects('getSessionConfig')->times(2)->returns([
-            'lottery' => [0, 1],
-            'driver' => null,
-        ]);
-        $session->expects('save')->times(2)->throws($failure);
+        $writes = 0;
+        $session->expects('save')->times(2)->resolves(static function () use (&$writes, $failure, $retryFailure): never {
+            throw ++$writes === 1 ? $failure : $retryFailure;
+        });
         $exceptionHandler->expects('afterResponse')->with(Argument::capture($afterResponse));
 
         try {
-            (new ClassInvoker($middleware))->handleStatefulRequest(
-                $request,
-                $session,
-                fn () => new Response,
-            );
+            $middleware->handle($request, fn () => new Response);
 
             $this->fail('Expected session persistence to fail.');
         } catch (RuntimeException $exception) {
@@ -261,7 +261,60 @@ class StartSessionTest extends TestCase
 
         $this->assertIsCallable($afterResponse);
 
-        $afterResponse();
+        $escaped = null;
+        try {
+            $afterResponse(new Response, $failure, $request);
+        } catch (RuntimeException $exception) {
+            $escaped = $exception;
+        }
+
+        $this->assertSame($canceled ? $retryFailure : null, $escaped);
+        $afterResponse(new Response, $failure, $request);
+    }
+
+    #[TestWith([true, false, 1], 'route failed')]
+    #[TestWith([false, false, 2], 'normal save failed')]
+    #[TestWith([true, true, 0], 'route canceled')]
+    #[TestWith([false, true, 1], 'normal save canceled')]
+    public function testBlockingFinishesPersistenceBeforeReleasingTheLock(bool $routeFails, bool $canceled, int $expectedWrites): void
+    {
+        $request = Request::create('/', 'POST');
+        $route = (new Route('POST', '/', fn () => new Response))->block(10, 0);
+        $request->setRouteResolver(fn () => $route);
+        $failure = new RuntimeException('primary failure', 0, $canceled ? new CanceledException : null);
+        $lock = new StartSessionFailingReleaseLock;
+        $session = Double::for(Session::class)->strict();
+        $manager = $this->sessionManager($session);
+        $cache = Double::for(CacheFactoryContract::class)->strict();
+        $store = Double::for(Repository::class)->strict();
+        $middleware = new StartSession($manager, $cache, Double::for(ExceptionHandlerContract::class)->strict());
+        $manager->expects('blockDriver')->returns('array');
+        $cache->expects('store')->with('array')->returns($store);
+        $store->expects('lock')->with('session:session-id', 10)->returns($lock);
+        $session->expects('setRequestOnHandler')->with(Argument::same($request));
+        $session->expects('start')->returns(true);
+        $session->allows('isReadOnly')->returns(false);
+
+        $releasedAtWrite = [];
+        $session->allows('save')->resolves(static function () use (&$releasedAtWrite, $lock, $routeFails, $failure): never {
+            $releasedAtWrite[] = $lock->released;
+            if (! $routeFails && count($releasedAtWrite) === 1) {
+                throw $failure;
+            }
+
+            throw new RuntimeException('cleanup failure');
+        });
+
+        try {
+            $middleware->handle($request, static fn () => $routeFails ? throw $failure : new Response);
+            $this->fail('Expected the request to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertTrue($lock->released);
+        $this->assertCount($expectedWrites, $releasedAtWrite);
+        $this->assertNotContains(true, $releasedAtWrite);
     }
 
     public function testPrecognitiveRequestsDoNotSaveTheSession(): void
@@ -394,6 +447,27 @@ class StartSessionTest extends TestCase
         } catch (LockTimeoutException) {
             $this->assertFalse($lock->released);
         }
+    }
+
+    /**
+     * Set up a session for the middleware's public entry point.
+     */
+    private function sessionManager(Session $session, bool $block = false): SessionManager
+    {
+        $manager = Double::for(SessionManager::class)->strict();
+        $manager->allows('getSessionConfig')->returns([
+            ...$this->defaultCookieConfig(),
+            'driver' => 'array',
+            'lottery' => [0, 1],
+            'expire_on_close' => true,
+        ]);
+        $manager->expects('driver')->returns($session);
+        $manager->expects('shouldBlock')->returns($block);
+        $session->allows('getName')->returns('session');
+        $session->allows('getId')->returns('session-id');
+        $session->expects('setId')->with(null);
+
+        return $manager;
     }
 
     /**

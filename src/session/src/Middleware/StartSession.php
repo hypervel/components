@@ -10,6 +10,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactoryContract;
 use Hypervel\Contracts\Debug\ExceptionHandler as ExceptionHandlerContract;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Route;
@@ -63,18 +64,43 @@ class StartSession
             return $this->handleRequestWhileBlocking($request, $session, $next);
         }
 
-        return $this->handleStatefulRequest($request, $session, $next);
+        return $this->handleRequestWithoutLock($request, $session, $next);
     }
 
     /**
-     * Handle the given request within session state.
+     * Save an unlocked session after the exception handler has rendered the response.
+     */
+    private function handleRequestWithoutLock(Request $request, Session $session, Closure $next): Response
+    {
+        try {
+            return $this->handleStatefulRequest($request, $session, $next);
+        } catch (Throwable $failure) {
+            if ($request->hasSession() && ! Coroutine::causedByCancellation($failure)) {
+                // The handler runs these callbacks on every render in this coroutine.
+                $pending = $request;
+                $this->exceptionHandler->afterResponse(function (Response $response, Throwable $exception, Request $request) use (&$pending): void {
+                    if ($pending !== $request) {
+                        return;
+                    }
+
+                    $pending = null;
+                    $this->saveSessionAfterFailure($request);
+                });
+            }
+
+            throw $failure;
+        }
+    }
+
+    /**
+     * Handle the given request while holding its session lock.
      */
     protected function handleRequestWhileBlocking(Request $request, Session $session, Closure $next): Response
     {
         $route = $request->route();
 
         if (! $route instanceof Route) {
-            return $this->handleStatefulRequest($request, $session, $next);
+            return $this->handleRequestWithoutLock($request, $session, $next);
         }
 
         $lockFor = $route->locksFor()
@@ -88,7 +114,18 @@ class StartSession
         return $lock->block(
             $route->waitsFor()
                 ?? $this->manager->defaultRouteBlockWaitSeconds(),
-            fn (): Response => $this->handleStatefulRequest($request, $session, $next),
+            function () use ($request, $session, $next): Response {
+                try {
+                    return $this->handleStatefulRequest($request, $session, $next);
+                } catch (Throwable $failure) {
+                    // A deferred write could overwrite the next lock holder's changes.
+                    if ($request->hasSession() && ! Coroutine::causedByCancellation($failure)) {
+                        $this->saveSessionAfterFailure($request);
+                    }
+
+                    throw $failure;
+                }
+            },
         );
     }
 
@@ -97,45 +134,24 @@ class StartSession
      */
     protected function handleStatefulRequest(Request $request, Session $session, Closure $next): Response
     {
-        try {
-            // If a session driver has been configured, we will need to start the session here
-            // so that the data is ready for an application. Note that the Hypervel sessions
-            // do not make use of PHP "native" sessions in any way since they are crappy.
-            $request->setHypervelSession(
-                $this->startSession($request, $session)
-            );
+        $request->setHypervelSession(
+            $this->startSession($request, $session)
+        );
 
-            // Store the session in coroutine Context so that code outside the
-            // middleware pipeline (exception handlers, etc.) can access it.
-            CoroutineContext::set(Store::CONTEXT_KEY, $session);
+        // Exception handlers can access the session outside the middleware pipeline.
+        CoroutineContext::set(Store::CONTEXT_KEY, $session);
 
-            $this->collectGarbage($session);
+        $this->collectGarbage($session);
 
-            $response = $next($request);
+        $response = $next($request);
 
-            $this->storeCurrentUrl($request, $session);
+        $this->storeCurrentUrl($request, $session);
 
-            $this->addCookieToResponse($request, $response, $session);
+        $this->addCookieToResponse($request, $response, $session);
 
-            // Again, if the session has been configured we will need to close out the session
-            // so that the attributes may be persisted to some storage medium. We will also
-            // add the session identifier cookie to the application response headers now.
-            $this->saveSession($request);
+        $this->saveSession($request);
 
-            return $response;
-        } catch (Throwable $throwable) {
-            if ($request->hasSession()) {
-                $this->exceptionHandler->afterResponse(function () use ($request): void {
-                    try {
-                        $this->saveSession($request);
-                    } catch (Throwable) {
-                        // The request failure stays primary; a retry failure must not escape the exception renderer.
-                    }
-                });
-            }
-
-            throw $throwable;
-        }
+        return $response;
     }
 
     /**
@@ -292,6 +308,20 @@ class StartSession
     {
         if (! $request->isPrecognitive()) {
             ($request->hasSession() ? $request->session() : $this->manager->driver())->save();
+        }
+    }
+
+    /**
+     * Preserve the original failure unless the save was canceled.
+     */
+    private function saveSessionAfterFailure(Request $request): void
+    {
+        try {
+            $this->saveSession($request);
+        } catch (Throwable $failure) {
+            if (Coroutine::causedByCancellation($failure)) {
+                throw $failure;
+            }
         }
     }
 
